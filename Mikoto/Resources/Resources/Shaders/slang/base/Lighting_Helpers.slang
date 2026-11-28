@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "PunctualLighting_Helpers.slang"
 #include "LightInfo.slang"
 #include "Math_Helpers.slang"
 
@@ -278,8 +279,7 @@ float3 ComputeSpotLight( float3 N, float3 V, float3 F0, float roughness, float m
 
     // Spot angle shaping
     float theta = dot( L, normalize( -lightInfo.mDirection.xyz ) );
-    float eps = lightInfo.mCutOff - lightInfo.mOuterCutOff;
-    float intensity = clamp( ( theta - lightInfo.mOuterCutOff ) / eps, 0.0, 1.0 );
+    float intensity = GetSpotConeAttenuation( theta, lightInfo.mCutOff, lightInfo.mOuterCutOff );
     radiance *= intensity;
 
     // BRDF

@@ -1105,20 +1105,22 @@ namespace mikoto::editor {
 
             imgui::SetCursorHandOnLastItemHovered();
 
-            LightPropertyRow( "inspector_angle", "inspector_outer_cone_half_angle_in_degrees_full_cone_width_is" );
-            float angle{ spotLightData.GetAngle() };
+            LightPropertyRow( "inspector_inner_cone_angle", "inspector_inner_cone_angle_hint" );
+            float innerAngle{ spotLightData.GetInnerConeAngle() };
 
-            if ( DrawFloatProperty( "##SpotLightAngle", &angle, { 1.0f, renderer::SpotLight::GetMaxAngle() }, "%.3f", false ) ) {
-                spotLightData.SetAngle( angle );
+            if ( DrawFloatProperty( "##SpotLightInnerConeAngle", &innerAngle,
+                     { 0.0f, spotLightData.GetOuterConeAngle() }, "%.3f", false ) ) {
+                spotLightData.SetInnerConeAngle( innerAngle );
             }
 
             imgui::SetCursorHandOnLastItemHovered();
 
-            LightPropertyRow( "inspector_softness", "inspector_width_of_the_fade_inside_the_outer_cone_in_degrees" );
-            float softness{ spotLightData.GetSoftness() };
+            LightPropertyRow( "inspector_outer_cone_angle", "inspector_outer_cone_angle_hint" );
+            float outerAngle{ spotLightData.GetOuterConeAngle() };
 
-            if ( DrawFloatProperty( "##SpotLightSoftness", &softness, { 0.0f, renderer::SpotLight::GetMaxSoftness() }, "%.3f", false ) ) {
-                spotLightData.SetSoftness( softness );
+            if ( DrawFloatProperty( "##SpotLightOuterConeAngle", &outerAngle,
+                     { 0.0f, renderer::SpotLight::GetMaxConeAngle() }, "%.3f", false ) ) {
+                spotLightData.SetOuterConeAngle( outerAngle );
             }
 
             LightPropertyRow( "inspector_cast_shadows" );

@@ -15,6 +15,7 @@
 // Evaluate density and incident illumination in each camera froxel. Geometry and medium
 // visibility attenuate the lights before scattering is stored for integration.
 
+#include "base/PunctualLighting_Helpers.slang"
 #include "base/AreaLighting_Helpers.slang"
 #include "base/Clouds_Helpers.slang"
 #include "Fog_Common.slang"
@@ -94,8 +95,7 @@
                 float window = saturate( 1.0 - pow( lightDistance / max( light.mRadius, 1e-6 ), 4.0 ) );
                 attenuation = window * window / max( lightDistance * lightDistance, 1e-6 );
                 if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
-                    attenuation *= saturate( ( dot( -incoming, normalize( light.mDirection.xyz ) ) - light.mOuterCutOff ) /
-                                             max( light.mCutOff - light.mOuterCutOff, 1e-6 ) );
+                    attenuation *= GetSpotConeAttenuation( dot( -incoming, normalize( light.mDirection.xyz ) ), light.mCutOff, light.mOuterCutOff );
                 }
             }
             if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {

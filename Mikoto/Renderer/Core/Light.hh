@@ -114,14 +114,14 @@ namespace mikoto::renderer {
             SetNormalizedDirection( core::float3( eastl::forward<Args>( args )... ) );
         }
 
-        auto SetAngle( float angleDeg ) -> void;
-
-        auto SetSoftness( float softness ) -> void;
+        // Cone half-angles are degrees in the editor/runtime API; glTF imports radians.
+        auto SetConeAngles( float innerDegrees, float outerDegrees ) -> void;
+        auto SetInnerConeAngle( float degrees ) -> void;
+        auto SetOuterConeAngle( float degrees ) -> void;
 
         auto SetRadius( float radius ) -> void;
 
-        MKT_NODISCARD static auto GetMaxSoftness() -> float;
-        MKT_NODISCARD static auto GetMaxAngle() -> float;// Outer half-angle in degrees
+        MKT_NODISCARD static auto GetMaxConeAngle() -> float;
 
         MKT_NODISCARD auto GetDirection() const -> const core::float3 &;
 
@@ -131,8 +131,8 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetWorldDirection( const core::float4x4 &world ) const -> core::float3;
 
-        MKT_NODISCARD auto GetAngle() const -> float;
-        MKT_NODISCARD auto GetSoftness() const -> float;
+        MKT_NODISCARD auto GetInnerConeAngle() const -> float;
+        MKT_NODISCARD auto GetOuterConeAngle() const -> float;
 
         MKT_NODISCARD auto GetCutOff() const -> float;
         MKT_NODISCARD auto GetOuterCutOff() const -> float;
@@ -147,8 +147,9 @@ namespace mikoto::renderer {
 
         core::float3 mDirection{ 0.0f, -1.0f, 0.0f };// Pointing downwards by default
 
-        core::f32 mAngle{ 30.0f };// degrees
-        core::f32 mSoftness{ 1.0f };
+        // Preserve the previous default: outer 30 degrees with a one-degree fade.
+        core::f32 mInnerConeAngle{ 29.0f };
+        core::f32 mOuterConeAngle{ 30.0f };
 
         core::f32 mCutOff{ 0.0f };
         core::f32 mOuterCutOff{ 0.0f };

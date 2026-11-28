@@ -808,9 +808,9 @@ namespace mikoto::scene {
                 }
             }
 
-            if constexpr ( requires { light.GetAngle(); } ) {
-                item["Angle"] = light.GetAngle();
-                item["Softness"] = light.GetSoftness();
+            if constexpr ( requires { light.GetInnerConeAngle(); } ) {
+                item["InnerConeAngle"] = light.GetInnerConeAngle();
+                item["OuterConeAngle"] = light.GetOuterConeAngle();
             }
 
             if constexpr ( requires { light.GetSize(); light.IsTwoSided(); } ) {
@@ -898,14 +898,16 @@ namespace mikoto::scene {
                 }
             }
 
-            if constexpr ( requires { light.GetAngle(); } ) {
-                if ( item["Angle"] ) {
-                    light.SetAngle( scalar( item["Angle"] ) );
-                }
-
-                if ( item["Softness"] ) {
-                    light.SetSoftness( scalar( item["Softness"] ) );
-                }
+            if constexpr ( requires { light.GetInnerConeAngle(); } ) {
+                // Old scenes stored an outer half-angle plus fade width. Convert
+                // those values once on load, then save explicit inner/outer angles.
+                const float legacyOuter{ item["Angle"] ? scalar( item["Angle"] ) : light.GetOuterConeAngle() };
+                const float legacySoftness{ item["Softness"] ? scalar( item["Softness"] ) :
+                    light.GetOuterConeAngle() - light.GetInnerConeAngle() };
+                const float outer{ item["OuterConeAngle"] ? scalar( item["OuterConeAngle"] ) : legacyOuter };
+                const float inner{ item["InnerConeAngle"] ? scalar( item["InnerConeAngle"] ) :
+                    glm::max( 0.0f, legacyOuter - legacySoftness ) };
+                light.SetConeAngles( inner, outer );
             }
 
             if constexpr ( requires { light.GetSize(); light.IsTwoSided(); } ) {
@@ -4657,6 +4659,68 @@ namespace mikoto::scene {
         return selected;
     }
 
+    auto Scene::SetupModelNode( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void {
+        const auto& node{ model->GetMeshNode( index ) };
+        entity->GetComponent<TransformComponent>().SetTransform( node.GetTransform() );
+
+        if ( node.HasGeometry() ) {
+            entity->SetType( EntityType::eMesh );
+            SetupMeshComponent( entity, model, index );
+        }
+
+        if ( !node.IsLight() ) {
+            return;
+        }
+
+        const auto& imported{ *node.GetPunctualLight() };
+        auto& component{ entity->AddComponent<LightComponent>( imported.mLightType ) };
+
+        if ( !node.HasGeometry() ) {
+            entity->SetType( EntityType::eLight );
+        }
+
+        // glTF directions are local -Z; keep them local so later entity/parent
+        // rotations affect the light exactly once. Color/intensity stay linear.
+        // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual#adding-light-instances-to-nodes
+        const auto configure{ [&]( auto& light ) {
+            light.SetColor( imported.mLightColor );
+            light.SetIntensity( imported.mLightIntensity );
+        } };
+
+        // Mikoto's influence volumes require a finite radius. Preserve omitted
+        // glTF range as zero in the model and use a distant culling envelope at
+        // instantiation; finite authored ranges are never scaled by the node.
+        constexpr core::f32 unboundedLightRadius{ 1000000.0f };
+        const core::f32 radius{ imported.mLightRange > 0.0f ? imported.mLightRange : unboundedLightRadius };
+
+        switch ( imported.mLightType ) {
+            case renderer::LightType::eDirectional: {
+                auto& light{ component.Get<renderer::DirectionalLight>() };
+                configure( light );
+                light.SetDirection( 0.0f, 0.0f, -1.0f );
+                light.SetAngularRadius( 0.0f );
+                break;
+            }
+            case renderer::LightType::ePoint: {
+                auto& light{ component.Get<renderer::PointLight>() };
+                configure( light );
+                light.SetRadius( radius );
+                light.SetSourceRadius( 0.0f );
+                break;
+            }
+            case renderer::LightType::eSpot: {
+                auto& light{ component.Get<renderer::SpotLight>() };
+                configure( light );
+                light.SetDirection( 0.0f, 0.0f, -1.0f );
+                light.SetRadius( radius );
+                light.SetConeAngles( glm::degrees( imported.mInnerConeAngle ), glm::degrees( imported.mOuterConeAngle ) );
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
     auto Scene::SetupMeshComponent( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -4903,10 +4967,12 @@ namespace mikoto::scene {
                     if ( createInfo.mModel->IsSkinned() ) {
                         core::u64 animatorID{ animation::AnimationSystem::Get()->RegisterAnimation( createInfo.mModel ) };
                         result->AddComponent<AnimatorComponent>( animatorID );
-                        result->AddComponent<SkinnedMeshRenderer>( animatorID );
+                        if ( createInfo.mModel->GetMeshNode( 0 ).HasGeometry() ) {
+                            result->AddComponent<SkinnedMeshRenderer>( animatorID );
+                        }
                     }
 
-                    SetupMeshComponent( result, createInfo.mModel, 0 );
+                    SetupModelNode( result, createInfo.mModel, 0 );
                 }
             }
         } catch ( ... ) {
@@ -5312,11 +5378,11 @@ namespace mikoto::scene {
         };
 
         if ( Entity * child{ CreateEntity( entityCreateInfo ) } ) {
-            if ( !model.IsEmpty() && model->IsSkinned() ) {
+            if ( !model.IsEmpty() && model->IsSkinned() && model->GetMeshNode( index ).HasGeometry() ) {
                 child->AddComponent<SkinnedMeshRenderer>( animatorID );
             }
 
-            SetupMeshComponent( child, model, index );
+            SetupModelNode( child, model, index );
         }
     }
 

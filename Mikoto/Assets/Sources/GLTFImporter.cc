@@ -92,7 +92,8 @@ namespace mikoto::asset {
     using namespace mikoto::renderer::rhi;
 
     MKT_NODISCARD static auto LoadGltfDocument( const filesystem::Path& path ) -> fastgltf::Asset {
-        fastgltf::Parser parser{ fastgltf::Extensions::KHR_materials_unlit |
+        fastgltf::Parser parser{ fastgltf::Extensions::KHR_lights_punctual |
+                                 fastgltf::Extensions::KHR_materials_unlit |
                                  fastgltf::Extensions::KHR_materials_clearcoat |
                                  fastgltf::Extensions::KHR_materials_emissive_strength |
                                  fastgltf::Extensions::KHR_mesh_quantization |
@@ -983,8 +984,7 @@ namespace mikoto::asset {
         } );
     }
 
-    static auto LoadPrimitives( const fastgltf::Asset& model, ModelDataDescription& modelData ) -> void {
-        MKT_BEGIN_PROFILER();
+    MKT_NODISCARD static auto GetReachableGltfNodes( const fastgltf::Asset& model ) -> eastl::vector<core::ubyte> {
         eastl::vector<core::ubyte> reachable( model.nodes.size(), 0 );
         const auto visit = [&]( auto&& self, core::usize index ) -> void {
             if ( reachable.at( index ) ) {
@@ -999,12 +999,59 @@ namespace mikoto::asset {
         };
 
         if ( model.scenes.empty() ) {
-            return;
+            return reachable;
         }
 
         for ( const auto root: model.scenes.at( model.defaultScene.value_or( 0 ) ).nodeIndices ) {
             visit( visit, root );
         }
+
+        return reachable;
+    }
+
+    static auto LoadPunctualLights( const fastgltf::Asset& model, ModelDataDescription& out ) -> void {
+        const auto reachable{ GetReachableGltfNodes( model ) };
+
+        // Append one light entry per source node, after all mesh primitives.
+        // This keeps existing mesh indices stable and never duplicates a light
+        // for each material primitive on a node that also references a mesh.
+        // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual
+        for ( core::usize nodeIndex{}; nodeIndex < model.nodes.size(); ++nodeIndex ) {
+            const auto& source{ model.nodes[nodeIndex] };
+
+            if ( !reachable[nodeIndex] || !source.lightIndex ) {
+                continue;
+            }
+
+            const auto& light{ model.lights.at( *source.lightIndex ) };
+            auto& node{ out.mMeshNodes.emplace_back() };
+            node.mName = source.name.c_str();
+            node.mSourceNodeIndex = core::as<core::i32>( nodeIndex );
+            node.mHasGeometry = false;
+            node.mIsPunctualLight = true;
+            node.mLightIntensity = light.intensity;
+            node.mLightColor = { light.color[0], light.color[1], light.color[2] };
+            node.mLightRange = light.range.value_or( 0.0f );
+            node.mInnerConeAngle = light.innerConeAngle.value_or( 0.0f );
+            node.mOuterConeAngle = light.outerConeAngle.value_or( glm::radians( 45.0f ) );
+
+            switch ( light.type ) {
+                case fastgltf::LightType::Directional:
+                    node.mLightType = renderer::LightType::eDirectional;
+                    break;
+                case fastgltf::LightType::Point:
+                    node.mLightType = renderer::LightType::ePoint;
+                    break;
+                case fastgltf::LightType::Spot:
+                    node.mLightType = renderer::LightType::eSpot;
+                    break;
+            }
+        }
+    }
+
+    static auto LoadPrimitives( const fastgltf::Asset& model, ModelDataDescription& modelData ) -> void {
+        MKT_BEGIN_PROFILER();
+        const auto reachable{ GetReachableGltfNodes( model ) };
 
         struct PrimitiveJob {
             const fastgltf::Primitive* mPrimitive{};
@@ -1288,6 +1335,10 @@ namespace mikoto::asset {
         eastl::vector<core::ubyte> usedSkins( model.skins.size() );
 
         for ( const auto& mesh: out.mMeshNodes ) {
+            if ( !mesh.mHasGeometry ) {
+                continue;
+            }
+
             const auto skin{ model.nodes.at( mesh.mSourceNodeIndex ).skinIndex };
 
             if ( skin ) {
@@ -1380,6 +1431,10 @@ namespace mikoto::asset {
         }
 
         for ( auto& mesh: out.mMeshNodes ) {
+            if ( !mesh.mHasGeometry ) {
+                continue;
+            }
+
             const auto& node{ model.nodes.at( mesh.mSourceNodeIndex ) };
             core::u32 rig{};
 
@@ -1518,6 +1573,10 @@ namespace mikoto::asset {
         }
 
         for ( auto& mesh: out.mMeshNodes ) {
+            if ( !mesh.mHasGeometry ) {
+                continue;
+            }
+
             const auto& node{ model.nodes.at( mesh.mSourceNodeIndex ) };
             auto& binding{ mesh.mSkinBinding };
             const auto findJoint{ [&]( core::usize nodeIndex ) {
@@ -1588,6 +1647,7 @@ namespace mikoto::asset {
         LoadMaterials( model, ResolveImagePaths( model, description.mExtractTextures ), out );
         out.mMaterials.emplace_back();// glTF permits primitives without an explicit material.
 
+        LoadPunctualLights( model, out );
         LoadHierarchyTransform( model, out );
         LoadSkeletonAndAnimations( model, description, out );
         LoadMeshSkinBindings( model, out );

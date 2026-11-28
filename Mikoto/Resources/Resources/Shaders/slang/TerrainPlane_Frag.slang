@@ -15,6 +15,7 @@
 // Blend terrain material layers using paint weights and height/triplanar mapping. Evaluate
 // sun/ambient lighting and compose atmospheric media over the resulting surface.
 
+#include "base/PunctualLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/Clouds_Helpers.slang"
@@ -113,7 +114,7 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
         float3 l = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? normalize( -light.mDirection.xyz ) : delta / distance;
         float attenuation = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? 1 : pow( saturate( 1 - pow( distance / max( light.mRadius, .001 ), 4 ) ), 2 ) / ( distance * distance );
         if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
-            attenuation *= smoothstep( light.mOuterCutOff, max( light.mCutOff, light.mOuterCutOff + .0001 ), dot( -l, normalize( light.mDirection.xyz ) ) );
+            attenuation *= GetSpotConeAttenuation( dot( -l, normalize( light.mDirection.xyz ) ), light.mCutOff, light.mOuterCutOff );
         }
         float3 incoming = light.mDiffuse.rgb * light.mIntensity * attenuation;
         if ( light.mDirection.w > .5 && camera.mAtmosphere != 0 ) {

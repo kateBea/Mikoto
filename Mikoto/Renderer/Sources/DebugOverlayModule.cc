@@ -438,7 +438,7 @@ namespace mikoto::renderer {
                     const core::float3 axis{ glm::abs( forward.y ) > 0.99f ? core::float3{ 0, 0, 1 } : core::float3{ 0, 1, 0 } };
                     const auto right{ glm::normalize( glm::cross( forward, axis ) ) };
                     const auto up{ glm::cross( right, forward ) };
-                    const float angle{ glm::radians( spot.GetAngle() ) };
+                    const float angle{ glm::radians( spot.GetOuterConeAngle() ) };
                     const float range{ spot.GetRadius() };
                     const auto center{ origin + forward * ( range * glm::cos( angle ) ) };
                     const float radius{ range * glm::sin( angle ) };

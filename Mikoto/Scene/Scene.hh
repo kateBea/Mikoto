@@ -315,6 +315,7 @@ namespace mikoto::scene {
         auto WorkerCreateEntity( const EntityCreateInfo &info ) -> void;
 
         auto CreateEntityDefault( const EntityCreateInfo &info ) -> Entity *;
+        auto SetupModelNode( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void;
         auto SetupMeshComponent( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void;
         auto AddSingleEntityWithRoot( Entity *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID = 0 ) -> void;
 

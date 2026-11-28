@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include "base/PunctualLighting_Helpers.slang"
 #include "base/AreaLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Base.slang"
@@ -335,9 +336,7 @@ float3 ComputeSpotLightContribution( float3 n, float3 v, LightInfo lightInfo, Ba
     // spotlight cone
     float theta = dot( normalize( -lightInfo.mDirection.xyz ), l );
 
-    float epsilon = lightInfo.mCutOff - lightInfo.mOuterCutOff;
-    float coneAttenuation = epsilon > 1e-6 ? saturate( ( theta - lightInfo.mOuterCutOff ) / epsilon )
-                                           : ( theta >= lightInfo.mOuterCutOff ? 1.0 : 0.0 );
+    float coneAttenuation = GetSpotConeAttenuation( theta, lightInfo.mCutOff, lightInfo.mOuterCutOff );
 
     // final attenuation
     float attenuation = distanceAttenuation * coneAttenuation;
@@ -577,7 +576,7 @@ float3 SubsurfaceTransmission( LightInfo light, MaterialParameters material, flo
     }
     else if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
         float theta = dot( normalize( -light.mDirection.xyz ), l );
-        float cone = saturate( ( theta - light.mOuterCutOff ) / max( light.mCutOff - light.mOuterCutOff, 1e-6 ) );
+        float cone = GetSpotConeAttenuation( theta, light.mCutOff, light.mOuterCutOff );
         float fade = saturate( 1 - distance / max( light.mRadius, 1e-6 ) );
         radiance *= light.mIntensity * 1000 * fade * fade * cone;
     }

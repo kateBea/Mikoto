@@ -1,4 +1,8 @@
 {
+  "inspector_inner_cone_angle": "内側コーン角度",
+  "inspector_outer_cone_angle": "外側コーン角度",
+  "inspector_inner_cone_angle_hint": "光の減衰が始まる半角（度）。",
+  "inspector_outer_cone_angle_hint": "光がゼロになる半角（度）。",
   "renderer_infinite_grid": "無限グリッド",
   "renderer_grid_cell_size": "セルサイズ",
   "renderer_grid_opacity": "不透明度",

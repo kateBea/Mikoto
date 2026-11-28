@@ -17,6 +17,7 @@
 
 #include <vector>
 
+#include <EASTL/optional.h>
 #include <EASTL/utility.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -146,6 +147,16 @@ namespace mikoto::asset {
         auto WithFilePath( filesystem::FileHandle file ) -> ModelLoadDescription&;
     };
 
+    // Retained authoring data, independent of geometry buffers or scene components.
+    struct PunctualLightDescription {
+        core::f32 mLightIntensity{ 1.0f };
+        core::float3 mLightColor{ 1.0f };
+        renderer::LightType mLightType{ renderer::LightType::eDirectional };
+        core::f32 mLightRange{};
+        core::f32 mInnerConeAngle{};
+        core::f32 mOuterConeAngle{ glm::radians( 45.0f ) };
+    };
+
     struct MeshCreateDescription {
         renderer::MeshRenderDataHandle mRenderData{};
         renderer::rhi::BufferHandle mVertices{};
@@ -160,6 +171,8 @@ namespace mikoto::asset {
         std::vector<core::u32> mCollisionIndices{};
         std::vector<animation::SkinningVertex> mSkinningVertices{};
         animation::MeshSkinBinding mSkinBinding{};
+        bool mHasGeometry{ true };
+        eastl::optional<PunctualLightDescription> mPunctualLight{};
 
         auto SetName( eastl::string_view name ) -> MeshCreateDescription&;
         auto SetTransform( const core::float4x4& t ) -> MeshCreateDescription&;
@@ -172,6 +185,10 @@ namespace mikoto::asset {
     public:
         MeshNode(core::u32 index, const MeshCreateDescription& desc);
         MeshNode(asset::MeshNode&& other) noexcept = default;
+
+        MKT_NODISCARD auto HasGeometry() const -> bool;
+        MKT_NODISCARD auto IsLight() const -> bool;
+        MKT_NODISCARD auto GetPunctualLight() const -> const eastl::optional<PunctualLightDescription>&;
 
         MKT_NODISCARD auto GetRenderData() const -> const renderer::MeshRenderDataHandle&;
         MKT_NODISCARD auto GetSkinnedBounds( eastl::span<const core::float4x4> palette,
@@ -213,6 +230,8 @@ namespace mikoto::asset {
         std::vector<animation::SkinningVertex> mSkinningVertices{};
         animation::MeshSkinBinding mSkinBinding{};
         animation::SkinningBounds mSkinningBounds{};
+        bool mHasGeometry{ true };
+        eastl::optional<PunctualLightDescription> mPunctualLight{};
     };
 
     struct ModelCreateDescription {

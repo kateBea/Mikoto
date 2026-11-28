@@ -94,7 +94,9 @@ namespace mikoto::asset {
           mCollisionVertices{ desc.mCollisionVertices },
           mCollisionIndices{ desc.mCollisionIndices },
           mSkinningVertices{ desc.mSkinningVertices },
-          mSkinBinding{ desc.mSkinBinding } {
+          mSkinBinding{ desc.mSkinBinding },
+          mHasGeometry{ desc.mHasGeometry },
+          mPunctualLight{ desc.mPunctualLight } {
         MKT_BEGIN_PROFILER();
         mBoundsTree.Build( mCollisionVertices );
 
@@ -106,6 +108,18 @@ namespace mikoto::asset {
     auto MeshNode::GetSkinnedBounds( eastl::span<const core::float4x4> palette,
         const core::float4x4& transform ) const -> math::Bounds {
         return mSkinningBounds.Transform( palette, transform );
+    }
+
+    auto MeshNode::HasGeometry() const -> bool {
+        return mHasGeometry;
+    }
+
+    auto MeshNode::IsLight() const -> bool {
+        return mPunctualLight.has_value();
+    }
+
+    auto MeshNode::GetPunctualLight() const -> const eastl::optional<PunctualLightDescription>& {
+        return mPunctualLight;
     }
 
     auto MeshNode::GetRenderData() const -> const renderer::MeshRenderDataHandle& {

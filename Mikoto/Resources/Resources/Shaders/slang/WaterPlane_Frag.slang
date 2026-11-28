@@ -16,6 +16,7 @@
 // locates the underwater path; atmosphere/fog attenuate the final surface radiance toward the
 // camera.
 
+#include "base/PunctualLighting_Helpers.slang"
 #include "base/AreaLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Camera_Helpers.slang"
@@ -361,7 +362,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
             else {
                 float falloff = saturate( 1 - sqrt( distanceSquared ) / radius );
                 float cosine = dot( normalize( -light.mDirection.xyz ), l );
-                float cone = light.mCutOff - light.mOuterCutOff > 1e-6 ? saturate( ( cosine - light.mOuterCutOff ) / ( light.mCutOff - light.mOuterCutOff ) ) : ( cosine >= light.mOuterCutOff ? 1.0 : 0.0 );
+                float cone = GetSpotConeAttenuation( cosine, light.mCutOff, light.mOuterCutOff );
                 attenuation = 1000 * falloff * falloff * cone;
             }
         }

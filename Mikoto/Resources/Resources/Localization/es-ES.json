@@ -1,4 +1,8 @@
 {
+  "inspector_inner_cone_angle": "Ángulo del cono interior",
+  "inspector_outer_cone_angle": "Ángulo del cono exterior",
+  "inspector_inner_cone_angle_hint": "Semiángulo en grados donde la luz empieza a atenuarse.",
+  "inspector_outer_cone_angle_hint": "Semiángulo en grados donde la luz llega a cero.",
   "renderer_infinite_grid": "Cuadrícula infinita",
   "renderer_grid_cell_size": "Tamaño de celda",
   "renderer_grid_opacity": "Opacidad",

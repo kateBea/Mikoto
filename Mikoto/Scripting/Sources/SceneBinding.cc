@@ -162,10 +162,11 @@ namespace mikoto::scripting {
         spot.set_function( "SetDirection", []( renderer::SpotLight& value, const core::float3& direction ) {
             value.SetDirection( direction );
         } );
-        spot.set_function( "GetAngle", &renderer::SpotLight::GetAngle );
-        spot.set_function( "SetAngle", &renderer::SpotLight::SetAngle );
-        spot.set_function( "GetSoftness", &renderer::SpotLight::GetSoftness );
-        spot.set_function( "SetSoftness", &renderer::SpotLight::SetSoftness );
+        spot.set_function( "GetInnerConeAngle", &renderer::SpotLight::GetInnerConeAngle );
+        spot.set_function( "SetInnerConeAngle", &renderer::SpotLight::SetInnerConeAngle );
+        spot.set_function( "GetOuterConeAngle", &renderer::SpotLight::GetOuterConeAngle );
+        spot.set_function( "SetOuterConeAngle", &renderer::SpotLight::SetOuterConeAngle );
+        spot.set_function( "SetConeAngles", &renderer::SpotLight::SetConeAngles );
 
         entity.set_function( "GetRigidBody", []( scene::Entity& entity ) -> scene::RigidBodyComponent* {
             if ( !entity.HasComponent<scene::RigidBodyComponent>() ) {

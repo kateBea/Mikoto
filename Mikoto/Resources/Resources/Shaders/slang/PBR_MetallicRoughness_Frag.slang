@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include "base/PunctualLighting_Helpers.slang"
 #include "base/AreaLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Base.slang"
@@ -275,9 +276,7 @@ float3 ComputeSpotLightContribution( float3 n, float3 v, LightInfo lightInfo, Ba
     // spotlight cone
     float theta = dot( normalize( -lightInfo.mDirection.xyz ), l );
 
-    float epsilon = lightInfo.mCutOff - lightInfo.mOuterCutOff;
-    float coneAttenuation = epsilon > 1e-6 ? saturate( ( theta - lightInfo.mOuterCutOff ) / epsilon )
-                                           : ( theta >= lightInfo.mOuterCutOff ? 1.0 : 0.0 );
+    float coneAttenuation = GetSpotConeAttenuation( theta, lightInfo.mCutOff, lightInfo.mOuterCutOff );
 
     // final attenuation
     float attenuation = distanceAttenuation * coneAttenuation;

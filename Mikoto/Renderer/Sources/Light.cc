@@ -93,19 +93,21 @@ namespace mikoto::renderer {
     }
 
 
-    auto SpotLight::SetAngle( float angleDeg ) -> void {
-        MKT_BEGIN_PROFILER();
-        mAngle = glm::clamp( angleDeg, 0.1f, GetMaxAngle() );
+    auto SpotLight::SetConeAngles( float innerDegrees, float outerDegrees ) -> void {
+        // Apply pairs together so imported inner angles are not clamped against
+        // the previous outer angle. Equal angles retain a hard-edged cone.
+        mOuterConeAngle = glm::clamp( outerDegrees, 0.0f, GetMaxConeAngle() );
+        mInnerConeAngle = glm::clamp( innerDegrees, 0.0f, mOuterConeAngle );
         UpdateCutoffs();
     }
 
-
-    auto SpotLight::SetSoftness( float softness ) -> void {
-        MKT_BEGIN_PROFILER();
-        mSoftness = glm::clamp( softness, 0.0f, GetMaxSoftness() );
-        UpdateCutoffs();
+    auto SpotLight::SetInnerConeAngle( float degrees ) -> void {
+        SetConeAngles( degrees, mOuterConeAngle );
     }
 
+    auto SpotLight::SetOuterConeAngle( float degrees ) -> void {
+        SetConeAngles( mInnerConeAngle, degrees );
+    }
 
     auto SpotLight::SetRadius( float radius ) -> void {
         MKT_BEGIN_PROFILER();
@@ -113,17 +115,9 @@ namespace mikoto::renderer {
     }
 
 
-    auto SpotLight::GetMaxSoftness() -> float {
-        MKT_BEGIN_PROFILER();
-        return 30.0f;
+    auto SpotLight::GetMaxConeAngle() -> float {
+        return 90.0f;
     }
-
-
-    auto SpotLight::GetMaxAngle() -> float {
-        MKT_BEGIN_PROFILER();
-        return 89.0f;
-    }
-
 
     auto SpotLight::GetDirection() const -> const core::float3 & {
         MKT_BEGIN_PROFILER();
@@ -131,15 +125,12 @@ namespace mikoto::renderer {
     }
 
 
-    auto SpotLight::GetAngle() const -> float {
-        MKT_BEGIN_PROFILER();
-        return mAngle;
+    auto SpotLight::GetInnerConeAngle() const -> float {
+        return mInnerConeAngle;
     }
 
-
-    auto SpotLight::GetSoftness() const -> float {
-        MKT_BEGIN_PROFILER();
-        return mSoftness;
+    auto SpotLight::GetOuterConeAngle() const -> float {
+        return mOuterConeAngle;
     }
 
 
@@ -163,11 +154,10 @@ namespace mikoto::renderer {
 
     auto SpotLight::UpdateCutoffs() -> void {
         MKT_BEGIN_PROFILER();
-        const float outer{ glm::radians( mAngle ) };
-        const float inner{ glm::radians( eastl::max( 0.0f, mAngle - mSoftness ) ) };
-
-        mCutOff = glm::cos( inner );
-        mOuterCutOff = glm::cos( outer );
+        // Upload cosine thresholds once; shading interpolates in cosine space.
+        // Clamp the 90-degree endpoint against floating-point cosine roundoff.
+        mCutOff = glm::max( 0.0f, glm::cos( glm::radians( mInnerConeAngle ) ) );
+        mOuterCutOff = glm::max( 0.0f, glm::cos( glm::radians( mOuterConeAngle ) ) );
     }
 
     auto DirectionalLight::SetNormalizedDirection( core::float3 direction ) -> void {

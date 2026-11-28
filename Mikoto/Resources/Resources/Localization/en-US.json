@@ -1,4 +1,8 @@
 {
+  "inspector_inner_cone_angle": "Inner cone angle",
+  "inspector_outer_cone_angle": "Outer cone angle",
+  "inspector_inner_cone_angle_hint": "Half-angle in degrees where the light starts fading.",
+  "inspector_outer_cone_angle_hint": "Half-angle in degrees where the light reaches zero.",
   "renderer_infinite_grid": "Infinite grid",
   "renderer_grid_cell_size": "Cell size",
   "renderer_grid_opacity": "Opacity",

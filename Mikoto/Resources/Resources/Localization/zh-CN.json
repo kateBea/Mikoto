@@ -1,4 +1,8 @@
 {
+  "inspector_inner_cone_angle": "内锥角",
+  "inspector_outer_cone_angle": "外锥角",
+  "inspector_inner_cone_angle_hint": "光照开始衰减的半角（度）。",
+  "inspector_outer_cone_angle_hint": "光照衰减为零的半角（度）。",
   "renderer_infinite_grid": "无限网格",
   "renderer_grid_cell_size": "单元格大小",
   "renderer_grid_opacity": "不透明度",

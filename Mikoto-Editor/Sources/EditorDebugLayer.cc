@@ -105,6 +105,11 @@ namespace mikoto::editor {
         // Resource barriers must be recorded before dynamic rendering begins.
         for ( core::u32 meshIndex{}; meshIndex < mModelHandle->GetMeshNodeCount(); ++meshIndex ) {
             asset::MeshNode* mesh{ MKT_ADDRESSOF( mModelHandle->GetMeshNode( meshIndex ) ) };
+
+            if ( !mesh->HasGeometry() ) {
+                continue;
+            }
+
             mCommandList->SetTransition( renderer::rhi::TransitionDescription{}
                 .AddBuffer( mesh->GetIndexBuffer().GetPtr(), renderer::rhi::ResourceStates::eIndexBuffer )
                 .AddBuffer( mesh->GetVertexBuffer().GetPtr(), renderer::rhi::ResourceStates::eVertexBuffer ) );
@@ -123,6 +128,11 @@ namespace mikoto::editor {
 
         for ( core::u32 meshIndex{}; meshIndex < mModelHandle->GetMeshNodeCount(); ++meshIndex ) {
             asset::MeshNode* mesh{ MKT_ADDRESSOF( mModelHandle->GetMeshNode( meshIndex ) ) };
+
+            if ( !mesh->HasGeometry() ) {
+                continue;
+            }
+
             mCommandList->BindIndexBuffer( mesh->GetIndexBuffer().GetPtr() );
             mCommandList->BindVertexBuffer( renderer::rhi::VertexBufferBinding{}
                 .SetBufferBinding( 0 )

@@ -15,6 +15,7 @@
 // Cache local-light illumination in cloud space, including extinction and geometry visibility.
 // This separates expensive light transport from per-pixel camera-ray integration.
 
+#include "base/PunctualLighting_Helpers.slang"
 #include "base/CloudLighting_Helpers.slang"
 #include "base/TerrainSampling_Helpers.slang"
 #include "Clouds_Common.slang"
@@ -44,7 +45,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             float window = saturate( 1 - pow( distance / light.mPositionRange.w, 4.0 ) );
             float attenuation = window * window / max( distance * distance, max( light.mParameters.y * light.mParameters.y, .01 ) );
             if ( light.mControl.x == 2 ) {
-                attenuation *= smoothstep( light.mDirectionOuter.w, max( light.mParameters.x, light.mDirectionOuter.w + 1e-5 ), dot( -direction, light.mDirectionOuter.xyz ) );
+                attenuation *= GetSpotConeAttenuation( dot( -direction, light.mDirectionOuter.xyz ), light.mParameters.x, light.mDirectionOuter.w );
             }
             if ( attenuation <= 0 ) {
                 continue;

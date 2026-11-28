@@ -96,7 +96,17 @@ namespace mikoto::asset {
         }
 
         if ( !options.mImportMesh ) {
-            data.mMeshNodes.clear();
+            // Mesh import options do not discard independent punctual lights.
+            eastl::erase_if( data.mMeshNodes, []( const auto& node ) {
+                return !node.mIsPunctualLight;
+            } );
+
+            for ( auto& node: data.mMeshNodes ) {
+                node.mHasGeometry = false;
+                node.mGeometrySourceIndex = -1;
+                node.mVertices.clear();
+                node.mIndices.clear();
+            }
         }
 
         if ( !options.mImportMaterials ) {
@@ -220,7 +230,7 @@ namespace mikoto::asset {
         RunImportJobs( data.mMeshNodes.size(), [&]( core::usize index ) {
             auto& mesh{ data.mMeshNodes[index] };
 
-            if ( mesh.mGeometrySourceIndex < 0 || mesh.mGeometrySourceIndex == index ) {
+            if ( mesh.mHasGeometry && ( mesh.mGeometrySourceIndex < 0 || mesh.mGeometrySourceIndex == index ) ) {
                 OptimizeMesh( mesh );
             }
         } );
@@ -320,6 +330,29 @@ namespace mikoto::asset {
         eastl::vector<GeometryResources> geometry( data.mMeshNodes.size() );
 
         for ( auto& meshNode: data.mMeshNodes ) {
+            auto meshCreateInfo{ MeshCreateDescription{}
+                .SetName( meshNode.mName )
+                .SetTransform( meshNode.mTransform ) };
+            meshCreateInfo.mHasGeometry = meshNode.mHasGeometry;
+
+            if ( meshNode.mIsPunctualLight ) {
+                meshCreateInfo.mPunctualLight = PunctualLightDescription{
+                    .mLightIntensity = meshNode.mLightIntensity,
+                    .mLightColor = meshNode.mLightColor,
+                    .mLightType = meshNode.mLightType,
+                    .mLightRange = meshNode.mLightRange,
+                    .mInnerConeAngle = meshNode.mInnerConeAngle,
+                    .mOuterConeAngle = meshNode.mOuterConeAngle,
+                };
+            }
+
+            // Light-only entries retain their authored data without allocating
+            // empty buffers, creating a material, or cooking collision geometry.
+            if ( !meshNode.mHasGeometry ) {
+                modelDescription.AddMesh( meshIndex++, meshCreateInfo );
+                continue;
+            }
+
             const core::usize source{ meshNode.mGeometrySourceIndex < 0 ? meshIndex : core::as<core::usize>( meshNode.mGeometrySourceIndex ) };
             const auto& sourceMesh{ data.mMeshNodes[source] };
             auto& resources{ geometry[source] };
@@ -356,12 +389,10 @@ namespace mikoto::asset {
                     eastl::span<const core::u32>{ sourceMesh.mIndices.data(), sourceMesh.mIndices.size() }, !meshNode.mSkinBinding.mJoints.empty() );
             }
 
-            auto meshCreateInfo{ MeshCreateDescription{}
-                .SetName( meshNode.mName )
+            meshCreateInfo
                 .SetVertices( resources.mVertices )
                 .SetIndices( resources.mIndices )
-                .SetTransform( meshNode.mTransform )
-                .SetMaterial( data.mMaterials[meshNode.MaterialIndex] ) };
+                .SetMaterial( data.mMaterials[meshNode.MaterialIndex] );
             meshCreateInfo.mMaterialSourceIndex = meshNode.MaterialIndex;
 
             meshCreateInfo.mCollisionVertices.reserve( sourceMesh.mVertices.size() );

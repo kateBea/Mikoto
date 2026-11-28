@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "PunctualLighting_Helpers.slang"
+
 // Both BSDF and light sampling can generate the same path. The power heuristic
 // combines their contributions while preserving each strategy's PDF.
 // Balance two sampling strategies with the squared-PDF power heuristic. A strategy with a much
@@ -196,8 +198,7 @@ float3 AnalyticalLight( Surface s, float3 view, uint index, uint lobes, inout ui
         attenuation = falloff * falloff / max( distance * distance, 0.0001 );
     }
     if ( light.mPositionType.w == 2.0 ) {
-        attenuation *= saturate( ( dot( -direction, normalize( light.mDirectionRadius.xyz ) ) - light.mSpot.y ) /
-                                 max( light.mSpot.x - light.mSpot.y, 1e-6 ) );
+        attenuation *= GetSpotConeAttenuation( dot( -direction, normalize( light.mDirectionRadius.xyz ) ), light.mSpot.x, light.mSpot.y );
     }
 
     float3 illumination = light.mColorIntensity.rgb * light.mColorIntensity.w;

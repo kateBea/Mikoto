@@ -87,6 +87,10 @@ namespace mikoto::asset {
         // Unsigned because it needs at least one material
         core::u32 MaterialIndex{};
 
+        // Geometry and light presence are independent. A light-only node has
+        // no vertex/index payload and must bypass mesh allocation.
+        bool mHasGeometry{ true };
+
         // KHR_lights_punctual
         bool mIsPunctualLight{ false };
 
@@ -94,9 +98,12 @@ namespace mikoto::asset {
         core::float3 mLightColor{ 1.0f, 1.0f, 1.0f };
         renderer::LightType mLightType{ renderer::LightType::eDirectional };
 
-        // For spot lights we get two aditional parameters
+        // Zero preserves an omitted (unbounded) glTF range; authored ranges are metres.
+        core::f32 mLightRange{};
+
+        // glTF stores cone half-angles in radians. Convert only at scene creation.
         core::f32 mInnerConeAngle{};
-        core::f32 mOuterConeAngle{};
+        core::f32 mOuterConeAngle{ glm::radians( 45.0f ) };
     };
 
     class ModelImporter {

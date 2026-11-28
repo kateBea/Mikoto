@@ -34,12 +34,13 @@ float CloudFormationRandom( uint value ) {
 
 // Blend two signed-distance lobes over a finite smoothing radius. The softened union joins
 // billows without a hard intersection crease.
-float CloudSmoothUnion( float a, float b, float radius ) {
+float CloudSmoothUnionSdf( float a, float b, float radius ) {
     float blend = saturate( .5 + .5 * ( b - a ) / radius );
     return lerp( b, a, blend ) - radius * blend * ( 1 - blend );
 }
 
-float CloudEllipsoidDistance( float3 p, float3 radius ) {
+// Approximate ellipsoid signed distance; the center uses its smallest radius.
+float CloudEllipsoidSdfApproximation( float3 p, float3 radius ) {
     float a = length( p / radius );
     float b = length( p / ( radius * radius ) );
     return b > 1e-6 ? a * ( a - 1 ) / b : -min( radius.x, min( radius.y, radius.z ) );
@@ -53,7 +54,7 @@ float CloudTaperedSegmentDistance( float3 p, float3 start, float3 end, float bot
 
 // Reconstruct the deterministic analytic formation from its seed. The same cloud parameters
 // produce the same coarse silhouette for modeling and density evaluation.
-float CloudFormationDistance( float3 p, float2 center, float radius, float height,
+float CloudFormationSdf( float3 p, float2 center, float radius, float height,
     float form, uint seed, float3 random ) {
     float thickness = lerp( .10, .44, saturate( form * .5 ) );
     thickness = lerp( thickness, .09, saturate( form - 2 ) );
@@ -74,7 +75,7 @@ float CloudFormationDistance( float3 p, float2 center, float radius, float heigh
         float3 centerLobe = origin + float3( cos( lobeAngle ) * radius * .8,
             radius * ( -.1 + lobeRandom * .75 ) * vertical, sin( lobeAngle ) * radius * .8 );
         float lobeRadius = radius * lerp( .42, .8, lobeRandom );
-        body = CloudSmoothUnion( body, CloudEllipsoidDistance( p - centerLobe, float3( lobeRadius, lobeRadius * vertical, lobeRadius ) ), radius * .12 );
+        body = CloudSmoothUnionSdf( body, CloudEllipsoidSdfApproximation( p - centerLobe, float3( lobeRadius, lobeRadius * vertical, lobeRadius ) ), radius * .12 );
     }
     body = max( body, height - radius * .85 * vertical - p.y );
     return body;

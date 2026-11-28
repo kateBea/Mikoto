@@ -164,8 +164,11 @@ struct AreaSurfaceLighting {
 
 // Evaluate diffuse and specular response for the representative area-light sample. Visibility
 // and light texture modulation are applied by the calling surface shader.
+#include "Specular_Helpers.slang"
+
 AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 n, float3 v,
-    float3 diffuseColor, float3 f0, float3 f90, float roughness ) {
+    float3 diffuseColor, float3 f0, float3 f90, float roughness,
+    bool customSpecular = false, float3 dielectricF0 = float3( 0.04 ), float specularStrength = 1.0 ) {
     AreaSurfaceLighting result = ( AreaSurfaceLighting )0;
     AreaLightSample sample = SampleAreaLight( light, position, n, v, roughness );
     result.mDirection = sample.mSpecularDirection;
@@ -193,7 +196,9 @@ AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 
     float diffuseLh = saturate( dot( sample.mDiffuseDirection, diffuseHalf ) );
     float burley90 = 2.0 * diffuseLh * diffuseLh * alpha - 0.5;
     float3 diffuseFresnel = f0 + ( f90 - f0 ) * pow( 1.0 - saturate( dot( v, diffuseHalf ) ), 5.0 );
-    result.mDiffuse = ( 1.0 - diffuseFresnel ) * diffuseColor / PI_Value * sample.mIrradiance *
+    float3 diffuseScale = customSpecular ? float3( GetSpecularDiffuseScale(
+        dielectricF0, specularStrength, dot( v, diffuseHalf ) ) ) : 1.0 - diffuseFresnel;
+    result.mDiffuse = diffuseScale * diffuseColor / PI_Value * sample.mIrradiance *
                      ( 1.0 + burley90 * pow( 1.0 - diffuseNl, 5.0 ) ) * ( 1.0 + burley90 * pow( 1.0 - nv, 5.0 ) );
 
     result.mSpecular = sample.mRectangle ? fresnel * sample.mRectangleSpecular * sample.mIrradiance : fresnel * geometryV * geometryL * distribution * AreaSpecularNormalization( sample, alpha ) * sample.mIrradiance / ( 4.0 * nl * nv );

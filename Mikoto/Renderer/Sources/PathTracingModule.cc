@@ -12,7 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Core/Profiler.hh>
+
+#include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PathTracingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 
 namespace mikoto::renderer {
 
@@ -44,6 +48,73 @@ namespace mikoto::renderer {
     auto PathTracingModule::Prepare( FrameGraph& graph, const scene::Scene* scene, const scene::Camera* camera, const RayTracingConfiguration& settings,
         renderer::rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void {
         mRayTracing.Prepare( graph, scene, camera, settings, environment, environmentScale, exposure, gamma );
+    }
+
+    auto PathTracingModule::RegisterSceneComposite( FrameGraph &graph, FGTextureHandle source, rhi::RenderResolution viewportResolution ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto [width, height]{ rhi::InferDimensions( viewportResolution ) };
+        auto &info{ graph.GetOrCreate<PathTracingInfo>() };
+        info.mSceneColor = graph.Create( FGTextureDescription{}
+            .SetName( "PathTracing_SceneColor" )
+            .SetWidth( width )
+            .SetHeight( height )
+            .SetFormat( rhi::Format::eRGBA16_FLOAT )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+        info.mSceneSampler = graph.Create( FGSamplerDescription{}
+            .SetName( "PathTracing_SceneSampler" )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
+        info.mSceneComposite = graph.Create( FGPipelineDescription{}
+            .SetName( "PathTracing_SceneComposite" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "FullQuad_Frag.slang", FGStageType::ePixel ) );
+
+        auto &lighting{ graph.GetOrCreate<GeomShadingModuleInfo>() };
+        lighting.mColorImage = info.mSceneColor;
+        lighting.mRasterColorImage = info.mSceneColor;
+        lighting.mRasterDepthImage = graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget;
+
+        // Never draw into the tracer's accumulation or a denoiser output. This
+        // copy is rebuilt each frame, so particles/text/wind cannot leave trails
+        // or contaminate later samples. Fullscreen sampling also handles differing
+        // trace/viewport extents without native API blits or hidden barriers.
+        graph.RegisterPass(
+            "PathTracing_SceneComposite",
+            FGPassType::eGraphics,
+            [source]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<PathTracingInfo>() };
+                builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( info.mSceneColor, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            },
+            [viewportResolution, source]( CommandContext &context, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<PathTracingInfo>() };
+                const auto [width, height]{ rhi::InferDimensions( viewportResolution ) };
+                struct Parameters {
+                    core::u32 mSource{};
+                    core::u32 mSampler{};
+                } parameters{
+                    .mSource = context.PushSRV( source ),
+                    .mSampler = context.PushSampler( info.mSceneSampler ),
+                };
+
+                context.PushConstants( parameters );
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                    .AddRenderTarget( info.mSceneColor, rhi::Color{}, rhi::LoadOp::eClear ) );
+                context.SetViewportState( rhi::ViewportState{}
+                    .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
+                context.BindPipeline( info.mSceneComposite );
+                context.Draw( 3 );
+                context.EndRender();
+            } );
     }
 
     auto PathTracingModule::ResetAccumulation() -> void {

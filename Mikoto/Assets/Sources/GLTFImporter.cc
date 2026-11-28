@@ -92,9 +92,14 @@ namespace mikoto::asset {
     using namespace mikoto::renderer::rhi;
 
     MKT_NODISCARD static auto LoadGltfDocument( const filesystem::Path& path ) -> fastgltf::Asset {
-        fastgltf::Parser parser{ fastgltf::Extensions::KHR_lights_punctual |
+        // Required texture transforms occur in SheenChair and ClearCoatCarPaint.
+        // Enable parsing only together with the per-map UV handling below.
+        fastgltf::Parser parser{ fastgltf::Extensions::KHR_texture_transform |
+                                 fastgltf::Extensions::KHR_lights_punctual |
                                  fastgltf::Extensions::KHR_materials_unlit |
                                  fastgltf::Extensions::KHR_materials_clearcoat |
+                                 fastgltf::Extensions::KHR_materials_sheen |
+                                 fastgltf::Extensions::KHR_materials_specular |
                                  fastgltf::Extensions::KHR_materials_emissive_strength |
                                  fastgltf::Extensions::KHR_mesh_quantization |
                                  fastgltf::Extensions::KHR_materials_pbrSpecularGlossiness };
@@ -1195,6 +1200,12 @@ namespace mikoto::asset {
         return paths;
     }
 
+    MKT_NODISCARD static auto GetTextureCoordinateSet( const fastgltf::TextureInfo &info ) -> core::i32 {
+        // The extension overrides textureInfo.texCoord, including an explicit UV0.
+        const auto set{ info.transform && info.transform->texCoordIndex ? *info.transform->texCoordIndex : info.texCoordIndex };
+        return core::as<core::i32>( set );
+    }
+
     static auto LoadMaterials( const fastgltf::Asset& model, const eastl::vector<filesystem::Path>& imagePaths,
         ModelDataDescription& modelData ) -> void {
         MKT_BEGIN_PROFILER();
@@ -1210,7 +1221,17 @@ namespace mikoto::asset {
                 const auto& texture{ model.textures.at( info.textureIndex ) };
 
                 if ( texture.imageIndex && !imagePaths.at( *texture.imageIndex ).IsEmpty() ) {
-                    props.mTextureBindings.emplace_back( imagePaths[*texture.imageIndex], PBRMap{ .mMapType = type } );
+                    PBRMap binding{ .mMapType = type };
+                    // KHR_texture_transform is a texture-info property, not an
+                    // image/material-wide transform. In SheenChair the normal
+                    // map and colour map deliberately tile at different scales.
+                    // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
+                    if ( const auto &transform{ info.transform } ) {
+                        binding.mTransform.mOffset = { transform->uvOffset[0], transform->uvOffset[1] };
+                        binding.mTransform.mScale = { transform->uvScale[0], transform->uvScale[1] };
+                        binding.mTransform.mRotation = transform->rotation;
+                    }
+                    props.mTextureBindings.emplace_back( imagePaths[*texture.imageIndex], binding );
                 }
             } };
 
@@ -1220,19 +1241,56 @@ namespace mikoto::asset {
             props.RoughnessFactor = pbr.roughnessFactor;
 
             if ( const auto& info{ pbr.baseColorTexture } ) {
-                props.BaseColorTextureSet = core::as<core::i32>( info->texCoordIndex );
+                props.BaseColorTextureSet = GetTextureCoordinateSet( *info );
                 bindTexture( *info, material::MapType::eBaseColor );
             }
 
             if ( const auto& info{ pbr.metallicRoughnessTexture } ) {
-                props.MetallicRoughnessTextureSet = core::as<core::i32>( info->texCoordIndex );
+                props.MetallicRoughnessTextureSet = GetTextureCoordinateSet( *info );
                 bindTexture( *info, material::MapType::eMetallicRoughness );
             }
 
             if ( const auto& info{ gltfMaterial.normalTexture } ) {
-                props.NormalTextureSet = core::as<core::i32>( info->texCoordIndex );
+                props.NormalTextureSet = GetTextureCoordinateSet( *info );
                 props.NormalScale = info->scale;
                 bindTexture( *info, material::MapType::eNormal );
+            }
+
+            // KHR_materials_specular
+            // Strength uses linear alpha; colour uses sRGB RGB. These decorate
+            // metallic/roughness and do not select the specular/glossiness workflow.
+            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular
+            if ( const auto& specular{ gltfMaterial.specular } ) {
+                props.mSpecular.mEnabled = true;
+                props.mSpecular.mFactor = specular->specularFactor;
+                props.mSpecular.mColorFactor = { specular->specularColorFactor[0], specular->specularColorFactor[1], specular->specularColorFactor[2] };
+                if ( const auto& info{ specular->specularTexture } ) {
+                    props.mSpecular.mFactorTextureSet = GetTextureCoordinateSet( *info );
+                    bindTexture( *info, material::MapType::eSpecularStrength );
+                }
+                if ( const auto& info{ specular->specularColorTexture } ) {
+                    props.mSpecular.mColorTextureSet = GetTextureCoordinateSet( *info );
+                    bindTexture( *info, material::MapType::eSpecularColor );
+                }
+            }
+
+            // KHR_materials_sheen
+            // Color factors are linear, color textures are sRGB, and roughness
+            // comes from linear alpha. Keep the layer separate from clearcoat.
+            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_sheen#sheen
+            if ( const auto& sheen{ gltfMaterial.sheen } ) {
+                props.mSheen.mColorFactor = { sheen->sheenColorFactor[0], sheen->sheenColorFactor[1], sheen->sheenColorFactor[2] };
+                props.mSheen.mRoughnessFactor = sheen->sheenRoughnessFactor;
+
+                if ( const auto& info{ sheen->sheenColorTexture } ) {
+                    props.mSheen.mColorTextureSet = GetTextureCoordinateSet( *info );
+                    bindTexture( *info, material::MapType::eSheenColor );
+                }
+
+                if ( const auto& info{ sheen->sheenRoughnessTexture } ) {
+                    props.mSheen.mRoughnessTextureSet = GetTextureCoordinateSet( *info );
+                    bindTexture( *info, material::MapType::eSheenRoughness );
+                }
             }
 
             if ( const auto& coat{ gltfMaterial.clearcoat } ) {
@@ -1241,20 +1299,20 @@ namespace mikoto::asset {
                 props.mSurfaceShading.mCoatRoughness = coat->clearcoatRoughnessFactor;
 
                 if ( const auto& info{ coat->clearcoatNormalTexture } ) {
-                    props.ClearCoatNormalTextureSet = core::as<core::i32>( info->texCoordIndex );
+                    props.ClearCoatNormalTextureSet = GetTextureCoordinateSet( *info );
                     props.ClearCoatNormalScale = info->scale;
                     bindTexture( *info, material::MapType::eClearCoatNormal );
                 }
             }
 
             if ( const auto& info{ gltfMaterial.occlusionTexture } ) {
-                props.OcclusionTextureSet = core::as<core::i32>( info->texCoordIndex );
+                props.OcclusionTextureSet = GetTextureCoordinateSet( *info );
                 props.OcclusionStrength = info->strength;
                 bindTexture( *info, material::MapType::eAmbientOcclusion );
             }
 
             if ( const auto& info{ gltfMaterial.emissiveTexture } ) {
-                props.EmissiveTextureSet = core::as<core::i32>( info->texCoordIndex );
+                props.EmissiveTextureSet = GetTextureCoordinateSet( *info );
                 bindTexture( *info, material::MapType::eEmissive );
             }
 
@@ -1283,13 +1341,13 @@ namespace mikoto::asset {
                 props.GlossinessFactor = specular->glossinessFactor;
 
                 if ( const auto& info{ specular->specularGlossinessTexture } ) {
-                    props.SpecularGlossinessSet = core::as<core::i32>( info->texCoordIndex );
+                    props.SpecularGlossinessSet = GetTextureCoordinateSet( *info );
                     bindTexture( *info, material::MapType::eSpecularGlossiness );
                 }
 
                 if ( const auto& info{ specular->diffuseTexture } ) {
                     // The spec/gloss diffuse map uses the renderer's base UV slot.
-                    props.BaseColorTextureSet = core::as<core::i32>( info->texCoordIndex );
+                    props.BaseColorTextureSet = GetTextureCoordinateSet( *info );
                     bindTexture( *info, material::MapType::eDiffuse );
                 }
             }

@@ -27,6 +27,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/Denoising/Denoiser.hh>
 #include <Renderer/Denoising/DlssInputs.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
@@ -124,7 +125,7 @@ namespace mikoto::renderer {
             core::u32 mOcclusionHistory{};
             glm::uvec4 mOcclusion{};// Enabled, samples, accumulated samples, cosine sampling.
             core::f32 mOcclusionMaxDistance{};
-            core::u32 mVolumePadding{};
+            core::u32 mSheenAlbedoLut{};
             core::u64 mVolumes{};
             core::u64 mDenoiser{};
             core::u64 mReconstruction{};
@@ -279,6 +280,8 @@ namespace mikoto::renderer {
         FGBufferHandle mSceneDataBuffer{};
         FGBufferHandle mViewEffectsBuffer{};
         FGBufferHandle mFrameConstantsBuffer{};
+        SheenModule mSheenModule{};
+        FGTextureHandle mSheenAlbedo{};
 
         // The main output holds direct lighting in hybrid mode and final radiance in path tracing.
         FGTextureHandle mRadianceOutput{};

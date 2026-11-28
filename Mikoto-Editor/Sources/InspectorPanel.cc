@@ -523,6 +523,94 @@ namespace mikoto::editor {
         }
     }
 
+    static auto EditSpecularProperties( material::SurfaceMaterial &material ) -> void {
+        // KHR_materials_specular: these controls decorate metallic/roughness.
+        DrawMaterialTextureSlot( material, material::MapType::eSpecularColor, MKT_LOC( "inspector_specular_color_texture" ).c_str() );
+        DrawMaterialTextureSlot( material, material::MapType::eSpecularStrength, MKT_LOC( "inspector_specular_strength_texture" ).c_str() );
+        auto settings{ material.GetSpecular() };
+        bool edited{};
+
+        if ( ImGui::BeginTable( "##SpecularProperties", 2,
+                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
+            const auto property{ []( const char *key ) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 0 );
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
+                ImGui::TableSetColumnIndex( 1 );
+                ImGui::SetNextItemWidth( -1.0f );
+            } };
+
+            property( "inspector_specular_enabled" );
+            edited |= imgui::CheckBox( "##SpecularEnabled", settings.mEnabled );
+
+            property( "inspector_specular_color_factor" );
+            edited |= ImGui::ColorEdit3( "##SpecularColor", glm::value_ptr( settings.mColorFactor ), ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+
+            property( "inspector_specular_strength_factor" );
+            edited |= DrawFloatProperty( "##SpecularStrength", &settings.mFactor, { 0.0f, 1.0f }, "%.3f", false );
+
+            property( "inspector_specular_color_uv" );
+            edited |= ImGui::Combo( "##SpecularColorUV", &settings.mColorTextureSet, "UV0\0UV1\0" );
+
+            property( "inspector_specular_strength_uv" );
+            edited |= ImGui::Combo( "##SpecularStrengthUV", &settings.mFactorTextureSet, "UV0\0UV1\0" );
+
+            ImGui::EndTable();
+        }
+
+        if ( edited ) {
+            material.SetSpecular( settings );
+        }
+    }
+
+    static auto EditSheenProperties( material::SurfaceMaterial &material ) -> void {
+        // KHR_materials_sheen: independent authoring controls for the surface layer.
+        DrawMaterialTextureSlot( material, material::MapType::eSheenColor, MKT_LOC( "inspector_sheen_color_texture" ).c_str() );
+        DrawMaterialTextureSlot( material, material::MapType::eSheenRoughness, MKT_LOC( "inspector_sheen_roughness_texture" ).c_str() );
+        auto settings{ material.GetSheen() };
+        bool edited{};
+
+        if ( ImGui::BeginTable( "##SheenProperties", 2,
+                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
+            const auto property{ []( const char *key ) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 0 );
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
+                ImGui::TableSetColumnIndex( 1 );
+                ImGui::SetNextItemWidth( -1.0f );
+            } };
+
+            property( "inspector_sheen_color_factor" );
+            edited |= ImGui::ColorEdit3( "##SheenColor", glm::value_ptr( settings.mColorFactor ) );
+
+            property( "inspector_sheen_roughness_factor" );
+            edited |= DrawFloatProperty( "##SheenRoughness", &settings.mRoughnessFactor, { 0.0f, 1.0f }, "%.3f", false );
+
+            property( "inspector_sheen_color_uv" );
+            edited |= ImGui::Combo( "##SheenColorUV", &settings.mColorTextureSet, "UV0\0UV1\0" );
+
+            property( "inspector_sheen_roughness_uv" );
+            edited |= ImGui::Combo( "##SheenRoughnessUV", &settings.mRoughnessTextureSet, "UV0\0UV1\0" );
+
+            property( "inspector_sheen_simpler_visibility" );
+            edited |= imgui::CheckBox( "##UseSimplerVisibilityTerm", settings.mUseSimplerVisibilityTerm );
+            if ( ImGui::IsItemHovered() ) {
+                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_sheen_simpler_visibility_hint" ).c_str() );
+            }
+            ImGui::EndTable();
+        }
+
+        if ( edited ) {
+            material.SetSheen( settings );
+        }
+    }
+
     static auto EditEmissionProperties( material::SurfaceMaterial &material ) -> void {
         DrawMaterialTextureSlot( material, material::MapType::eEmissive, MKT_LOC( "inspector_emission" ).c_str() );
 
@@ -841,6 +929,14 @@ namespace mikoto::editor {
                     DisplayTextureEditTreeNode( MKT_LOC( "inspector_roughness" ).c_str(), *material, EditRoughnessProperties );
                     DisplayTextureEditTreeNode( MKT_LOC( "inspector_ambient_occlusion" ).c_str(), *material, EditAmbientOcclusionProperties );
                     DisplayTextureEditTreeNode( MKT_LOC( "inspector_normals" ).c_str(), *material, EditNormalsProperties );
+                }
+                if ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ) {
+                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_sheen" ).c_str(), *material, EditSheenProperties );
+                }
+                if ( material->GetWorkflow() == material::Workflow::eMetallicRoughness &&
+                     ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ||
+                       newShadingModel == material::ShadingModel::eDielectric ) ) {
+                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_specular" ).c_str(), *material, EditSpecularProperties );
                 }
                 DisplayTextureEditTreeNode( MKT_LOC( "inspector_emission" ).c_str(), *material, EditEmissionProperties );
                 break;
@@ -5178,7 +5274,11 @@ namespace mikoto::editor {
                 f32 bottomAltitude{ volume.GetBottomAltitude() };
                 f32 layerThickness{ volume.GetLayerThickness() };
 
-                if ( DrawFloatProperty( MKT_LOC( "volume_bottom_altitude" ).c_str(), &bottomAltitude, { 0, 0 }, "%.3f", false ) ) {
+                // Cloud altitude is measured in metres. Use a sky-scale track
+                // instead of the unbounded property's -100..100 fallback, which
+                // snapped kilometre-scale heights down when grabbing the slider.
+                // Exact numeric input remains unrestricted by this track range.
+                if ( DrawFloatProperty( MKT_LOC( "volume_bottom_altitude" ).c_str(), &bottomAltitude, { 0.0f, 20000.0f }, "%.3f", false ) ) {
                     volume.SetBottomAltitude( bottomAltitude );
                 }
 

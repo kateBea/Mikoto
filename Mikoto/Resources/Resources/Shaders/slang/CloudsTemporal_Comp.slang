@@ -31,9 +31,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
     float4 current = cloudImages[parameters.mInput].Load( int3( pixel, 0 ) );
-    float4 transmission = cloudImages[parameters.mInputMetadata].Load( int3( pixel, 0 ) );
+    float4 transmittance = cloudImages[parameters.mInputMetadata].Load( int3( pixel, 0 ) );
     float3 result = current.rgb;
-    float3 resultTransmission = transmission.rgb;
+    float3 resultTransmittance = transmittance.rgb;
     if ( frame.mControl.z != 0 && frame.mControl.w == 0 && current.a > 0 ) {
         float2 uv = ( float2( pixel ) + .5 ) / frame.mScreen.zw;
         float3 origin;
@@ -57,42 +57,42 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         float2 oldUV = float2( clip.x / clip.w * .5 + .5, .5 - clip.y / clip.w * .5 );
         if ( clip.w > 0 && all( oldUV >= 0 ) && all( oldUV <= 1 ) ) {
             float4 history = cloudImages[parameters.mHistory].SampleLevel( cloudSamplers[frame.mResources.y], oldUV, 0 );
-            float4 historyTransmission = cloudImages[parameters.mHistoryMetadata].SampleLevel( cloudSamplers[frame.mResources.y], oldUV, 0 );
+            float4 historyTransmittance = cloudImages[parameters.mHistoryMetadata].SampleLevel( cloudSamplers[frame.mResources.y], oldUV, 0 );
             float expectedDistance = length( previousPosition - frame.mPreviousCamera.xyz );
             float tolerance = max( frame.mMarch.x * 8, current.a * .04 );
             // Reject history when the cloud distance or foreground-occluder distance changed.
             // Otherwise an old cloud/background layer can leak across a newly exposed edge.
             bool sameCloud = history.a > 0 && abs( history.a - expectedDistance ) < tolerance;
-            bool sameOccluder = abs( historyTransmission.a - transmission.a ) < max( 2, transmission.a * .02 );
+            bool sameOccluder = abs( historyTransmittance.a - transmittance.a ) < max( 2, transmittance.a * .02 );
             if ( sameCloud && sameOccluder ) {
                 // Bound the accepted history by current neighboring radiance and transmission.
                 // Clipping suppresses stale bright or dark trails while retaining useful
                 // temporal samples.
-                float3 minimum = current.rgb;
-                float3 maximum = current.rgb;
-                float3 lowT = transmission.rgb;
-                float3 highT = transmission.rgb;
+                float3 minimumRadiance = current.rgb;
+                float3 maximumRadiance = current.rgb;
+                float3 minimumTransmittance = transmittance.rgb;
+                float3 maximumTransmittance = transmittance.rgb;
                 for ( int y = -kCloudHistoryClampRadius; y <= kCloudHistoryClampRadius; ++y ) {
                     for ( int x = -kCloudHistoryClampRadius; x <= kCloudHistoryClampRadius; ++x ) {
                         int2 neighbor = clamp( int2( pixel ) + int2( x, y ), int2( 0 ), int2( frame.mScreen.zw ) - 1 );
                         float3 sample = cloudImages[parameters.mInput].Load( int3( neighbor, 0 ) ).rgb;
-                        float3 sampleT = cloudImages[parameters.mInputMetadata].Load( int3( neighbor, 0 ) ).rgb;
-                        minimum = min( minimum, sample );
-                        maximum = max( maximum, sample );
-                        lowT = min( lowT, sampleT );
-                        highT = max( highT, sampleT );
+                        float3 sampleTransmittance = cloudImages[parameters.mInputMetadata].Load( int3( neighbor, 0 ) ).rgb;
+                        minimumRadiance = min( minimumRadiance, sample );
+                        maximumRadiance = max( maximumRadiance, sample );
+                        minimumTransmittance = min( minimumTransmittance, sampleTransmittance );
+                        maximumTransmittance = max( maximumTransmittance, sampleTransmittance );
                     }
                 }
-                result = lerp( current.rgb, clamp( history.rgb, minimum, maximum ), frame.mMarch.z );
-                resultTransmission = lerp( transmission.rgb, clamp( historyTransmission.rgb, lowT, highT ), frame.mMarch.z );
+                result = lerp( current.rgb, clamp( history.rgb, minimumRadiance, maximumRadiance ), frame.mMarch.z );
+                resultTransmittance = lerp( transmittance.rgb, clamp( historyTransmittance.rgb, minimumTransmittance, maximumTransmittance ), frame.mMarch.z );
             }
         }
     }
     // History at a moving edge must not reintroduce the HDR sun behind a ray
     // that the current frame has already resolved as fully opaque.
-    if ( all( transmission.rgb == 0 ) ) {
-        resultTransmission = 0;
+    if ( all( transmittance.rgb == 0 ) ) {
+        resultTransmittance = 0;
     }
     cloudOutputs[parameters.mOutput][pixel] = float4( result, current.a );
-    cloudOutputs[parameters.mMetadata][pixel] = float4( resultTransmission, transmission.a );
+    cloudOutputs[parameters.mMetadata][pixel] = float4( resultTransmittance, transmittance.a );
 }

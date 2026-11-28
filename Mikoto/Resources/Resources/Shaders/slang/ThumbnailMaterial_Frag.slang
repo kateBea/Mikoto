@@ -16,6 +16,7 @@
 
 #include "base/Thumbnail_Helpers.slang"
 #include "base/SurfaceShading_Helpers.slang"
+#include "base/Specular_Helpers.slang"
 #include "base/Bloom_Helpers.slang"
 
 struct PreviewOutput {
@@ -84,7 +85,7 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
     }
     float3 coatNormal = normal;
     if ( model == SURFACE_CLEAR_COAT && draw.mClearCoatNormalIndex >= 0 ) {
-        float2 uv = PreviewUv( draw, input, draw.mClearCoatNormalTextureSet );
+        float2 uv = PreviewUv( draw, input, draw.mClearCoatNormalTextureSet, MaterialMapClearCoatNormal );
         float3 dp1 = ddx( input.mWorld );
         float3 dp2 = ddy( input.mWorld );
         float2 duv1 = ddx( uv );
@@ -103,7 +104,7 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         }
     }
     if ( model != SURFACE_FLAT && draw.mTextures0.y >= 0 ) {
-        float2 uv = PreviewUv( draw, input, draw.mUv0.y );
+        float2 uv = PreviewUv( draw, input, draw.mUv0.y, MaterialMapNormal );
         float3 dp1 = ddx( input.mWorld );
         float3 dp2 = ddy( input.mWorld );
         float2 duv1 = ddx( uv );
@@ -124,14 +125,14 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
     if ( model == SURFACE_FLAT ) {
         normal = dot( flatNormal, view ) < 0 && draw.mFlags.z > 0.5 ? -flatNormal : flatNormal;
     }
-    float4 packed = PreviewTexture( draw.mTextures0.z, PreviewUv( draw, input, draw.mUv0.z ), float4( 1 ) );
+    float4 packed = PreviewTexture( draw.mTextures0.z, PreviewUv( draw, input, draw.mUv0.z, MaterialMapMetallicRoughness ), float4( 1 ) );
     float metallic = saturate( draw.mFactors.x * packed.b *
-                               PreviewTexture( draw.mTextures1.y, PreviewUv( draw, input, draw.mUv0.z ), float4( 1 ) ).r );
+                               PreviewTexture( draw.mTextures1.y, PreviewUv( draw, input, draw.mUv0.z, MaterialMapMetallic ), float4( 1 ) ).r );
     float roughness =
             clamp( draw.mFactors.y * packed.g *
-                           PreviewTexture( draw.mTextures1.z, PreviewUv( draw, input, draw.mUv0.z ), float4( 1 ) ).r,
+                           PreviewTexture( draw.mTextures1.z, PreviewUv( draw, input, draw.mUv0.z, MaterialMapRoughness ), float4( 1 ) ).r,
                    0.045, 1.0 );
-    float ao = lerp( 1.0, PreviewTexture( draw.mTextures1.x, PreviewUv( draw, input, draw.mUv1.x ), float4( 1 ) ).r,
+    float ao = lerp( 1.0, PreviewTexture( draw.mTextures1.x, PreviewUv( draw, input, draw.mUv1.x, MaterialMapOcclusion ), float4( 1 ) ).r,
                      saturate( draw.mFactors.w ) );
     float3 light = scene.mLightDirection.xyz;
     float3 halfVector = normalize( view + light );
@@ -148,7 +149,23 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         metallic = 0;
         transmission = saturate( draw.mSurfaceShading.y );
     }
-    float3 fresnel = f0 + ( 1.0 - f0 ) * pow( 1.0 - vh, 5.0 );
+    // KHR_materials_specular: match the scene material, including texture roles
+    // and F90, so thumbnails do not retain highlights at zero strength.
+    bool customSpecular = draw.mSpecularOptions.x != 0 && draw.mSpecularOptions.y != 0 &&
+        ( model == SURFACE_PBR || model == SURFACE_CLEAR_COAT || model == SURFACE_DIELECTRIC );
+    float strength = 1.0;
+    float3 dielectricF0 = model == SURFACE_DIELECTRIC ? f0 : float3( 0.04 );
+    float f90 = 1.0;
+    if ( customSpecular ) {
+        int4 info = draw.mSpecularTextureInfo;
+        strength = draw.mSpecularColorStrength.a * PreviewTexture( info.x, PreviewUv( draw, input, info.z, MaterialMapSpecularStrength ), float4( 1 ) ).a;
+        float3 color = draw.mSpecularColorStrength.rgb * GetSpecularLinearColor(
+            PreviewTexture( info.y, PreviewUv( draw, input, info.w, MaterialMapSpecularColor ), float4( 1 ) ).rgb );
+        dielectricF0 = GetSpecularInterfaceF0( dielectricF0, color );
+        f0 = lerp( dielectricF0 * strength, base.rgb, metallic );
+        f90 = lerp( strength, 1.0, metallic );
+    }
+    float3 fresnel = GetSpecularFresnel( f0, f90, vh );
     float alpha = roughness * roughness;
     float alpha2 = alpha * alpha;
     float denominator = nh * nh * ( alpha2 - 1.0 ) + 1.0;
@@ -156,18 +173,34 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
     float k = ( roughness + 1.0 ) * ( roughness + 1.0 ) / 8.0;
     float geometry = nv / ( nv * ( 1.0 - k ) + k ) * nl / max( nl * ( 1.0 - k ) + k, 1e-6 );
     float3 specular = distribution * geometry * fresnel / max( 4.0 * nv * nl, 0.001 );
-    float3 diffuse = ( 1.0 - fresnel ) * ( 1.0 - metallic ) * (1 - transmission) * base.rgb / 3.14159265;
+    float3 diffuseScale = customSpecular ? float3( GetSpecularDiffuseScale( dielectricF0, strength, vh ) ) : 1.0 - fresnel;
+    float3 diffuse = diffuseScale * ( 1.0 - metallic ) * (1 - transmission) * base.rgb / 3.14159265;
     float visibility = PreviewVisibility( scene, input.mWorld, normal );
+    float4 sheen = draw.mSheenColorRoughness;
+    bool simplerVisibility = draw.mSheenOptions.x != 0;
+    float sheenAlbedo = 0.0;
+    if ( any( sheen.rgb > 0.0 ) ) {
+        sheen.rgb *= GetSheenLinearColor( PreviewTexture( draw.mSheenTextureInfo.x,
+            PreviewUv( draw, input, draw.mSheenTextureInfo.z, MaterialMapSheenColor ), float4( 1 ) ).rgb );
+        sheen.a *= PreviewTexture( draw.mSheenTextureInfo.y,
+            PreviewUv( draw, input, draw.mSheenTextureInfo.w, MaterialMapSheenRoughness ), float4( 1 ) ).a;
+        sheenAlbedo = GetSheenDirectionalAlbedo( previewTextures[draw.mSheenOptions.w], nv, sheen.a, simplerVisibility );
+    }
     float3 direct = SurfaceDirect( ( diffuse + specular ) * nl, ( 1 - metallic ) * base.rgb * 0.96,
-                                  f0, roughness, normal, view, light, model, draw.mSurfaceShading, draw.mShadingModel.y, SurfaceStylized( model ) ? visibility : 1.0, coatNormal ) *
+                                  f0, roughness, normal, view, light, model, draw.mSurfaceShading, draw.mShadingModel.y, SurfaceStylized( model ) ? visibility : 1.0, coatNormal, 1.0, sheen, simplerVisibility, sheenAlbedo ) *
                     scene.mLightColor.rgb * scene.mLightColor.w *
                     ( SurfaceStylized( model ) ? 1.0 : visibility );
-    float3 ambientFresnel = f0 + ( max( float3( 1.0 - roughness ), f0 ) - f0 ) * pow( 1.0 - nv, 5.0 );
+    float3 ambientFresnel = f0 + ( max( float3( f90 * ( 1.0 - roughness ) ), f0 ) - f0 ) * pow( 1.0 - nv, 5.0 );
+    float3 ambientDiffuseScale = customSpecular ? float3( GetSpecularDiffuseScale( dielectricF0, strength, nv ) ) : 1.0 - ambientFresnel;
     float3 reflection = PreviewBlurredEnvironment( reflect( -view, normal ), roughness );
     float3 ambient =
-            ( ( 1.0 - metallic ) * (1 - transmission) * ( 1.0 - ambientFresnel ) * base.rgb * PreviewBlurredEnvironment( normal, 1.0 ) +
+            ( ( 1.0 - metallic ) * (1 - transmission) * ambientDiffuseScale * base.rgb * PreviewBlurredEnvironment( normal, 1.0 ) +
               reflection * ambientFresnel ) *
             scene.mSettings.z * ao;
+    if ( any( sheen.rgb > 0.0 ) ) {
+        ambient = ambient * GetSheenBaseScale( sheen.rgb, sheenAlbedo, simplerVisibility ) +
+            PreviewBlurredEnvironment( reflect( -view, normal ), sheen.a ) * sheen.rgb * sheenAlbedo * GetSheenLobeScale( sheenAlbedo, simplerVisibility ) * scene.mSettings.z * ao;
+    }
     if ( SurfaceStylized( model ) ) {
         ambient = ( 1 - metallic ) * base.rgb * 0.96 * PreviewBlurredEnvironment( normal, 1.0 ) * scene.mSettings.z * ao;
     } else if ( model == SURFACE_CLEAR_COAT && draw.mSurfaceShading.x > 0 ) {
@@ -179,7 +212,7 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
     float3 emission = draw.mUv1.z == 4
                               ? float3( 0 )
                               : draw.mEmission.rgb * draw.mEmission.w *
-                                        pow( max( PreviewTexture( draw.mTextures0.w, PreviewUv( draw, input, draw.mUv0.w ),
+                                        pow( max( PreviewTexture( draw.mTextures0.w, PreviewUv( draw, input, draw.mUv0.w, MaterialMapEmissive ),
                                                                   float4( 1 ) )
                                                           .rgb,
                                                   0.0 ),
@@ -192,7 +225,7 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         float3 ray = refract( -view, normal, 1 / ior );
         float pathLength = draw.mSurfaceShading.z / max( abs( dot( ray, normal ) ), 0.1 );
         float3 absorption = pow( max( draw.mDielectricAttenuation.rgb, 0.0001 ), pathLength / max( draw.mDielectricAttenuation.a, 0.001 ) );
-        float fresnelV = f0.x + (1 - f0.x) * pow( 1 - nv, 5.0 );
+        float fresnelV = customSpecular ? 1.0 - GetSpecularDiffuseScale( dielectricF0, strength, nv ) : f0.x + (1 - f0.x) * pow( 1 - nv, 5.0 );
         ambient += PreviewBlurredEnvironment( ray, roughness ) * absorption * base.rgb * transmission * (1 - fresnelV) * scene.mSettings.z;
     }
     float3 color = max( direct + ambient + emission, 0.0 );

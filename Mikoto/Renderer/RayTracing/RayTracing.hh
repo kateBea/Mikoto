@@ -92,6 +92,16 @@ namespace mikoto::renderer {
         core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
         core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
         core::float4 mCheckerboardOffset{};
+        // KHR_materials_sheen; matches MaterialRecord.
+        core::float4 mSheenColorRoughness{};
+        glm::ivec4 mSheenTextureInfo{ -1, -1, 0, 0 };
+        glm::uvec4 mSheenOptions{};
+        // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
+        core::float4 mSpecularColorStrength{ 1.0f };
+        glm::ivec4 mSpecularTextureInfo{ -1, -1, 0, 0 };
+        glm::uvec4 mSpecularOptions{};
+        // KHR_texture_transform: two affine UV rows per MapType.
+        eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
     };
 
     struct Light {

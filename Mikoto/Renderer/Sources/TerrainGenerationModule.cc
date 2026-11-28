@@ -842,7 +842,8 @@ namespace mikoto::renderer {
             return;
         }
         const auto &info{ b.Get<TerrainGenerationInfo>() };
-        // The path-traced display overlay has no raster lights, shadow maps or IBL.
+        // HDR landscape composition uses raster light/shadow/IBL inputs in both
+        // render paths. The optional LDR/debug overlay remains unlit.
         const auto *lighting{ hdr ? &b.Get<GeomShadingModuleInfo>() : nullptr };
         const auto *lights{ hdr ? &b.Get<PrepassModuleInfo>() : nullptr };
         const auto *shadows{ hdr ? &b.Get<ShadowMapInfo>() : nullptr };
@@ -997,6 +998,11 @@ namespace mikoto::renderer {
                     builder.UseResource( b.Get<PrepassModuleInfo>().mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                     const auto &shadows{ b.Get<ShadowMapInfo>() };
                     builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                    for ( const auto receiver: shadows.mGrassReceiverData ) {
+                        if ( receiver.mHandle ) {
+                            builder.UseResource( receiver, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                        }
+                    }
                     for ( const auto map: shadows.mMaps ) {
                         builder.UseResource( map, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                     }

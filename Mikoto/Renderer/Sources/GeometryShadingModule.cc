@@ -34,6 +34,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/ForwardRenderer/Passes/IndirectLightingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
@@ -950,8 +951,81 @@ namespace mikoto::renderer {
         RegisterShading( graph, false, true );
     }
 
-    auto GeometryShadingModule::RegisterContours( FrameGraph &graph ) -> void {
-        RegisterShading( graph, false, false, true );
+    auto GeometryShadingModule::RegisterContourShell( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        // The silhouette shaders consume only the five geometry/material pointers
+        // at the front of the PBR layout. A path-traced composite needs no SSAO,
+        // reflection or lighting resources just to draw an expanded outline shell.
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Stylized_Contours_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( false )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .PushShader( "StylizedContour_Vert.slang", FGStageType::eVertex )
+            .PushShader( "StylizedContour_Frag.slang", FGStageType::ePixel ) ) };
+        graph.RegisterPass(
+            "Stylized_Contours",
+            FGPassType::eGraphics,
+            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
+                for ( const auto buffer: { geometry.mGeometryAllocBuffer, geometry.mAttributeBuffer, geometry.mIndexBuffer,
+                         geometry.mGeometryBuffer, geometry.mInstanceBuffer, geometry.mDrawInstanceBuffer,
+                         geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mMaterialsBuffer } ) {
+                    builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                }
+                builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
+                builder.UseResource( lighting.mRasterDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
+                builder.UseResource( lighting.mRasterColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            },
+            [this, pipeline]( CommandContext &context, core::Blackboard &blackboard ) {
+                if ( !mGeometryManagement->HasStylizedContours() ) {
+                    return;
+                }
+                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
+                const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
+                const auto [width, height]{ InferDimensions( mResolution ) };
+                struct Parameters {
+                    SPointer mGeometryDescriptions{};
+                    SPointer mSkinning{};
+                    SPointer mGeometry{};
+                    SPointer mCamera{};
+                    SPointer mMaterials{};
+                } parameters{
+                    .mGeometryDescriptions = context.GetDeviceBufferAddress( geometry.mGeometryAllocBuffer ),
+                    .mSkinning = context.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
+                    .mGeometry = context.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
+                    .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mMaterials = context.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
+                };
+                context.PushConstants( parameters );
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                    .AddDepthTarget( lighting.mRasterDepthImage, rhi::LoadOp::eLoad )
+                    .AddRenderTarget( lighting.mRasterColorImage, rhi::Color{}, rhi::LoadOp::eLoad ) );
+                context.SetViewportState( rhi::ViewportState{}
+                    .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
+                context.BindPipeline( pipeline );
+                mGeometryManagement->DrawInstancesIndirect( context, GeometryDrawGroup::eAll );
+                context.EndRender();
+            } );
+    }
+
+    auto GeometryShadingModule::RegisterContours( FrameGraph &graph, bool rasterLighting ) -> void {
+        if ( rasterLighting ) {
+            RegisterShading( graph, false, false, true );
+        }
+        else {
+            RegisterContourShell( graph );
+        }
 
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
         const auto mask{ prepass.mGBufferContourTarget };
@@ -1140,6 +1214,7 @@ namespace mikoto::renderer {
                 builder.UseResource( subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
                     FGPipelineStage::eDepthTarget, ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
+                builder.UseResource( blackboard.Get<SheenModuleInfo>().mAlbedo, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( finalCompData.mBrdfColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( finalCompData.mPrefilterCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( finalCompData.mIrradianceCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );

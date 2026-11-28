@@ -52,7 +52,7 @@ void main( uint3 voxel : SV_DispatchThreadID ) {
     }
     CloudRecord cloud = LoadCloud( frame, parameters.mVolume );
     float3 p = ( float3( voxel ) + .5 ) / float3( frame.mResolution.xyz ) - .5;
-    float distance = CloudBoxDistance( p );
+    float distance = CloudBoxSdf( p );
     float densityScale = 1;
     float detailType = cloud.mShape.y;
     float profile = 1;

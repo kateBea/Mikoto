@@ -155,7 +155,7 @@ float VolumeSeededCloudProfile( VolumeRecord medium, float3 local ) {
             float form = clamp( medium.mCloudProfile.x + ( weather - .5 ) * medium.mCloudWeather.z * 2, 0, 3 );
             float radius = spacing * ( .14 + regional * .38 ) * scale * lerp( .8, 1.2, random.x * variation );
             float height = -.08 + ( random.y - .5 ) * .20 * variation * medium.mCloudWeather.w;
-            nearest = min( nearest, CloudFormationDistance( p, center, radius, height, form, seed, random ) );
+            nearest = min( nearest, CloudFormationSdf( p, center, radius, height, form, seed, random ) );
         }
     }
 

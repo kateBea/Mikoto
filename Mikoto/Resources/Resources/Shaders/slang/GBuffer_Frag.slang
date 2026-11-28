@@ -101,7 +101,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCameraDataID )[0];
 
     // NORMAL
-    float2 normalUvs = materialInfo.mNormalTextureSet == 0 ? input.mUv0 : input.mUv1;
+    float2 normalUvs = GetMaterialTextureUV( materialInfo, MaterialMapNormal, ( materialInfo.mNormalTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
     float3 N = ( uint( materialInfo.mSubsurface.z ) != SURFACE_FLAT && materialInfo.mNormalIndex != INVALID_TEXTURE_INDEX )
                        ? GetNormalFromMap( textures[materialInfo.mNormalIndex], samplers[parameters.mBasicSamplerID],
                                            normalUvs, input.mNormal, input.mWorldPos, materialInfo.mNormalScale )
@@ -125,7 +125,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     // Store linear base color for the G-buffer debug view.
     o.mColor = float4( 0 );
     if ( materialInfo.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS ) {
-        float2 baseColorUvs = materialInfo.mBaseColorTextureSet == 0 ? input.mUv0 : input.mUv1;
+        float2 baseColorUvs = GetMaterialTextureUV( materialInfo, GetMaterialBaseMap( materialInfo ), ( materialInfo.mBaseColorTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
 
         float4 albedo = ( materialInfo.mAlbedoIndex != INVALID_TEXTURE_INDEX )
                                 ? SRGBtoLINEAR( textures[materialInfo.mAlbedoIndex].Sample( samplers[parameters.mBasicSamplerID],
@@ -136,7 +136,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     }
 
     if ( materialInfo.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ) {
-        float2 diffuseUvs = materialInfo.mBaseColorTextureSet == 0 ? input.mUv0 : input.mUv1;
+        float2 diffuseUvs = GetMaterialTextureUV( materialInfo, GetMaterialBaseMap( materialInfo ), ( materialInfo.mBaseColorTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
 
         float4 diffuse = ( materialInfo.mDiffuseIndex != INVALID_TEXTURE_INDEX )
                                  ? SRGBtoLINEAR( textures[materialInfo.mDiffuseIndex].Sample(
@@ -153,7 +153,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
 
         if ( materialInfo.mEmissiveIndex != INVALID_TEXTURE_INDEX ) {
             Texture2D emissiveMap = textures[materialInfo.mEmissiveIndex];
-            float2 emissiveUvSet = materialInfo.mEmissiveTextureSet == 0 ? input.mUv0 : input.mUv1;
+            float2 emissiveUvSet = GetMaterialTextureUV( materialInfo, MaterialMapEmissive, ( materialInfo.mEmissiveTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
 
             float3 emissive =
                     SRGBtoLINEAR( emissiveMap.Sample( samplers[parameters.mBasicSamplerID], emissiveUvSet ) ).rgb;

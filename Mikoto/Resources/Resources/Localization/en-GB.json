@@ -1,4 +1,13 @@
 {
+  "inspector_sheen": "Sheen",
+  "inspector_sheen_color_texture": "Sheen color texture",
+  "inspector_sheen_roughness_texture": "Sheen roughness texture",
+  "inspector_sheen_color_factor": "Color factor",
+  "inspector_sheen_roughness_factor": "Roughness factor",
+  "inspector_sheen_color_uv": "Color UV set",
+  "inspector_sheen_roughness_uv": "Roughness UV set",
+  "inspector_sheen_simpler_visibility": "Use simpler visibility term",
+  "inspector_sheen_simpler_visibility_hint": "Off: full Charlie visibility. On: cheaper Ashikhmin visibility, which can lose energy conservation.",
   "inspector_inner_cone_angle": "Inner cone angle",
   "inspector_outer_cone_angle": "Outer cone angle",
   "inspector_inner_cone_angle_hint": "Half-angle in degrees where the light starts fading.",
@@ -2611,5 +2620,13 @@
   "preferences_console": "Console",
   "preferences_console_use_editor_font": "Use editor font",
   "preferences_console_font": "Console font",
-  "preferences_console_text_scale": "Console text scale"
+  "preferences_console_text_scale": "Console text scale",
+    "inspector_specular": "Specular (glTF)",
+    "inspector_specular_enabled": "Enabled",
+    "inspector_specular_strength_texture": "Strength texture (A)",
+    "inspector_specular_color_texture": "Colour texture (RGB)",
+    "inspector_specular_strength_factor": "Strength",
+    "inspector_specular_color_factor": "Colour factor",
+    "inspector_specular_strength_uv": "Strength UV",
+    "inspector_specular_color_uv": "Colour UV"
 }

@@ -32,38 +32,42 @@ static const float kCloudSunDetailWeight = .5;
 static const float kCloudMultipleScatteringDecay = .5;
 
 float3 CloudIncidentSun( CloudsFrameData frame, CloudRecord cloud, float3 position,
-    float cosine, float4 field, float3 opticalDepth ) {
-    float3 sun = frame.mSunColor.rgb;
+    float cosTheta, float4 field, float3 opticalDepth ) {
+    float3 sunRadiance = frame.mSunColor.rgb;
     if ( frame.mFiltering.z != 0 ) {
         AtmosphereData atmosphere = LoadBufferValue<AtmosphereData>( frame.mAtmosphere, 0 );
-        sun = AtmosSurfaceSun( atmosphere, position, cloudWeatherMaps[frame.mAtmosphereTextures.x], cloudSamplers[frame.mAtmosphereTextures.w] );
+        sunRadiance = AtmosSurfaceSun( atmosphere, position, cloudWeatherMaps[frame.mAtmosphereTextures.x], cloudSamplers[frame.mAtmosphereTextures.w] );
     }
     float g = cloud.mScatteringPhase.w;
-    float phase = .85 * CloudPhase( cosine, g ) + .15 * CloudPhase( cosine, -.2 );
-    float3 energy = exp( -opticalDepth ) * phase;
-    float weight = saturate( frame.mMarch.w );
-    float attenuation = .5;
-    float profile = cloud.mFlags.y >= 2 ? saturate( field.a ) : 1;
-    float probability = lerp( 1, profile, saturate( frame.mDetail.x ) );
+    float henyeyGreensteinPhase = .85 * CloudHenyeyGreenstein( cosTheta, g ) + .15 * CloudHenyeyGreenstein( cosTheta, -.2 );
+    // Beer-Lambert: transmittance T = exp(-opticalDepth).
+    float3 beerLambertTransmittance = exp( -opticalDepth );
+    float3 scatteredSunlight = beerLambertTransmittance * henyeyGreensteinPhase;
+    float scatteringOrderWeight = saturate( frame.mMarch.w );
+    float scatteringOrderAttenuation = .5;
+    float cloudProfile = cloud.mFlags.y >= 2 ? saturate( field.a ) : 1;
+    float densityScatteringWeight = lerp( 1, cloudProfile, saturate( frame.mDetail.x ) );
 
     // Approximate successive scattering orders with weaker extinction and a less directional
     // phase lobe. These low-order terms fill dense cloud interiors without tracing secondary
     // camera paths.
     for ( uint order = 1; order <= kCloudMultipleScatteringOrders; ++order ) {
         g *= .5;
-        float towardSun = saturate( cosine );
+        float towardSun = saturate( cosTheta );
         float interior = saturate( -field.r / max( cloud.mShape.z * .08, .001 ) );
-        float relaxation = lerp( attenuation, attenuation * lerp( 1, .2, interior ), towardSun * saturate( frame.mDetail.y ) );
-        energy += probability * weight * exp( -opticalDepth * relaxation ) * CloudPhase( cosine, g );
-        weight *= kCloudMultipleScatteringDecay;
-        attenuation *= kCloudMultipleScatteringDecay;
+        float multipleScatteringExtinctionScale = lerp( scatteringOrderAttenuation, scatteringOrderAttenuation * lerp( 1, .2, interior ), towardSun * saturate( frame.mDetail.y ) );
+        float3 multipleScatteringTransmittance = exp( -opticalDepth * multipleScatteringExtinctionScale );
+        float henyeyGreensteinOrderPhase = CloudHenyeyGreenstein( cosTheta, g );
+        scatteredSunlight += densityScatteringWeight * scatteringOrderWeight * multipleScatteringTransmittance * henyeyGreensteinOrderPhase;
+        scatteringOrderWeight *= kCloudMultipleScatteringDecay;
+        scatteringOrderAttenuation *= kCloudMultipleScatteringDecay;
     }
-    return sun * energy;
+    return sunRadiance * scatteredSunlight;
 }
 
 // Integrate a short detailed sun path at the current cloud sample. This refines the low-
 // frequency cache near density structure.
-float3 CloudDetailedSunDepth( CloudsFrameData frame, CloudRecord cloud, float3 position, float3 cached ) {
+float3 CloudDetailedSunOpticalDepth( CloudsFrameData frame, CloudRecord cloud, float3 position, float3 cached ) {
     float2 interval;
     if ( !CloudInterval( cloud, position, frame.mSunDirection.xyz, interval ) ) {
         return cached;
@@ -99,7 +103,7 @@ float3 CloudReceiverLighting( CloudsFrameData frame, CloudRecord cloud, uint ind
     float3 uv = saturate( mul( cloud.mWorldToLocal, float4( position, 1 ) ).xyz + .5 );
     float4 cache = cloudVolumes[NonUniformResourceIndex( cloud.mTextures.y )].SampleLevel( cloudSamplers[frame.mResources.y], uv, 0 );
     bool receive = ( cloud.mFlags.w & 2u ) != 0;
-    float3 opticalDepth = receive ? CloudDetailedSunDepth( frame, cloud, position, max( cache.rgb, 0.0 ) ) : float3( 0 );
+    float3 opticalDepth = receive ? CloudDetailedSunOpticalDepth( frame, cloud, position, max( cache.rgb, 0.0 ) ) : float3( 0 );
     float visible = receive ? CloudMeshVisibility( frame, index, position ) : 1;
     float3 direct = CloudIncidentSun( frame, cloud, position, dot( view, frame.mSunDirection.xyz ), field, opticalDepth ) * visible;
     float profile = cloud.mFlags.y >= 2 ? saturate( field.a ) : 0;
@@ -107,7 +111,8 @@ float3 CloudReceiverLighting( CloudsFrameData frame, CloudRecord cloud, uint ind
     float3 sky = frame.mAmbientColor.rgb;
     float3 ground = sky * float3( .24, .22, .20 );
     float3 ambient = lerp( ground, sky, sqrt( saturate( height ) ) ) * frame.mAmbientColor.w;
-    ambient *= lerp( 1, sqrt( saturate( 1 - profile ) ), saturate( frame.mDetail.x ) ) * exp( -max( cache.a, 0.0 ) );
+    float ambientBeerLambertTransmittance = exp( -max( cache.a, 0.0 ) );
+    ambient *= lerp( 1, sqrt( saturate( 1 - profile ) ), saturate( frame.mDetail.x ) ) * ambientBeerLambertTransmittance;
     float3 local = frame.mLightingControl.x > 0 ? cloudVolumes[NonUniformResourceIndex( frame.mLocalTextures[index / 4][index % 4] )].SampleLevel(
                                                                                                                                        cloudSamplers[frame.mResources.y], uv, 0 )
                                                      .rgb

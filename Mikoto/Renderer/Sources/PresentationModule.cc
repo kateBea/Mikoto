@@ -78,8 +78,10 @@ namespace mikoto::renderer {
                 return b.Get<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage;
             case FinalImageType::ePostProcessAfterToneMapping:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
-            case FinalImageType::eSsao:
-                return b.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget;
+            case FinalImageType::eSsao: {
+                const auto &post{ b.Get<PostProcessModuleInfo>() };
+                return post.mSsaoBlurColorTarget.mHandle ? post.mSsaoBlurColorTarget : post.mAfterToneMapping.mColorImage;
+            }
             case FinalImageType::eRayTracedAmbientOcclusion:
                 return b.Get<RayTracingInfo>().mAmbientOcclusion;
             case FinalImageType::eDlssNoisyColor:
@@ -296,7 +298,8 @@ namespace mikoto::renderer {
                 const bool denoiserDebug{ mPresentTarget == FinalImageType::eDenoiserValidation };
                 const bool reconstructionTarget{ mPresentTarget >= FinalImageType::eDlssNoisyColor && mPresentTarget <= FinalImageType::eDlssRoughness };
                 const bool reconstructionDebug{ reconstructionTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mReconstructionReady };
-                const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao ) };
+                const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao &&
+                    b.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget.mHandle ) };
 
                 if ( reconstructionDebug ) {
                     struct Parameters {

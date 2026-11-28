@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "SheenLayer_Helpers.slang"
+
 // Surface BSDFs and volume phase functions share the transport sampling interface.
 
 // Evaluate and sample the same GGX visible-normal distribution so the BSDF
@@ -32,9 +34,9 @@ float Lambda( float cosine, float alpha ) {
     return ( sqrt( 1.0 + alpha * alpha * tangent2 ) - 1.0 ) * 0.5;
 }
 
-float3 Fresnel( float3 f0, float cosine ) {
+float3 Fresnel( float3 f0, float cosine, float f90 = 1.0 ) {
     // glTF retains Schlick's RGB Fresnel approximation rather than spectral IORs.
-    return f0 + ( 1.0 - f0 ) * pow( 1.0 - cosine, 5.0 );
+    return f0 + ( f90 - f0 ) * pow( 1.0 - cosine, 5.0 );
 }
 
 float SpecularProbability( Surface s, float3 view, uint lobes ) {
@@ -45,10 +47,24 @@ float SpecularProbability( Surface s, float3 view, uint lobes ) {
         return 0.0;
     }
 
+    if ( s.mF90 == 0.0 ) {
+        return 0.0;
+    }
+
     // The mixture is an engine material adapter; both SampleBSDF and its PDF use it.
-    float specular = saturate( MaxComponent( Fresnel( s.mF0, saturate( dot( s.mNormal, view ) ) ) ) );
+    float specular = saturate( MaxComponent( Fresnel( s.mF0, saturate( dot( s.mNormal, view ) ), s.mF90 ) ) );
     float diffuse = MaxComponent( s.mBase ) * ( 1.0 - s.mMetallic ) * ( 1.0 - specular );
     return clamp( specular / max( specular + diffuse, 1e-8 ), 0.05, 0.95 );
+}
+
+float GetSheenSamplingProbability( Surface surface, uint lobes ) {
+    if ( ( lobes & SPECULAR ) == 0 || !any( surface.mSheenColor > 0.0 ) ) {
+        return 0.0;
+    }
+    // Reserve base-lobe samples even for bright sheen. The mixture density in
+    // EvaluateBSDF includes this same probability, so MIS remains consistent.
+    float energy = surface.mSheenAlbedo * GetSheenLobeScale( surface.mSheenAlbedo, surface.mUseSimplerVisibilityTerm );
+    return clamp( MaxComponent( surface.mSheenColor ) * energy, 0.05, 0.9 );
 }
 
 // PBRT's Trowbridge-Reitz VNDF sampler and height-correlated masking-shadowing.
@@ -117,13 +133,25 @@ float3 EvaluateBSDF( Surface s, float3 view, float3 light, out float pdf, uint l
     // Visible-normal density converted to the sampled reflection direction.
     float specularPDF = distribution / ( 4.0 * nv * ( 1.0 + lambdaV ) );
     pdf = probability * specularPDF + ( 1.0 - probability ) * nl * INV_PI;
-    float3 fresnel = s.mModel == MATERIAL_CONDUCTOR ? ConductorFresnel( vh, s.mAbsorption, s.mScattering ) * s.mBase : Fresnel( s.mF0, vh );
+    float3 fresnel = s.mModel == MATERIAL_CONDUCTOR ? ConductorFresnel( vh, s.mAbsorption, s.mScattering ) * s.mBase : Fresnel( s.mF0, vh, s.mF90 );
     float3 value = float3( 0.0 );
     if ( ( lobes & SPECULAR ) != 0 ) {
         value += fresnel * distribution * masking / ( 4.0 * nv * nl );
     }
     if ( ( lobes & DIFFUSE ) != 0 ) {
-        value += ( 1.0 - fresnel ) * ( 1.0 - s.mMetallic ) * s.mBase * INV_PI;
+        float3 diffuseScale = s.mCustomSpecular ? float3( GetSpecularDiffuseScale(
+            s.mDielectricF0, s.mSpecularStrength, vh ) ) : 1.0 - fresnel;
+        value += diffuseScale * ( 1.0 - s.mMetallic ) * s.mBase * INV_PI;
+    }
+    if ( any( s.mSheenColor > 0.0 ) ) {
+        value *= GetSheenBaseScale( s.mSheenColor, s.mSheenAlbedo, s.mUseSimplerVisibilityTerm );
+        if ( ( lobes & SPECULAR ) != 0 ) {
+            value += s.mSheenColor * GetSheenBRDF( nv, nl, nh, s.mSheenRoughness, s.mUseSimplerVisibilityTerm ) *
+                GetSheenLobeScale( s.mSheenAlbedo, s.mUseSimplerVisibilityTerm );
+        }
+        float sheenProbability = GetSheenSamplingProbability( s, lobes );
+        float sheenPDF = GetSheenDistribution( nh, s.mSheenRoughness ) * nh / max( 4.0 * vh, 1e-8 );
+        pdf = lerp( pdf, sheenPDF, sheenProbability );
     }
     return value;
 }
@@ -159,7 +187,15 @@ BSDFSample SampleBSDF( Surface s, float3 view, inout uint random, uint lobes = A
 
     float choose = Random( random );
     float2 sample = Random2D( random );
-    if ( !s.mSubsurfaceExit && choose < SpecularProbability( s, view, lobes ) ) {
+    float sheenProbability = s.mSubsurfaceExit ? 0.0 : GetSheenSamplingProbability( s, lobes );
+    if ( choose < sheenProbability ) {
+        float3 normal = ToWorld( SampleSheenHalfVector( sample, s.mSheenRoughness ), s.mNormal );
+        if ( dot( view, normal ) <= 0.0 ) {
+            return result;
+        }
+        result.mDirection = reflect( -view, normal );
+    }
+    else if ( !s.mSubsurfaceExit && ( choose - sheenProbability ) / max( 1.0 - sheenProbability, 1e-8 ) < SpecularProbability( s, view, lobes ) ) {
         float3 normal = ToWorld( SampleVisibleNormal( ToLocal( view, s.mNormal ), max( s.mRoughness * s.mRoughness, 0.000625 ), sample ), s.mNormal );
         result.mDirection = reflect( -view, normal );
     }

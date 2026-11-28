@@ -37,8 +37,10 @@ float4 main( LightningVertex input ) : SV_Target0 {
         }
     }
     float3 opticalDepth = CloudLocalOpticalDepth( frame, origin, direction, distance );
-    float core = exp( -input.mUv.y * input.mUv.y * 80 );
-    float glow = exp( -input.mUv.y * input.mUv.y * 5 ) * .12;
-    float3 color = lerp( input.mColorIntensity.rgb, float3( 1 ), .65 * core );
-    return float4( min( color * input.mColorIntensity.w * ( core + glow ) * exp( -opticalDepth ), 60000.0 ), 0 );
+    // Gaussian cross-section for the emissive core and its wider glow.
+    float gaussianCore = exp( -input.mUv.y * input.mUv.y * 80 );
+    float gaussianGlow = exp( -input.mUv.y * input.mUv.y * 5 ) * .12;
+    float3 color = lerp( input.mColorIntensity.rgb, float3( 1 ), .65 * gaussianCore );
+    float3 beerLambertTransmittance = exp( -opticalDepth );
+    return float4( min( color * input.mColorIntensity.w * ( gaussianCore + gaussianGlow ) * beerLambertTransmittance, 60000.0 ), 0 );
 }

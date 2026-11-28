@@ -22,8 +22,13 @@
 #include "base/Grass_Helpers.slang"
 #include "base/TerrainLighting_Helpers.slang"
 
+// Match GrassVaryings in Grass_Vert before adding pixel-only system inputs.
+// Putting SV_IsFrontFace before SV_Position shifts the DXIL position register,
+// so D3D12 rejects the linked pipeline even though both shaders compile alone.
 [shader( "fragment" )]
-float4 main( float3 world : TEXCOORD0, float3 normal : TEXCOORD1, float3 tangent : TEXCOORD2, float4 shape : TEXCOORD3, bool front : SV_IsFrontFace, float4 position : SV_Position ) : SV_Target0 {
+float4 main( float3 world : TEXCOORD0, float3 normal : TEXCOORD1,
+    float3 tangent : TEXCOORD2, float4 shape : TEXCOORD3,
+    float4 position : SV_Position, bool front : SV_IsFrontFace ) : SV_Target0 {
     GrassDescription source = LoadBufferValue<GrassDescription>( parameters.mDescriptions, parameters.mTerrain * sizeof( GrassDescription ) );
     TerrainSurfaceData surface = LoadBufferValue<TerrainSurfaceData>( source.mSurface, 0 );
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );

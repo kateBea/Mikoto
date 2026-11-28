@@ -131,6 +131,7 @@ namespace mikoto::renderer {
         auto RegisterAabb( FrameGraph &graph ) -> void;
         auto RegisterLightCulling( FrameGraph &graph ) -> void;
         auto RegisterGBuffer( FrameGraph &graph ) -> void;
+        auto SetGBufferGeometryEnabled( bool enabled ) -> void;
         // Editor selection/overlays also need depth when lighting is path traced.
         auto RegisterDepthPrepass( FrameGraph &graph ) -> void;
 
@@ -163,6 +164,7 @@ namespace mikoto::renderer {
         core::u32 mNumClusters{ mGridSizeX * mGridSizeY * mGridSizeZ };
 
         GeometryCullModule *mGeometryManagement{};
+        bool mGBufferGeometryEnabled{ true };
 
         eastl::vector<LightParameters> mLights{};
 

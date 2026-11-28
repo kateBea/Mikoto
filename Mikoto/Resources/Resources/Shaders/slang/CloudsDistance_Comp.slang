@@ -30,13 +30,14 @@ MKT_DECLARE_PUSH_CONSTANT( CloudDistanceParameters, parameters );
 MKT_DECLARE_TEXTURE_UAV( RWTexture3D<float4> )
 cloudModelOutputs;
 
-groupshared float2 lineSource[kCloudDistanceLineCapacity];
-groupshared float2 lineResult[kCloudDistanceLineCapacity];
-groupshared int features[kCloudDistanceLineCapacity];
-groupshared float boundaries[kCloudDistanceLineCapacity + 1];
-groupshared uint featureCount;
+groupshared float2 squaredDistanceSource[kCloudDistanceLineCapacity];
+groupshared float2 squaredDistanceResult[kCloudDistanceLineCapacity];
+groupshared int parabolaSites[kCloudDistanceLineCapacity];
+groupshared float parabolaBoundaries[kCloudDistanceLineCapacity + 1];
+groupshared uint parabolaCount;
 
-// Each line uses the lower envelope of squared-distance parabolas. Computing
+// Separable Euclidean distance transform (EDT): each line uses the lower
+// envelope of squared-distance parabolas. Computing
 // both nearest occupied and nearest empty cells supplies a signed envelope,
 // without a quadratic scan per voxel or an iterative jump-flood approximation.
 [shader( "compute" )]
@@ -66,22 +67,22 @@ void main( uint3 dispatch : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3
                 continue;
             }
             uint3 voxel = uint3( offset % size.x, ( offset / size.x ) % size.y, offset / ( size.x * size.y ) );
-            float2 squared = LoadBufferValue<float2>( parameters.mInput, offset * sizeof( float2 ) );
+            float2 squaredDistances = LoadBufferValue<float2>( parameters.mInput, offset * sizeof( float2 ) );
             float4 field = cloudModelOutputs[parameters.mModelOutput][voxel];
             float3 uv = ( float3( voxel ) + .5 ) / float3( size );
             float3 edges = min( uv, 1 - uv ) * metricExtent;
-            float inside = min( max( sqrt( squared.y ) - halfVoxel, 0 ), min( edges.x, min( edges.y, edges.z ) ) );
+            float interiorDistance = min( max( sqrt( squaredDistances.y ) - halfVoxel, 0 ), min( edges.x, min( edges.y, edges.z ) ) );
             bool occupied = field.a > 0;
-            field.r = occupied ? -inside : min( max( sqrt( squared.x ) - halfVoxel, 0 ), 4 );
+            field.r = occupied ? -interiorDistance : min( max( sqrt( squaredDistances.x ) - halfVoxel, 0 ), 4 );
             if ( ( cloud.mFlags.w & 4u ) == 0 && cloud.mFlags.y == 3 ) {
-                field.a = occupied ? saturate( inside / max( cloud.mShape.w, .001 ) ) : 0;
+                field.a = occupied ? saturate( interiorDistance / max( cloud.mShape.w, .001 ) ) : 0;
             }
             cloudModelOutputs[parameters.mModelOutput][voxel] = field;
 
             // Procedural/imported profiles are independent of this acceleration field.
             // Only the positive, rounded-down bound guides skipping. The signed
             // field and profile keep full precision for density reconstruction.
-            uint value = uint( floor( saturate( sqrt( squared.x ) - guard - 1e-6 ) * float( kCloudDistanceMaxCode ) ) );
+            uint value = uint( floor( saturate( sqrt( squaredDistances.x ) - guard - 1e-6 ) * float( kCloudDistanceMaxCode ) ) );
             packed |= value << ( lane * kCloudDistanceBitsPerVoxel );
         }
         StoreBufferValue<uint>( parameters.mOutput, parameters.mVolume * count + index * sizeof( uint ), packed );
@@ -110,8 +111,8 @@ void main( uint3 dispatch : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3
 
     // Stage one line in shared memory before building its distance envelope. All lanes must
     // reach the barriers even when a lane lies outside this volume dimension.
-    lineSource[lane] = source;
-    lineResult[lane] = 1e20;
+    squaredDistanceSource[lane] = source;
+    squaredDistanceResult[lane] = 1e20;
     GroupMemoryBarrierWithGroupSync();
 
     float spacing = voxelSize[axis];
@@ -123,50 +124,50 @@ void main( uint3 dispatch : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3
         if ( lane == 0 ) {
             int last = -1;
             for ( uint sample = 0; sample < size[axis]; ++sample ) {
-                float value = lineSource[sample][channel];
+                float value = squaredDistanceSource[sample][channel];
                 if ( value >= 1e20 ) {
                     continue;
                 }
                 float crossing = -1e20;
                 while ( last >= 0 ) {
-                    int previous = features[last];
-                    crossing = ( value - lineSource[previous][channel] + squaredSpacing * ( float( sample ) * sample - float( previous ) * previous ) ) /
+                    int previous = parabolaSites[last];
+                    crossing = ( value - squaredDistanceSource[previous][channel] + squaredSpacing * ( float( sample ) * sample - float( previous ) * previous ) ) /
                                ( 2 * squaredSpacing * ( float( sample ) - previous ) );
-                    if ( crossing > boundaries[last] ) {
+                    if ( crossing > parabolaBoundaries[last] ) {
                         break;
                     }
                     --last;
                 }
-                features[++last] = int( sample );
-                boundaries[last] = last == 0 ? -1e20 : crossing;
-                boundaries[last + 1] = 1e20;
+                parabolaSites[++last] = int( sample );
+                parabolaBoundaries[last] = last == 0 ? -1e20 : crossing;
+                parabolaBoundaries[last + 1] = 1e20;
             }
-            featureCount = uint( last + 1 );
+            parabolaCount = uint( last + 1 );
         }
         GroupMemoryBarrierWithGroupSync();
 
         // Each lane locates its interval in the shared envelope, then evaluates the selected
         // parabola. Repeating this independently for occupied/empty channels produces both
         // sides of the signed field.
-        if ( lane < size[axis] && featureCount > 0 ) {
+        if ( lane < size[axis] && parabolaCount > 0 ) {
             uint lo = 0;
-            uint hi = featureCount - 1;
+            uint hi = parabolaCount - 1;
             while ( lo < hi ) {
                 uint middle = ( lo + hi ) / 2;
-                if ( boundaries[middle + 1] < float( lane ) ) {
+                if ( parabolaBoundaries[middle + 1] < float( lane ) ) {
                     lo = middle + 1;
                 }
                 else {
                     hi = middle;
                 }
             }
-            int nearest = features[lo];
+            int nearest = parabolaSites[lo];
             float delta = float( lane ) - nearest;
-            lineResult[lane][channel] = lineSource[nearest][channel] + delta * delta * squaredSpacing;
+            squaredDistanceResult[lane][channel] = squaredDistanceSource[nearest][channel] + delta * delta * squaredSpacing;
         }
         GroupMemoryBarrierWithGroupSync();
     }
     if ( lane < size[axis] ) {
-        StoreBufferValue<float2>( parameters.mOutput, index * sizeof( float2 ), lineResult[lane] );
+        StoreBufferValue<float2>( parameters.mOutput, index * sizeof( float2 ), squaredDistanceResult[lane] );
     }
 }

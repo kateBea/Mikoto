@@ -55,13 +55,13 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     // Track radiance and RGB transmittance separately. The opacity-weighted mean distance
     // provides the cloud-space point used for temporal reprojection.
     float3 radiance = 0;
-    float3 transmission = 1;
+    float3 transmittance = 1;
     float weightedDistance = 0;
     float totalWeight = 0;
     float minimumStep = CloudMinimumVoxelStep( frame );
     uint seed = pixel.x * 1973u + pixel.y * 9277u;
-    float staticPhase = CloudRandom( seed );
-    float phase = frac( staticPhase + float( frame.mControl.y % kCloudJitterPeriod ) * kCloudJitterRotation );
+    float staticJitterOffset = CloudRandom( seed );
+    float temporalJitterOffset = frac( staticJitterOffset + float( frame.mControl.y % kCloudJitterPeriod ) * kCloudJitterRotation );
     // Anchor every integration segment to one ray grid. Empty-space skipping
     // advances whole segments, so toggling acceleration cannot move the samples.
     float nominalSpacing = max( minimumStep, max( end - start, 0 ) / max( frame.mFiltering.x, 1u ) );
@@ -86,10 +86,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             continue;
         }
         float spacing = min( nominalSpacing, end - distance );
-        float jitter = distance < frame.mDetail.w ? phase : staticPhase;
+        float jitter = distance < frame.mDetail.w ? temporalJitterOffset : staticJitterOffset;
         float3 position = origin + direction * ( distance + spacing * jitter );
-        float3 extinction = 0;
-        float3 scattering = 0;
+        float3 sigmaT = 0;
+        float3 scatteringSource = 0;
         for ( uint index = 0; index < frame.mControl.x; ++index ) {
             CloudRecord cloud = LoadCloud( frame, index );
             float4 field = CloudField( frame, cloud, position );
@@ -97,28 +97,28 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             if ( density <= 0 ) {
                 continue;
             }
-            extinction += cloud.mExtinction.rgb * density;
-            scattering += cloud.mScatteringPhase.rgb * density * CloudReceiverLighting( frame, cloud, index, position, direction, field );
+            sigmaT += cloud.mExtinction.rgb * density;
+            scatteringSource += cloud.mScatteringPhase.rgb * density * CloudReceiverLighting( frame, cloud, index, position, direction, field );
         }
         // Integrate one homogeneous segment analytically with Beer-Lambert extinction. Incoming
         // transmittance weights the scattering added by this segment before it is attenuated
         // for the next one.
-        float3 segment = exp( -min( extinction * spacing, kCloudMaxOpticalDepth ) );
-        float3 integral = ( 1 - segment ) / max( extinction, 1e-7 );
-        radiance += transmission * scattering * integral;
-        float weight = dot( transmission * ( 1 - segment ), float3( 1.0 / 3.0 ) );
+        float3 beerLambertTransmittance = exp( -min( sigmaT * spacing, kCloudMaxOpticalDepth ) );
+        float3 scatteringIntegral = ( 1 - beerLambertTransmittance ) / max( sigmaT, 1e-7 );
+        radiance += transmittance * scatteringSource * scatteringIntegral;
+        float weight = dot( transmittance * ( 1 - beerLambertTransmittance ), float3( 1.0 / 3.0 ) );
         weightedDistance += ( distance + spacing * .5 ) * weight;
         totalWeight += weight;
-        transmission *= segment;
+        transmittance *= beerLambertTransmittance;
         ++segmentIndex;
         distance = start + float( segmentIndex ) * nominalSpacing;
-        if ( all( transmission < frame.mClock.w ) ) {
-            transmission = 0;
+        if ( all( transmittance < frame.mClock.w ) ) {
+            transmittance = 0;
             break;
         }
     }
     if ( frame.mControl.w == 1 ) {
-        radiance = 1 - transmission;
+        radiance = 1 - transmittance;
     }
     if ( frame.mControl.w == 2 ) {
         float v = exp( -nearestSurface / max( frame.mMarch.x * 8, 1 ) );
@@ -129,5 +129,5 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         radiance = float3( v, 1 - abs( v * 2 - 1 ), 1 - v );
     }
     cloudOutputs[parameters.mOutput][pixel] = float4( min( radiance, kCloudMaxRadiance ), totalWeight > 1e-6 ? weightedDistance / totalWeight : -1 );
-    cloudOutputs[parameters.mMetadata][pixel] = float4( saturate( transmission ), surface );
+    cloudOutputs[parameters.mMetadata][pixel] = float4( saturate( transmittance ), surface );
 }

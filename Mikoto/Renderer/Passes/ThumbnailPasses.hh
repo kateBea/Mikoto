@@ -23,6 +23,7 @@
 #include <Assets/AssetModel.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 
@@ -117,6 +118,16 @@ namespace mikoto::renderer {
             core::f32 mCoatPadding{};
             core::float4 mUvTransform{ 1, 1, 0, 0 };
             core::float4 mDielectricAttenuation{ 1, 1, 1, 10 };
+            // KHR_materials_sheen; keep preview authoring identical to scene shading.
+            core::float4 mSheenColorRoughness{};
+            glm::ivec4 mSheenTextureInfo{ -1, -1, 0, 0 };
+            glm::uvec4 mSheenOptions{};
+            // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
+            core::float4 mSpecularColorStrength{ 1.0f };
+            glm::ivec4 mSpecularTextureInfo{ -1, -1, 0, 0 };
+            glm::uvec4 mSpecularOptions{};
+            // KHR_texture_transform: two affine UV rows per MapType.
+            eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
         };
         struct Mesh {
             const asset::MeshNode* mMesh{};
@@ -170,6 +181,8 @@ namespace mikoto::renderer {
         FGBufferHandle mReadbackBuffer{};
         FGBufferHandle mPaletteBuffer{};
         FGTextureHandle mShadow{};
+        SheenModule mSheenModule{};
+        FGTextureHandle mSheenAlbedo{};
         FGTextureHandle mDepth{};
         FGTextureHandle mHdr{};
         FGTextureHandle mOutput{};

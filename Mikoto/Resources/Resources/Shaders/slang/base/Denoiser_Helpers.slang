@@ -221,7 +221,24 @@ void RenderDenoiserInputs( uint2 pixel ) {
     float3 specularFactor;
     // Remove the material factors expected by NRD before packing its signals. The same factors
     // are stored for reconstruction after denoising.
-    NRD_MaterialFactors( s.mNormal, -direction, s.mBase * ( 1 - s.mMetallic ), s.mF0, s.mRoughness, diffuseFactor, specularFactor );
+    float3 guideF0 = s.mF90 > 0.0 ? s.mF0 / s.mF90 : float3( 0 );
+    NRD_MaterialFactors( s.mNormal, -direction, s.mBase * ( 1 - s.mMetallic ), guideF0, s.mRoughness, diffuseFactor, specularFactor );
+    if ( s.mCustomSpecular ) {
+        // NRD has no F90 input. Reweight its unit-F90 approximation as a whole
+        // and retain epsilon only for safe demodulation, not reconstruction.
+        diffuseFactor = max( s.mBase * ( 1 - s.mMetallic ) * GetSpecularDiffuseScale(
+            s.mDielectricF0, s.mSpecularStrength, dot( s.mNormal, -direction ) ), float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
+        specularFactor = max( specularFactor * s.mF90, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
+    }
+    if ( any( s.mSheenColor > 0.0 ) ) {
+        // A coloured fibre layer is not represented by the base GGX F0. Keep
+        // demodulation and reconstruction on the same layered reflectance so
+        // bright sheen is not amplified through a tiny base-specular factor.
+        float scale = GetSheenBaseScale( s.mSheenColor, s.mSheenAlbedo, s.mUseSimplerVisibilityTerm );
+        float energy = s.mSheenAlbedo * GetSheenLobeScale( s.mSheenAlbedo, s.mUseSimplerVisibilityTerm );
+        diffuseFactor = max( diffuseFactor * scale, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
+        specularFactor = clamp( specularFactor * scale + s.mSheenColor * energy, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ), float3( 1 ) );
+    }
     float viewZ = mul( nrd.mWorldToView, float4( s.mPosition, 1 ) ).z;
     float4 packedDiffuse;
     float4 packedSpecular;
@@ -243,9 +260,10 @@ void RenderDenoiserInputs( uint2 pixel ) {
     RayImages[nrd.mImages0.w][pixel] = float4( viewZ, 0, 0, 0 );
     // A skipped diffuse lobe on a pure metal/black base must not receive a
     // neighboring dielectric's diffuse reconstruction through the epsilon factor.
-    float3 diffuseResolveFactor = s.mMetallic >= 0.999 || !any( s.mBase > 0 ) ? float3( 0 ) : diffuseFactor;
+    float3 diffuseResolveFactor = s.mMetallic >= 0.999 || !any( s.mBase > 0 ) ||
+        GetSheenBaseScale( s.mSheenColor, s.mSheenAlbedo, s.mUseSimplerVisibilityTerm ) <= 0.0 ? float3( 0 ) : diffuseFactor;
     RayImages[nrd.mImages1.y][pixel] = float4( diffuseResolveFactor, 1 );
-    RayImages[nrd.mImages1.z][pixel] = float4( specularFactor, 1 );
+    RayImages[nrd.mImages1.z][pixel] = float4( s.mF90 == 0.0 && !any( s.mSheenColor > 0.0 ) ? float3( 0 ) : specularFactor, 1 );
     float3 base = path ? s.mEmission : float3( 0 );
     RayImages[nrd.mImages1.w][pixel] = float4( base, 1 );
     // Keep a raw image for disabled/split comparisons; NRD never feeds its output

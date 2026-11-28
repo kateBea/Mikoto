@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "TextureTransform_Helpers.slang"
 #include "Checkerboard_Helpers.slang"
 #include "Memory_Helpers.slang"
 #include "SurfaceCoverage_Helpers.slang"
@@ -90,7 +91,36 @@ struct MaterialParameters {
     float4 mCheckerboardColorA;
     float4 mCheckerboardColorB;
     float4 mCheckerboardOffset;
+    // KHR_materials_sheen; matches MeshMaterialInfo.
+    float4 mSheenColorRoughness;
+    int4 mSheenTextureInfo;
+    uint4 mSheenOptions;
+    // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
+    float4 mSpecularColorStrength;
+    int4 mSpecularTextureInfo;
+    uint4 mSpecularOptions;
+    // KHR_texture_transform: two affine UV rows per MapType.
+    float4 mTextureTransforms[MaterialTextureTransformRowCount];
 };
+
+float2 GetMaterialTextureUV( MaterialParameters material, uint map, float2 uv ) {
+    return GetTextureTransformUV( material.mTextureTransforms, map, uv );
+}
+
+float2 GetMaterialTextureGradient( MaterialParameters material, uint map, float2 gradient ) {
+    return GetTextureTransformGradient( material.mTextureTransforms, map, gradient );
+}
+
+uint GetMaterialBaseMap( MaterialParameters material ) {
+    return material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? MaterialMapDiffuse : MaterialMapBaseColor;
+}
+
+bool GetMaterialTextureTransformsEqual( MaterialParameters material, uint first, uint second ) {
+    uint a = first * MaterialTextureRowsPerMap;
+    uint b = second * MaterialTextureRowsPerMap;
+    return all( material.mTextureTransforms[a] == material.mTextureTransforms[b] ) &&
+        all( material.mTextureTransforms[a + 1] == material.mTextureTransforms[b + 1] );
+}
 
 struct MeshParameters {
     float4x4 mTransform;
@@ -215,7 +245,8 @@ int MaterialAlphaTexture( MaterialParameters material ) {
 }
 
 float2 MaterialAlphaUV( MaterialParameters material, float2 uv0, float2 uv1 ) {
-    return ( material.mBaseColorTextureSet == 0 ? uv0 : uv1 ) * material.mUvTransform.xy + material.mUvTransform.zw;
+    float2 uv = ( material.mBaseColorTextureSet == 0 ? uv0 : uv1 ) * material.mUvTransform.xy + material.mUvTransform.zw;
+    return GetMaterialTextureUV( material, GetMaterialBaseMap( material ), uv );
 }
 
 // Combine material alpha factors, the selected UV set and the texture sample. Centralizing this

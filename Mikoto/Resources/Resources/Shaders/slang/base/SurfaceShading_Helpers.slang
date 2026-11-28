@@ -17,7 +17,10 @@
 
 #pragma once
 
+#include "SheenLayer_Helpers.slang"
+
 // Matches material::ShadingModel. Shared by the scene and thumbnail shaders.
+static const uint SURFACE_PBR = 0;
 static const uint SURFACE_CLEAR_COAT = 1;
 static const uint SURFACE_TOON = 2;
 static const uint SURFACE_FLAT = 3;
@@ -48,8 +51,18 @@ float SurfaceCoatFresnel( float cosine ) {
 // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_clearcoat
 float3 SurfaceDirect( float3 baseLighting, float3 diffuse, float3 f0, float roughness,
                       float3 n, float3 v, float3 l, uint model, float4 settings, float bands, float visibility = 1.0,
-                      float3 coatNormal = float3( 0 ), float lightWeight = 1.0 ) {
+                      float3 coatNormal = float3( 0 ), float lightWeight = 1.0,
+                      float4 sheen = float4( 0 ), bool useSimplerVisibilityTerm = false, float sheenAlbedo = 0.0 ) {
     float nl = saturate( dot( n, l ) );
+    if ( any( sheen.rgb > 0.0 ) ) {
+        // Sheen covers the substrate; the existing clearcoat branch below then
+        // covers both, preserving the layer order required by the extension.
+        float nv = saturate( dot( n, v ) );
+        float3 halfVector = normalize( l + v );
+        float brdf = GetSheenBRDF( nv, nl, saturate( dot( n, halfVector ) ), sheen.a, useSimplerVisibilityTerm );
+        baseLighting = baseLighting * GetSheenBaseScale( sheen.rgb, sheenAlbedo, useSimplerVisibilityTerm ) +
+            sheen.rgb * brdf * GetSheenLobeScale( sheenAlbedo, useSimplerVisibilityTerm ) * nl * lightWeight;
+    }
     if ( model == SURFACE_CLEAR_COAT ) {
         n = dot( coatNormal, coatNormal ) > 0 ? coatNormal : n;
         nl = saturate( dot( n, l ) );

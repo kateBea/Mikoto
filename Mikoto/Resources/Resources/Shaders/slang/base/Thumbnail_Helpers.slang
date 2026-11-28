@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "TextureTransform_Helpers.slang"
 #include "Material_Helpers.slang"
 #include "Memory_Helpers.slang"
 #include "InfiniteGrid_Helpers.slang"
@@ -54,6 +55,15 @@ struct PreviewDraw {
     float mCoatPadding;
     float4 mUvTransform;
     float4 mDielectricAttenuation;
+    float4 mSheenColorRoughness;
+    int4 mSheenTextureInfo;
+    uint4 mSheenOptions;
+    // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
+    float4 mSpecularColorStrength;
+    int4 mSpecularTextureInfo;
+    uint4 mSpecularOptions;
+    // KHR_texture_transform: two affine UV rows per MapType.
+    float4 mTextureTransforms[MaterialTextureTransformRowCount];
 };
 struct PreviewParameters {
     Pointer mScene;
@@ -82,8 +92,9 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D ) previewTextures;
 MKT_DECLARE_TEXTURE_SRV( TextureCube ) previewCubes;
 MKT_DECLARE_SAMPLERS previewSamplers;
 
-float2 PreviewUv( PreviewDraw draw, PreviewVertex vertex, int set ) {
-    return ( set == 1 ? vertex.mUv1 : vertex.mUv0 ) * draw.mUvTransform.xy + draw.mUvTransform.zw;
+float2 PreviewUv( PreviewDraw draw, PreviewVertex vertex, int set, uint map ) {
+    float2 uv = ( set == 1 ? vertex.mUv1 : vertex.mUv0 ) * draw.mUvTransform.xy + draw.mUvTransform.zw;
+    return GetTextureTransformUV( draw.mTextureTransforms, map, uv );
 }
 float4 PreviewTexture( int id, float2 uv, float4 fallback ) {
     if ( id < 0 ) {
@@ -95,7 +106,7 @@ float4 PreviewBaseColor( PreviewDraw draw, PreviewVertex vertex ) {
     if ( draw.mUv1.z == 2 || draw.mUv1.z == 3 ) {
         return float4( 1 );
     }
-    float4 texel = PreviewTexture( draw.mTextures0.x, PreviewUv( draw, vertex, draw.mUv0.x ), float4( 1 ) );
+    float4 texel = PreviewTexture( draw.mTextures0.x, PreviewUv( draw, vertex, draw.mUv0.x, MaterialMapBaseColor ), float4( 1 ) );
     // Model color textures are uploaded as UNORM; decode color only. Normal,
     // roughness and metallic channels remain linear data.
     texel.rgb = pow( max( texel.rgb, 0.0 ), float3( 2.2 ) );

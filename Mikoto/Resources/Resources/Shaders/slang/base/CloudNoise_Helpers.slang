@@ -25,7 +25,9 @@ uint CloudLatticeHash( int3 cell, int period ) {
     return CloudHash( value );
 }
 
-float CloudGradientNoise( float3 p, int period ) {
+// Perlin-style gradient noise with the quintic fade polynomial. Hashing
+// supplies periodic gradients instead of a permutation table.
+float CloudPerlinGradientNoise( float3 p, int period ) {
     int3 cell = int3( floor( p ) );
     float3 fraction = frac( p );
     float3 fade = fraction * fraction * fraction * ( fraction * ( fraction * 6 - 15 ) + 10 );
@@ -45,7 +47,9 @@ float CloudGradientNoise( float3 p, int period ) {
     return saturate( .5 + value * .9 );
 }
 
-float CloudWorley( float3 p, int period ) {
+// Inverted Worley F1: one minus the nearest feature-point distance.
+// Inversion produces billows instead of a raw cellular distance field.
+float CloudInvertedWorleyF1( float3 p, int period ) {
     int3 cell = int3( floor( p ) );
     float nearest = 3;
     for ( int z = -1; z <= 1; ++z ) {
@@ -61,8 +65,9 @@ float CloudWorley( float3 p, int period ) {
     return saturate( 1 - nearest );
 }
 
-float CloudGradientFbm( float3 uv, int period ) {
-    return CloudGradientNoise( uv * period, period ) * .625 +
-           CloudGradientNoise( uv * ( period * 2 ), period * 2 ) * .25 +
-           CloudGradientNoise( uv * ( period * 4 ), period * 4 ) * .125;
+// Fractal Brownian motion (fBm): three weighted Perlin-noise octaves.
+float CloudPerlinFbm( float3 uv, int period ) {
+    return CloudPerlinGradientNoise( uv * period, period ) * .625 +
+           CloudPerlinGradientNoise( uv * ( period * 2 ), period * 2 ) * .25 +
+           CloudPerlinGradientNoise( uv * ( period * 4 ), period * 4 ) * .125;
 }

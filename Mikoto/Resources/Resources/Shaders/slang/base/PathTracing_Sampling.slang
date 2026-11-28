@@ -26,6 +26,8 @@ static const uint DIFFUSE = 1u;
 static const uint SPECULAR = 2u;
 static const uint ALL_LOBES = DIFFUSE | SPECULAR;
 // Serialized ShadingModel IDs; preserve the original material enum values.
+static const uint MATERIAL_PBR = 0u;
+static const uint MATERIAL_CLEAR_COAT = 1u;
 static const uint MATERIAL_SUBSURFACE = 5u;
 static const uint MATERIAL_DIELECTRIC = 6u;
 static const uint MATERIAL_CONDUCTOR = 7u;
@@ -40,6 +42,17 @@ static const uint SAMPLE_SEED_STRIDE = 0x9e3779b9u;
 static const uint OCCLUSION_SEED_SALT = 0x85ebca6bu;
 
 struct Surface {
+    // Weighted F0/F90 also feed the denoiser guides; keep the unweighted
+    // dielectric interface for the scalar diffuse-energy subtraction.
+    float mF90;
+    float3 mDielectricF0;
+    float mSpecularStrength;
+    bool mCustomSpecular;
+    // KHR_materials_sheen, sampled independently from the base GGX lobe.
+    float3 mSheenColor;
+    float mSheenRoughness;
+    bool mUseSimplerVisibilityTerm;
+    float mSheenAlbedo;
     float3 mPosition;
     float3 mPositionError;
     float3 mNormal;

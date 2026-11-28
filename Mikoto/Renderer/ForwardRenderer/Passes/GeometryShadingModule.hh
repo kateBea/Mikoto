@@ -130,7 +130,7 @@ namespace mikoto::renderer {
 
         // Not Opaque Passes
         auto RegisterTransparentPass( FrameGraph& graph ) -> void;
-        auto RegisterContours( FrameGraph& graph ) -> void;
+        auto RegisterContours( FrameGraph& graph, bool rasterLighting = true ) -> void;
 
         /** @brief Supplies isolated skin diffuse lighting to the subsurface module. */
         auto RegisterSubsurfaceLighting( FrameGraph& graph ) -> void;
@@ -175,6 +175,8 @@ namespace mikoto::renderer {
         auto SetRenderBackground( SceneBackgroundType bg ) -> void;
 
     private:
+        auto RegisterContourShell( FrameGraph &graph ) -> void;
+
         // https://www.sctheblog.com/blog/vulkan-frame/
         // https://matthewwellings.com/blog/the-new-vulkan-coordinate-system/
         // https://docs.vulkan.org/spec/latest/chapters/textures.html#_cube_map_face_selection

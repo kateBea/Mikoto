@@ -1,4 +1,13 @@
 {
+  "inspector_sheen": "シーン",
+  "inspector_sheen_color_texture": "シーンのカラーテクスチャ",
+  "inspector_sheen_roughness_texture": "シーンの粗さテクスチャ",
+  "inspector_sheen_color_factor": "カラー係数",
+  "inspector_sheen_roughness_factor": "粗さ係数",
+  "inspector_sheen_color_uv": "カラーUVセット",
+  "inspector_sheen_roughness_uv": "粗さUVセット",
+  "inspector_sheen_simpler_visibility": "簡易可視性項を使用",
+  "inspector_sheen_simpler_visibility_hint": "オフ: 完全なCharlie可視性。オン: より軽量なAshikhmin可視性。エネルギー保存性が失われる場合があります。",
   "inspector_inner_cone_angle": "内側コーン角度",
   "inspector_outer_cone_angle": "外側コーン角度",
   "inspector_inner_cone_angle_hint": "光の減衰が始まる半角（度）。",
@@ -2582,5 +2591,13 @@
   "preferences_console": "コンソール",
   "preferences_console_use_editor_font": "エディターのフォントを使用",
   "preferences_console_font": "コンソールのフォント",
-  "preferences_console_text_scale": "コンソールの文字サイズ"
+  "preferences_console_text_scale": "コンソールの文字サイズ",
+    "inspector_specular": "スペキュラー (glTF)",
+    "inspector_specular_enabled": "有効",
+    "inspector_specular_strength_texture": "強度テクスチャ (A)",
+    "inspector_specular_color_texture": "カラーテクスチャ (RGB)",
+    "inspector_specular_strength_factor": "強度",
+    "inspector_specular_color_factor": "カラー係数",
+    "inspector_specular_strength_uv": "強度 UV",
+    "inspector_specular_color_uv": "カラー UV"
 }

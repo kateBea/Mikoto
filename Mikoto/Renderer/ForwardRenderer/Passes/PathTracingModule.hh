@@ -34,6 +34,9 @@ namespace mikoto::renderer {
 
     struct PathTracingInfo {
         FGTextureHandle mOutput{};
+        FGTextureHandle mSceneColor{};
+        FGPipelineHandle mSceneComposite{};
+        FGSamplerHandle mSceneSampler{};
     };
 
     class PathTracingModule final {
@@ -56,6 +59,10 @@ namespace mikoto::renderer {
             const RayTracingConfiguration& settings,
             rhi::TextureHandle environment,
             float environmentScale, float exposure, float gamma ) -> void;
+
+        // A viewport-sized HDR copy isolates hybrid overlays from transport and
+        // denoiser history, including when DLSS traces at a smaller input size.
+        auto RegisterSceneComposite( FrameGraph &graph, FGTextureHandle source, rhi::RenderResolution viewportResolution ) -> void;
 
         auto ResetAccumulation() -> void;
 

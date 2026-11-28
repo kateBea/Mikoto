@@ -261,13 +261,27 @@ void RenderDlssInputs( uint2 pixel ) {
     float2 motion = 0;
     if ( found ) {
         diffuse = surface.mBase * ( 1.0 - surface.mMetallic ) * ( 1.0 - surface.mTransmission );
-        specular = GetDlssSpecularAlbedo( surface.mF0, surface.mRoughness * surface.mRoughness, dot( surface.mNormal, -direction ) );
+        // RR's split-sum approximation also assumes unit F90. Weight its
+        // complete result so a zero-strength material has no specular guide.
+        float3 guideF0 = surface.mF90 > 0.0 ? surface.mF0 / surface.mF90 : float3( 0 );
+        specular = GetDlssSpecularAlbedo( guideF0, surface.mRoughness * surface.mRoughness, dot( surface.mNormal, -direction ) ) * surface.mF90;
+        if ( surface.mCustomSpecular ) {
+            diffuse *= GetSpecularDiffuseScale( surface.mDielectricF0, surface.mSpecularStrength, dot( surface.mNormal, -direction ) );
+        }
+        if ( any( surface.mSheenColor > 0.0 ) ) {
+            // RR has one diffuse/specular guide pair for a layered material.
+            // Include the sheen's directional reflectance in that approximation.
+            float scale = GetSheenBaseScale( surface.mSheenColor, surface.mSheenAlbedo, surface.mUseSimplerVisibilityTerm );
+            float energy = surface.mSheenAlbedo * GetSheenLobeScale( surface.mSheenAlbedo, surface.mUseSimplerVisibilityTerm );
+            diffuse *= scale;
+            specular = saturate( specular * scale + surface.mSheenColor * energy );
+        }
         normalRoughness = float4( surface.mNormal, surface.mRoughness );
         float3 position = surface.mPosition;
         float3 previous = GetDlssPreviousPosition( data, hit );
         DlssGlassGuide glass;
         if ( GetDlssGlassGuide( data, surface, direction, guideSeed, glass ) ) {
-            float fresnel = DielectricFresnel( dot( surface.mNormal, -direction ), surface.mFrontFace ? surface.mIOR : 1.0 / surface.mIOR );
+            float fresnel = MaxComponent( GetDielectricReflection( surface, dot( surface.mNormal, -direction ), surface.mFrontFace ? surface.mIOR : 1.0 / surface.mIOR ) );
             diffuse = lerp( glass.mSurface.mBase, surface.mBase, fresnel );
             normalRoughness = float4( glass.mSurface.mNormal, glass.mSurface.mRoughness );
             position = glass.mPosition;

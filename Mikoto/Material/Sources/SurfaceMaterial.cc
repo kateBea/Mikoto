@@ -49,6 +49,8 @@ namespace mikoto::material {
           mShadingModel{ other.mShadingModel },
           mSubsurface{ other.mSubsurface },
           mSurfaceShading{ other.mSurfaceShading },
+          mSheen{ other.mSheen },
+          mSpecular{ other.mSpecular },
           mDielectric{ other.mDielectric },
           mConductor{ other.mConductor },
           mAlphaMask{ other.mAlphaMask },
@@ -65,6 +67,7 @@ namespace mikoto::material {
           mFoliageWind{ other.mFoliageWind },
           mHeightMapping{ other.mHeightMapping },
           mUvTransform{ other.mUvTransform },
+          mTextureTransforms{ other.mTextureTransforms },
           mNormalScale{ other.mNormalScale },
           mClearCoatNormalScale{ other.mClearCoatNormalScale },
           mClearCoatNormalTextureSet{ other.mClearCoatNormalTextureSet },
@@ -105,6 +108,8 @@ namespace mikoto::material {
 
         mShadingModel = props.Unlit ? ShadingModel::eUnlit : props.mShadingModel;
         SetSurfaceShading( props.mSurfaceShading );
+        SetSheen( props.mSheen );
+        SetSpecular( props.mSpecular );
         SetCheckerboard( props.mCheckerboard );
         SetFoliageWind( props.mFoliageWind );
         SetDielectric( props.mDielectric );
@@ -124,6 +129,7 @@ namespace mikoto::material {
         mIsDoubleSided = props.mIsDoubleSided;
 
         for ( const auto &[path, texture]: props.mTextureBindings ) {
+            SetTextureTransform( texture.mMapType, texture.mTransform );
             if ( texture.mTexture ) {
                 if ( path.IsEmpty() ) {
                     SetTexture( texture.mMapType, texture.mTexture );
@@ -434,6 +440,30 @@ namespace mikoto::material {
 
         mClearCoatNormalTextureSet = set;
         BumpRevision();
+    }
+
+    auto SurfaceMaterial::SetTextureTransform( MapType type, const TextureTransform &transform ) -> void {
+        auto &current{ mTextureTransforms[core::as<core::usize>( type )] };
+        if ( current.mOffset == transform.mOffset && current.mScale == transform.mScale && current.mRotation == transform.mRotation ) {
+            return;
+        }
+
+        current = transform;
+        BumpRevision();
+    }
+
+    auto SurfaceMaterial::GetTextureTransform( MapType type ) const -> const TextureTransform & {
+        return mTextureTransforms[core::as<core::usize>( type )];
+    }
+
+    auto SurfaceMaterial::GetTextureTransformRows( MapType type ) const -> eastl::array<core::float4, 2> {
+        const auto &transform{ GetTextureTransform( type ) };
+        const core::f32 cosine{ std::cos( transform.mRotation ) };
+        const core::f32 sine{ std::sin( transform.mRotation ) };
+        // glTF applies scale, then rotation about the origin, then translation.
+        // Affine rows are shared by raster, ray gradients and thumbnails.
+        return { core::float4{ cosine * transform.mScale.x, -sine * transform.mScale.y, transform.mOffset.x, 0.0f },
+            core::float4{ sine * transform.mScale.x, cosine * transform.mScale.y, transform.mOffset.y, 0.0f } };
     }
 
     auto SurfaceMaterial::GetUvTransform() const -> const core::float4 & {
@@ -849,6 +879,48 @@ namespace mikoto::material {
         BumpRevision();
     }
 
+    auto SurfaceMaterial::SetSpecular( const SpecularSettings &settings ) -> void {
+        auto value{ settings };
+        value.mFactor = glm::clamp( value.mFactor, 0.0f, 1.0f );
+        // The extension permits colour factors above one. Clamp F0 after
+        // multiplying by the interface reflectance, not this authoring value.
+        value.mColorFactor = glm::max( value.mColorFactor, core::float3{} );
+        value.mFactorTextureSet = glm::clamp( value.mFactorTextureSet, 0, 1 );
+        value.mColorTextureSet = glm::clamp( value.mColorTextureSet, 0, 1 );
+        if ( value.mEnabled == mSpecular.mEnabled && value.mFactor == mSpecular.mFactor &&
+             value.mColorFactor == mSpecular.mColorFactor && value.mFactorTextureSet == mSpecular.mFactorTextureSet &&
+             value.mColorTextureSet == mSpecular.mColorTextureSet ) {
+            return;
+        }
+        mSpecular = value;
+        BumpRevision();
+    }
+
+    auto SurfaceMaterial::GetSpecular() const -> const SpecularSettings & {
+        return mSpecular;
+    }
+
+    auto SurfaceMaterial::SetSheen( const SheenSettings &settings ) -> void {
+        auto value{ settings };
+        value.mColorFactor = glm::clamp( value.mColorFactor, core::float3{}, core::float3{ 1.0f } );
+        value.mRoughnessFactor = glm::clamp( value.mRoughnessFactor, 0.0f, 1.0f );
+        value.mColorTextureSet = glm::clamp( value.mColorTextureSet, 0, 1 );
+        value.mRoughnessTextureSet = glm::clamp( value.mRoughnessTextureSet, 0, 1 );
+
+        if ( value.mColorFactor == mSheen.mColorFactor && value.mRoughnessFactor == mSheen.mRoughnessFactor &&
+             value.mColorTextureSet == mSheen.mColorTextureSet && value.mRoughnessTextureSet == mSheen.mRoughnessTextureSet &&
+             value.mUseSimplerVisibilityTerm == mSheen.mUseSimplerVisibilityTerm ) {
+            return;
+        }
+
+        mSheen = value;
+        BumpRevision();
+    }
+
+    auto SurfaceMaterial::GetSheen() const -> const SheenSettings & {
+        return mSheen;
+    }
+
     auto SurfaceMaterial::GetSurfaceShading() const -> const SurfaceShadingSettings & {
         return mSurfaceShading;
     }
@@ -903,7 +975,7 @@ namespace mikoto::material {
 
     auto SurfaceMaterial::Serialize( const filesystem::Path &filename ) const -> void {
         // File assets need persistent image paths; model-owned embedded images must be exported first.
-        for ( core::i32 index{}; index <= core::as<core::i32>( MapType::eHeight ); ++index ) {
+        for ( core::i32 index{}; index < core::as<core::i32>( MapType::eCount ); ++index ) {
             const auto texture{ GetTexture( core::as<MapType>( index ) ) };
 
             if ( texture && GetTexturePath( core::as<MapType>( index ) ).IsEmpty() ) {
@@ -1039,6 +1111,8 @@ namespace mikoto::material {
         mShadingModel = eastl::move( value->mShadingModel );
         mSubsurface = value->mSubsurface;
         mSurfaceShading = value->mSurfaceShading;
+        mSheen = value->mSheen;
+        mSpecular = value->mSpecular;
         mDielectric = value->mDielectric;
         mConductor = value->mConductor;
         mAlphaMask = eastl::move( value->mAlphaMask );
@@ -1054,6 +1128,7 @@ namespace mikoto::material {
         mRoughnessFactor = eastl::move( value->mRoughnessFactor );
         mGlossinessFactor = eastl::move( value->mGlossinessFactor );
         mUvTransform = value->mUvTransform;
+        mTextureTransforms = value->mTextureTransforms;
         mCheckerboard = value->mCheckerboard;
         mFoliageWind = value->mFoliageWind;
         mHeightMapping = value->mHeightMapping;
@@ -1186,7 +1261,47 @@ namespace mikoto::material {
             node["Conductor"]["K"].push_back( mConductor.mK[channel] );
         }
 
+        // KHR_texture_transform stays independent for each map when an imported
+        // material is saved. Omit identity entries to keep ordinary files small.
+        for ( core::usize index{}; index < mTextureTransforms.size(); ++index ) {
+            const auto &transform{ mTextureTransforms[index] };
+            if ( transform.mOffset == core::float2{} && transform.mScale == core::float2{ 1.0f } && transform.mRotation == 0.0f ) {
+                continue;
+            }
+
+            YAML::Node entry{};
+            entry["Type"] = index;
+            entry["Rotation"] = transform.mRotation;
+            for ( core::u32 channel{}; channel < 2; ++channel ) {
+                entry["Offset"].push_back( transform.mOffset[channel] );
+                entry["Scale"].push_back( transform.mScale[channel] );
+            }
+            node["TextureTransforms"].push_back( entry );
+        }
+
         // Surface shading and subsurface diffusion settings.
+        // KHR_materials_specular
+        const auto &specular{ GetSpecular() };
+        node["Specular"]["Enabled"] = specular.mEnabled;
+        node["Specular"]["Factor"] = specular.mFactor;
+        node["Specular"]["FactorTextureSet"] = specular.mFactorTextureSet;
+        node["Specular"]["ColorTextureSet"] = specular.mColorTextureSet;
+        for ( core::u32 channel{}; channel < 3; ++channel ) {
+            node["Specular"]["ColorFactor"].push_back( specular.mColorFactor[channel] );
+        }
+
+        // KHR_materials_sheen: persist authoring controls independently of the base model.
+        const auto &sheen{ GetSheen() };
+
+        for ( core::u32 channel{}; channel < 3; ++channel ) {
+            node["Sheen"]["ColorFactor"].push_back( sheen.mColorFactor[channel] );
+        }
+
+        node["Sheen"]["RoughnessFactor"] = sheen.mRoughnessFactor;
+        node["Sheen"]["ColorTextureSet"] = sheen.mColorTextureSet;
+        node["Sheen"]["RoughnessTextureSet"] = sheen.mRoughnessTextureSet;
+        node["Sheen"]["UseSimplerVisibilityTerm"] = sheen.mUseSimplerVisibilityTerm;
+
         const auto &shading{ GetSurfaceShading() };
         node["SurfaceShading"]["CoatWeight"] = shading.mCoatWeight;
         node["SurfaceShading"]["CoatRoughness"] = shading.mCoatRoughness;
@@ -1230,7 +1345,7 @@ namespace mikoto::material {
         node["Bloom"] = static_cast<core::i32>( IsBloomy() );
         // Persist edited model materials too; importing the model again must
         // not discard color, emission, or transparency changes made in Inspector.
-        for ( core::i32 index{}; index <= static_cast<core::i32>( material::MapType::eHeight ); ++index ) {
+        for ( core::i32 index{}; index < static_cast<core::i32>( material::MapType::eCount ); ++index ) {
             const auto type{ static_cast<material::MapType>( index ) };
             YAML::Node texture;
             texture["Map"] = index;
@@ -1516,6 +1631,61 @@ namespace mikoto::material {
             SetConductor( settings );
         }
 
+        if ( const auto transforms{ node["TextureTransforms"] } ) {
+            for ( const auto &entry: transforms ) {
+                const auto index{ entry["Type"].as<core::i32>() };
+                const auto offset{ entry["Offset"] };
+                const auto scale{ entry["Scale"] };
+                if ( index < 0 || index >= core::as<core::i32>( MapType::eCount ) ||
+                     !offset.IsSequence() || offset.size() != 2 || !scale.IsSequence() || scale.size() != 2 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Invalid material texture transform." );
+                }
+
+                SetTextureTransform( core::as<MapType>( index ), TextureTransform{
+                    .mOffset = { offset[0].as<core::f32>(), offset[1].as<core::f32>() },
+                    .mScale = { scale[0].as<core::f32>(), scale[1].as<core::f32>() },
+                    .mRotation = entry["Rotation"].as<core::f32>( 0.0f ),
+                } );
+            }
+        }
+
+        if ( const auto specular{ node["Specular"] } ) {
+            auto settings{ GetSpecular() };
+            settings.mEnabled = specular["Enabled"].as<bool>( true );
+            settings.mFactor = specular["Factor"].as<core::f32>( 1.0f );
+            settings.mFactorTextureSet = specular["FactorTextureSet"].as<core::i32>( 0 );
+            settings.mColorTextureSet = specular["ColorTextureSet"].as<core::i32>( 0 );
+            if ( const auto color{ specular["ColorFactor"] } ) {
+                if ( !color.IsSequence() || color.size() != 3 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Specular color requires three components." );
+                }
+                for ( core::u32 channel{}; channel < 3; ++channel ) {
+                    settings.mColorFactor[channel] = color[channel].as<core::f32>();
+                }
+            }
+            SetSpecular( settings );
+        }
+
+        if ( const auto sheen{ node["Sheen"] } ) {
+            auto settings{ GetSheen() };
+
+            if ( const auto color{ sheen["ColorFactor"] } ) {
+                if ( !color.IsSequence() || color.size() != 3 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Sheen color requires three components." );
+                }
+
+                for ( core::u32 channel{}; channel < 3; ++channel ) {
+                    settings.mColorFactor[channel] = color[channel].as<core::f32>();
+                }
+            }
+
+            settings.mRoughnessFactor = sheen["RoughnessFactor"].as<core::f32>( settings.mRoughnessFactor );
+            settings.mColorTextureSet = sheen["ColorTextureSet"].as<core::i32>( settings.mColorTextureSet );
+            settings.mRoughnessTextureSet = sheen["RoughnessTextureSet"].as<core::i32>( settings.mRoughnessTextureSet );
+            settings.mUseSimplerVisibilityTerm = sheen["UseSimplerVisibilityTerm"].as<bool>( false );
+            SetSheen( settings );
+        }
+
         if ( const auto shading{ node["SurfaceShading"] } ) {
             auto settings{ GetSurfaceShading() };
 
@@ -1634,12 +1804,12 @@ namespace mikoto::material {
                 MKT_THROW_RUNTIME_ERROR( "Material textures must be a sequence." );
             }
 
-            bool seen[static_cast<core::i32>( material::MapType::eHeight ) + 1]{};
+            bool seen[static_cast<core::i32>( material::MapType::eCount )]{};
 
             for ( const auto &entry: textures ) {
                 const auto index{ entry["Map"].as<core::i32>() };
 
-                if ( index < 0 || index > static_cast<core::i32>( material::MapType::eHeight ) ) {
+                if ( index < 0 || index >= static_cast<core::i32>( material::MapType::eCount ) ) {
                     MKT_THROW_RUNTIME_ERROR( "Invalid material texture slot." );
                 }
 

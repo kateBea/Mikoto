@@ -544,6 +544,10 @@ namespace mikoto::renderer {
         }
     }
 
+    auto PrepassModule::SetGBufferGeometryEnabled( bool enabled ) -> void {
+        mGBufferGeometryEnabled = enabled;
+    }
+
     auto PrepassModule::RegisterGBuffer( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -675,7 +679,13 @@ namespace mikoto::renderer {
                 ctx.BindPipeline( prepassData.mGBufferPipeline );
                 // BLEND meshes may contain opaque pixels. The shader keeps
                 // exactly the coverage accepted by the depth prepass.
-                mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll );
+                // Path tracing needs these attachments for debug views/contours,
+                // but ordinary traced frames need not shade all meshes again.
+                // Always clear them: particle emission can subsequently load its
+                // attachment even when no material-preview geometry is requested.
+                if ( mGBufferGeometryEnabled || mGeometryManagement->HasStylizedContours() ) {
+                    mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll );
+                }
 
                 ctx.EndRender();
             } );

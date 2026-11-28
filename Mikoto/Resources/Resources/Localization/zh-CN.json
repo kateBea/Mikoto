@@ -1,4 +1,13 @@
 {
+  "inspector_sheen": "织物光泽",
+  "inspector_sheen_color_texture": "光泽颜色纹理",
+  "inspector_sheen_roughness_texture": "光泽粗糙度纹理",
+  "inspector_sheen_color_factor": "颜色因子",
+  "inspector_sheen_roughness_factor": "粗糙度因子",
+  "inspector_sheen_color_uv": "颜色UV集",
+  "inspector_sheen_roughness_uv": "粗糙度UV集",
+  "inspector_sheen_simpler_visibility": "使用简化可见性项",
+  "inspector_sheen_simpler_visibility_hint": "关闭：完整Charlie可见性。开启：更快的Ashikhmin可见性，可能不满足能量守恒。",
   "inspector_inner_cone_angle": "内锥角",
   "inspector_outer_cone_angle": "外锥角",
   "inspector_inner_cone_angle_hint": "光照开始衰减的半角（度）。",
@@ -2582,5 +2591,13 @@
   "preferences_console": "控制台",
   "preferences_console_use_editor_font": "使用编辑器字体",
   "preferences_console_font": "控制台字体",
-  "preferences_console_text_scale": "控制台文字缩放"
+  "preferences_console_text_scale": "控制台文字缩放",
+    "inspector_specular": "镜面反射 (glTF)",
+    "inspector_specular_enabled": "启用",
+    "inspector_specular_strength_texture": "强度纹理 (A)",
+    "inspector_specular_color_texture": "颜色纹理 (RGB)",
+    "inspector_specular_strength_factor": "强度",
+    "inspector_specular_color_factor": "颜色系数",
+    "inspector_specular_strength_uv": "强度 UV",
+    "inspector_specular_color_uv": "颜色 UV"
 }

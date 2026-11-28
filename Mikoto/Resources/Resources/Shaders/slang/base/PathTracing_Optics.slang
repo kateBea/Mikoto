@@ -64,6 +64,17 @@ bool DielectricRefract( float3 view, float3 normal, float eta, out float3 direct
     return true;
 }
 
+// KHR_materials_specular weights reflection, not Snell's refraction angle.
+// Keep total internal reflection physical when no transmitted direction exists.
+float3 GetDielectricReflection( Surface surface, float cosine, float eta ) {
+    float exact = DielectricFresnel( cosine, eta );
+    if ( !surface.mCustomSpecular || exact >= 1.0 ) {
+        return float3( exact );
+    }
+    return GetSpecularFresnel( surface.mDielectricF0 * surface.mSpecularStrength,
+        surface.mSpecularStrength, cosine );
+}
+
 float NormalizedFresnel( float eta, float cosine ) {
     // PBRT NormalizedFresnelBxDF, including its radiance-mode eta^2 factor.
     // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/bxdfs.h
@@ -106,9 +117,9 @@ float3 EvaluateDielectric( Surface s, float3 view, float3 light, out float pdf )
     float distribution = Distribution( dot( s.mNormal, halfVector ), alpha );
     float g1 = 1.0 / ( 1.0 + Lambda( nv, alpha ) );
     float masking = 1.0 / ( 1.0 + Lambda( nv, alpha ) + Lambda( abs( nl ), alpha ) );
-    float fresnel = DielectricFresnel( vh, eta );
-    float reflected = fresnel;
-    float transmitted = ( 1.0 - fresnel ) * s.mTransmission;
+    float3 fresnel = GetDielectricReflection( s, vh, eta );
+    float reflected = MaxComponent( fresnel );
+    float transmitted = ( 1.0 - reflected ) * s.mTransmission;
     float sum = reflected + transmitted;
     if ( sum <= 0.0 ) {
         return float3( 0 );
@@ -116,7 +127,7 @@ float3 EvaluateDielectric( Surface s, float3 view, float3 light, out float pdf )
     float normalPDF = distribution * g1 * vh / nv;
     if ( reflection ) {
         pdf = normalPDF * ( reflected / sum ) / ( 4.0 * vh );
-        return float3( fresnel * distribution * masking / ( 4.0 * nv * abs( nl ) ) );
+        return fresnel * distribution * masking / ( 4.0 * nv * abs( nl ) );
     }
 
     float denominator = lh + vh / eta;
@@ -141,11 +152,14 @@ BSDFSample SampleDielectric( Surface s, float3 view, float choose, float2 sample
     if ( cosine <= 0.0 ) {
         return result;
     }
-    float reflected = DielectricFresnel( cosine, eta );
+    float3 reflectionColor = GetDielectricReflection( s, cosine, eta );
     if ( s.mThinWalled ) {
         // PBRT ThinDielectricBxDF sums the internal reflections of a thin sheet.
-        reflected = 2.0 * reflected / ( 1.0 + reflected );
+        reflectionColor = 2.0 * reflectionColor / ( 1.0 + reflectionColor );
     }
+    // Sample with the largest RGB reflection; throughput retains its colour.
+    // Both evaluation and sampling use this scalar probability and transmission.
+    float reflected = MaxComponent( reflectionColor );
     float transmitted = ( 1.0 - reflected ) * s.mTransmission;
     float sum = reflected + transmitted;
     if ( sum <= 0.0 ) {
@@ -171,13 +185,13 @@ BSDFSample SampleDielectric( Surface s, float3 view, float choose, float2 sample
     result.mEta = result.mTransmitted && !s.mThinWalled ? eta : 1.0;
     result.mDelta = smooth;
     if ( smooth ) {
-        float value = result.mTransmitted ? transmitted : reflected;
-        result.mPDF = value / sum;
+        float3 value = result.mTransmitted ? float3( transmitted ) : reflectionColor;
+        result.mPDF = ( result.mTransmitted ? transmitted : reflected ) / sum;
         value /= abs( dot( s.mNormal, result.mDirection ) );
         if ( result.mTransmitted ) {
             value /= result.mEta * result.mEta;
         }
-        result.mValue = float3( value );
+        result.mValue = value;
     }
     else {
         result.mValue = EvaluateDielectric( s, view, result.mDirection, result.mPDF );

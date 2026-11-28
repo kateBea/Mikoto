@@ -117,7 +117,8 @@ bool CloudInterval( CloudRecord cloud, float3 origin, float3 direction, out floa
         mul( cloud.mWorldToLocal, float4( direction, 0 ) ).xyz, -0.5, 0.5, interval );
 }
 
-float CloudBoxDistance( float3 p ) {
+// Signed distance to the cloud authoring box; negative values are inside.
+float CloudBoxSdf( float3 p ) {
     float3 q = abs( p ) - 0.5;
     return length( max( q, 0 ) ) + min( max( q.x, max( q.y, q.z ) ), 0 );
 }
@@ -136,7 +137,7 @@ float3 CloudMetricExtent( CloudRecord cloud ) {
 float4 CloudField( CloudsFrameData frame, CloudRecord cloud, float3 position ) {
     float3 p = mul( cloud.mWorldToLocal, float4( position, 1 ) ).xyz;
     if ( any( abs( p ) > 0.5 ) ) {
-        float distance = CloudBoxDistance( p ) * cloud.mShape.z;
+        float distance = CloudBoxSdf( p ) * cloud.mShape.z;
         return float4( distance, 0, 0, 0 );
     }
     if ( cloud.mTextures.w != 0 && frame.mDistanceFields != 0 ) {
@@ -223,7 +224,7 @@ float CloudInteractionMask( CloudsFrameData frame, float3 position ) {
             distance = length( p ) - .5;
         }
         else if ( interaction.mParameters.x < 1.5 ) {
-            distance = CloudBoxDistance( p );
+            distance = CloudBoxSdf( p );
         }
         else {
             p.y -= clamp( p.y, -.25, .25 );
@@ -293,11 +294,12 @@ float3 CloudExtinction( CloudsFrameData frame, float3 position, bool shadowOnly 
     return extinction;
 }
 
-// Evaluate the configured angular scattering response between incoming light and the camera
-// ray. This controls forward/backward brightening independently of extinction.
-float CloudPhase( float cosine, float g ) {
+// Henyey-Greenstein phase function: g is anisotropy and cosTheta is the
+// scattering-angle cosine. The normalization constant below is 4*pi.
+// https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn
+float CloudHenyeyGreenstein( float cosTheta, float g ) {
     g = clamp( g, -.95, .95 );
-    return ( 1 - g * g ) / ( 12.56637061435917 * pow( max( 1 + g * g - 2 * g * cosine, 1e-4 ), 1.5 ) );
+    return ( 1 - g * g ) / ( 12.56637061435917 * pow( max( 1 + g * g - 2 * g * cosTheta, 1e-4 ), 1.5 ) );
 }
 
 float3 CloudSurfaceShadow( uint64_t address, float3 position, float3 lightDirection ) {

@@ -37,6 +37,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Video/Video.hh>
@@ -339,6 +340,8 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterFramePass( FrameGraph &graph ) -> void {
+        mSheenModule.RegisterPasses( graph );
+        mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
         RegisterFramePreparePass( graph );
         RegisterFrameTransferPass( graph );
     }
@@ -472,6 +475,7 @@ namespace mikoto::renderer {
                 builder.UseResource( mAccumulatedLightingOutput, FGPipelineStage::eRayTracingShader, FGResourceAccess::eWrite );
                 builder.UseResource( mOcclusionOutput, FGPipelineStage::eRayTracingShader, FGResourceAccess::eWrite );
                 builder.UseResource( mOcclusionHistory, FGPipelineStage::eRayTracingShader, FGResourceAccess::eRead );
+                builder.UseResource( mSheenAlbedo, FGPipelineStage::eRayTracingShader, FGResourceAccess::eRead );
                 builder.UseResource( mSceneAccelerationStructure, FGPipelineStage::eRayTracingShader, FGResourceAccess::eRead );
 
                 if ( atmosphere ) {
@@ -825,6 +829,10 @@ namespace mikoto::renderer {
             }
 
             material.mHeightInfo.x = resolve( material.mHeightInfo.x );
+            material.mSheenTextureInfo.x = resolve( material.mSheenTextureInfo.x );
+            material.mSheenTextureInfo.y = resolve( material.mSheenTextureInfo.y );
+            material.mSpecularTextureInfo.x = resolve( material.mSpecularTextureInfo.x );
+            material.mSpecularTextureInfo.y = resolve( material.mSpecularTextureInfo.y );
             std::memcpy( data.data() + offset, &material, sizeof( material ) );
         }
 
@@ -853,6 +861,7 @@ namespace mikoto::renderer {
         mFrameConstants.mMaterialSampler = context.PushSampler( mMaterialSampler );
         mFrameConstants.mAtmosphereSampler = context.PushSampler( mAtmosphereSampler );
         mFrameConstants.mSceneIndex = context.PushSRV( mSceneAccelerationStructure );
+        mFrameConstants.mSheenAlbedoLut = context.PushSRV( mSheenAlbedo );
 
         for ( usize index{}; index < mAtmosphereTextures.size(); ++index ) {
             const auto &texture{ mAtmosphereTextures[index] };
@@ -1356,11 +1365,26 @@ namespace mikoto::renderer {
             source.GetEmissiveTextureSet(), source.GetNormalTextureSet() };
         result.mSpecular = source.GetSpecularFactor();
         result.mUvTransform = source.GetUvTransform();
+        for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
+            const auto rows{ source.GetTextureTransformRows( core::as<material::MapType>( map ) ) };
+            result.mTextureTransforms[map * 2] = rows[0];
+            result.mTextureTransforms[map * 2 + 1] = rows[1];
+        }
 
         const auto &checker{ source.GetCheckerboard() };
         result.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
         result.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
         result.mCheckerboardOffset = { checker.mOffset, 0.0f };
+        const auto &sheen{ source.GetSheen() };
+        result.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
+        result.mSheenTextureInfo = { materialTextureIndex( material::MapType::eSheenColor ),
+            materialTextureIndex( material::MapType::eSheenRoughness ), sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
+        result.mSheenOptions.x = sheen.mUseSimplerVisibilityTerm;
+        const auto &customSpecular{ source.GetSpecular() };
+        result.mSpecularColorStrength = { customSpecular.mColorFactor, customSpecular.mFactor };
+        result.mSpecularTextureInfo = { materialTextureIndex( material::MapType::eSpecularStrength ), materialTextureIndex( material::MapType::eSpecularColor ),
+            customSpecular.mFactorTextureSet, customSpecular.mColorTextureSet };
+        result.mSpecularOptions.x = customSpecular.mEnabled;
 
         const auto &height{ source.GetHeightMapping() };
         result.mHeightMapping = { height.mScale, height.mMidlevel, as<float>( height.mMode ), as<float>( height.mSteps ) };

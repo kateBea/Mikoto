@@ -259,7 +259,9 @@ namespace mikoto::renderer::d3d12 {
                 MKT_CORE_LOGGER_ERROR( "D3D12 rejected pipeline shader: {}", shader->GetSourceName() );
             }
 
-            ThrowIfFailed( result );
+            // E_INVALIDARG alone hides stage-linkage and root-signature errors.
+            // Preserve the backend's validation messages alongside shader names.
+            ThrowIfFailed( result, device );
         }
 
         mIsAllocated = true;

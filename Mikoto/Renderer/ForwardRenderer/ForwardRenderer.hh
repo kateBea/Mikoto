@@ -186,7 +186,7 @@ namespace mikoto::renderer {
 
         auto BindGeometryManagers() -> void;
 
-        auto ConfigureRasterExecutionPolicies() -> void;
+        auto ConfigureSharedExecutionPolicies() -> void;
 
         auto UpdateRenderRequirements( const scene::Scene *scene ) -> void;
         MKT_NODISCARD auto RebuildRenderState() -> bool;
@@ -197,6 +197,7 @@ namespace mikoto::renderer {
 
         // Settings that can change without rebuilding graph resources.
         auto ApplyFrameSettings() -> void;
+        auto PrepareSurfaceEnvironmentFrame( const scene::Scene *scene, bool atmosphereChanged ) -> void;
 
         // A missing size means NGX is still warming/busy; retain the current
         // image and retry without blocking the render thread.
@@ -271,7 +272,7 @@ namespace mikoto::renderer {
 
             // Debug Passes
             bool mArmatureMeshesHidden{};
-            eastl::array<bool, 2> mArmatureHiddenPasses{};
+            eastl::array<bool, 4> mArmatureHiddenPasses{};
             DebugModule mDebugPasses{ mTargetResolution };
             MaterialModule mMaterialModule{ mTargetResolution };
             DebugOverlayModule mDebugOverlayModule{ mTargetResolution };

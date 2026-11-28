@@ -111,9 +111,9 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::CompleteRenderState() -> void {
         BindGeometryManagers();
-        if ( !mState->mPathMode ) {
-            ConfigureRasterExecutionPolicies();
-        }
+        ConfigureSharedExecutionPolicies();
+        mState->mPresentationModule.SetFinalImageTarget( mFinalImageType );
+        SetEnablePolygonComplexity( mPolygonComplexity );
     }
 
     auto ForwardRenderer::ConfigureRenderState() -> void {
@@ -143,31 +143,65 @@ namespace mikoto::renderer {
 
         mState->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
 
-        // Raster builders consume these settings while registering their passes.
-        if ( !mState->mPathMode ) {
-            mState->mGeometryShading.SetMultisampling( mSettings.mMultisampling );
-            mState->mGeometryShading.SetEnvironmentAllocated( mEnvironmentAllocated );
-        }
+        // Hybrid overlays attach the viewport's single-sample depth even when
+        // raster geometry MSAA is configured. Do not inherit raster sample counts.
+        mState->mGeometryShading.SetMultisampling( mState->mPathMode ? rhi::Multisampling::eMsaaX1 : mSettings.mMultisampling );
+        mState->mGeometryShading.SetEnvironmentAllocated( mEnvironmentAllocated );
 
         mState->mFrameGraph = FrameGraph::Create( mDevice, mShaderLibrary );
     }
 
     auto ForwardRenderer::RegisterPathTracingPasses() -> void {
-        // Path tracing replaces scene lighting, not editor interaction.
+        // Geometry/depth remain at viewport resolution for picking, diagnostics
+        // and hybrid overlays; only the transport/denoiser use trace dimensions.
+        mState->mWeatherModule.RegisterWindSimulation( *mState->mFrameGraph );
         mState->mCameraPass.RegisterCameraSetupPass( *mState->mFrameGraph );
         mState->mGeometryManagement.RegisterGeometryFilterPass( *mState->mFrameGraph );
         mState->mGeometryManagement.RegisterSceneUploadPass( *mState->mFrameGraph );
         mState->mGeometryManagement.RegisterSkinningPass( *mState->mFrameGraph );
         mState->mGeometryManagement.RegisterFrustumCullPass( *mState->mFrameGraph );
+        mState->mRenderPrepass.RegisterAabb( *mState->mFrameGraph );
+        mState->mRenderPrepass.RegisterLightCulling( *mState->mFrameGraph );
         mState->mRenderPrepass.RegisterDepthPrepass( *mState->mFrameGraph );
+        mState->mRenderPrepass.RegisterGBuffer( *mState->mFrameGraph );
         mState->mTerrainGenerationModule.RegisterTerrainGeneration( *mState->mFrameGraph );
+        if ( mCloudVolumeCapacity ) {
+            // Only the cloud lighting/model products are needed by grass. The
+            // camera still sees the traced volumes, so do not raster-composite
+            // the clouds over them a second time.
+            mState->mCloudsModule.SetSettings( mSettings.mClouds );
+            mState->mCloudsModule.RegisterResources( *mState->mFrameGraph, mCloudVolumeCapacity );
+            mState->mCloudsModule.RegisterModelPasses( *mState->mFrameGraph );
+        }
+        mState->mTerrainGenerationModule.RegisterGrassPreparation( *mState->mFrameGraph );
         mState->mMousePickingModule.RegisterSelectionBuffer( *mState->mFrameGraph );
 
-        // Atmosphere and path-traced lighting.
+        // Raster-lit terrain/grass use the same lights, shadows and sky as the
+        // traced scene, without putting millions of procedural blades in the TLAS.
         mState->mAtmosModule.RegisterParameterUpload( *mState->mFrameGraph );
         mState->mAtmosModule.RegisterTransmittance( *mState->mFrameGraph );
         mState->mAtmosModule.RegisterMultipleScattering( *mState->mFrameGraph );
         mState->mAtmosModule.RegisterSkyView( *mState->mFrameGraph );
+        mState->mAtmosModule.RegisterEnvironment( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterBrdfLut( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterSkyboxGeometryUpload( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterSkyboxProjection( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterSkyboxMipmaps( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterPrefilter( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterIrradiance( *mState->mFrameGraph );
+        mState->mShadowMapping.RegisterUploadPass( *mState->mFrameGraph );
+        mState->mShadowMapping.RegisterShadowMaps( *mState->mFrameGraph );
+        mState->mTerrainGenerationModule.RegisterGrassShadows( *mState->mFrameGraph );
+        mState->mShadowMapping.RegisterDirectionalVisibility( *mState->mFrameGraph, mTargetResolution );
+        if ( mCloudVolumeCapacity ) {
+            mState->mCloudsModule.RegisterMeshLighting( *mState->mFrameGraph );
+            mState->mCloudsModule.RegisterLightingPasses( *mState->mFrameGraph );
+        }
+
+        const auto *particleSystem{ ParticleSystem::GetPtr() };
+        mState->mParticleSimulation.SetSimulationMode(
+            mParticleModeOverride.value_or( particleSystem ? particleSystem->GetSimulationMode() : ParticleSimulationMode::eCpu ) );
+        mState->mParticleSimulation.RegisterSimulationPasses( *mState->mFrameGraph );
 
         auto &pathTracing{ mState->mPathTracing.GetRayTracingModule() };
         pathTracing.RegisterUploadPass( *mState->mFrameGraph );
@@ -177,27 +211,29 @@ namespace mikoto::renderer {
         pathTracing.RegisterHistoryPass( *mState->mFrameGraph );
         mState->mDenoiserModule.RegisterPasses( *mState->mFrameGraph, mDevice, true );
 
-        // Keep transport history in scene-linear HDR. Shared display passes consume the finished
-        // accumulation, so bloom and exposure edits never feed back into subsequent path samples.
-        // Pipeline and extension points: Renderer/Documentation/PathTracingDisplay.md.
+        // Shared surface passes draw into a disposable HDR composite, never into
+        // the progressive reference or denoiser history. Bloom/exposure therefore
+        // see grass/text/particles while temporal filtering sees only traced light.
+        mState->mPathTracing.RegisterSceneComposite( *mState->mFrameGraph, mState->mDenoiserModule.GetOutput(), mTargetResolution );
+        mState->mTerrainGenerationModule.RegisterTerrainRendering( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterContours( *mState->mFrameGraph, false );
+        mState->mTextRendering.RegisterTextRender( *mState->mFrameGraph );
+        mState->mParticleSimulation.RegisterRenderPass( *mState->mFrameGraph );
+        mState->mGeometryShading.RegisterWireframe( *mState->mFrameGraph );
         mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph,
-            material::PostProcessStage::eBeforeToneMapping, mState->mDenoiserModule.GetOutput() );
-
+            material::PostProcessStage::eBeforeToneMapping,
+            mState->mFrameGraph->GetData<PathTracingInfo>().mSceneColor );
         mState->mPostEffectsPasses.RegisterBloom( *mState->mFrameGraph,
             mState->mFrameGraph->GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
-
         mState->mTonemapModule.RegisterTonemapPass( *mState->mFrameGraph );
         mState->mPostEffectsPasses.RegisterInfiniteGrid( *mState->mFrameGraph );
-
-        // Display-space materials (including film grain), UI and overlays follow tone mapping.
-        mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph,
-            material::PostProcessStage::eAfterToneMapping,
-            mState->mFrameGraph->GetData<GeomShadingModuleInfo>().mTonemapColor );
-
+        mState->mDisplayEffectsModule.RegisterChromaticAberration( *mState->mFrameGraph );
+        mState->mDisplayEffectsModule.RegisterVignetteShapeRenderPass( *mState->mFrameGraph );
+        mState->mDisplayEffectsModule.RegisterVignetteShapeCompositePass( *mState->mFrameGraph );
+        mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph, material::PostProcessStage::eAfterToneMapping );
         mState->mFrameGraph->GetOrCreate<PathTracingInfo>().mOutput =
             mState->mFrameGraph->GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 
-        // Selection outline, final output, and editor overlays.
         mState->mOutlineModule.RegisterHighlightFilter( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterInteriorMask( *mState->mFrameGraph, rhi::Multisampling::eMsaaX1 );
         mState->mOutlineModule.RegisterSilhouette( *mState->mFrameGraph, rhi::Multisampling::eMsaaX1 );
@@ -205,15 +241,15 @@ namespace mikoto::renderer {
         mState->mOutlineModule.RegisterJumpFlood( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterOutline( *mState->mFrameGraph, rhi::Multisampling::eMsaaX1 );
 
-        mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph,
-            mState->mFrameGraph->GetOrCreate<PathTracingInfo>().mOutput );
+        // Use normal output selection, so wireframe/G-buffer/depth previews can
+        // replace the beauty image just as in raster. Screen text and GUI remain
+        // overlays on whichever attachment the user selects.
+        mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
-        mState->mTerrainGenerationModule.RegisterTerrainRendering( *mState->mFrameGraph, false );
         mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph );
-
-        // Composite game UI and editor diagnostics after the scene image is available.
         mState->mGuiModule.RegisterUploadPass( *mState->mFrameGraph );
         mState->mGuiModule.RegisterRenderPass( *mState->mFrameGraph );
+        mState->mTextRendering.RegisterScreenPass( *mState->mFrameGraph );
         mState->mDebugOverlayModule.RegisterPhysicsDebugger( *mState->mFrameGraph );
         mState->mDebugOverlayModule.RegisterSceneVolumes( *mState->mFrameGraph );
         mState->mDebugPasses.RegisterArmaturePass( *mState->mFrameGraph );
@@ -405,11 +441,7 @@ namespace mikoto::renderer {
         mState->mOutlineModule.SetGeometryManager( mState->mGeometryManagement );
         mState->mDebugOverlayModule.SetGeometryManager( mState->mGeometryManagement );
 
-        if ( mState->mPathMode ) {
-            return;
-        }
-
-        // Raster modules also consume the geometry manager's GPU scene and indirect draws.
+        // Raster-lit overlays also consume the GPU scene in path-tracing mode.
         mState->mGuiModule.SetGeometryManager( mState->mGeometryManagement );
         mState->mShadowMapping.SetGeometryManager( mState->mGeometryManagement );
         mState->mCloudsModule.SetGeometryManager( mState->mGeometryManagement );
@@ -417,7 +449,7 @@ namespace mikoto::renderer {
         mState->mDisplayEffectsModule.SetGeometryManager( mState->mGeometryManagement );
     }
 
-    auto ForwardRenderer::ConfigureRasterExecutionPolicies() -> void {
+    auto ForwardRenderer::ConfigureSharedExecutionPolicies() -> void {
         // The BRDF lookup is static; environment products refresh when their source changes.
         mState->mFrameGraph->SetExecutionPolicy( "BRDFLut", FGExecutionPolicy::eOnce );
 
@@ -519,7 +551,10 @@ namespace mikoto::renderer {
 
         const bool needsFog{ scene && !mSettings.mRayTracing.mPathTracingEnabled &&
                              !scene->GetRegistry().view<scene::FogComponent>().empty() };
-        const core::u32 cloudCapacity{ scene && !mSettings.mRayTracing.mPathTracingEnabled && mSettings.mClouds.mEnabled ? glm::min( core::as<core::u32>( scene->GetRegistry().view<scene::CloudComponent>().size() ), kMaxCloudVolumes ) : 0u };
+        const bool rasterCloudLighting{ !mSettings.mRayTracing.mPathTracingEnabled ||
+            ( scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() ) };
+        const core::u32 cloudCapacity{ scene && rasterCloudLighting && mSettings.mClouds.mEnabled
+            ? glm::min( core::as<core::u32>( scene->GetRegistry().view<scene::CloudComponent>().size() ), kMaxCloudVolumes ) : 0u };
         if ( cloudCapacity != mCloudVolumeCapacity ) {
             mCloudVolumeCapacity = cloudCapacity;
             mRebuildPending = true;
@@ -537,7 +572,8 @@ namespace mikoto::renderer {
             scene->UpdateStreamingView( this, *mMainCamera, mState->mPathMode || skyRays );
         }
 
-        if ( const auto *particles{ ParticleSystem::GetPtr() }; !mState->mPathMode ) {
+        {
+            const auto *particles{ ParticleSystem::GetPtr() };
             // Replacing the graph also fences its old particle buffers. Never mutate
             // buffers still consumed by the previous frame when switching backends.
             mRebuildPending |= mState->mParticleSimulation.GetSimulationMode() !=
@@ -705,6 +741,15 @@ namespace mikoto::renderer {
         mState->mDebugPasses.SetScene( scene );
         mState->mDebugPasses.SetInfoOverlayEnabled( mInfoOverlayEnabled && mOverlaysEnabled );
         mState->mTerrainGenerationModule.SetScene( scene );
+        mState->mTextRendering.SetScene( scene );
+        mState->mParticleSimulation.SetScene( scene );
+        mState->mDisplayEffectsModule.SetScene( scene );
+        mState->mGeometryShading.SetScene( scene );
+        // Shadow maps serve raster-lit landscapes/grass, not the path-traced
+        // meshes. Avoid redrawing a dense traced scene into every map when it
+        // has no landscape receiver at all.
+        const bool landscapes{ scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() };
+        mState->mShadowMapping.SetScene( mState->mPathMode && !landscapes ? nullptr : scene );
 
         mState->mOutlineModule.SetEnabled( mOverlaysEnabled && scene != nullptr );
         if ( mState->mVolumeModule.Prepare( scene, mMainCamera, mEnvironmentEnabled ? mAmbientScale : 0.0f, mState->mPathMode ) ) {
@@ -738,7 +783,8 @@ namespace mikoto::renderer {
             return false;
         }
 
-        ( void )mState->mAtmosModule.Prepare( scene, *mState->mFrameGraph );
+        const bool atmosphereChanged{ mState->mAtmosModule.Prepare( scene, *mState->mFrameGraph ) };
+        PrepareSurfaceEnvironmentFrame( scene, atmosphereChanged );
 
         const auto &atmosphere{ mState->mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
         mState->mPathTracing.SetAtmosphere( mState->mAtmosModule.IsEnabled() ? &mState->mAtmosModule.GetData() : nullptr,
@@ -803,6 +849,11 @@ namespace mikoto::renderer {
             mState->mDenoiserModule.Prepare( scene, mMainCamera, mState->mRayTracingPass );
         }
 
+        PrepareSurfaceEnvironmentFrame( scene, atmosphereChanged );
+    }
+
+    auto ForwardRenderer::PrepareSurfaceEnvironmentFrame( const scene::Scene *scene, bool atmosphereChanged ) -> void {
+        const bool atmosphereEnabled{ mState->mAtmosModule.IsEnabled() };
         if ( mCloudVolumeCapacity ) {
             mState->mCloudsModule.SetSettings( mSettings.mClouds );
             mState->mCloudsModule.Prepare( scene, mMainCamera, atmosphereEnabled ? &mState->mAtmosModule.GetData() : nullptr,
@@ -854,7 +905,9 @@ namespace mikoto::renderer {
 
         // Restore each procedural draw's previous state when leaving armature-only mode.
         // Simulations, the background, grid, lights, and UI continue to run.
-        constexpr eastl::array<cstr, 2> surfacePasses{ "Terrain_RenderGeometry", "WaterSimulation_Render" };
+        constexpr eastl::array<cstr, 4> surfacePasses{
+            "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "ParticleSimulation_Graphics"
+        };
 
         for ( usize index{}; index < surfacePasses.size(); ++index ) {
             const auto name{ surfacePasses[index] };
@@ -885,6 +938,12 @@ namespace mikoto::renderer {
         mState->mGeometryShading.SetEnableSsao( mSettings.mSsaoEnabled );
         mState->mGeometryShading.SetSsaoIntensity( mSettings.mSsaoIntensity );
 
+        const bool materialPreview{ mFinalImageType == FinalImageType::eGBuffer_Color ||
+            mFinalImageType == FinalImageType::eGBuffer_Emissive || mFinalImageType == FinalImageType::eGBuffer_Normals ||
+            mFinalImageType == FinalImageType::eGBuffer_Position };
+        const bool landscapeReceiver{ mRequestedScene && !mRequestedScene->GetRegistry().view<scene::LandscapeComponent>().empty() };
+        mState->mRenderPrepass.SetGBufferGeometryEnabled( !mState->mPathMode || materialPreview || landscapeReceiver );
+
         // Geometry visibility and debug visualization.
         mState->mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mCullingDebugCamera : nullptr );
         mState->mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
@@ -902,12 +961,8 @@ namespace mikoto::renderer {
         mFinalImageType = type;
         mState->mPresentationModule.SetFinalImageTarget( type );
 
-        if ( mState->mFrameGraph && mState->mPathMode ) {
-            if ( !mState->mPathTracing.IsReady() ) {
-                return renderer::rhi::TextureHandle::CreateEmpty();
-            }
-
-            return mHasSceneOutput ? mState->mPresentationModule.GetFinalImage( *mState->mFrameGraph ) : rhi::TextureHandle{};
+        if ( mState->mFrameGraph && mState->mPathMode && !mState->mPathTracing.IsReady() ) {
+            return renderer::rhi::TextureHandle::CreateEmpty();
         }
 
         if ( !mState->mFrameGraph ) {
@@ -1100,10 +1155,6 @@ namespace mikoto::renderer {
 
         mState->mSkyboxType = type;
         mState->mSkyboxTextures = textures;
-
-        if ( mState->mPathMode ) {
-            return;
-        }
 
         if ( material.IsEmpty() ) {
             mState->mGeometryShading.SetSkyboxMaterial( material::MaterialHandle::CreateEmpty() );

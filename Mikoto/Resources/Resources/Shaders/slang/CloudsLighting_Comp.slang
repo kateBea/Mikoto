@@ -34,9 +34,9 @@ void main( uint3 voxel : SV_DispatchThreadID ) {
     }
     CloudRecord cloud = LoadCloud( frame, parameters.mVolume );
     float3 position = mul( cloud.mLocalToWorld, float4( ( float3( voxel ) + .5 ) / size - .5, 1 ) ).xyz;
-    float3 sunDepth = CloudLocalOpticalDepth( frame, position, frame.mSunDirection.xyz, frame.mMarch.y );
+    float3 sunOpticalDepth = CloudLocalOpticalDepth( frame, position, frame.mSunDirection.xyz, frame.mMarch.y );
     // Upward ambient includes every cloud, even one that does not cast surface shadows.
-    float skyDepth = 0;
+    float skyOpticalDepth = 0;
     for ( uint index = 0; index < frame.mControl.x; ++index ) {
         CloudRecord occluder = LoadCloud( frame, index );
         float2 interval;
@@ -48,12 +48,12 @@ void main( uint3 voxel : SV_DispatchThreadID ) {
         float spacing = ( end - begin ) / max( frame.mResolution.w, 1u );
         for ( uint i = 0; i < frame.mResolution.w; ++i ) {
             float3 sample = position + float3( 0, begin + ( i + .5 ) * spacing, 0 );
-            skyDepth += CloudDensity( frame, occluder, sample, CloudField( frame, occluder, sample ) ) *
+            skyOpticalDepth += CloudDensity( frame, occluder, sample, CloudField( frame, occluder, sample ) ) *
                         dot( occluder.mExtinction.rgb, float3( 1.0 / 3.0 ) ) * spacing;
         }
     }
     if ( ( cloud.mFlags.w & 2u ) != 0 ) {
-        sunDepth += ( 1 - TerrainSunVisibility( frame.mTerrainVertices, frame.mTerrainRecords, frame.mTerrainBounds, position, frame.mSunDirection.xyz ) ) * 80;
+        sunOpticalDepth += ( 1 - TerrainSunVisibility( frame.mTerrainVertices, frame.mTerrainRecords, frame.mTerrainBounds, position, frame.mSunDirection.xyz ) ) * 80;
     }
-    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( min( sunDepth, 80.0 ), min( skyDepth, 80.0 ) );
+    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( min( sunOpticalDepth, 80.0 ), min( skyOpticalDepth, 80.0 ) );
 }

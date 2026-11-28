@@ -106,7 +106,15 @@ struct PBRInfo {
     float3 mSpecularColor;     // color contribution from specular lighting
 };
 
+#include "base/Specular_Helpers.slang"
+
 struct BaseInputs {
+    bool mCustomSpecular;
+    float3 mDielectricF0;
+    float mSpecularStrength;
+    float4 mSheen;
+    bool mUseSimplerVisibilityTerm;
+    float mSheenAlbedo;
     float3 mCoatNormal;
     uint mModel;
     float4 mSettings;
@@ -139,7 +147,7 @@ struct FSInput {
 // Calculation of the lighting contribution from an optional Image Based Light source.
 // Use the split-sum environment approximation: diffuse irradiance plus roughness-prefiltered
 // specular radiance. Ray-lit lobes are omitted here so hybrid lighting does not add them twice.
-float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColor, float perceptualRoughness, float3 n,
+float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColor, float specularF90, float perceptualRoughness, float3 n,
     float3 reflection, Texture2D brdfLut, TextureCube irradianceMap, TextureCube prefilterMap,
     SamplerState sampler, bool useRayLighting ) {
     // Avoid rough reflections sample invalid mip levels
@@ -155,7 +163,7 @@ float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColo
     float3 specularLight = prefilterMap.SampleLevel( sampler, reflection, lod ).rgb;
 
     float3 diffuse = diffuseLight * diffuseColor;
-    float3 specular = specularLight * ( specularColor * brdf.x + brdf.y );
+    float3 specular = specularLight * ( specularColor * brdf.x + specularF90 * brdf.y );
 
     diffuse *= parameters.mScaleIblAmbient;
     specular *= parameters.mScaleIblAmbient;
@@ -231,7 +239,8 @@ float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightI
     float D = MicrofacetDistribution( pbrInputs );
 
     // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
-    float3 diffuseContrib = ( 1.0 - F ) * DiffuseBurley( pbrInputs );
+    float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
+        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - F ) * DiffuseBurley( pbrInputs );
     float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
@@ -239,7 +248,7 @@ float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightI
     float3 color = lightInfo.mDiffuse.xyz * SurfaceDirect(
                                                NdotL * diffuseContrib,
                                                inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                               n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal );
+                                               n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
 
     return color;
 }
@@ -310,7 +319,8 @@ float3 ComputePointlLightContribution( float3 n, float3 v, LightInfo lightInfo, 
     const float D = MicrofacetDistribution( pbrInputs );
 
     // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
-    const float3 diffuseContrib = ( 1.0 - F ) * DiffuseBurley( pbrInputs );
+    const float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
+        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - F ) * DiffuseBurley( pbrInputs );
     const float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
@@ -318,7 +328,7 @@ float3 ComputePointlLightContribution( float3 n, float3 v, LightInfo lightInfo, 
     const float3 color = lightIntensity * SurfaceDirect(
                                               NdotL * diffuseContrib,
                                               inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                              n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal );
+                                              n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
 
     return color;
 }
@@ -362,7 +372,8 @@ float3 ComputeSpotLightContribution( float3 n, float3 v, LightInfo lightInfo, Ba
     float D = MicrofacetDistribution( pbrInputs );
 
     // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
-    float3 diffuseContrib = ( 1.0 - F ) * DiffuseBurley( pbrInputs );
+    float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
+        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - F ) * DiffuseBurley( pbrInputs );
     float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
@@ -370,7 +381,7 @@ float3 ComputeSpotLightContribution( float3 n, float3 v, LightInfo lightInfo, Ba
     float3 color = lightIntensity * SurfaceDirect(
                                         NdotL * diffuseContrib,
                                         inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                        n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal );
+                                        n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
 
     return color;
 }
@@ -660,7 +671,7 @@ FSOutput main( FSInput input ) {
         // The albedo may be defined from a base texture or a flat color
         if ( material.mAlbedoIndex != INVALID_TEXTURE_INDEX ) {
             Texture2D colorMap = textures2D[NonUniformResourceIndex( material.mAlbedoIndex )];
-            baseColor = SRGBtoLINEAR( colorMap.Sample( samplerBasic, material.mBaseColorTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) * material.mBaseColorFactor;
+            baseColor = SRGBtoLINEAR( colorMap.Sample( samplerBasic, GetMaterialTextureUV( material, GetMaterialBaseMap( material ), ( material.mBaseColorTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) ) ) * material.mBaseColorFactor;
         }
         else {
             baseColor = material.mBaseColorFactor;
@@ -673,13 +684,13 @@ FSOutput main( FSInput input ) {
         float4 specGloss = float4( 1.0 );
         if ( material.mSpecularGlossinessIndex != INVALID_TEXTURE_INDEX ) {
             specGloss = textures2D[NonUniformResourceIndex( material.mSpecularGlossinessIndex )].Sample(
-                samplerBasic, material.mSpecularGlossinessSet == 0 ? input.mTexCoord0 : input.mTexCoord1 );
+                samplerBasic, GetMaterialTextureUV( material, MaterialMapSpecularGlossiness, ( material.mSpecularGlossinessSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) );
         }
         perceptualRoughness = 1.0 - specGloss.a;
         const float epsilon = 1e-6;
         float4 diffuse = material.mDiffuseIndex != INVALID_TEXTURE_INDEX
                              ? SRGBtoLINEAR( textures2D[NonUniformResourceIndex( material.mDiffuseIndex )].Sample(
-                                   samplerBasic, ( material.mBaseColorTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) )
+                                   samplerBasic, ( GetMaterialTextureUV( material, GetMaterialBaseMap( material ), ( material.mBaseColorTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) ) ) )
                              : float4( 1.0 );
         float3 specular = SRGBtoLINEAR( specGloss ).rgb;
 
@@ -715,9 +726,9 @@ FSOutput main( FSInput input ) {
             // This layout intentionally reserves the 'r' channel for (optional) occlusion map data
             Texture2D metallicRoughnessMap = textures2D[NonUniformResourceIndex( material.mMetallicRoughnessIndex )];
             mrSample = metallicRoughnessMap.SampleGrad(
-                samplerBasic, material.mMetallicRoughnessTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1,
-                material.mMetallicRoughnessTextureSet == 0 ? uv0Dx : uv1Dx,
-                material.mMetallicRoughnessTextureSet == 0 ? uv0Dy : uv1Dy );
+                samplerBasic, GetMaterialTextureUV( material, MaterialMapMetallicRoughness, ( material.mMetallicRoughnessTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ),
+                GetMaterialTextureGradient( material, MaterialMapMetallicRoughness, ( material.mMetallicRoughnessTextureSet == 0 ? uv0Dx : uv1Dx ) ),
+                GetMaterialTextureGradient( material, MaterialMapMetallicRoughness, ( material.mMetallicRoughnessTextureSet == 0 ? uv0Dy : uv1Dy ) ) );
 
             perceptualRoughness = mrSample.g * perceptualRoughness;
             metallic = mrSample.b * metallic;
@@ -756,6 +767,25 @@ FSOutput main( FSInput input ) {
         transmission = saturate( material.mSurfaceShading.y );
     }
 
+    // KHR_materials_specular is independent from the legacy specular/glossiness
+    // workflow. The latter already supplies its own F0 and must not be weighted twice.
+    bool customSpecular = material.mSpecularOptions.x != 0 && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
+        ( shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT || shadingModel == SURFACE_DIELECTRIC );
+    float specularStrength = 1.0;
+    if ( customSpecular ) {
+        specularStrength = material.mSpecularColorStrength.a;
+        float3 specularColorFactor = material.mSpecularColorStrength.rgb;
+        if ( material.mSpecularTextureInfo.x >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularStrength, ( material.mSpecularTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+            specularStrength *= textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.x )].Sample( samplerBasic, uv ).a;
+        }
+        if ( material.mSpecularTextureInfo.y >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularColor, ( material.mSpecularTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+            specularColorFactor *= GetSpecularLinearColor( textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.y )].Sample( samplerBasic, uv ).rgb );
+        }
+        f0 = GetSpecularInterfaceF0( f0, specularColorFactor );
+    }
+
     // diffuse should disappear as the material becomes metallic.
     float diffuseFactor = ( 1.0f - metallic ) * ( 1 - transmission );
 
@@ -763,7 +793,11 @@ FSOutput main( FSInput input ) {
     // ambient in separate buffers. No division by albedo or HDR subtraction.
     float3 diffuseAlbedo = baseColor.rgb;
     float3 diffuseColor = diffuseAlbedo * ( float3( 1.0 ) - f0 ) * diffuseFactor;
-    float3 specularColor = lerp( f0, baseColor.rgb, metallic );
+    float3 specularColor = lerp( f0 * specularStrength, baseColor.rgb, metallic );
+    if ( customSpecular ) {
+        // Direct lighting applies the scalar dielectric Fresnel once per light.
+        diffuseColor = diffuseAlbedo * diffuseFactor;
+    }
 
     float alphaRoughness = perceptualRoughness * perceptualRoughness;
     float reflectance = max( max( specularColor.r, specularColor.g ), specularColor.b );
@@ -774,10 +808,13 @@ FSOutput main( FSInput input ) {
     if ( shadingModel == SURFACE_DIELECTRIC ) {
         reflectance90 = 1.0;
     }
+    if ( customSpecular ) {
+        reflectance90 = lerp( specularStrength, 1.0, metallic );
+    }
     float3 specularEnvironmentR0 = specularColor.rgb;
     float3 specularEnvironmentR90 = float3( 1.0, 1.0, 1.0 ) * reflectance90;
 
-    float2 normalUvSet = material.mNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1;
+    float2 normalUvSet = GetMaterialTextureUV( material, MaterialMapNormal, ( material.mNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
     float3 n = ( shadingModel != SURFACE_FLAT && material.mNormalIndex != INVALID_UV_SET )
                    ? GetNormalFromMap( textures2D[NonUniformResourceIndex( material.mNormalIndex )], samplerBasic,
                          normalUvSet, input.mNormal, input.mFragmentWorldPos, material.mNormalScale )
@@ -785,7 +822,7 @@ FSOutput main( FSInput input ) {
 
     float3 coatNormal = normalize( input.mNormal );
     if ( shadingModel == SURFACE_CLEAR_COAT && material.mClearCoatNormalIndex >= 0 ) {
-        float2 coatUv = material.mClearCoatNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1;
+        float2 coatUv = GetMaterialTextureUV( material, MaterialMapClearCoatNormal, ( material.mClearCoatNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
         coatNormal = GetClearCoatNormalFromMap( textures2D[NonUniformResourceIndex( material.mClearCoatNormalIndex )],
             samplerBasic, coatUv, input.mNormal, input.mFragmentWorldPos, material.mClearCoatNormalScale );
     }
@@ -802,7 +839,32 @@ FSOutput main( FSInput input ) {
     float3 v = normalize( camera.mViewPosition.xyz - input.mFragmentWorldPos );// Vector from surface point to camera
     float3 reflection = normalize( reflect( -v, n ) );
 
+    // KHR_materials_sheen: multiply linear RGB and raw alpha before evaluating
+    // the layer. Each map selects its own UV set and pixel footprint.
+    float4 sheen = material.mSheenColorRoughness;
+    bool useSimplerVisibilityTerm = material.mSheenOptions.x != 0;
+    float sheenAlbedo = 0.0;
+    if ( any( sheen.rgb > 0.0 ) ) {
+        if ( material.mSheenTextureInfo.x >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapSheenColor, ( material.mSheenTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+            float3 sample = textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.x )].Sample( samplerBasic, uv ).rgb;
+            sheen.rgb *= GetSheenLinearColor( sample );
+        }
+        if ( material.mSheenTextureInfo.y >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapSheenRoughness, ( material.mSheenTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+            sheen.a *= textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.y )].Sample( samplerBasic, uv ).a;
+        }
+        sheenAlbedo = GetSheenDirectionalAlbedo( textures2D[material.mSheenOptions.w],
+            saturate( dot( n, v ) ), sheen.a, useSimplerVisibilityTerm );
+    }
+
     BaseInputs inputs;
+    inputs.mCustomSpecular = customSpecular;
+    inputs.mDielectricF0 = f0;
+    inputs.mSpecularStrength = specularStrength;
+    inputs.mSheen = sheen;
+    inputs.mUseSimplerVisibilityTerm = useSimplerVisibilityTerm;
+    inputs.mSheenAlbedo = sheenAlbedo;
     inputs.mCoatNormal = coatNormal;
     inputs.mModel = shadingModel;
     inputs.mSettings = material.mSurfaceShading;
@@ -877,7 +939,8 @@ FSOutput main( FSInput input ) {
 
             if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
                 AreaSurfaceLighting area = EvaluateAreaLight( light, input.mFragmentWorldPos, n, v,
-                    inputs.mDiffuseColor, inputs.mSpecularEnvironmentR0, inputs.mSpecularEnvironmentR90, inputs.mPerceptualRoughness );
+                    inputs.mDiffuseColor, inputs.mSpecularEnvironmentR0, inputs.mSpecularEnvironmentR90, inputs.mPerceptualRoughness,
+                    inputs.mCustomSpecular, inputs.mDielectricF0, inputs.mSpecularStrength );
                 if ( light.mAreaEmission.x != 0xffffffffu ) {
                     Texture2D source = textures2D[NonUniformResourceIndex( light.mAreaEmission.x )];
                     SamplerState sourceSampler = samplers[NonUniformResourceIndex( light.mAreaEmission.y )];
@@ -887,7 +950,7 @@ FSOutput main( FSInput input ) {
                 float3 radiance = light.mDiffuse.xyz * light.mIntensity;
                 contribution = radiance * SurfaceDirect(
                                               area.mDiffuse, inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                              n, v, area.mDirection, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, area.mWeight );
+                                              n, v, area.mDirection, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, area.mWeight, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
                 lightSpecular = radiance * area.mSpecular;
             }
 
@@ -911,8 +974,23 @@ FSOutput main( FSInput input ) {
     float3 iblLighting = float3( 0.0 );
 
     if ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u ) {
-        iblLighting = GetIBLContribution( NdotV, diffuseColor, specularColor, perceptualRoughness, n, reflection,
+        iblLighting = GetIBLContribution( NdotV, customSpecular ? diffuseColor * GetSpecularDiffuseScale( f0, specularStrength, NdotV ) : diffuseColor,
+            specularColor, customSpecular ? reflectance90 : 1.0, perceptualRoughness, n, reflection,
             brdfLUT, irradianceMap, prefilteredMap, samplerCube, useRayLighting );
+        if ( any( sheen.rgb > 0.0 ) ) {
+            float scale = GetSheenBaseScale( sheen.rgb, sheenAlbedo, useSimplerVisibilityTerm );
+            iblLighting *= scale;
+            bool tracedSpecular = useRayLighting && ( parameters.mPrefilterMipLevelsAndSkybox & 0x20000000u ) != 0;
+            if ( !tracedSpecular ) {
+                // Reuse the existing roughness-prefiltered environment as a
+                // split-sum approximation. The directional-albedo weight is
+                // integrated from the selected sheen BRDF, not the GGX BRDF.
+                float lod = sheen.a * max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1, 0 );
+                float3 environmentSheen = prefilteredMap.SampleLevel( samplerCube, reflection, lod ).rgb *
+                    sheen.rgb * sheenAlbedo * GetSheenLobeScale( sheenAlbedo, useSimplerVisibilityTerm ) * parameters.mScaleIblAmbient;
+                iblLighting += environmentSheen;
+            }
+        }
         if ( SurfaceStylized( shadingModel ) ) {
             iblLighting = irradianceMap.SampleLevel( samplerCube, n, 0 ).rgb * diffuseColor * parameters.mScaleIblAmbient;
         }
@@ -944,17 +1022,18 @@ FSOutput main( FSInput input ) {
         }
 
         if ( material.mAoIndex != INVALID_TEXTURE_INDEX ) {
-            float2 aoUV = material.mOcclusionTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1;
+            float2 aoUV = GetMaterialTextureUV( material, MaterialMapOcclusion, ( material.mOcclusionTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
             bool sharedOrm = material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
                              material.mAoIndex == material.mMetallicRoughnessIndex &&
-                             material.mOcclusionTextureSet == material.mMetallicRoughnessTextureSet;
+                             material.mOcclusionTextureSet == material.mMetallicRoughnessTextureSet &&
+                             GetMaterialTextureTransformsEqual( material, MaterialMapOcclusion, MaterialMapMetallicRoughness );
             if ( sharedOrm ) {
                 ambientOcclusion *= mrSample.r;
             }
             else {
                 ambientOcclusion *= textures2D[NonUniformResourceIndex( material.mAoIndex )].SampleGrad(
-                                                                                               samplerBasic, aoUV, material.mOcclusionTextureSet == 0 ? uv0Dx : uv1Dx,
-                                                                                               material.mOcclusionTextureSet == 0 ? uv0Dy : uv1Dy )
+                                                                                               samplerBasic, aoUV, GetMaterialTextureGradient( material, MaterialMapOcclusion, ( material.mOcclusionTextureSet == 0 ? uv0Dx : uv1Dx ) ),
+                                                                                               GetMaterialTextureGradient( material, MaterialMapOcclusion, ( material.mOcclusionTextureSet == 0 ? uv0Dy : uv1Dy ) ) )
                                         .r;
             }
         }
@@ -964,7 +1043,7 @@ FSOutput main( FSInput input ) {
     float3 emissiveContrib = material.mEmissiveFactor.xyz * material.mEmissiveStrength;
     if ( material.mEmissiveIndex != INVALID_TEXTURE_INDEX ) {
         Texture2D emissiveMap = textures2D[NonUniformResourceIndex( material.mEmissiveIndex )];
-        float2 emissiveUvSet = material.mEmissiveTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1;
+        float2 emissiveUvSet = GetMaterialTextureUV( material, MaterialMapEmissive, ( material.mEmissiveTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
 
         // Emissive textures are sRGB, just as in the bloom/G-buffer pass.
         float3 emissive = SRGBtoLINEAR( emissiveMap.Sample( samplerBasic, emissiveUvSet ) ).rgb;

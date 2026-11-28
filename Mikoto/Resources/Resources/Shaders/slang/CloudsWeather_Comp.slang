@@ -27,13 +27,13 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
     float2 uv = ( float2( thread.xy ) + .5 ) / 512;
-    float2 warp = float2( CloudGradientNoise( float3( uv * 4, .37 ), 4 ),
-                      CloudGradientNoise( float3( uv * 4 + 1.7, .83 ), 4 ) ) -
+    float2 warp = float2( CloudPerlinGradientNoise( float3( uv * 4, .37 ), 4 ),
+                      CloudPerlinGradientNoise( float3( uv * 4 + 1.7, .83 ), 4 ) ) -
                   .5;
     float3 p = float3( uv + warp * .14, .31 );
-    float coverage = saturate( ( CloudGradientFbm( p, 4 ) - .3 ) / .4 );
-    float form = saturate( ( CloudGradientFbm( p + float3( .27, .61, .19 ), 2 ) - .3 ) / .4 );
-    float height = saturate( ( CloudGradientFbm( p + float3( .71, .13, .53 ), 4 ) - .3 ) / .4 );
-    float base = CloudGradientFbm( p + float3( .43, .29, .79 ), 2 );
+    float coverage = saturate( ( CloudPerlinFbm( p, 4 ) - .3 ) / .4 );
+    float form = saturate( ( CloudPerlinFbm( p + float3( .27, .61, .19 ), 2 ) - .3 ) / .4 );
+    float height = saturate( ( CloudPerlinFbm( p + float3( .71, .13, .53 ), 4 ) - .3 ) / .4 );
+    float base = CloudPerlinFbm( p + float3( .43, .29, .79 ), 2 );
     cloudOutputs[parameters.mOutput][thread.xy] = float4( coverage, form, height, base );
 }

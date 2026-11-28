@@ -27,10 +27,10 @@ void main( uint3 voxel : SV_DispatchThreadID ) {
         return;
     }
     float3 uv = ( float3( voxel ) + .5 ) / 128;
-    float3 curl = CloudDetailCurl( uv * 4, 4 ) * .45;
-    float low = CloudAlligator( uv * 8, 8 );
-    float high = CloudAlligator( uv * 16, 16 );
-    float lowWisp = 1 - CloudAlligator( uv * 8 + curl, 8 );
-    float highWisp = 1 - CloudAlligator( uv * 16 + curl * 2, 16 );
+    float3 curl = CloudCurlNoise( uv * 4, 4 ) * .45;
+    float low = CloudAlligatorNoise( uv * 8, 8 );
+    float high = CloudAlligatorNoise( uv * 16, 16 );
+    float lowWisp = 1 - CloudAlligatorNoise( uv * 8 + curl, 8 );
+    float highWisp = 1 - CloudAlligatorNoise( uv * 16 + curl * 2, 16 );
     cloudVolumeOutputs[parameters.mOutput][voxel] = float4( lowWisp, highWisp, low, high );
 }

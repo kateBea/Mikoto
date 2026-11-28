@@ -59,7 +59,7 @@ float CloudSeededProfile( CloudsFrameData frame, CloudRecord cloud, float3 local
             float form = clamp( cloud.mProfile.x + ( weather.g - .5 ) * cloud.mWeather.z * 2, 0, 3 );
             float radius = spacing * ( .14 + regional * .38 ) * scale * lerp( .8, 1.2, random.x * variation );
             float height = -.08 + ( random.y - .5 ) * .20 * variation * cloud.mWeather.w;
-            float body = CloudFormationDistance( p, center, radius, height, form, seed, random );
+            float body = CloudFormationSdf( p, center, radius, height, form, seed, random );
             distance = min( distance, body );
         }
     }

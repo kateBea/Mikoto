@@ -89,42 +89,6 @@ uint PixelSampleSeed( uint2 pixel, uint sample ) {
     return ( pixel.x + pixel.y * DispatchRaysDimensions().x + 1u ) ^ ( sampleIndex * SAMPLE_SEED_STRIDE );
 }
 
-void RenderPathTracingWithHistory( uint2 pixel, uint previous ) {
-    uint sampleCap = Parameters.mOptions.w;
-    uint samples = min( Parameters.mFrame.y, sampleCap - min( previous, sampleCap ) );
-    float3 sum = float3( 0.0 );
-
-    for ( uint sample = 0; sample < samples; ++sample ) {
-        uint random = PixelSampleSeed( pixel, sample );
-        float2 jitter = Random2D( random );
-        float3 origin;
-        float3 direction;
-        GenerateCameraRay( pixel, jitter, origin, direction );
-
-        float4 lensRight = Effects().mLensRight;
-        if ( lensRight.w > 0.0 ) {
-            float4 lensUp = Effects().mLensUp;
-            float3 lensForward = Effects().mLensForward.xyz;
-            float2 lensSample = Random2D( random );
-            ApplyDepthOfField( lensRight, lensUp, lensForward, lensSample, origin, direction );
-        }
-
-        sum += Integrate( origin, direction, random, Parameters.mFrame.z, true, ( PreviousVertex )0 );
-    }
-
-    float3 history = previous > 0 ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0.0 );
-    float3 average = ( history * float( previous ) + sum ) / float( max( previous + samples, 1u ) );
-
-    // Both destinations receive scene-linear radiance. The display passes apply
-    // bloom, tone mapping and overlays after accumulation.
-    RayImages[Parameters.mAuxiliary][pixel] = float4( average, 1.0 );
-    RayImages[Parameters.mOutput][pixel] = float4( average, 1.0 );
-}
-
-void RenderPathTracing( uint2 pixel ) {
-    RenderPathTracingWithHistory( pixel, Parameters.mOptions.x );
-}
-
 // Options.y carries the enabled hybrid shadow sample count (zero disables it).
 // Average the full direct-light estimator so light selection and finite emitter
 // sampling both retain their original energy as the sample budget increases.
@@ -137,51 +101,102 @@ float3 HybridDirect( Surface surface, float3 toEye, inout uint random ) {
     return radiance / float( max( samples, 1u ) );
 }
 
-void RenderHybridLighting( uint2 pixel ) {
+// Camera paths and both hybrid lobes enter transport at ONE call site.
+// Inlining separate path/GI/reflection entry functions cloned the complete
+// material/volume/subsurface integrator three times. With sheen and per-map UV
+// transforms the ordinary ray program grew enough that Vulkan pipeline creation
+// failed, even before project selection. A dynamic lobe loop keeps the shader
+// compact without forcing large Surface records through noinline call frames.
+// Sampling order and the first-bounce PDF/throughput remain the same as Indirect.
+void RenderRawLighting( uint2 pixel ) {
     static const uint reflectionOption = 1u;
     static const uint giOption = 2u;
+    bool cameraPath = Parameters.mFrame.w != 0;
     bool gi = ( Parameters.mOptions.z & giOption ) != 0;
     bool reflections = ( Parameters.mOptions.z & reflectionOption ) != 0;
-    uint indirectSamples = Parameters.mFrame.y;
+    uint previousSamples = Parameters.mOptions.x;
+    uint sampleCap = Parameters.mOptions.w;
+    uint samples = cameraPath ? min( Parameters.mFrame.y, sampleCap - min( previousSamples, sampleCap ) ) : Parameters.mFrame.y;
 
     uint random = PixelSampleSeed( pixel, 0 );
-    float3 origin;
-    float3 direction;
-    GenerateCameraRay( pixel, float2( 0.5 ), origin, direction );
-
-    Surface surface;
+    float3 cameraOrigin;
+    float3 cameraDirection;
+    GenerateCameraRay( pixel, float2( 0.5 ), cameraOrigin, cameraDirection );
+    Surface surface = ( Surface )0;
     Hit hit;
-    float3 direct = float3( 0.0 );
-    float3 indirect = float3( 0.0 );
-
-    // Only opaque raster surfaces consume the hybrid lighting outputs.
-    if ( Intersect( origin, direction, RAY_MAX_DISTANCE, random, surface, hit, true ) ) {
-        if ( Parameters.mOptions.y != 0 ) {
-            direct = HybridDirect( surface, -direction, random );
-        }
-
-        for ( uint sample = 0; sample < indirectSamples; ++sample ) {
-            if ( gi ) {
-                indirect += Indirect( surface, -direction, random, DIFFUSE, Parameters.mFrame.z );
-            }
-
-            if ( reflections ) {
-                indirect += Indirect( surface, -direction, random, SPECULAR, Parameters.mOptions.w );
-            }
+    bool found = false;
+    float3 direct = float3( 0 );
+    if ( !cameraPath ) {
+        // Hybrid raster consumers need the nearest opaque receiver once per
+        // pixel. Camera paths perform their own jittered primary intersection.
+        found = Intersect( cameraOrigin, cameraDirection, RAY_MAX_DISTANCE, random, surface, hit, true );
+        if ( found && Parameters.mOptions.y != 0 ) {
+            direct = HybridDirect( surface, -cameraDirection, random );
         }
     }
 
-    if ( gi || reflections ) {
-        uint previous = Parameters.mOptions.x;
-        float3 history = previous > 0 ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0.0 );
-        indirect = ( history * float( previous ) + indirect ) / float( previous + indirectSamples );
-    }
-    else {
-        indirect /= float( indirectSamples );
+    float3 sum = float3( 0 );
+    for ( uint sample = 0; sample < samples; ++sample ) {
+        // Keep diffuse before specular, preserving the existing hybrid random
+        // stream. The loop annotation prevents fixed lobe-count unrolling from
+        // duplicating the heavy transport call in the generated ray program.
+        [loop]
+        for ( uint lobe = 0; lobe < ( cameraPath ? 1u : 2u ); ++lobe ) {
+            float3 origin = cameraOrigin;
+            float3 direction = cameraDirection;
+            float3 throughput = float3( 1 );
+            PreviousVertex previous = ( PreviousVertex )0;
+            uint maxDepth = Parameters.mFrame.z;
+            if ( cameraPath ) {
+                random = PixelSampleSeed( pixel, sample );
+                GenerateCameraRay( pixel, Random2D( random ), origin, direction );
+                float4 lensRight = Effects().mLensRight;
+                if ( lensRight.w > 0.0 ) {
+                    ApplyDepthOfField( lensRight, Effects().mLensUp, Effects().mLensForward.xyz,
+                        Random2D( random ), origin, direction );
+                }
+            }
+            else {
+                bool isDiffuse = lobe == 0;
+                if ( !found || ( isDiffuse ? !gi : !reflections ) ) {
+                    continue;
+                }
+                if ( isDiffuse && ( surface.mMetallic >= 1.0 || !any( surface.mBase > 0.0 ) ) ) {
+                    continue;
+                }
+
+                uint lobes = isDiffuse ? DIFFUSE : SPECULAR;
+                maxDepth = isDiffuse ? Parameters.mFrame.z : Parameters.mOptions.w;
+                sum += SampleDirect( surface, -cameraDirection, random, lobes, false );
+                BSDFSample continuation = SampleBSDF( surface, -cameraDirection, random, lobes );
+                if ( continuation.mPDF <= 0.0 || !any( continuation.mValue > 0.0 ) ) {
+                    continue;
+                }
+
+                previous.mPosition = surface.mPosition;
+                previous.mBSDFPDF = continuation.mPDF;
+                previous.mLightCount = LightCount( false );
+                origin = Offset( surface, continuation.mDirection );
+                direction = continuation.mDirection;
+                throughput = continuation.mValue * saturate( dot( surface.mNormal, direction ) ) / continuation.mPDF;
+            }
+
+            float unusedHitDistance;
+            sum += throughput * IntegrateWithHitDistance( origin, direction, random, maxDepth,
+                cameraPath, previous, unusedHitDistance );
+        }
     }
 
-    RayImages[Parameters.mAuxiliary][pixel] = float4( indirect, 1.0 );
-    RayImages[Parameters.mOutput][pixel] = float4( direct, 1.0 );
+    float3 lighting = sum / float( max( samples, 1u ) );
+    if ( cameraPath || gi || reflections ) {
+        float3 history = previousSamples > 0 ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0 );
+        lighting = ( history * float( previousSamples ) + sum ) / float( max( previousSamples + samples, 1u ) );
+    }
+
+    // Full paths expose accumulated scene-linear radiance in both outputs;
+    // raster hybrid mode keeps indirect history separate from current direct light.
+    RayImages[Parameters.mAuxiliary][pixel] = float4( lighting, 1 );
+    RayImages[Parameters.mOutput][pixel] = float4( cameraPath ? lighting : direct, 1 );
 }
 
 #if MKT_NRD_AVAILABLE && MKT_NRD_TRACE
@@ -198,11 +213,6 @@ void main() {
     // progressive fallback too, avoiding a second copy of the full transport loop.
     RenderDenoiserInputs( pixel );
 #else
-    if ( Parameters.mFrame.w != 0 ) {
-        RenderPathTracing( pixel );
-    }
-    else {
-        RenderHybridLighting( pixel );
-    }
+    RenderRawLighting( pixel );
 #endif
 }

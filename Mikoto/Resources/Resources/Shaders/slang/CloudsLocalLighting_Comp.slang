@@ -31,7 +31,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     CloudRecord cloud = LoadCloud( frame, parameters.mVolume );
     float3 local = ( float3( thread ) + .5 ) / float3( size ) - .5;
     float3 position = mul( cloud.mLocalToWorld, float4( local, 1 ) ).xyz;
-    float3 energy = 0;
+    float3 scatteredRadiance = 0;
     if ( CloudDensity( frame, cloud, position, CloudField( frame, cloud, position ) ) > 0 ) {
         float3 view = normalize( position - frame.mCamera.xyz );
         for ( uint i = 0; i < frame.mLightingControl.x; ++i ) {
@@ -43,14 +43,14 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             }
             float3 direction = delta / distance;
             float window = saturate( 1 - pow( distance / light.mPositionRange.w, 4.0 ) );
-            float attenuation = window * window / max( distance * distance, max( light.mParameters.y * light.mParameters.y, .01 ) );
+            float lightAttenuation = window * window / max( distance * distance, max( light.mParameters.y * light.mParameters.y, .01 ) );
             if ( light.mControl.x == 2 ) {
-                attenuation *= GetSpotConeAttenuation( dot( -direction, light.mDirectionOuter.xyz ), light.mParameters.x, light.mDirectionOuter.w );
+                lightAttenuation *= GetSpotConeAttenuation( dot( -direction, light.mDirectionOuter.xyz ), light.mParameters.x, light.mDirectionOuter.w );
             }
-            if ( attenuation <= 0 ) {
+            if ( lightAttenuation <= 0 ) {
                 continue;
             }
-            float3 transmission = 1;
+            float3 lightTransmittance = 1;
             if ( ( cloud.mFlags.w & 2u ) != 0 ) {
                 float visible = light.mControl.y != 0 ? CloudMeshVisibility( frame, light.mControl.z, position ) : 1;
                 if ( light.mControl.y != 0 ) {
@@ -59,11 +59,13 @@ void main( uint3 thread : SV_DispatchThreadID ) {
                 if ( visible <= 0 ) {
                     continue;
                 }
-                transmission = visible * exp( -CloudLocalOpticalDepth( frame, position, direction, distance ) );
+                lightTransmittance = visible * exp( -CloudLocalOpticalDepth( frame, position, direction, distance ) );
             }
-            energy += light.mColorIntensity.rgb * light.mColorIntensity.w * attenuation * transmission *
-                      CloudPhase( dot( view, direction ), cloud.mScatteringPhase.w );
+            float cosTheta = dot( view, direction );
+            float henyeyGreensteinPhase = CloudHenyeyGreenstein( cosTheta, cloud.mScatteringPhase.w );
+            scatteredRadiance += light.mColorIntensity.rgb * light.mColorIntensity.w * lightAttenuation * lightTransmittance *
+                               henyeyGreensteinPhase;
         }
     }
-    cloudVolumeOutputs[parameters.mOutput][thread] = float4( min( energy, 60000.0 ), 0 );
+    cloudVolumeOutputs[parameters.mOutput][thread] = float4( min( scatteredRadiance, 60000.0 ), 0 );
 }

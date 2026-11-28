@@ -72,6 +72,11 @@ namespace mikoto::material {
         eSpecularGlossiness,
         eClearCoatNormal,
         eHeight,
+        eSheenColor,
+        eSheenRoughness,
+        eSpecularStrength,
+        eSpecularColor,
+        eCount,
     };
 
     // World-space cells keep their size when the same material is used on scaled meshes.
@@ -146,6 +151,30 @@ namespace mikoto::material {
         core::float3 mK{ 3.5f };
     };
 
+    // KHR_materials_specular
+    // Dielectric reflection controls for metallic/roughness, independent of the
+    // legacy specular/glossiness workflow and the clearcoat/sheen layers.
+    // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular
+    struct SpecularSettings {
+        bool mEnabled{};
+        core::f32 mFactor{ 1.0f };
+        core::float3 mColorFactor{ 1.0f };
+        core::i32 mFactorTextureSet{};
+        core::i32 mColorTextureSet{};
+    };
+
+    // KHR_materials_sheen
+    // An independent layer: clearcoat remains above sheen, which covers the base.
+    // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_sheen
+    struct SheenSettings {
+        core::float3 mColorFactor{};
+        core::f32 mRoughnessFactor{};
+        core::i32 mColorTextureSet{};
+        core::i32 mRoughnessTextureSet{};
+        // Full Charlie visibility is the default; Ashikhmin is the cheaper option.
+        bool mUseSimplerVisibilityTerm{};
+    };
+
     /** @brief Raster shading controls. Toon uses a soft threshold; cell shading uses discrete bands. */
     struct SurfaceShadingSettings {
         core::f32 mCoatWeight{ 1.0f };
@@ -206,9 +235,20 @@ namespace mikoto::material {
         renderer::rhi::SamplerWrapMode mWrapW{ renderer::rhi::SamplerWrapMode::eRepeat };
     };
 
+    // KHR_texture_transform
+    // Per texture, because colour, normal and occlusion maps may share an image
+    // or UV set while using different atlas regions/tiling. Rotation is radians.
+    // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
+    struct TextureTransform {
+        core::float2 mOffset{};
+        core::float2 mScale{ 1.0f };
+        core::f32 mRotation{};
+    };
+
     struct PBRMap {
         renderer::rhi::TextureHandle mTexture{};
         MapType mMapType{ MapType::eInvalid };
+        TextureTransform mTransform{};
     };
 
     struct SurfaceMaterialDescription {
@@ -232,6 +272,10 @@ namespace mikoto::material {
         FoliageWindSettings mFoliageWind{};
         ShadingModel mShadingModel{};
         SurfaceShadingSettings mSurfaceShading{};
+        // KHR_materials_sheen
+        SheenSettings mSheen{};
+        // KHR_materials_specular
+        SpecularSettings mSpecular{};
         DielectricSettings mDielectric{};
         ConductorSettings mConductor{};
         core::f32 OcclusionStrength{ 1.f };
@@ -270,12 +314,15 @@ namespace mikoto::material {
         auto Deserialize( filesystem::FileHandle file ) -> void override;
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
+        auto SetSpecular( const SpecularSettings &settings ) -> void;
+        auto SetSheen( const SheenSettings &settings ) -> void;
         auto SetCheckerboard( const CheckerboardSettings &settings ) -> void;
         auto SetFoliageWind( const FoliageWindSettings &settings ) -> void;
         auto SetHeightMapping( HeightMappingSettings settings ) -> void;
         auto SetTextureReference( MapType type, const filesystem::Path &path ) -> void;
 
         auto SetUvTransform( const core::float4 &transform ) -> void;
+        auto SetTextureTransform( MapType type, const TextureTransform &transform ) -> void;
 
         auto RemoveTexture( MapType type ) -> void;
 
@@ -348,6 +395,8 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetClearCoatNormalScale() const -> float;
         MKT_NODISCARD auto GetClearCoatNormalTextureSet() const -> core::i32;
         MKT_NODISCARD auto GetUvTransform() const -> const core::float4 &;
+        MKT_NODISCARD auto GetTextureTransform( MapType type ) const -> const TextureTransform &;
+        MKT_NODISCARD auto GetTextureTransformRows( MapType type ) const -> eastl::array<core::float4, 2>;
 
         // ===============================
         // Bloom
@@ -391,6 +440,8 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetTexture( MapType type ) const -> renderer::rhi::TextureHandle;
 
         MKT_NODISCARD auto GetShadingModel() const -> ShadingModel;
+        MKT_NODISCARD auto GetSpecular() const -> const SpecularSettings &;
+        MKT_NODISCARD auto GetSheen() const -> const SheenSettings &;
         MKT_NODISCARD auto GetSurfaceShading() const -> const SurfaceShadingSettings &;
         MKT_NODISCARD auto GetDielectric() const -> const DielectricSettings &;
         MKT_NODISCARD auto GetConductor() const -> const ConductorSettings &;
@@ -420,6 +471,10 @@ namespace mikoto::material {
         ShadingModel mShadingModel{};
         SubsurfaceSettings mSubsurface{};
         SurfaceShadingSettings mSurfaceShading{};
+        // KHR_materials_sheen
+        SheenSettings mSheen{};
+        // KHR_materials_specular
+        SpecularSettings mSpecular{};
         DielectricSettings mDielectric{};
         ConductorSettings mConductor{};
 
@@ -444,6 +499,7 @@ namespace mikoto::material {
         mutable filesystem::Path mHeightImagePath{};
         mutable asset::ImageHandle mHeightImage{};
         core::float4 mUvTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
+        eastl::array<TextureTransform, static_cast<core::usize>( MapType::eCount )> mTextureTransforms{};
         core::f32 mNormalScale{ 1.f };
         core::f32 mClearCoatNormalScale{ 1.f };
         core::i32 mClearCoatNormalTextureSet{};
@@ -474,7 +530,7 @@ namespace mikoto::material {
         eastl::unordered_map<MapType, StreamedTexture> mStreamedTextures{};
         std::chrono::steady_clock::time_point mLastTextureUse{ std::chrono::steady_clock::now() };
         ankerl::unordered_dense::map<MapType, renderer::rhi::TextureHandle> mTextures{};
-        eastl::array<bool, static_cast<core::usize>( MapType::eHeight ) + 1> mUseTextures{};
+        eastl::array<bool, static_cast<core::usize>( MapType::eCount )> mUseTextures{};
         ankerl::unordered_dense::map<MapType, renderer::rhi::SamplerHandle> mSamplers{};
     };
 

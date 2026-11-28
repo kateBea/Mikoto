@@ -38,38 +38,39 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     int2 base = int2( floor( source ) );
     float2 fraction = frac( source );
     float3 radiance = 0;
-    float3 transmission = 0;
+    float3 cloudTransmittance = 0;
     float distance = 0;
     float distanceWeight = 0;
-    float total = 0;
+    float totalBilateralWeight = 0;
     // Reconstruct the low-resolution cloud signal with bilateral weights. Both opaque-depth
     // agreement and cloud distance protect full-resolution foreground silhouettes.
     for ( int y = 0; y < kLinearFilterSide; ++y ) {
         for ( int x = 0; x < kLinearFilterSide; ++x ) {
             int2 p = clamp( base + int2( x, y ), int2( 0 ), int2( frame.mScreen.zw ) - 1 );
             float4 scattering = cloudImages[parameters.mHistory].Load( int3( p, 0 ) );
-            float4 transmittance = cloudImages[parameters.mHistoryMetadata].Load( int3( p, 0 ) );
+            float4 sampleTransmittance = cloudImages[parameters.mHistoryMetadata].Load( int3( p, 0 ) );
             float2 bilinear = lerp( 1 - fraction, fraction, float2( x, y ) );
-            float weight = bilinear.x * bilinear.y * exp( -abs( transmittance.a - surfaceDistance ) / max( 1, surfaceDistance * .01 ) );
+            float depthBilateralWeight = exp( -abs( sampleTransmittance.a - surfaceDistance ) / max( 1, surfaceDistance * .01 ) );
+            float bilateralWeight = bilinear.x * bilinear.y * depthBilateralWeight;
             // A neighbor's cloud may be behind the full-resolution foreground.
             if ( scattering.a > surfaceDistance && surfaceDistance < frame.mMarch.y ) {
-                weight = 0;
+                bilateralWeight = 0;
             }
-            radiance += scattering.rgb * weight;
-            transmission += transmittance.rgb * weight;
-            total += weight;
+            radiance += scattering.rgb * bilateralWeight;
+            cloudTransmittance += sampleTransmittance.rgb * bilateralWeight;
+            totalBilateralWeight += bilateralWeight;
             if ( scattering.a > 0 ) {
-                distance += scattering.a * weight;
-                distanceWeight += weight;
+                distance += scattering.a * bilateralWeight;
+                distanceWeight += bilateralWeight;
             }
         }
     }
-    if ( total < 1e-6 ) {
+    if ( totalBilateralWeight < 1e-6 ) {
         cloudOutputs[parameters.mOutput][pixel] = scene;
         return;
     }
-    radiance /= total;
-    transmission /= total;
+    radiance /= totalBilateralWeight;
+    cloudTransmittance /= totalBilateralWeight;
     if ( frame.mControl.w != 0 ) {
         cloudOutputs[parameters.mOutput][pixel] = float4( radiance, scene.a );
         return;
@@ -83,7 +84,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         SamplerState sourceSampler = cloudSamplers[frame.mAtmosphereTextures.w];
         float3 air = CloudAerialVolume( frame.mAtmosphereTextures.y, uv, slice, sourceSampler );
         float3 airTransmission = CloudAerialVolume( frame.mAtmosphereTextures.z, uv, slice, sourceSampler );
-        radiance = radiance * airTransmission + air * ( 1 - transmission );
+        radiance = radiance * airTransmission + air * ( 1 - cloudTransmittance );
     }
     if ( frame.mFogFrame != 0 && distanceWeight > 1e-6 ) {
         FogFrameData fog = LoadBufferValue<FogFrameData>( frame.mFogFrame, 0 );
@@ -91,9 +92,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         float3 fogTransmission;
         ReadIntegratedFog( cloudImages[frame.mFogTextures.x], cloudImages[frame.mFogTextures.y],
             cloudSamplers[frame.mFogTextures.z], uv, distance / distanceWeight, fog, fogRadiance, fogTransmission );
-        radiance = radiance * fogTransmission + fogRadiance * ( 1 - transmission );
+        radiance = radiance * fogTransmission + fogRadiance * ( 1 - cloudTransmittance );
     }
     // Compose the integrated cloud radiance over the attenuated original scene. Transmittance
     // is a multiplicative RGB quantity, not the cloud distance stored in alpha.
-    cloudOutputs[parameters.mOutput][pixel] = float4( radiance + scene.rgb * transmission, scene.a );
+    cloudOutputs[parameters.mOutput][pixel] = float4( radiance + scene.rgb * cloudTransmittance, scene.a );
 }

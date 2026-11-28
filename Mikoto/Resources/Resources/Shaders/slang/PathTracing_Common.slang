@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "base/TextureTransform_Helpers.slang"
 #include "base/BufferReference.slang"
 #include "base/PushConstants.slang"
 
@@ -45,7 +46,7 @@ struct FrameParameters {
     uint mOcclusionHistory;
     uint4 mOcclusion;// Enabled, samples, accumulated samples, cosine sampling.
     float mOcclusionMaxDistance;
-    uint mVolumePadding;
+    uint mSheenAlbedoLut;
     uint64_t mVolumes;
     uint64_t mDenoiser;
     uint64_t mReconstruction;
@@ -111,6 +112,16 @@ struct MaterialRecord {
     float4 mCheckerboardColorA;
     float4 mCheckerboardColorB;
     float4 mCheckerboardOffset;
+    // KHR_materials_sheen; matches raytracing::Material.
+    float4 mSheenColorRoughness;
+    int4 mSheenTextureInfo;
+    uint4 mSheenOptions;
+    // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
+    float4 mSpecularColorStrength;
+    int4 mSpecularTextureInfo;
+    uint4 mSpecularOptions;
+    // KHR_texture_transform: two affine UV rows per MapType.
+    float4 mTextureTransforms[MaterialTextureTransformRowCount];
 };
 
 struct LightRecord {

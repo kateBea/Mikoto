@@ -20,9 +20,9 @@
 
 // Derivative-warped fBm is the puffy-sphere construction used by Cumulus.
 // https://stegu.github.io/psrdnoise/3d-gallery/puffysphere-threejs.html
-// Accumulate folded gradient-noise octaves into a billowy field. The low-frequency lobes
+// Accumulate derivative-warped PSRD-noise octaves into a billowy field. The low-frequency lobes
 // control the silhouette while higher octaves add smaller bulges.
-float CloudBillowFbm( float3 uv, uint octaves ) {
+float CloudDerivativeWarpedPsrdFbm( float3 uv, uint octaves ) {
     float3 warp = 0;
     float frequency = 1;
     float amplitude = .4;
@@ -44,7 +44,7 @@ void main( uint3 voxel : SV_DispatchThreadID ) {
         return;
     }
     float3 uv = ( float3( voxel ) + .5 ) / 128;
-    float profile = CloudBillowFbm( uv, 8 );
-    float detail = CloudBillowFbm( uv + float3( .25, .5, .75 ), 3 );
+    float profile = CloudDerivativeWarpedPsrdFbm( uv, 8 );
+    float detail = CloudDerivativeWarpedPsrdFbm( uv + float3( .25, .5, .75 ), 3 );
     cloudVolumeOutputs[parameters.mOutput][voxel] = float4( profile, detail, profile, detail );
 }

@@ -2486,6 +2486,9 @@ namespace mikoto::editor {
 
             mikoto::imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_blend_the_cluster_heatmap_over_the_final_image_uses_opaque" ).c_str() );
             ImGui::SeparatorText( "DLSS RR inputs" );
+            // Separators do not scope widget IDs. These inputs reuse labels such
+            // as Normals and Depth from the main outputs, so give them their own scope.
+            ImGui::PushID( "dlss_rr_inputs" );
             const auto reconstructionSettings{ mEditorRenderer->GetSettings() };
             ImGui::BeginDisabled( !MIKOTO_ENABLE_DLSS || !reconstructionSettings.mRayTracing.mPathTracingEnabled );
             constexpr const char *reconstructionLabels[]{ "Noisy HDR", "Diffuse albedo", "Specular albedo", "Normals", "Depth", "Motion vectors", "Roughness" };
@@ -2496,6 +2499,7 @@ namespace mikoto::editor {
                 }
             }
             ImGui::EndDisabled();
+            ImGui::PopID();
             ImGui::SeparatorText( "NRD preview" );
             auto settings{ mEditorRenderer->GetSettings() };
             auto &denoiser{ settings.mDenoiser };

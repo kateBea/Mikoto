@@ -1,4 +1,13 @@
 {
+  "inspector_sheen": "Brillo textil",
+  "inspector_sheen_color_texture": "Textura de color del brillo textil",
+  "inspector_sheen_roughness_texture": "Textura de rugosidad del brillo textil",
+  "inspector_sheen_color_factor": "Factor de color",
+  "inspector_sheen_roughness_factor": "Factor de rugosidad",
+  "inspector_sheen_color_uv": "UV del color",
+  "inspector_sheen_roughness_uv": "UV de la rugosidad",
+  "inspector_sheen_simpler_visibility": "Usar visibilidad simplificada",
+  "inspector_sheen_simpler_visibility_hint": "Desactivado: visibilidad Charlie completa. Activado: visibilidad Ashikhmin más rápida, que puede perder conservación de energía.",
   "inspector_inner_cone_angle": "Ángulo del cono interior",
   "inspector_outer_cone_angle": "Ángulo del cono exterior",
   "inspector_inner_cone_angle_hint": "Semiángulo en grados donde la luz empieza a atenuarse.",
@@ -2589,5 +2598,13 @@
   "preferences_console": "Consola",
   "preferences_console_use_editor_font": "Usar fuente del editor",
   "preferences_console_font": "Fuente de la consola",
-  "preferences_console_text_scale": "Escala del texto de la consola"
+  "preferences_console_text_scale": "Escala del texto de la consola",
+    "inspector_specular": "Especular (glTF)",
+    "inspector_specular_enabled": "Activado",
+    "inspector_specular_strength_texture": "Textura de intensidad (A)",
+    "inspector_specular_color_texture": "Textura de color (RGB)",
+    "inspector_specular_strength_factor": "Intensidad",
+    "inspector_specular_color_factor": "Factor de color",
+    "inspector_specular_strength_uv": "UV de intensidad",
+    "inspector_specular_color_uv": "UV de color"
 }

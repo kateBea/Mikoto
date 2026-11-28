@@ -41,6 +41,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/Video/Video.hh>
 
 #include <Scene/Component.hh>
@@ -451,6 +452,8 @@ namespace mikoto::renderer {
     }
 
     auto GeometryCullModule::RegisterGeometryFilterPass( FrameGraph &graph ) -> void {
+        mSheenModule.RegisterPasses( graph );
+        mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
         MKT_BEGIN_PROFILER_NAMED();
 
         // Create the resources
@@ -1203,6 +1206,11 @@ namespace mikoto::renderer {
             material.mClearCoatNormalScale = pSurfaceMaterial->GetClearCoatNormalScale();
             material.mNormalScale = pSurfaceMaterial->GetNormalScale();
             material.mUvTransform = pSurfaceMaterial->GetUvTransform();
+            for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
+                const auto rows{ pSurfaceMaterial->GetTextureTransformRows( core::as<material::MapType>( map ) ) };
+                material.mTextureTransforms[map * 2] = rows[0];
+                material.mTextureTransforms[map * 2 + 1] = rows[1];
+            }
             const auto &height{ pSurfaceMaterial->GetHeightMapping() };
             material.mHeightMapping = { height.mScale, height.mMidlevel, core::as<float>( height.mMode ), core::as<float>( height.mSteps ) };
             material.mHeightIndex = textureIndex( material::MapType::eHeight );
@@ -1212,6 +1220,18 @@ namespace mikoto::renderer {
             material.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
             material.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
             material.mCheckerboardOffset = { checker.mOffset, 0.0f };
+
+            const auto &sheen{ pSurfaceMaterial->GetSheen() };
+            material.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
+            material.mSheenTextureInfo = { textureIndex( material::MapType::eSheenColor ),
+                textureIndex( material::MapType::eSheenRoughness ), sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
+            material.mSheenOptions.x = sheen.mUseSimplerVisibilityTerm;
+            const auto &customSpecular{ pSurfaceMaterial->GetSpecular() };
+            material.mSpecularColorStrength = { customSpecular.mColorFactor, customSpecular.mFactor };
+            material.mSpecularTextureInfo = { textureIndex( material::MapType::eSpecularStrength ), textureIndex( material::MapType::eSpecularColor ),
+                customSpecular.mFactorTextureSet, customSpecular.mColorTextureSet };
+            material.mSpecularOptions.x = customSpecular.mEnabled;
+            material.mSheenOptions.w = ctx.PushSRV( mSheenAlbedo );
             material.mClearCoatNormalIndex = textureIndex( material::MapType::eClearCoatNormal );
             material.mOcclusionTextureSet = pSurfaceMaterial->GetOcclusionTextureSet();
             material.mEmissiveTextureSet = pSurfaceMaterial->GetEmissiveTextureSet();

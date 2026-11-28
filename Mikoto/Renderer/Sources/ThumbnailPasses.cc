@@ -33,6 +33,7 @@
 #include <Animation/Animator.hh>
 
 #include <Renderer/Passes/ThumbnailPasses.hh>
+#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 
 namespace mikoto::renderer {
 
@@ -134,6 +135,8 @@ namespace mikoto::renderer {
     }
 
     auto ThumbnailPasses::RegisterUpload( FrameGraph& graph ) -> void {
+        mSheenModule.RegisterPasses( graph );
+        mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
         mPaletteBuffer = graph.Create( FGBufferDescription{}
             .SetName( "Preview.RestPose" )
             .SetSizeBytes( mPalettes.size() * sizeof( core::float4x4 ) )
@@ -320,6 +323,7 @@ namespace mikoto::renderer {
             FGPassType::eGraphics,
             [this]( FGNodeBuilder& builder, core::Blackboard& ) {
                 DeclareGeometryReads( builder );
+                builder.UseResource( mSheenAlbedo, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( mPrefilter, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( mShadow, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( mDepth, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
@@ -621,10 +625,27 @@ namespace mikoto::renderer {
                 const auto texture{ material.GetTexture( type ) };
                 return texture ? static_cast<core::i32>( context.PushSRV( context.ImportTexture( texture ) ) ) : -1;
             } };
+            const auto &sheen{ material.GetSheen() };
+            data.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
+            data.mSheenTextureInfo = { textureID( material::MapType::eSheenColor ), textureID( material::MapType::eSheenRoughness ),
+                sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
+            data.mSheenOptions.x = sheen.mUseSimplerVisibilityTerm;
+            const auto &customSpecular{ material.GetSpecular() };
+            data.mSpecularColorStrength = { customSpecular.mColorFactor, customSpecular.mFactor };
+            data.mSpecularTextureInfo = { textureID( material::MapType::eSpecularStrength ), textureID( material::MapType::eSpecularColor ),
+                customSpecular.mFactorTextureSet, customSpecular.mColorTextureSet };
+            data.mSpecularOptions.x = customSpecular.mEnabled;
+            data.mSpecularOptions.y = material.GetWorkflow() == material::Workflow::eMetallicRoughness;
+            data.mSheenOptions.w = context.PushSRV( mSheenAlbedo );
             data.mClearCoatNormalIndex = textureID( material::MapType::eClearCoatNormal );
             data.mClearCoatNormalTextureSet = material.GetClearCoatNormalTextureSet();
             data.mClearCoatNormalScale = material.GetClearCoatNormalScale();
             data.mUvTransform = material.GetUvTransform();
+            for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
+                const auto rows{ material.GetTextureTransformRows( core::as<material::MapType>( map ) ) };
+                data.mTextureTransforms[map * 2] = rows[0];
+                data.mTextureTransforms[map * 2 + 1] = rows[1];
+            }
             data.mTextures0 = { textureID( material::MapType::eBaseColor ), textureID( material::MapType::eNormal ), textureID( material::MapType::eMetallicRoughness ), textureID( material::MapType::eEmissive ) };
             data.mTextures1 = { textureID( material::MapType::eAmbientOcclusion ), textureID( material::MapType::eMetallic ), textureID( material::MapType::eRoughness ), -1 };
             data.mUv0 = { material.GetBaseColorTextureSet(), material.GetNormalTextureSet(), material.GetMetallicRoughnessTextureSet(), material.GetEmissiveTextureSet() };

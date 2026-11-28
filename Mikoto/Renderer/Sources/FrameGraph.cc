@@ -1265,7 +1265,15 @@ namespace mikoto::renderer {
                 rhi::ShaderType::eMiss, rayDescription.mMissEntry );
             rayDescription.mClosestHit = loadShader( desc.mShaders.at( FGStageType::eClosestHit ),
                 rhi::ShaderType::eClosestHit, rayDescription.mClosestHitEntry );
-            pipeline = mDevice->CreatePipeline( rayDescription );
+            try {
+                pipeline = mDevice->CreatePipeline( rayDescription );
+            } catch ( const std::exception &error ) {
+                // Startup prepares several graph pipelines concurrently. Preserve
+                // the graph/shader identity when a backend rejects one program;
+                // a native error code alone does not identify the failing variant.
+                MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot create ray-tracing pipeline '{}' with ray-generation shader '{}': {}",
+                    desc.mName, desc.mShaders.at( FGStageType::eRayGen ).GetPath(), error.what() ) );
+            }
         }
 
         if ( !pipeline ) {

@@ -85,6 +85,7 @@ namespace mikoto::editor {
             ComponentMenuItem<scene::PostProcessMaterialComponent>( *entity, filter, "Post-Process Material", "component_menu_post_process_material" );
             ComponentMenuItem<scene::CameraComponent>( *entity, filter, "Camera", "component_menu_camera" );
             ComponentMenuItem<scene::LightComponent>( *entity, filter, "Lighting", "component_menu_lighting" );
+            ComponentMenuItem<scene::SkyLightComponent>( *entity, filter, "Sky Light", "hierarchy_sky_light" );
             ComponentMenuItem<scene::AnimatorComponent>( *entity, filter, "Animator", "component_menu_animator" );
             ComponentMenuItem<scene::SkinnedMeshRenderer>( *entity, filter, "Skinned Mesh Renderer", "component_menu_skinned_mesh_renderer" );
             ComponentMenuItem<scene::FogComponent>( *entity, filter, "Fog", "component_menu_fog" );

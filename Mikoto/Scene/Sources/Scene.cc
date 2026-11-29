@@ -4918,7 +4918,13 @@ namespace mikoto::scene {
         try {
 
             if ( createInfo.mEntityType == EntityType::eLight ) {
-                result->AddComponent<LightComponent>( createInfo.mLightType );
+                if ( createInfo.mLightType == renderer::LightType::eSkyLight ) {
+                    // Sky lighting has its own authoring component; the punctual-light
+                    // component cannot expose its atmosphere, HDRI or occlusion settings.
+                    result->AddComponent<SkyLightComponent>();
+                } else {
+                    result->AddComponent<LightComponent>( createInfo.mLightType );
+                }
             }
 
             if ( createInfo.mEntityType == EntityType::eCanvas ) {

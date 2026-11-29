@@ -152,14 +152,22 @@ namespace mikoto::renderer {
                         builder.UseResource( handle, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                     }
 
-                    for ( auto handle: { camera, data.mGeometryBuffer, data.mInstanceBuffer, data.mDrawInstanceBuffer,
-                              data.mGeometryAllocBuffer, data.mAttributeBuffer, data.mIndexBuffer,
+                    for ( auto handle: { camera, data.mGeometryBuffer,
+                              data.mAttributeBuffer,
                               data.mSkinningBuffer, data.mSkinningCacheBuffer } ) {
                         builder.UseResource( handle, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                     }
 
                     builder.UseResource( materials, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( data.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( data.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                    if ( data.mIndirectCountBuffer.mHandle ) {
+                        builder.UseResource( data.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                        builder.UseResource( data.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    }
+                    else {
+                        builder.UseResource( data.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    }
                     builder.UseResource( depth, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
                     builder.UseResource( raster, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
                 },
@@ -167,7 +175,7 @@ namespace mikoto::renderer {
                     struct Parameters {
                         SPointer mGeometry;
                         SPointer mSkinning;
-                        SPointer mAllocations;
+                        SPointer mAttributes;
                         SPointer mCamera;
                         SPointer mMaterials;
                         core::u32 mOriginal;
@@ -179,7 +187,7 @@ namespace mikoto::renderer {
                     } params{
                         .mGeometry = ctx.GetDeviceBufferAddress( data.mGeometryBuffer ),
                         .mSkinning = ctx.GetDeviceBufferAddress( data.mSkinningBuffer ),
-                        .mAllocations = ctx.GetDeviceBufferAddress( data.mGeometryAllocBuffer ),
+                        .mAttributes = ctx.GetDeviceBufferAddress( data.mAttributeBuffer ),
                         .mCamera = ctx.GetDeviceBufferAddress( camera ),
                         .mMaterials = ctx.GetDeviceBufferAddress( materials ),
                         .mOriginal = ctx.PushSRV( original ),

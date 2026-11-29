@@ -636,6 +636,8 @@ namespace mikoto::renderer::d3d12 {
 
         auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
         auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
+        auto DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset,
+            core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
@@ -802,7 +804,6 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto CreatePipeline( const rhi::ComputePipelineDescription& description ) -> rhi::PipelineHandle override;
         MKT_NODISCARD auto CreatePipeline( const rhi::GraphicsPipelineDescription& description ) -> rhi::PipelineHandle override;
 
-        MKT_NODISCARD auto SupportsRayTracing() const -> bool override;
         MKT_NODISCARD auto CreatePipeline( const rhi::RayTracingPipelineDescription& description ) -> rhi::RayTracingPipelineHandle override;
 
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;

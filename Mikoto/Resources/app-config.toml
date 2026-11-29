@@ -30,7 +30,9 @@ vsync = true                       # Enable/disable VSync
 device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer
 
 # Request features, not necesarily supported
-device_feature_hardware_raytracing = true
+device_feature_raytracing_pipelines = true
+device_feature_ray_queries = false
+device_feature_draw_indirect_count = true
 device_feature_texture_compression = true
 device_feature_hardware_wireframe = true
 device_feature_presentation_support = true

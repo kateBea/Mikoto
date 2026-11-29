@@ -144,10 +144,27 @@ auto InitCVariables() -> void {
         gConfiguration.Get<eastl::string>( "renderer.device_type", "Invalid" ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
+    // Existing configurations used one broad RT request. Preserve its pipeline
+    // preference while allowing inline ray queries to be requested independently.
     mikoto::core::CVarRegistry::Get()->Register<bool>(
-        "device_feature_hardware_raytracing",
-        "Request hardware raytracing support.",
-        gConfiguration.Get<bool>( "renderer.device_feature_hardware_raytracing", false ),
+        "device_feature_raytracing_pipelines",
+        "Request ray-tracing pipelines and shader binding tables.",
+        gConfiguration.Get<bool>( "renderer.device_feature_raytracing_pipelines",
+            gConfiguration.Get<bool>( "renderer.device_feature_hardware_raytracing", false ) ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "device_feature_ray_queries",
+        "Request inline ray queries from graphics and compute shaders.",
+        gConfiguration.Get<bool>( "renderer.device_feature_ray_queries", false ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    // Older configurations enabled indirect count automatically when supported.
+    // Keep that default while allowing an explicit false to request ordinary indirect draws.
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "device_feature_draw_indirect_count",
+        "Request indirect draws whose draw count is read from a GPU buffer.",
+        gConfiguration.Get<bool>( "renderer.device_feature_draw_indirect_count", true ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<bool>(

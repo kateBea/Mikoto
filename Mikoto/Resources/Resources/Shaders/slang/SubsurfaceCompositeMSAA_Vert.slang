@@ -29,8 +29,8 @@ struct VSInput {
 SubsurfaceCompositeVertex main( VSInput input ) {
     uint instanceIndex = input.mBaseInstanceIndex + input.mInstanceIndex;
     MeshGeometryInfo mesh = LoadMeshGeometry( parameters.mGeometry, instanceIndex );
-    GeometryAllocation allocation = GetGeometryAllocation( mesh, parameters.mAllocations );
-    VertexDescription vertex = PullShadingVertex( mesh, allocation, PullVertexIndex( allocation, input.mVertexID ) );
+    // SV_VertexID is already the indexed mesh-local vertex.
+    VertexDescription vertex = PullShadingVertex( mesh, parameters.mAttributes, input.mVertexID );
 
     // Match opaque PBR transforms, including cached skinning.
     float4 worldPosition = ApplySkinning( vertex, mesh, parameters.mSkinning ).mPosition;

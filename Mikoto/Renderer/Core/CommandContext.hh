@@ -49,6 +49,34 @@ namespace mikoto::renderer {
         core::u32 mFirstInstance{};
     };
 
+    // Matches indexed indirect commands on Vulkan and D3D12. Keeping the
+    // mesh-local indices in the hardware index stream permits vertex reuse;
+    // attributes still come from the existing BDA streams and shared layout.
+    // https://docs.vulkan.org/refpages/latest/refpages/source/VkDrawIndexedIndirectCommand.html
+    struct DrawIndexedIndirectCommand {
+        core::u32 mIndexCount{};
+        core::u32 mInstanceCount{};
+        core::u32 mFirstIndex{};
+        core::i32 mVertexOffset{};
+        core::u32 mFirstInstance{};
+    };
+
+    struct DrawIndexedIndirectState {
+        core::u32 mDrawCount{};
+        core::u32 mFirstDraw{};
+        FGBufferHandle mIndirectBuffer{};
+        FGBufferHandle mIndexBuffer{};
+        FGBufferHandle mCountBuffer{};
+        core::u32 mCountOffset{};
+
+        auto SetCountBuffer( FGBufferHandle handle ) -> DrawIndexedIndirectState &;
+        auto SetCountOffset( core::u32 bytes ) -> DrawIndexedIndirectState &;
+        auto SetBuffer( FGBufferHandle handle ) -> DrawIndexedIndirectState &;
+        auto SetIndexBuffer( FGBufferHandle handle ) -> DrawIndexedIndirectState &;
+        auto SetDrawCount( core::u32 count ) -> DrawIndexedIndirectState &;
+        auto SetFirstDraw( core::u32 first ) -> DrawIndexedIndirectState &;
+    };
+
     struct DrawIndirectState {
         core::u32 mInstanceCount{};
         core::u32 mFirstDraw{};
@@ -156,6 +184,7 @@ namespace mikoto::renderer {
 
         auto Draw( core::u32 vertexCount, core::u32 instanceCount = 1 ) -> void;
         auto DrawIndirect( const DrawIndirectState &state ) -> void;
+        auto DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void;
         auto Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void;
 
         auto DispatchRays( core::u32 width, core::u32 height ) -> void;

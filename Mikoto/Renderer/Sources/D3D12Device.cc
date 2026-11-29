@@ -3085,6 +3085,23 @@ namespace mikoto::renderer::d3d12 {
             mDrawSignature.Get(), drawCount, arguments, offset, nullptr, 0 );
     }
 
+    auto CommandList::DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset,
+        core::u32 countOffset, core::u32 maxDrawCount ) -> void {
+        if ( maxDrawCount == 0 ) {
+            return;
+        }
+
+        // Argument binding already retains the command buffer. Retain the
+        // count allocation too, including when the graph grows it next frame.
+        RetainResource( countBuffer );
+
+        ++mCurrentRecordingContext->mStatistics.mDrawCallCount;
+        ID3D12Resource *arguments{ *core::checked_cast<Buffer*>( mIndirectBuffer ) };
+        ID3D12Resource *counts{ *core::checked_cast<Buffer*>( countBuffer ) };
+        mCurrentRecordingContext->mCommandList->ExecuteIndirect(
+            mDrawIndexedSignature.Get(), maxDrawCount, arguments, offset, counts, countOffset );
+    }
+
     auto CommandList::DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void {
         if ( drawCount == 0 ) {
             return;
@@ -3768,7 +3785,8 @@ namespace mikoto::renderer::d3d12 {
         mSupportedFeatures = rhi::GpuFeatureSupportFlagsBits::AnisotropicFiltering |
                              rhi::GpuFeatureSupportFlagsBits::HardwareWireframe |
                              rhi::GpuFeatureSupportFlagsBits::WindowPresentation |
-                             rhi::GpuFeatureSupportFlagsBits::BCTextureCompression;
+                             rhi::GpuFeatureSupportFlagsBits::BCTextureCompression |
+                             rhi::GpuFeatureSupportFlagsBits::DrawIndirectCount;
 
         // Direct heap indexing needs Shader Model 6.6 and resource binding tier 3.
         D3D12_FEATURE_DATA_D3D12_OPTIONS bindingOptions{};
@@ -3782,9 +3800,16 @@ namespace mikoto::renderer::d3d12 {
         // Probe optional hardware capabilities once, even when the caller did not request them.
         D3D12_FEATURE_DATA_D3D12_OPTIONS5 tracingOptions{};
 
-        if ( SUCCEEDED( mDevice->CheckFeatureSupport( D3D12_FEATURE_D3D12_OPTIONS5, &tracingOptions, sizeof( tracingOptions ) ) ) &&
-             tracingOptions.RaytracingTier >= D3D12_RAYTRACING_TIER_1_0 ) {
-            mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::HardwareRayTracing;
+        if ( SUCCEEDED( mDevice->CheckFeatureSupport( D3D12_FEATURE_D3D12_OPTIONS5, &tracingOptions, sizeof( tracingOptions ) ) ) ) {
+            if ( tracingOptions.RaytracingTier >= D3D12_RAYTRACING_TIER_1_0 ) {
+                mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines;
+            }
+
+            // DXR 1.1 adds inline RayQuery traversal to the pipeline API in tier 1.0.
+            // https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#raytracing-tiers
+            if ( tracingOptions.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1 ) {
+                mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::RayQueries;
+            }
         }
 
         D3D12_FEATURE_DATA_D3D12_OPTIONS7 meshOptions{};
@@ -4818,15 +4843,17 @@ namespace mikoto::renderer::d3d12 {
         return IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BCTextureCompression );
     }
 
-    auto Device::SupportsRayTracing() const -> bool {
-        // D3D12 exposes supported features automatically; honor the engine's request policy as well.
-        return IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::HardwareRayTracing ) &&
-               IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::HardwareRayTracing );
-    }
-
     auto Device::CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription& description ) -> renderer::rhi::AccelStructureHandle {
-        if ( !SupportsRayTracing() ) {
-            MKT_THROW_RUNTIME_ERROR( "Hardware ray tracing was not requested or is unsupported on this D3D12 device." );
+        const bool rayTracingPipelines{
+            IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+        const bool rayQueries{
+            IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) &&
+            IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayQueries )
+        };
+        if ( !rayTracingPipelines && !rayQueries ) {
+            MKT_THROW_RUNTIME_ERROR( "Acceleration structures require requested ray-tracing pipelines or ray queries supported by this D3D12 device." );
         }
 
         renderer::rhi::AccelStructureHandle result{ core::Ref<AccelerationStructure>::New( description ) };
@@ -4835,8 +4862,9 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Device::CreatePipeline( const renderer::rhi::RayTracingPipelineDescription& description ) -> renderer::rhi::RayTracingPipelineHandle {
-        if ( !SupportsRayTracing() ) {
-            MKT_THROW_RUNTIME_ERROR( "Hardware ray tracing was not requested or is unsupported on this D3D12 device." );
+        if ( !IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ||
+             !IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Ray-tracing pipelines were not requested or are unsupported on this D3D12 device." );
         }
 
         renderer::rhi::RayTracingPipelineHandle result{ core::Ref<RayTracingPipeline>::New( description ) };

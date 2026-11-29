@@ -151,6 +151,8 @@ namespace mikoto::renderer {
         // invalid. Capacity is otherwise tied to the live payload, not its peak.
         auto replacement{ mDevice->CreateBuffer( renderer::rhi::BufferCreateDescription{}
             .SetName( old->GetDebugName() )
+            // Arena growth must retain the index format as well as usage flags.
+            .SetFormat( old->GetFormat() )
             .SetBufferUsage( old->GetUsage() |
                                  renderer::rhi::BufferUsageFlagsBits::CopySource |
                                  renderer::rhi::BufferUsageFlagsBits::CopyDest )

@@ -112,7 +112,7 @@ namespace mikoto::renderer {
         info.mIndirectBuffer = graph.Create( FGBufferDescription{}
             .SetName( "ShadowIndirectCommands" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::IndirectDraw | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetElementsSize( kMaxShadowCommands, sizeof( DrawIndirectCommand ) )
+            .SetElementsSize( kMaxShadowCommands, sizeof( DrawIndexedIndirectCommand ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
         const auto uploadSetup = []( FGNodeBuilder& builder, core::Blackboard& b ) {
@@ -189,13 +189,11 @@ namespace mikoto::renderer {
             builder.UseResource( shadows.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
             builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
             builder.UseResource( geometry.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( geometry.mInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( geometry.mDrawInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
             builder.UseResource( geometry.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
             builder.UseResource( geometry.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( geometry.mGeometryAllocBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+
             builder.UseResource( geometry.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
             builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
             // Kept for the bounded command arena's unculled fallback.
@@ -499,7 +497,7 @@ namespace mikoto::renderer {
                 // One upload before any map consumes this buffer; never overwrite
                 // a command range between shadow draws.
                 ctx.Copy( shadows.mIndirectBuffer, 0, mShadowCommands.data(),
-                    mShadowCommands.size() * sizeof( DrawIndirectCommand ) );
+                    mShadowCommands.size() * sizeof( DrawIndexedIndirectCommand ) );
             }
         }
 
@@ -520,7 +518,7 @@ namespace mikoto::renderer {
         struct Parameters {
             SPointer mGeometry;
             SPointer mSkinning;
-            SPointer mAllocation;
+            SPointer mAttributes;
             SPointer mRecords;
             SPointer mMaterials;
             core::u32 mSampler;
@@ -530,7 +528,7 @@ namespace mikoto::renderer {
         } params{
             .mGeometry = ctx.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
             .mSkinning = ctx.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
-            .mAllocation = ctx.GetDeviceBufferAddress( geometry.mGeometryAllocBuffer ),
+            .mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
             .mRecords = ctx.GetDeviceBufferAddress( shadows.mRecordsBuffer ),
             .mMaterials = ctx.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
             .mSampler = ctx.PushSampler( geometry.mMaterialSampler ),
@@ -557,7 +555,8 @@ namespace mikoto::renderer {
                 mDiagnostics.mSubmittedBatches += mDiagnostics.mCasterBatches;
             }
             else if ( view.mDrawCount != 0 ) {
-                ctx.DrawIndirect( DrawIndirectState{}
+                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometry.mIndexBuffer )
                     .SetFirstDraw( view.mFirstDraw )
                     .SetDrawCount( view.mDrawCount )
                     .SetBuffer( shadows.mIndirectBuffer ) );

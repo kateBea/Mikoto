@@ -327,15 +327,29 @@ namespace mikoto::renderer::vulkan {
             supported |= GpuFeatureSupportFlagsBits::BindlessDescriptorTables;
         }
 
-        // Vulkan 1.3 provides buffer addresses in core; the three KHR extensions
-        // supply acceleration structures, ray-tracing pipelines and their host dependency.
-        if ( IsExtensionAvailable( VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME ) &&
-             IsExtensionAvailable( VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME ) &&
-             IsExtensionAvailable( VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME ) &&
-             mFeatures12.bufferDeviceAddress && mAccelerationFeatures.accelerationStructure &&
-             mAccelerationFeatures.descriptorBindingAccelerationStructureUpdateAfterBind &&
+        // Both traversal APIs share acceleration structures and Mikoto's bindless TLAS
+        // descriptors. Query support independently: ray queries do not require pipelines.
+        // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html
+        const bool accelerationStructures{
+            IsExtensionAvailable( VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME ) &&
+            IsExtensionAvailable( VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME ) &&
+            mFeatures12.bufferDeviceAddress && mAccelerationFeatures.accelerationStructure &&
+            mAccelerationFeatures.descriptorBindingAccelerationStructureUpdateAfterBind
+        };
+        if ( accelerationStructures && IsExtensionAvailable( VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME ) &&
              mRayTracingFeatures.rayTracingPipeline ) {
-            supported |= GpuFeatureSupportFlagsBits::HardwareRayTracing;
+            supported |= GpuFeatureSupportFlagsBits::RayTracingPipelines;
+        }
+
+        if ( accelerationStructures && IsExtensionAvailable( VK_KHR_RAY_QUERY_EXTENSION_NAME ) &&
+             mRayQueryFeatures.rayQuery ) {
+            supported |= GpuFeatureSupportFlagsBits::RayQueries;
+        }
+
+        // The commands are core in Vulkan 1.2, but their feature bit remains optional.
+        // Logical-device creation separately honors the configured feature request.
+        if ( mFeatures12.drawIndirectCount ) {
+            supported |= GpuFeatureSupportFlagsBits::DrawIndirectCount;
         }
 
         if ( IsExtensionAvailable( VK_EXT_MESH_SHADER_EXTENSION_NAME ) && mMeshFeatures.meshShader ) {
@@ -416,6 +430,11 @@ namespace mikoto::renderer::vulkan {
                 physicalDevice.mFeatures13.pNext = MKT_ADDRESSOF( physicalDevice.mRayTracingFeatures );
             }
 
+            if ( physicalDevice.IsExtensionAvailable( VK_KHR_RAY_QUERY_EXTENSION_NAME ) ) {
+                physicalDevice.mRayQueryFeatures.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = MKT_ADDRESSOF( physicalDevice.mRayQueryFeatures );
+            }
+
             if ( physicalDevice.IsExtensionAvailable( VK_EXT_MESH_SHADER_EXTENSION_NAME ) ) {
                 physicalDevice.mMeshFeatures.pNext = physicalDevice.mFeatures13.pNext;
                 physicalDevice.mFeatures13.pNext = MKT_ADDRESSOF( physicalDevice.mMeshFeatures );
@@ -431,6 +450,7 @@ namespace mikoto::renderer::vulkan {
             physicalDevice.mFeatures13.pNext = nullptr;
             physicalDevice.mAccelerationFeatures.pNext = nullptr;
             physicalDevice.mRayTracingFeatures.pNext = nullptr;
+            physicalDevice.mRayQueryFeatures.pNext = nullptr;
             physicalDevice.mMeshFeatures.pNext = nullptr;
 
             // Adapter identity, limits and memory heaps are also independent of requests.

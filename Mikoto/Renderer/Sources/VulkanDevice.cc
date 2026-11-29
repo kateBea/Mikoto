@@ -715,12 +715,6 @@ namespace mikoto::renderer::vulkan {
         return IsFeatureSupported( GpuFeatureSupportFlagsBits::BCTextureCompression );
     }
 
-    auto Device::SupportsRayTracing() const -> bool {
-        // Renderer paths and resource factories need usable ray tracing, not just hardware support.
-        return IsFeatureRequested( GpuFeatureSupportFlagsBits::HardwareRayTracing ) &&
-               IsFeatureSupported( GpuFeatureSupportFlagsBits::HardwareRayTracing );
-    }
-
     auto Device::CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription &description ) -> AccelStructureHandle {
         MKT_BEGIN_PROFILER();
         renderer::rhi::AccelStructureHandle accelerationStructure{ core::Ref<AccelerationStructure>::New( description ) };
@@ -1008,24 +1002,41 @@ namespace mikoto::renderer::vulkan {
         // Capability discovery still reports unrequested features in mSupportedFeatures.
         VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
         VkPhysicalDeviceRayTracingPipelineFeaturesKHR tracingFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
+        VkPhysicalDeviceRayQueryFeaturesKHR queryFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
         VkPhysicalDeviceMeshShaderFeaturesEXT meshFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT };
 
-        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::HardwareRayTracing ) &&
-             IsFeatureSupported( GpuFeatureSupportFlagsBits::HardwareRayTracing ) ) {
+        const bool rayTracingPipelines{
+            IsFeatureSupported( GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            IsFeatureRequested( GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+        const bool rayQueries{
+            IsFeatureSupported( GpuFeatureSupportFlagsBits::RayQueries ) &&
+            IsFeatureRequested( GpuFeatureSupportFlagsBits::RayQueries )
+        };
+
+        // A query-only device still needs AS builds and bindless TLAS descriptors.
+        // Keep each traversal feature's extension and enable bit independent.
+        if ( rayTracingPipelines || rayQueries ) {
             mExtensions.emplace_back( VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME );
-            mExtensions.emplace_back( VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME );
-
-            // Required by KHR_acceleration_structure.
-            // Allows work to be offloaded onto background threads and parallelized
             mExtensions.emplace_back( VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME );
-
             accelerationFeatures.accelerationStructure = VK_TRUE;
             accelerationFeatures.descriptorBindingAccelerationStructureUpdateAfterBind = VK_TRUE;
-            tracingFeatures.rayTracingPipeline = VK_TRUE;
-
-            tracingFeatures.pNext = mEnabled13Features.pNext;
-            accelerationFeatures.pNext = MKT_ADDRESSOF( tracingFeatures );
+            accelerationFeatures.pNext = mEnabled13Features.pNext;
             mEnabled13Features.pNext = MKT_ADDRESSOF( accelerationFeatures );
+        }
+
+        if ( rayTracingPipelines ) {
+            mExtensions.emplace_back( VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME );
+            tracingFeatures.rayTracingPipeline = VK_TRUE;
+            tracingFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = MKT_ADDRESSOF( tracingFeatures );
+        }
+
+        if ( rayQueries ) {
+            mExtensions.emplace_back( VK_KHR_RAY_QUERY_EXTENSION_NAME );
+            queryFeatures.rayQuery = VK_TRUE;
+            queryFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = MKT_ADDRESSOF( queryFeatures );
         }
 
         if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::MeshShaders ) &&
@@ -1044,6 +1055,10 @@ namespace mikoto::renderer::vulkan {
 
         mEnabled12Features.descriptorIndexing = VK_TRUE;
         mEnabled12Features.bufferDeviceAddress = VK_TRUE;
+        // Optional core-1.2 feature: renderers retain a fixed-count fallback.
+        mEnabled12Features.drawIndirectCount =
+            IsFeatureRequested( GpuFeatureSupportFlagsBits::DrawIndirectCount ) &&
+            IsFeatureSupported( GpuFeatureSupportFlagsBits::DrawIndirectCount );
 
         // TODO: Enable optionally via GpuFeatureSupportFlagsBits::BindlessDescriptorTables
         // just like other features
@@ -1226,9 +1241,14 @@ namespace mikoto::renderer::vulkan {
             MKT_CORE_LOGGER_WARN( "Mesh shader support was requested but is not available on this device." );
         }
 
-        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::HardwareRayTracing ) &&
-             !IsFeatureSupported( GpuFeatureSupportFlagsBits::HardwareRayTracing ) ) {
-            MKT_CORE_LOGGER_WARN( "Hardware ray tracing support was requested but is not available on this device." );
+        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+             !IsFeatureSupported( GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
+            MKT_CORE_LOGGER_WARN( "Ray-tracing pipeline support was requested but is not available on this device." );
+        }
+
+        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::RayQueries ) &&
+             !IsFeatureSupported( GpuFeatureSupportFlagsBits::RayQueries ) ) {
+            MKT_CORE_LOGGER_WARN( "Ray-query support was requested but is not available on this device." );
         }
 #endif
         /**
@@ -1354,7 +1374,15 @@ namespace mikoto::renderer::vulkan {
 
         mDescriptorAllocatorPool->SetPoolSizeMultiplier( VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, poolMultiplier );
 
-        if ( SupportsRayTracing() ) {
+        const bool rayTracingPipelines{
+            IsFeatureSupported( GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            IsFeatureRequested( GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+        const bool rayQueries{
+            IsFeatureSupported( GpuFeatureSupportFlagsBits::RayQueries ) &&
+            IsFeatureRequested( GpuFeatureSupportFlagsBits::RayQueries )
+        };
+        if ( rayTracingPipelines || rayQueries ) {
             mDescriptorAllocatorPool->SetPoolSizeMultiplier( VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, poolMultiplier );
         }
     }
@@ -2416,6 +2444,23 @@ namespace mikoto::renderer::vulkan {
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mDrawCallCount;
         vkCmdDrawIndirect( mCurrentCommandBuffer,
             *pIndirectBuffer, offset, drawCount, MKT_SIZEOF( VkDrawIndirectCommand ) );
+    }
+
+    auto CommandList::DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset,
+        core::u32 countOffset, core::u32 maxDrawCount ) -> void {
+        if ( maxDrawCount == 0 ) {
+            return;
+        }
+
+        // Argument binding already retains the command buffer. Retain the
+        // count allocation too, including when the graph grows it next frame.
+        RetainResource( countBuffer );
+
+        ++mRecordingContext[mRecordingContextIndex].mStatistics.mDrawCallCount;
+        vkCmdDrawIndexedIndirectCount( mCurrentCommandBuffer,
+            mIndirectBuffer->GetNativeHandle( rhi::ObjectType::Vk_Buffer ), offset,
+            countBuffer->GetNativeHandle( rhi::ObjectType::Vk_Buffer ), countOffset,
+            maxDrawCount, sizeof( VkDrawIndexedIndirectCommand ) );
     }
 
     auto CommandList::DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void {
@@ -3858,7 +3903,7 @@ namespace mikoto::renderer::vulkan {
         MKT_VK_CHECK( vkWaitSemaphores( device->GetDevice(), &waitInfo, UINT64_MAX ) );
     }
 
-    auto Queue::ExecuteCommandLists( SubmitSemaphoresInfo &&submitInfo ) -> core::u64 {
+    auto Queue::ExecuteCommandLists( SubmitSemaphoresInfo && submitInfo ) -> core::u64 {
         MKT_BEGIN_PROFILER();
 
         // A frame without an acquired image still needs its completion signal.
@@ -4007,7 +4052,7 @@ namespace mikoto::renderer::vulkan {
         }
     }
 
-    DescriptorAllocatorHandle::DescriptorAllocatorHandle( DescriptorAllocatorHandle &&other ) noexcept {
+    DescriptorAllocatorHandle::DescriptorAllocatorHandle( DescriptorAllocatorHandle && other ) noexcept {
         MKT_BEGIN_PROFILER();
 
         Return();
@@ -4021,7 +4066,7 @@ namespace mikoto::renderer::vulkan {
         other.mDescriptorPool = VkDescriptorPool{};
     }
 
-    auto DescriptorAllocatorHandle::operator=( DescriptorAllocatorHandle &&other ) noexcept -> DescriptorAllocatorHandle & {
+    auto DescriptorAllocatorHandle::operator=( DescriptorAllocatorHandle && other ) noexcept -> DescriptorAllocatorHandle & {
         MKT_BEGIN_PROFILER();
 
         Return();
@@ -4119,7 +4164,7 @@ namespace mikoto::renderer::vulkan {
             vkDestroyDescriptorPool( mDevice, allocator.mPool, nullptr );
         }
 
-        for ( auto &&storage: mDescriptorPools ) {
+        for ( auto && storage: mDescriptorPools ) {
             for ( DescriptorAllocator allocator: storage->mFullAllocators ) {
                 vkDestroyDescriptorPool( mDevice, allocator.mPool, nullptr );
             }
@@ -4739,7 +4784,15 @@ namespace mikoto::renderer::vulkan {
                 if ( item.mResourceType == renderer::rhi::ResourceType::eRayTracingAccelStruct ) {
                     auto *device{ core::checked_cast<Device *>( mDevice ) };
 
-                    if ( !device->SupportsRayTracing() ) {
+                    const bool rayTracingPipelines{
+                        device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+                        device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+                    };
+                    const bool rayQueries{
+                        device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) &&
+                        device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayQueries )
+                    };
+                    if ( !rayTracingPipelines && !rayQueries ) {
                         MKT_THROW_RUNTIME_ERROR( "Bindless TLAS descriptors are not supported by this device." );
                     }
 

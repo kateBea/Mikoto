@@ -49,7 +49,8 @@ namespace mikoto::editor {
         try {
             auto* device{ renderer::RenderSystem::Get()->GetGpuDevice() };
 
-            if ( !device->SupportsRayTracing() ) {
+            if ( !device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ||
+                 !device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
                 MKT_THROW_RUNTIME_ERROR( "This showcase requires Vulkan ray tracing or D3D12 DXR." );
             }
 

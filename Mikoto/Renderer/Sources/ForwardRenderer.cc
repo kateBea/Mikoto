@@ -62,7 +62,8 @@ namespace mikoto::renderer {
                a.mClouds.mHalfResolution == b.mClouds.mHalfResolution &&
                a.mClouds.mFieldResolution == b.mClouds.mFieldResolution &&
                a.mShadowQuality == b.mShadowQuality && a.mCascadedShadowsEnabled == b.mCascadedShadowsEnabled &&
-               a.mResolution == b.mResolution && a.mMultisampling == b.mMultisampling;
+               a.mResolution == b.mResolution && a.mMultisampling == b.mMultisampling &&
+               a.mOcclusionCullingEnabled == b.mOcclusionCullingEnabled;
     }
 
     ForwardRenderer::ForwardRenderer( const SceneRendererCreateInfo &createInfo )
@@ -90,6 +91,11 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::RegisterRenderState() -> void {
+        const bool rayTracingPipelines{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+
         ConfigureRenderState();
         mState->mVolumeModule.RegisterUpload( *mState->mFrameGraph );
 
@@ -106,17 +112,23 @@ namespace mikoto::renderer {
 
         mState->mVideoModule.RegisterPasses( *mState->mFrameGraph );
         mState->mDebugPasses.RegisterInfoOverlayPass( *mState->mFrameGraph );
-        mState->mPresentationModule.RegisterTransition( *mState->mFrameGraph, mDevice->SupportsRayTracing() );
+        mState->mPresentationModule.RegisterTransition( *mState->mFrameGraph, rayTracingPipelines );
     }
 
     auto ForwardRenderer::CompleteRenderState() -> void {
         BindGeometryManagers();
         ConfigureSharedExecutionPolicies();
         mState->mPresentationModule.SetFinalImageTarget( mFinalImageType );
+        mState->mDebugPasses.SetOverdrawDebugViewEnabled( mFinalImageType == FinalImageType::eOverdraw );
         SetEnablePolygonComplexity( mPolygonComplexity );
     }
 
     auto ForwardRenderer::ConfigureRenderState() -> void {
+        const bool rayTracingPipelines{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+
         mShaderLibrary = asset::AssetRegistryService::Get()->GetShaderLibrary();
 
         // Settings retained by this graph, including rebuild rollback state.
@@ -124,9 +136,11 @@ namespace mikoto::renderer {
         mState->mShadowQuality = mSettings.mShadowQuality;
         mState->mCascadedShadowsEnabled = mSettings.mCascadedShadowsEnabled;
         mState->mDenoiserSettings = mSettings.mDenoiser;
-        mState->mPathMode = mSettings.mRayTracing.mPathTracingEnabled && mDevice->SupportsRayTracing();
+        mState->mPathMode = mSettings.mRayTracing.mPathTracingEnabled && rayTracingPipelines;
         // Path tracing now bakes the same foliage pose into its acceleration geometry.
         mState->mGeometryManagement.SetFoliageWindEnabled( true );
+        // Camera occlusion trims raster draw streams, never the tracing/shadow geometry.
+        mState->mGeometryManagement.SetOcclusionCullingEnabled( mSettings.mOcclusionCullingEnabled && !mState->mPathMode );
         mState->mSkyboxStateInitialized = false;
         auto denoiser{ mSettings.mDenoiser };
         denoiser.mValidation = mFinalImageType == FinalImageType::eDenoiserValidation;
@@ -244,6 +258,7 @@ namespace mikoto::renderer {
         // Use normal output selection, so wireframe/G-buffer/depth previews can
         // replace the beauty image just as in raster. Screen text and GUI remain
         // overlays on whichever attachment the user selects.
+        mState->mDebugPasses.RegisterOverdrawDebugView( *mState->mFrameGraph );
         mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
         mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph );
@@ -256,6 +271,11 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::RegisterRasterPasses() -> void {
+        const bool rayTracingPipelines{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+
         mState->mWeatherModule.RegisterWindSimulation( *mState->mFrameGraph );
         // Cloud sunlight queries the generated terrain independently of CSMs.
         mState->mTerrainGenerationModule.RegisterTerrainGeneration( *mState->mFrameGraph );
@@ -281,6 +301,7 @@ namespace mikoto::renderer {
         mState->mRenderPrepass.RegisterAabb( *mState->mFrameGraph );
         mState->mRenderPrepass.RegisterLightCulling( *mState->mFrameGraph );
         mState->mRenderPrepass.RegisterDepthPrepass( *mState->mFrameGraph );
+        mState->mGeometryManagement.RegisterOcclusionCullPass( *mState->mFrameGraph, mTargetResolution );
         mState->mRenderPrepass.RegisterGBuffer( *mState->mFrameGraph );
         // Terrain/blade depth precedes shadows and lighting; colour stays in
         // the later HDR pass. This also gives Hi-Z the actual terrain surface.
@@ -320,7 +341,7 @@ namespace mikoto::renderer {
         mState->mAtmosModule.RegisterEnvironment( *mState->mFrameGraph );
         mState->mAtmosModule.RegisterAerialPerspective( *mState->mFrameGraph );
 
-        if ( mDevice->SupportsRayTracing() ) {
+        if ( rayTracingPipelines ) {
             mState->mRayTracingPass.RegisterUploadPass( *mState->mFrameGraph );
             mState->mRayTracingPass.RegisterBuildPass( *mState->mFrameGraph );
             mState->mRayTracingPass.RegisterFramePass( *mState->mFrameGraph );
@@ -424,6 +445,7 @@ namespace mikoto::renderer {
         mState->mHelperModule.RegisterImageBlitPass( *mState->mFrameGraph );
 
         // Final output, editor overlays, screen text, and presentation.
+        mState->mDebugPasses.RegisterOverdrawDebugView( *mState->mFrameGraph );
         mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
         mState->mDebugOverlayModule.RegisterPhysicsDebugger( *mState->mFrameGraph );
@@ -439,6 +461,7 @@ namespace mikoto::renderer {
         mState->mRenderPrepass.SetGeometryManager( mState->mGeometryManagement );
         mState->mMousePickingModule.SetGeometryManager( mState->mGeometryManagement );
         mState->mOutlineModule.SetGeometryManager( mState->mGeometryManagement );
+        mState->mDebugPasses.SetGeometryManager( mState->mGeometryManagement );
         mState->mDebugOverlayModule.SetGeometryManager( mState->mGeometryManagement );
 
         // Raster-lit overlays also consume the GPU scene in path-tracing mode.
@@ -520,6 +543,11 @@ namespace mikoto::renderer {
     auto ForwardRenderer::UpdateRenderRequirements( const scene::Scene *scene ) -> void {
         MKT_BEGIN_PROFILER();
 
+        const bool rayTracingPipelines{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+
         const auto revision{ mState->mVideoModule.PrepareFrame( mMainCamera ? scene : nullptr ) };
 
         if ( revision != mVideoRevision ) {
@@ -568,7 +596,7 @@ namespace mikoto::renderer {
             // Off-screen geometry can still contribute to rays or be bent into
             // view. Keep it resident until those paths provide their own demands.
             const auto *sky{ scene->GetSkyLight() };
-            const bool skyRays{ sky && sky->IsEnabled() && sky->IsOcclusionEnabled() && mDevice->SupportsRayTracing() };
+            const bool skyRays{ sky && sky->IsEnabled() && sky->IsOcclusionEnabled() && rayTracingPipelines };
             scene->UpdateStreamingView( this, *mMainCamera, mState->mPathMode || skyRays );
         }
 
@@ -812,6 +840,11 @@ namespace mikoto::renderer {
         const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void {
         MKT_BEGIN_PROFILER();
 
+        const bool rayTracingPipelines{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+
         mState->mShadowMapping.SetScene( scene );
         mState->mTextRendering.SetScene( scene );
         mState->mParticleSimulation.SetScene( scene );
@@ -819,12 +852,12 @@ namespace mikoto::renderer {
 
         mState->mIndirectIlluminationModule.SetSettings( mSettings.mScreenSpaceReflections );
         mState->mIndirectIlluminationModule.Prepare( scene, mMainCamera,
-            mDevice->SupportsRayTracing() && mSettings.mRayTracing.mReflectionsEnabled );
+            rayTracingPipelines && mSettings.mRayTracing.mReflectionsEnabled );
 
         const bool atmosphereChanged{ mState->mAtmosModule.Prepare( scene, *mState->mFrameGraph ) };
         const bool atmosphereEnabled{ mState->mAtmosModule.IsEnabled() };
 
-        if ( mDevice->SupportsRayTracing() ) {
+        if ( rayTracingPipelines ) {
             const auto &atmosphere{ mState->mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
             mState->mRayTracingPass.SetAtmosphere( atmosphereEnabled ? &mState->mAtmosModule.GetData() : nullptr,
                 { mState->mFrameGraph->GetTexture( atmosphere.mTransmittance ),
@@ -959,6 +992,7 @@ namespace mikoto::renderer {
             mRebuildPending |= !SameRenderGraphSettings( previous, mSettings );
         }
         mFinalImageType = type;
+        mState->mDebugPasses.SetOverdrawDebugViewEnabled( type == FinalImageType::eOverdraw );
         mState->mPresentationModule.SetFinalImageTarget( type );
 
         if ( mState->mFrameGraph && mState->mPathMode && !mState->mPathTracing.IsReady() ) {
@@ -1237,13 +1271,18 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::ApplySettings( SceneRenderSettings settings ) -> void {
+        const bool rayTracingPipelines{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+
         settings.Sanitize();
 
-        settings.mRayTracing.mPathTracingEnabled &= mDevice->SupportsRayTracing();
-        settings.mRayTracing.mShadowsEnabled &= mDevice->SupportsRayTracing();
-        settings.mRayTracing.mReflectionsEnabled &= mDevice->SupportsRayTracing();
-        settings.mRayTracing.mGlobalIlluminationEnabled &= mDevice->SupportsRayTracing();
-        settings.mRayTracing.mAmbientOcclusionEnabled &= mDevice->SupportsRayTracing();
+        settings.mRayTracing.mPathTracingEnabled &= rayTracingPipelines;
+        settings.mRayTracing.mShadowsEnabled &= rayTracingPipelines;
+        settings.mRayTracing.mReflectionsEnabled &= rayTracingPipelines;
+        settings.mRayTracing.mGlobalIlluminationEnabled &= rayTracingPipelines;
+        settings.mRayTracing.mAmbientOcclusionEnabled &= rayTracingPipelines;
 
         mRebuildPending |= !SameRenderGraphSettings( settings, mSettings );
 

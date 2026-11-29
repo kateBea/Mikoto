@@ -28,16 +28,17 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
 
     uint instance = instanceID + baseInstance;
     MeshGeometryInfo mesh = LoadMeshGeometry( parameters.mGeometry, instance );
-    GeometryAllocation allocation = GetGeometryAllocation( mesh, parameters.mAllocation );
-    uint vertexIndex = PullVertexIndex( allocation, vertexID );
+    // The indexed draw supplies the mesh-local index; fetching the index again
+    // would both index twice and defeat the intended hardware vertex reuse.
+    uint vertexIndex = vertexID;
 
     // Opaque casters need positions and optional skinning only. Reusing the
     // per-instance alpha mode avoids another dependent material-buffer lookup.
     VertexDescription vertex;
     if ( mesh.mAlphaMode != PBR_ALPHA_OPAQUE ) {
-        vertex = PullDepthVertex( mesh, allocation, vertexIndex );
+        vertex = PullDepthVertex( mesh, parameters.mAttributes, vertexIndex );
     } else {
-        vertex = PullPositionVertex( mesh, allocation, vertexIndex );
+        vertex = PullPositionVertex( mesh, parameters.mAttributes, vertexIndex );
     }
 
     float4 worldPosition = ApplySkinningPosition( vertex, mesh, parameters.mSkinning );

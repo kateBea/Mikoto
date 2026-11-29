@@ -261,6 +261,8 @@ namespace mikoto::renderer::vulkan {
 
         auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
         auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
+        auto DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset,
+            core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
@@ -818,7 +820,6 @@ namespace mikoto::renderer::vulkan {
 
         MKT_NODISCARD auto CreateSwapChain( const renderer::rhi::SwapChainDescription& description ) -> rhi::SwapChainHandle override;
 
-        MKT_NODISCARD auto SupportsRayTracing() const -> bool override;
 
         MKT_NODISCARD auto GetMemoryUsage() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryTotal() const -> core::usize override;

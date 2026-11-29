@@ -80,7 +80,9 @@ namespace mikoto::renderer {
         // Configuration populates the CVar registry before any backend creates its device.
         // Keep the key mapping shared so changing graphics APIs preserves the same requests.
         constexpr eastl::pair<eastl::string_view, GpuFeatureSupportFlags> features[]{
-            { "device_feature_hardware_raytracing", GpuFeatureSupportFlagsBits::HardwareRayTracing },
+            { "device_feature_raytracing_pipelines", GpuFeatureSupportFlagsBits::RayTracingPipelines },
+            { "device_feature_ray_queries", GpuFeatureSupportFlagsBits::RayQueries },
+            { "device_feature_draw_indirect_count", GpuFeatureSupportFlagsBits::DrawIndirectCount },
             { "device_feature_texture_compression", GpuFeatureSupportFlagsBits::BCTextureCompression },
             { "device_feature_hardware_wireframe", GpuFeatureSupportFlagsBits::HardwareWireframe },
             { "device_feature_presentation_support", GpuFeatureSupportFlagsBits::WindowPresentation },

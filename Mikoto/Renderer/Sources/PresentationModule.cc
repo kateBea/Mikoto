@@ -34,6 +34,13 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
+    // Mirrored by the mode constants in ClusterHeatmap_Frag.slang.
+    enum class ClusterVisualizationMode : core::u32 {
+        eHeatmap,
+        eOverlay,
+        eGrid,
+    };
+
     PresentationModule::PresentationModule( renderer::rhi::RenderResolution resolution )
         : mResolution{ resolution } {
     }
@@ -120,6 +127,8 @@ namespace mikoto::renderer {
                 return b.Get<PrepassModuleInfo>().mGBufferEmissiveTarget;
             case FinalImageType::eWireframe:
                 return b.Get<WireframeData>().mColorImage;
+            case FinalImageType::eOverdraw:
+                return b.Get<OverdrawDebugViewData>().mColorImage;
             case FinalImageType::eDepthPrepass:
                 return b.Get<PrepassModuleInfo>().mDepthPrepassColorTarget;
             case FinalImageType::ePBRadiance_Output:
@@ -134,6 +143,7 @@ namespace mikoto::renderer {
 
             case FinalImageType::eClusterHeatmap:
             case FinalImageType::eClusterHeatmapOverlay:
+            case FinalImageType::eClusterGrid:
                 return b.Get<GeomShadingModuleInfo>().mTonemapColor;
             default:;
         }
@@ -265,6 +275,7 @@ namespace mikoto::renderer {
                 AddPresentImage( blackboard.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget );
 
                 AddPresentImage( wireframeData.mColorImage );
+                AddPresentImage( blackboard.Get<OverdrawDebugViewData>().mColorImage );
 
                 AddPresentImage( shadingPassData.mTonemapColor );
                 AddPresentImage( shadingPassData.mColorImage );
@@ -293,7 +304,8 @@ namespace mikoto::renderer {
                 const auto& geometryData{ b.Get<GeometryCullModuleInfo>() };
 
                 const bool fixedSource{ source.mHandle != FGResourceManager::kInvalidResourceHandle };
-                const bool heatmap{ !fixedSource && ( mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ) };
+                const bool heatmap{ !fixedSource && ( mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ||
+                    mPresentTarget == FinalImageType::eClusterGrid ) };
                 const bool rayAoDebug{ mPresentTarget == FinalImageType::eRayTracedAmbientOcclusion };
                 const bool denoiserDebug{ mPresentTarget == FinalImageType::eDenoiserValidation };
                 const bool reconstructionTarget{ mPresentTarget >= FinalImageType::eDlssNoisyColor && mPresentTarget <= FinalImageType::eDlssRoughness };
@@ -323,7 +335,7 @@ namespace mikoto::renderer {
                         core::u32 mDepthTexture{};
                         core::u32 mSampler{};
                         core::u32 mClusterCount{};
-                        core::u32 mOverlay{};
+                        core::u32 mMode{};
                         core::f32 mOpacity{ 0.55f };
                     } params{
                         .mClusters = ctx.GetDeviceBufferAddress( prepass.mClusterBuffer ),
@@ -333,7 +345,8 @@ namespace mikoto::renderer {
                         .mDepthTexture = ctx.PushSRV( prepass.mPrepassDepthTarget ),
                         .mSampler = ctx.PushSampler( geometryData.mBasicSampler ),
                         .mClusterCount = prepass.mClusterCount,
-                        .mOverlay = mPresentTarget == FinalImageType::eClusterHeatmapOverlay ? 1u : 0u
+                        .mMode = static_cast<core::u32>( mPresentTarget == FinalImageType::eClusterGrid ? ClusterVisualizationMode::eGrid :
+                            mPresentTarget == FinalImageType::eClusterHeatmapOverlay ? ClusterVisualizationMode::eOverlay : ClusterVisualizationMode::eHeatmap )
                     };
                     ctx.PushConstants( params );
                 }

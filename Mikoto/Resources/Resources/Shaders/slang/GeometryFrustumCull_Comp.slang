@@ -12,23 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Test uploaded draw bounds against the camera frustum and update indirect draw visibility.
-// Draw slots remain stable while invisible commands are disabled for later raster passes.
+#include "base/GeometryDraw_Helpers.slang"
 
-#pragma once
-
-#include "base/Base.slang"
-
-// The CPU uploads six frustum planes and dispatches one thread per draw in groups of 64.
 static const uint kCullFrustumPlaneCount = 6;
-static const uint kCullGroupSize = 64;
-
-struct DrawCommand {
-    uint mVertexCount;
-    uint mInstanceCount;
-    uint mFirstVertex;
-    uint mFirstInstance;
-};
 
 struct DrawBounds {
     float4 mCenter;
@@ -37,49 +23,75 @@ struct DrawBounds {
 
 struct CullParameters {
     float4 mPlanes[kCullFrustumPlaneCount];
-
-    BufferReference<DrawCommand> mSource;
+    BufferReference<DrawIndexedIndirectCommand> mSource;
     BufferReference<DrawBounds> mBounds;
-    RWBufferReference<DrawCommand> mOutput;
-
+    RWBufferReference<DrawIndexedIndirectCommand> mOutput;
     uint mCount;
-    uint mEnabled;
+    uint mOptions;
 };
 MKT_DECLARE_PUSH_CONSTANT( CullParameters, parameters );
 
+groupshared uint mVisibleCount;
+groupshared uint mOpaqueCount;
+
 [shader( "compute" )]
-[numthreads( kCullGroupSize, 1, 1 )]
-void main( uint3 thread : SV_DispatchThreadID ) {
+[numthreads( kGeometryCullGroupSize, 1, 1 )]
+void main( uint3 thread : SV_DispatchThreadID, uint local : SV_GroupIndex, uint3 group : SV_GroupID ) {
     uint index = thread.x;
-    if ( index >= parameters.mCount ) {
-        return;
+    bool countsEnabled = ( parameters.mOptions & kGeometryIndirectCountBit ) != 0;
+
+    if ( countsEnabled && local == 0 ) {
+        mVisibleCount = 0;
+        mOpaqueCount = 0;
     }
 
-    DrawCommand command = parameters.mSource[index];
+    if ( countsEnabled ) {
+        GroupMemoryBarrierWithGroupSync();
+    }
 
-    // Copy the original command even when testing is disabled. Reusing the last
-    // culled output would leave previously hidden draws with zero instances.
-    if ( parameters.mEnabled == 0 ) {
+    // Tail lanes must reach group barriers too. Only valid lanes fetch source
+    // records; the fixed-count fallback still writes invisible draws as zero.
+    if ( index < parameters.mCount ) {
+        DrawIndexedIndirectCommand command = parameters.mSource[index];
+
+        if ( ( parameters.mOptions & kGeometryCullEnabledBit ) != 0 ) {
+            DrawBounds bounds = parameters.mBounds[index];
+
+            // Animated/conservative bounds remain visible. Reject only a box
+            // wholly outside one plane, using the same tolerance as CPU shadows.
+            if ( bounds.mExtent.w > 0 ) {
+                for ( uint planeIndex = 0; planeIndex < kCullFrustumPlaneCount; ++planeIndex ) {
+                    float4 plane = parameters.mPlanes[planeIndex];
+                    float distance = dot( plane.xyz, bounds.mCenter.xyz ) + plane.w;
+                    float radius = dot( abs( plane.xyz ), bounds.mExtent.xyz );
+                    float tolerance = 1e-5 * ( dot( abs( plane.xyz ), abs( bounds.mCenter.xyz ) ) + abs( plane.w ) + radius + 1 );
+
+                    if ( distance + radius < -tolerance ) {
+                        command.mInstanceCount = 0;
+                        break;
+                    }
+                }
+            }
+        }
+
         parameters.mOutput[index] = command;
-        return;
-    }
 
-    DrawBounds bounds = parameters.mBounds[index];
+        if ( countsEnabled && command.mInstanceCount != 0 ) {
+            InterlockedAdd( mVisibleCount, 1 );
 
-    // Animated/invalid bounds are conservative: retain the draw. A hidden draw
-    // gets zero instances without changing IDs, batch ranges or blend ordering.
-    if ( bounds.mExtent.w > 0 ) {
-        for ( uint i = 0; i < kCullFrustumPlaneCount; ++i ) {
-            float4 plane = parameters.mPlanes[i];
-            float distance = dot( plane.xyz, bounds.mCenter.xyz ) + plane.w;
-            float radius = dot( abs( plane.xyz ), bounds.mExtent.xyz );
-            float tolerance =
-                    1e-5 * ( dot( abs( plane.xyz ), abs( bounds.mCenter.xyz ) ) + abs( plane.w ) + radius + 1 );
-            if ( distance + radius < -tolerance ) {
-                command.mInstanceCount = 0;
-                break;
+            if ( index < ( parameters.mOptions & kGeometryOpaqueCountMask ) ) {
+                InterlockedAdd( mOpaqueCount, 1 );
             }
         }
     }
-    parameters.mOutput[index] = command;
+
+    if ( countsEnabled ) {
+        GroupMemoryBarrierWithGroupSync();
+
+        if ( local == 0 ) {
+            RWBufferReference<uint2> totals = ( RWBufferReference<uint2> )(
+                parameters.mOutput.address + GetGeometryGroupCountOffset( parameters.mCount ) );
+            totals[group.x] = uint2( mVisibleCount, mOpaqueCount );
+        }
+    }
 }

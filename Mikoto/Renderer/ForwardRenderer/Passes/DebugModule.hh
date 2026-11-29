@@ -80,11 +80,26 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
+    struct OverdrawDebugViewData {
+        FGTextureHandle mCountImage{};
+        FGTextureHandle mColorImage{};
+        FGPipelineHandle mCountPipeline{};
+        FGPipelineHandle mResolvePipeline{};
+    };
+
+    class GeometryCullModule;
+
     class DebugModule {
     public:
         explicit DebugModule( renderer::rhi::RenderResolution resolution );
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
+
+        auto SetGeometryManager( GeometryCullModule& geometry ) -> void;
+        auto SetOverdrawDebugViewEnabled( bool enabled ) -> void;
+
+        // Camera-space mesh coverage: hidden surfaces contribute because depth testing is off.
+        auto RegisterOverdrawDebugView( FrameGraph& graph ) -> void;
 
         auto SetScene( const scene::Scene* scene ) -> void;
         auto SetArmatureMode( ArmatureDebugMode mode ) -> void;
@@ -103,6 +118,9 @@ namespace mikoto::renderer {
 
     private:
         static constexpr core::usize kMaxInfoOverlayQuads{ 4096 };
+
+        GeometryCullModule* mGeometry{};
+        bool mOverdrawDebugViewEnabled{};
 
         bool mInfoOverlayEnabled{};
         FontHandle mInfoFont{};

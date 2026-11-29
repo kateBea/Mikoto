@@ -100,7 +100,10 @@ namespace mikoto::renderer {
     auto OutlineModule::RegisterHighlightFilter( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         auto& info{ graph.GetOrCreate<OutlineModuleInfo>() };
-        info.mHighlightedDraws = graph.Create( FGBufferDescription{}.SetName( "Outline_HighlightedDraws" ).SetUsage( rhi::BufferUsageFlagsBits::IndirectDraw | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest ).SetSizeBytes( 16 * sizeof( DrawIndirectCommand ) ) );
+        info.mHighlightedDraws = graph.Create( FGBufferDescription{}
+            .SetName( "Outline_HighlightedDraws" )
+            .SetUsage( rhi::BufferUsageFlagsBits::IndirectDraw | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetSizeBytes( 16 * sizeof( DrawIndexedIndirectCommand ) ) );
         graph.RegisterPass(
             "Outline_HighlightPrepare",
             FGPassType::eTransfer,
@@ -136,7 +139,7 @@ namespace mikoto::renderer {
                     return;
                 }
 
-                const auto bytes{ mHighlightedDraws.size() * sizeof( DrawIndirectCommand ) };
+                const auto bytes{ mHighlightedDraws.size() * sizeof( DrawIndexedIndirectCommand ) };
                 ctx.EnsureBufferCapacity( outline.mHighlightedDraws, bytes );
                 mUploads.Copy( outline.mHighlightedDraws, 0, mHighlightedDraws.data(), bytes );
             } );
@@ -169,9 +172,10 @@ namespace mikoto::renderer {
                 builder.UseResource( b.Get<CameraModuleInfo>().mCameraData,
                     FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                for ( const auto buffer: { geometry.mGeometryBuffer, geometry.mInstanceBuffer,
-                          geometry.mDrawInstanceBuffer, geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer,
-                          geometry.mGeometryAllocBuffer, geometry.mAttributeBuffer, geometry.mIndexBuffer } ) {
+                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+                for ( const auto buffer: { geometry.mGeometryBuffer,
+                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer,
+                          geometry.mAttributeBuffer } ) {
                     builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 }
 
@@ -192,21 +196,24 @@ namespace mikoto::renderer {
                 struct Parameters {
                     core::u64 mGeometry{};
                     core::u64 mSkinning{};
-                    core::u64 mAllocation{};
+                    core::u64 mAttributes{};
                     core::u64 mCamera{};
                     core::u64 mMaterials{};
                     core::u32 mSampler{};
                 } params{
                     .mGeometry = ctx.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
                     .mSkinning = ctx.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
-                    .mAllocation = ctx.GetDeviceBufferAddress( geometry.mGeometryAllocBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
                     .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mMaterials = ctx.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
                     .mSampler = ctx.PushSampler( geometry.mMaterialSampler ),
                 };
                 ctx.PushConstants( params );
                 BeginOutlineRender( ctx, outline.mInteriorMask, pipeline, mResolution, rhi::Color{ 0.0f } );
-                ctx.DrawIndirect( DrawIndirectState{}.SetBuffer( outline.mHighlightedDraws ).SetDrawCount( outline.mDrawCount ) );
+                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometry.mIndexBuffer )
+                    .SetBuffer( outline.mHighlightedDraws )
+                    .SetDrawCount( outline.mDrawCount ) );
                 ctx.EndRender();
             } );
     }

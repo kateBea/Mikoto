@@ -150,7 +150,7 @@ namespace mikoto::renderer {
 
     private:
 
-        eastl::vector<DrawIndirectCommand> mShadowCommands{};
+        eastl::vector<DrawIndexedIndirectCommand> mShadowCommands{};
         eastl::vector<View> mViews{};
 
         eastl::array<ShadowMapParameters, kMaxShadowRecords> mRecords{};

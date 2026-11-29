@@ -82,7 +82,7 @@ static const uint ShadowMetadataOffset = kShadowFaceCapacity * sizeof( float4x4 
 struct ShadowDrawParams {
     uint64_t mGeometry;
     uint64_t mSkinning;
-    uint64_t mAllocation;
+    uint64_t mAttributes;
     uint64_t mRecords;
     uint64_t mMaterials;
     uint mSampler;

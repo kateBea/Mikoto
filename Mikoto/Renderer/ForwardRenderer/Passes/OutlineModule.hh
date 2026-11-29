@@ -79,7 +79,7 @@ namespace mikoto::renderer {
         GeometryCullModule* mGeometry{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         BufferUploadBatch mUploads{};
-        eastl::vector<DrawIndirectCommand> mHighlightedDraws{};
+        eastl::vector<DrawIndexedIndirectCommand> mHighlightedDraws{};
         core::float4 mColor{ 1.0f, 0.55f, 0.08f, 1.0f };
         core::f32 mWidth{ 3.0f };
         bool mEnabled{ true };

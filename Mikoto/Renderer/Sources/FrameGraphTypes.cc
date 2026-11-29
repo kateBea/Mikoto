@@ -214,6 +214,11 @@ namespace mikoto::renderer {
         return *this;
     }
 
+    auto FGBufferDescription::SetFormat( rhi::Format format ) -> FGBufferDescription & {
+        mFormat = format;
+        return *this;
+    }
+
     auto FGBufferDescription::SetSizeBytes( core::usize byteSize ) -> FGBufferDescription & {
         MKT_BEGIN_PROFILER();
         mElementSizeBytes = byteSize;

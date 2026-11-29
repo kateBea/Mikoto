@@ -1,0 +1,149 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <Application/RenderOutputViews.hh>
+
+#include <Core/Core.hh>
+#include <Core/LocalizationService.hh>
+
+#include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Utility.hh>
+
+#include <Renderer/Core/RenderSystem.hh>
+
+namespace mikoto::editor {
+
+    enum class RenderOutputGroup {
+        eGeneral,
+        eLightClusters,
+        eDlssInputs,
+        eNrdPreview
+    };
+
+    struct RenderOutputChoice {
+        renderer::FinalImageType mType{};
+        const char *mKey{};
+        const char *mFallback{};
+        RenderOutputGroup mGroup{};
+    };
+
+    static constexpr RenderOutputChoice kRenderOutputChoices[]{
+        { renderer::FinalImageType::eSsao, "editor_layer_ssao", "SSAO", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eRayTracedAmbientOcclusion, "renderer_ray_traced_ao", "Ray-traced AO (PBRT)", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::ePostProcessBeforeToneMapping, "post_process_debug_before", "Post-process before tone mapping", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::ePostProcessAfterToneMapping, "post_process_debug_after", "Post-process after tone mapping", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eGBuffer_Color, "editor_layer_color", "Color", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eGBuffer_Emissive, "editor_layer_emission", "Emission", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eGBuffer_Normals, "editor_layer_normals", "Normals", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eGBuffer_Position, "editor_layer_positions", "Positions", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eWireframe, "editor_layer_wireframe", "Wireframe", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eOverdraw, "editor_layer_overdraw", "Mesh overdraw", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eDepthPrepass, "editor_layer_depth", "Depth", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::ePBRadiance_Output, "editor_layer_radiance", "Radiance", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eTonemap_Output, "editor_layer_default", "Default", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eClusterHeatmap, "editor_layer_light_clusters_heatmap", "Light clusters: Heatmap", RenderOutputGroup::eLightClusters },
+        { renderer::FinalImageType::eClusterGrid, "editor_layer_light_clusters_grid", "Light clusters: Grid", RenderOutputGroup::eLightClusters },
+        { renderer::FinalImageType::eClusterHeatmapOverlay, "editor_layer_light_clusters_overlay", "Light clusters: Overlay", RenderOutputGroup::eLightClusters },
+        { renderer::FinalImageType::eDlssNoisyColor, "renderer_output_noisy_hdr", "Noisy HDR", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDlssDiffuseAlbedo, "renderer_output_diffuse_albedo", "Diffuse albedo", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDlssSpecularAlbedo, "renderer_output_specular_albedo", "Specular albedo", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDlssNormalRoughness, "editor_layer_normals", "Normals", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDlssDepth, "editor_layer_depth", "Depth", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDlssMotion, "renderer_output_motion_vectors", "Motion vectors", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDlssRoughness, "renderer_output_roughness", "Roughness", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDenoiserValidation, "renderer_output_validation", "Validation", RenderOutputGroup::eNrdPreview },
+    };
+
+    auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string {
+        const auto type{ renderer.GetFinalImageType() };
+        const auto &denoiser{ renderer.GetSettings().mDenoiser };
+        if ( type == renderer::FinalImageType::eTonemap_Output && denoiser.mBackend == renderer::DenoiserBackend::eNrd &&
+             renderer.IsDenoiserActive() && denoiser.mSplitScreen > 0 ) {
+            return imgui::widget::LocalizedLabel( "renderer_output_raw_filtered_split", "Raw / filtered split" );
+        }
+        for ( const auto &choice: kRenderOutputChoices ) {
+            if ( choice.mType == type ) {
+                return imgui::widget::LocalizedLabel( choice.mKey, choice.mFallback );
+            }
+        }
+        return imgui::widget::LocalizedLabel( "editor_layer_default", "Default" );
+    }
+
+    auto DrawRenderOutputChoices( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition ) -> void {
+        auto settings{ renderer.GetSettings() };
+        auto &denoiser{ settings.mDenoiser };
+        const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() };
+        const bool rayTracing{ device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+                               device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) };
+        const bool dlssInputs{ MIKOTO_ENABLE_DLSS && settings.mRayTracing.mPathTracingEnabled };
+        const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.mBackend == renderer::DenoiserBackend::eNrd && renderer.IsDenoiserActive() };
+        RenderOutputGroup group{};
+        for ( const auto &choice: kRenderOutputChoices ) {
+            if ( group != choice.mGroup ) {
+                group = choice.mGroup;
+                if ( group == RenderOutputGroup::eDlssInputs ) {
+                    ImGui::SeparatorText( MKT_LOC( "renderer_output_dlss_inputs" ).c_str() );
+                }
+                else if ( group == RenderOutputGroup::eNrdPreview ) {
+                    ImGui::SeparatorText( MKT_LOC( "renderer_output_nrd_preview" ).c_str() );
+                }
+                else {
+                    ImGui::Separator();
+                }
+            }
+
+            const bool available{ ( choice.mGroup != RenderOutputGroup::eDlssInputs || dlssInputs ) &&
+                                  ( choice.mGroup != RenderOutputGroup::eNrdPreview || nrdPreview ) &&
+                                  ( choice.mType != renderer::FinalImageType::eRayTracedAmbientOcclusion || rayTracing ) };
+            // Normals/Depth occur both in the GBuffer and RR guide sections. Use
+            // the output enum as the ID in every popup, independently of its label.
+            ImGui::PushID( core::as<int>( choice.mType ) );
+            ImGui::BeginDisabled( !available );
+            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( choice.mKey, choice.mFallback ).c_str(), nullptr,
+                     renderer.GetFinalImageType() == choice.mType ) ) {
+                composition = renderer.GetFinalImage( choice.mType );
+            }
+            if ( choice.mType == renderer::FinalImageType::eOverdraw ) {
+                imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_overdraw_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eClusterHeatmap ) {
+                imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_lights_per_cluster_at_the_visible_surface_blue_0_green" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eClusterGrid ) {
+                imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_light_clusters_grid_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eClusterHeatmapOverlay ) {
+                imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_blend_the_cluster_heatmap_over_the_final_image_uses_opaque" ).c_str() );
+            }
+            ImGui::EndDisabled();
+            ImGui::PopID();
+        }
+
+        bool changed{};
+        ImGui::BeginDisabled( !nrdPreview );
+        if ( ImGui::MenuItem( MKT_LOC( "renderer_output_raw_filtered_split" ).c_str(), nullptr, denoiser.mSplitScreen > 0 ) ) {
+            denoiser.mSplitScreen = denoiser.mSplitScreen > 0 ? 0.0f : 0.5f;
+            changed = true;
+        }
+        if ( denoiser.mSplitScreen > 0 ) {
+            changed |= ImGui::SliderFloat( MKT_LOC( "renderer_output_split_position" ).c_str(), &denoiser.mSplitScreen, 0.0f, 1.0f, "%.2f" );
+        }
+        ImGui::EndDisabled();
+        if ( changed ) {
+            renderer.ApplySettings( settings );
+            composition = renderer.GetFinalImage( renderer::FinalImageType::eTonemap_Output );
+        }
+    }
+
+}// namespace mikoto::editor

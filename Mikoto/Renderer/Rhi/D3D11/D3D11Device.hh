@@ -274,17 +274,6 @@ namespace mikoto::renderer::d3d11 {
         ~CommandList() override;
 
     private:
-
-    private:
-        auto RecordBarrier( const rhi::BufferBarrierDescription& ) -> void;
-        auto RecordBarrier( const rhi::TextureBarrierDescription& ) -> void;
-        auto RecordTransition( rhi::IBuffer*, rhi::ResourceStates ) -> void;
-        auto RecordTransition( rhi::ITexture*, rhi::ResourceStates ) -> void;
-        auto SetTransition( rhi::IBuffer*, rhi::ResourceStates ) -> void;
-        auto SetTransition( rhi::ITexture*, rhi::ResourceStates ) -> void;
-        auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
-        auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
-        auto CommitBarriers() -> void;
         auto ClearState() -> void;
 
     private:
@@ -359,7 +348,6 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto CreatePipeline( const renderer::rhi::ComputePipelineDescription& description ) -> renderer::rhi::PipelineHandle override;
         MKT_NODISCARD auto CreatePipeline( const renderer::rhi::GraphicsPipelineDescription& description ) -> renderer::rhi::PipelineHandle override;
 
-        MKT_NODISCARD auto SupportsRayTracing() const -> bool override;
         MKT_NODISCARD auto CreatePipeline( const rhi::RayTracingPipelineDescription& ) -> rhi::RayTracingPipelineHandle override;
 
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;

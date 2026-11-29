@@ -47,7 +47,7 @@ struct DrawParams {
     Pointer mGeometryPtr;
     Pointer mMaterialsPtr;
     Pointer mSkinningPtr;
-    Pointer mGeometryDescPtr;
+    Pointer mAttributes;
     Pointer mCameraBda;
 
     uint mBasicSamplerID;
@@ -64,9 +64,10 @@ VSOutput main( VSInput input ) {
 
     // Apply skinning
     MeshGeometryInfo meshInfo = LoadMeshGeometry( parameters.mGeometryPtr, instanceIndex );
-    GeometryAllocation allocation = GetGeometryAllocation( meshInfo, parameters.mGeometryDescPtr );
-    uint vertexIndex = PullVertexIndex( allocation, input.mVertexID );
-    VertexDescription vertex = PullShadingVertex( meshInfo, allocation, vertexIndex );
+    // The indexed draw supplies the mesh-local index; fetching the index again
+    // would both index twice and defeat the intended hardware vertex reuse.
+    uint vertexIndex = input.mVertexID;
+    VertexDescription vertex = PullShadingVertex( meshInfo, parameters.mAttributes, vertexIndex );
 
     // Compute world position
     SkinningResult skinningResult = ApplySkinning( vertex, meshInfo, parameters.mSkinningPtr );

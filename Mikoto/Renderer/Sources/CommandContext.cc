@@ -812,6 +812,62 @@ namespace mikoto::renderer {
         mCommands->DrawIndirect( state.mFirstDraw * sizeof( DrawIndirectCommand ), state.mInstanceCount );
     }
 
+    auto CommandContext::DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( state.mDrawCount == 0 ) {
+            return;
+        }
+
+        rhi::IBuffer *indices{ CacheResource( state.mIndexBuffer ) };
+        rhi::IBuffer *arguments{ CacheResource( state.mIndirectBuffer ) };
+        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(),
+            kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
+
+        // The graph declares index-input and indirect-argument reads. Native
+        // binding/recording stays in the RHI; no descriptors or layout changes.
+        mCommands->BindIndexBuffer( indices );
+        mCommands->BindIndirectBuffer( arguments );
+        const auto offset{ state.mFirstDraw * sizeof( DrawIndexedIndirectCommand ) };
+
+        if ( state.mCountBuffer.mHandle ) {
+            rhi::IBuffer *counts{ CacheResource( state.mCountBuffer ) };
+            mCommands->DrawIndexedIndirectCount( counts, offset, state.mCountOffset, state.mDrawCount );
+        } else {
+            mCommands->DrawIndexedIndirect( offset, state.mDrawCount );
+        }
+    }
+
+    auto DrawIndexedIndirectState::SetCountBuffer( FGBufferHandle handle ) -> DrawIndexedIndirectState & {
+        mCountBuffer = handle;
+        return *this;
+    }
+
+    auto DrawIndexedIndirectState::SetCountOffset( core::u32 bytes ) -> DrawIndexedIndirectState & {
+        mCountOffset = bytes;
+        return *this;
+    }
+
+    auto DrawIndexedIndirectState::SetBuffer( FGBufferHandle handle ) -> DrawIndexedIndirectState & {
+        mIndirectBuffer = handle;
+        return *this;
+    }
+
+    auto DrawIndexedIndirectState::SetIndexBuffer( FGBufferHandle handle ) -> DrawIndexedIndirectState & {
+        mIndexBuffer = handle;
+        return *this;
+    }
+
+    auto DrawIndexedIndirectState::SetDrawCount( core::u32 count ) -> DrawIndexedIndirectState & {
+        mDrawCount = count;
+        return *this;
+    }
+
+    auto DrawIndexedIndirectState::SetFirstDraw( core::u32 first ) -> DrawIndexedIndirectState & {
+        mFirstDraw = first;
+        return *this;
+    }
+
     auto CommandContext::Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void {
         MKT_BEGIN_PROFILER();
         renderer::rhi::IPipelineLayout *layout{ mPipelineLayout.GetPtr() };

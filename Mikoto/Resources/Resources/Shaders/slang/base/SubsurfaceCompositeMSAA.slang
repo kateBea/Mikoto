@@ -23,7 +23,7 @@
 struct SubsurfaceCompositeParameters {
     Pointer mGeometry;
     Pointer mSkinning;
-    Pointer mAllocations;
+    Pointer mAttributes;
     Pointer mCamera;
     Pointer mMaterials;
     uint mOriginal;

@@ -44,25 +44,32 @@ struct SkinningResult {
 // Blend the weighted bone transforms for a position-only query. Early geometry passes can avoid
 // loading normal/tangent data.
 float4 ApplySkinningPosition( VertexDescription vertex, MeshGeometryInfo meshInfo, Pointer skinningBufferPtr ) {
-    precise float4 position = float4( vertex.mPosition, meshInfo.mSkinnedPositions != 0 ? vertex.mPad0 : 1.0 );
+    float4 position = float4( vertex.mPosition, meshInfo.mSkinnedPositions != 0 ? vertex.mPad0 : 1.0 );
+
     if ( meshInfo.mSkinningMatricesID > 0 && meshInfo.mSkinnedPositions == 0 ) {
-        BufferReference<float4x4> palettes = ( BufferReference<float4x4> )skinningBufferPtr;
-        uint palette = meshInfo.mSkinningMatricesID - 1;
-        precise float4 accumulated = float4( 0.0 );
         float totalWeight = 0.0;
+        float4 accumulated = float4( 0.0 );
+
+        uint palette = meshInfo.mSkinningMatricesID - 1;
+        BufferReference<float4x4> palettes = ( BufferReference<float4x4> )skinningBufferPtr;
+
         for ( uint influence = 0; influence < MAX_BONE_INFLUENCE; ++influence ) {
             float joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
             float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
+
             if ( weight > 0.0 && joint >= 0.0 && joint < MAX_BONES ) {
                 accumulated += weight * mul( palettes[palette * MAX_BONES + ( uint )joint], position );
                 totalWeight += weight;
             }
         }
+
         if ( totalWeight > 0.000001 ) {
             position = accumulated / totalWeight;
         }
     }
-    precise float4 worldPosition = mul( meshInfo.mTransform, position );
+
+    float4 worldPosition = mul( meshInfo.mTransform, position );
+    
     worldPosition.xyz = DeformFoliagePosition( worldPosition.xyz, meshInfo );
     return worldPosition;
 }
@@ -81,10 +88,13 @@ SkinningResult ComputeSkinLocalVertex( VertexDescription vertex, uint paletteInd
     for ( uint influence = 0; influence < MAX_BONE_INFLUENCE; ++influence ) {
         float joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
         float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
+
         if ( weight > 0.0 && joint >= 0.0 && joint < MAX_BONES ) {
             float4x4 bone = palettes[paletteIndex * MAX_BONES + ( uint )joint];
+
             accumulatedPosition += weight * mul( bone, position );
             accumulatedNormal += weight * mul( ( float3x3 )bone, vertex.mNormal );
+
             totalWeight += weight;
         }
     }
@@ -92,6 +102,7 @@ SkinningResult ComputeSkinLocalVertex( VertexDescription vertex, uint paletteInd
     SkinningResult result;
     result.mPosition = position;
     result.mNormal = vertex.mNormal;
+
     if ( totalWeight > 0.000001 ) {
         result.mPosition = accumulatedPosition / totalWeight;
         result.mNormal = accumulatedNormal / totalWeight;
@@ -112,6 +123,7 @@ SkinningResult ApplySkinning( VertexDescription vertex, MeshGeometryInfo meshInf
     // Same position path as depth/picking, independent of normal math.
     float4 worldPos = ApplySkinningPosition( vertex, meshInfo, skinningBufferPtr );
     float3 worldNormal = mul( ( float3x3 )model, normal );
+
     // Visibility animation can collapse a mesh to zero scale. Avoid normalizing
     // a zero (or underflowing) vector; scaling first also avoids length overflow.
     float normalMagnitude = max( abs( worldNormal.x ), max( abs( worldNormal.y ), abs( worldNormal.z ) ) );

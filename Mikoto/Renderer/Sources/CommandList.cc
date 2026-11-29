@@ -15,6 +15,7 @@
 #include <EASTL/utility.h>
 
 #include <Core/Core.hh>
+#include <Core/Exception.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
@@ -28,6 +29,10 @@
 namespace mikoto::renderer::rhi {
     using namespace mikoto::core;
     using namespace mikoto::memory;
+
+    auto ICommandList::DrawIndexedIndirectCount( IBuffer*, core::u32, core::u32, core::u32 ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "This backend does not support GPU indirect draw counts." );
+    }
 
     auto ICommandList::InitializeDenoiser( IDenoiser * ) -> bool {
         return false;

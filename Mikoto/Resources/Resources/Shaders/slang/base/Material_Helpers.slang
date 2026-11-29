@@ -78,27 +78,34 @@ struct MaterialParameters {
     float4 mSubsurface;            // Screen-space scatter scale, weight, shading model, cell bands.
     float4 mSurfaceShading;        // Coat weight/roughness, toon threshold/softness. Subsurface.w holds cell bands.
     float4 mSubsurfaceColorOpacity;// Per-channel scattering weight and suppression; not coverage.
+    
     int mClearCoatNormalIndex;
     int mClearCoatNormalTextureSet;
     float mClearCoatNormalScale;
+    
     float mNormalScale;
     float4 mSubsurfaceTransmission;// Precomputed near/far attenuation RGB.
     float4 mUvTransform;
-    float4 mHeightMapping;// Scale, midlevel, mode, maximum POM steps.
+
+    float4 mHeightMapping;// Scale, midlevel, mode, maximum POM steps
     int mHeightIndex;
     uint mHeightUVSet;
     uint2 mHeightPadding;
+    
     float4 mCheckerboardColorA;
     float4 mCheckerboardColorB;
     float4 mCheckerboardOffset;
+
     // KHR_materials_sheen; matches MeshMaterialInfo.
     float4 mSheenColorRoughness;
     int4 mSheenTextureInfo;
     uint4 mSheenOptions;
+    
     // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
     float4 mSpecularColorStrength;
     int4 mSpecularTextureInfo;
     uint4 mSpecularOptions;
+    
     // KHR_texture_transform: two affine UV rows per MapType.
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
 };
@@ -151,31 +158,6 @@ struct VertexDescription {
     float4 mWeights1;
 };
 
-// Match renderer::MeshStream in Renderer/Core/MeshRenderData.hh.
-// Scoped-enum reference: https://docs.shader-slang.org/en/stable/external/slang/docs/language-reference/types-enum.html
-enum class MeshStream : uint {
-    Position = 0,
-    Normal = 1,
-    Color = 2,
-    UV0 = 3,
-    UV1 = 4,
-    Joints0 = 5,
-    Weights0 = 6,
-    Joints1 = 7,
-    Weights1 = 8,
-    Count = 9
-};
-
-// Each address points to a mesh-local array of one vertex attribute.
-struct GeometryAllocation {
-    uint64_t mStreams[uint( MeshStream::Count )];
-    uint64_t mIndexBuffer;
-    uint mAllocationIndex;
-    uint mFirstIndex;
-    uint mIndexCount;
-    uint mPadding;
-};
-
 // Persistent GPU instance record.
 struct MeshGeometryInfo {
     float4x4 mTransform;
@@ -185,8 +167,9 @@ struct MeshGeometryInfo {
     int mSkinningMatricesID;
     int mHasArmature;
 
-    // Index into buffer of geometry info
-    uint mGeometryIndex;
+    // Direct byte offset into the shared growable arena. The pass supplies its
+    // current base address, so storage growth does not invalidate this record.
+    uint mPositionOffset;
 
     // TODO: add a list of shadow casters. This will be an index into the array of shadow casters
     // buffer to know from which lights this entity needs shadows casted from, ofc there will be a limit you cannot
@@ -203,19 +186,22 @@ struct MeshGeometryInfo {
     float4 mFoliageMotion;
     float4 mFoliageWind;
     float4 mFoliageShape;
+    uint mNormalOffset;
+    uint mColorOffset;
+    uint mUv0Offset;
+    uint mUv1Offset;
+    uint mJoints0Offset;
+    uint mWeights0Offset;
+    uint mJoints1Offset;
+    uint mWeights1Offset;
 };
 
-struct SceneGeometryView {
-    Pointer mInstances;
-    Pointer mDrawInstances;
-};
-
+// Preparation resolves persistent slots and merges draw flags once per instance.
+// firstInstance still indexes the same draw-instance order, including sorted
+// transparent commands and independently culled shadow/highlight command lists.
+// The address points directly to records; there is no per-vertex view/map lookup.
 MeshGeometryInfo LoadMeshGeometry( Pointer address, uint drawInstance ) {
-    SceneGeometryView view = LoadBufferValue<SceneGeometryView>( address, 0 );
-    uint2 draw = LoadBufferValue<uint2>( view.mDrawInstances, drawInstance * 8 );
-    MeshGeometryInfo mesh = LoadBufferValue<MeshGeometryInfo>( view.mInstances, draw.x * sizeof( MeshGeometryInfo ) );
-    mesh.mFaceFlags |= draw.y;
-    return mesh;
+    return LoadBufferValue<MeshGeometryInfo>( address, drawInstance * sizeof( MeshGeometryInfo ) );
 }
 
 // ============================================================================
@@ -308,20 +294,10 @@ float SphereLightAttenuation( float distance, float radius ) {
     return ( 2.0 / r2 ) * ( 1.0 - ( distance / sqrt( d2 + r2 ) ) );
 }
 
-// Stream order matches renderer::MeshStream. DrawIndirect invokes the shader once
-// per index. Resolve that index once, then pull only the required attributes.
-// Resolve the shared geometry allocation for this draw. Vertex-pulling helpers use its offsets
-// to address position-only or full shading streams.
-GeometryAllocation GetGeometryAllocation( MeshGeometryInfo mesh, Pointer allocations ) {
-    return ( ( BufferReference<GeometryAllocation> )allocations )[mesh.mGeometryIndex];
-}
-
-// Resolve the draw vertex into the shared index stream. The resulting mesh index is reused by
-// the position and shading attribute loads.
-uint PullVertexIndex( GeometryAllocation allocation, uint invocation ) {
-    return ( ( BufferReference<uint> )allocation.mIndexBuffer )[invocation];
-}
-
+// MeshGeometryInfo carries stream offsets directly. Attribute reads now depend
+// only on the instance record, with no allocation-table read between them.
+// Read a tightly packed float3 stream using the mesh-local index supplied by
+// the indexed draw. Position and shading streams use the same resolved index.
 float3 PullFloat3( uint64_t address, uint vertexID ) {
     // Scalar loads avoid the 16-byte array stride of a std430 float3 pointer.
     BufferReference<float> values = ( BufferReference<float> )address;
@@ -329,7 +305,7 @@ float3 PullFloat3( uint64_t address, uint vertexID ) {
     return float3( values[offset], values[offset + 1], values[offset + 2] );
 }
 
-VertexDescription PullPositionVertex( MeshGeometryInfo mesh, GeometryAllocation allocation, uint vertexID ) {
+VertexDescription PullPositionVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
     VertexDescription vertex = ( VertexDescription )0;
     if ( mesh.mSkinnedPositions != 0 ) {
         float4 position = ( ( BufferReference<float4> )mesh.mSkinnedPositions )[vertexID];
@@ -337,36 +313,41 @@ VertexDescription PullPositionVertex( MeshGeometryInfo mesh, GeometryAllocation 
         vertex.mPad0 = position.w;
         return vertex;
     }
-    vertex.mPosition = PullFloat3( allocation.mStreams[uint( MeshStream::Position )], vertexID );
-    // Static meshes omit skinning streams, whose addresses remain zero.
-    if ( mesh.mSkinningMatricesID > 0 && allocation.mStreams[uint( MeshStream::Joints0 )] != 0 ) {
-        vertex.mJoints0 = ( ( BufferReference<float4> )allocation.mStreams[uint( MeshStream::Joints0 )] )[vertexID];
-        vertex.mWeights0 = ( ( BufferReference<float4> )allocation.mStreams[uint( MeshStream::Weights0 )] )[vertexID];
-        vertex.mJoints1 = ( ( BufferReference<float4> )allocation.mStreams[uint( MeshStream::Joints1 )] )[vertexID];
-        vertex.mWeights1 = ( ( BufferReference<float4> )allocation.mStreams[uint( MeshStream::Weights1 )] )[vertexID];
+    vertex.mPosition = PullFloat3( ( attributes + mesh.mPositionOffset ), vertexID );
+    // Static meshes omit joint streams; zero joint offset selects the static path.
+    if ( mesh.mSkinningMatricesID > 0 && mesh.mJoints0Offset != 0 ) {
+        vertex.mJoints0 = ( ( BufferReference<float4> )( attributes + mesh.mJoints0Offset ) )[vertexID];
+        vertex.mWeights0 = ( ( BufferReference<float4> )( attributes + mesh.mWeights0Offset ) )[vertexID];
+        vertex.mJoints1 = ( ( BufferReference<float4> )( attributes + mesh.mJoints1Offset ) )[vertexID];
+        vertex.mWeights1 = ( ( BufferReference<float4> )( attributes + mesh.mWeights1Offset ) )[vertexID];
     }
     return vertex;
 }
 
 // Read only the attributes required by geometry/depth evaluation. Avoiding the full shading
 // stream reduces bandwidth in early passes.
-VertexDescription PullDepthVertex( MeshGeometryInfo mesh, GeometryAllocation allocation, uint vertexID ) {
-    VertexDescription vertex = PullPositionVertex( mesh, allocation, vertexID );
+VertexDescription PullDepthVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
+    VertexDescription vertex = PullPositionVertex( mesh, attributes, vertexID );
+
     // Keep alpha cutouts identical to shading, without fetching any normals.
-    vertex.mUv0 = ( ( BufferReference<float2> )allocation.mStreams[uint( MeshStream::UV0 )] )[vertexID];
-    vertex.mUv1 = ( ( BufferReference<float2> )allocation.mStreams[uint( MeshStream::UV1 )] )[vertexID];
-    vertex.mColor.a = ( ( BufferReference<float> )allocation.mStreams[uint( MeshStream::Color )] )[vertexID * 4 + 3];
+    vertex.mUv0 = ( ( BufferReference<float2> )( attributes + mesh.mUv0Offset ) )[vertexID];
+    vertex.mUv1 = ( ( BufferReference<float2> )( attributes + mesh.mUv1Offset ) )[vertexID];
+    vertex.mColor.a = ( ( BufferReference<float> )( attributes + mesh.mColorOffset ) )[vertexID * 4 + 3];
+
     return vertex;
 }
 
-// Load the complete vertex attributes needed for surface shading. The layout and offsets mirror
-// the CPU geometry upload.
-VertexDescription PullShadingVertex( MeshGeometryInfo mesh, GeometryAllocation allocation, uint vertexID ) {
-    VertexDescription vertex = PullPositionVertex( mesh, allocation, vertexID );
-    vertex.mNormal = mesh.mSkinnedNormals != 0 ? ( ( BufferReference<float4> )mesh.mSkinnedNormals )[vertexID].xyz
-                                             : PullFloat3( allocation.mStreams[uint( MeshStream::Normal )], vertexID );
-    vertex.mColor = ( ( BufferReference<float4> )allocation.mStreams[uint( MeshStream::Color )] )[vertexID];
-    vertex.mUv0 = ( ( BufferReference<float2> )allocation.mStreams[uint( MeshStream::UV0 )] )[vertexID];
-    vertex.mUv1 = ( ( BufferReference<float2> )allocation.mStreams[uint( MeshStream::UV1 )] )[vertexID];
+// Load only the shading attributes at their direct arena offsets. Position and
+// normal cache overrides still share the same mesh-local hardware vertex index.
+VertexDescription PullShadingVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
+    VertexDescription vertex = PullPositionVertex( mesh, attributes, vertexID );
+    vertex.mNormal = mesh.mSkinnedNormals != 0 ? 
+        ( ( BufferReference<float4> )mesh.mSkinnedNormals )[vertexID].xyz : 
+        PullFloat3( ( attributes + mesh.mNormalOffset ), vertexID );
+
+    vertex.mColor = ( ( BufferReference<float4> )( attributes + mesh.mColorOffset ) )[vertexID];
+    vertex.mUv0 = ( ( BufferReference<float2> )( attributes + mesh.mUv0Offset ) )[vertexID];
+    vertex.mUv1 = ( ( BufferReference<float2> )( attributes + mesh.mUv1Offset ) )[vertexID];
+
     return vertex;
 }

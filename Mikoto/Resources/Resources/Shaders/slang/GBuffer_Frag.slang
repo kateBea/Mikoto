@@ -51,7 +51,7 @@ struct DrawParams {
     Pointer mGeometryBufferID;
     Pointer mMaterialsBufferID;
     Pointer mSkinningBufferID;
-    Pointer mGeometryAllocationBufferID;
+    Pointer mAttributes;
     Pointer mCameraDataID;
 
     uint mBasicSamplerID;

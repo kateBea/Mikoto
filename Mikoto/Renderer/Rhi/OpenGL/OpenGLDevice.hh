@@ -393,7 +393,6 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetMemoryTotal() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryAvailable() const -> core::usize override;
 
-        MKT_NODISCARD auto SupportsRayTracing() const -> bool override;
 
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
 

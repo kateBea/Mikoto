@@ -29,7 +29,7 @@ struct HeatmapParams {
     uint mDepthTexture;
     uint mSampler;
     uint mClusterCount;
-    uint mOverlay;
+    uint mMode;
     float mOpacity;
 };
 
@@ -39,7 +39,16 @@ MKT_DECLARE_SAMPLERS samplers;
 
 [shader( "fragment" )]
 float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
-    bool overlay = parameters.mOverlay != 0;
+    static const uint kHeatmapMode = 0;
+    static const uint kGridMode = 2;
+    bool overlay = parameters.mMode != kHeatmapMode;
+    bool grid = parameters.mMode == kGridMode;
+    float2 gridCoverage = float2( 0.0 );
+
+    if ( grid ) {
+        // Evaluate derivatives before any per-pixel early return at sky/depth edges.
+        gridCoverage = ClusterGridCoverage( uv, parameters.mGridSize.xy );
+    }
     float3 sceneColor = float3( 0.0 );
     if ( overlay ) {
         sceneColor = textures[parameters.mSceneTexture].SampleLevel( samplers[parameters.mSampler], uv, 0 ).rgb;
@@ -54,21 +63,21 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     if ( depth >= 1.0 || parameters.mClusterCount == 0 || any( parameters.mGridSize.xyz < 1.0 ) ) {
         // No opaque surface: there is no surface cluster to visualize. Sky
         // stays unchanged in overlay mode and dark in the standalone heatmap.
-        return float4( background, 1.0 );
+        return float4( grid ? ComposeClusterGrid( background, gridCoverage ) : background, 1.0 );
     }
 
     CameraInfo camera = parameters.mCamera[0];
     float2 pixelUv = ( float2( pixel ) + 0.5 ) / float2( width, height );
     float3 viewPosition = ClusterHeatmapViewPosition( pixelUv, depth, camera.mInverseProjection );
     if ( viewPosition.z >= 0.0 ) {
-        return float4( background, 1.0 );
+        return float4( grid ? ComposeClusterGrid( background, gridCoverage ) : background, 1.0 );
     }
 
     uint index =
             ComputeTileIndex( viewPosition, parameters.mGridSize.xyz, camera.mPlanes.xy,
                               float4( pixelUv * camera.mScreenDimensions.xy, 0.0, 1.0 ), camera.mScreenDimensions.xy );
     if ( index >= parameters.mClusterCount ) {
-        return float4( background, 1.0 );
+        return float4( grid ? ComposeClusterGrid( background, gridCoverage ) : background, 1.0 );
     }
 
     // Read only the header; do not copy the cluster's large light-index array.
@@ -76,5 +85,6 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     uint count = cluster.mCount;
     bool overflow = cluster.mPadding[0] != 0;
     float3 heat = ClusterHeatmapColor( count, overflow, float2( pixel ) );
-    return float4( ComposeClusterHeatmap( sceneColor, heat, overlay, parameters.mOpacity ), 1.0 );
+    float3 color = ComposeClusterHeatmap( sceneColor, heat, overlay, parameters.mOpacity );
+    return float4( grid ? ComposeClusterGrid( color, gridCoverage ) : color, 1.0 );
 }

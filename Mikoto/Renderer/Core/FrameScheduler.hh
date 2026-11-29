@@ -54,7 +54,6 @@ namespace mikoto::renderer {
     struct SceneRenderResources {
         rhi::BufferHandle mAttributes{};
         rhi::BufferHandle mIndices{};
-        rhi::BufferHandle mGeometryAllocations{};
 
         rhi::BufferHandle mInstances{};
         rhi::BufferHandle mMaterials{};

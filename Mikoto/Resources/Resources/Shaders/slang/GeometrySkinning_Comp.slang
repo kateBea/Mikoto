@@ -26,6 +26,7 @@ static const uint kSkinningGroupSize = 128;
 struct SkinningParameters {
     uint64_t mSourcePositions;
     uint64_t mSourceNormals;
+
     BufferReference<float4> mJoints0;
     BufferReference<float4> mWeights0;
     BufferReference<float4> mJoints1;
@@ -33,11 +34,14 @@ struct SkinningParameters {
     BufferReference<BoneData> mPalette;
     RWBufferReference<float4> mPositions;
     RWBufferReference<float4> mNormals;
+    
     uint mVertexCount;
     uint mHasPalette;
+    
     uint64_t mUv0;
     uint64_t mUv1;
     uint64_t mMaterials;
+    
     uint mMaterialIndex;
     uint mSamplerIndex;
 };
@@ -58,26 +62,31 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     VertexDescription vertex = ( VertexDescription )0;
     vertex.mPosition = PullFloat3( parameters.mSourcePositions, vertexID );
     vertex.mNormal = PullFloat3( parameters.mSourceNormals, vertexID );
+
     // Displace once in mesh space before skinning. Every raster pass reads the
     // same cached position, so depth, shadow and picking silhouettes agree.
     // https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-18-using-vertex-texture-displacement
-    MaterialParameters material = LoadBufferValue<MaterialParameters>(parameters.mMaterials,parameters.mMaterialIndex*sizeof(MaterialParameters));
-    if ( material.mHeightIndex>=0 && uint(material.mHeightMapping.z)==3 ) {
-        float2 uv = LoadBufferValue<float2>(material.mHeightUVSet==0 ? parameters.mUv0 : parameters.mUv1,vertexID * sizeof( float2 ));
-        uv = uv*material.mUvTransform.xy+material.mUvTransform.zw;
+    MaterialParameters material = LoadBufferValue<MaterialParameters>( parameters.mMaterials, parameters.mMaterialIndex * sizeof(MaterialParameters));
+    if ( material.mHeightIndex >= 0 && uint(material.mHeightMapping.z) == 3 ) {
+        float2 uv = LoadBufferValue<float2>(material.mHeightUVSet == 0 ? parameters.mUv0 : parameters.mUv1,vertexID * sizeof( float2 ));
+        uv = uv * material.mUvTransform.xy + material.mUvTransform.zw;
+
         float height = textures[NonUniformResourceIndex(material.mHeightIndex)].SampleLevel(samplers[parameters.mSamplerIndex],uv,0).r;
-        vertex.mPosition += normalize(vertex.mNormal)*(height-material.mHeightMapping.y)*material.mHeightMapping.x;
+        vertex.mPosition += normalize(vertex.mNormal) * (height-material.mHeightMapping.y) * material.mHeightMapping.x;
     }
+
     SkinningResult local;
-    local.mPosition=float4(vertex.mPosition,1);
-    local.mNormal=vertex.mNormal;
+    local.mPosition = float4(vertex.mPosition, 1);
+    local.mNormal = vertex.mNormal;
+    
     if ( parameters.mHasPalette!=0 ) {
         vertex.mJoints0 = parameters.mJoints0[vertexID];
         vertex.mWeights0 = parameters.mWeights0[vertexID];
         vertex.mJoints1 = parameters.mJoints1[vertexID];
         vertex.mWeights1 = parameters.mWeights1[vertexID];
-        local = ComputeSkinLocalVertex(vertex,0,parameters.mPalette.address);
+        local = ComputeSkinLocalVertex(vertex, 0, parameters.mPalette.address);
     }
+
     parameters.mPositions[vertexID] = local.mPosition;
     parameters.mNormals[vertexID] = float4( local.mNormal, 0.0 );
 }

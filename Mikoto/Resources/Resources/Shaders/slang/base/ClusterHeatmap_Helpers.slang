@@ -57,3 +57,24 @@ float3 ComposeClusterHeatmap( float3 sceneColor, float3 heatColor, bool overlay,
     // Both colors are already display colors. Do not tone-map the heat palette.
     return overlay ? lerp( sceneColor, heatColor, saturate( opacity ) ) : heatColor;
 }
+
+// Convert distance to a tile edge into output pixels. Derivatives keep the
+// border width stable when the viewport or internal rendering size changes.
+// X/Y are screen tiles; Z is selected separately from visible surface depth.
+float2 ClusterGridCoverage( float2 uv, float2 gridSize ) {
+    static const float kInnerHalfWidth = 0.35;
+    static const float kOuterHalfWidth = 1.1;
+    static const float kFeatherWidth = 0.7;
+    float2 cell = uv * max( gridSize, float2( 1.0 ) );
+    float2 edge = min( frac( cell ), 1.0 - frac( cell ) );
+    float2 pixelWidth = max( fwidth( cell ), float2( 1e-6 ) );
+    float distance = min( edge.x / pixelWidth.x, edge.y / pixelWidth.y );
+    return 1.0 - smoothstep( float2( kInnerHalfWidth, kOuterHalfWidth ),
+        float2( kInnerHalfWidth, kOuterHalfWidth ) + kFeatherWidth, float2( distance ) );
+}
+
+float3 ComposeClusterGrid( float3 color, float2 coverage ) {
+    // A dark outline preserves the pale tile borders over bright scene pixels.
+    color = lerp( color, float3( 0.01 ), coverage.y * 0.85 );
+    return lerp( color, float3( 0.85, 0.95, 1.0 ), coverage.x );
+}

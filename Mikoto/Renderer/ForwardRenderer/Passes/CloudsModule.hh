@@ -128,7 +128,7 @@ namespace mikoto::renderer {
         core::u64 mInteractionHash{};
         eastl::vector<CloudBoltSegment> mBolts{};
         eastl::vector<CloudMeshShadow> mMeshShadows{};
-        eastl::vector<DrawIndirectCommand> mShadowCommands{};
+        eastl::vector<DrawIndexedIndirectCommand> mShadowCommands{};
         eastl::vector<ShadowView> mShadowViews{};
         core::u64 mCasterRevision{};
         core::u64 mLocalLightHash{};

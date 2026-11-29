@@ -195,7 +195,7 @@ namespace mikoto::renderer {
         } };
         info.mLocalLights = buffer( "Clouds_LocalLights", kMaxCloudLocalLights * sizeof( CloudLocalLight ) );
         info.mMeshShadows = buffer( "Clouds_MeshShadows", ( mCapacity + kMaxCloudLocalLights ) * sizeof( CloudMeshShadow ) );
-        info.mShadowCommands = buffer( "Clouds_ShadowCommands", kCloudShadowCommandCapacity * sizeof( DrawIndirectCommand ), true );
+        info.mShadowCommands = buffer( "Clouds_ShadowCommands", kCloudShadowCommandCapacity * sizeof( DrawIndexedIndirectCommand ), true );
         info.mBolts = buffer( "Clouds_Bolts", kMaxCloudBoltSegments * sizeof( CloudBoltSegment ) );
         const auto map{ [&]( const eastl::string &name, u32 size ) {
             return graph.Create( FGTextureDescription{}
@@ -257,8 +257,9 @@ namespace mikoto::renderer {
                 for ( const auto handle: { info.mShadowCommands, geometry.mUnculledIndirectBuffer } ) {
                     builder.UseResource( handle, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                 }
-                for ( const auto handle: { geometry.mGeometryBuffer, geometry.mInstanceBuffer, geometry.mDrawInstanceBuffer,
-                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mGeometryAllocBuffer, geometry.mAttributeBuffer, geometry.mIndexBuffer } ) {
+                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+                for ( const auto handle: { geometry.mGeometryBuffer,
+                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mAttributeBuffer } ) {
                     builder.UseResource( handle, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 }
                 builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
@@ -272,7 +273,7 @@ namespace mikoto::renderer {
                 struct Parameters {
                     SPointer mGeometry{};
                     SPointer mSkinning{};
-                    SPointer mAllocation{};
+                    SPointer mAttributes{};
                     SPointer mRecords{};
                     SPointer mMaterials{};
                     u32 mSampler{};
@@ -282,7 +283,7 @@ namespace mikoto::renderer {
                 } parameters{
                     .mGeometry = ctx.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
                     .mSkinning = ctx.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
-                    .mAllocation = ctx.GetDeviceBufferAddress( geometry.mGeometryAllocBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
                     .mRecords = ctx.GetDeviceBufferAddress( info.mMeshShadows ),
                     .mMaterials = ctx.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
                     .mSampler = ctx.PushSampler( geometry.mMaterialSampler ),
@@ -300,7 +301,11 @@ namespace mikoto::renderer {
                         mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, false );
                     }
                     else if ( view.mDrawCount ) {
-                        ctx.DrawIndirect( DrawIndirectState{}.SetFirstDraw( view.mFirstDraw ).SetDrawCount( view.mDrawCount ).SetBuffer( info.mShadowCommands ) );
+                        ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                            .SetIndexBuffer( geometry.mIndexBuffer )
+                            .SetFirstDraw( view.mFirstDraw )
+                            .SetDrawCount( view.mDrawCount )
+                            .SetBuffer( info.mShadowCommands ) );
                     }
                     ctx.EndRender();
                 }
@@ -372,7 +377,7 @@ namespace mikoto::renderer {
             ctx.Copy( info.mBolts, 0, mBolts.data(), mBolts.size() * sizeof( CloudBoltSegment ) );
         }
         if ( !mShadowCommands.empty() ) {
-            ctx.Copy( info.mShadowCommands, 0, mShadowCommands.data(), mShadowCommands.size() * sizeof( DrawIndirectCommand ) );
+            ctx.Copy( info.mShadowCommands, 0, mShadowCommands.data(), mShadowCommands.size() * sizeof( DrawIndexedIndirectCommand ) );
         }
     }
 

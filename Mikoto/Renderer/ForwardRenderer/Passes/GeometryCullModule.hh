@@ -46,6 +46,15 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaxActiveLights{ 16'384 };
     inline constexpr core::u32 kMaxUniqueModels{ 100'000 };
     inline constexpr core::u32 kMaxRenderableEntities{ 700'000 };
+    // Mirrored by GeometryDraw_Helpers.slang. Counts are All/Opaque/Transparent.
+    inline constexpr core::u32 kGeometryCullGroupSize{ 64 };
+    inline constexpr core::u32 kGeometryAllCount{ 0 };
+    inline constexpr core::u32 kGeometryOpaqueCount{ 1 };
+    inline constexpr core::u32 kGeometryTransparentCount{ 2 };
+    inline constexpr core::u32 kGeometryDrawCountEntries{ 3 };
+    inline constexpr core::u32 kGeometryCullEnabledBit{ 1u << 31 };
+    inline constexpr core::u32 kGeometryIndirectCountBit{ 1u << 30 };
+    inline constexpr core::usize kGeometryGroupCountAlignment{ 8 };
 
     inline constexpr core::u32 kVertexBufferSizeMB{ 1024 };
     inline constexpr core::u32 kIndexBufferSizeMB{ 1024 };
@@ -55,6 +64,16 @@ namespace mikoto::renderer {
         eOpaqueAndMasked,
         eTransparent
     };
+
+    enum class GeometryDrawPhase {
+        eFinal,
+        eOcclusionSeed,
+        eOcclusionRecovery
+    };
+
+    // Mirrored by GeometryOcclusion_Helpers.slang and GeometryHiZBuild_Comp.slang.
+    inline constexpr core::u32 kGeometryHiZMaxLevels{ 16 };
+    inline constexpr core::u32 kGeometryHiZBuildGroupSize{ 8 };
 
     // Material information
     struct alignas( 16 ) MeshMaterialInfo {
@@ -133,8 +152,10 @@ namespace mikoto::renderer {
         // the final pose is passed as a list of matrices we can fetch using mSkinningMatricesID
         core::i32 mHasArmature{ MKT_SHADER_FALSE };
 
-        // Index into buffer of geometry info
-        core::u32 mGeometryIndex{};
+        // Byte offset into the growable shared attribute arena, not a table index.
+        // The existing 1 GiB arena budget fits 32-bit byte offsets.
+        // Zero is a valid position offset; absent joint streams have offset zero.
+        core::u32 mPositionOffset{};
 
         // For entity selection
         core::u32 mObjectID{};
@@ -157,27 +178,36 @@ namespace mikoto::renderer {
         core::float4 mFoliageMotion{};// Height, trunk bend, branch motion, leaf flutter.
         core::float4 mFoliageWind{};  // Shared field velocity and scene time.
         core::float4 mFoliageShape{}; // Local root height and frequency.
+
+        // These are byte offsets too. Buffer growth only changes the pass's base
+        // address; arena compaction refreshes the affected instance/draw records.
+        core::u32 mNormalOffset{};
+        core::u32 mColorOffset{};
+        core::u32 mUv0Offset{};
+        core::u32 mUv1Offset{};
+        core::u32 mJoints0Offset{};
+        core::u32 mWeights0Offset{};
+        core::u32 mJoints1Offset{};
+        core::u32 mWeights1Offset{};
     };
 
-    struct GeometryAllocation {
-        // Each pointer addresses the first element of one mesh-local stream.
-        // Non-indexed draws fetch their mesh-local index from mIndexBuffer,
-        // then address only the attribute streams consumed by that pass.
-        eastl::array<rhi::DeviceAddress, kMeshStreamCount> mStreams{};
-        rhi::DeviceAddress mIndexBuffer{};
+    // CPU-only allocation metadata. No allocation table is uploaded to the GPU.
+    struct MeshAllocation {
+        eastl::array<core::u32, kMeshStreamCount> mStreamOffsets{};
         core::u32 mAllocationIndex{};
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
-        core::u32 mPadding{};
     };
 
     class GeometryAllocator {
     public:
-        MKT_NODISCARD auto Get( core::u32 index ) const -> const GeometryAllocation &;
-        MKT_NODISCARD auto GetOrAllocate( const MeshRenderDataHandle &mesh ) -> const GeometryAllocation &;
+        MKT_NODISCARD auto Get( core::u32 index ) const -> const MeshAllocation &;
+        MKT_NODISCARD auto GetOrAllocate( const MeshRenderDataHandle &mesh ) -> const MeshAllocation &;
 
         // Allocate storage in the preparation pass; record uploads in the next pass.
-        auto Prepare( CommandContext &ctx, core::Blackboard &blackboard ) -> void;
+        // Returns true when new meshes/repacking require refreshing direct offsets
+        // and the indexed commands that address the shared index arena.
+        MKT_NODISCARD auto Prepare( CommandContext &ctx, core::Blackboard &blackboard ) -> bool;
         auto Flush( CommandContext &ctx, core::Blackboard &blackboard ) -> void;
         auto Clear() -> void;
 
@@ -193,7 +223,7 @@ namespace mikoto::renderer {
 
         // Immutable sources pin cache identities, preventing stale allocations
         // if a deleted MeshNode's address is reused by a later model import.
-        eastl::vector<GeometryAllocation> mAllocations{};
+        eastl::vector<MeshAllocation> mAllocations{};
         eastl::vector<MeshRenderDataHandle> mSources{};
         eastl::vector<core::u64> mUploadedRevisions{};
         ankerl::unordered_dense::map<const MeshRenderData *, core::u32> mAllocationIndices{};
@@ -229,10 +259,9 @@ namespace mikoto::renderer {
     };
 
     struct GeometryCullModuleInfo {
-        FGBufferHandle mGeometryAllocBuffer{};
         FGBufferHandle mMaterialsBuffer{};
         FGBufferHandle mSubsurfaceKernels{};
-        FGBufferHandle mGeometryBuffer{};// Per-view header, not an instance array.
+        FGBufferHandle mGeometryBuffer{};// Draw-ordered MeshGeometryInfo records, shared by mesh passes.
         FGBufferHandle mInstanceBuffer{};
         FGBufferHandle mDrawInstanceBuffer{};
         FGBufferHandle mSkinningBuffer{};
@@ -246,6 +275,16 @@ namespace mikoto::renderer {
         FGBufferHandle mIndirectBuffer{};
         FGBufferHandle mUnculledIndirectBuffer{};
         FGBufferHandle mDrawBoundsBuffer{};
+        FGBufferHandle mCompactedIndirectBuffer{};
+        FGBufferHandle mIndirectCountBuffer{};
+        FGBufferHandle mDrawGroupOffsets{};
+        FGBufferHandle mFrustumIndirectBuffer{};
+        FGBufferHandle mOcclusionSeedIndirectBuffer{};
+        FGBufferHandle mOcclusionRecoveryIndirectBuffer{};
+        FGBufferHandle mOcclusionVisibilityBuffer{};
+        FGBufferHandle mOcclusionFrameBuffer{};
+        eastl::array<FGTextureHandle, kGeometryHiZMaxLevels> mHiZLevels{};
+        core::u32 mHiZLevelCount{};
     };
 
     class GeometryCullModule final {
@@ -254,12 +293,15 @@ namespace mikoto::renderer {
         auto RegisterSceneUploadPass( FrameGraph &graph ) -> void;
         auto RegisterSkinningPass( FrameGraph &graph ) -> void;
         auto RegisterFrustumCullPass( FrameGraph &graph ) -> void;
+        // Register after the seed depth prepass and before any final geometry consumers.
+        auto RegisterOcclusionCullPass( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
 
         auto SetScene( const scene::Scene *scene ) -> void;
         auto SetFoliageWindEnabled( bool enabled ) -> void;
 
         auto SetCamera( const scene::Camera *camera ) -> void;
         auto SetFrustumCullingEnabled( bool enabled ) -> void;
+        auto SetOcclusionCullingEnabled( bool enabled ) -> void;
         auto SetMeshesVisible( bool visible ) -> void;
 
         auto SetCullingDebugCamera( const scene::Camera *camera ) -> void;
@@ -269,16 +311,17 @@ namespace mikoto::renderer {
         auto DrawInstancesIndirect(
             CommandContext &context,
             GeometryDrawGroup group = GeometryDrawGroup::eAll,
-            bool cameraCulled = true ) -> void;
+            bool cameraCulled = true,
+            GeometryDrawPhase phase = GeometryDrawPhase::eFinal ) -> void;
 
         // Appends visible instance runs while preserving the original packed instance IDs.
         // On capacity exhaustion, discards this view's suffix and returns false for an unculled fallback.
         auto AppendShadowDraws(
             const core::float4x4 &viewProjection,
-            eastl::vector<DrawIndirectCommand> &commands, core::usize capacity,
+            eastl::vector<DrawIndexedIndirectCommand> &commands, core::usize capacity,
             core::u32 &testedInstances, core::u32 &culledInstances ) const -> bool;
 
-        auto AppendHighlightedDraws( eastl::vector<DrawIndirectCommand> &commands ) const -> void;
+        auto AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands ) const -> void;
 
         MKT_NODISCARD auto GetSharedMaterialCount() const -> core::usize;
         MKT_NODISCARD auto GetShadowCasterBatchCount() const -> core::u32;
@@ -288,10 +331,12 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetMaterialUploadStatistics() const -> const SceneUploadStatistics &;
 
     private:
+        auto RegisterDrawCompactionPasses( FrameGraph &graph ) -> void;
         auto BuildDrawCommands() -> void;
         auto SortTransparentDraws( bool force ) -> core::u32;
         auto UpdateDrawBounds( CommandContext &context, FGBufferHandle buffer, core::u32 firstReordered ) -> void;
         auto UpdateDrawDebugFlags() -> void;
+        auto UpdateStreamOffsets( core::u32 slot ) -> void;
 
         auto ResetGeometryData() -> void;
         auto InitGeometryData( CommandContext &ctx, core::Blackboard &b ) -> void;
@@ -304,7 +349,7 @@ namespace mikoto::renderer {
         auto RetireUnusedSlots() -> void;
         auto ResolveMesh( core::u32 instanceSlot, const MeshRenderDataHandle &mesh ) -> void;
 
-        auto CacheSkinning( MeshGeometryInfo &geometry, const MeshRenderData &mesh ) -> void;
+        auto CacheSkinning( MeshGeometryInfo &geometry, const MeshRenderData &mesh, core::u32 geometryIndex ) -> void;
         auto PrepareSkinningData( CommandContext &context, core::Blackboard &b ) -> void;
         auto UploadSkinningData( CommandContext &context, core::Blackboard &b ) -> void;
         auto RetireSkinningSlots() -> void;
@@ -342,7 +387,7 @@ namespace mikoto::renderer {
 
         struct TransparentDraw {
             core::u64 mKey{};
-            DrawIndirectCommand mCommand{};
+            DrawIndexedIndirectCommand mCommand{};
         };
 
         struct InstanceBounds {
@@ -395,7 +440,10 @@ namespace mikoto::renderer {
 
     private:
         static constexpr core::u32 kInvalidSlot{ ~core::u32{} };
-        static constexpr core::usize kSkinningCacheSizeMB{ 128 };
+        // Positions and normals share this budget. Cache overflow repeats
+        // bone blending in shadow, depth, picking and shading vertex passes.
+        // Storage still grows with the active payload rather than reserving the full budget.
+        static constexpr core::usize kSkinningCacheSizeMB{ 512 };
 
         const scene::Scene *mScene{};
         const scene::Camera *mCamera{};
@@ -442,6 +490,20 @@ namespace mikoto::renderer {
         core::u32 mOpaqueDrawCount{};
         FGBufferHandle mIndirectBuffer{};
         FGBufferHandle mUnculledIndirectBuffer{};
+        FGBufferHandle mIndexBuffer{};
+        FGBufferHandle mCompactedIndirectBuffer{};
+        FGBufferHandle mIndirectCountBuffer{};
+        FGBufferHandle mDrawGroupOffsets{};
+        bool mUseIndirectCount{};
+        FGBufferHandle mFrustumIndirectBuffer{};
+        FGBufferHandle mOcclusionSeedIndirectBuffer{};
+        FGBufferHandle mOcclusionRecoveryIndirectBuffer{};
+        FGBufferHandle mOcclusionVisibilityBuffer{};
+        bool mOcclusionCullingEnabled{};
+        bool mOcclusionHistoryReady{};
+        // Rebuild prepared records after metadata/mapping edits or storage replacement.
+        // Animated cache contents can change while these record addresses stay valid.
+        bool mDrawRecordsDirty{ true };
         eastl::vector<TransparentDraw> mTransparentDraws{};
 
         bool mMeshesVisible{ true };
@@ -450,7 +512,7 @@ namespace mikoto::renderer {
 
         eastl::vector<DrawBounds> mDrawBounds{};
         eastl::vector<core::u32> mDirtyDrawBounds{};
-        eastl::vector<DrawIndirectCommand> mIndirectCmds{};
+        eastl::vector<DrawIndexedIndirectCommand> mIndirectCmds{};
 
         core::u32 mFirstChangedDraw{};
 

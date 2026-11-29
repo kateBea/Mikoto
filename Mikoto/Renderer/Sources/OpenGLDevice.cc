@@ -83,7 +83,9 @@ namespace mikoto::renderer::opengl {
         // Reject features that this backend cannot represent before creating resources.
         constexpr auto unsupported{
             renderer::rhi::GpuFeatureSupportFlagsBits::BCTextureCompression |
-            renderer::rhi::GpuFeatureSupportFlagsBits::HardwareRayTracing |
+            renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines |
+            renderer::rhi::GpuFeatureSupportFlagsBits::RayQueries |
+            renderer::rhi::GpuFeatureSupportFlagsBits::DrawIndirectCount |
             renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders |
             renderer::rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables
         };
@@ -705,10 +707,6 @@ namespace mikoto::renderer::opengl {
 
     auto Device::GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory {
         return {};
-    }
-
-    auto Device::SupportsRayTracing() const -> bool {
-        return false;
     }
 
     auto Device::CreatePipeline( const rhi::RayTracingPipelineDescription & ) -> rhi::RayTracingPipelineHandle {

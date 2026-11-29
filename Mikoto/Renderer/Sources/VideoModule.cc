@@ -167,7 +167,9 @@ namespace mikoto::renderer {
                 builder.UseTextures( mConverted, FGPipelineStage::ePixelShader, FGResourceAccess::eRead, resolveTextures );
                 builder.UseTextures( mConverted, FGPipelineStage::eComputeShader, FGResourceAccess::eRead, resolveTextures );
 
-                if ( RenderSystem::Get()->GetGpuDevice()->SupportsRayTracing() ) {
+                const auto *device{ RenderSystem::Get()->GetGpuDevice() };
+                if ( device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+                     device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
                     builder.UseTextures( mConverted, FGPipelineStage::eRayTracingShader, FGResourceAccess::eRead, resolveTextures );
                 }
 

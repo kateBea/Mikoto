@@ -487,7 +487,8 @@ namespace mikoto::renderer::rhi {
         static constexpr GpuFeatureSupportFlags AnisotropicFiltering{ BIT_SET(0) };
         static constexpr GpuFeatureSupportFlags HardwareWireframe{ BIT_SET(1) };
         static constexpr GpuFeatureSupportFlags WindowPresentation{ BIT_SET(2) };
-        static constexpr GpuFeatureSupportFlags HardwareRayTracing{ BIT_SET(3) };
+        // Dedicated ray-generation/hit/miss pipelines and shader binding tables.
+        static constexpr GpuFeatureSupportFlags RayTracingPipelines{ BIT_SET(3) };
         static constexpr GpuFeatureSupportFlags MeshShaders{ BIT_SET(4) };
         static constexpr GpuFeatureSupportFlags BCTextureCompression{ BIT_SET(5) };
         static constexpr GpuFeatureSupportFlags BindlessDescriptorTables{ BIT_SET(6) };
@@ -499,6 +500,12 @@ namespace mikoto::renderer::rhi {
 
         // Repeated command-list writes to an upload uniform preserve the bytes seen by earlier draws.
         static constexpr GpuFeatureSupportFlags OrderedUniformBufferWrites{ BIT_SET(10) };
+
+        // Indexed indirect draws whose draw count is read from a GPU buffer.
+        static constexpr GpuFeatureSupportFlags DrawIndirectCount{ BIT_SET(11) };
+
+        // Inline traversal from graphics/compute shaders; no ray-tracing pipeline or SBT.
+        static constexpr GpuFeatureSupportFlags RayQueries{ BIT_SET(12) };
     };
 
     enum class GpuDeviceType : core::i32 {

@@ -16,6 +16,7 @@
 #include <EASTL/memory.h>
 
 #include <Application/PropertyWidgets.hh>
+#include <Application/RenderOutputViews.hh>
 
 #include <Core/Core.hh>
 #include <Core/LocalizationService.hh>
@@ -185,6 +186,13 @@ namespace mikoto::editor {
         }
 
         auto &sceneRenderer{ *mEditorState->mEditorRenderer };
+
+        const auto *gpuDevice{ renderer::RenderSystem::Get()->GetGpuDevice() };
+        const bool rayTracingPipelines{
+            gpuDevice->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            gpuDevice->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+
         if ( sceneRenderer.IsPreparing() ) {
             ImGui::TextWrapped( "Preparing renderer pipelines..." );
         }
@@ -273,6 +281,14 @@ namespace mikoto::editor {
                         ImGui::EndCombo();
                     }
 
+                    RendererControlRow( MKT_LOC( "renderer_output_view" ).c_str() );
+                    ImGui::BeginDisabled( !renderer.HasFrameGraph() );
+                    if ( ImGui::BeginCombo( "##renderer_output_view", GetRenderOutputLabel( renderer ).c_str(), ImGuiComboFlags_HeightLargest ) ) {
+                        DrawRenderOutputChoices( renderer, mEditorState->mFinalComposition );
+                        ImGui::EndCombo();
+                    }
+                    ImGui::EndDisabled();
+
                     ImGui::EndTable();
                 }
 
@@ -319,7 +335,7 @@ namespace mikoto::editor {
 
             if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "renderer_hardware_ray_tracing", "Hardware ray tracing" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() };
-                const bool supported{ device->SupportsRayTracing() };
+                const bool supported{ rayTracingPipelines };
                 const bool hybridSupported{ device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) };
                 auto &tracing{ settings.mRayTracing };
                 ImGui::BeginDisabled( !supported );
@@ -595,7 +611,7 @@ namespace mikoto::editor {
                 storage->SetInt( viewID, settingsView );
 
                 if ( settingsView == static_cast<int>( renderer::DenoiserBackend::eNrd ) ) {
-                    const bool supported{ renderer::RenderSystem::Get()->GetGpuDevice()->SupportsRayTracing() && MIKOTO_ENABLE_NRD };
+                    const bool supported{ rayTracingPipelines && MIKOTO_ENABLE_NRD };
                     ImGui::BeginDisabled( !supported );
                     if ( BeginRendererRows( "DenoiserSettings" ) ) {
                         ImGui::BeginDisabled( !denoiser.mEnabled );
@@ -646,7 +662,7 @@ namespace mikoto::editor {
                 }
                 else if ( settingsView == static_cast<int>( renderer::DenoiserBackend::eOidn ) ) {
                     const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() };
-                    const bool supported{ MIKOTO_ENABLE_OIDN && device->GetGraphicsApi() == renderer::rhi::GraphicsAPI::eVulkan && device->SupportsRayTracing() };
+                    const bool supported{ MIKOTO_ENABLE_OIDN && device->GetGraphicsApi() == renderer::rhi::GraphicsAPI::eVulkan && rayTracingPipelines };
                     ImGui::BeginDisabled( !supported );
                     if ( BeginRendererRows( "OidnSettings" ) ) {
                         ImGui::BeginDisabled( !denoiser.mEnabled );
@@ -933,7 +949,7 @@ namespace mikoto::editor {
             ImGui::TextDisabled( "%s", MKT_LOC( "renderer_exposure_and_gamma_follow_the_active_camera" ).c_str() );
             ImGui::TextWrapped( "%s", MKT_LOC( "renderer_view_the_default_output_to_compare_operators_saved_with_the" ).c_str() );
         } );
-        imgui::DrawNode( MKT_LOC( "renderer_frustum_culling" ).c_str(), [this]() -> void {
+        imgui::DrawNode( MKT_LOC( "renderer_culling" ).c_str(), [this]() -> void {
             auto settings{ mEditorState->mEditorRenderer->GetSettings() };
 
             if ( BeginRendererRows( "FrustumCullingSettings" ) ) {
@@ -944,6 +960,15 @@ namespace mikoto::editor {
 
                 ImGui::SameLine();
                 imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_disable_to_check_whether_camera_frustum_tests_are_hiding_geometry" ).c_str() );
+
+                RendererControlRow( MKT_LOC( "renderer_hiz_occlusion_culling" ).c_str() );
+                ImGui::BeginDisabled( settings.mRayTracing.mPathTracingEnabled );
+                if ( imgui::CheckBox( "##renderer_hiz_occlusion_culling", settings.mOcclusionCullingEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_hiz_occlusion_culling_help" ).c_str() );
 
                 RendererControlRow( MKT_LOC( "renderer_visualize_main_camera_frustum" ).c_str() );
                 if ( imgui::CheckBox( "##renderer_visualize_main_camera_frustum", settings.mVisualizeFrustum ) ) {

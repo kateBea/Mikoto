@@ -1020,6 +1020,10 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void = 0;
 
+        /** Read a bounded indexed draw count from countBuffer without CPU readback. */
+        virtual auto DrawIndexedIndirectCount( IBuffer *countBuffer, core::u32 offset,
+            core::u32 countOffset, core::u32 maxDrawCount ) -> void;
+
 
         /**
          * Records a compute dispatch.

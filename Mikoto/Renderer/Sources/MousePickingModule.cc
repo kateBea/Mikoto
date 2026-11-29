@@ -255,16 +255,21 @@ namespace mikoto::renderer {
                 builder.UseResource( cameraData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
                 builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mDrawInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryAllocBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+
                 builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                if ( geometryData.mIndirectCountBuffer.mHandle ) {
+                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else {
+                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
 
                 builder.UseResource( mousePickingData.mDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
 
@@ -278,7 +283,7 @@ namespace mikoto::renderer {
                 struct DrawParams {
                     SPointer mGeometryBuffer{};
                     SPointer mSkinningBuffer{};
-                    SPointer mGeometryAllocationBufferID{};
+                    SPointer mAttributes{};
 
                     SPointer mCameraBuffer{};
                     SPointer mMaterialsBuffer{};
@@ -287,7 +292,7 @@ namespace mikoto::renderer {
                     .mGeometryBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
                     .mSkinningBuffer = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
 
-                    .mGeometryAllocationBufferID = ctx.GetDeviceBufferAddress( geometryData.mGeometryAllocBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
                     .mCameraBuffer = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData ),
                     .mMaterialsBuffer = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
                     .mBasicSamplerID = ctx.PushSampler( geometryData.mMaterialSampler )

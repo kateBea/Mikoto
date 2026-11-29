@@ -55,7 +55,8 @@ namespace mikoto::editor {
     auto EditorRayTraceLayer::OnCreate() -> void {
         mDevice = renderer::RenderSystem::Get()->GetGpuDevice();
 
-        if ( !mDevice->SupportsRayTracing() ) {
+        if ( !mDevice->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ||
+             !mDevice->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
             mError = MKT_LOC( "editor_ray_trace_layer_hardware_ray_tracing_is_unavailable_select_a_dxr_capable_d3d12" ).c_str();
             return;
         }

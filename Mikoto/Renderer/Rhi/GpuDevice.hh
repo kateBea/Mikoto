@@ -162,16 +162,9 @@ namespace mikoto::renderer::rhi {
 
 
         /**
-        * Checks whether ray tracing is requested and supported for use by the renderer.
-        * Use IsFeatureSupported for hardware capability queries independent of requests.
-        *
-        * @returns True if ray tracing is available for this device's rendering paths, false otherwise.
-        */
-        MKT_NODISCARD virtual auto SupportsRayTracing() const -> bool = 0;
-
-
-        /**
-        * Checks whether the graphics device supports a specific set of GPU features.
+        * Checks hardware/API support independently of the device creation request.
+        * Optional Vulkan features also need IsFeatureRequested before use when their
+        * logical-device enablement is controlled by the request (for example ray tracing).
         *
         * @param supportFlags The bitmask flags representing the features to check.
         * @returns True if all specified features are supported, false otherwise.

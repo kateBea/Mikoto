@@ -104,6 +104,7 @@ namespace mikoto::renderer {
         bool mVisualizeCascades{};
         bool mVisualizeFrustum{};
         bool mFrustumCullingEnabled{ true };
+        bool mOcclusionCullingEnabled{};
 
         core::f32 mSelectionOutlineWidth{ 3.0f };
         core::float4 mSelectionOutlineColor{ 1.0f, 0.55f, 0.08f, 1.0f };

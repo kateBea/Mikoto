@@ -106,6 +106,7 @@
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #include <Panels/InstrumentationPanel.hh>
 #endif
+#include <Application/RenderOutputViews.hh>
 #include <Layers/EditorLayer.hh>
 
 #include <Panels/AnimationGraphPanel.hh>
@@ -2422,105 +2423,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
 
         if ( EditorBeginMenu( imgui::widget::LocalizedLabel( "editor_layer_output", "Output" ).c_str(), mEditorRenderer->HasFrameGraph() ) ) {
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_ssao", "SSAO" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eSsao );
-            }
-
-            ImGui::BeginDisabled( !mDevice->SupportsRayTracing() );
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "renderer_ray_traced_ao", "Ray-traced AO (PBRT)" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eRayTracedAmbientOcclusion );
-            }
-            ImGui::EndDisabled();
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "post_process_debug_before", "Post-process before tone mapping" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::ePostProcessBeforeToneMapping );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "post_process_debug_after", "Post-process after tone mapping" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::ePostProcessAfterToneMapping );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_color", "Color" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eGBuffer_Color );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_emission", "Emission" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eGBuffer_Emissive );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_normals", "Normals" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eGBuffer_Normals );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_positions", "Positions" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eGBuffer_Position );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_wireframe", "Wireframe" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eWireframe );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_depth", "Depth" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eDepthPrepass );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_radiance", "Radiance" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::ePBRadiance_Output );
-            }
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_default", "Default" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eTonemap_Output );
-            }
-
-            ImGui::Separator();
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_light_clusters_heatmap", "Light clusters: Heatmap" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eClusterHeatmap );
-            }
-
-            mikoto::imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_lights_per_cluster_at_the_visible_surface_blue_0_green" ).c_str() );
-
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_light_clusters_overlay", "Light clusters: Overlay" ).c_str() ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eClusterHeatmapOverlay );
-            }
-
-            mikoto::imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_blend_the_cluster_heatmap_over_the_final_image_uses_opaque" ).c_str() );
-            ImGui::SeparatorText( "DLSS RR inputs" );
-            // Separators do not scope widget IDs. These inputs reuse labels such
-            // as Normals and Depth from the main outputs, so give them their own scope.
-            ImGui::PushID( "dlss_rr_inputs" );
-            const auto reconstructionSettings{ mEditorRenderer->GetSettings() };
-            ImGui::BeginDisabled( !MIKOTO_ENABLE_DLSS || !reconstructionSettings.mRayTracing.mPathTracingEnabled );
-            constexpr const char *reconstructionLabels[]{ "Noisy HDR", "Diffuse albedo", "Specular albedo", "Normals", "Depth", "Motion vectors", "Roughness" };
-            for ( core::u32 index{}; index < std::size( reconstructionLabels ); ++index ) {
-                if ( EditorMenuItem( reconstructionLabels[index] ) ) {
-                    const auto output{ static_cast<renderer::FinalImageType>( static_cast<core::u32>( renderer::FinalImageType::eDlssNoisyColor ) + index ) };
-                    mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( output );
-                }
-            }
-            ImGui::EndDisabled();
-            ImGui::PopID();
-            ImGui::SeparatorText( "NRD preview" );
-            auto settings{ mEditorRenderer->GetSettings() };
-            auto &denoiser{ settings.mDenoiser };
-            bool changed{};
-            ImGui::BeginDisabled( !MIKOTO_ENABLE_NRD || denoiser.mBackend != renderer::DenoiserBackend::eNrd || !mEditorRenderer->IsDenoiserActive() );
-            if ( EditorMenuItem( "Validation" ) ) {
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eDenoiserValidation );
-            }
-            if ( EditorMenuItem( "Raw / filtered split", nullptr, denoiser.mSplitScreen > 0 ) ) {
-                denoiser.mSplitScreen = denoiser.mSplitScreen > 0 ? 0.0f : 0.5f;
-                changed = true;
-            }
-            if ( denoiser.mSplitScreen > 0 ) {
-                changed |= ImGui::SliderFloat( "Split position##nrd_preview", &denoiser.mSplitScreen, 0.0f, 1.0f, "%.2f" );
-            }
-            ImGui::EndDisabled();
-            if ( changed ) {
-                mEditorRenderer->ApplySettings( settings );
-                mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage( renderer::FinalImageType::eTonemap_Output );
-            }
-
+            DrawRenderOutputChoices( *mEditorRenderer, mEditorState->mFinalComposition );
             ImGui::EndMenu();
         }
     }

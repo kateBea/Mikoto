@@ -325,7 +325,15 @@ namespace mikoto::renderer {
             .AddBindlessItem( rhi::BindlessLayoutItem::RawBufferSRV( MKT_STRUCTURED_SRV_BINDING, 4096 ) )
             .AddBindlessItem( rhi::BindlessLayoutItem::RawBufferUAV( MKT_STRUCTURED_UAV_BINDING, 4096 ) ) };
 
-        if ( mDevice->SupportsRayTracing() ) {
+        const bool rayTracingPipelines{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        };
+        const bool rayQueries{
+            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) &&
+            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayQueries )
+        };
+        if ( rayTracingPipelines || rayQueries ) {
             layoutDescription.AddBindlessItem( rhi::BindlessLayoutItem::AccelerationStructure( MKT_ACCELERATION_STRUCTURE_BINDING, 4096 ) );
         }
 
@@ -975,6 +983,7 @@ namespace mikoto::renderer {
         auto &resource{ mResourceManager->Allocate( FGResourceType::eBuffer ) };
         auto bufferDesc{ renderer::rhi::BufferCreateDescription{}
             .SetBufferUsage( desc.mBufferUsageFlags )
+            .SetFormat( desc.mFormat )
             .SetName( desc.mName )
             .ForElement( desc.mElementSizeBytes, desc.mElementCount )
             .SetHeapType( desc.mHeapType )
@@ -1283,7 +1292,7 @@ namespace mikoto::renderer {
         return pipeline;
     }
 
-    auto FrameGraph::RegisterReadback( FGReadbackTask::Callback &&execute, bool runEveryFrame ) -> void {
+    auto FrameGraph::RegisterReadback( FGReadbackTask::Callback && execute, bool runEveryFrame ) -> void {
         MKT_BEGIN_PROFILER();
         mReadbackTasks.emplace_back( ReadbackTask{
             .mTask = eastl::move( execute ),

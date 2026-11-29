@@ -23,7 +23,7 @@
 #include "base/SurfaceShading_Helpers.slang"
 
 struct DrawParams {
-    Pointer mGeometryDescPtr;
+    Pointer mAttributes;
     Pointer mSkinningPtr;
     Pointer mGeometryPtr;
     Pointer mCameraPtr;

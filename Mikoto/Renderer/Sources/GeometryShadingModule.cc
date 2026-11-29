@@ -974,14 +974,25 @@ namespace mikoto::renderer {
             FGPassType::eGraphics,
             []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
                 const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
-                for ( const auto buffer: { geometry.mGeometryAllocBuffer, geometry.mAttributeBuffer, geometry.mIndexBuffer,
-                         geometry.mGeometryBuffer, geometry.mInstanceBuffer, geometry.mDrawInstanceBuffer,
+
+                for ( const auto buffer: { geometry.mAttributeBuffer,
+                         geometry.mGeometryBuffer,
                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mMaterialsBuffer } ) {
                     builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 }
                 builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                if ( geometry.mIndirectCountBuffer.mHandle ) {
+                    builder.UseResource( geometry.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( geometry.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else {
+                    builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+
                 builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                
                 const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
                 builder.UseResource( lighting.mRasterDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
                 builder.UseResource( lighting.mRasterColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
@@ -994,13 +1005,13 @@ namespace mikoto::renderer {
                 const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
                 const auto [width, height]{ InferDimensions( mResolution ) };
                 struct Parameters {
-                    SPointer mGeometryDescriptions{};
+                    SPointer mAttributes{};
                     SPointer mSkinning{};
                     SPointer mGeometry{};
                     SPointer mCamera{};
                     SPointer mMaterials{};
                 } parameters{
-                    .mGeometryDescriptions = context.GetDeviceBufferAddress( geometry.mGeometryAllocBuffer ),
+                    .mAttributes = context.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
                     .mSkinning = context.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
                     .mGeometry = context.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
                     .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
@@ -1164,13 +1175,9 @@ namespace mikoto::renderer {
                 builder.UseResource( cameraData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( cameraData.mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryAllocBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
                 builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mDrawInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
                 if ( contour ) {
@@ -1182,9 +1189,11 @@ namespace mikoto::renderer {
 
                 builder.UseResource( prePassData.mClusterBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( prePassData.mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+
                 if ( const auto *clouds{ blackboard.TryGet<CloudsModuleInfo>() } ) {
                     builder.UseResource( clouds->mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                     builder.UseResource( clouds->mModels, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+
                     for ( const auto &volume: clouds->mVolumes ) {
                         builder.UseResource( volume.mLighting, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                     }
@@ -1212,7 +1221,8 @@ namespace mikoto::renderer {
                 }
 
                 builder.UseResource( subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
-                    FGPipelineStage::eDepthTarget, ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+                    FGPipelineStage::eDepthTarget, ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? 
+                    FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
                 builder.UseResource( blackboard.Get<SheenModuleInfo>().mAlbedo, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( finalCompData.mBrdfColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
@@ -1220,7 +1230,15 @@ namespace mikoto::renderer {
                 builder.UseResource( finalCompData.mIrradianceCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( finalCompData.mAtmospherePrefilter, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                if ( geometryData.mIndirectCountBuffer.mHandle ) {
+                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else {
+                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
 
                 builder.UseResource( blackboard.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
@@ -1230,6 +1248,7 @@ namespace mikoto::renderer {
                     builder.UseResource( ray.mIndirect, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                     builder.UseResource( ray.mAmbientOcclusion, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 }
+
                 // Shadow mapping stuff here
                 if ( const auto *volumes{ blackboard.TryGet<VolumeModuleInfo>() } ) {
                     builder.UseResource( volumes->mData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
@@ -1239,6 +1258,7 @@ namespace mikoto::renderer {
                     builder.UseResource( fog->mRadiance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                     builder.UseResource( fog->mTransmittance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 }
+
                 builder.UseResource( shadowMapData.mRecordsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
                 for ( const auto &map: shadowMapData.mMaps ) {
@@ -1278,7 +1298,7 @@ namespace mikoto::renderer {
                 finalCompData.mGamma = mGamma;
 
                 struct DrawParams {
-                    SPointer mGeometryDescBuffer{};
+                    SPointer mAttributes{};
                     SPointer mSkinningBuffer{};
                     SPointer mGeometryBuffer{};
                     SPointer mCameraBuffer{};
@@ -1318,7 +1338,7 @@ namespace mikoto::renderer {
                     core::u32 mShadowInfoBufferID{};
                     core::u32 mShadowRecordCount{};
                 } params{
-                    .mGeometryDescBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryAllocBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
                     .mSkinningBuffer = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
                     .mGeometryBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
                     .mCameraBuffer = ctx.GetDeviceBufferAddress( cameraData.mCameraData ),
@@ -1455,7 +1475,8 @@ namespace mikoto::renderer {
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource )
             .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
         info.mColorImage = graph.Create( colorImage );
 
@@ -1505,16 +1526,20 @@ namespace mikoto::renderer {
                 builder.UseResource( cameraPassData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
                 builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mDrawInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryAllocBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                if ( geometryData.mIndirectCountBuffer.mHandle ) {
+                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else {
+                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
             },
             [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
                 const auto &wireframeData{ b.Get<WireframeData>() };
@@ -1526,7 +1551,7 @@ namespace mikoto::renderer {
                 struct DrawParams {
                     SPointer mGeometryBuffer{};
                     SPointer mSkinningBuffer{};
-                    SPointer mGeometryAllocationBufferID{};
+                    SPointer mAttributes{};
 
                     SPointer mCameraBuffer{};
 
@@ -1535,7 +1560,7 @@ namespace mikoto::renderer {
                     .mGeometryBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
                     .mSkinningBuffer = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
 
-                    .mGeometryAllocationBufferID = ctx.GetDeviceBufferAddress( geometryData.mGeometryAllocBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
                     .mCameraBuffer = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData )
                 };
 

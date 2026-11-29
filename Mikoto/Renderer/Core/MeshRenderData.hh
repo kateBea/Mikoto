@@ -29,7 +29,7 @@ namespace mikoto::asset {
 
 namespace mikoto::renderer {
 
-    // Order shared with GeometryAllocation in Material_Helpers.slang.
+    // Order shared with MeshGeometryInfo stream offsets and the packed mesh upload.
     enum class MeshStream : core::u32 {
         Position = 0,
         Normal = 1,

@@ -46,6 +46,8 @@ namespace mikoto::renderer {
         eDlssDepth,
         eDlssMotion,
         eDlssRoughness,
+        eOverdraw,
+        eClusterGrid,
         eCount,
     };
 

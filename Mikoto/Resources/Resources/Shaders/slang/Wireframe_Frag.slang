@@ -35,7 +35,7 @@ struct FSInput {
 struct DrawParams {
     Pointer mGeometryPtr;
     Pointer mSkinningPtr;
-    Pointer mGeometryDescPtr;
+    Pointer mAttributes;
 
     Pointer mCameraBda;
 

@@ -108,6 +108,166 @@ namespace mikoto::renderer {
     auto DebugModule::SetMultisampling( rhi::Multisampling multisampling ) -> void {
     }
 
+    auto DebugModule::SetGeometryManager( GeometryCullModule& geometry ) -> void {
+        mGeometry = &geometry;
+    }
+
+    auto DebugModule::SetOverdrawDebugViewEnabled( bool enabled ) -> void {
+        mOverdrawDebugViewEnabled = enabled;
+    }
+
+    auto DebugModule::RegisterOverdrawDebugView( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<OverdrawDebugViewData>() };
+        const auto dimensions{ rhi::InferDimensions( mResolution ) };
+        info.mCountImage = graph.Create( FGTextureDescription{}
+            .SetName( "Overdraw_Count" )
+            .SetWidth( dimensions.first )
+            .SetHeight( dimensions.second )
+            .SetFormat( rhi::Format::eR32_FLOAT )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+        info.mColorImage = graph.Create( FGTextureDescription{}
+            .SetName( "Overdraw_Heatmap" )
+            .SetWidth( dimensions.first )
+            .SetHeight( dimensions.second )
+            .SetFormat( rhi::Format::eRGBA8_UNORM )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+
+        // Add one per surviving fragment instead of accumulating opacity. R32F
+        // keeps useful layer counts exact; no contended per-pixel atomics are needed.
+        const rhi::BlendState additive{
+            .mEnabled = true,
+            .mSrcColorFactor = rhi::BlendFactor::eOne,
+            .mDstColorFactor = rhi::BlendFactor::eOne,
+            .mColorOperation = rhi::BlendOperation::eAdd,
+            .mSrcAlphaFactor = rhi::BlendFactor::eOne,
+            .mDstAlphaFactor = rhi::BlendFactor::eOne,
+            .mAlphaOperation = rhi::BlendOperation::eAdd,
+        };
+
+        info.mCountPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Overdraw_Count_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetAlphaBlendState( additive )
+            .AddColorFormat( rhi::Format::eR32_FLOAT )
+            .PushShader( "ZPass_Vert.slang", FGStageType::eVertex )
+            .PushShader( "Overdraw_Frag.slang", FGStageType::ePixel ) );
+
+        info.mResolvePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Overdraw_Resolve_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eRGBA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "OverdrawResolve_Frag.slang", FGStageType::ePixel ) );
+
+        graph.RegisterPass(
+            "Overdraw_Count",
+            FGPassType::eGraphics,
+            []( FGNodeBuilder &builder, core::Blackboard &b ) {
+                const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
+                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                for ( auto buffer: { geometry.mGeometryBuffer, geometry.mAttributeBuffer,
+                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer } ) {
+                    builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                }
+
+                builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                if ( geometry.mIndirectCountBuffer.mHandle ) {
+                    builder.UseResource( geometry.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( geometry.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else {
+                    builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                builder.UseResource( b.Get<OverdrawDebugViewData>().mCountImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            },
+            [this]( CommandContext &ctx, core::Blackboard &b ) {
+                if ( !mOverdrawDebugViewEnabled || !mGeometry ) {
+                    return;
+                }
+
+                const auto &data{ b.Get<OverdrawDebugViewData>() };
+                const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
+
+                // Matches ZPass_Vert and Overdraw_Frag. Deformation, winding and
+                // UV handling remain consistent with ordinary mesh rendering.
+                struct Parameters {
+                    core::u64 mGeometry{};
+                    core::u64 mSkinning{};
+                    core::u64 mAttributes{};
+                    core::u64 mCamera{};
+                    core::u64 mMaterials{};
+                    core::u32 mSampler{};
+                } parameters{
+                    .mGeometry = ctx.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
+                    .mSkinning = ctx.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
+                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mMaterials = ctx.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
+                    .mSampler = ctx.PushSampler( geometry.mMaterialSampler ),
+                };
+
+                const auto dimensions{ rhi::InferDimensions( mResolution ) };
+                
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                    .AddRenderTarget( data.mCountImage, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
+                ctx.SetViewportState( rhi::ViewportState{}
+                    .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+                
+                ctx.BindPipeline( data.mCountPipeline );
+                ctx.PushConstants( parameters );
+                
+                mGeometry->DrawInstancesIndirect( ctx );
+                
+                ctx.EndRender();
+            } );
+
+        graph.RegisterPass<OverdrawDebugViewData>(
+            "Overdraw_Resolve",
+            FGPassType::eGraphics,
+            []( FGNodeBuilder &builder, OverdrawDebugViewData &data ) {
+                builder.UseResource( data.mCountImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( data.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            },
+            [this]( CommandContext &ctx, core::Blackboard &b ) {
+                if ( !mOverdrawDebugViewEnabled || !mGeometry ) {
+                    return;
+                }
+
+                const auto &data{ b.Get<OverdrawDebugViewData>() };
+                struct Parameters {
+                    core::u32 mCounts{};
+                } parameters{
+                    .mCounts = ctx.PushSRV( data.mCountImage ),
+                };
+                const auto dimensions{ rhi::InferDimensions( mResolution ) };
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                    .AddRenderTarget( data.mColorImage, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
+
+                ctx.SetViewportState( rhi::ViewportState{}
+                    .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+
+                ctx.BindPipeline( data.mResolvePipeline );
+                
+                ctx.PushConstants( parameters );
+                ctx.Draw( 3 );
+                
+                ctx.EndRender();
+            } );
+    }
+
     auto DebugModule::SetScene( const scene::Scene* scene ) -> void {
         mScene = scene;
     }

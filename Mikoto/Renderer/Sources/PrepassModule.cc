@@ -627,17 +627,21 @@ namespace mikoto::renderer {
 
                 builder.UseResource( cameraPassData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mDrawInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryAllocBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                if ( geometryData.mIndirectCountBuffer.mHandle ) {
+                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else {
+                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
             },
             [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
                 const auto &prepassData{ b.Get<PrepassModuleInfo>() };
@@ -648,14 +652,14 @@ namespace mikoto::renderer {
                     core::u64 mGeometryInfoBufferID{};
                     core::u64 mMaterialsInfoBufferID{};
                     core::u64 mSkinningInfoBufferID{};
-                    core::u64 mGeometryAllocBuffer{};
+                    core::u64 mAttributes{};
                     core::u64 mCameraInfoBufferID{};
                     core::u32 mBasicSamplerID{};
                 } params{
                     .mGeometryInfoBufferID = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
                     .mMaterialsInfoBufferID = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
                     .mSkinningInfoBufferID = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
-                    .mGeometryAllocBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryAllocBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
                     .mCameraInfoBufferID = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData ),
                     .mBasicSamplerID = ctx.PushSampler( geometryData.mMaterialSampler )
                 };
@@ -747,16 +751,23 @@ namespace mikoto::renderer {
                 builder.UseResource( cameraPassData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
                 builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mDrawInstanceBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryAllocBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+
+                if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
+                    builder.UseResource( geometryData.mOcclusionSeedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else if ( geometryData.mIndirectCountBuffer.mHandle ) {
+                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
+                else {
+                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                }
             },
             [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
                 const auto &prepassData{ b.Get<PrepassModuleInfo>() };
@@ -766,7 +777,7 @@ namespace mikoto::renderer {
                 struct DrawParams {
                     core::u64 mGeometryBufferID{};
                     core::u64 mSkinningBufferID{};
-                    core::u64 mGeometryAllocationBufferID{};
+                    core::u64 mAttributes{};
 
                     core::u64 mCameraBda{};
                     core::u64 mMaterialsPtr{};
@@ -775,7 +786,7 @@ namespace mikoto::renderer {
                     .mGeometryBufferID = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
                     .mSkinningBufferID = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
 
-                    .mGeometryAllocationBufferID = ctx.GetDeviceBufferAddress( geometryData.mGeometryAllocBuffer ),
+                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
 
                     .mCameraBda = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData ),
                     .mMaterialsPtr = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
@@ -785,7 +796,7 @@ namespace mikoto::renderer {
 
                 const auto dimensions{ InferDimensions( mResolution ) };
 
-                // Black background because Inversed Z
+                // The debug color clears to black; hardware depth uses ordinary Z (far = 1).
                 const auto graphicsState{ RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
                     .AddDepthTarget( prepassData.mPrepassDepthTarget, renderer::rhi::LoadOp::eClear )
@@ -799,7 +810,9 @@ namespace mikoto::renderer {
 
                 // Let the shader separate opaque coverage from fractional
                 // opacity, rather than discarding whole BLEND meshes here.
-                mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll );
+                const auto phase{ geometryData.mOcclusionSeedIndirectBuffer.mHandle ?
+                    GeometryDrawPhase::eOcclusionSeed : GeometryDrawPhase::eFinal };
+                mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, true, phase );
 
                 ctx.EndRender();
             } );

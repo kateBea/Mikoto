@@ -108,21 +108,12 @@ namespace mikoto::renderer::d3d11 {
         MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
     }
 
-
     auto CommandList::SetTransition( const renderer::rhi::TransitionDescription &description ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        for ( const auto &transition: description.mBuffers ) {
-            SetTransition( transition.mBuffer, transition.mState );
-        }
-
-        for ( const auto &transition: description.mTextures ) {
-            SetTransition( transition.mTexture, transition.mState );
-        }
+        // D3D11 controls resource hazards, explicit enhanced barriers are a no-op.
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription & ) -> void {
-        // D3D11 has implicit resource hazards; explicit enhanced barriers are a no-op.
+        // D3D11 controls resource hazards, explicit enhanced barriers are a no-op.
     }
 
     auto Fence::GetCompletionValue() const -> core::u64 {
@@ -549,43 +540,6 @@ namespace mikoto::renderer::d3d11 {
 
     auto CommandList::MarkSubmitted() -> void {
         mExecutable = false;
-    }
-
-    auto CommandList::RecordBarrier( const renderer::rhi::BufferBarrierDescription &barrier ) -> void {
-        // D3D11 drivers control sync
-    }
-
-    auto CommandList::RecordBarrier( const renderer::rhi::TextureBarrierDescription &barrier ) -> void {
-        // D3D11 drivers control sync
-    }
-
-    auto CommandList::SetBarrier( const renderer::rhi::BufferBarrierDescription &barrier ) -> void {
-        // D3D11 drivers control sync
-    }
-
-    auto CommandList::SetBarrier( const renderer::rhi::TextureBarrierDescription &barrier ) -> void {
-        // D3D11 drivers control sync
-    }
-
-    auto CommandList::RecordTransition( renderer::rhi::IBuffer *buffer, renderer::rhi::ResourceStates stateBits ) -> void {
-        // D3D11 drivers control sync
-    }
-
-    auto CommandList::RecordTransition( renderer::rhi::ITexture *texture, renderer::rhi::ResourceStates stateBits ) -> void {
-        // D3D11 drivers control sync
-    }
-
-    auto CommandList::SetTransition( renderer::rhi::IBuffer *buffer, renderer::rhi::ResourceStates stateBits ) -> void {
-        // D3D11 drivers control sync
-    }
-
-    auto CommandList::SetTransition( renderer::rhi::ITexture *texture, renderer::rhi::ResourceStates stateBits ) -> void {
-        MKT_BEGIN_PROFILER();
-        core::checked_cast<Texture *>( texture )->EnableUsage( stateBits );
-    }
-
-    auto CommandList::CommitBarriers() -> void {
-        // D3D11 drivers control sync
     }
 
     auto CommandList::SetEnableAutomaticBarriers( bool enable ) -> void {
@@ -1753,10 +1707,6 @@ namespace mikoto::renderer::d3d11 {
 
     auto CommandList::GetQueueType() const -> rhi::QueueType {
         return mQueueType;
-    }
-
-    auto Device::SupportsRayTracing() const -> bool {
-        return false;
     }
 
     auto Device::CreatePipeline( const rhi::RayTracingPipelineDescription & ) -> rhi::RayTracingPipelineHandle {

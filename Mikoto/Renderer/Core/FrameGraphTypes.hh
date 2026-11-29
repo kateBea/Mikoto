@@ -296,6 +296,7 @@ namespace mikoto::renderer {
 
     struct FGBufferDescription {
         eastl::string mName{};
+        rhi::Format mFormat{ rhi::Format::eUnknown };
 
         core::u32 mElementCount{};
         core::u32 mElementSizeBytes{};// If we do not know the size of individual elements this is equal to the whole range
@@ -308,6 +309,7 @@ namespace mikoto::renderer {
         auto SetName( eastl::string_view name ) -> FGBufferDescription &;
         auto SetInitialData( memory::BufferSpanHandle data ) -> FGBufferDescription &;
         auto SetUsage( rhi::BufferUsageFlags flags ) -> FGBufferDescription &;
+        auto SetFormat( rhi::Format format ) -> FGBufferDescription &;
         auto SetSizeBytes( core::usize byteSize ) -> FGBufferDescription &;
         auto SetElementsSize( core::u32 elementCount, core::usize elementSizeBytes ) -> FGBufferDescription &;
         auto SetHeapType( rhi::HeapType heap ) -> FGBufferDescription &;

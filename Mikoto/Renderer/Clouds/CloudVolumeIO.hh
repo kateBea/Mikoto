@@ -23,7 +23,8 @@ namespace mikoto::renderer {
 
     struct CloudImportedVolume {
         CloudLayerGrid mGrid{};
-        core::float3 mWorldMinimum{}, mWorldMaximum{ 1 };
+        core::float3 mWorldMinimum{};
+        core::float3 mWorldMaximum{ 1 };
         core::f32 mDensityMultiplier{ 1 };// Restores density values above the normalized voxel range.
     };
 
@@ -37,12 +38,16 @@ namespace mikoto::renderer {
         /** Metadata-only query for editor channel selectors; does not load tree payloads. */
         MKT_NODISCARD static auto ListVdbGrids( const filesystem::Path &path ) -> eastl::vector<eastl::string>;
         /** Read scalar fog or profile/detail/density channels in a shared world-space domain. */
-        // Float/double fog channels may have independent affine transforms. Profile
-        // supplies the domain when present, otherwise density; each channel samples the
-        // same world domain through its own transform. Level sets, frustum/non-affine
-        // transforms and invalid samples are rejected. Values above one normalize with
-        // a returned density multiplier. Use the reported bounds for metre-scale placement;
-        // imported material placement is independent of the source DCC origin.
+        // Selected float/double fog channels contribute to a shared world-space
+        // bounding box; each is sampled through its own affine transform. Workers
+        // own their sparse-tree accessors. Missing optional channels use profile=1,
+        // density=1 and the requested detail baseline (the scalar baker adds its usual
+        // height variation); existing grids keep their background.
+        // Level sets and non-affine transforms are rejected. Sampling is bounded to
+        // mMaxResolution (1..256) per axis, retaining the world's aspect ratio and Y-up
+        // coordinates. Values above one normalize with a returned density multiplier.
+        // Scalar-only density rebuilds the runtime envelope; authored profiles remain
+        // intact. Reported physical bounds are independent of runtime material placement.
         MKT_NODISCARD static auto ImportVdb( const filesystem::Path &path,
             const CloudVolumeImportSettings &settings = {} ) -> CloudImportedVolume;
         /** Select any numbered TGA slice. Matching siblings are sorted numerically; gaps are rejected. */

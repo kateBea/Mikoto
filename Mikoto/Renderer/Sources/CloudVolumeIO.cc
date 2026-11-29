@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <initializer_list>
 #include <memory>
 #include <regex>
 #include <vector>
@@ -23,6 +24,7 @@
 #include <stb_image.h>
 
 #include <Core/Exception.hh>
+#include <Core/String.hh>
 
 #include <Renderer/Clouds/CloudVolumeIO.hh>
 
@@ -30,6 +32,8 @@
 #include <openvdb/io/File.h>
 #include <openvdb/openvdb.h>
 #include <openvdb/tools/Interpolation.h>
+#include <tbb/blocked_range.h>
+#include <tbb/parallel_for.h>
 #endif
 
 namespace mikoto::renderer {
@@ -37,74 +41,155 @@ namespace mikoto::renderer {
     using namespace core;
 
 #if MIKOTO_ENABLE_OPENVDB
-    // All channels are sampled through their own transforms, rather than assuming
-    // equal active-coordinate bounds or matching sparse iteration order.
+    // Timberdoodle's loader establishes a common dense domain and loads independent
+    // slices with worker-local accessors. Keep that structure, but retain Mikoto's
+    // Y-up axes, bounded CloudVoxel output and independently transformed float/double grids.
+    // https://github.com/Sunset-Flock/Timberdoodle/blob/4543041a010dcdf18543bc9ed13ef1b175b47872/src/scene/openvdb_loader.cpp
     struct CloudVdbChannel {
         openvdb::FloatGrid::Ptr mFloat{};
         openvdb::DoubleGrid::Ptr mDouble{};
-        // One accessor per import worker: adjacent resampling queries reuse the
-        // sparse-tree cache without sharing mutable accessor state across threads.
-        std::unique_ptr<openvdb::FloatGrid::ConstAccessor> mFloatAccessor{};
-        std::unique_ptr<openvdb::DoubleGrid::ConstAccessor> mDoubleAccessor{};
-        MKT_NODISCARD auto Sample( const openvdb::Vec3d &world ) const -> f32 {
-            if ( mFloat ) {
-                const openvdb::tools::GridSampler<openvdb::FloatGrid::ConstAccessor, openvdb::tools::BoxSampler> sampler{ *mFloatAccessor, mFloat->transform() };
-                return sampler.wsSample( world );
-            }
-            const openvdb::tools::GridSampler<openvdb::DoubleGrid::ConstAccessor, openvdb::tools::BoxSampler> sampler{ *mDoubleAccessor, mDouble->transform() };
-            return static_cast<f32>( sampler.wsSample( world ) );
-        }
-        MKT_NODISCARD auto Base() const -> const openvdb::GridBase & {
-            return mFloat ? static_cast<const openvdb::GridBase &>( *mFloat ) : *mDouble;
-        }
-        MKT_NODISCARD auto Valid() const -> bool {
-            return mFloat || mDouble;
-        }
+
+        MKT_NODISCARD auto GetGrid() const -> const openvdb::GridBase&;
+        MKT_NODISCARD auto HasGrid() const -> bool;
     };
 
-    static auto ReadVdbChannel( openvdb::io::File &file, const eastl::string &requested,
-        const eastl::vector<eastl::string> &names, std::initializer_list<const char *> aliases, bool required ) -> CloudVdbChannel {
+    // Accessors cache sparse-tree nodes and must not be shared by sampling workers.
+    // Affine world-to-index steps are computed once per channel/worker instead of
+    // repeating a matrix transform for every voxel. Box sampling retains background
+    // values, inactive tiles and interpolation at each channel's own resolution.
+    struct CloudVdbSampler {
+        std::unique_ptr<openvdb::FloatGrid::ConstAccessor> mFloat{};
+        std::unique_ptr<openvdb::DoubleGrid::ConstAccessor> mDouble{};
+        openvdb::Vec3d mOrigin{};
+        openvdb::Vec3d mStepX{};
+        openvdb::Vec3d mStepY{};
+        openvdb::Vec3d mStepZ{};
+
+        CloudVdbSampler( const CloudVdbChannel& channel,
+            const openvdb::Vec3d& worldOrigin, const openvdb::Vec3d& worldStep );
+
+        MKT_NODISCARD auto GetValue( uint3 coordinate, f32 fallback ) const -> f32;
+    };
+
+    auto CloudVdbChannel::GetGrid() const -> const openvdb::GridBase& {
+        return mFloat ? static_cast<const openvdb::GridBase&>( *mFloat ) : *mDouble;
+    }
+
+    auto CloudVdbChannel::HasGrid() const -> bool {
+        return mFloat || mDouble;
+    }
+
+    CloudVdbSampler::CloudVdbSampler( const CloudVdbChannel& channel,
+        const openvdb::Vec3d& worldOrigin, const openvdb::Vec3d& worldStep ) {
+        if ( !channel.HasGrid() ) {
+            return;
+        }
+
+        const auto& transform{ channel.GetGrid().transform() };
+        mOrigin = transform.worldToIndex( worldOrigin );
+        mStepX = transform.worldToIndex( worldOrigin + openvdb::Vec3d{ worldStep.x(), 0, 0 } ) - mOrigin;
+        mStepY = transform.worldToIndex( worldOrigin + openvdb::Vec3d{ 0, worldStep.y(), 0 } ) - mOrigin;
+        mStepZ = transform.worldToIndex( worldOrigin + openvdb::Vec3d{ 0, 0, worldStep.z() } ) - mOrigin;
+
+        if ( channel.mFloat ) {
+            mFloat = std::make_unique<openvdb::FloatGrid::ConstAccessor>( channel.mFloat->tree() );
+        } else {
+            mDouble = std::make_unique<openvdb::DoubleGrid::ConstAccessor>( channel.mDouble->tree() );
+        }
+    }
+
+    auto CloudVdbSampler::GetValue( uint3 coordinate, f32 fallback ) const -> f32 {
+        const auto index{ mOrigin + mStepX * coordinate.x + mStepY * coordinate.y + mStepZ * coordinate.z };
+
+        if ( mFloat ) {
+            return openvdb::tools::BoxSampler::sample( *mFloat, index );
+        }
+        if ( mDouble ) {
+            return static_cast<f32>( openvdb::tools::BoxSampler::sample( *mDouble, index ) );
+        }
+
+        return fallback;
+    }
+
+    static auto ReadVdbChannel( openvdb::io::File& file, const eastl::string& requested,
+        std::initializer_list<const char*> aliases, bool required ) -> CloudVdbChannel {
         eastl::string selected{ requested };
+
         if ( selected.empty() ) {
-            for ( const auto *alias: aliases ) {
-                for ( const auto &name: names ) {
-                    if ( name == alias ) {
-                        selected = name;
-                        break;
-                    }
-                }
-                if ( !selected.empty() ) {
+            for ( const auto* alias: aliases ) {
+                if ( file.hasGrid( alias ) ) {
+                    selected = alias;
                     break;
                 }
             }
         }
+
         if ( selected.empty() ) {
             if ( required ) {
                 MKT_THROW_RUNTIME_ERROR( "VDB has no recognized cloud density/profile channel; select its grid name explicitly." );
             }
+
             return {};
         }
-        const auto base{ file.readGrid( selected.c_str() ) };
-        CloudVdbChannel result{};
-        if ( base->isType<openvdb::FloatGrid>() ) {
-            result.mFloat = openvdb::gridPtrCast<openvdb::FloatGrid>( base );
+        if ( !file.hasGrid( selected.c_str() ) ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "VDB file has no grid named '{}'.", selected ).c_str() );
         }
-        else if ( base->isType<openvdb::DoubleGrid>() ) {
-            result.mDouble = openvdb::gridPtrCast<openvdb::DoubleGrid>( base );
-        }
-        else {
+
+        const auto grid{ file.readGrid( selected.c_str() ) };
+        CloudVdbChannel channel{};
+
+        if ( grid->isType<openvdb::FloatGrid>() ) {
+            channel.mFloat = openvdb::gridPtrCast<openvdb::FloatGrid>( grid );
+        } else if ( grid->isType<openvdb::DoubleGrid>() ) {
+            channel.mDouble = openvdb::gridPtrCast<openvdb::DoubleGrid>( grid );
+        } else {
             MKT_THROW_RUNTIME_ERROR( "Cloud VDB channels must be scalar float or double grids." );
         }
-        if ( base->getGridClass() == openvdb::GRID_LEVEL_SET || !base->transform().isLinear() ) {
+
+        if ( grid->getGridClass() == openvdb::GRID_LEVEL_SET || !grid->transform().isLinear() ) {
             MKT_THROW_RUNTIME_ERROR( "Cloud import expects fog/profile values with an affine transform, not a level set or frustum grid." );
         }
-        if ( result.mFloat ) {
-            result.mFloatAccessor = std::make_unique<openvdb::FloatGrid::ConstAccessor>( result.mFloat->tree() );
+
+        return channel;
+    }
+
+    static auto GetVdbDomain( std::initializer_list<const CloudVdbChannel*> channels ) -> openvdb::BBoxd {
+        constexpr u32 kBoxCornerCount{ 8 };
+        constexpr u32 kAxisCount{ 3 };
+        openvdb::BBoxd domain{};
+
+        for ( const auto* channel: channels ) {
+            if ( !channel->HasGrid() ) {
+                continue;
+            }
+
+            const auto& grid{ channel->GetGrid() };
+            const auto active{ grid.evalActiveVoxelBoundingBox() };
+
+            if ( active.empty() ) {
+                continue;
+            }
+
+            // An active coordinate denotes a voxel centre. Include its half-voxel
+            // support and transform all corners: min/max alone fail for rotation or
+            // reflection. Union every selected channel so disjoint bounds are not cropped.
+            for ( u32 corner{}; corner < kBoxCornerCount; ++corner ) {
+                openvdb::Vec3d index{};
+
+                for ( u32 axis{}; axis < kAxisCount; ++axis ) {
+                    index[axis] = ( corner & ( 1u << axis ) ) ? double( active.max()[axis] ) + 0.5 :
+                        double( active.min()[axis] ) - 0.5;
+                }
+
+                domain.expand( grid.transform().indexToWorld( index ) );
+            }
         }
-        if ( result.mDouble ) {
-            result.mDoubleAccessor = std::make_unique<openvdb::DoubleGrid::ConstAccessor>( result.mDouble->tree() );
+
+        if ( domain.empty() ) {
+            MKT_THROW_RUNTIME_ERROR( "The selected VDB cloud channels have no active voxel domain." );
         }
-        return result;
+
+        return domain;
     }
 #endif
 
@@ -126,84 +211,111 @@ namespace mikoto::renderer {
 
     auto CloudVolumeIO::ImportVdb( const filesystem::Path &path, const CloudVolumeImportSettings &settings ) -> CloudImportedVolume {
 #if MIKOTO_ENABLE_OPENVDB
+        constexpr u32 kMaximumImportResolution{ 256 };
+        constexpr u32 kSamplingSliceGrain{ 1 };
+
+        // This is an external-file allocation boundary: reject an invalid budget
+        // before multiplying dimensions or entering the distance-profile baker.
+        if ( settings.mMaxResolution == 0 || settings.mMaxResolution > kMaximumImportResolution ) {
+            MKT_THROW_INVALID_ARGUMENT( "VDB import resolution must be between 1 and 256 voxels per axis." );
+        }
+
         openvdb::initialize();
-        const auto names{ ListVdbGrids( path ) };
         openvdb::io::File file{ path.GetC_Str() };
-        file.open();
-        const auto profile{ ReadVdbChannel( file, settings.mProfileGrid, names, { "dimensional_profile", "profile" }, false ) };
-        const auto density{ ReadVdbChannel( file, settings.mDensityGrid, names, { "density_scale", "density", "densityScale" }, !profile.Valid() ) };
-        const auto detail{ ReadVdbChannel( file, settings.mDetailGrid, names, { "detail_type", "detail", "detailType" }, false ) };
+        // Load selected trees before closing the file or starting parallel sampling.
+        // No worker retains a mapping to a source file that the user may replace.
+        file.open( false );
+        const auto profile{ ReadVdbChannel( file, settings.mProfileGrid, { "dimensional_profile", "profile" }, false ) };
+        const auto density{ ReadVdbChannel( file, settings.mDensityGrid, { "density_scale", "density", "densityScale" }, !profile.HasGrid() ) };
+        const auto detail{ ReadVdbChannel( file, settings.mDetailGrid, { "detail_type", "detail", "detailType" }, false ) };
         file.close();
-        const auto &domain{ profile.Valid() ? profile.Base() : density.Base() };
-        const auto box{ domain.evalActiveVoxelBoundingBox() };
-        if ( box.empty() ) {
-            MKT_THROW_RUNTIME_ERROR( "The selected VDB cloud domain is empty." );
-        }
-        openvdb::Vec3d minimum{ 1e30 };
-        openvdb::Vec3d maximum{ -1e30 };
-        for ( u32 corner{}; corner < 8; ++corner ) {
-            openvdb::Vec3d index{};
-            for ( u32 axis{}; axis < 3; ++axis ) {
-                index[axis] = ( corner & ( 1u << axis ) ) ? double( box.max()[axis] ) + .5 : double( box.min()[axis] ) - .5;
-            }
-            const auto world{ domain.transform().indexToWorld( index ) };
-            for ( u32 axis{}; axis < 3; ++axis ) {
-                minimum[axis] = std::min( minimum[axis], world[axis] );
-                maximum[axis] = std::max( maximum[axis], world[axis] );
-            }
-        }
-        const auto span{ maximum - minimum };
-        const double longest{ std::max( span.x(), std::max( span.y(), span.z() ) ) };
+
+        const auto domain{ GetVdbDomain( { &profile, &density, &detail } ) };
+        const auto span{ domain.extents() };
+        const double longest{ std::max( { span.x(), span.y(), span.z() } ) };
         CloudImportedVolume result{};
-        uint3 size{};
+        uint3 dimensions{};
+
         for ( u32 axis{}; axis < 3; ++axis ) {
-            size[axis] = glm::clamp( static_cast<u32>( std::ceil( settings.mMaxResolution * span[axis] / longest ) ), 1u, settings.mMaxResolution );
-            result.mWorldMinimum[axis] = static_cast<f32>( minimum[axis] );
-            result.mWorldMaximum[axis] = static_cast<f32>( maximum[axis] );
+            dimensions[axis] = glm::clamp( static_cast<u32>( std::ceil( settings.mMaxResolution * span[axis] / longest ) ),
+                1u, settings.mMaxResolution );
+            result.mWorldMinimum[axis] = static_cast<f32>( domain.min()[axis] );
+            result.mWorldMaximum[axis] = static_cast<f32>( domain.max()[axis] );
         }
-        result.mGrid.mDimensions = size;
-        result.mGrid.mVoxels.resize( usize( size.x ) * size.y * size.z );
-        eastl::vector<f32> scalar( result.mGrid.mVoxels.size() );
-        f32 peak{ 1 };
-        for ( u32 z{}; z < size.z; ++z ) {
-            for ( u32 y{}; y < size.y; ++y ) {
-                for ( u32 x{}; x < size.x; ++x ) {
-                    const usize i{ x + usize( size.x ) * ( y + usize( size.y ) * z ) };
-                    const openvdb::Vec3d world{ minimum.x() + span.x() * ( x + .5 ) / size.x,
-                        minimum.y() + span.y() * ( y + .5 ) / size.y, minimum.z() + span.z() * ( z + .5 ) / size.z };
-                    const f32 p{ profile.Valid() ? profile.Sample( world ) : 1 };
-                    const f32 d{ density.Valid() ? density.Sample( world ) : 1 };
-                    const f32 type{ detail.Valid() ? detail.Sample( world ) : settings.mDetailType };
-                    result.mGrid.mVoxels[i] = { glm::clamp( p, 0.0f, 1.0f ), glm::clamp( type, 0.0f, 1.0f ), glm::max( d, 0.0f ) };
-                    scalar[i] = glm::max( d, 0.0f );
-                    peak = glm::max( peak, scalar[i] );
-                }
-            }
+
+        const openvdb::Vec3d worldStep{ span.x() / dimensions.x, span.y() / dimensions.y, span.z() / dimensions.z };
+        const auto worldOrigin{ domain.min() + worldStep * 0.5 };
+        const usize count{ usize( dimensions.x ) * dimensions.y * dimensions.z };
+        result.mGrid.mDimensions = dimensions;
+        result.mGrid.mVoxels.resize( count );
+        eastl::vector<f32> scalar{};
+
+        if ( !profile.HasGrid() ) {
+            scalar.resize( count );
         }
-        result.mDensityMultiplier = peak;
-        if ( !profile.Valid() ) {
-            for ( auto &value: scalar ) {
-                value /= peak;
-            }
-            const float3 proportions{ result.mWorldMaximum - result.mWorldMinimum };
-            result.mGrid.mVoxels = CloudDensityBaker::BuildVolume( size, scalar, settings.mDetailType, settings.mProfileDepth, proportions );
-            if ( detail.Valid() ) {
-                // The scalar conversion rebuilds only profile/density; preserve the sampled type field.
-                for ( u32 z{}; z < size.z; ++z ) {
-                    for ( u32 y{}; y < size.y; ++y ) {
-                        for ( u32 x{}; x < size.x; ++x ) {
-                            const openvdb::Vec3d world{ minimum.x() + span.x() * ( x + .5 ) / size.x, minimum.y() + span.y() * ( y + .5 ) / size.y, minimum.z() + span.z() * ( z + .5 ) / size.z };
-                            result.mGrid.mVoxels[x + usize( size.x ) * ( y + usize( size.y ) * z )].mDetailType = glm::clamp( detail.Sample( world ), 0.0f, 1.0f );
+
+        // Each Z slice owns a disjoint output range and peak value. The reduction
+        // after the join avoids both shared accessor caches and racy peak updates.
+        std::vector<f32> slicePeaks( dimensions.z, 1.0f );
+        tbb::parallel_for( tbb::blocked_range<u32>{ 0, dimensions.z, kSamplingSliceGrain },
+            [&]( const tbb::blocked_range<u32>& slices ) {
+                const CloudVdbSampler profileSampler{ profile, worldOrigin, worldStep };
+                const CloudVdbSampler densitySampler{ density, worldOrigin, worldStep };
+                const CloudVdbSampler detailSampler{ detail, worldOrigin, worldStep };
+
+                for ( u32 z{ slices.begin() }; z < slices.end(); ++z ) {
+                    f32 peak{ 1.0f };
+
+                    for ( u32 y{}; y < dimensions.y; ++y ) {
+                        for ( u32 x{}; x < dimensions.x; ++x ) {
+                            const uint3 coordinate{ x, y, z };
+                            const usize index{ x + usize( dimensions.x ) * ( y + usize( dimensions.y ) * z ) };
+                            const f32 sampledDensity{ glm::max( densitySampler.GetValue( coordinate, 1.0f ), 0.0f ) };
+                            result.mGrid.mVoxels[index] = {
+                                .mProfile = glm::clamp( profileSampler.GetValue( coordinate, 1.0f ), 0.0f, 1.0f ),
+                                .mDetailType = glm::clamp( detailSampler.GetValue( coordinate, settings.mDetailType ), 0.0f, 1.0f ),
+                                .mDensityScale = sampledDensity,
+                            };
+
+                            if ( !scalar.empty() ) {
+                                scalar[index] = sampledDensity;
+                            }
+
+                            peak = glm::max( peak, sampledDensity );
                         }
                     }
+
+                    slicePeaks[z] = peak;
                 }
-            }
-        }
-        else {
-            for ( auto &voxel: result.mGrid.mVoxels ) {
+            } );
+
+        const f32 peak{ *std::max_element( slicePeaks.begin(), slicePeaks.end() ) };
+        result.mDensityMultiplier = peak;
+
+        if ( profile.HasGrid() ) {
+            for ( auto& voxel: result.mGrid.mVoxels ) {
                 voxel.mDensityScale /= peak;
             }
+        } else {
+            for ( auto& value: scalar ) {
+                value /= peak;
+            }
+
+            // A scalar fog grid needs Mikoto's distance-derived envelope. Keep the
+            // detail field already sampled above; a second sparse-tree pass would
+            // duplicate the expensive work and could lose independent transforms.
+            auto voxels{ CloudDensityBaker::BuildVolume( dimensions, scalar, settings.mDetailType,
+                settings.mProfileDepth, result.mWorldMaximum - result.mWorldMinimum ) };
+
+            if ( detail.HasGrid() ) {
+                for ( usize index{}; index < count; ++index ) {
+                    voxels[index].mDetailType = result.mGrid.mVoxels[index].mDetailType;
+                }
+            }
+
+            result.mGrid.mVoxels = eastl::move( voxels );
         }
+
         return result;
 #else
         MKT_THROW_RUNTIME_ERROR( "Native VDB import requires MIKOTO_ENABLE_OPENVDB at configuration time." );

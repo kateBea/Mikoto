@@ -48,10 +48,12 @@ namespace mikoto::asset {
         core::float2 mUv0{};
         core::float2 mUv1{};
 
-        core::float4 mJoints0{ -1.0f, -1.0f, -1.0f, -1.0f };
+        // Keep palette indices integer from import through the raw GPU stream.
+        // An unused influence has zero weight; it needs no negative joint sentinel.
+        core::uint4 mJoints0{};
         core::float4 mWeights0{};
 
-        core::float4 mJoints1{ -1.0f, -1.0f, -1.0f, -1.0f };
+        core::uint4 mJoints1{};
         core::float4 mWeights1{};
     };
 
@@ -65,10 +67,12 @@ namespace mikoto::asset {
         core::float2 mUv0{};
         core::float2 mUv1{};
 
-        core::float4 mJoints0{ -1.0f, -1.0f, -1.0f, -1.0f };
+        // Keep palette indices integer from import through the raw GPU stream.
+        // An unused influence has zero weight; it needs no negative joint sentinel.
+        core::uint4 mJoints0{};
         core::float4 mWeights0{};
 
-        core::float4 mJoints1{ -1.0f, -1.0f, -1.0f, -1.0f };
+        core::uint4 mJoints1{};
         core::float4 mWeights1{};
     };
 

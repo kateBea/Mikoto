@@ -151,10 +151,12 @@ struct VertexDescription {
     float2 mUv0;
     float2 mUv1;
 
-    float4 mJoints0;
+    // Matches the imported uint4 stream; interpreting these bits as float indices
+    // would select the wrong bone even though both vector types occupy 16 bytes.
+    uint4 mJoints0;
     float4 mWeights0;
 
-    float4 mJoints1;
+    uint4 mJoints1;
     float4 mWeights1;
 };
 
@@ -316,9 +318,9 @@ VertexDescription PullPositionVertex( MeshGeometryInfo mesh, Pointer attributes,
     vertex.mPosition = PullFloat3( ( attributes + mesh.mPositionOffset ), vertexID );
     // Static meshes omit joint streams; zero joint offset selects the static path.
     if ( mesh.mSkinningMatricesID > 0 && mesh.mJoints0Offset != 0 ) {
-        vertex.mJoints0 = ( ( BufferReference<float4> )( attributes + mesh.mJoints0Offset ) )[vertexID];
+        vertex.mJoints0 = ( ( BufferReference<uint4> )( attributes + mesh.mJoints0Offset ) )[vertexID];
         vertex.mWeights0 = ( ( BufferReference<float4> )( attributes + mesh.mWeights0Offset ) )[vertexID];
-        vertex.mJoints1 = ( ( BufferReference<float4> )( attributes + mesh.mJoints1Offset ) )[vertexID];
+        vertex.mJoints1 = ( ( BufferReference<uint4> )( attributes + mesh.mJoints1Offset ) )[vertexID];
         vertex.mWeights1 = ( ( BufferReference<float4> )( attributes + mesh.mWeights1Offset ) )[vertexID];
     }
     return vertex;

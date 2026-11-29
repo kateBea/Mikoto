@@ -178,6 +178,30 @@ namespace mikoto::renderer {
             .PushShader( "DirLightShadows_Vert.slang", FGStageType::eVertex )
             .PushShader( "DirLightShadows_Frag.slang", FGStageType::ePixel ) );
 
+        info.mStaticOpaquePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "ShadowMapping_StaticOpaque" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( true )
+            .SetBlendEnable( false )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .PushShader( "ShadowOpaqueStatic_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ShadowOpaque_Frag.slang", FGStageType::ePixel ) );
+
+        info.mCachedOpaquePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "ShadowMapping_CachedOpaque" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( true )
+            .SetBlendEnable( false )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .PushShader( "ShadowOpaqueCached_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ShadowOpaque_Frag.slang", FGStageType::ePixel ) );
+
         const auto renderSetup = []( FGNodeBuilder& builder, core::Blackboard& b ) {
             const auto& shadows{ b.Get<ShadowMapInfo>() };
             const auto& geometry{ b.Get<GeometryCullModuleInfo>() };
@@ -382,6 +406,7 @@ namespace mikoto::renderer {
 
         mViews.clear();
         mShadowCommands.clear();
+        mShadowDrawPaths.clear();
         shadows.mRecordCount = 0;
         shadows.mDirectionalRecords.fill( ~core::u32{} );
         mDiagnostics = {};
@@ -483,13 +508,16 @@ namespace mikoto::renderer {
                 core::u32 culled{};
                 view.mUseUnculled = !mGeometryManagement->AppendShadowDraws(
                     records[view.mRecord].mViewProjection[view.mFace], mShadowCommands,
-                    kMaxShadowCommands, tested, culled );
+                    kMaxShadowCommands, tested, culled, &mShadowDrawPaths );
                 view.mDrawCount = core::as<core::u32>( mShadowCommands.size() ) - view.mFirstDraw;
                 mDiagnostics.mTestedInstances += tested;
                 mDiagnostics.mCulledInstances += culled;
 
                 if ( view.mUseUnculled ) {
                     ++mDiagnostics.mUnculledViews;
+                }
+                else {
+                    GroupShadowDraws( view );
                 }
             }
 
@@ -503,6 +531,41 @@ namespace mikoto::renderer {
 
         if ( shadows.mRecordCount ) {
             ctx.Copy( shadows.mRecordsBuffer, 0, records.data(), shadows.mRecordCount * sizeof( ShadowMapParameters ) );
+        }
+    }
+
+    auto ShadowMappingModule::GroupShadowDraws( View &view ) -> void {
+        // Shadow coverage is order-independent. Stable grouping lets each opaque
+        // draw use a known position buffer/stride while preserving firstInstance,
+        // the index range and relative ordering within each path.
+        eastl::array<core::u32, kGeometryShadowDrawPathCount> counts{};
+        for ( core::u32 draw{}; draw < view.mDrawCount; ++draw ) {
+            ++counts[core::as<core::usize>( mShadowDrawPaths[view.mFirstDraw + draw] )];
+        }
+        eastl::array<core::u32, kGeometryShadowDrawPathCount> next{};
+        core::u32 first{};
+        for ( core::usize path{}; path < kGeometryShadowDrawPathCount; ++path ) {
+            view.mDrawRanges[path] = {
+                .mFirstDraw = view.mFirstDraw + first,
+                .mDrawCount = counts[path],
+            };
+            next[path] = first;
+            first += counts[path];
+        }
+        mShadowDrawScratch.resize( view.mDrawCount );
+        for ( core::u32 draw{}; draw < view.mDrawCount; ++draw ) {
+            const auto source{ view.mFirstDraw + draw };
+            const auto path{ core::as<core::usize>( mShadowDrawPaths[source] ) };
+            mShadowDrawScratch[next[path]++] = mShadowCommands[source];
+        }
+        for ( core::u32 draw{}; draw < view.mDrawCount; ++draw ) {
+            mShadowCommands[view.mFirstDraw + draw] = mShadowDrawScratch[draw];
+        }
+        for ( core::usize path{}; path < kGeometryShadowDrawPathCount; ++path ) {
+            const auto &range{ view.mDrawRanges[path] };
+            for ( core::u32 draw{}; draw < range.mDrawCount; ++draw ) {
+                mShadowDrawPaths[range.mFirstDraw + draw] = static_cast<GeometryShadowDrawPath>( path );
+            }
         }
     }
 
@@ -546,21 +609,38 @@ namespace mikoto::renderer {
             ctx.SetViewportState( renderer::rhi::ViewportState{}
                 .AddViewportAndScissorRect( Viewport( 0, core::as<core::f32>( view.mSize ),
                         0, core::as<core::f32>( view.mSize ), 0, 1 ) ) );
-            ctx.BindPipeline( shadows.mPipeline );
-            ctx.PushConstants( params );
-
             if ( view.mUseUnculled ) {
+                params.mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer );
+                ctx.BindPipeline( shadows.mPipeline );
+                ctx.PushConstants( params );
                 // Capacity is a performance limit, never a reason to drop shadows.
                 mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, false );
                 mDiagnostics.mSubmittedBatches += mDiagnostics.mCasterBatches;
             }
-            else if ( view.mDrawCount != 0 ) {
-                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                    .SetIndexBuffer( geometry.mIndexBuffer )
-                    .SetFirstDraw( view.mFirstDraw )
-                    .SetDrawCount( view.mDrawCount )
-                    .SetBuffer( shadows.mIndirectBuffer ) );
-                mDiagnostics.mSubmittedBatches += view.mDrawCount;
+            else {
+                for ( core::usize path{}; path < kGeometryShadowDrawPathCount; ++path ) {
+                    const auto &range{ view.mDrawRanges[path] };
+                    if ( range.mDrawCount == 0 ) {
+                        continue;
+                    }
+
+                    const auto drawPath{ static_cast<GeometryShadowDrawPath>( path ) };
+                    const auto pipeline{ drawPath == GeometryShadowDrawPath::eStatic ? shadows.mStaticOpaquePipeline :
+                        drawPath == GeometryShadowDrawPath::eCached ? shadows.mCachedOpaquePipeline : shadows.mPipeline };
+                    // Both addresses are draw-level constants. The opaque shaders
+                    // combine this base with hardware's already-rebased vertex ID;
+                    // neither fetches mPositionOffset nor mSkinnedPositions.
+                    params.mAttributes = ctx.GetDeviceBufferAddress( drawPath == GeometryShadowDrawPath::eCached ?
+                        geometry.mSkinningCacheBuffer : geometry.mAttributeBuffer );
+                    ctx.BindPipeline( pipeline );
+                    ctx.PushConstants( params );
+                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometry.mIndexBuffer )
+                        .SetFirstDraw( range.mFirstDraw )
+                        .SetDrawCount( range.mDrawCount )
+                        .SetBuffer( shadows.mIndirectBuffer ) );
+                    mDiagnostics.mSubmittedBatches += range.mDrawCount;
+                }
             }
 
             ++mDiagnostics.mSubmittedMaps;

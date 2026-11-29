@@ -75,6 +75,20 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryHiZMaxLevels{ 16 };
     inline constexpr core::u32 kGeometryHiZBuildGroupSize{ 8 };
 
+    // Position-only shadow batches choose their storage before vertex execution.
+    enum class GeometryShadowDrawPath : core::u32 {
+        eGeneral,
+        eStatic,
+        eCached,
+        eCount
+    };
+    inline constexpr core::usize kGeometryShadowDrawPathCount{ core::as<core::usize>( GeometryShadowDrawPath::eCount ) };
+    inline constexpr core::usize kGeometryStaticPositionStride{ sizeof( core::float3 ) };
+    inline constexpr core::usize kGeometryCachedPositionStride{ sizeof( core::float4 ) };
+    // 48-byte mesh starts preserve the packed stream's 16-byte alignment and
+    // make every static position base divisible by the 12-byte vertex stride.
+    inline constexpr core::usize kGeometryAttributeAlignment{ 48 };
+
     // Material information
     struct alignas( 16 ) MeshMaterialInfo {
         core::float4 mBaseColorFactor{};
@@ -231,7 +245,6 @@ namespace mikoto::renderer {
         core::usize mIndexCount{};
         core::usize mUploadedCount{};
         core::usize mAttributeBytes{};
-        core::usize mUploadedAttributeBytes{};
     };
 
     // CPU world-space results shared by every view of one scene. No component
@@ -316,10 +329,13 @@ namespace mikoto::renderer {
 
         // Appends visible instance runs while preserving the original packed instance IDs.
         // On capacity exhaustion, discards this view's suffix and returns false for an unculled fallback.
+        // Optional path labels split opaque commands by position storage. Omit them
+        // for consumers such as cloud-lighting maps that use the general shader.
         auto AppendShadowDraws(
             const core::float4x4 &viewProjection,
             eastl::vector<DrawIndexedIndirectCommand> &commands, core::usize capacity,
-            core::u32 &testedInstances, core::u32 &culledInstances ) const -> bool;
+            core::u32 &testedInstances, core::u32 &culledInstances,
+            eastl::vector<GeometryShadowDrawPath> *paths = nullptr ) const -> bool;
 
         auto AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands ) const -> void;
 

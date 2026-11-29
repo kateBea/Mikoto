@@ -65,6 +65,8 @@ namespace mikoto::renderer {
         FGBufferHandle mRecordsBuffer{};
         FGBufferHandle mIndirectBuffer{};
         FGPipelineHandle mPipeline{};
+        FGPipelineHandle mStaticOpaquePipeline{};
+        FGPipelineHandle mCachedOpaquePipeline{};
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mSpot{};
 
         eastl::fixed_vector<FGTextureHandle, kMaxShadowViews, false> mMaps{};
@@ -112,6 +114,11 @@ namespace mikoto::renderer {
             core::float4 mBias{};
         };
 
+        struct DrawRange {
+            core::u32 mFirstDraw{};
+            core::u32 mDrawCount{};
+        };
+
         struct View {
             FGTextureHandle mTarget{};
             core::u32 mRecord{};
@@ -120,6 +127,7 @@ namespace mikoto::renderer {
             core::u32 mFirstDraw{};
             core::u32 mDrawCount{};
             bool mUseUnculled{};
+            eastl::array<DrawRange, kGeometryShadowDrawPathCount> mDrawRanges{};
         };
 
         struct DirectionalCascadeData {
@@ -147,10 +155,13 @@ namespace mikoto::renderer {
 
         auto UploadShadowMaps( CommandContext& ctx, core::Blackboard& b ) -> void;
         auto RenderShadowMaps( CommandContext& ctx, core::Blackboard& b ) -> void;
+        auto GroupShadowDraws( View &view ) -> void;
 
     private:
 
         eastl::vector<DrawIndexedIndirectCommand> mShadowCommands{};
+        eastl::vector<GeometryShadowDrawPath> mShadowDrawPaths{};
+        eastl::vector<DrawIndexedIndirectCommand> mShadowDrawScratch{};
         eastl::vector<View> mViews{};
 
         eastl::array<ShadowMapParameters, kMaxShadowRecords> mRecords{};

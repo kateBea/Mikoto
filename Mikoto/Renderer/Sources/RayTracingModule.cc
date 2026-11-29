@@ -1635,15 +1635,15 @@ namespace mikoto::renderer {
                 f32 total{};
 
                 for ( core::u32 group{}; group < 2; ++group ) {
-                    core::float4 joints{};
+                    core::uint4 joints{};
                     core::float4 weights{};
                     read( group ? MeshStream::Joints1 : MeshStream::Joints0, i, &joints, sizeof( joints ) );
                     read( group ? MeshStream::Weights1 : MeshStream::Weights0, i, &weights, sizeof( weights ) );
 
                     for ( core::u32 component{}; component < 4; ++component ) {
                         if ( weights[component] > 0.0f &&
-                             joints[component] >= 0.0f && joints[component] < instance.mPalette.size() ) {
-                            skin += instance.mPalette[static_cast<core::u32>( joints[component] )] * weights[component];
+                             joints[component] < instance.mPalette.size() ) {
+                            skin += instance.mPalette[joints[component]] * weights[component];
                             total += weights[component];
                         }
                     }

@@ -54,11 +54,11 @@ float4 ApplySkinningPosition( VertexDescription vertex, MeshGeometryInfo meshInf
         BufferReference<float4x4> palettes = ( BufferReference<float4x4> )skinningBufferPtr;
 
         for ( uint influence = 0; influence < MAX_BONE_INFLUENCE; ++influence ) {
-            float joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
+            uint joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
             float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
 
-            if ( weight > 0.0 && joint >= 0.0 && joint < MAX_BONES ) {
-                accumulated += weight * mul( palettes[palette * MAX_BONES + ( uint )joint], position );
+            if ( weight > 0.0 && joint < MAX_BONES ) {
+                accumulated += weight * mul( palettes[palette * MAX_BONES + joint], position );
                 totalWeight += weight;
             }
         }
@@ -86,11 +86,11 @@ SkinningResult ComputeSkinLocalVertex( VertexDescription vertex, uint paletteInd
     float totalWeight = 0.0;
 
     for ( uint influence = 0; influence < MAX_BONE_INFLUENCE; ++influence ) {
-        float joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
+        uint joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
         float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
 
-        if ( weight > 0.0 && joint >= 0.0 && joint < MAX_BONES ) {
-            float4x4 bone = palettes[paletteIndex * MAX_BONES + ( uint )joint];
+        if ( weight > 0.0 && joint < MAX_BONES ) {
+            float4x4 bone = palettes[paletteIndex * MAX_BONES + joint];
 
             accumulatedPosition += weight * mul( bone, position );
             accumulatedNormal += weight * mul( ( float3x3 )bone, vertex.mNormal );

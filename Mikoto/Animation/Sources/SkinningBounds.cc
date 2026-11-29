@@ -33,11 +33,11 @@ namespace mikoto::animation {
             core::f32 totalWeight{};
 
             for ( core::u32 influence{}; influence < 8; ++influence ) {
-                const core::f32 joint{ influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4] };
+                const core::u32 joint{ influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4] };
                 const core::f32 weight{ influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4] };
 
                 if ( weight > 0.0f &&
-                     joint >= 0.0f && joint < paletteSize ) {
+                     joint < paletteSize ) {
                     totalWeight += weight;
                 }
             }
@@ -48,12 +48,12 @@ namespace mikoto::animation {
             }
 
             for ( core::u32 influence{}; influence < 8; ++influence ) {
-                const core::f32 joint{ influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4] };
+                const core::u32 joint{ influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4] };
                 const core::f32 weight{ influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4] };
 
                 if ( weight > 0.0f &&
-                     joint >= 0.0f && joint < paletteSize ) {
-                    bounds[static_cast<core::usize>( joint )].Include( vertex.mPosition );
+                     joint < paletteSize ) {
+                    bounds[joint].Include( vertex.mPosition );
                 }
             }
         }

@@ -41,10 +41,16 @@ float2 UV( float4 uv, int set ) {
     return set == 0 ? uv.xy : uv.zw;
 }
 
-float4 GetMaterialMap( MaterialRecord material, int texture, uint map, int set, float4 uv, float4 dx, float4 dy ) {
-    return Map( texture, GetTextureTransformUV( material.mTextureTransforms, map, UV( uv, set ) ),
-        GetTextureTransformGradient( material.mTextureTransforms, map, UV( dx, set ) ),
-        GetTextureTransformGradient( material.mTextureTransforms, map, UV( dy, set ) ) );
+float4 GetMaterialMap( uint materialIndex, int texture, uint map, int set, float4 uv, float4 dx, float4 dy ) {
+    // Untextured surfaces are common (including the transmission dragons).
+    // Return the neutral texel before touching their unused UV transform rows.
+    if ( texture < 0 ) {
+        return float4( 1.0 );
+    }
+    TextureTransformRows transform = GetMaterialTextureTransform( materialIndex, map );
+    return Map( texture, GetTextureTransformUV( transform, UV( uv, set ) ),
+        GetTextureTransformGradient( transform, UV( dx, set ) ),
+        GetTextureTransformGradient( transform, UV( dy, set ) ) );
 }
 
 // Resolve hit geometry and material textures into transport coefficients. Texture coordinates,
@@ -155,7 +161,7 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
     }
 
     float4 color = a.mColor * weights.x + b.mColor * weights.y + c.mColor * weights.z;
-    float4 texel = GetMaterialMap( material, material.mMaps.x, material.mExtra.w > 0.0 ? MaterialMapDiffuse : MaterialMapBaseColor, material.mUVSets.x, uv, uvDx, uvDy );
+    float4 texel = GetMaterialMap( s.mMaterial, material.mMaps.x, material.mExtra.w > 0.0 ? MaterialMapDiffuse : MaterialMapBaseColor, material.mUVSets.x, uv, uvDx, uvDy );
     float4 base = material.mBase * float4( Linear( texel.rgb ), texel.a ) * color;
 
     if ( material.mCheckerboardColorA.w != 0.0 ) {
@@ -182,8 +188,9 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
 
     // Reconstruct the texture's tangent frame while rejecting degenerate UVs.
     if ( material.mMaps.w >= 0 ) {
-        float2 d1 = GetTextureTransformGradient( material.mTextureTransforms, MaterialMapNormal, UV( uvB - uvA, material.mUVSets.w ) );
-        float2 d2 = GetTextureTransformGradient( material.mTextureTransforms, MaterialMapNormal, UV( uvC - uvA, material.mUVSets.w ) );
+        TextureTransformRows normalTransform = GetMaterialTextureTransform( s.mMaterial, MaterialMapNormal );
+        float2 d1 = GetTextureTransformGradient( normalTransform, UV( uvB - uvA, material.mUVSets.w ) );
+        float2 d2 = GetTextureTransformGradient( normalTransform, UV( uvC - uvA, material.mUVSets.w ) );
         float determinant = d1.x * d2.y - d1.y * d2.x;
         if ( abs( determinant ) > 1e-10 ) {
             float3 tangent = ( ( b.mPosition.xyz - a.mPosition.xyz ) * d2.y -
@@ -193,7 +200,7 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
             if ( dot( tangent, tangent ) > 1e-12 ) {
                 tangent = normalize( tangent );
                 float3 bitangent = cross( s.mNormal, tangent ) * sign( determinant );
-                float3 mapped = GetMaterialMap( material, material.mMaps.w, MaterialMapNormal, material.mUVSets.w, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
+                float3 mapped = GetMaterialMap( s.mMaterial, material.mMaps.w, MaterialMapNormal, material.mUVSets.w, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
                 mapped.xy *= material.mExtra.x;
                 normal = tangent * mapped.x + bitangent * mapped.y + s.mNormal * mapped.z;
                 if ( dot( normal, normal ) > 1e-12 ) {
@@ -205,9 +212,9 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
 
     // Preserve glTF's RGB metallic/roughness and legacy specular/glossiness inputs.
     // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#metallic-roughness-material
-    float4 mr = GetMaterialMap( material, material.mMaps.y, material.mExtra.w > 0.0 ? MaterialMapSpecularGlossiness : MaterialMapMetallicRoughness, material.mUVSets.y, uv, uvDx, uvDy );
+    float4 mr = GetMaterialMap( s.mMaterial, material.mMaps.y, material.mExtra.w > 0.0 ? MaterialMapSpecularGlossiness : MaterialMapMetallicRoughness, material.mUVSets.y, uv, uvDx, uvDy );
     s.mBase = max( base.rgb, 0.0 );
-    s.mEmission = max( material.mEmission.rgb * Linear( GetMaterialMap( material, material.mMaps.z, MaterialMapEmissive, material.mUVSets.z, uv, uvDx, uvDy ).rgb ), 0.0 );
+    s.mEmission = max( material.mEmission.rgb * Linear( GetMaterialMap( s.mMaterial, material.mMaps.z, MaterialMapEmissive, material.mUVSets.z, uv, uvDx, uvDy ).rgb ), 0.0 );
     s.mMetallic = saturate( material.mValues.x * mr.b );
     s.mRoughness = clamp( material.mValues.y * mr.g, 0.0, 1.0 );
     s.mF90 = 1.0;
@@ -219,8 +226,8 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
         // KHR_materials_specular: preserve independent UVs and explicit mip
         // footprints; only colour RGB is decoded from sRGB.
         int4 info = material.mSpecularTextureInfo;
-        s.mSpecularStrength = material.mSpecularColorStrength.a * GetMaterialMap( material, info.x, MaterialMapSpecularStrength, info.z, uv, uvDx, uvDy ).a;
-        float3 color = material.mSpecularColorStrength.rgb * GetSpecularLinearColor( GetMaterialMap( material, info.y, MaterialMapSpecularColor, info.w, uv, uvDx, uvDy ).rgb );
+        s.mSpecularStrength = material.mSpecularColorStrength.a * GetMaterialMap( s.mMaterial, info.x, MaterialMapSpecularStrength, info.z, uv, uvDx, uvDy ).a;
+        float3 color = material.mSpecularColorStrength.rgb * GetSpecularLinearColor( GetMaterialMap( s.mMaterial, info.y, MaterialMapSpecularColor, info.w, uv, uvDx, uvDy ).rgb );
         if ( s.mModel == MATERIAL_DIELECTRIC ) {
             float ratio = ( s.mIOR - 1.0 ) / ( s.mIOR + 1.0 );
             s.mDielectricF0 = float3( ratio * ratio );
@@ -240,8 +247,8 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
     s.mUseSimplerVisibilityTerm = material.mSheenOptions.x != 0;
     if ( any( s.mSheenColor > 0.0 ) ) {
         int4 sheenInfo = material.mSheenTextureInfo;
-        s.mSheenColor *= GetSheenLinearColor( GetMaterialMap( material, sheenInfo.x, MaterialMapSheenColor, sheenInfo.z, uv, uvDx, uvDy ).rgb );
-        s.mSheenRoughness *= GetMaterialMap( material, sheenInfo.y, MaterialMapSheenRoughness, sheenInfo.w, uv, uvDx, uvDy ).a;
+        s.mSheenColor *= GetSheenLinearColor( GetMaterialMap( s.mMaterial, sheenInfo.x, MaterialMapSheenColor, sheenInfo.z, uv, uvDx, uvDy ).rgb );
+        s.mSheenRoughness *= GetMaterialMap( s.mMaterial, sheenInfo.y, MaterialMapSheenRoughness, sheenInfo.w, uv, uvDx, uvDy ).a;
         s.mSheenAlbedo = GetSheenDirectionalAlbedo( MaterialMap( Parameters.mSheenAlbedoLut ),
             saturate( abs( dot( s.mNormal, toEye ) ) ), s.mSheenRoughness, s.mUseSimplerVisibilityTerm );
     }

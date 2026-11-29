@@ -89,7 +89,7 @@ namespace mikoto::asset {
                 mesh.mSkinBinding = {};
 
                 for ( auto& vertex: mesh.mVertices ) {
-                    vertex.mJoints0 = vertex.mJoints1 = core::float4{ -1.0f };
+                    vertex.mJoints0 = vertex.mJoints1 = core::uint4{};
                     vertex.mWeights0 = vertex.mWeights1 = core::float4{};
                 }
             }

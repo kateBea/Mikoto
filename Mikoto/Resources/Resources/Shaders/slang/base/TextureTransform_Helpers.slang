@@ -35,15 +35,37 @@ static const uint MaterialTextureMapCount = 15;
 static const uint MaterialTextureRowsPerMap = 2;
 static const uint MaterialTextureTransformRowCount = MaterialTextureMapCount * MaterialTextureRowsPerMap;
 
+// Carry only the selected map's two rows through shading. Passing the full
+// transform table by value creates large local copies for dynamic map IDs.
+struct TextureTransformRows {
+    float4 mRow0;
+    float4 mRow1;
+};
+
 // KHR_texture_transform: offset + rotation * scale * uv. Rows are prepared on
 // the CPU; apply the same linear part to derivatives to preserve mip footprints.
 // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
+float2 GetTextureTransformUV( TextureTransformRows transform, float2 uv ) {
+    return float2( dot( transform.mRow0.xy, uv ) + transform.mRow0.z,
+        dot( transform.mRow1.xy, uv ) + transform.mRow1.z );
+}
+
+float2 GetTextureTransformGradient( TextureTransformRows transform, float2 gradient ) {
+    return float2( dot( transform.mRow0.xy, gradient ), dot( transform.mRow1.xy, gradient ) );
+}
+
 float2 GetTextureTransformUV( float4 rows[MaterialTextureTransformRowCount], uint map, float2 uv ) {
     uint row = map * MaterialTextureRowsPerMap;
-    return float2( dot( rows[row].xy, uv ) + rows[row].z, dot( rows[row + 1].xy, uv ) + rows[row + 1].z );
+    TextureTransformRows transform;
+    transform.mRow0 = rows[row];
+    transform.mRow1 = rows[row + 1];
+    return GetTextureTransformUV( transform, uv );
 }
 
 float2 GetTextureTransformGradient( float4 rows[MaterialTextureTransformRowCount], uint map, float2 gradient ) {
     uint row = map * MaterialTextureRowsPerMap;
-    return float2( dot( rows[row].xy, gradient ), dot( rows[row + 1].xy, gradient ) );
+    TextureTransformRows transform;
+    transform.mRow0 = rows[row];
+    transform.mRow1 = rows[row + 1];
+    return GetTextureTransformGradient( transform, gradient );
 }

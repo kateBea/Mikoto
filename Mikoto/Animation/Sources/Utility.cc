@@ -40,13 +40,13 @@ namespace mikoto::animation {
         float totalWeight{};
 
         for ( int influence = 0; influence < 8; ++influence ) {
-            const float joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
+            const core::u32 joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
             const float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
 
             // Match ApplySkinning in Animation_Helpers.slang, including the
             // second influence set and the unweighted-vertex fallback.
-            if ( weight > 0 && joint >= 0 && joint < palette.size() ) {
-                position += weight * ( palette[static_cast<size_t>( joint )] * core::float4{ vertex.mPosition, 1.0f } );
+            if ( weight > 0 && joint < palette.size() ) {
+                position += weight * ( palette[joint] * core::float4{ vertex.mPosition, 1.0f } );
                 totalWeight += weight;
             }
         }
@@ -54,8 +54,8 @@ namespace mikoto::animation {
         return totalWeight > 0.000001f ? core::float3{ position / totalWeight } : vertex.mPosition;
     }
 
-    auto NormalizeSkinWeights( core::float4& joints0, core::float4& weights0,
-        core::float4& joints1, core::float4& weights1, core::usize jointCount ) -> void {
+    auto NormalizeSkinWeights( core::uint4& joints0, core::float4& weights0,
+        core::uint4& joints1, core::float4& weights1, core::usize jointCount ) -> void {
         MKT_BEGIN_PROFILER();
         float total{};
 
@@ -64,10 +64,11 @@ namespace mikoto::animation {
             auto& weights{ set == 0 ? weights0 : weights1 };
 
             for ( int i = 0; i < 4; ++i ) {
-                if ( weights[i] <= 0.0f ||
-                     joints[i] < 0.0f || joints[i] >= jointCount || glm::floor( joints[i] ) != joints[i] ) {
+                // Joint IDs are unsigned integers at import. Only palette range
+                // and weight validity remain relevant at this input boundary.
+                if ( weights[i] <= 0.0f || joints[i] >= jointCount ) {
                     weights[i] = 0.0f;
-                    joints[i] = 0.0f;// Unused influences must never become an unsigned -1 index.
+                    joints[i] = 0;
                 }
 
                 total += weights[i];

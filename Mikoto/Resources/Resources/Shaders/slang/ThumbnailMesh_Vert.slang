@@ -39,10 +39,10 @@ PreviewVertex main( uint vertexID : SV_VertexID ) {
         float4x4 skin = ( float4x4 )0;
         float total = 0;
         for ( uint influence = 0; influence < 8; ++influence ) {
-            float joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
+            uint joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
             float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
-            if ( weight > 0 && joint >= 0 && joint < draw.mJointCount ) {
-                skin += weight * ( ( BufferReference<float4x4> )draw.mPalette )[uint( joint )];
+            if ( weight > 0 && joint < draw.mJointCount ) {
+                skin += weight * ( ( BufferReference<float4x4> )draw.mPalette )[joint];
                 total += weight;
             }
         }

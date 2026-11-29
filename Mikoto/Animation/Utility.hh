@@ -31,8 +31,8 @@ namespace mikoto::animation {
      * @param jointCount Number of valid joint indices.
      */
     auto NormalizeSkinWeights(
-        core::float4& joints0, core::float4& weights0,
-        core::float4& joints1, core::float4& weights1,
+        core::uint4& joints0, core::float4& weights0,
+        core::uint4& joints1, core::float4& weights1,
         core::usize jointCount ) -> void;
 
     /**

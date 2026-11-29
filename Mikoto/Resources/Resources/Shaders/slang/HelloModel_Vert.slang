@@ -33,10 +33,10 @@ struct VertexDescription {
     float2 mUv0 : TEXCOORD0;
     float2 mUv1 : TEXCOORD1;
 
-    float4 mJoints0 : BLENDINDICES0;
+    uint4 mJoints0 : BLENDINDICES0;
     float4 mWeights0 : BLENDWEIGHT0;
 
-    float4 mJoints1 : BLENDINDICES1;
+    uint4 mJoints1 : BLENDINDICES1;
     float4 mWeights1 : BLENDWEIGHT1;
 };
 

@@ -27,9 +27,9 @@ struct SkinningParameters {
     uint64_t mSourcePositions;
     uint64_t mSourceNormals;
 
-    BufferReference<float4> mJoints0;
+    BufferReference<uint4> mJoints0;
     BufferReference<float4> mWeights0;
-    BufferReference<float4> mJoints1;
+    BufferReference<uint4> mJoints1;
     BufferReference<float4> mWeights1;
     BufferReference<BoneData> mPalette;
     RWBufferReference<float4> mPositions;

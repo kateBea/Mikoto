@@ -30,9 +30,9 @@ namespace mikoto::animation {
     // skinned meshes; physics continues to use its original collision geometry.
     struct SkinningVertex {
         core::float3 mPosition{};
-        core::float4 mJoints0{};
+        core::uint4 mJoints0{};
         core::float4 mWeights0{};
-        core::float4 mJoints1{};
+        core::uint4 mJoints1{};
         core::float4 mWeights1{};
     };
 

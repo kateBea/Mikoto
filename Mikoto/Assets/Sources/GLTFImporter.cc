@@ -1672,7 +1672,7 @@ namespace mikoto::asset {
                 binding.mJoints.push_back( { findJoint( mesh.mSourceNodeIndex ), core::float4x4{ 1.0f } } );
 
                 for ( auto& vertex: mesh.mVertices ) {
-                    vertex.mJoints0 = vertex.mJoints1 = core::float4{};
+                    vertex.mJoints0 = vertex.mJoints1 = core::uint4{};
                     vertex.mWeights0 = { 1, 0, 0, 0 };
                     vertex.mWeights1 = {};
                 }

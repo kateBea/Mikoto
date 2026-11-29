@@ -121,6 +121,13 @@ namespace mikoto::renderer {
         return result * settings.mTranslucency * glm::clamp( settings.mScatterScale / 10.0f, 0.0f, 1.0f );
     }
 
+    MKT_NODISCARD static auto GetAlignedGeometryOffset( core::usize bytes ) -> core::usize {
+        // A power-of-two bit mask cannot align to 48. Keeping the arena start in
+        // units of both float3 and float4 lets shadow draw commands encode a
+        // position base as a vertexOffset, independently of instance metadata.
+        return ( bytes + kGeometryAttributeAlignment - 1 ) / kGeometryAttributeAlignment * kGeometryAttributeAlignment;
+    }
+
     auto GeometryAllocator::Get( core::u32 index ) const -> const MeshAllocation & {
         MKT_ASSERT( index <= mAllocations.size(), "Index out of bounds for allocations." );
 
@@ -138,10 +145,11 @@ namespace mikoto::renderer {
         const auto indices{ mesh->GetIndices() };
         const auto attributes{ mesh->GetAttributes() };
 
+        const auto attributeStart{ GetAlignedGeometryOffset( mAttributeBytes ) };
         constexpr core::usize attributeCapacity{ core::usize{ kVertexBufferSizeMB } * 1024 * 1024 };
         constexpr core::usize indexCapacity{ core::usize{ kIndexBufferSizeMB } * 1024 * 1024 / sizeof( core::u32 ) };
 
-        if ( ( mFreeSlots.empty() && mAllocations.size() >= kMaxUniqueModels ) || attributes.size() > attributeCapacity - mAttributeBytes ||
+        if ( ( mFreeSlots.empty() && mAllocations.size() >= kMaxUniqueModels ) || attributeStart > attributeCapacity || attributes.size() > attributeCapacity - attributeStart ||
              indices.size() > indexCapacity - mIndexCount ) {
             MKT_THROW_RUNTIME_ERROR( "Scene geometry arena capacity exceeded. Increase the geometry buffer budgets." );
         }
@@ -154,7 +162,7 @@ namespace mikoto::renderer {
         const core::usize streamCount{ mesh->IsSkinned() ? kMeshStreamCount : core::as<core::usize>( MeshStream::Joints0 ) };
 
         for ( core::usize stream{}; stream < streamCount; ++stream ) {
-            allocation.mStreamOffsets[stream] = core::as<core::u32>( mAttributeBytes + mesh->GetOffsets()[stream] );
+            allocation.mStreamOffsets[stream] = core::as<core::u32>( attributeStart + mesh->GetOffsets()[stream] );
         }
 
         if ( mFreeSlots.empty() ) {
@@ -172,7 +180,7 @@ namespace mikoto::renderer {
         }
 
         mAllocationIndices.emplace( mesh.GetPtr(), allocation.mAllocationIndex );
-        mAttributeBytes += attributes.size();
+        mAttributeBytes = attributeStart + attributes.size();
         mIndexCount += indices.size();
         return mAllocations[allocation.mAllocationIndex];
     }
@@ -188,7 +196,6 @@ namespace mikoto::renderer {
         mUploadedCount = 0;
         mAttributeBytes = 0;
         mIndexCount = 0;
-        mUploadedAttributeBytes = 0;
     }
 
     auto GeometryAllocator::Touch( core::u32 index, core::u64 frame ) -> void {
@@ -233,6 +240,7 @@ namespace mikoto::renderer {
                 }
 
                 const auto &source{ mSources[index] };
+                mAttributeBytes = GetAlignedGeometryOffset( mAttributeBytes );
                 auto &allocation{ mAllocations[index] };
                 allocation.mFirstIndex = core::as<core::u32>( mIndexCount );
                 const core::usize streams{ source->IsSkinned() ? kMeshStreamCount : core::as<core::usize>( MeshStream::Joints0 ) };
@@ -246,7 +254,6 @@ namespace mikoto::renderer {
             }
 
             mUploadedCount = 0;
-            mUploadedAttributeBytes = 0;
         } };
 
         if ( mRepack ) {
@@ -301,10 +308,13 @@ namespace mikoto::renderer {
             const auto indices{ source->GetIndices() };
             const auto &allocation{ mAllocations[index] };
 
-            ctx.Copy( info.mAttributeBuffer, mUploadedAttributeBytes, attributes.data(), attributes.size() );
+            // Mesh starts include alignment padding. Upload the source at its
+            // allocation's byte offset rather than assuming payloads are adjacent.
+            const auto positionStream{ core::as<core::usize>( MeshStream::Position ) };
+            const auto attributeOffset{ allocation.mStreamOffsets[positionStream] - source->GetOffsets()[positionStream] };
+            ctx.Copy( info.mAttributeBuffer, attributeOffset, attributes.data(), attributes.size() );
             ctx.Copy( info.mIndexBuffer, core::usize{ allocation.mFirstIndex } * sizeof( core::u32 ), indices.data(), indices.size() * sizeof( core::u32 ) );
 
-            mUploadedAttributeBytes += attributes.size();
             mUploadedRevisions[index] = source->GetRevision();
         }
 
@@ -2405,7 +2415,8 @@ namespace mikoto::renderer {
 
     auto GeometryCullModule::AppendShadowDraws( const core::float4x4 &viewProjection,
         eastl::vector<DrawIndexedIndirectCommand> &commands, core::usize capacity,
-        core::u32 &testedInstances, core::u32 &culledInstances ) const -> bool {
+        core::u32 &testedInstances, core::u32 &culledInstances,
+        eastl::vector<GeometryShadowDrawPath> *paths ) const -> bool {
         MKT_BEGIN_PROFILER();
         const core::usize first{ commands.size() };
         testedInstances = 0;
@@ -2425,6 +2436,8 @@ namespace mikoto::renderer {
         for ( core::u32 draw{}; draw < mIndirectCmds.size(); ++draw ) {
             const auto &source{ mIndirectCmds[draw] };
             bool continuing{};
+            auto previousPath{ GeometryShadowDrawPath::eGeneral };
+            core::i32 previousVertexOffset{};
 
             for ( core::u32 offset{}; offset < source.mInstanceCount; ++offset ) {
                 const core::u32 instance{ source.mFirstInstance + offset };
@@ -2455,12 +2468,39 @@ namespace mikoto::renderer {
                     continue;
                 }
 
-                if ( continuing ) {
+                auto path{ GeometryShadowDrawPath::eGeneral };
+                core::i32 vertexOffset{};
+                if ( paths ) {
+                    const auto slot{ mDrawInstances[instance].mSlot };
+                    const auto &geometry{ mGeometryList[slot] };
+                    if ( geometry.mAlphaMode == core::as<core::u32>( material::AlphaMode::eOpaque ) ) {
+                        if ( geometry.mSkinnedPositions != 0 ) {
+                            path = GeometryShadowDrawPath::eCached;
+                            vertexOffset = core::as<core::i32>( ( geometry.mSkinnedPositions - mSkinningCacheAddress ) / kGeometryCachedPositionStride );
+                        }
+                        else if ( geometry.mSkinningMatricesID <= 0 ) {
+                            path = GeometryShadowDrawPath::eStatic;
+                            vertexOffset = core::as<core::i32>( geometry.mPositionOffset / kGeometryStaticPositionStride );
+                        }
+                    }
+                }
+
+                // Hardware adds this base to each mesh-local index before the
+                // shader starts. Position fetches no longer need a mesh-record
+                // offset/pointer or a per-vertex static-versus-skinned decision.
+                // https://docs.vulkan.org/refpages/latest/refpages/source/VertexIndex.html
+                // https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_draw_indexed_arguments
+                // Distinct animator poses can share a source mesh but not a cache
+                // range. Never merge their instances into a single base-vertex draw.
+                if ( continuing && path == previousPath && vertexOffset == previousVertexOffset ) {
                     ++commands.back().mInstanceCount;
                 }
                 else {
                     if ( commands.size() >= capacity ) {
                         commands.resize( first );
+                        if ( paths ) {
+                            paths->resize( first );
+                        }
                         culledInstances = 0;
                         // The caller draws the complete original list for this view.
                         testedInstances = 0;
@@ -2475,7 +2515,13 @@ namespace mikoto::renderer {
                     auto command{ source };
                     command.mFirstInstance = instance;
                     command.mInstanceCount = 1;
+                    command.mVertexOffset = vertexOffset;
                     commands.push_back( command );
+                    if ( paths ) {
+                        paths->push_back( path );
+                    }
+                    previousPath = path;
+                    previousVertexOffset = vertexOffset;
                     continuing = true;
                 }
             }

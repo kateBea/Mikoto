@@ -94,6 +94,8 @@ struct VertexRecord {
     float4 mColor;
 };
 
+// Shading reads only this fixed-size prefix. The UV table remains in GPU
+// storage but must never be copied into the per-hit transport/material state.
 struct MaterialRecord {
     float4 mBase;
     float4 mEmission;
@@ -112,15 +114,23 @@ struct MaterialRecord {
     float4 mCheckerboardColorA;
     float4 mCheckerboardColorB;
     float4 mCheckerboardOffset;
+
     // KHR_materials_sheen; matches raytracing::Material.
     float4 mSheenColorRoughness;
     int4 mSheenTextureInfo;
     uint4 mSheenOptions;
+
     // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
     float4 mSpecularColorStrength;
     int4 mSpecularTextureInfo;
     uint4 mSpecularOptions;
-    // KHR_texture_transform: two affine UV rows per MapType.
+};
+
+// Complete CPU upload layout (raytracing::Material), used for stride only.
+// Keeping the array out of MaterialRecord prevents dynamic UV lookups from
+// materializing and repeatedly copying 480-byte local tables in raygen.
+struct MaterialStorageRecord {
+    MaterialRecord mMaterial;
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
 };
 
@@ -149,8 +159,21 @@ float3 LoadBuildPosition( uint vertex ) {
     return asfloat( LoadBufferValue<uint3>( Parameters.mBuildPositions, vertex * sizeof( uint3 ) ) );
 }
 
+uint64_t GetMaterialRecordAddress( uint index ) {
+    return Parameters.mData + sizeof( SceneRecord ) + index * sizeof( MaterialStorageRecord );
+}
+
 MaterialRecord LoadMaterialRecord( uint index ) {
-    return LoadBufferValue<MaterialRecord>( Parameters.mData, sizeof( SceneRecord ) + index * sizeof( MaterialRecord ) );
+    return LoadBufferValue<MaterialRecord>( GetMaterialRecordAddress( index ), 0 );
+}
+
+TextureTransformRows GetMaterialTextureTransform( uint index, uint map ) {
+    // Fetch two rows directly from the uploaded record. Dynamic selection now
+    // changes a buffer address, not an index into a large per-invocation array.
+    // sizeof(MaterialRecord) is the offset of the table in MaterialStorageRecord;
+    // the complete storage stride still includes every authored map transform.
+    uint offset = sizeof( MaterialRecord ) + map * sizeof( TextureTransformRows );
+    return LoadBufferValue<TextureTransformRows>( GetMaterialRecordAddress( index ), offset );
 }
 
 // PBRT offsets outside the position's uncertainty interval, then rounds outward.

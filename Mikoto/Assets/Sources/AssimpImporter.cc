@@ -411,9 +411,9 @@ namespace mikoto::asset {
 
             if ( weight > weights[component] ) {
                 const core::f32 previousWeight{ weights[component] };
-                const core::u32 previousJoint{ weights[component] > 0 ? static_cast<core::u32>( joints[component] ) : 0 };
+                const core::u32 previousJoint{ weights[component] > 0 ? joints[component] : 0u };
                 weights[component] = weight;
-                joints[component] = static_cast<core::f32>( joint );
+                joints[component] = joint;
                 weight = previousWeight;
                 joint = previousJoint;
             }
@@ -792,7 +792,7 @@ namespace mikoto::asset {
                         binding.mJoints.push_back( { jointIndex( node ), core::float4x4{ 1.0f } } );
 
                         for ( auto& vertex: mesh.mVertices ) {
-                            vertex.mJoints0 = vertex.mJoints1 = core::float4{};
+                            vertex.mJoints0 = vertex.mJoints1 = core::uint4{};
                             vertex.mWeights0 = { 1, 0, 0, 0 };
                             vertex.mWeights1 = core::float4{};
                         }

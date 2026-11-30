@@ -81,6 +81,7 @@ MKT_NODISCARD static auto ReadDimension( eastl::string_view text ) -> mikoto::co
     return dimension;
 }
 
+// TODO: Update to use Argument Parser
 MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, const fs::path& executable ) -> StartupOptions {
     StartupOptions options{};
     options.mResources = executable.parent_path() / "Resources";
@@ -175,11 +176,11 @@ MKT_NODISCARD static auto CreateGameWindow( platform::WindowsService& windows, c
     const StartupOptions& options ) -> platform::IWindow* {
     auto* window{ windows.Create( platform::WindowProperties{
         .mTitle = eastl::string{ project.GetName() },
-            .mWidth = options.mWidth,
-                .mHeight = options.mHeight,
-                    .mBackend = options.mApi,
-                        .mResizable = true,
-                            .mCustomTitleBar = false } ) };
+        .mWidth = options.mWidth,
+        .mHeight = options.mHeight,
+        .mBackend = options.mApi,
+        .mResizable = true,
+        .mCustomTitleBar = false } ) };
 
     if ( !window ) {
         MKT_THROW_RUNTIME_ERROR( "Could not create the game window." );

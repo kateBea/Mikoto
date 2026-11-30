@@ -52,11 +52,12 @@ namespace mikoto::runtime {
 
         const core::EngineDescription description{
             .mEnableAllServices = true,
-                .mEnableAllSubsystems = true,
-                    .mWindow = mWindow,
-                        .mEnableImGui = false,
-                            .mCompressTextures = mProject->GetCompressTextures()
+            .mEnableAllSubsystems = true,
+            .mWindow = mWindow,
+            .mEnableImGui = false,
+            .mCompressTextures = mProject->GetCompressTextures()
         };
+
         mEngine = eastl::make_unique<core::Engine>( description );
         mEngine->Initialize();
 

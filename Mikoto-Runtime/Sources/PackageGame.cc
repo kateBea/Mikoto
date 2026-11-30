@@ -197,10 +197,10 @@ namespace mikoto::runtime {
         const auto projectFile{ fs::canonical( project.GetLocation().GetPathTyped<fs::path>() ) };
         const PackagePaths paths{
             .mSource = projectFile.parent_path(),
-                .mOutput = fs::weakly_canonical( destination ),
-                    .mResources = fs::canonical( resources ),
-                        .mCache = fs::weakly_canonical( project.GetCacheDirectory().GetPathTyped<fs::path>() ),
-                            .mStartup = fs::canonical( project.GetScenePath().GetPathTyped<fs::path>() )
+            .mOutput = fs::weakly_canonical( destination ),
+            .mResources = fs::canonical( resources ),
+            .mCache = fs::weakly_canonical( project.GetCacheDirectory().GetPathTyped<fs::path>() ),
+            .mStartup = fs::canonical( project.GetScenePath().GetPathTyped<fs::path>() )
         };
 
         if ( fs::exists( paths.mOutput ) || IsInside( paths.mOutput, paths.mSource ) || IsInside( paths.mOutput, paths.mResources ) ) {

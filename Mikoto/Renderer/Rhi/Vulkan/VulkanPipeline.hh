@@ -116,10 +116,10 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit RayTracingPipeline( const rhi::RayTracingPipelineDescription& description, VkPipelineCache pipelineCache );
 
-        ~RayTracingPipeline() override;
-
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
+        ~RayTracingPipeline() override;
 
     private:
         auto Initialize() -> void override;

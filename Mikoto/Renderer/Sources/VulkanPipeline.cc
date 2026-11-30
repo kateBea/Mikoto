@@ -96,9 +96,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         mRasterizationInfo.cullMode = vulkan::GetCullMode( mDesc.mCullMode );
-        ;
         mRasterizationInfo.frontFace = vulkan::GetWindingOrder( mDesc.mWindingOrder );
-
         mRasterizationInfo.depthBiasEnable = VK_FALSE;
         mRasterizationInfo.depthBiasConstantFactor = 0.0f;
         mRasterizationInfo.depthBiasClamp = 0.0f;
@@ -107,7 +105,6 @@ namespace mikoto::renderer::vulkan {
         // [Multisampling]
         mMultisampleInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
         mMultisampleInfo.sampleShadingEnable = mDesc.mEnableSampleRateShading ? VK_TRUE : VK_FALSE;
-        ;
         mMultisampleInfo.rasterizationSamples = GetSampleCount( mDesc.mMultisampling );// TODO: fallback to device max supported
         mMultisampleInfo.minSampleShading = 1.0f;                                      // Optional
         mMultisampleInfo.pSampleMask = nullptr;                                        // Optional
@@ -117,9 +114,7 @@ namespace mikoto::renderer::vulkan {
         // [Depth]
         mDepthStencilInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         mDepthStencilInfo.depthTestEnable = mDesc.mEnableDepthTest ? VK_TRUE : VK_FALSE;
-        ;
         mDepthStencilInfo.depthWriteEnable = mDesc.mEnableDepthWrite ? VK_TRUE : VK_FALSE;
-        ;
         mDepthStencilInfo.depthCompareOp = GetCompareOp( mDesc.mDepthCompareOp );
         mDepthStencilInfo.depthBoundsTestEnable = VK_FALSE;
         mDepthStencilInfo.stencilTestEnable = VK_TRUE;          // Enable stencil test

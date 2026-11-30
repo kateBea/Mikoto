@@ -17,6 +17,7 @@
 
 #include <EASTL/array.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtx/common.hpp>
@@ -183,11 +184,13 @@ namespace mikoto::editor {
             mSnapshot.renderHeight = as<core::u32>( height );
         }
 
+        CaptureAllocations();
         mCaptured = true;
     }
 
     auto StatsPanel::OnRender( float timeStep ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope allocations{ "Editor/Stats" };
 
         if ( !mPanelIsVisible ) {
             return;
@@ -218,6 +221,11 @@ namespace mikoto::editor {
                 mHistory.Clear();
                 mFrames = {};
                 mElapsed = 0;
+                mHeapHistoryWrite = 0;
+                mHeapHistoryCount = 0;
+                for ( core::usize kind{}; kind < memory::kAllocationKindCount; ++kind ) {
+                    mHeapSampledPeaks[kind] = mHeapStatistics.mKinds[kind].mLiveBytes;
+                }
             }
 
             ImGui::SameLine();
@@ -246,6 +254,7 @@ namespace mikoto::editor {
 
             DrawPerformance();
             DrawSystemInfo();
+            DrawAllocations();
             DrawSceneInfo();
         }
 
@@ -410,6 +419,151 @@ namespace mikoto::editor {
                 Memory( mSnapshot.streamingReservedGpu ).c_str(), MKT_LOC( "stats_estimated_admission_reservations_not_measured_staging_or_driver_allocation_an" ).c_str() );
             ImGui::EndTable();
         }
+    }
+
+    MKT_NODISCARD static auto AllocationMemory( core::u64 bytes ) -> eastl::string {
+        if ( bytes < 1024 ) {
+            return string::Format( "{} B", bytes );
+        }
+        if ( bytes < 1024 * 1024 ) {
+            return string::Format( "{:.1f} KiB", double( bytes ) / 1024.0 );
+        }
+        return Memory( double( bytes ) );
+    }
+
+    auto StatsPanel::CaptureAllocations() -> void {
+        // Read after the other statistics so snapshot formatting does not make
+        // its own temporary strings look like persistent allocations. Sampling
+        // is throttled with the existing Stats refresh and pause controls.
+        constexpr double bytesPerMiB{ 1024.0 * 1024.0 };
+        memory::GetHeapStatistics( mHeapStatistics );
+        const double elapsed{ mSnapshot.uptime - mHeapCapturedAt };
+        for ( core::usize kind{}; kind < memory::kAllocationKindCount; ++kind ) {
+            const auto& counters{ mHeapStatistics.mKinds[kind] };
+            if ( mHeapCapturedAt > 0 && elapsed > 0 ) {
+                mHeapAllocationRates[kind] = double( counters.mAllocations - mHeapPreviousAllocations[kind] ) / elapsed;
+                mHeapByteRates[kind] = double( counters.mAllocatedBytes - mHeapPreviousBytes[kind] ) / elapsed;
+            }
+            mHeapPreviousAllocations[kind] = counters.mAllocations;
+            mHeapPreviousBytes[kind] = counters.mAllocatedBytes;
+            mHeapSampledPeaks[kind] = eastl::max( mHeapSampledPeaks[kind], counters.mLiveBytes );
+            mHeapHistory[kind][mHeapHistoryWrite] = float( double( counters.mLiveBytes ) / bytesPerMiB );
+        }
+        mHeapCapturedAt = mSnapshot.uptime;
+        mHeapHistoryWrite = ( mHeapHistoryWrite + 1 ) % FrameHistory::kCapacity;
+        mHeapHistoryCount = eastl::min( mHeapHistoryCount + 1, core::usize{ FrameHistory::kCapacity } );
+    }
+
+    auto StatsPanel::DrawAllocations() -> void {
+        if ( !ImGui::CollapsingHeader( MKT_LOC( "stats_allocations_heading" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+            return;
+        }
+        ImGui::TextWrapped( "%s", MKT_LOC( "stats_allocations_scope" ).c_str() );
+        const char* kinds[]{ "EASTL", MKT_LOC( "stats_allocations_arrays" ).c_str() };
+        if ( Metrics( "HeapKind" ) ) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted( MKT_LOC( "stats_allocations_source" ).c_str() );
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth( -1.0f );
+            ImGui::Combo( "##HeapKind", &mHeapKind, kinds, IM_ARRAYSIZE( kinds ) );
+            ImGui::EndTable();
+        }
+        const auto kind{ static_cast<core::usize>( mHeapKind ) };
+        const auto& counters{ mHeapStatistics.mKinds[kind] };
+        if ( Metrics( "HeapCounters" ) ) {
+            Row( MKT_LOC( "stats_allocations_live_bytes" ).c_str(), AllocationMemory( counters.mLiveBytes ).c_str() );
+            Row( MKT_LOC( "stats_allocations_backing" ).c_str(), AllocationMemory( counters.mLiveBackingBytes ).c_str(),
+                MKT_LOC( "stats_allocations_backing_help" ).c_str() );
+            Row( MKT_LOC( "stats_allocations_overhead" ).c_str(), AllocationMemory( counters.mLiveBackingBytes - counters.mLiveBytes ).c_str() );
+            Row( MKT_LOC( "stats_allocations_live_blocks" ).c_str(), string::Format( "{}", counters.mLiveAllocations ).c_str() );
+            Row( MKT_LOC( "stats_allocations_sampled_peak" ).c_str(), AllocationMemory( mHeapSampledPeaks[kind] ).c_str(),
+                MKT_LOC( "stats_allocations_peak_help" ).c_str() );
+            Row( MKT_LOC( "stats_allocations_rate" ).c_str(), string::Format( "{:.0f}/s", mHeapAllocationRates[kind] ).c_str() );
+            Row( MKT_LOC( "stats_allocations_byte_rate" ).c_str(), string::Format( "{}/s", AllocationMemory( core::as<core::u64>( mHeapByteRates[kind] ) ) ).c_str() );
+            Row( MKT_LOC( "stats_allocations_total" ).c_str(), string::Format( "{} / {}", counters.mAllocations, counters.mFrees ).c_str() );
+            Row( MKT_LOC( "stats_allocations_volume" ).c_str(), string::Format( "{} / {}", AllocationMemory( counters.mAllocatedBytes ), AllocationMemory( counters.mFreedBytes ) ).c_str() );
+            Row( MKT_LOC( "stats_allocations_failures" ).c_str(), string::Format( "{}", counters.mFailures ).c_str() );
+            ImGui::EndTable();
+        }
+
+        if ( mHeapHistoryCount > 0 && ImPlot::BeginPlot( "##HeapHistory", { -1.0f, 120.0f }, ImPlotFlags_NoLegend | ImPlotFlags_NoMenus ) ) {
+            ImPlot::SetupAxes( MKT_LOC( "stats_allocations_samples" ).c_str(), "MiB",
+                ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit );
+            // Memory usage cannot be negative. Give an empty heap a 1 KiB
+            // display range and leave headroom above the sampled high-water mark.
+            constexpr double bytesPerMiB{ 1024.0 * 1024.0 };
+            constexpr double minimumRangeMiB{ 1.0 / 1024.0 };
+            constexpr double peakHeadroom{ 1.1 };
+            const double maximumMiB{ eastl::max( minimumRangeMiB, double( mHeapSampledPeaks[kind] ) / bytesPerMiB * peakHeadroom ) };
+            ImPlot::SetupAxisLimits( ImAxis_Y1, 0.0, maximumMiB, mPaused ? ImPlotCond_Once : ImPlotCond_Always );
+            const int offset{ mHeapHistoryCount == FrameHistory::kCapacity ? static_cast<int>( mHeapHistoryWrite ) : 0 };
+            ImPlotSpec line{};
+            line.Offset = offset;
+            ImPlot::PlotLine( kinds[kind], mHeapHistory[kind].data(), static_cast<int>( mHeapHistoryCount ),
+                1.0, 0.0, line );
+            ImPlot::EndPlot();
+        }
+
+        ImGui::SeparatorText( MKT_LOC( "stats_allocations_categories" ).c_str() );
+        if ( !mHeapStatistics.mEastlNamesEnabled ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "stats_allocations_release_names" ).c_str() );
+        }
+        imgui::widget::SearchFilter( "##HeapCategoryFilter", mHeapCategoryFilter,
+            MKT_LOC( "stats_allocations_search" ), -1.0f );
+        std::array<core::usize, memory::kAllocationCategoryCapacity> order{};
+        for ( core::usize index{}; index < mHeapStatistics.mCategoryCount; ++index ) {
+            order[index] = index;
+        }
+        eastl::sort( order.begin(), order.begin() + mHeapStatistics.mCategoryCount,
+            [this, kind]( core::usize left, core::usize right ) {
+                return mHeapStatistics.mCategories[left].mKinds[kind].mLiveBytes > mHeapStatistics.mCategories[right].mKinds[kind].mLiveBytes;
+            } );
+        const float tableHeight{ ImGui::GetTextLineHeightWithSpacing() * 9.0f };
+        if ( ImGui::BeginTable( "HeapCategories", 4,
+                ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_NoSavedSettings,
+                { 0.0f, tableHeight } ) ) {
+            ImGui::TableSetupScrollFreeze( 0, 1 );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_category" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 2.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_bytes" ).c_str(), ImGuiTableColumnFlags_WidthFixed, 85.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_blocks" ).c_str(), ImGuiTableColumnFlags_WidthFixed, 75.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_count" ).c_str(), ImGuiTableColumnFlags_WidthFixed, 90.0f );
+            ImGui::TableHeadersRow();
+            for ( core::usize index{}; index < mHeapStatistics.mCategoryCount; ++index ) {
+                const auto& category{ mHeapStatistics.mCategories[order[index]] };
+                const auto& values{ category.mKinds[kind] };
+                if ( ( values.mAllocations == 0 && values.mFailures == 0 ) || !mHeapCategoryFilter.PassFilter( category.mName.data() ) ) {
+                    continue;
+                }
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextWrapped( "%s", category.mName.data() );
+                ImGui::TableNextColumn();
+                MetricValue( AllocationMemory( values.mLiveBytes ).c_str() );
+                ImGui::TableNextColumn();
+                MetricValue( string::Format( "{}", values.mLiveAllocations ).c_str() );
+                ImGui::TableNextColumn();
+                MetricValue( string::Format( "{}", values.mAllocations ).c_str() );
+            }
+            ImGui::EndTable();
+        }
+
+        if ( ImGui::TreeNode( MKT_LOC( "stats_allocations_sizes" ).c_str() ) ) {
+            if ( Metrics( "HeapSizes" ) ) {
+                for ( core::usize bucket{}; bucket < memory::kAllocationSizeLimits.size(); ++bucket ) {
+                    const auto& values{ mHeapStatistics.mSizes[kind][bucket] };
+                    const auto limit{ memory::kAllocationSizeLimits[bucket] };
+                    const auto label{ bucket + 1 == memory::kAllocationSizeLimits.size()
+                        ? string::Format( "> {}", AllocationMemory( memory::kAllocationSizeLimits[bucket - 1] ) )
+                        : string::Format( "{} - {}", AllocationMemory( bucket ? memory::kAllocationSizeLimits[bucket - 1] + 1 : 0 ), AllocationMemory( limit ) ) };
+                    Row( label.c_str(), string::Format( "{} / {}", values.mLiveAllocations, AllocationMemory( values.mLiveBytes ) ).c_str() );
+                }
+                ImGui::EndTable();
+            }
+            ImGui::TextWrapped( "%s", MKT_LOC( "stats_allocations_sizes_help" ).c_str() );
+            ImGui::TreePop();
+        }
+        ImGui::TextDisabled( "%s: %s", MKT_LOC( "stats_allocations_tracker" ).c_str(), AllocationMemory( mHeapStatistics.mTrackerBytes ).c_str() );
     }
 
     auto StatsPanel::DrawSceneInfo() -> void {

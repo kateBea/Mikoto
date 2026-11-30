@@ -21,6 +21,8 @@
 #include <Core/Types.hh>
 #include <Core/Exception.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Threading/TaskService.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
@@ -37,6 +39,7 @@ namespace mikoto::renderer {
 
     auto FGCompiler::Compile( FrameGraph& graph ) -> core::Ref<FGExecutionPlan> {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope allocations{ "Renderer/FrameGraph" };
 
         if ( !graph.mNodeControl ) {
             MKT_THROW_INVALID_ARGUMENT( "Frame graph compiler requires node control." );
@@ -111,6 +114,9 @@ namespace mikoto::renderer {
         }
 
         const auto create{ [this, &builds, &pending]( core::usize index ) {
+            // Worker threads start their own attribution scope; TLS tags from
+            // the graph compilation thread do not propagate through Taskflow.
+            const memory::AllocationScope allocations{ "Renderer/Graph resources" };
             auto& build{ builds[index] };
 
             if ( build.mTarget->mType == FGResourceType::eAccelerationStructure ) {

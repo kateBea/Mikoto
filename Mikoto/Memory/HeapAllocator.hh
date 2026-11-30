@@ -1,0 +1,103 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_MEMORY_HEAP_ALLOCATOR_HH
+#define MIKOTO_MEMORY_HEAP_ALLOCATOR_HH
+
+#include <array>
+#include <limits>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+namespace mikoto::memory {
+
+    enum class AllocationKind : core::u32 {
+        eEastl,
+        eArray,
+        eCount,
+    };
+
+    inline constexpr core::usize kAllocationKindCount{ static_cast<core::usize>( AllocationKind::eCount ) };
+    inline constexpr core::usize kAllocationCategoryCapacity{ 64 };
+    inline constexpr core::usize kAllocationCategoryNameCapacity{ 96 };
+    inline constexpr std::array<core::usize, 8> kAllocationSizeLimits{
+        64, 256, 1024, 4096, 16384, 65536, 1048576, std::numeric_limits<core::usize>::max(),
+    };
+
+    struct AllocationCounters {
+        core::u64 mLiveBytes{};
+        core::u64 mLiveBackingBytes{};
+        core::u64 mLiveAllocations{};
+        core::u64 mAllocatedBytes{};
+        core::u64 mFreedBytes{};
+        core::u64 mAllocations{};
+        core::u64 mFrees{};
+        core::u64 mFailures{};
+    };
+
+    struct AllocationCategoryStatistics {
+        std::array<char, kAllocationCategoryNameCapacity> mName{};
+        std::array<AllocationCounters, kAllocationKindCount> mKinds{};
+    };
+
+    struct HeapStatistics {
+        std::array<AllocationCounters, kAllocationKindCount> mKinds{};
+        std::array<std::array<AllocationCounters, kAllocationSizeLimits.size()>, kAllocationKindCount> mSizes{};
+        std::array<AllocationCategoryStatistics, kAllocationCategoryCapacity> mCategories{};
+        core::usize mCategoryCount{};
+        core::usize mTrackerBytes{};
+        bool mEastlNamesEnabled{};
+    };
+
+    // CPU requested/backing bytes for Mikoto's EASTL and C++ array hooks only.
+    // Scalar new, malloc, custom allocators and GPU/driver allocations are outside
+    // this accounting. Backing bytes include our header/alignment padding, not
+    // allocator heap slack or OS residency. No heap allocation is made here.
+    // Shards are sampled individually: a live snapshot is observational; after
+    // workers stop, totals and category/size breakdowns agree exactly.
+    auto GetHeapStatistics( HeapStatistics& statistics ) noexcept -> void;
+
+    // Attribution follows allocation lifetime, not scope lifetime: a block freed
+    // on another thread is charged back to its original category. Names are
+    // copied into bounded process-lifetime storage, including temporary names.
+    // Use inside each worker job; a scope does not propagate to child threads.
+    // Example: const memory::AllocationScope allocations{ "Assets/glTF" };
+    // Explicit scopes work in Release without changing EASTL's allocator ABI;
+    // EASTL's built-in container names are additionally available in Debug.
+    class AllocationScope final : public core::INonCopyable, public core::INonMoveable {
+    public:
+        explicit AllocationScope( core::cstr name ) noexcept;
+        ~AllocationScope();
+
+    private:
+        core::u32 mPreviousCategory{};
+    };
+}
+
+// Matching cleanup if a named array constructor throws. Ordinary aligned,
+// sized and nothrow overloads are declared by <new> and share this heap family.
+auto operator delete[]( 
+    void* memory, 
+    const char* name, 
+    int flags, unsigned debugFlags,
+    const char* file, int line ) noexcept -> void;
+
+auto operator delete[]( 
+    void* memory, 
+    std::size_t alignment, 
+    std::size_t offset, const char* name, int flags,
+    unsigned debugFlags, const char* file, int line ) noexcept -> void;
+
+#endif// MIKOTO_MEMORY_HEAP_ALLOCATOR_HH

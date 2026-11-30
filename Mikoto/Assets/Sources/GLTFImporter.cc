@@ -51,6 +51,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Threading/Utility.hh>
@@ -1688,6 +1690,7 @@ namespace mikoto::asset {
 
     auto GLTFImporter::Import( const ModelLoadDescription& description, ModelDataDescription& out ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope allocations{ "Assets/glTF" };
         auto model{ LoadGltfDocument( description.mFile->GetPath() ) };
 
         const auto sceneIndex{ model.defaultScene.value_or( 0 ) };

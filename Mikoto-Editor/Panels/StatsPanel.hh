@@ -15,6 +15,8 @@
 #ifndef MIKOTO_PANELS_STATS_PANEL_HH
 #define MIKOTO_PANELS_STATS_PANEL_HH
 
+#include <array>
+
 #include <EASTL/memory.h>
 #include <EASTL/string.h>
 
@@ -22,6 +24,7 @@
 #include <Core/Types.hh>
 
 #include <Diagnostics/FrameHistory.hh>
+#include <Memory/HeapAllocator.hh>
 
 #include <Panels/Panel.hh>
 
@@ -46,6 +49,8 @@ namespace mikoto::editor {
         auto DrawSystemInfo() -> void;
         auto DrawPerformance() -> void;
         auto DrawSceneInfo() -> void;
+        auto CaptureAllocations() -> void;
+        auto DrawAllocations() -> void;
 
     private:
         struct Snapshot {
@@ -98,6 +103,19 @@ namespace mikoto::editor {
         core::i32 mTargetIndex{ 1 };
 
         Snapshot mSnapshot{};
+
+        memory::HeapStatistics mHeapStatistics{};
+        std::array<core::u64, memory::kAllocationKindCount> mHeapSampledPeaks{};
+        std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousAllocations{};
+        std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousBytes{};
+        std::array<core::f64, memory::kAllocationKindCount> mHeapAllocationRates{};
+        std::array<core::f64, memory::kAllocationKindCount> mHeapByteRates{};
+        std::array<std::array<float, FrameHistory::kCapacity>, memory::kAllocationKindCount> mHeapHistory{};
+        ImGuiTextFilter mHeapCategoryFilter{};
+        core::usize mHeapHistoryWrite{};
+        core::usize mHeapHistoryCount{};
+        core::f64 mHeapCapturedAt{};
+        core::i32 mHeapKind{};
     };
 }// namespace mikoto::editor
 

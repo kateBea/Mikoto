@@ -19,7 +19,7 @@
 
 #include "Math_Helpers.slang"
 
-// Shared BRDF terms from PBR_MetallicRoughness_Frag.slang.
+// Shared BRDF terms from PBR_Shading_Frag.slang.
 // https://github.com/KhronosGroup/glTF-Sample-Viewer/blob/glTF-WebGL-PBR/shaders/pbr-frag.glsl
 // Encapsulate the various inputs used by the various functions in the shading equation
 // We store values in this struct to simplify the integration of alternative implementations

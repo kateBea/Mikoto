@@ -154,7 +154,12 @@ float3 AnalyticalLight( Surface s, float3 view, uint index, uint lobes, inout ui
 
     float3 target = light.mPositionType.xyz;
     float sourceWeight = 1.0;
-    if ( Parameters.mFrame.w != 0 && light.mSpot.z > 0.0 ) {
+    // A finite emitter must be sampled in both camera paths and hybrid shadow
+    // rays. Sampling its centre repeatedly cannot form a penumbra. Keep the
+    // full direct-light estimator (BSDF, cosine and source weight) together so
+    // increasing light size/sample count does not brighten unoccluded lighting.
+    // https://pbr-book.org/4ed/Light_Sources/Area_Lights
+    if ( light.mSpot.z > 0.0 ) {
         float2 sample = Random2D( random );
         if ( light.mPositionType.w == 0.0 ) {
             // Uniform solar-disk solid angle, normalized to preserve normal-incidence irradiance.
@@ -223,7 +228,9 @@ float3 AnalyticalLight( Surface s, float3 view, uint index, uint lobes, inout ui
 }
 
 float3 Direct( Surface s, float3 view, inout uint random, bool shadows ) {
-    // Hybrid raster replacement evaluates all punctual lights without sampling noise.
+    // The raster replacement evaluates every punctual light. Nonzero emitter
+    // sizes introduce only the finite-source sampling needed for soft shadows;
+    // zero-size lights keep their original deterministic directions.
     float3 result = float3( 0.0 );
     for ( uint index = 0; index < SceneData().mLightCount; ++index ) {
         result += AnalyticalLight( s, view, index, ALL_LOBES, random, shadows );

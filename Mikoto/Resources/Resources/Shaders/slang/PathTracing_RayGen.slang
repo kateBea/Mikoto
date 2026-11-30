@@ -90,15 +90,38 @@ uint PixelSampleSeed( uint2 pixel, uint sample ) {
 }
 
 // Options.y carries the enabled hybrid shadow sample count (zero disables it).
-// Average the full direct-light estimator so light selection and finite emitter
-// sampling both retain their original energy as the sample budget increases.
+// Average the full direct-light estimator so finite emitter sampling retains
+// its original energy as the sample budget increases. Each light's visibility
+// ray follows the same sampled sun direction or sphere point as its BSDF query.
 float3 HybridDirect( Surface surface, float3 toEye, inout uint random ) {
-    uint samples = min( Parameters.mOptions.y, 16u );
+    uint samples = min( Parameters.mOptions.y, kMaxHybridShadowSamplesPerFrame );
     float3 radiance = 0;
     for ( uint sample = 0; sample < samples; ++sample ) {
         radiance += Direct( surface, toEye, random, true );
     }
     return radiance / float( max( samples, 1u ) );
+}
+
+float4 ResolveHybridDirectHistory( uint2 pixel, float3 direct, bool receiver ) {
+    uint samples = min( Parameters.mOptions.y, kMaxHybridShadowSamplesPerFrame );
+    if ( !receiver || samples == 0 ) {
+        return float4( 0 );
+    }
+
+    // Ray generation has exactly one invocation per output texel. It can read
+    // its previous direct-light average before overwriting that same texel;
+    // the graph's storage read/write dependency orders successive submissions.
+    // Alpha stores the direct sample count, never the indirect/NRD sample count.
+    float4 history = float4( 0 );
+    if ( ( Parameters.mOptions.z & kHybridShadowHistoryOption ) != 0 ) {
+        history = RayImages[Parameters.mOutput][pixel];
+    }
+    float previousSamples = min( history.a, float( kHybridShadowHistoryLimit - samples ) );
+    float totalSamples = previousSamples + float( samples );
+    // At the cap, retain a bounded moving average so new samples still reduce
+    // noise. Any camera, scene or light edit clears the CPU validity flag;
+    // un-reprojected samples must never trail a moving receiver or camera.
+    return float4( ( history.rgb * previousSamples + direct * float( samples ) ) / totalSamples, totalSamples );
 }
 
 // Camera paths and both hybrid lobes enter transport at ONE call site.
@@ -109,11 +132,9 @@ float3 HybridDirect( Surface surface, float3 toEye, inout uint random ) {
 // compact without forcing large Surface records through noinline call frames.
 // Sampling order and the first-bounce PDF/throughput remain the same as Indirect.
 void RenderRawLighting( uint2 pixel ) {
-    static const uint reflectionOption = 1u;
-    static const uint giOption = 2u;
     bool cameraPath = Parameters.mFrame.w != 0;
-    bool gi = ( Parameters.mOptions.z & giOption ) != 0;
-    bool reflections = ( Parameters.mOptions.z & reflectionOption ) != 0;
+    bool gi = ( Parameters.mOptions.z & kHybridGiOption ) != 0;
+    bool reflections = ( Parameters.mOptions.z & kHybridReflectionsOption ) != 0;
     uint previousSamples = Parameters.mOptions.x;
     uint sampleCap = Parameters.mOptions.w;
     uint samples = cameraPath ? min( Parameters.mFrame.y, sampleCap - min( previousSamples, sampleCap ) ) : Parameters.mFrame.y;
@@ -194,9 +215,14 @@ void RenderRawLighting( uint2 pixel ) {
     }
 
     // Full paths expose accumulated scene-linear radiance in both outputs;
-    // raster hybrid mode keeps indirect history separate from current direct light.
+    // raster hybrid mode keeps indirect and stationary direct histories separate.
     RayImages[Parameters.mAuxiliary][pixel] = float4( lighting, 1 );
-    RayImages[Parameters.mOutput][pixel] = float4( cameraPath ? lighting : direct, 1 );
+    if ( cameraPath ) {
+        RayImages[Parameters.mOutput][pixel] = float4( lighting, 1 );
+    }
+    else {
+        RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, found );
+    }
 }
 
 #if MKT_NRD_AVAILABLE && MKT_NRD_TRACE

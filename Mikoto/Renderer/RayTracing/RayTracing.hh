@@ -35,6 +35,7 @@ namespace mikoto::renderer {
     // Transport options shared by the hybrid renderer and full path tracer.
     struct RayTracingConfiguration {
         static constexpr core::u32 kMaxPathSamplesPerFrame{ 1024 };
+        static constexpr core::u32 kMaxShadowSamplesPerFrame{ 16 };
 
         bool mPathTracingEnabled{};
 
@@ -73,6 +74,12 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kOcclusionHistoryLimit{ 4096 };
     inline constexpr core::u32 kHybridHistoryLimit{ 256 };
 
+    // FrameConstants::mOptions.z; mirror PathTracing_Common.slang without
+    // changing the frame-buffer layout shared by every ray-generation variant.
+    inline constexpr core::u32 kHybridReflectionsOption{ 1u << 0 };
+    inline constexpr core::u32 kHybridGiOption{ 1u << 1 };
+    inline constexpr core::u32 kHybridShadowHistoryOption{ 1u << 2 };
+
     // GPU records mirror the declarations in PathTracing_Common.slang.
     struct Material {
         core::float4 mBase{};
@@ -108,7 +115,7 @@ namespace mikoto::renderer {
         core::float4 mPositionType{};
         core::float4 mDirectionRadius{};
         core::float4 mColorIntensity{};
-        core::float4 mSpot{};// Cone cosines (xy), PT point radius / directional half-angle in radians (z).
+        core::float4 mSpot{};// Cone cosines (xy), emitting sphere radius / solar half-angle in radians (z).
     };
 
     struct RectangleEmitter {

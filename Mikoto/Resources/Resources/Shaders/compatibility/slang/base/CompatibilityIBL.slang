@@ -43,7 +43,7 @@ float3 GetCompatibilityIBL( float3 normal, float3 reflection, float nDotV, float
     float3 second = ReadFilteredEnvironment( reflectionUV, upper, tileSize );
     float3 filtered = lerp( first, second, frac( level ) );
 
-    // Same scale/bias lookup as GetIBLContribution in PBR_MetallicRoughness_Frag.slang.
+    // Same scale/bias lookup as GetIBLContribution in PBR_Shading_Frag.slang.
     // https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf
 #if defined( MKT_SUPPORT_OPENGL )
     float2 lutUV = float2( nDotV, roughness );

@@ -1122,7 +1122,7 @@ namespace mikoto::renderer {
         auto pipelineBuilder{ FGPipelineDescription{}
             .SetName( contour ? "Stylized_Contours_Pipeline" : subsurface ? "Subsurface_Lighting_Pipeline"
                                                                : transparent  ? "PBR_Transparency_Pipeline"
-                                                                              : "PBR_MetallicRoughness_Pipeline" )
+                                                                              : "PBR_Shading_Pipeline" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
             .SetBlendEnable( transparent )
@@ -1135,10 +1135,10 @@ namespace mikoto::renderer {
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthWrite( !subsurface && !contour && !transparent && mMultisampling != renderer::rhi::Multisampling::eMsaaX1 )
             .SetDepthTest( true )
-            .PushShader( contour ? "StylizedContour_Vert.slang" : "PBR_MetallicRoughness_Vert.slang", FGStageType::eVertex )
+            .PushShader( contour ? "StylizedContour_Vert.slang" : "PBR_Shading_Vert.slang", FGStageType::eVertex )
             .PushShader( contour ? "StylizedContour_Frag.slang" : subsurface       ? "SubsurfaceLighting_Frag.slang"
                                                                   : captureReflections ? "PBR_Reflections_Frag.slang"
-                                                                                       : "PBR_MetallicRoughness_Frag.slang",
+                                                                                       : "PBR_Shading_Frag.slang",
                     FGStageType::ePixel ) };
 
         if ( subsurface ) {

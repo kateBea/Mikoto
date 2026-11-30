@@ -283,7 +283,10 @@ namespace mikoto::renderer {
         SheenModule mSheenModule{};
         FGTextureHandle mSheenAlbedo{};
 
-        // The main output holds direct lighting in hybrid mode and final radiance in path tracing.
+        // Hybrid RGB holds averaged direct lighting; alpha holds its sample
+        // count. Each ray-generation thread updates only its own persistent
+        // texel, avoiding another history image and a full-resolution copy.
+        // Path tracing continues to write final radiance with alpha one.
         FGTextureHandle mRadianceOutput{};
         FGTextureHandle mAccumulatedLightingOutput{};
         FGTextureHandle mLightingHistory{};
@@ -320,6 +323,7 @@ namespace mikoto::renderer {
         core::u32 mActivePathSamples{ 1 };
         core::u64 mLightingRevision{};
         core::u32 mAccumulatedOcclusionSamples{};
+        bool mHybridShadowHistoryValid{};
         bool mAmbientOcclusionDebugEnabled{};
         core::u32 mTraceFrameIndex{};
 

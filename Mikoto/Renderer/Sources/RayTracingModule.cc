@@ -471,6 +471,9 @@ namespace mikoto::renderer {
                     }
                 }
                 builder.UseResource( mLightingHistory, FGPipelineStage::eRayTracingShader, FGResourceAccess::eRead );
+                // eWrite includes shader-storage read/modify/write access.
+                // Hybrid shadow history is updated in place, so the graph must
+                // order the previous trace and raster consumers before this use.
                 builder.UseResource( mRadianceOutput, FGPipelineStage::eRayTracingShader, FGResourceAccess::eWrite );
                 builder.UseResource( mAccumulatedLightingOutput, FGPipelineStage::eRayTracingShader, FGResourceAccess::eWrite );
                 builder.UseResource( mOcclusionOutput, FGPipelineStage::eRayTracingShader, FGResourceAccess::eWrite );
@@ -655,6 +658,10 @@ namespace mikoto::renderer {
             mAccumulatedRadianceSamples = eastl::min( kHybridHistoryLimit, mAccumulatedRadianceSamples + samples );
         }
 
+        // Mark history valid only after a successful trace was recorded. Its
+        // per-pixel counts live in the direct output, independently of NRD's
+        // diffuse/specular history and the indirect SPP budget.
+        mHybridShadowHistoryValid = !mTracePassUsesPathTracing && mConfiguration.mShadowsEnabled;
         ++mTraceFrameIndex;
     }
 
@@ -877,7 +884,9 @@ namespace mikoto::renderer {
             mTracePassUsesPathTracing ? 1u : 0u
         };
         mFrameConstants.mOptions = glm::uvec4{ mDenoiserDataBuffer.mHandle && mDenoiserSettings.mEnabled ? 0u : mAccumulatedRadianceSamples, mConfiguration.mShadowsEnabled ? mConfiguration.mShadowSamplesPerFrame : 0u,
-            ( mConfiguration.mReflectionsEnabled ? 1u : 0u ) | ( mConfiguration.mGlobalIlluminationEnabled ? 2u : 0u ),
+            ( mConfiguration.mReflectionsEnabled ? kHybridReflectionsOption : 0u ) |
+                ( mConfiguration.mGlobalIlluminationEnabled ? kHybridGiOption : 0u ) |
+                ( mHybridShadowHistoryValid ? kHybridShadowHistoryOption : 0u ),
             mTracePassUsesPathTracing ? mConfiguration.mPathMaxSamples : mConfiguration.mReflectionMaxBounces };
     }
 
@@ -917,7 +926,7 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingConfiguration::Sanitize() -> void {
-        mShadowSamplesPerFrame = glm::clamp( mShadowSamplesPerFrame, 1u, 16u );
+        mShadowSamplesPerFrame = glm::clamp( mShadowSamplesPerFrame, 1u, kMaxShadowSamplesPerFrame );
         mReflectionMaxBounces = glm::clamp( mReflectionMaxBounces, 1u, 8u );
         mRayGiSamplesPerFrame = glm::clamp( mRayGiSamplesPerFrame, 1u, 8u );
         mRayGiMaxBounces = glm::clamp( mRayGiMaxBounces, 1u, 8u );
@@ -977,6 +986,7 @@ namespace mikoto::renderer {
 
         mLastTraceError = message;
         mCanTraceFrame = false;
+        mHybridShadowHistoryValid = false;
     }
 
     auto RayTracingModule::IsReady() const -> bool {
@@ -1005,6 +1015,11 @@ namespace mikoto::renderer {
     auto RayTracingModule::ResetAccumulation() -> void {
         mAccumulatedRadianceSamples = 0;
         mAccumulatedOcclusionSamples = 0;
+        // Without motion reprojection, stationary shadow averages are compatible
+        // only with the same camera, receiver geometry, materials and lights.
+        // The existing view/scene hashes reset them on any of those changes,
+        // including a light-size edit, without mixing in indirect history.
+        mHybridShadowHistoryValid = false;
     }
 
     auto RayTracingModule::SetAmbientOcclusionDebug( bool enabled ) -> void {
@@ -1456,13 +1471,17 @@ namespace mikoto::renderer {
                 const auto &source{ component.Get<DirectionalLight>() };
                 light.mDirectionRadius = core::float4{ source.GetWorldDirection( world ), 0.0f };
                 light.mColorIntensity = core::float4{ source.GetColor(), source.GetIntensity() };
-                light.mSpot.z = mConfiguration.mPathTracingEnabled ? glm::radians( source.GetAngularRadius() ) : 0.0f;
+                // Preserve emitter size for hybrid rays too. Zeroing it here
+                // made the shader see a delta light regardless of the Inspector.
+                // Hashing the complete light below also invalidates its shadow
+                // average immediately when angular/source radius changes.
+                light.mSpot.z = glm::radians( source.GetAngularRadius() );
             }
             else if ( type == LightType::ePoint ) {
                 const auto &source{ component.Get<PointLight>() };
                 light.mDirectionRadius.w = source.GetRadius();
                 light.mColorIntensity = core::float4{ source.GetColor(), source.GetIntensity() };
-                light.mSpot.z = mConfiguration.mPathTracingEnabled ? source.GetSourceRadius() : 0.0f;
+                light.mSpot.z = source.GetSourceRadius();
             }
             else if ( type == LightType::eSpot ) {
                 const auto &source{ component.Get<SpotLight>() };

@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Pull material geometry, apply instance/skinning/foliage transforms and export the tangent
-// frame. World-space attributes feed the forward metallic-roughness fragment shader.
+// frame. World-space attributes feed forward PBR surface shading.
 
 #pragma once
 

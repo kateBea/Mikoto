@@ -75,7 +75,7 @@ namespace mikoto::renderer {
 
     private:
         float mRadius{ 1.0f };      // falloff radius
-        float mSourceRadius{ 0.1f };// Path-traced emitting sphere radius, in world units.
+        float mSourceRadius{ 0.1f };// Emitting sphere radius in world units; zero gives a point source.
     };
 
     class DirectionalLight : public LightObject {
@@ -102,7 +102,7 @@ namespace mikoto::renderer {
         auto SetNormalizedDirection( core::float3 direction ) -> void;
 
         core::float3 mDirection{ -1.0f, -1.0f, -1.0f };// default pointing diagonally down
-        float mAngularRadius{ 0.266f };                // Path-traced solar half-angle; zero retains an ideal distant light.
+        float mAngularRadius{ 0.266f };                // Solar half-angle in degrees; zero retains an ideal distant light.
     };
 
     class SpotLight : public LightObject {

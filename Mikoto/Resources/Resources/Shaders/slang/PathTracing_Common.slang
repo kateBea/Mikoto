@@ -30,7 +30,7 @@ struct FrameParameters {
     float2 mDisplay;
     uint mOutput;
     uint mSceneIndex;
-    uint4 mOptions;// history samples, hybrid shadow samples (zero disables), hybrid lobes, sample/depth cap
+    uint4 mOptions;// Indirect history samples, shadow SPP (zero disables), hybrid flags, sample/depth cap.
     uint64_t mVertices;
     uint64_t mIndices;
     uint64_t mData;
@@ -65,6 +65,15 @@ static const float RAY_MISS_DISTANCE = -1.0;
 static const float RAY_MAX_DISTANCE = 1e30;
 static const uint RAY_ALL_INSTANCES = 0xffu;
 static const uint MAX_OCCLUSION_HISTORY_SAMPLES = 4096u;
+
+// CPU counterparts: RayTracing.hh flags, kHybridHistoryLimit and
+// RayTracingConfiguration::kMaxShadowSamplesPerFrame. Direct history is
+// independent of the indirect SPP counter, including when NRD is enabled.
+static const uint kHybridReflectionsOption = 1u << 0;
+static const uint kHybridGiOption = 1u << 1;
+static const uint kHybridShadowHistoryOption = 1u << 2;
+static const uint kHybridShadowHistoryLimit = 256u;
+static const uint kMaxHybridShadowSamplesPerFrame = 16u;
 
 [raypayload] struct Hit {
     float mDistance : read( caller ) : write( caller, closesthit, miss );
@@ -135,7 +144,7 @@ struct MaterialStorageRecord {
 };
 
 struct LightRecord {
-    // Spot.xy: spot cone cosines; Spot.z: PT point radius or directional half-angle (radians).
+    // Spot.xy: spot cone cosines; Spot.z: emitting sphere radius or solar half-angle (radians).
     float4 mPositionType;
     float4 mDirectionRadius;
     float4 mColorIntensity;

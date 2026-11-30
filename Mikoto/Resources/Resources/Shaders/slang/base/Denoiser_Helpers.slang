@@ -124,8 +124,8 @@ void RenderDenoiserInputs( uint2 pixel ) {
         specularProbability = clamp( specularProbability, 0.25, 0.75 );
     }
     if ( !path ) {
-        specularProbability = ( Parameters.mOptions.z & 2u ) == 0 ? 1.0 :
-            ( Parameters.mOptions.z & 1u ) == 0 ? 0.0 : specularProbability;
+        specularProbability = ( Parameters.mOptions.z & kHybridGiOption ) == 0 ? 1.0 :
+            ( Parameters.mOptions.z & kHybridReflectionsOption ) == 0 ? 0.0 : specularProbability;
     }
     for ( uint sample = 0; sample < samples; ++sample ) {
         float3 cameraOrigin = origin;
@@ -146,7 +146,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
         float selector = frac( ( float( bayerIndex ) + 0.5 ) * 0.25 + selectionJitter + float( sample ) * 0.5 );
         bool isDiffuse = selector >= specularProbability;
         float selectionWeight = cameraPath ? 1.0 : rcp( isDiffuse ? 1.0 - specularProbability : specularProbability );
-        if ( !cameraPath && ( !found || ( !path && ( Parameters.mOptions.z & ( isDiffuse ? 2u : 1u ) ) == 0 ) ) ) {
+        if ( !cameraPath && ( !found || ( !path && ( Parameters.mOptions.z & ( isDiffuse ? kHybridGiOption : kHybridReflectionsOption ) ) == 0 ) ) ) {
             continue;
         }
 
@@ -207,7 +207,13 @@ void RenderDenoiserInputs( uint2 pixel ) {
         float3 history = previousSamples > 0 ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0 );
         float3 average = ( history * float( previousSamples ) + sum ) / float( max( previousSamples + samples, 1u ) );
         RayImages[Parameters.mAuxiliary][pixel] = float4( average, 1 );
-        RayImages[Parameters.mOutput][pixel] = float4( path ? average : ( found && Parameters.mOptions.y != 0 ? HybridDirect( s, -direction, random ) : float3( 0 ) ), 1 );
+        if ( path ) {
+            RayImages[Parameters.mOutput][pixel] = float4( average, 1 );
+        }
+        else {
+            float3 direct = found && Parameters.mOptions.y != 0 ? HybridDirect( s, -direction, random ) : float3( 0 );
+            RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, found );
+        }
         // Glass and media retain the unfiltered progressive reference.
         RayImages[nrd.mImages1.w][pixel] = float4( average, 0 );
         return;
@@ -269,7 +275,15 @@ void RenderDenoiserInputs( uint2 pixel ) {
     // Keep a raw image for disabled/split comparisons; NRD never feeds its output
     // back into the tracer's progressive reference history.
     RayImages[Parameters.mAuxiliary][pixel] = float4( diffuse + specular + base, 1 );
-    RayImages[Parameters.mOutput][pixel] = float4( path ? diffuse + specular + base : ( Parameters.mOptions.y != 0 ? HybridDirect( s, -direction, random ) : float3( 0 ) ), 1 );
+    if ( path ) {
+        RayImages[Parameters.mOutput][pixel] = float4( diffuse + specular + base, 1 );
+    }
+    else {
+        // NRD filters indirect lobes. The direct-light shadow average has its
+        // own sample count/reset flag and must work with either NRD backend.
+        float3 direct = Parameters.mOptions.y != 0 ? HybridDirect( s, -direction, random ) : float3( 0 );
+        RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, found );
+    }
 }
 
 #endif

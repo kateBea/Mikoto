@@ -396,6 +396,10 @@ float ShadowTexel( uint recordIndex, ShadowMetadata record, uint face, float3 sa
 }
 
 // Percentage-closer soft shadows: blocker search, geometric penumbra, filtering.
+// Fernando, "Percentage-Closer Soft Shadows", SIGGRAPH 2005:
+// https://download.nvidia.com/developer/presentations/2005/SIGGRAPH/PCSS.pdf
+// Myers, Fernando and Bavoil's 2008 integration guide supplies the three-stage
+// implementation below; disk taps use Mikoto's golden-angle distribution.
 // https://developer.download.nvidia.com/assets/gamedev/docs/PCSS_Integration.pdf
 // Distribute shadow-filter taps over a disk using the golden angle. The square-root radial
 // mapping gives approximately uniform sample density over disk area.

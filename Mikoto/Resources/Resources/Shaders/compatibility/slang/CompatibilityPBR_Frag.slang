@@ -83,7 +83,7 @@ float3 SurfaceNormal( SurfaceInput input ) {
 
 [shader( "fragment" )]
 float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Target {
-    // Same material inputs as PBR_MetallicRoughness_Frag.slang, using fixed slots.
+    // Same material inputs as PBR_Shading_Frag.slang, using fixed slots.
     float4 base = baseColor.Sample( materialSampler, SurfaceUV( input, draw.UVSets.x ) );
     if ( ( draw.Material.w & kBaseColorSRGB ) == 0u ) {
         base.rgb = pow( max( base.rgb, 0.0 ), 2.2 );

@@ -1,6 +1,6 @@
 Uses Separable SSS. Copyright (C) 2012 by Jorge Jimenez and Diego Gutierrez.
 Source: https://github.com/iryoku/separable-sss
-Adapted transmission equations are used in PBR_MetallicRoughness_Frag.slang.
+Adapted transmission equations are used in PBR_Shading_Frag.slang.
 
 Copyright (C) 2012 Jorge Jimenez (jorge@iryoku.com)
 Copyright (C) 2012 Diego Gutierrez (diegog@unizar.es)

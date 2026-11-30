@@ -18,4 +18,4 @@
 // implementation keeps material evaluation and shadow conventions identical.
 
 #define MKT_SSR_CAPTURE
-#include "PBR_MetallicRoughness_Frag.slang"
+#include "PBR_Shading_Frag.slang"

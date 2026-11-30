@@ -23,7 +23,7 @@
 // https://pbr-book.org/4ed/Sampling_Algorithms/Sampling_Multidimensional_Functions
 // Map the 2D sample into the camera aperture domain. Lens sampling changes the ray origin while
 // the focus point remains shared.
-float2 SampleLensDisk( float2 sample ) {
+float2 SampleConcentricDisk( float2 sample ) {
     float2 offset = 2.0 * sample - 1.0;
     if ( all( offset == 0.0 ) ) {
         return float2( 0.0 );
@@ -49,7 +49,7 @@ void ApplyDepthOfField( float4 right, float4 up, float3 forward, float2 sample,
     // Intersect the pinhole ray with a plane perpendicular to camera forward.
     // https://pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models
     float3 focus = origin + direction * ( up.w / max( dot( direction, forward ), 1e-6 ) );
-    float2 lens = right.w * SampleLensDisk( sample );
+    float2 lens = right.w * SampleConcentricDisk( sample );
     origin += right.xyz * lens.x + up.xyz * lens.y;
     direction = normalize( focus - origin );
 }
@@ -60,8 +60,10 @@ void GenerateCameraRay( uint2 pixel, float2 jitter, out float3 origin, out float
     float2 ndc = ( float2( pixel ) + jitter ) / float2( DispatchRaysDimensions().xy ) * 2.0 - 1.0;
     float4 nearPoint = mul( Parameters.mInverseViewProjection, float4( ndc.x, -ndc.y, 0.0, 1.0 ) );
     float4 farPoint = mul( Parameters.mInverseViewProjection, float4( ndc.x, -ndc.y, 0.5, 1.0 ) );
+
     nearPoint /= nearPoint.w;
     farPoint /= farPoint.w;
+
     // An orthographic ray starts on the near plane at this pixel.
     origin = Parameters.mCamera.w != 0.0 ? nearPoint.xyz : Parameters.mCamera.xyz;
     direction = normalize( farPoint.xyz - origin );

@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "base/PathTracing_Constants.slang"
 #include "base/TextureTransform_Helpers.slang"
 #include "base/BufferReference.slang"
 #include "base/PushConstants.slang"
@@ -58,22 +59,6 @@ struct PushParameters {
 
 MKT_DECLARE_PUSH_CONSTANT_BUFFER( PushParameters, Push );
 #define Parameters LoadBufferValue<FrameParameters>( Push.mFrame, 0 )
-
-// Hardware stages provide intersections; raygen implements PBRT's Li() loop.
-// https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
-static const float RAY_MISS_DISTANCE = -1.0;
-static const float RAY_MAX_DISTANCE = 1e30;
-static const uint RAY_ALL_INSTANCES = 0xffu;
-static const uint MAX_OCCLUSION_HISTORY_SAMPLES = 4096u;
-
-// CPU counterparts: RayTracing.hh flags, kHybridHistoryLimit and
-// RayTracingConfiguration::kMaxShadowSamplesPerFrame. Direct history is
-// independent of the indirect SPP counter, including when NRD is enabled.
-static const uint kHybridReflectionsOption = 1u << 0;
-static const uint kHybridGiOption = 1u << 1;
-static const uint kHybridShadowHistoryOption = 1u << 2;
-static const uint kHybridShadowHistoryLimit = 256u;
-static const uint kMaxHybridShadowSamplesPerFrame = 16u;
 
 [raypayload] struct Hit {
     float mDistance : read( caller ) : write( caller, closesthit, miss );
@@ -187,16 +172,16 @@ TextureTransformRows GetMaterialTextureTransform( uint index, uint map ) {
 
 // PBRT offsets outside the position's uncertainty interval, then rounds outward.
 // https://pbr-book.org/4ed/Shapes/Managing_Rounding_Error
-float NextFloat( float value, bool upward ) {
-    if ( isinf( value ) && ( upward == ( value > 0.0 ) ) ) {
+float NextFloat( float value, bool shouldRoundUp ) {
+    if ( isinf( value ) && ( shouldRoundUp == ( value > 0.0 ) ) ) {
         return value;
     }
     if ( value == 0.0 ) {
-        return asfloat( upward ? 1u : 0x80000001u );
+        return asfloat( shouldRoundUp ? 1u : 0x80000001u );
     }
 
     uint bits = asuint( value );
-    return asfloat( upward == ( value > 0.0 ) ? bits + 1u : bits - 1u );
+    return asfloat( shouldRoundUp == ( value > 0.0 ) ? bits + 1u : bits - 1u );
 }
 
 float3 OffsetRayOrigin( float3 position, float3 error, float3 normal, float3 direction ) {

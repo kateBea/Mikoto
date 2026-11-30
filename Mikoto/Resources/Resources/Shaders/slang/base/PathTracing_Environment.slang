@@ -20,32 +20,32 @@
 // Sample the scene atmosphere, environment faces or panorama in world space.
 
 bool HasAtmosphere() {
-    return Effects().mControl.x != 0.0;
+    return GetViewEffects().mControl.x != 0.0;
 }
-float3 AtmosWorldOrigin( AtmosphereData a, float3 world ) {
+float3 GetAtmosphereWorldOrigin( AtmosphereData a, float3 world ) {
     return AtmosClampGround( a, AtmosPlanetPosition( a, world ) );
 }
-float3 Environment( float3 direction, bool primary = false ) {
+float3 EvaluateEnvironmentRadiance( float3 direction, bool isPrimaryCameraRay = false ) {
     if ( HasAtmosphere() ) {
         AtmosphereData a = Atmosphere();
-        if ( primary && a.mSunIlluminance.w < 0.5 ) {
+        if ( isPrimaryCameraRay && a.mSunIlluminance.w < 0.5 ) {
             return float3( 0 );
         }
         // Sky radiance is HDR and already includes the configured sun intensity.
-        float3 observer = AtmosWorldOrigin( a, Parameters.mCamera.xyz );
+        float3 observer = GetAtmosphereWorldOrigin( a, Parameters.mCamera.xyz );
         float3 sky = AtmosRead( 2, AtmosSkyUv( a, observer, direction ) ).rgb;
         // Scene directional lights are sampled explicitly. Keep their sun disk
         // out of secondary misses to avoid counting the same direct light twice.
-        if ( primary ) {
+        if ( isPrimaryCameraRay ) {
             float angle = acos( clamp( dot( direction, a.mSunDirection.xyz ), -1, 1 ) );
             float disk = 1 - smoothstep( a.mSunDirection.w - 1e-5, a.mSunDirection.w + 1e-5, angle );
             float solidAngle = AtmosPi * pow( sin( a.mSunDirection.w ), 2 );
             sky += disk * a.mSunIlluminance.xyz / max( solidAngle, 1e-6 ) *
                    AtmosSunTransmittance( a, observer, direction );
         }
-        return min( sky, float3( 60000 ) );
+        return min( sky, float3( kMaxEnvironmentRadiance ) );
     }
-    if ( SceneData().mHasFaces != 0 ) {
+    if ( GetSceneData().mHasFaces != 0 ) {
         // Inverse of the cubemap face directions used by raster sky lighting.
         float3 axis = abs( direction );
         uint face;
@@ -62,13 +62,13 @@ float3 Environment( float3 direction, bool primary = false ) {
             face = direction.z >= 0.0 ? 4u : 5u;
             uv = float2( direction.z >= 0.0 ? direction.x : -direction.x, -direction.y ) / axis.z;
         }
-        return max( MaterialMap( LoadBufferValue<uint>( Parameters.mData, SceneData().mFaceOffset + face * 4 ) )
+        return max( GetMaterialTexture( LoadBufferValue<uint>( Parameters.mData, GetSceneData().mFaceOffset + face * sizeof( uint ) ) )
                         .SampleLevel( GetAtmosphereSampler(), uv * 0.5 + 0.5, 0 )
                         .rgb,
                    0.0 ) *
-               Effects().mBackground.w;
+               GetViewEffects().mBackground.w;
     }
-    int index = SceneData().mEnvironment;
+    int index = GetSceneData().mEnvironment;
     if ( index < 0 ) {
         // Hybrid GI must not invent environment illumination when raster IBL
         // has no map. Preserve the standalone path tracer's fallback sky.
@@ -76,9 +76,9 @@ float3 Environment( float3 direction, bool primary = false ) {
             return float3( 0.0 );
         }
         return lerp( float3( 0.04, 0.05, 0.08 ), float3( 0.35, 0.5, 0.8 ), saturate( direction.y * 0.5 + 0.5 ) ) *
-               Effects().mBackground.w;
+               GetViewEffects().mBackground.w;
     }
     float2 uv = float2( atan2( direction.z, direction.x ) / ( 2.0 * PI ) + 0.5,
         acos( clamp( direction.y, -1.0, 1.0 ) ) / PI );
-    return max( Map( index, uv ).rgb, 0.0 ) * Effects().mBackground.w;
+    return max( SampleMaterialTexture( index, uv ).rgb, 0.0 ) * GetViewEffects().mBackground.w;
 }

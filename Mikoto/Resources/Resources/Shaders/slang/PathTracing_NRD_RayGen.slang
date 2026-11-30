@@ -12,11 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Keep the SDK path in a separate shader variant. Disabling NRD then restores
-// the original transport kernel's register footprint as well as its accumulation.
+// Independent NRD entry point: compile only the requested signal-producing path.
+// Opening this variant no longer includes another shader entry through a macro.
+#include "base/PathTracing_RayGeneration.slang"
+#include "base/PathTracing_Pixel.slang"
 
-// Enable the NRD signal-producing variant of the shared ray-generation shader. Surface-guide
-// generation and radiance demodulation are defined in the denoiser helpers.
+#if MKT_NRD_AVAILABLE
+#include "base/Denoiser_Helpers.slang"
+#endif
 
-#define MKT_NRD_TRACE 1
-#include "PathTracing_RayGen.slang"
+[shader( "raygeneration" )]
+void main() {
+    const uint2 pixel = DispatchRaysIndex().xy;
+    RenderAmbientOcclusion( pixel );
+
+#if MKT_NRD_AVAILABLE
+    RenderDenoiserInputs( pixel );
+#else
+    RenderRawLighting( pixel );
+#endif
+}

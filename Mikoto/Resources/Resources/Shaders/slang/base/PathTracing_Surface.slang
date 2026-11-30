@@ -23,21 +23,33 @@
 #include "Checkerboard_Helpers.slang"
 
 // Decode the glTF surface, then filter hardware intersections for visibility and shadows.
+// Match the existing authoring clamp: alpha_min = 0.025^2 in the opaque GGX BSDF.
+static const float kMinPerceptualRoughness = 0.025;
+// Conservative floors for footprint projection; these preserve the old grazing
+// angle and degenerate triangle/UV behavior rather than adding new validation.
+static const float kMinFootprintCosine = 1e-3;
+static const float kMinTriangleDoubleArea = 1e-12;
+static const float kMinUvDeterminant = 1e-10;
+static const float kMinShadingVectorLengthSquared = 1e-12;
+static const float kAlphaOpaqueTolerance = 1e-6;
+static const float kDeterministicAlphaThreshold = 0.5;
 
-float3 Linear( float3 value ) {
+// IEC sRGB's piecewise transfer function, not a single gamma approximation.
+// Keep the published coefficients visible so the formula is easy to recognize.
+float3 SrgbToLinear( float3 value ) {
     return select( value <= 0.04045, value / 12.92, pow( ( value + 0.055 ) / 1.055, 2.4 ) );
 }
 
-float4 Map( int index, float2 uv, float2 dx = float2( 0 ), float2 dy = float2( 0 ) ) {
+float4 SampleMaterialTexture( int index, float2 uv, float2 dx = float2( 0 ), float2 dy = float2( 0 ) ) {
     if ( index < 0 ) {
         return float4( 1.0 );
     }
     // Ray stages have no implicit raster derivatives. Supply the projected
     // footprint explicitly so both mip selection and anisotropy can operate.
-    return MaterialMap( uint( index ) ).SampleGrad( MaterialSampler(), uv, dx, dy );
+    return GetMaterialTexture( uint( index ) ).SampleGrad( GetMaterialSampler(), uv, dx, dy );
 }
 
-float2 UV( float4 uv, int set ) {
+float2 GetMaterialTexCoord( float4 uv, int set ) {
     return set == 0 ? uv.xy : uv.zw;
 }
 
@@ -48,14 +60,14 @@ float4 GetMaterialMap( uint materialIndex, int texture, uint map, int set, float
         return float4( 1.0 );
     }
     TextureTransformRows transform = GetMaterialTextureTransform( materialIndex, map );
-    return Map( texture, GetTextureTransformUV( transform, UV( uv, set ) ),
-        GetTextureTransformGradient( transform, UV( dx, set ) ),
-        GetTextureTransformGradient( transform, UV( dy, set ) ) );
+    return SampleMaterialTexture( texture, GetTextureTransformUV( transform, GetMaterialTexCoord( uv, set ) ),
+        GetTextureTransformGradient( transform, GetMaterialTexCoord( dx, set ) ),
+        GetTextureTransformGradient( transform, GetMaterialTexCoord( dy, set ) ) );
 }
 
 // Resolve hit geometry and material textures into transport coefficients. Texture coordinates,
 // normals and material model are evaluated once before sampling the next event.
-Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = false, float3 toEye = float3( 0 ) ) {
+Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQuery = false, float3 toEye = float3( 0 ) ) {
     uint3 indices = LoadTriangleIndices( triangle );
     VertexRecord a = LoadBufferValue<VertexRecord>( Parameters.mVertices, indices.x * sizeof( VertexRecord ) );
     VertexRecord b = LoadBufferValue<VertexRecord>( Parameters.mVertices, indices.y * sizeof( VertexRecord ) );
@@ -63,37 +75,37 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
     MaterialRecord material = LoadMaterialRecord( uint( a.mPosition.w ) );
     float3 weights = float3( 1.0 - barycentrics.x - barycentrics.y, barycentrics );
 
-    Surface s = ( Surface )0;
-    s.mPosition = a.mPosition.xyz * weights.x + b.mPosition.xyz * weights.y + c.mPosition.xyz * weights.z;
+    Surface surface = ( Surface )0;
+    surface.mPosition = a.mPosition.xyz * weights.x + b.mPosition.xyz * weights.y + c.mPosition.xyz * weights.z;
     // PBRT's gamma(7) bound for barycentric interpolation of sampled triangles.
     // Hardware hits replace this with the reconstruction bounds from closest hit.
     // https://pbr-book.org/4ed/Shapes/Triangle_Meshes
-    s.mPositionError = 4.172327e-7 * ( abs( weights.x * a.mPosition.xyz ) +
+    surface.mPositionError = 4.172327e-7 * ( abs( weights.x * a.mPosition.xyz ) +
                                         abs( weights.y * b.mPosition.xyz ) + abs( weights.z * c.mPosition.xyz ) );
-    s.mPositionError += dot( abs( weights ), float3( a.mNormal.w, b.mNormal.w, c.mNormal.w ) );
-    s.mGeometricNormal = normalize( cross( b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz ) );
-    s.mAlpha = 1.0;
-    s.mAlphaMode = uint( material.mValues.z );
-    s.mCutoff = material.mValues.w;
-    s.mDoubleSided = material.mExtra.y != 0.0;
-    s.mModel = material.mProperties.x;
-    s.mMaterial = uint( a.mPosition.w );
-    s.mProfile = material.mProperties.z;
-    s.mThinWalled = material.mProperties.y != 0;
-    s.mIOR = material.mOptical.x;
-    s.mTransmission = material.mOptical.y;
-    s.mThickness = material.mOptical.z;
-    s.mAbsorption = material.mAbsorption.xyz;
-    s.mScattering = material.mScattering.xyz;
-    s.mAnisotropy = material.mAbsorption.w;
-    s.mDoubleSided = s.mDoubleSided || s.mModel == MATERIAL_SUBSURFACE || s.mModel == MATERIAL_DIELECTRIC;
-    s.mAreaLight = material.mEmission.w != 0.0;
-    s.mEmissionTwoSided = s.mAreaLight ? material.mEmission.w > 1.0 : s.mDoubleSided;
-    s.mEmissionOnly = material.mExtra.z != 0.0;
+    surface.mPositionError += dot( abs( weights ), float3( a.mNormal.w, b.mNormal.w, c.mNormal.w ) );
+    surface.mGeometricNormal = normalize( cross( b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz ) );
+    surface.mAlpha = 1.0;
+    surface.mAlphaMode = uint( material.mValues.z );
+    surface.mCutoff = material.mValues.w;
+    surface.mIsDoubleSided = material.mExtra.y != 0.0;
+    surface.mModel = material.mProperties.x;
+    surface.mMaterial = uint( a.mPosition.w );
+    surface.mProfile = material.mProperties.z;
+    surface.mIsThinWalled = material.mProperties.y != 0;
+    surface.mIOR = material.mOptical.x;
+    surface.mTransmission = material.mOptical.y;
+    surface.mThickness = material.mOptical.z;
+    surface.mAbsorption = material.mAbsorption.xyz;
+    surface.mScattering = material.mScattering.xyz;
+    surface.mAnisotropy = material.mAbsorption.w;
+    surface.mIsDoubleSided = surface.mIsDoubleSided || surface.mModel == MATERIAL_SUBSURFACE || surface.mModel == MATERIAL_DIELECTRIC;
+    surface.mIsAreaLight = material.mEmission.w != 0.0;
+    surface.mIsEmissionTwoSided = surface.mIsAreaLight ? material.mEmission.w > 1.0 : surface.mIsDoubleSided;
+    surface.mIsEmissionOnly = material.mExtra.z != 0.0;
 
     // Opaque visibility needs sidedness only; alpha coverage still needs textures.
-    if ( visibilityOnly && s.mAlphaMode == 0 ) {
-        return s;
+    if ( isVisibilityQuery && surface.mAlphaMode == kAlphaModeOpaque ) {
+        return surface;
     }
 
     float4 uvA = a.mUV * material.mUVTransform.xyxy + material.mUVTransform.zwzw;
@@ -118,21 +130,21 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
         GenerateCameraRay( pixel, float2( 1.5, 0.5 ), originX, directionX );
         GenerateCameraRay( pixel, float2( 0.5, 1.5 ), originY, directionY );
         float3 incoming = dot( toEye, toEye ) > 0 ? -normalize( toEye ) : cameraDirection;
-        float distance = length( s.mPosition - cameraOrigin );
+        float distance = length( surface.mPosition - cameraOrigin );
         worldDx = originX - cameraOrigin + distance * ( directionX - cameraDirection );
         worldDy = originY - cameraOrigin + distance * ( directionY - cameraDirection );
-        float cosine = dot( incoming, s.mGeometricNormal );
-        cosine = ( cosine < 0 ? -1 : 1 ) * max( abs( cosine ), 1e-3 );
-        worldDx -= incoming * dot( worldDx, s.mGeometricNormal ) / cosine;
-        worldDy -= incoming * dot( worldDy, s.mGeometricNormal ) / cosine;
+        float cosine = dot( incoming, surface.mGeometricNormal );
+        cosine = ( cosine < 0 ? -1 : 1 ) * max( abs( cosine ), kMinFootprintCosine );
+        worldDx -= incoming * dot( worldDx, surface.mGeometricNormal ) / cosine;
+        worldDy -= incoming * dot( worldDy, surface.mGeometricNormal ) / cosine;
 
         // Project the pixel's world-space footprint into both authored UV sets.
         // At secondary hits this is a conservative camera-cone approximation.
         float3 edge1 = b.mPosition.xyz - a.mPosition.xyz;
         float3 edge2 = c.mPosition.xyz - a.mPosition.xyz;
-        float area = max( length( cross( edge1, edge2 ) ), 1e-12 );
-        float3 reciprocal1 = cross( edge2, s.mGeometricNormal ) / area;
-        float3 reciprocal2 = cross( s.mGeometricNormal, edge1 ) / area;
+        float area = max( length( cross( edge1, edge2 ) ), kMinTriangleDoubleArea );
+        float3 reciprocal1 = cross( edge2, surface.mGeometricNormal ) / area;
+        float3 reciprocal2 = cross( surface.mGeometricNormal, edge1 ) / area;
         uvDx = ( uvB - uvA ) * dot( reciprocal1, worldDx ) + ( uvC - uvA ) * dot( reciprocal2, worldDx );
         uvDy = ( uvB - uvA ) * dot( reciprocal1, worldDy ) + ( uvC - uvA ) * dot( reciprocal2, worldDy );
     }
@@ -142,14 +154,14 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
     // the UVs used for shading while the geometric intersection stays fixed.
     float3 heightDu = 0.0;
     float3 heightDv = 0.0;
-    bool heightFrame = HeightTangents( b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz,
-        UV( uvB - uvA, material.mHeightInfo.y ), UV( uvC - uvA, material.mHeightInfo.y ), heightDu, heightDv );
-    float2 heightUV = UV( uv, material.mHeightInfo.y );
+    bool hasHeightTangentFrame = HeightTangents( b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz,
+        GetMaterialTexCoord( uvB - uvA, material.mHeightInfo.y ), GetMaterialTexCoord( uvC - uvA, material.mHeightInfo.y ), heightDu, heightDv );
+    float2 heightUV = GetMaterialTexCoord( uv, material.mHeightInfo.y );
 
     static const uint parallaxMode = 2u;
-    if ( !visibilityOnly && material.mHeightInfo.x >= 0 && uint( material.mHeightMapping.z ) == parallaxMode && heightFrame && dot( toEye, toEye ) > 0.0 ) {
-        heightUV = HeightParallax( MaterialMap( uint( material.mHeightInfo.x ) ), MaterialSampler(), heightUV,
-            normalize( toEye ), s.mGeometricNormal, heightDu, heightDv, material.mHeightMapping.x,
+    if ( !isVisibilityQuery && material.mHeightInfo.x >= 0 && uint( material.mHeightMapping.z ) == parallaxMode && hasHeightTangentFrame && dot( toEye, toEye ) > 0.0 ) {
+        heightUV = HeightParallax( GetMaterialTexture( uint( material.mHeightInfo.x ) ), GetMaterialSampler(), heightUV,
+            normalize( toEye ), surface.mGeometricNormal, heightDu, heightDv, material.mHeightMapping.x,
             material.mHeightMapping.y, uint( material.mHeightMapping.w ) );
 
         if ( material.mHeightInfo.y == 0 ) {
@@ -161,50 +173,50 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
     }
 
     float4 color = a.mColor * weights.x + b.mColor * weights.y + c.mColor * weights.z;
-    float4 texel = GetMaterialMap( s.mMaterial, material.mMaps.x, material.mExtra.w > 0.0 ? MaterialMapDiffuse : MaterialMapBaseColor, material.mUVSets.x, uv, uvDx, uvDy );
-    float4 base = material.mBase * float4( Linear( texel.rgb ), texel.a ) * color;
+    float4 texel = GetMaterialMap( surface.mMaterial, material.mMaps.x, material.mExtra.w > 0.0 ? MaterialMapDiffuse : MaterialMapBaseColor, material.mUVSets.x, uv, uvDx, uvDy );
+    float4 base = material.mBase * float4( SrgbToLinear( texel.rgb ), texel.a ) * color;
 
     if ( material.mCheckerboardColorA.w != 0.0 ) {
         // Integrate cells over the pixel instead of relying on a few random
         // point samples to resolve an arbitrarily high-frequency checkerboard.
-        base.rgb *= CheckerboardColor( s.mPosition, abs( worldDx ) + abs( worldDy ), s.mGeometricNormal, material.mCheckerboardColorA.rgb,
+        base.rgb *= CheckerboardColor( surface.mPosition, abs( worldDx ) + abs( worldDy ), surface.mGeometricNormal, material.mCheckerboardColorA.rgb,
             material.mCheckerboardColorB, material.mCheckerboardOffset.xyz );
     }
-    s.mAlpha = saturate( base.a );
-    if ( visibilityOnly ) {
-        return s;
+    surface.mAlpha = saturate( base.a );
+    if ( isVisibilityQuery ) {
+        return surface;
     }
 
     float3 normal = a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z;
-    s.mNormal = dot( normal, normal ) > 1e-12 ? normalize( normal ) : s.mGeometricNormal;
-    if ( dot( s.mNormal, s.mGeometricNormal ) < 0.0 ) {
-        s.mNormal = -s.mNormal;
+    surface.mNormal = dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : surface.mGeometricNormal;
+    if ( dot( surface.mNormal, surface.mGeometricNormal ) < 0.0 ) {
+        surface.mNormal = -surface.mNormal;
     }
 
-    if ( material.mHeightInfo.x >= 0 && material.mHeightMapping.z != 0.0 && heightFrame ) {
-        s.mNormal = HeightBumpNormal( MaterialMap( uint( material.mHeightInfo.x ) ), MaterialSampler(),
-            heightUV, s.mNormal, heightDu, heightDv, material.mHeightMapping.x );
+    if ( material.mHeightInfo.x >= 0 && material.mHeightMapping.z != 0.0 && hasHeightTangentFrame ) {
+        surface.mNormal = HeightBumpNormal( GetMaterialTexture( uint( material.mHeightInfo.x ) ), GetMaterialSampler(),
+            heightUV, surface.mNormal, heightDu, heightDv, material.mHeightMapping.x );
     }
 
     // Reconstruct the texture's tangent frame while rejecting degenerate UVs.
     if ( material.mMaps.w >= 0 ) {
-        TextureTransformRows normalTransform = GetMaterialTextureTransform( s.mMaterial, MaterialMapNormal );
-        float2 d1 = GetTextureTransformGradient( normalTransform, UV( uvB - uvA, material.mUVSets.w ) );
-        float2 d2 = GetTextureTransformGradient( normalTransform, UV( uvC - uvA, material.mUVSets.w ) );
+        TextureTransformRows normalTransform = GetMaterialTextureTransform( surface.mMaterial, MaterialMapNormal );
+        float2 d1 = GetTextureTransformGradient( normalTransform, GetMaterialTexCoord( uvB - uvA, material.mUVSets.w ) );
+        float2 d2 = GetTextureTransformGradient( normalTransform, GetMaterialTexCoord( uvC - uvA, material.mUVSets.w ) );
         float determinant = d1.x * d2.y - d1.y * d2.x;
-        if ( abs( determinant ) > 1e-10 ) {
+        if ( abs( determinant ) > kMinUvDeterminant ) {
             float3 tangent = ( ( b.mPosition.xyz - a.mPosition.xyz ) * d2.y -
                                  ( c.mPosition.xyz - a.mPosition.xyz ) * d1.y ) /
                              determinant;
-            tangent -= s.mNormal * dot( s.mNormal, tangent );
-            if ( dot( tangent, tangent ) > 1e-12 ) {
+            tangent -= surface.mNormal * dot( surface.mNormal, tangent );
+            if ( dot( tangent, tangent ) > kMinShadingVectorLengthSquared ) {
                 tangent = normalize( tangent );
-                float3 bitangent = cross( s.mNormal, tangent ) * sign( determinant );
-                float3 mapped = GetMaterialMap( s.mMaterial, material.mMaps.w, MaterialMapNormal, material.mUVSets.w, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
+                float3 bitangent = cross( surface.mNormal, tangent ) * sign( determinant );
+                float3 mapped = GetMaterialMap( surface.mMaterial, material.mMaps.w, MaterialMapNormal, material.mUVSets.w, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
                 mapped.xy *= material.mExtra.x;
-                normal = tangent * mapped.x + bitangent * mapped.y + s.mNormal * mapped.z;
-                if ( dot( normal, normal ) > 1e-12 ) {
-                    s.mNormal = normalize( normal );
+                normal = tangent * mapped.x + bitangent * mapped.y + surface.mNormal * mapped.z;
+                if ( dot( normal, normal ) > kMinShadingVectorLengthSquared ) {
+                    surface.mNormal = normalize( normal );
                 }
             }
         }
@@ -212,102 +224,102 @@ Surface Evaluate( uint triangle, float2 barycentrics, bool visibilityOnly = fals
 
     // Preserve glTF's RGB metallic/roughness and legacy specular/glossiness inputs.
     // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#metallic-roughness-material
-    float4 mr = GetMaterialMap( s.mMaterial, material.mMaps.y, material.mExtra.w > 0.0 ? MaterialMapSpecularGlossiness : MaterialMapMetallicRoughness, material.mUVSets.y, uv, uvDx, uvDy );
-    s.mBase = max( base.rgb, 0.0 );
-    s.mEmission = max( material.mEmission.rgb * Linear( GetMaterialMap( s.mMaterial, material.mMaps.z, MaterialMapEmissive, material.mUVSets.z, uv, uvDx, uvDy ).rgb ), 0.0 );
-    s.mMetallic = saturate( material.mValues.x * mr.b );
-    s.mRoughness = clamp( material.mValues.y * mr.g, 0.0, 1.0 );
-    s.mF90 = 1.0;
-    s.mSpecularStrength = 1.0;
-    s.mDielectricF0 = float3( 0.04 );
-    s.mCustomSpecular = material.mSpecularOptions.x != 0 && material.mExtra.w == 0.0 &&
-        ( s.mModel == MATERIAL_PBR || s.mModel == MATERIAL_CLEAR_COAT || s.mModel == MATERIAL_DIELECTRIC );
-    if ( s.mCustomSpecular ) {
+    float4 mr = GetMaterialMap( surface.mMaterial, material.mMaps.y, material.mExtra.w > 0.0 ? MaterialMapSpecularGlossiness : MaterialMapMetallicRoughness, material.mUVSets.y, uv, uvDx, uvDy );
+    surface.mBase = max( base.rgb, 0.0 );
+    surface.mEmission = max( material.mEmission.rgb * SrgbToLinear( GetMaterialMap( surface.mMaterial, material.mMaps.z, MaterialMapEmissive, material.mUVSets.z, uv, uvDx, uvDy ).rgb ), 0.0 );
+    surface.mMetallic = saturate( material.mValues.x * mr.b );
+    surface.mRoughness = clamp( material.mValues.y * mr.g, 0.0, 1.0 );
+    surface.mF90 = 1.0;
+    surface.mSpecularStrength = 1.0;
+    surface.mDielectricF0 = float3( 0.04 );
+    surface.mHasCustomSpecular = material.mSpecularOptions.x != 0 && material.mExtra.w == 0.0 &&
+        ( surface.mModel == MATERIAL_PBR || surface.mModel == MATERIAL_CLEAR_COAT || surface.mModel == MATERIAL_DIELECTRIC );
+    if ( surface.mHasCustomSpecular ) {
         // KHR_materials_specular: preserve independent UVs and explicit mip
         // footprints; only colour RGB is decoded from sRGB.
         int4 info = material.mSpecularTextureInfo;
-        s.mSpecularStrength = material.mSpecularColorStrength.a * GetMaterialMap( s.mMaterial, info.x, MaterialMapSpecularStrength, info.z, uv, uvDx, uvDy ).a;
-        float3 color = material.mSpecularColorStrength.rgb * GetSpecularLinearColor( GetMaterialMap( s.mMaterial, info.y, MaterialMapSpecularColor, info.w, uv, uvDx, uvDy ).rgb );
-        if ( s.mModel == MATERIAL_DIELECTRIC ) {
-            float ratio = ( s.mIOR - 1.0 ) / ( s.mIOR + 1.0 );
-            s.mDielectricF0 = float3( ratio * ratio );
+        surface.mSpecularStrength = material.mSpecularColorStrength.a * GetMaterialMap( surface.mMaterial, info.x, MaterialMapSpecularStrength, info.z, uv, uvDx, uvDy ).a;
+        float3 color = material.mSpecularColorStrength.rgb * GetSpecularLinearColor( GetMaterialMap( surface.mMaterial, info.y, MaterialMapSpecularColor, info.w, uv, uvDx, uvDy ).rgb );
+        if ( surface.mModel == MATERIAL_DIELECTRIC ) {
+            float ratio = ( surface.mIOR - 1.0 ) / ( surface.mIOR + 1.0 );
+            surface.mDielectricF0 = float3( ratio * ratio );
         }
-        s.mDielectricF0 = GetSpecularInterfaceF0( s.mDielectricF0, color );
-        s.mF90 = lerp( s.mSpecularStrength, 1.0, s.mMetallic );
+        surface.mDielectricF0 = GetSpecularInterfaceF0( surface.mDielectricF0, color );
+        surface.mF90 = lerp( surface.mSpecularStrength, 1.0, surface.mMetallic );
     }
-    s.mF0 = lerp( s.mDielectricF0 * s.mSpecularStrength, s.mBase, s.mMetallic );
+    surface.mF0 = lerp( surface.mDielectricF0 * surface.mSpecularStrength, surface.mBase, surface.mMetallic );
     if ( material.mExtra.w > 0.0 ) {
-        s.mF0 = material.mSpecular.rgb * Linear( mr.rgb );
-        s.mRoughness = clamp( 1.0 - ( 1.0 - material.mValues.y ) * mr.a, 0.025, 1.0 );
+        surface.mF0 = material.mSpecular.rgb * SrgbToLinear( mr.rgb );
+        surface.mRoughness = clamp( 1.0 - ( 1.0 - material.mValues.y ) * mr.a, kMinPerceptualRoughness, 1.0 );
     }
     // KHR_materials_sheen. Ray stages use the same selected visibility model
     // and directional-albedo table as raster, with explicit texture gradients.
-    s.mSheenColor = material.mSheenColorRoughness.rgb;
-    s.mSheenRoughness = material.mSheenColorRoughness.a;
-    s.mUseSimplerVisibilityTerm = material.mSheenOptions.x != 0;
-    if ( any( s.mSheenColor > 0.0 ) ) {
+    surface.mSheenColor = material.mSheenColorRoughness.rgb;
+    surface.mSheenRoughness = material.mSheenColorRoughness.a;
+    surface.mUseSimplerVisibilityTerm = material.mSheenOptions.x != 0;
+    if ( any( surface.mSheenColor > 0.0 ) ) {
         int4 sheenInfo = material.mSheenTextureInfo;
-        s.mSheenColor *= GetSheenLinearColor( GetMaterialMap( s.mMaterial, sheenInfo.x, MaterialMapSheenColor, sheenInfo.z, uv, uvDx, uvDy ).rgb );
-        s.mSheenRoughness *= GetMaterialMap( s.mMaterial, sheenInfo.y, MaterialMapSheenRoughness, sheenInfo.w, uv, uvDx, uvDy ).a;
-        s.mSheenAlbedo = GetSheenDirectionalAlbedo( MaterialMap( Parameters.mSheenAlbedoLut ),
-            saturate( abs( dot( s.mNormal, toEye ) ) ), s.mSheenRoughness, s.mUseSimplerVisibilityTerm );
+        surface.mSheenColor *= GetSheenLinearColor( GetMaterialMap( surface.mMaterial, sheenInfo.x, MaterialMapSheenColor, sheenInfo.z, uv, uvDx, uvDy ).rgb );
+        surface.mSheenRoughness *= GetMaterialMap( surface.mMaterial, sheenInfo.y, MaterialMapSheenRoughness, sheenInfo.w, uv, uvDx, uvDy ).a;
+        surface.mSheenAlbedo = GetSheenDirectionalAlbedo( GetMaterialTexture( Parameters.mSheenAlbedoLut ),
+            saturate( abs( dot( surface.mNormal, toEye ) ) ), surface.mSheenRoughness, surface.mUseSimplerVisibilityTerm );
     }
 
-    if ( s.mModel == MATERIAL_CONDUCTOR ) {
-        s.mMetallic = 1.0;
+    if ( surface.mModel == MATERIAL_CONDUCTOR ) {
+        surface.mMetallic = 1.0;
     }
-    if ( s.mModel == MATERIAL_UNLIT ) {
-        s.mEmission += s.mBase;
-        s.mEmissionOnly = true;
+    if ( surface.mModel == MATERIAL_UNLIT ) {
+        surface.mEmission += surface.mBase;
+        surface.mIsEmissionOnly = true;
     }
-    return s;
+    return surface;
 }
 
 // Move a secondary-ray origin to the side of the geometric surface selected by its outgoing
 // direction. This reduces self-intersection without changing the shading normal.
-float3 Offset( Surface s, float3 direction ) {
-    return OffsetRayOrigin( s.mPosition, s.mPositionError, s.mGeometricNormal, direction );
+float3 GetOffsetRayOrigin( Surface surface, float3 direction ) {
+    return OffsetRayOrigin( surface.mPosition, surface.mPositionError, surface.mGeometricNormal, direction );
 }
 
 // Trace and evaluate a usable surface, applying the material coverage rules while traversing
 // candidate hits.
-bool Intersect( float3 origin, float3 direction, float maximum, inout uint random, out Surface surface, out Hit hit,
-    bool opaqueOnly = false, bool visibilityOnly = false, bool deterministicCoverage = false ) {
+bool IntersectSurface( float3 origin, float3 direction, float maximum, inout uint random, out Surface surface, out Hit hit,
+    bool shouldSkipTranslucentSurfaces = false, bool isVisibilityQuery = false, bool useDeterministicAlphaCoverage = false ) {
     RayDesc ray = { origin, 0.0, direction, maximum };
     surface = ( Surface )0;
     hit = ( Hit )0;
 
     // Engine adapter: retry nearest hits to implement glTF sidedness and coverage
     // on opaque BLASes. Advancing one representable t avoids skipping thin layers.
-    static const uint maxCoverageLayers = 128u;
-    for ( uint layer = 0; layer < maxCoverageLayers; ++layer ) {
+    static const uint kMaxAlphaCoverageLayers = 128u;
+    for ( uint layer = 0; layer < kMaxAlphaCoverageLayers; ++layer ) {
         hit.mDistance = RAY_MISS_DISTANCE;
-        TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_ALL_INSTANCES, 0, 1, 0, ray, hit );
+        TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_ALL_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
         if ( hit.mDistance < 0.0 ) {
             return false;
         }
 
-        surface = Evaluate( hit.mTriangle, hit.mBarycentrics, visibilityOnly, -direction );
+        surface = EvaluateSurface( hit.mTriangle, hit.mBarycentrics, isVisibilityQuery, -direction );
         surface.mPosition = hit.mPosition;
         surface.mPositionError = hit.mPositionError;
         surface.mGeometricNormal = hit.mGeometricNormal;
-        bool back = dot( surface.mGeometricNormal, direction ) > 0.0;
-        surface.mFrontFace = !back;
-        bool translucent = surface.mAlphaMode == 2 && surface.mAlpha < 1.0 - 1e-6;
-        bool reject = ( !surface.mDoubleSided && !surface.mAreaLight && back ) || ( opaqueOnly && translucent ) ||
-                      ( surface.mAlphaMode == 1 && surface.mAlpha < surface.mCutoff ) ||
-                      ( translucent && ( deterministicCoverage ? surface.mAlpha < .5 : Random( random ) >= surface.mAlpha ) );
-        if ( !reject ) {
+        bool isBackFace = dot( surface.mGeometricNormal, direction ) > 0.0;
+        surface.mIsFrontFace = !isBackFace;
+        bool isTranslucentSurface = surface.mAlphaMode == kAlphaModeBlend && surface.mAlpha < 1.0 - kAlphaOpaqueTolerance;
+        bool shouldRejectIntersection = ( !surface.mIsDoubleSided && !surface.mIsAreaLight && isBackFace ) || ( shouldSkipTranslucentSurfaces && isTranslucentSurface ) ||
+                      ( surface.mAlphaMode == kAlphaModeMask && surface.mAlpha < surface.mCutoff ) ||
+                      ( isTranslucentSurface && ( useDeterministicAlphaCoverage ? surface.mAlpha < kDeterministicAlphaThreshold : SamplePCG1D( random ) >= surface.mAlpha ) );
+        if ( !shouldRejectIntersection ) {
             // PBRT DiffuseAreaLight::L: the unlit back remains an opaque surface.
             // https://pbr-book.org/4ed/Light_Sources/Area_Lights
-            if ( surface.mAreaLight && !surface.mEmissionTwoSided && back ) {
+            if ( surface.mIsAreaLight && !surface.mIsEmissionTwoSided && isBackFace ) {
                 surface.mEmission = float3( 0.0 );
             }
 
             if ( dot( surface.mNormal, surface.mGeometricNormal ) < 0.0 ) {
                 surface.mNormal = -surface.mNormal;
             }
-            if ( back ) {
+            if ( isBackFace ) {
                 surface.mNormal = -surface.mNormal;
                 surface.mGeometricNormal = -surface.mGeometricNormal;
             }
@@ -324,14 +336,14 @@ bool Intersect( float3 origin, float3 direction, float maximum, inout uint rando
 
 // Check whether a finite surface connection is unobstructed. The endpoints and origin offset
 // use the same geometry convention as transport continuation.
-bool Visible( Surface s, float3 direction, float maximum, inout uint random ) {
+bool IsDirectionVisible( Surface surface, float3 direction, float maximum, inout uint random ) {
     Surface blocker;
     Hit hit;
-    return !Intersect( Offset( s, direction ), direction, maximum, random, blocker, hit, false, true );
+    return !IntersectSurface( GetOffsetRayOrigin( surface, direction ), direction, maximum, random, blocker, hit, false, true );
 }
 
-bool VisibleTo( Surface s, float3 target, inout uint random ) {
-    float3 origin = Offset( s, target - s.mPosition );
+bool IsSurfaceConnectionVisible( Surface surface, float3 target, inout uint random ) {
+    float3 origin = GetOffsetRayOrigin( surface, target - surface.mPosition );
     float3 delta = target - origin;
     float distance = length( delta );
     if ( distance <= 0.0 ) {
@@ -340,11 +352,11 @@ bool VisibleTo( Surface s, float3 target, inout uint random ) {
 
     Surface blocker;
     Hit hit;
-    return !Intersect( origin, delta / distance, NextFloat( distance, false ), random, blocker, hit, false, true );
+    return !IntersectSurface( origin, delta / distance, NextFloat( distance, false ), random, blocker, hit, false, true );
 }
 
-bool VisibleTo( Surface s, Surface light, inout uint random ) {
+bool IsSurfaceConnectionVisible( Surface surface, Surface light, inout uint random ) {
     // PBRT's SpawnRayTo offsets both ends before constructing a connection ray.
     // https://pbr-book.org/4ed/Shapes/Managing_Rounding_Error
-    return VisibleTo( s, Offset( light, s.mPosition - light.mPosition ), random );
+    return IsSurfaceConnectionVisible( surface, GetOffsetRayOrigin( light, surface.mPosition - light.mPosition ), random );
 }

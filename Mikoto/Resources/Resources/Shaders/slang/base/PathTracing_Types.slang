@@ -1,0 +1,91 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Shader-local interactions and scattering samples. Uploaded scene/frame records
+// remain in PathTracing_Common.slang; none of these types changes a CPU/GPU ABI.
+
+#pragma once
+
+#include "PathTracing_Constants.slang"
+
+struct Surface {
+    // Weighted F0/F90 also feed the denoiser guides; keep the unweighted
+    // dielectric interface for the scalar diffuse-energy subtraction.
+    float mF90;
+    float3 mDielectricF0;
+    float mSpecularStrength;
+    bool mHasCustomSpecular;
+
+    // KHR_materials_sheen, sampled independently from the base GGX lobe.
+    float3 mSheenColor;
+    float mSheenRoughness;
+    bool mUseSimplerVisibilityTerm;
+    float mSheenAlbedo;
+    float3 mPosition;
+    float3 mPositionError;
+    float3 mNormal;
+    float3 mGeometricNormal;
+    float3 mBase;
+    float3 mEmission;
+    float3 mF0;
+    float mRoughness;
+    float mMetallic;
+    float mAlpha;
+    float mCutoff;
+    uint mAlphaMode;
+    bool mIsDoubleSided;
+    bool mIsAreaLight;
+    bool mIsEmissionTwoSided;
+    bool mIsEmissionOnly;
+    uint mModel;
+    uint mMaterial;
+    uint mProfile;
+    float mIOR;
+    float mTransmission;
+    float mThickness;
+    float mAnisotropy;
+    float3 mAbsorption;
+    float3 mScattering;
+    bool mIsFrontFace;
+    bool mIsThinWalled;
+    bool mIsSubsurfaceExit;
+};
+
+struct BSDFSample {
+    float3 mDirection;
+    float3 mValue;
+    float mPDF;
+    float mEta;
+    bool mIsDelta;
+    bool mIsTransmitted;
+};
+
+struct PreviousVertex {
+    float3 mPosition;
+    float mBSDFPDF;
+    uint mLightCount;
+};
+
+struct MediumStack {
+    uint mMaterials[kPathMediumStackCapacity];
+    uint mCount;
+};
+
+struct MediumState {
+    float3 mAbsorption;
+    float3 mScattering;
+    float mIOR;
+    float mAnisotropy;
+};
+

@@ -13,15 +13,15 @@
 // https://pbr-book.org/3ed-2018/Light_Transport_II_Volume_Rendering/Sampling_Subsurface_Reflection_Functions
 static const uint BSSRDF_SAMPLES = 64;
 
-float4 BssrdfTable( Surface s, uint index, bool cdf = false ) {
-    return LoadBufferValue<float4>( Parameters.mData, s.mProfile + ( index + ( cdf ? BSSRDF_SAMPLES : 0 ) ) * sizeof( float4 ) );
+float4 GetBssrdfTableEntry( Surface surface, uint index, bool isCumulativeDistribution = false ) {
+    return LoadBufferValue<float4>( Parameters.mData, surface.mProfile + ( index + ( isCumulativeDistribution ? BSSRDF_SAMPLES : 0 ) ) * sizeof( float4 ) );
 }
 
 // Sample a diffusion-profile radius from the uploaded table. The returned radius determines
 // where to probe for a possible subsurface exit.
-float BssrdfRadius( Surface s, uint channel, float sample ) {
-    float extinction = s.mAbsorption[channel] + s.mScattering[channel];
-    float total = BssrdfTable( s, BSSRDF_SAMPLES - 1, true )[channel + 1];
+float SampleTabulatedBssrdfRadius( Surface surface, uint channel, float sample ) {
+    float extinction = surface.mAbsorption[channel] + surface.mScattering[channel];
+    float total = GetBssrdfTableEntry( surface, BSSRDF_SAMPLES - 1, true )[channel + 1];
     if ( extinction <= 0.0 || total <= 0.0 ) {
         return 0.0;
     }
@@ -30,7 +30,7 @@ float BssrdfRadius( Surface s, uint channel, float sample ) {
     uint high = BSSRDF_SAMPLES - 2;
     while ( low < high ) {
         uint mid = ( low + high + 1 ) / 2;
-        if ( BssrdfTable( s, mid, true )[channel + 1] <= target ) {
+        if ( GetBssrdfTableEntry( surface, mid, true )[channel + 1] <= target ) {
             low = mid;
         }
         else {
@@ -38,9 +38,9 @@ float BssrdfRadius( Surface s, uint channel, float sample ) {
         }
     }
 
-    float4 a = BssrdfTable( s, low );
-    float4 b = BssrdfTable( s, low + 1 );
-    float area = ( target - BssrdfTable( s, low, true )[channel + 1] ) / ( b.x - a.x );
+    float4 a = GetBssrdfTableEntry( surface, low );
+    float4 b = GetBssrdfTableEntry( surface, low + 1 );
+    float area = ( target - GetBssrdfTableEntry( surface, low, true )[channel + 1] ) / ( b.x - a.x );
     float start = a[channel + 1];
     float slope = b[channel + 1] - start;
     float denominator = start + sqrt( max( 0.0, start * start + 2.0 * slope * area ) );
@@ -48,30 +48,30 @@ float BssrdfRadius( Surface s, uint channel, float sample ) {
     return lerp( a.x, b.x, saturate( t ) ) / extinction;
 }
 
-float BssrdfRadial( Surface s, uint channel, float radius, bool pdf ) {
-    float extinction = s.mAbsorption[channel] + s.mScattering[channel];
+float EvaluateTabulatedBssrdfProfile( Surface surface, uint channel, float radius, bool shouldNormalizeAsPDF ) {
+    float extinction = surface.mAbsorption[channel] + surface.mScattering[channel];
     float optical = radius * extinction;
-    if ( extinction <= 0.0 || optical > BssrdfTable( s, BSSRDF_SAMPLES - 1 ).x ) {
+    if ( extinction <= 0.0 || optical > GetBssrdfTableEntry( surface, BSSRDF_SAMPLES - 1 ).x ) {
         return 0.0;
     }
     uint low = 0;
     uint high = BSSRDF_SAMPLES - 2;
     while ( low < high ) {
         uint mid = ( low + high + 1 ) / 2;
-        if ( BssrdfTable( s, mid ).x <= optical ) {
+        if ( GetBssrdfTableEntry( surface, mid ).x <= optical ) {
             low = mid;
         }
         else {
             high = mid - 1;
         }
     }
-    float4 a = BssrdfTable( s, low );
-    float4 b = BssrdfTable( s, low + 1 );
+    float4 a = GetBssrdfTableEntry( surface, low );
+    float4 b = GetBssrdfTableEntry( surface, low + 1 );
     float value = lerp( a[channel + 1], b[channel + 1], ( optical - a.x ) / ( b.x - a.x ) );
     // The first interval has profile(0)=0, so its area density has this finite limit.
     value = optical > 0.0 ? value / ( 2.0 * PI * optical ) : b[channel + 1] / ( 2.0 * PI * b.x );
-    if ( pdf ) {
-        float total = BssrdfTable( s, BSSRDF_SAMPLES - 1, true )[channel + 1];
+    if ( shouldNormalizeAsPDF ) {
+        float total = GetBssrdfTableEntry( surface, BSSRDF_SAMPLES - 1, true )[channel + 1];
         value = total > 0.0 ? value / total : 0.0;
     }
     return value * extinction * extinction;
@@ -81,21 +81,26 @@ float BssrdfRadial( Surface s, uint channel, float radius, bool pdf ) {
 // profile and selection PDF. The integrator resumes surface transport from that exit.
 // Bound the number of candidate surface crossings visited by one subsurface exit probe.
 static const uint kBssrdfProbeCrossingLimit = 256;
+// Truncate the farthest 0.1% of the radial CDF, as in the existing probe budget.
+static const float kBssrdfProbeQuantile = 0.999;
+// PBRT's projected-axis mixture: tangent 1/4, bitangent 1/4, normal 1/2.
+static const float kBssrdfTangentAxisProbability = 0.25;
+static const float kBssrdfNormalAxisProbability = 0.5;
 
 bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float3 weight ) {
     exit = ( Surface )0;
     weight = float3( 0 );
-    uint channel = min( uint( Random( random ) * 3.0 ), 2u );
-    float choose = Random( random );
+    uint channel = min( uint( SamplePCG1D( random ) * float( kRgbChannelCount ) ), kRgbChannelCount - 1u );
+    float choose = SamplePCG1D( random );
     float3 tangent = Tangent( entry.mNormal );
     float3 bitangent = cross( entry.mNormal, tangent );
-    float3 axis = choose < 0.25 ? tangent : choose < 0.5 ? bitangent : entry.mNormal;
-    float radius = BssrdfRadius( entry, channel, Random( random ) );
-    float maximum = BssrdfRadius( entry, channel, 0.999 );
+    float3 axis = choose < kBssrdfTangentAxisProbability ? tangent : choose < ( 1.0 - kBssrdfNormalAxisProbability ) ? bitangent : entry.mNormal;
+    float radius = SampleTabulatedBssrdfRadius( entry, channel, SamplePCG1D( random ) );
+    float maximum = SampleTabulatedBssrdfRadius( entry, channel, kBssrdfProbeQuantile );
     if ( maximum <= 0.0 || radius >= maximum ) {
         return false;
     }
-    float phi = 2.0 * PI * Random( random );
+    float phi = 2.0 * PI * SamplePCG1D( random );
     float halfLength = sqrt( maximum * maximum - radius * radius );
     float3 start = entry.mPosition + ToWorld( float3( radius * cos( phi ), radius * sin( phi ), -halfLength ), axis );
     RayDesc ray = { start, 0.0, axis, 2.0 * halfLength };
@@ -106,16 +111,16 @@ bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float
     for ( uint crossing = 0; crossing < kBssrdfProbeCrossingLimit; ++crossing ) {
         Hit hit = ( Hit )0;
         hit.mDistance = -1.0;
-        TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_ALL_INSTANCES, 0, 1, 0, ray, hit );
+        TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_ALL_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
         if ( hit.mDistance < 0.0 ) {
             break;
         }
-        Surface candidate = Evaluate( hit.mTriangle, hit.mBarycentrics );
-        bool covered = candidate.mAlphaMode == 0 ||
-            ( candidate.mAlphaMode == 1 ? candidate.mAlpha >= candidate.mCutoff : Random( random ) < candidate.mAlpha );
-        if ( covered && candidate.mMaterial == entry.mMaterial ) {
+        Surface candidate = EvaluateSurface( hit.mTriangle, hit.mBarycentrics );
+        bool hasAlphaCoverage = candidate.mAlphaMode == kAlphaModeOpaque ||
+            ( candidate.mAlphaMode == kAlphaModeMask ? candidate.mAlpha >= candidate.mCutoff : SamplePCG1D( random ) < candidate.mAlpha );
+        if ( hasAlphaCoverage && candidate.mMaterial == entry.mMaterial ) {
             ++count;
-            if ( Random( random ) * count < 1.0 ) {
+            if ( SamplePCG1D( random ) * count < 1.0 ) {
                 exit = candidate;
                 exit.mPosition = hit.mPosition;
                 exit.mPositionError = hit.mPositionError;
@@ -126,7 +131,7 @@ bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float
         if ( ray.TMin >= ray.TMax ) {
             break;
         }
-        if ( crossing == 255 ) {
+        if ( crossing == kBssrdfProbeCrossingLimit - 1u ) {
             return false;
         }
     }
@@ -140,18 +145,18 @@ bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float
     float3 normal = abs( ToLocal( exit.mGeometricNormal, entry.mNormal ) );
     float3 projected = sqrt( max( float3( 0 ), dot( local, local ) - local * local ) );
     float pdf = 0.0;
-    for ( uint c = 0; c < 3; ++c ) {
-        if ( distance <= BssrdfRadius( entry, c, 0.999 ) ) {
-            pdf += ( 0.25 * normal.x * BssrdfRadial( entry, c, projected.x, true ) +
-                     0.25 * normal.y * BssrdfRadial( entry, c, projected.y, true ) +
-                     0.5 * normal.z * BssrdfRadial( entry, c, projected.z, true ) ) / 3.0;
+    for ( uint c = 0; c < kRgbChannelCount; ++c ) {
+        if ( distance <= SampleTabulatedBssrdfRadius( entry, c, kBssrdfProbeQuantile ) ) {
+            pdf += ( kBssrdfTangentAxisProbability * normal.x * EvaluateTabulatedBssrdfProfile( entry, c, projected.x, true ) +
+                     kBssrdfTangentAxisProbability * normal.y * EvaluateTabulatedBssrdfProfile( entry, c, projected.y, true ) +
+                     kBssrdfNormalAxisProbability * normal.z * EvaluateTabulatedBssrdfProfile( entry, c, projected.z, true ) ) / float( kRgbChannelCount );
         }
-        weight[c] = BssrdfRadial( entry, c, distance, false );
+        weight[c] = EvaluateTabulatedBssrdfProfile( entry, c, distance, false );
     }
     if ( pdf <= 0.0 ) {
         return false;
     }
     weight *= float( count ) / pdf;
-    exit.mSubsurfaceExit = true;
+    exit.mIsSubsurfaceExit = true;
     return true;
 }

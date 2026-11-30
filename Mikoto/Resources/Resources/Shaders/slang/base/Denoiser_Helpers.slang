@@ -22,6 +22,17 @@
 
 // Exact front-end encodings from the pinned NRD SDK; embedded shaders use the same
 // oct-normal/linear-roughness configuration. Guides use FP16 storage; lights are scene-linear.
+// NRD's finite out-of-range depth rejects pixels without a single-surface guide.
+static const float kNrdUnsupportedViewDepth = 1000000.0;
+static const uint kNrdLobeSelectionSeedSalt = 0x68bc21ebu;
+static const float kNrdMinLobeProbability = 0.25;
+static const float kNrdMaxLobeProbability = 0.75;
+static const uint kNrdBayerPeriod = 2u;
+static const uint kNrdBayerSampleCount = kNrdBayerPeriod * kNrdBayerPeriod;
+// REBLUR hit-distance normalization: same A/B/C values as DenoiserModule.
+static const float3 kNrdHitDistanceParameters = float3( 3, .1, 20 );
+static const uint kNrdReblurMethod = 0u;
+
 struct DenoiserRayData {
     float4x4 mWorldToView;
     uint4 mImages0;
@@ -32,7 +43,7 @@ struct DenoiserRayData {
     float4 mJitter;
 };
 
-DenoiserRayData Denoising() {
+DenoiserRayData GetDenoiserRayData() {
     return LoadBufferValue<DenoiserRayData>( Parameters.mDenoiser, 0 );
 }
 
@@ -40,7 +51,7 @@ DenoiserRayData Denoising() {
 // Reject only the camera-to-surface segment that actually enters a medium.
 // Check whether a nonempty volume intersects the primary ray before its first surface. Opaque
 // NRD surface guides cannot describe this volumetric segment.
-bool DenoiserPrimaryMedium( float3 origin, float3 direction, float maximum ) {
+bool DoesPrimaryRayIntersectMedium( float3 origin, float3 direction, float maximum ) {
     uint count = VolumeCount( Parameters.mVolumes );
     for ( uint index = 0; index < count; ++index ) {
         VolumeRecord medium = LoadVolume( Parameters.mVolumes, index );
@@ -59,51 +70,51 @@ bool DenoiserPrimaryMedium( float3 origin, float3 direction, float maximum ) {
 // camera-path estimate for unsupported transport. The base-image validity flag selects the
 // later reconstruction path.
 void RenderDenoiserInputs( uint2 pixel ) {
-    DenoiserRayData nrd = Denoising();
+    DenoiserRayData nrd = GetDenoiserRayData();
     // Finite out-of-range depth excludes unsupported pixels from surface denoising.
     RayImages[nrd.mImages0.x][pixel] = 0;
     RayImages[nrd.mImages0.y][pixel] = 0;
     RayImages[nrd.mImages0.z][pixel] = float4( 0, 0, 1, 1 );
-    RayImages[nrd.mImages0.w][pixel] = float4( 1000000, 0, 0, 0 );
+    RayImages[nrd.mImages0.w][pixel] = float4( kNrdUnsupportedViewDepth, 0, 0, 0 );
     RayImages[nrd.mImages1.x][pixel] = 0;
     RayImages[nrd.mImages1.y][pixel] = 1;
     RayImages[nrd.mImages1.z][pixel] = 1;
     RayImages[nrd.mImages1.w][pixel] = 0;
-    bool path = Parameters.mFrame.w != 0;
-    uint random = PixelSampleSeed( pixel, 0 );
+    bool isFullPathTracingEnabled = Parameters.mFrame.w != 0;
+    uint random = GetPixelSampleSeed( pixel, 0 );
     float3 origin;
     float3 direction;
-    GenerateCameraRay( pixel, .5 + ( path ? nrd.mJitter.xy : float2( 0 ) ), origin, direction );
+    GenerateCameraRay( pixel, kPixelCenter + ( isFullPathTracingEnabled ? nrd.mJitter.xy : float2( 0 ) ), origin, direction );
     Surface s;
     Hit hit;
-    bool found = Intersect( origin, direction, RAY_MAX_DISTANCE, random, s, hit, !path );
-    bool primaryMedium = path && DenoiserPrimaryMedium( origin, direction, found ? hit.mDistance : RAY_MAX_DISTANCE );
+    bool hasPrimarySurface = IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, s, hit, !isFullPathTracingEnabled );
+    bool doesPrimaryRayCrossMedium = isFullPathTracingEnabled && DoesPrimaryRayIntersectMedium( origin, direction, hasPrimarySurface ? hit.mDistance : RAY_MAX_DISTANCE );
 
     // A single opaque guide cannot describe stochastic medium, refraction or thin-lens
     // paths. Keep the existing transport for these pixels, without smearing their silhouettes.
     // Classify whether this pixel has a valid single-surface denoising contract. Refraction,
     // subsurface paths, lens blur and primary media require different guide information.
-    bool supported = nrd.mEnabled != 0 && found && s.mModel != MATERIAL_DIELECTRIC && s.mModel != MATERIAL_SUBSURFACE &&
-                     s.mModel != MATERIAL_UNLIT && !s.mEmissionOnly && s.mTransmission == 0 &&
-                     ( !path || ( !primaryMedium && Effects().mLensRight.w == 0 ) );
+    bool areSurfaceGuidesSupported = nrd.mEnabled != 0 && hasPrimarySurface && s.mModel != MATERIAL_DIELECTRIC && s.mModel != MATERIAL_SUBSURFACE &&
+                     s.mModel != MATERIAL_UNLIT && !s.mIsEmissionOnly && s.mTransmission == 0 &&
+                     ( !isFullPathTracingEnabled || ( !doesPrimaryRayCrossMedium && GetViewEffects().mLensRight.w == 0 ) );
     // Unsupported pixels keep their depth out of NRD's denoising range.
-    if ( found ) {
+    if ( hasPrimarySurface ) {
         RayImages[nrd.mImages0.z][pixel] = NRD_FrontEnd_PackNormalAndRoughness( s.mNormal, s.mRoughness, 0 );
         uint3 indices = LoadTriangleIndices( hit.mTriangle );
         float3 bary = float3( 1 - hit.mBarycentrics.x - hit.mBarycentrics.y, hit.mBarycentrics );
-        float3 previousPosition = LoadBufferValue<float4>( nrd.mPreviousPositions, indices.x * 16 ).xyz * bary.x +
-            LoadBufferValue<float4>( nrd.mPreviousPositions, indices.y * 16 ).xyz * bary.y +
-            LoadBufferValue<float4>( nrd.mPreviousPositions, indices.z * 16 ).xyz * bary.z;
+        float3 previousPosition = LoadBufferValue<float4>( nrd.mPreviousPositions, indices.x * sizeof( float4 ) ).xyz * bary.x +
+            LoadBufferValue<float4>( nrd.mPreviousPositions, indices.y * sizeof( float4 ) ).xyz * bary.y +
+            LoadBufferValue<float4>( nrd.mPreviousPositions, indices.z * sizeof( float4 ) ).xyz * bary.z;
         RayImages[nrd.mImages1.x][pixel] = float4( previousPosition - s.mPosition, 0 );
     }
 
     // Camera fallbacks and both filtered lobes share one transport call site.
     // Keeping independent RenderPathTracing/RenderHybridLighting calls here
     // cloned the entire integrator and stalled Vulkan pipeline creation.
-    bool cameraPath = path && !supported;
+    bool isCameraPathFallbackRequired = isFullPathTracingEnabled && !areSurfaceGuidesSupported;
     uint previousSamples = uint( nrd.mJitter.z );
     uint samples = Parameters.mFrame.y;
-    if ( cameraPath ) {
+    if ( isCameraPathFallbackRequired ) {
         uint cap = Parameters.mOptions.w;
         samples = min( samples, cap - min( previousSamples, cap ) );
     }
@@ -116,37 +127,38 @@ void RenderDenoiserInputs( uint2 pixel ) {
     float diffuseHit = 0;
     uint diffuseHitSamples = 0;
     float specularHit = NRD_FrontEnd_SpecHitDistAveraging_Begin();
-    uint selectionSeed = Parameters.mFrame.x ^ 0x68bc21ebu;
-    float selectionJitter = Random( selectionSeed );
-    uint bayerIndex = ( pixel.x & 1u ) * 2u + ( ( pixel.y & 1u ) ^ ( pixel.x & 1u ) );
-    float specularProbability = found ? SpecularProbability( s, -direction, ALL_LOBES ) : 1.0;
+    uint selectionSeed = Parameters.mFrame.x ^ kNrdLobeSelectionSeedSalt;
+    float selectionJitter = SamplePCG1D( selectionSeed );
+    uint bayerIndex = ( pixel.x & ( kNrdBayerPeriod - 1u ) ) * kNrdBayerPeriod +
+        ( ( pixel.y & ( kNrdBayerPeriod - 1u ) ) ^ ( pixel.x & ( kNrdBayerPeriod - 1u ) ) );
+    float specularProbability = hasPrimarySurface ? SpecularProbability( s, -direction, ALL_LOBES ) : 1.0;
     if ( specularProbability > 0 && specularProbability < 1 ) {
-        specularProbability = clamp( specularProbability, 0.25, 0.75 );
+        specularProbability = clamp( specularProbability, kNrdMinLobeProbability, kNrdMaxLobeProbability );
     }
-    if ( !path ) {
+    if ( !isFullPathTracingEnabled ) {
         specularProbability = ( Parameters.mOptions.z & kHybridGiOption ) == 0 ? 1.0 :
             ( Parameters.mOptions.z & kHybridReflectionsOption ) == 0 ? 0.0 : specularProbability;
     }
     for ( uint sample = 0; sample < samples; ++sample ) {
         float3 cameraOrigin = origin;
         float3 cameraDirection = direction;
-        if ( cameraPath ) {
-            random = PixelSampleSeed( pixel, sample );
-            GenerateCameraRay( pixel, Random2D( random ), cameraOrigin, cameraDirection );
-            float4 lensRight = Effects().mLensRight;
+        if ( isCameraPathFallbackRequired ) {
+            random = GetPixelSampleSeed( pixel, sample );
+            GenerateCameraRay( pixel, SamplePCG2D( random ), cameraOrigin, cameraDirection );
+            float4 lensRight = GetViewEffects().mLensRight;
             if ( lensRight.w > 0 ) {
-                ApplyDepthOfField( lensRight, Effects().mLensUp, Effects().mLensForward.xyz,
-                    Random2D( random ), cameraOrigin, cameraDirection );
+                ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz,
+                    SamplePCG2D( random ), cameraOrigin, cameraDirection );
             }
         }
 
         // One probability-compensated path per sample, rather than two full
         // transport paths. Bayer + shared temporal rotation supplies both lobes
         // in a 3x3 neighborhood for NRD hit-distance reconstruction.
-        float selector = frac( ( float( bayerIndex ) + 0.5 ) * 0.25 + selectionJitter + float( sample ) * 0.5 );
-        bool isDiffuse = selector >= specularProbability;
-        float selectionWeight = cameraPath ? 1.0 : rcp( isDiffuse ? 1.0 - specularProbability : specularProbability );
-        if ( !cameraPath && ( !found || ( !path && ( Parameters.mOptions.z & ( isDiffuse ? kHybridGiOption : kHybridReflectionsOption ) ) == 0 ) ) ) {
+        float selector = frac( ( float( bayerIndex ) + 0.5 ) / float( kNrdBayerSampleCount ) + selectionJitter + float( sample ) * 0.5 );
+        bool isDiffuseLobe = selector >= specularProbability;
+        float selectionWeight = isCameraPathFallbackRequired ? 1.0 : rcp( isDiffuseLobe ? 1.0 - specularProbability : specularProbability );
+        if ( !isCameraPathFallbackRequired && ( !hasPrimarySurface || ( !isFullPathTracingEnabled && ( Parameters.mOptions.z & ( isDiffuseLobe ? kHybridGiOption : kHybridReflectionsOption ) ) == 0 ) ) ) {
             continue;
         }
 
@@ -155,22 +167,22 @@ void RenderDenoiserInputs( uint2 pixel ) {
         float3 value = 0;
         float3 weight = 1;
         float distance = 0;
-        uint depth = path ? Parameters.mFrame.z : ( isDiffuse ? Parameters.mFrame.z : Parameters.mOptions.w ) + 1u;
+        uint depth = isFullPathTracingEnabled ? Parameters.mFrame.z : ( isDiffuseLobe ? Parameters.mFrame.z : Parameters.mOptions.w ) + 1u;
         PreviousVertex previous = ( PreviousVertex )0;
-        bool trace = true;
+        bool shouldTraceContinuation = true;
 
-        if ( !cameraPath ) {
-            uint lobes = isDiffuse ? DIFFUSE : SPECULAR;
-            value = SampleDirect( s, -direction, random, lobes, path );
-            trace = depth > 0;
-            if ( trace ) {
+        if ( !isCameraPathFallbackRequired ) {
+            uint lobes = isDiffuseLobe ? DIFFUSE : SPECULAR;
+            value = SampleDirectLighting( s, -direction, random, lobes, isFullPathTracingEnabled );
+            shouldTraceContinuation = depth > 0;
+            if ( shouldTraceContinuation ) {
                 BSDFSample bounce = SampleBSDF( s, -direction, random, lobes );
-                trace = bounce.mPDF > 0 && any( bounce.mValue > 0 );
-                if ( trace ) {
+                shouldTraceContinuation = bounce.mPDF > 0 && any( bounce.mValue > 0 );
+                if ( shouldTraceContinuation ) {
                     previous.mPosition = s.mPosition;
-                    previous.mBSDFPDF = bounce.mDelta ? 0 : bounce.mPDF;
-                    previous.mLightCount = LightCount( path );
-                    rayOrigin = Offset( s, bounce.mDirection );
+                    previous.mBSDFPDF = bounce.mIsDelta ? 0 : bounce.mPDF;
+                    previous.mLightCount = GetLightCount( isFullPathTracingEnabled );
+                    rayOrigin = GetOffsetRayOrigin( s, bounce.mDirection );
                     rayDirection = bounce.mDirection;
                     weight = bounce.mValue * abs( dot( s.mNormal, bounce.mDirection ) ) / bounce.mPDF;
                     --depth;
@@ -178,16 +190,16 @@ void RenderDenoiserInputs( uint2 pixel ) {
             }
         }
 
-        if ( trace ) {
-            value += IntegrateWithHitDistance( rayOrigin, rayDirection, random, depth,
-                         cameraPath, previous, distance ) *
+        if ( shouldTraceContinuation ) {
+            value += TracePathWithHitDistance( rayOrigin, rayDirection, random, depth,
+                         isCameraPathFallbackRequired, previous, distance ) *
                      weight;
         }
 
-        if ( cameraPath ) {
+        if ( isCameraPathFallbackRequired ) {
             fallback += value;
         }
-        else if ( isDiffuse ) {
+        else if ( isDiffuseLobe ) {
             diffuse += value * selectionWeight;
             if ( distance > 0 ) {
                 diffuseHit += distance;
@@ -202,17 +214,17 @@ void RenderDenoiserInputs( uint2 pixel ) {
         }
     }
 
-    if ( !supported ) {
-        float3 sum = cameraPath ? fallback : diffuse + specular;
+    if ( !areSurfaceGuidesSupported ) {
+        float3 sum = isCameraPathFallbackRequired ? fallback : diffuse + specular;
         float3 history = previousSamples > 0 ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0 );
         float3 average = ( history * float( previousSamples ) + sum ) / float( max( previousSamples + samples, 1u ) );
         RayImages[Parameters.mAuxiliary][pixel] = float4( average, 1 );
-        if ( path ) {
+        if ( isFullPathTracingEnabled ) {
             RayImages[Parameters.mOutput][pixel] = float4( average, 1 );
         }
         else {
-            float3 direct = found && Parameters.mOptions.y != 0 ? HybridDirect( s, -direction, random ) : float3( 0 );
-            RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, found );
+            float3 direct = hasPrimarySurface && Parameters.mOptions.y != 0 ? SampleHybridDirectLighting( s, -direction, random ) : float3( 0 );
+            RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, hasPrimarySurface );
         }
         // Glass and media retain the unfiltered progressive reference.
         RayImages[nrd.mImages1.w][pixel] = float4( average, 0 );
@@ -229,7 +241,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
     // are stored for reconstruction after denoising.
     float3 guideF0 = s.mF90 > 0.0 ? s.mF0 / s.mF90 : float3( 0 );
     NRD_MaterialFactors( s.mNormal, -direction, s.mBase * ( 1 - s.mMetallic ), guideF0, s.mRoughness, diffuseFactor, specularFactor );
-    if ( s.mCustomSpecular ) {
+    if ( s.mHasCustomSpecular ) {
         // NRD has no F90 input. Reweight its unit-F90 approximation as a whole
         // and retain epsilon only for safe demodulation, not reconstruction.
         diffuseFactor = max( s.mBase * ( 1 - s.mMetallic ) * GetSpecularDiffuseScale(
@@ -250,11 +262,11 @@ void RenderDenoiserInputs( uint2 pixel ) {
     float4 packedSpecular;
     // Use the packing required by the selected NRD method. REBLUR and RELAX differ in their
     // hit-distance/radiance signal encoding.
-    if ( nrd.mMethod == 0 ) {
+    if ( nrd.mMethod == kNrdReblurMethod ) {
         packedDiffuse = REBLUR_FrontEnd_PackRadianceAndNormHitDist( diffuse / diffuseFactor,
-            REBLUR_FrontEnd_GetNormHitDist( diffuseHit, viewZ, float3( 3, .1, 20 ), 1 ), true );
+            REBLUR_FrontEnd_GetNormHitDist( diffuseHit, viewZ, kNrdHitDistanceParameters, 1 ), true );
         packedSpecular = REBLUR_FrontEnd_PackRadianceAndNormHitDist( specular / specularFactor,
-            REBLUR_FrontEnd_GetNormHitDist( specularHit, viewZ, float3( 3, .1, 20 ), s.mRoughness ), true );
+            REBLUR_FrontEnd_GetNormHitDist( specularHit, viewZ, kNrdHitDistanceParameters, s.mRoughness ), true );
     }
     else {
         packedDiffuse = RELAX_FrontEnd_PackRadianceAndHitDist( diffuse / diffuseFactor, diffuseHit, true );
@@ -270,19 +282,19 @@ void RenderDenoiserInputs( uint2 pixel ) {
         GetSheenBaseScale( s.mSheenColor, s.mSheenAlbedo, s.mUseSimplerVisibilityTerm ) <= 0.0 ? float3( 0 ) : diffuseFactor;
     RayImages[nrd.mImages1.y][pixel] = float4( diffuseResolveFactor, 1 );
     RayImages[nrd.mImages1.z][pixel] = float4( s.mF90 == 0.0 && !any( s.mSheenColor > 0.0 ) ? float3( 0 ) : specularFactor, 1 );
-    float3 base = path ? s.mEmission : float3( 0 );
+    float3 base = isFullPathTracingEnabled ? s.mEmission : float3( 0 );
     RayImages[nrd.mImages1.w][pixel] = float4( base, 1 );
     // Keep a raw image for disabled/split comparisons; NRD never feeds its output
     // back into the tracer's progressive reference history.
     RayImages[Parameters.mAuxiliary][pixel] = float4( diffuse + specular + base, 1 );
-    if ( path ) {
+    if ( isFullPathTracingEnabled ) {
         RayImages[Parameters.mOutput][pixel] = float4( diffuse + specular + base, 1 );
     }
     else {
         // NRD filters indirect lobes. The direct-light shadow average has its
         // own sample count/reset flag and must work with either NRD backend.
-        float3 direct = Parameters.mOptions.y != 0 ? HybridDirect( s, -direction, random ) : float3( 0 );
-        RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, found );
+        float3 direct = Parameters.mOptions.y != 0 ? SampleHybridDirectLighting( s, -direction, random ) : float3( 0 );
+        RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, hasPrimarySurface );
     }
 }
 

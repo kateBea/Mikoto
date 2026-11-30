@@ -1,0 +1,87 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Transport limits and sampling conventions, grouped separately from algorithms.
+// Values shared with CPU configuration retain their existing numerical values.
+
+#pragma once
+
+// Hardware stages provide intersections; raygen implements PBRT's Li() loop.
+// https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
+static const float RAY_MISS_DISTANCE = -1.0;
+static const float RAY_MAX_DISTANCE = 1e30;
+static const uint RAY_ALL_INSTANCES = 0xffu;
+static const uint MAX_OCCLUSION_HISTORY_SAMPLES = 4096u;
+
+// CPU counterparts: RayTracing.hh flags, kHybridHistoryLimit and
+// RayTracingConfiguration::kMaxShadowSamplesPerFrame. Direct history is
+// independent of the indirect SPP counter, including when NRD is enabled.
+static const uint kHybridReflectionsOption = 1u << 0;
+static const uint kHybridGiOption = 1u << 1;
+static const uint kHybridShadowHistoryOption = 1u << 2;
+static const uint kHybridShadowHistoryLimit = 256u;
+static const uint kMaxHybridShadowSamplesPerFrame = 16u;
+
+static const float PI = 3.141592653589793;
+static const float INV_PI = 1.0 / PI;
+static const float INV_FOUR_PI = 1.0 / ( 4.0 * PI );
+static const uint DIFFUSE = 1u;
+static const uint SPECULAR = 2u;
+static const uint ALL_LOBES = DIFFUSE | SPECULAR;
+// Serialized ShadingModel IDs; preserve the original material enum values.
+static const uint MATERIAL_PBR = 0u;
+static const uint MATERIAL_CLEAR_COAT = 1u;
+static const uint MATERIAL_SUBSURFACE = 5u;
+static const uint MATERIAL_DIELECTRIC = 6u;
+static const uint MATERIAL_CONDUCTOR = 7u;
+static const uint MATERIAL_UNLIT = 8u;
+static const uint MATERIAL_MEDIUM = 0xfffffffeu; // An interaction inside a volume, not a material model.
+
+// Matches RayTracingModule::Settings::kMaxPathSamplesPerFrame.
+static const uint SAMPLE_STREAMS_PER_FRAME = 1024u;
+
+// Hash strides and salts keep pixel, camera-sample and AO streams independent.
+static const uint SAMPLE_SEED_STRIDE = 0x9e3779b9u;
+static const uint OCCLUSION_SEED_SALT = 0x85ebca6bu;
+
+// Fixed path-local medium capacity and traversal/roulette thresholds preserve the existing budget.
+static const uint kPathMediumStackCapacity = 8;
+static const uint kPathBoundaryCrossingLimit = 256;
+static const uint kPathRouletteStartDepth = 2;
+
+// RGB channel mixtures sample one of three extinction/diffusion channels.
+static const uint kRgbChannelCount = 3u;
+// FP16 denoiser guides reserve headroom below 65504; distance and radiance have
+// distinct units even though their existing clamps happen to share this value.
+static const float kMaxDenoiserHitDistance = 60000.0;
+static const float kMaxEnvironmentRadiance = 60000.0;
+static const uint kInvalidVolumeIndex = 0xffffffffu;
+static const float2 kPixelCenter = float2( 0.5 );
+static const uint kHybridLobeCount = 2u;
+static const uint kHybridDiffuseLobeIndex = 0u;
+// All ray stages use one triangle hit group and one miss record in the SBT.
+static const uint kSurfaceHitGroupOffset = 0u;
+static const uint kGeometryHitGroupStride = 1u;
+static const uint kSurfaceMissShaderIndex = 0u;
+
+// Preserve the existing tangent frame's pole switch and GGX roughness floors.
+static const float kShadingFramePoleCosine = 0.99999;
+static const float kSmoothInterfaceRoughness = 0.01;
+static const float kMinOpaqueGGXAlpha = 0.000625;
+static const float kMinDielectricGGXAlpha = 1e-6;
+
+// glTF AlphaMode values, matching the uploaded material record.
+static const uint kAlphaModeOpaque = 0u;
+static const uint kAlphaModeMask = 1u;
+static const uint kAlphaModeBlend = 2u;

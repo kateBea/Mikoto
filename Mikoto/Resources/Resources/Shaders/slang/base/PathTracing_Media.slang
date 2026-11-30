@@ -52,7 +52,7 @@
 
 // Resolve the optical coefficients of the selected nested medium. An empty stack represents the
 // exterior with unit refractive index.
-MediumState ReadMedium( MediumStack media, uint depth ) {
+MediumState GetMediumState( MediumStack media, uint depth ) {
     // An empty stack represents the exterior, which has an index of refraction of one.
     MediumState result = ( MediumState )0;
     result.mIOR = 1.0;
@@ -69,7 +69,7 @@ MediumState ReadMedium( MediumStack media, uint depth ) {
 // Push the entered material or pop the exited medium. This stack is path-local and changes only
 // when a boundary is actually crossed.
 bool CrossMediumBoundary( inout MediumStack media, Surface boundary ) {
-    if ( boundary.mFrontFace ) {
+    if ( boundary.mIsFrontFace ) {
         if ( media.mCount == kPathMediumStackCapacity ) {
             return false;
         }
@@ -83,30 +83,33 @@ bool CrossMediumBoundary( inout MediumStack media, Surface boundary ) {
 
 // Recognize an interface that changes medium bookkeeping without a refractive event. Such
 // crossings do not consume the surface-scattering bounce budget.
-bool NullMediumBoundary( Surface surface, MediumStack media ) {
-    uint outside = surface.mFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 );
-    return surface.mModel == MATERIAL_DIELECTRIC && !surface.mThinWalled &&
-           surface.mIOR == ReadMedium( media, outside ).mIOR && surface.mTransmission == 1.0;
+bool IsNullMediumBoundary( Surface surface, MediumStack media ) {
+    uint outside = surface.mIsFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 );
+    return surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled &&
+           surface.mIOR == GetMediumState( media, outside ).mIOR && surface.mTransmission == 1.0;
 }
 
-float PhaseHG( float cosine, float g ) {
-    float denominator = 1.0 + g * g + 2.0 * g * cosine;
-    return INV_FOUR_PI * ( 1.0 - g * g ) / ( denominator * sqrt( denominator ) );
+// Henyey-Greenstein p(cosTheta). Both directions point AWAY from the
+// interaction, hence +2*g*cosTheta in PBRT's denominator (not the forward-ray sign).
+// https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions
+float HenyeyGreensteinPhaseFunction( float cosTheta, float anisotropy ) {
+    float denominator = 1.0 + anisotropy * anisotropy + 2.0 * anisotropy * cosTheta;
+    return INV_FOUR_PI * ( 1.0 - anisotropy * anisotropy ) / ( denominator * sqrt( denominator ) );
 }
 
-float3 SamplePhaseHG( float3 view, float g, float2 sample ) {
+float3 SampleHenyeyGreenstein( float3 view, float anisotropy, float2 sample ) {
     // Algebraic form of PBRT's inverse CDF, stable as g approaches zero.
     float k = 1.0 - 2.0 * sample.x;
-    float denominator = 1.0 + g * k;
-    float cosine = -( k + 0.5 * g * ( 3.0 + k * k ) + g * g * k +
-                       0.5 * g * g * g * ( k * k - 1.0 ) ) /
+    float denominator = 1.0 + anisotropy * k;
+    float cosTheta = -( k + 0.5 * anisotropy * ( 3.0 + k * k ) + anisotropy * anisotropy * k +
+                       0.5 * anisotropy * anisotropy * anisotropy * ( k * k - 1.0 ) ) /
                    ( denominator * denominator );
-    return Hemisphere( view, clamp( cosine, -1.0, 1.0 ), 2.0 * PI * sample.y );
+    return Hemisphere( view, clamp( cosTheta, -1.0, 1.0 ), 2.0 * PI * sample.y );
 }
 
 // Sample free flight from one RGB extinction channel and weight with the channel-mixture PDF.
 // Both collision and no-collision outcomes retain their probability correction.
-bool SampleMedium( MediumState medium, float maximum, float2 sample, out float distance, out float3 weight ) {
+bool SampleHomogeneousMedium( MediumState medium, float maximum, float2 sample, out float distance, out float3 weight ) {
     distance = maximum;
     if ( !any( medium.mScattering > 0.0 ) ) {
         // Pure absorption has an exact deterministic solution and needs no random walk.
@@ -114,15 +117,15 @@ bool SampleMedium( MediumState medium, float maximum, float2 sample, out float d
         return false;
     }
     float3 extinction = medium.mAbsorption + medium.mScattering;
-    uint channel = min( uint( sample.x * 3.0 ), 2u );
+    uint channel = min( uint( sample.x * float( kRgbChannelCount ) ), kRgbChannelCount - 1u );
     float freeFlight = extinction[channel] > 0.0 ? -log( 1.0 - sample.y ) / extinction[channel] : RAY_MAX_DISTANCE;
-    bool scatter = freeFlight < maximum;
+    bool hasScatteringEvent = freeFlight < maximum;
     distance = min( freeFlight, maximum );
     float3 transmittance = exp( -extinction * distance );
-    float3 density = scatter ? extinction * transmittance : transmittance;
-    float pdf = ( density.x + density.y + density.z ) / 3.0;
-    weight = pdf > 0.0 ? transmittance * ( scatter ? medium.mScattering : float3( 1 ) ) / pdf : float3( 0 );
-    return scatter;
+    float3 density = hasScatteringEvent ? extinction * transmittance : transmittance;
+    float pdf = ( density.x + density.y + density.z ) / float( kRgbChannelCount );
+    weight = pdf > 0.0 ? transmittance * ( hasScatteringEvent ? medium.mScattering : float3( 1 ) ) / pdf : float3( 0 );
+    return hasScatteringEvent;
 }
 
 // Weighted null-collision transport retains all RGB channels. Scatter,
@@ -137,14 +140,14 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
     out float distance, out float3 weight, out uint mediumIndex ) {
     distance = maximum;
     weight = 1.0;
-    mediumIndex = 0xffffffffu;
+    mediumIndex = kInvalidVolumeIndex;
     uint count = VolumeCount( Parameters.mVolumes );
     float cursor = 0;
 
     while ( cursor < maximum ) {
         float nearest = maximum;
         float majorant = 0;
-        uint candidateIndex = 0xffffffffu;
+        uint candidateIndex = kInvalidVolumeIndex;
         for ( uint index = 0; index < count; ++index ) {
             VolumeRecord medium = LoadVolume( Parameters.mVolumes, index );
             float entry;
@@ -168,7 +171,7 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
                 candidateIndex = index;
             }
         }
-        if ( candidateIndex == 0xffffffffu ) {
+        if ( candidateIndex == kInvalidVolumeIndex ) {
             return false;
         }
 
@@ -185,7 +188,7 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
         float3 absorption = medium.mAbsorptionDensity.xyz * density / majorant;
         float scatterProbability = ( scattering.x + scattering.y + scattering.z ) / 3.0;
         float absorbProbability = ( absorption.x + absorption.y + absorption.z ) / 3.0;
-        float choice = Random( random );
+        float choice = SamplePCG1D( random );
         if ( choice < scatterProbability ) {
             weight *= scattering / scatterProbability;
             distance = nearest;
@@ -240,7 +243,7 @@ float3 SceneFogTransmittance( float3 origin, float3 direction, float maximum, in
     return transmittance;
 }
 
-float ScatteringCosine( Surface surface, float3 direction ) {
+float GetScatteringCosine( Surface surface, float3 direction ) {
     return surface.mModel == MATERIAL_MEDIUM ? 1.0 : abs( dot( surface.mNormal, direction ) );
 }
 
@@ -249,37 +252,37 @@ float ScatteringCosine( Surface surface, float3 direction ) {
 // Follow a shadow segment through transparent null boundaries and active media. Opaque/non-null
 // boundaries block the connection; medium extinction attenuates each traversed interval.
 float3 ShadowTransmittance( Surface surface, float3 direction, float maximum, MediumStack media, inout uint random ) {
-    if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mThinWalled && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
+    if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
         if ( !CrossMediumBoundary( media, surface ) ) {
             return float3( 0 );
         }
     }
-    float3 origin = Offset( surface, direction );
+    float3 origin = GetOffsetRayOrigin( surface, direction );
     float3 transmittance = float3( 1 );
 
     for ( uint crossing = 0; crossing < kPathBoundaryCrossingLimit; ++crossing ) {
         Surface boundary;
         Hit hit;
-        bool found = Intersect( origin, direction, maximum, random, boundary, hit, false, true );
+        bool hasBoundaryIntersection = IntersectSurface( origin, direction, maximum, random, boundary, hit, false, true );
 
         // A real occluder makes the connection zero regardless of its fog transmittance.
-        if ( found && !NullMediumBoundary( boundary, media ) ) {
+        if ( hasBoundaryIntersection && !IsNullMediumBoundary( boundary, media ) ) {
             return float3( 0 );
         }
 
-        float distance = found ? hit.mDistance : maximum;
-        MediumState medium = ReadMedium( media, media.mCount );
+        float distance = hasBoundaryIntersection ? hit.mDistance : maximum;
+        MediumState medium = GetMediumState( media, media.mCount );
         transmittance *= exp( -( medium.mAbsorption + medium.mScattering ) * distance );
         if ( media.mCount == 0 && VolumeCount( Parameters.mVolumes ) != 0 ) {
             transmittance *= SceneFogTransmittance( origin, direction, distance, random );
         }
-        if ( !found ) {
+        if ( !hasBoundaryIntersection ) {
             return transmittance;
         }
         if ( !CrossMediumBoundary( media, boundary ) ) {
             return float3( 0 );
         }
-        float3 next = Offset( boundary, direction );
+        float3 next = GetOffsetRayOrigin( boundary, direction );
         maximum = max( 0.0, maximum - dot( next - origin, direction ) );
         origin = next;
     }
@@ -287,7 +290,7 @@ float3 ShadowTransmittance( Surface surface, float3 direction, float maximum, Me
 }
 
 float3 ShadowTransmittanceTo( Surface surface, float3 target, MediumStack media, inout uint random ) {
-    float3 origin = Offset( surface, target - surface.mPosition );
+    float3 origin = GetOffsetRayOrigin( surface, target - surface.mPosition );
     float3 delta = target - origin;
     float distance = length( delta );
     return distance > 0.0 ? ShadowTransmittance( surface, delta / distance, NextFloat( distance, false ), media, random ) : float3( 0 );

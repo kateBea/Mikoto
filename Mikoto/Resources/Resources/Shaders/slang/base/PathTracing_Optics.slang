@@ -12,7 +12,7 @@
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/bxdfs.cpp
 // Evaluate reflection at an interface between two refractive indices. Total internal reflection
 // returns unit reflectance.
-float DielectricFresnel( float cosine, float eta ) {
+float FresnelDielectric( float cosine, float eta ) {
     cosine = clamp( cosine, -1.0, 1.0 );
     if ( cosine < 0 ) {
         eta = 1.0 / eta;
@@ -33,7 +33,7 @@ float DielectricFresnel( float cosine, float eta ) {
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/scattering.h
 // Evaluate wavelength-dependent metal reflectance from complex optical constants. Conductors
 // reflect without a transmitted dielectric lobe.
-float3 ConductorFresnel( float cosine, float3 eta, float3 k ) {
+float3 FresnelConductor( float cosine, float3 eta, float3 k ) {
     cosine = saturate( abs( cosine ) );
     float cosine2 = cosine * cosine;
     float sine2 = 1.0 - cosine2;
@@ -53,7 +53,7 @@ float3 ConductorFresnel( float cosine, float3 eta, float3 k ) {
 
 // Construct the transmitted direction using Snell law and detect total internal reflection. The
 // caller supplies the correctly oriented interface normal and index ratio.
-bool DielectricRefract( float3 view, float3 normal, float eta, out float3 direction ) {
+bool RefractSnell( float3 view, float3 normal, float eta, out float3 direction ) {
     float cosine = dot( normal, view );
     float sine2 = max( 0.0, 1.0 - cosine * cosine ) / ( eta * eta );
     direction = float3( 0 );
@@ -67,111 +67,111 @@ bool DielectricRefract( float3 view, float3 normal, float eta, out float3 direct
 // KHR_materials_specular weights reflection, not Snell's refraction angle.
 // Keep total internal reflection physical when no transmitted direction exists.
 float3 GetDielectricReflection( Surface surface, float cosine, float eta ) {
-    float exact = DielectricFresnel( cosine, eta );
-    if ( !surface.mCustomSpecular || exact >= 1.0 ) {
+    float exact = FresnelDielectric( cosine, eta );
+    if ( !surface.mHasCustomSpecular || exact >= 1.0 ) {
         return float3( exact );
     }
     return GetSpecularFresnel( surface.mDielectricF0 * surface.mSpecularStrength,
         surface.mSpecularStrength, cosine );
 }
 
-float NormalizedFresnel( float eta, float cosine ) {
+float EvaluateNormalizedFresnelBSSRDF( float eta, float cosine ) {
     // PBRT NormalizedFresnelBxDF, including its radiance-mode eta^2 factor.
     // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/bxdfs.h
     float inverse = 1.0 / eta;
     float moment = 0.45966 + inverse * ( -1.73965 + inverse * ( 3.37668 +
         inverse * ( -3.904945 + inverse * ( 2.49277 - 0.68441 * inverse ) ) ) );
-    return ( 1.0 - DielectricFresnel( cosine, eta ) ) * eta * eta / ( PI * ( 1.0 - 2.0 * moment ) );
+    return ( 1.0 - FresnelDielectric( cosine, eta ) ) * eta * eta / ( PI * ( 1.0 - 2.0 * moment ) );
 }
 
-float3 EvaluateDielectric( Surface s, float3 view, float3 light, out float pdf ) {
+float3 EvaluateDielectric( Surface surface, float3 view, float3 light, out float pdf ) {
     pdf = 0.0;
-    if ( s.mThinWalled || s.mRoughness <= 0.01 || s.mIOR == 1.0 ) {
+    if ( surface.mIsThinWalled || surface.mRoughness <= kSmoothInterfaceRoughness || surface.mIOR == 1.0 ) {
         return float3( 0 );
     }
 
-    float nv = dot( s.mNormal, view );
-    float nl = dot( s.mNormal, light );
+    float nDotV = dot( surface.mNormal, view );
+    float nDotL = dot( surface.mNormal, light );
     // Reject paths that go through the wrong side of the geometric surface.
-    bool reflection = nl > 0.0;
-    if ( nv <= 0.0 || nl == 0.0 || ( dot( s.mGeometricNormal, light ) > 0.0 ) != reflection ) {
+    bool isReflectionEvent = nDotL > 0.0;
+    if ( nDotV <= 0.0 || nDotL == 0.0 || ( dot( surface.mGeometricNormal, light ) > 0.0 ) != isReflectionEvent ) {
         return float3( 0 );
     }
-    float eta = s.mFrontFace ? s.mIOR : 1.0 / s.mIOR;
+    float eta = surface.mIsFrontFace ? surface.mIOR : 1.0 / surface.mIOR;
     // Reflection and transmission use different microfacet half-vectors.
-    float3 halfVector = view + light * ( reflection ? 1.0 : eta );
+    float3 halfVector = view + light * ( isReflectionEvent ? 1.0 : eta );
     if ( dot( halfVector, halfVector ) < 1e-20 ) {
         return float3( 0 );
     }
     halfVector = normalize( halfVector );
-    if ( dot( halfVector, s.mNormal ) < 0.0 ) {
+    if ( dot( halfVector, surface.mNormal ) < 0.0 ) {
         halfVector = -halfVector;
     }
-    float vh = dot( view, halfVector );
-    float lh = dot( light, halfVector );
-    if ( vh <= 0.0 || ( reflection ? lh <= 0.0 : lh >= 0.0 ) ) {
+    float vDotH = dot( view, halfVector );
+    float lDotH = dot( light, halfVector );
+    if ( vDotH <= 0.0 || ( isReflectionEvent ? lDotH <= 0.0 : lDotH >= 0.0 ) ) {
         return float3( 0 );
     }
 
-    float alpha = max( s.mRoughness * s.mRoughness, 1e-6 );
-    float distribution = Distribution( dot( s.mNormal, halfVector ), alpha );
-    float g1 = 1.0 / ( 1.0 + Lambda( nv, alpha ) );
-    float masking = 1.0 / ( 1.0 + Lambda( nv, alpha ) + Lambda( abs( nl ), alpha ) );
-    float3 fresnel = GetDielectricReflection( s, vh, eta );
+    float alpha = max( surface.mRoughness * surface.mRoughness, kMinDielectricGGXAlpha );
+    float distribution = TrowbridgeReitzGGXDistribution( dot( surface.mNormal, halfVector ), alpha );
+    float g1 = 1.0 / ( 1.0 + SmithGGXLambda( nDotV, alpha ) );
+    float masking = 1.0 / ( 1.0 + SmithGGXLambda( nDotV, alpha ) + SmithGGXLambda( abs( nDotL ), alpha ) );
+    float3 fresnel = GetDielectricReflection( surface, vDotH, eta );
     float reflected = MaxComponent( fresnel );
-    float transmitted = ( 1.0 - reflected ) * s.mTransmission;
+    float transmitted = ( 1.0 - reflected ) * surface.mTransmission;
     float sum = reflected + transmitted;
     if ( sum <= 0.0 ) {
         return float3( 0 );
     }
-    float normalPDF = distribution * g1 * vh / nv;
-    if ( reflection ) {
-        pdf = normalPDF * ( reflected / sum ) / ( 4.0 * vh );
-        return fresnel * distribution * masking / ( 4.0 * nv * abs( nl ) );
+    float normalPDF = distribution * g1 * vDotH / nDotV;
+    if ( isReflectionEvent ) {
+        pdf = normalPDF * ( reflected / sum ) / ( 4.0 * vDotH );
+        return fresnel * distribution * masking / ( 4.0 * nDotV * abs( nDotL ) );
     }
 
-    float denominator = lh + vh / eta;
+    float denominator = lDotH + vDotH / eta;
     denominator *= denominator;
     if ( denominator <= 1e-20 ) {
         return float3( 0 );
     }
-    pdf = normalPDF * ( transmitted / sum ) * abs( lh ) / denominator;
-    float value = transmitted * distribution * masking * abs( lh * vh / ( nl * nv * denominator ) );
+    pdf = normalPDF * ( transmitted / sum ) * abs( lDotH ) / denominator;
+    float value = transmitted * distribution * masking * abs( lDotH * vDotH / ( nDotL * nDotV * denominator ) );
     return float3( value / ( eta * eta ) );
 }
 
 // Choose reflection or transmission according to the dielectric lobe probabilities. Refraction
 // carries the eta/throughput correction expected by the integrator.
-BSDFSample SampleDielectric( Surface s, float3 view, float choose, float2 sample ) {
+BSDFSample SampleDielectric( Surface surface, float3 view, float choose, float2 sample ) {
     BSDFSample result = ( BSDFSample )0;
-    float eta = s.mFrontFace || s.mThinWalled ? s.mIOR : 1.0 / s.mIOR;
-    bool smooth = s.mThinWalled || s.mRoughness <= 0.01 || s.mIOR == 1.0;
-    float3 normal = smooth ? s.mNormal : ToWorld( SampleVisibleNormal(
-        ToLocal( view, s.mNormal ), s.mRoughness * s.mRoughness, sample ), s.mNormal );
+    float eta = surface.mIsFrontFace || surface.mIsThinWalled ? surface.mIOR : 1.0 / surface.mIOR;
+    bool isSmoothInterface = surface.mIsThinWalled || surface.mRoughness <= kSmoothInterfaceRoughness || surface.mIOR == 1.0;
+    float3 normal = isSmoothInterface ? surface.mNormal : ToWorld( SampleTrowbridgeReitzGGXVisibleNormal(
+        ToLocal( view, surface.mNormal ), surface.mRoughness * surface.mRoughness, sample ), surface.mNormal );
     float cosine = dot( normal, view );
     if ( cosine <= 0.0 ) {
         return result;
     }
-    float3 reflectionColor = GetDielectricReflection( s, cosine, eta );
-    if ( s.mThinWalled ) {
+    float3 reflectionColor = GetDielectricReflection( surface, cosine, eta );
+    if ( surface.mIsThinWalled ) {
         // PBRT ThinDielectricBxDF sums the internal reflections of a thin sheet.
         reflectionColor = 2.0 * reflectionColor / ( 1.0 + reflectionColor );
     }
     // Sample with the largest RGB reflection; throughput retains its colour.
     // Both evaluation and sampling use this scalar probability and transmission.
     float reflected = MaxComponent( reflectionColor );
-    float transmitted = ( 1.0 - reflected ) * s.mTransmission;
+    float transmitted = ( 1.0 - reflected ) * surface.mTransmission;
     float sum = reflected + transmitted;
     if ( sum <= 0.0 ) {
         return result;
     }
 
-    result.mTransmitted = choose >= reflected / sum;
-    if ( result.mTransmitted ) {
-        if ( s.mThinWalled ) {
+    result.mIsTransmitted = choose >= reflected / sum;
+    if ( result.mIsTransmitted ) {
+        if ( surface.mIsThinWalled ) {
             result.mDirection = -view;
         }
-        else if ( !DielectricRefract( view, normal, eta, result.mDirection ) ) {
+        else if ( !RefractSnell( view, normal, eta, result.mDirection ) ) {
             return ( BSDFSample )0;
         }
     }
@@ -179,22 +179,22 @@ BSDFSample SampleDielectric( Surface s, float3 view, float choose, float2 sample
         result.mDirection = reflect( -view, normal );
     }
 
-    if ( ( dot( s.mGeometricNormal, result.mDirection ) < 0.0 ) != result.mTransmitted ) {
+    if ( ( dot( surface.mGeometricNormal, result.mDirection ) < 0.0 ) != result.mIsTransmitted ) {
         return ( BSDFSample )0;
     }
-    result.mEta = result.mTransmitted && !s.mThinWalled ? eta : 1.0;
-    result.mDelta = smooth;
-    if ( smooth ) {
-        float3 value = result.mTransmitted ? float3( transmitted ) : reflectionColor;
-        result.mPDF = ( result.mTransmitted ? transmitted : reflected ) / sum;
-        value /= abs( dot( s.mNormal, result.mDirection ) );
-        if ( result.mTransmitted ) {
+    result.mEta = result.mIsTransmitted && !surface.mIsThinWalled ? eta : 1.0;
+    result.mIsDelta = isSmoothInterface;
+    if ( isSmoothInterface ) {
+        float3 value = result.mIsTransmitted ? float3( transmitted ) : reflectionColor;
+        result.mPDF = ( result.mIsTransmitted ? transmitted : reflected ) / sum;
+        value /= abs( dot( surface.mNormal, result.mDirection ) );
+        if ( result.mIsTransmitted ) {
             value /= result.mEta * result.mEta;
         }
         result.mValue = value;
     }
     else {
-        result.mValue = EvaluateDielectric( s, view, result.mDirection, result.mPDF );
+        result.mValue = EvaluateDielectric( surface, view, result.mDirection, result.mPDF );
     }
     return result;
 }

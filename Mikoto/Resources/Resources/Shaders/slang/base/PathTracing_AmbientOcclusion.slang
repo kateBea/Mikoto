@@ -22,13 +22,13 @@
 // PBRT AOIntegrator::Li: geometric-normal hemisphere visibility, normalized so open space is one.
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/cpu/integrators.cpp#L1281
 // https://pbrt.org/fileformat-v4#integrators (ambientocclusion: cossample, maxdistance)
-float AmbientOcclusion( Surface surface, float3 view, float2 sample, bool cosineSampling,
+float AmbientOcclusion( Surface surface, float3 view, float2 sample, bool useCosineWeightedSampling,
     float maxDistance, inout uint random ) {
     float3 normal = dot( surface.mGeometricNormal, view ) >= 0.0 ? surface.mGeometricNormal : -surface.mGeometricNormal;
     float3 local;
     float pdf;
-    if ( cosineSampling ) {
-        float2 disk = SampleLensDisk( sample );
+    if ( useCosineWeightedSampling ) {
+        float2 disk = SampleConcentricDisk( sample );
         local = float3( disk, sqrt( max( 0.0, 1.0 - dot( disk, disk ) ) ) );
         pdf = local.z * INV_PI;
     }
@@ -43,7 +43,7 @@ float AmbientOcclusion( Surface surface, float3 view, float2 sample, bool cosine
     }
 
     float3 direction = ToWorld( local, normal );
-    return Visible( surface, direction, maxDistance, random ) ? max( 0.0, dot( direction, normal ) ) / ( PI * pdf ) : 0.0;
+    return IsDirectionVisible( surface, direction, maxDistance, random ) ? max( 0.0, dot( direction, normal ) ) / ( PI * pdf ) : 0.0;
 }
 
 void RenderAmbientOcclusion( uint2 pixel ) {
@@ -61,13 +61,13 @@ void RenderAmbientOcclusion( uint2 pixel ) {
         ( Parameters.mFrame.x * SAMPLE_STREAMS_PER_FRAME * SAMPLE_SEED_STRIDE ) ^ OCCLUSION_SEED_SALT;
     float3 origin;
     float3 direction;
-    GenerateCameraRay( pixel, float2( 0.5 ), origin, direction );
+    GenerateCameraRay( pixel, kPixelCenter, origin, direction );
     Surface surface;
     Hit hit;
     float sum = 0.0;
-    if ( Intersect( origin, direction, RAY_MAX_DISTANCE, random, surface, hit, true ) ) {
+    if ( IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, surface, hit, true ) ) {
         for ( uint index = 0; index < count; ++index ) {
-            float2 sample = Random2D( random );
+            float2 sample = SamplePCG2D( random );
             sum += AmbientOcclusion( surface, -direction, sample, Parameters.mOcclusion.w != 0,
                 Parameters.mOcclusionMaxDistance, random );
         }

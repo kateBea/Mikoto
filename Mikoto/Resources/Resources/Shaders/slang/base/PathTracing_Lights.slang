@@ -23,26 +23,28 @@
 // combines their contributions while preserving each strategy's PDF.
 // Balance two sampling strategies with the squared-PDF power heuristic. A strategy with a much
 // larger PDF receives most of the contribution weight.
-float PowerWeight( float a, float b ) {
+// Veach power heuristic with beta=2; one sample from each strategy.
+// https://pbr-book.org/4ed/Monte_Carlo_Integration/Improving_Efficiency#MultipleImportanceSampling
+float PowerHeuristic( float sampledPDF, float competingPDF ) {
     // Scaling first avoids overflowing when a small emitter has a very large PDF.
-    float scale = max( a, b );
+    float scale = max( sampledPDF, competingPDF );
     if ( scale <= 0.0 ) {
         return 0.0;
     }
-    a /= scale;
-    b /= scale;
-    return a * a / ( a * a + b * b );
+    sampledPDF /= scale;
+    competingPDF /= scale;
+    return sampledPDF * sampledPDF / ( sampledPDF * sampledPDF + competingPDF * competingPDF );
 }
 
 bool HasEnvironment() {
-    SceneRecord scene = SceneData();
-    return HasAtmosphere() || ( Effects().mBackground.w > 0.0 &&
+    SceneRecord scene = GetSceneData();
+    return HasAtmosphere() || ( GetViewEffects().mBackground.w > 0.0 &&
                                   ( scene.mHasFaces != 0 || scene.mEnvironment >= 0 || Parameters.mFrame.w != 0 ) );
 }
 
-uint LightCount( bool analytical = true ) {
-    SceneRecord scene = SceneData();
-    return ( analytical ? scene.mLightCount : 0u ) + ( scene.mEmitterCount > 0 ? 1u : 0u ) + ( HasEnvironment() ? 1u : 0u );
+uint GetLightCount( bool shouldIncludeAnalyticalLights = true ) {
+    SceneRecord scene = GetSceneData();
+    return ( shouldIncludeAnalyticalLights ? scene.mLightCount : 0u ) + ( scene.mEmitterCount > 0 ? 1u : 0u ) + ( HasEnvironment() ? 1u : 0u );
 }
 
 // PBRT PowerLightSampler's discrete PMF is part of BOTH light proposals and MIS.
@@ -50,11 +52,11 @@ uint LightCount( bool analytical = true ) {
 // https://pbr-book.org/4ed/Light_Sources/Light_Sampling#PowerLightSampler
 // Build the discrete light-selection distribution used for direct sampling. Selection
 // probabilities must also be included when evaluating the reverse emitter PDF.
-float2 LightDistribution( uint index ) {
+float2 GetLightDistributionEntry( uint index ) {
     return LoadBufferValue<float2>( Parameters.mData, Parameters.mLightDistribution + index * sizeof( float2 ) );
 }
 
-float LightProbability( uint index, uint count ) {
+float GetLightSelectionProbability( uint index, uint count ) {
     if ( count == 0 ) {
         return 0.0;
     }
@@ -62,54 +64,54 @@ float LightProbability( uint index, uint count ) {
         return 1.0 / float( count );
     }
     // Renormalize the CDF over the chosen interval. Hybrid indirect omits analytical lights.
-    uint first = count == LightCount() ? 0u : SceneData().mLightCount;
+    uint first = count == GetLightCount() ? 0u : GetSceneData().mLightCount;
     if ( index < first || index >= first + count ) {
         return 0.0;
     }
-    float lower = first > 0 ? LightDistribution( first - 1 ).x : 0.0;
-    float upper = LightDistribution( first + count - 1 ).x;
-    return LightDistribution( index ).y / ( upper - lower );
+    float lower = first > 0 ? GetLightDistributionEntry( first - 1 ).x : 0.0;
+    float upper = GetLightDistributionEntry( first + count - 1 ).x;
+    return GetLightDistributionEntry( index ).y / ( upper - lower );
 }
 
 // Sample one emitter connection and return its direction, radiance and probability.
 // Geometry/solid-angle conversion depends on the selected emitter type.
-uint SampleLight( float sample, bool analytical, out float probability ) {
-    uint count = LightCount( analytical );
-    uint first = analytical ? 0u : SceneData().mLightCount;
+uint SampleLight( float sample, bool shouldIncludeAnalyticalLights, out float probability ) {
+    uint count = GetLightCount( shouldIncludeAnalyticalLights );
+    uint first = shouldIncludeAnalyticalLights ? 0u : GetSceneData().mLightCount;
     if ( Parameters.mLightDistribution == 0 ) {
         probability = 1.0 / float( count );
         return first + min( uint( sample * count ), count - 1 );
     }
-    float lower = first > 0 ? LightDistribution( first - 1 ).x : 0.0;
-    float upper = LightDistribution( first + count - 1 ).x;
+    float lower = first > 0 ? GetLightDistributionEntry( first - 1 ).x : 0.0;
+    float upper = GetLightDistributionEntry( first + count - 1 ).x;
     float target = min( lerp( lower, upper, sample ), NextFloat( upper, false ) );
     uint low = first;
     uint high = first + count - 1;
     while ( low < high ) {
         uint middle = low + ( high - low ) / 2;
-        if ( target >= LightDistribution( middle ).x ) {
+        if ( target >= GetLightDistributionEntry( middle ).x ) {
             low = middle + 1;
         }
         else {
             high = middle;
         }
     }
-    probability = LightProbability( low, count );
+    probability = GetLightSelectionProbability( low, count );
     return low;
 }
 
 // Evaluate the probability of sampling this environment direction. Emitter-hit weighting uses
 // the same distribution as explicit environment sampling.
-float EnvironmentPDF( uint count ) {
-    return count > 0 && HasEnvironment() ? INV_FOUR_PI * LightProbability(
-                                                             SceneData().mLightCount + ( SceneData().mEmitterCount > 0 ? 1u : 0u ), count )
+float GetEnvironmentSamplingPDF( uint count ) {
+    return count > 0 && HasEnvironment() ? INV_FOUR_PI * GetLightSelectionProbability(
+                                                             GetSceneData().mLightCount + ( GetSceneData().mEmitterCount > 0 ? 1u : 0u ), count )
                                          : 0.0;
 }
 
 // Evaluate the light-sampling PDF for an emissive surface reached by another strategy. This is
 // the reverse probability used for multiple-importance weighting.
-float EmitterPDF( uint triangle, Surface light, float3 previous, uint count ) {
-    SceneRecord scene = SceneData();
+float GetEmitterSamplingPDF( uint triangle, Surface light, float3 previous, uint count ) {
+    SceneRecord scene = GetSceneData();
     if ( count == 0 ) {
         return 0.0;
     }
@@ -138,14 +140,14 @@ float EmitterPDF( uint triangle, Surface light, float3 previous, uint count ) {
     if ( emitter.mTriangle != triangle || cosine <= 0.0 || emitter.mArea <= 0.0 ) {
         return 0.0;
     }
-    return LightProbability( scene.mLightCount, count ) * emitter.mProbability * distance2 / ( emitter.mArea * cosine );
+    return GetLightSelectionProbability( scene.mLightCount, count ) * emitter.mProbability * distance2 / ( emitter.mArea * cosine );
 }
 
-float3 AnalyticalLight( Surface s, float3 view, uint index, uint lobes, inout uint random, bool shadows,
+float3 EvaluateAnalyticalLight( Surface surface, float3 view, uint index, uint lobes, inout uint random, bool areShadowsEnabled,
     MediumStack media = ( MediumStack )0 ) {
-    SceneRecord scene = SceneData();
+    SceneRecord scene = GetSceneData();
     LightRecord light = LoadBufferValue<LightRecord>( Parameters.mData, scene.mLightOffset + index * sizeof( LightRecord ) );
-    float3 direction = light.mPositionType.w == 0.0 ? normalize( -light.mDirectionRadius.xyz ) : light.mPositionType.xyz - s.mPosition;
+    float3 direction = light.mPositionType.w == 0.0 ? normalize( -light.mDirectionRadius.xyz ) : light.mPositionType.xyz - surface.mPosition;
     float distance = light.mPositionType.w == 0.0 ? RAY_MAX_DISTANCE : length( direction );
     if ( distance <= 0.0 ) {
         return float3( 0.0 );
@@ -160,7 +162,7 @@ float3 AnalyticalLight( Surface s, float3 view, uint index, uint lobes, inout ui
     // increasing light size/sample count does not brighten unoccluded lighting.
     // https://pbr-book.org/4ed/Light_Sources/Area_Lights
     if ( light.mSpot.z > 0.0 ) {
-        float2 sample = Random2D( random );
+        float2 sample = SamplePCG2D( random );
         if ( light.mPositionType.w == 0.0 ) {
             // Uniform solar-disk solid angle, normalized to preserve normal-incidence irradiance.
             // https://pbr-book.org/4ed/Sampling_Algorithms/Sampling_Multidimensional_Functions
@@ -191,7 +193,7 @@ float3 AnalyticalLight( Surface s, float3 view, uint index, uint lobes, inout ui
             float phi = 2.0 * PI * sample.y;
             float3 normal = ToWorld( -float3( sinAlpha * cos( phi ), sinAlpha * sin( phi ), cosAlpha ), direction );
             target += radius * normal;
-            direction = normalize( target - s.mPosition );
+            direction = normalize( target - surface.mPosition );
             sourceWeight = 2.0 / ( 1.0 + cosMax );
         }
     }
@@ -213,27 +215,27 @@ float3 AnalyticalLight( Surface s, float3 view, uint index, uint lobes, inout ui
             // The explicit sun and atmospheric sky must use the same irradiance.
             // Its air transmittance is separate from the cloud/fog shadow connection.
             illumination = atmosphere.mSunIlluminance.xyz * AtmosSunTransmittance( atmosphere,
-                                                                AtmosWorldOrigin( atmosphere, s.mPosition ), direction );
+                                                                GetAtmosphereWorldOrigin( atmosphere, surface.mPosition ), direction );
         }
     }
     float pdf;
-    float3 contribution = EvaluateBSDF( s, view, direction, pdf, lobes ) * ScatteringCosine( s, direction ) *
+    float3 contribution = EvaluateBSDF( surface, view, direction, pdf, lobes ) * GetScatteringCosine( surface, direction ) *
                           illumination * attenuation * sourceWeight;
     if ( !any( contribution > 0.0 ) ) {
         return float3( 0.0 );
     }
-    float3 transmittance = !shadows ? float3( 1 ) : light.mPositionType.w == 0.0 ? ShadowTransmittance( s, direction, RAY_MAX_DISTANCE, media, random )
-                                                                                : ShadowTransmittanceTo( s, target, media, random );
+    float3 transmittance = !areShadowsEnabled ? float3( 1 ) : light.mPositionType.w == 0.0 ? ShadowTransmittance( surface, direction, RAY_MAX_DISTANCE, media, random )
+                                                                                : ShadowTransmittanceTo( surface, target, media, random );
     return contribution * transmittance;
 }
 
-float3 Direct( Surface s, float3 view, inout uint random, bool shadows ) {
+float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout uint random, bool areShadowsEnabled ) {
     // The raster replacement evaluates every punctual light. Nonzero emitter
     // sizes introduce only the finite-source sampling needed for soft shadows;
     // zero-size lights keep their original deterministic directions.
     float3 result = float3( 0.0 );
-    for ( uint index = 0; index < SceneData().mLightCount; ++index ) {
-        result += AnalyticalLight( s, view, index, ALL_LOBES, random, shadows );
+    for ( uint index = 0; index < GetSceneData().mLightCount; ++index ) {
+        result += EvaluateAnalyticalLight( surface, view, index, ALL_LOBES, random, areShadowsEnabled );
     }
     return result;
 }
@@ -243,39 +245,39 @@ float3 Direct( Surface s, float3 view, inout uint random, bool shadows ) {
 // https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
 // Connect the surface to a sampled light and test transmittance along the connection. Divide by
 // the light PDF and apply the matching BSDF/phase value and MIS weight.
-float3 SampleDirect( Surface s, float3 view, inout uint random, uint lobes = ALL_LOBES, bool analytical = true,
-    MediumStack media = ( MediumStack )0, bool shadows = true ) {
-    SceneRecord scene = SceneData();
-    uint count = LightCount( analytical );
+float3 SampleDirectLighting( Surface surface, float3 view, inout uint random, uint lobes = ALL_LOBES, bool shouldIncludeAnalyticalLights = true,
+    MediumStack media = ( MediumStack )0, bool areShadowsEnabled = true ) {
+    SceneRecord scene = GetSceneData();
+    uint count = GetLightCount( shouldIncludeAnalyticalLights );
     if ( count == 0 ) {
         return float3( 0.0 );
     }
 
     float probability;
-    uint selected = SampleLight( Random( random ), analytical, probability );
+    uint selected = SampleLight( SamplePCG1D( random ), shouldIncludeAnalyticalLights, probability );
     if ( selected < scene.mLightCount ) {
         // Analytical sources use light sampling only. Secondary misses exclude their sun disk,
         // and point-source spheres are not scene geometry, so this proposal has MIS weight one.
-        return AnalyticalLight( s, view, selected, lobes, random, shadows, media ) / probability;
+        return EvaluateAnalyticalLight( surface, view, selected, lobes, random, areShadowsEnabled, media ) / probability;
     }
 
     float3 direction;
     float3 emission;
     float lightPDF;
     Surface light = ( Surface )0;
-    bool environment = selected >= scene.mLightCount + ( scene.mEmitterCount > 0 ? 1u : 0u );
-    if ( environment ) {
+    bool isEnvironmentSample = selected >= scene.mLightCount + ( scene.mEmitterCount > 0 ? 1u : 0u );
+    if ( isEnvironmentSample ) {
         // PBRT UniformInfiniteLight proposal, evaluated against our HDR sky/map.
         // Uniform sphere sampling stays unbiased for cubemaps, panoramas and LUTs.
         // https://pbr-book.org/4ed/Light_Sources/Infinite_Area_Lights
-        float2 sample = Random2D( random );
+        float2 sample = SamplePCG2D( random );
         float cosine = 1.0 - 2.0 * sample.x;
         direction = Hemisphere( float3( 0, 1, 0 ), cosine, 2.0 * PI * sample.y );
-        emission = Environment( direction );
-        lightPDF = EnvironmentPDF( count );
+        emission = EvaluateEnvironmentRadiance( direction );
+        lightPDF = GetEnvironmentSamplingPDF( count );
     }
     else {
-        float choose = Random( random );
+        float choose = SamplePCG1D( random );
         uint low = 0;
         uint high = scene.mEmitterCount - 1;
         while ( low < high ) {
@@ -290,17 +292,17 @@ float3 SampleDirect( Surface s, float3 view, inout uint random, uint lobes = ALL
         }
 
         EmitterRecord emitter = LoadBufferValue<EmitterRecord>( Parameters.mData, scene.mEmitterOffset + low * sizeof( EmitterRecord ) );
-        float2 sample = Random2D( random );
+        float2 sample = SamplePCG2D( random );
         float u = sqrt( sample.x );
-        light = Evaluate( emitter.mTriangle, float2( u * ( 1.0 - sample.y ), u * sample.y ) );
-        float3 delta = light.mPosition - s.mPosition;
+        light = EvaluateSurface( emitter.mTriangle, float2( u * ( 1.0 - sample.y ), u * sample.y ) );
+        float3 delta = light.mPosition - surface.mPosition;
         float distance2 = dot( delta, delta );
         if ( distance2 <= 0.0 ) {
             return float3( 0.0 );
         }
         direction = delta / sqrt( distance2 );
         float cosine = dot( light.mGeometricNormal, -direction );
-        if ( ( !light.mEmissionTwoSided && cosine <= 0.0 ) || abs( cosine ) <= 0.0 ||
+        if ( ( !light.mIsEmissionTwoSided && cosine <= 0.0 ) || abs( cosine ) <= 0.0 ||
              ( light.mAlphaMode == 1 && light.mAlpha < light.mCutoff ) ) {
             return float3( 0.0 );
         }
@@ -309,11 +311,11 @@ float3 SampleDirect( Surface s, float3 view, inout uint random, uint lobes = ALL
     }
 
     float bsdfPDF;
-    float3 value = EvaluateBSDF( s, view, direction, bsdfPDF, lobes );
+    float3 value = EvaluateBSDF( surface, view, direction, bsdfPDF, lobes );
     if ( lightPDF <= 0.0 || bsdfPDF <= 0.0 || !any( emission > 0.0 ) ) {
         return float3( 0.0 );
     }
-    float3 transmittance = !shadows ? float3( 1 ) : environment ? ShadowTransmittance( s, direction, RAY_MAX_DISTANCE, media, random )
-                                                                : ShadowTransmittanceTo( s, Offset( light, s.mPosition - light.mPosition ), media, random );
-    return value * emission * transmittance * ScatteringCosine( s, direction ) * PowerWeight( lightPDF, bsdfPDF ) / lightPDF;
+    float3 transmittance = !areShadowsEnabled ? float3( 1 ) : isEnvironmentSample ? ShadowTransmittance( surface, direction, RAY_MAX_DISTANCE, media, random )
+                                                                : ShadowTransmittanceTo( surface, GetOffsetRayOrigin( light, surface.mPosition - light.mPosition ), media, random );
+    return value * emission * transmittance * GetScatteringCosine( surface, direction ) * PowerHeuristic( lightPDF, bsdfPDF ) / lightPDF;
 }

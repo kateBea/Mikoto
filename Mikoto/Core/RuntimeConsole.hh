@@ -43,12 +43,17 @@ namespace mikoto::core {
     struct ConsoleMessage {
         ConsoleLogLevel mLevel{};
         eastl::string mMessage{};
+        eastl::string mCategory{ "Runtime" };
     };
 
     struct ConsoleLogEntry {
         u64 mID{};
         ConsoleLogLevel mLevel{};
         eastl::string mText{};
+        eastl::string mCategory{};
+        eastl::string mTimestamp{};
+        u64 mThreadID{};
+        usize mMessageOffset{};
     };
 
     struct RuntimeConsoleCreateInfo {
@@ -88,7 +93,10 @@ namespace mikoto::core {
         auto Warning(eastl::string_view message) -> void;
 
         auto AddLog(ConsoleMessage message) -> void;
-        auto AddLog(ConsoleLogLevel level, eastl::string_view message) -> void;
+        // Categories describe the producer, independent of severity and message
+        // formatting, so the editor can filter engine and script output reliably.
+        auto AddLog( ConsoleLogLevel level, eastl::string_view message,
+                     eastl::string_view category = "Runtime" ) -> void;
 
         // Snapshot for occasional callers. Panels should consume incremental
         // updates instead of copying the entire history every frame.

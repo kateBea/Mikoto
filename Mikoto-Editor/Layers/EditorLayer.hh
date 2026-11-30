@@ -168,6 +168,7 @@ namespace mikoto::editor {
         TerrainToolState mTerrainTool{};
 
         bool mHasProject{};
+        bool mHasUnsavedChanges{};
         bool mSandboxMode{};
         bool mRuntimeActive{};
         bool mCenterPivot{ true };

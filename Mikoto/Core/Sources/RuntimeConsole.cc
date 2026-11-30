@@ -16,6 +16,8 @@
 #include <sstream>
 #include <exception>
 
+#include <spdlog/details/os.h>
+
 #include <EASTL/utility.h>
 #include <EASTL/sort.h>
 #include <EASTL/string.h>
@@ -26,6 +28,7 @@
 
 #include <Core/Core.hh>
 #include <Core/CVar.hh>
+#include <Core/DateTime.hh>
 #include <Core/Types.hh>
 #include <Core/Process.hh>
 #include <Core/Profiler.hh>
@@ -65,7 +68,7 @@ namespace mikoto::core {
                 default:;
             }
 
-            AddLog( level, message );
+            AddLog( level, message, "Engine" );
         } );
 
         mIsInitialized = true;
@@ -219,7 +222,18 @@ namespace mikoto::core {
         // The counter survives ClearLogs, so an ID always identifies one message.
         const auto id{ mNextLogID };
         prefix += string::Format( "[#{:06}] ", id );
-        mLogEntries.push_back( { id, message.mLevel, prefix.append( message.mMessage ) } );
+        const usize messageOffset{ prefix.size() };
+        // Capture metadata at ingestion, rather than when a paused/hidden panel
+        // eventually displays it. Keep the legacy formatted text for GetLogs().
+        mLogEntries.push_back( ConsoleLogEntry{
+            .mID = id,
+            .mLevel = message.mLevel,
+            .mText = prefix.append( message.mMessage ),
+            .mCategory = eastl::move( message.mCategory ),
+            .mTimestamp = DateTime::Now().ToString( "HH:mm:ss.fff" ),
+            .mThreadID = static_cast<u64>( spdlog::details::os::thread_id() ),
+            .mMessageOffset = messageOffset,
+        } );
         ++mLogCounts[static_cast<usize>( message.mLevel )];
         ++mNextLogID;
 
@@ -229,9 +243,14 @@ namespace mikoto::core {
         }
     }
 
-    auto RuntimeConsole::AddLog( const ConsoleLogLevel level, const eastl::string_view message ) -> void {
+    auto RuntimeConsole::AddLog( const ConsoleLogLevel level, const eastl::string_view message,
+                                const eastl::string_view category ) -> void {
         MKT_BEGIN_PROFILER();
-        AddLog( ConsoleMessage{ level, eastl::string{ message.data(), message.size() } } );
+        AddLog( ConsoleMessage{
+            .mLevel = level,
+            .mMessage = eastl::string{ message.data(), message.size() },
+            .mCategory = eastl::string{ category.data(), category.size() },
+        } );
     }
 
     auto RuntimeConsole::GetLogs() const -> eastl::vector<eastl::string> {

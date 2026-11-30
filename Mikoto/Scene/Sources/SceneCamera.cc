@@ -537,6 +537,19 @@ namespace mikoto::scene {
     auto SceneCamera::Interpolate( const double timeStep ) -> void {
         MKT_BEGIN_PROFILER();
 
+        const bool rotationAtRest{ mYaw == mTargetAngles.x && mPitch == mTargetAngles.y && mAngleVelocity == core::float2{} };
+        const bool positionAtRest{ mNavigationMode == CameraNavigationMode::eOrbit
+            ? mOrbitTarget == mTargetOrbitTarget && mOrbitVelocity == core::float3{} &&
+                  mOrbitDistance == mTargetOrbitDistance && mOrbitDistanceVelocity == 0.0f
+            : mPosition == mTargetPosition && mPositionVelocity == core::float3{} };
+
+        // Preserve a stationary loaded pose exactly. Euler round trips and
+        // subtracting the orbit radius introduce rounding changes which project
+        // save tracking would otherwise mistake for edits made without input.
+        if ( rotationAtRest && positionAtRest ) {
+            return;
+        }
+
         const float dt{ static_cast<float>( timeStep ) };
         mYaw = std::remainder( math::SmoothDampAngle( mYaw, mTargetAngles.x, mAngleVelocity.x, mSmoothTime, dt ), glm::two_pi<float>() );
         mPitch = math::SmoothDamp( mPitch, mTargetAngles.y, mAngleVelocity.y, mSmoothTime, dt );

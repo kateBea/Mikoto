@@ -40,19 +40,19 @@ namespace mikoto::scripting {
         state.new_enum<core::ConsoleLogLevel, isReadOnly>( "LogLevel", keys );
 
         console.set_function( "Debug", []( const char* message ) -> void {
-            core::RuntimeConsole::Get()->Debug( message );
+            core::RuntimeConsole::Get()->AddLog( core::ConsoleLogLevel::eDebug, message, "Lua" );
         } );
         console.set_function( "Error", []( const char* message ) -> void {
-            core::RuntimeConsole::Get()->Error( message );
+            core::RuntimeConsole::Get()->AddLog( core::ConsoleLogLevel::eError, message, "Lua" );
         } );
         console.set_function( "Info", []( const char* message ) -> void {
-            core::RuntimeConsole::Get()->Info( message );
+            core::RuntimeConsole::Get()->AddLog( core::ConsoleLogLevel::eInfo, message, "Lua" );
         } );
         console.set_function( "Warning", []( const char* message ) -> void {
-            core::RuntimeConsole::Get()->Warning( message );
+            core::RuntimeConsole::Get()->AddLog( core::ConsoleLogLevel::eWarning, message, "Lua" );
         } );
         console.set_function( "Log", []( const core::ConsoleLogLevel level, const char* message ) -> void {
-            core::RuntimeConsole::Get()->AddLog( level, message );
+            core::RuntimeConsole::Get()->AddLog( level, message, "Lua" );
         } );
     }
 }// namespace Mikoto

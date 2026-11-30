@@ -17,6 +17,7 @@
 
 #include <EASTL/array.h>
 #include <EASTL/deque.h>
+#include <EASTL/map.h>
 #include <imgui.h>
 
 #include <Core/RuntimeConsole.hh>
@@ -34,9 +35,9 @@ namespace mikoto::editor {
 
     class RuntimeConsolePanel final : public Panel {
     public:
-        explicit RuntimeConsolePanel(const RuntimeConsolePanelCreateInfo& info);
+        explicit RuntimeConsolePanel( const RuntimeConsolePanelCreateInfo& info );
 
-        auto OnRender(float timeStep) -> void override;
+        auto OnRender( float timeStep ) -> void override;
         auto FocusCommandInput() -> void;
 
         ~RuntimeConsolePanel() override = default;
@@ -56,7 +57,14 @@ namespace mikoto::editor {
         struct CachedLog {
             core::ConsoleLogEntry mEntry{};
             eastl::vector<MeasuredLine> mLines{};
+            eastl::string mCopyText{};
+            eastl::string mThreadText{};
             core::f32 mWidth{};
+        };
+
+        struct SourceFilter {
+            core::usize mCount{};
+            bool mEnabled{ true };
         };
 
         struct WidthCandidate {
@@ -65,10 +73,24 @@ namespace mikoto::editor {
         };
 
         auto UpdateLogCache( bool rebuild ) -> void;
+        auto ClearConsole() -> void;
+        auto ResetFilters() -> void;
+        auto ExportVisibleLogs() -> void;
+        auto DrawToolbar() -> bool;
+        auto DrawLogBody( bool rebuild ) -> void;
+        auto DrawStatusBar() -> void;
+        auto DrawCommandBar() -> void;
+        auto DrawCommandHistory( const ImVec2& buttonMin, const ImVec2& buttonMax ) -> void;
+        auto DrawAvailableCommands( const ImVec2& buttonMin, const ImVec2& buttonMax ) -> void;
+        auto SetCommandInput( eastl::string_view command ) -> void;
+        auto DrawMessageDetails() -> void;
         auto MeasureLog( CachedLog& log ) -> void;
         auto AppendDisplayLines( const CachedLog& log ) -> void;
         auto DrawLogLine( const CachedLog& log, const DisplayLine& line ) -> void;
         auto CommandInputCallback( ImGuiInputTextCallbackData& data ) -> int;
+        MKT_NODISCARD auto IsLogVisible( const CachedLog& log ) const -> bool;
+        MKT_NODISCARD auto GetVisibleText() const -> eastl::string;
+        MKT_NODISCARD auto GetPrefixWidth() const -> core::f32;
 
         EditorState *mState{};
 
@@ -78,12 +100,26 @@ namespace mikoto::editor {
         bool mPaused{};
 
         bool mFocusCommandInput{};
+        bool mFocusSearch{};
+        bool mWrapText{};
+        bool mShowTimestamps{ true };
+        bool mShowSources{ true };
+        bool mShowThreadIDs{};
+        bool mFiltersDirty{};
+        bool mCopyVisibleRequested{};
+        bool mExportRequested{};
+        bool mOpenMessageDetails{};
+        bool mNewSourcesEnabled{ true };
+        bool mCompactMetadata{};
+        bool mMinimalMetadata{};
 
         ImGuiTextFilter mTextFilter{};
-        bool mShowInfo{ true };
-        bool mShowWarning{ true };
-        bool mShowError{ true };
-        bool mShowDebug{ true };
+        ImGuiTextFilter mHistoryFilter{};
+        ImGuiTextFilter mCommandFilter{};
+        bool mFocusHistoryFilter{};
+        bool mFocusCommandFilter{};
+        eastl::array<bool, 4> mShowLevels{ true, true, true, true };
+        eastl::map<eastl::string, SourceFilter> mSources{};
 
         core::u64 mNextLogID{};
         eastl::vector<core::ConsoleLogEntry> mIncomingLogs{};
@@ -97,10 +133,15 @@ namespace mikoto::editor {
         core::i32 mHistoryPosition{ -1 };
 
         eastl::array<core::usize, 4> mLevelCounts{};
+        core::usize mVisibleMessageCount{};
+        core::ConsoleLogEntry mSelectedEntry{};
+        eastl::string mSelectedText{};
 
         ImFont* mLogFont{};
         core::f32 mLogFontSize{};
         core::f32 mContentWidth{};
+        core::f32 mWrapWidth{};
+        core::f32 mMeasuredWrapWidth{ -1.0f };
     };
 }
 

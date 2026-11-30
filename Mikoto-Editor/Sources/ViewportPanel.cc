@@ -200,6 +200,12 @@ namespace mikoto::editor {
 
         ImGuiWindowFlags windowFlags{ ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse };
 
+        if ( !maximized && mEditorState->mHasUnsavedChanges ) {
+            // Native document decoration adds the dirty dot while preserving
+            // the dock tab's stable ID and its normal close-button handling.
+            windowFlags |= ImGuiWindowFlags_UnsavedDocument;
+        }
+
         if ( maximized ) {
             const auto &bounds{ mEditorState->mMaximizedViewport };
             ImGui::SetNextWindowPos( { bounds.mX, bounds.mY } );

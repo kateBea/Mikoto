@@ -2835,7 +2835,7 @@ namespace mikoto::editor {
         const core::f32 height{ ImGui::GetTextLineHeightWithSpacing() * 15.0f };
 
         if ( ImGui::BeginChild( "ScriptPreviewChild", ImVec2{ 0, height }, true, ImGuiWindowFlags_HorizontalScrollbar ) ) {
-            imgui::ImGuiScopedTextFont newFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Google_Sans_Code/static/GoogleSansCode-Light.ttf" ) };
+            imgui::ImGuiScopedTextFont newFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Regular.ttf" ) };
 
             switch ( scriptComponent.GetLanguage() ) {
                 case scripting::ScriptLanguage::eLua:
@@ -2872,7 +2872,7 @@ namespace mikoto::editor {
 
         if ( mDisplayScriptPreview ) {
             if ( imgui::BeginWindow( imgui::widget::LocalizedLabel( "inspector_script_visualizer_scriptvisualizerpreviewwindow", "Script visualizer##ScriptVisualizerPreviewWindow" ).c_str(), MKT_ADDRESSOF( mDisplayScriptPreview ), ImGuiWindowFlags_MenuBar ) ) {
-                imgui::ImGuiScopedTextFont newFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Google_Sans_Code/static/GoogleSansCode-Light.ttf" ) };
+                imgui::ImGuiScopedTextFont newFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Regular.ttf" ) };
 
                 if ( ImGui::BeginMenuBar() ) {
                     if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "inspector_edit", "Edit" ).c_str() ) ) {

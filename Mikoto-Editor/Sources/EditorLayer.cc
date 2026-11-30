@@ -439,6 +439,14 @@ namespace mikoto::editor {
         UpdateGameCamera();
         mEditorRenderer->SetCullingDebugCamera( mEditorState->mGameCamera );
 
+        // Share the existing project/camera/renderer save state between the
+        // status bar and document tab without changing the tab's identity.
+        mEditorState->mHasUnsavedChanges = false;
+        if ( mProject ) {
+            mProject->SetSceneRendererSettings( mEditorRenderer->GetSettings() );
+            mEditorState->mHasUnsavedChanges = mProject->HasUnsavedChanges();
+        }
+
         UpdateWorkspaceViews( timeStep );
 
         const auto *scenePanel{ mPanelRegistry.Get<ViewportPanel>() };
@@ -1543,9 +1551,7 @@ namespace mikoto::editor {
                 status = MKT_LOC( "editor_status_sandbox" );
             }
             else if ( mProject ) {
-                // Renderer edits join camera and project revisions in the existing save tracking.
-                mProject->SetSceneRendererSettings( mEditorRenderer->GetSettings() );
-                const bool dirty{ mProject->HasUnsavedChanges() };
+                const bool dirty{ mEditorState->mHasUnsavedChanges };
                 status = string::Format( "{} {}", dirty ? ICON_MD_SAVE : ICON_MD_CHECK_CIRCLE,
                     MKT_LOC( dirty ? "editor_status_unsaved_changes" : "editor_status_project_saved" ) );
             }

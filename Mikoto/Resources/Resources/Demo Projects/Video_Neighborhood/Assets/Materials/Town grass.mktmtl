@@ -4,15 +4,15 @@
   "Name": "Town grass",
   "Material": {
     "BaseColorFactor": [
-      0.7,
-      0.82,
-      0.64,
+      1,
+      1,
+      1,
       1
     ],
-    "RoughnessFactor": 0.95,
+    "RoughnessFactor": 1,
     "UvTransform": [
-      54,
-      38,
+      74.28571428571429,
+      51.42857142857143,
       0,
       0
     ],
@@ -21,7 +21,19 @@
         "Map": 1,
         "Present": true,
         "Used": true,
-        "TexturePath": "../Textures/Grass.png"
+        "TexturePath": "../../../GrassFlow_Meadow/Assets/Textures/Ground/Grass004_2K-JPG_Color.jpg"
+      },
+      {
+        "Map": 2,
+        "Present": true,
+        "Used": true,
+        "TexturePath": "../../../GrassFlow_Meadow/Assets/Textures/Ground/Grass004_2K-JPG_NormalGL.jpg"
+      },
+      {
+        "Map": 4,
+        "Present": true,
+        "Used": true,
+        "TexturePath": "../../../GrassFlow_Meadow/Assets/Textures/Ground/Grass004_2K-JPG_Roughness.jpg"
       }
     ]
   }

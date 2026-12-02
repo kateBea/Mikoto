@@ -104,4 +104,9 @@ FetchContent_Declare(slughorn
     GIT_SUBMODULES ""
 )
 FetchContent_MakeAvailable(slughorn)
+
+# Keep the pinned dependency compatible with the project's C++26 compiler mode.
+# Run after population so both cached sources and fresh downloads are corrected.
+include("${CMAKE_CURRENT_LIST_DIR}/../../CMake/FixSlughornLiteralOperators.cmake")
+mikoto_fix_slughorn_literal_operators("${slughorn_SOURCE_DIR}")
 target_link_libraries(Mikoto PRIVATE slughorn)

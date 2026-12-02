@@ -37,7 +37,20 @@ if(WIN32 AND NOT MSVC)
 endif()
 
 # C++ language requirements
-set(CMAKE_CXX_STANDARD 20)
+# MSVC exposes its implemented C++26 features through /std:c++latest. Some
+# CMake compiler tables still stop at C++23; supply the missing mapping without
+# replacing a native C++26 option when a newer CMake already provides one.
+# https://learn.microsoft.com/en-us/cpp/build/reference/std-specify-language-standard-version
+# https://cmake.org/cmake/help/latest/prop_tgt/CXX_STANDARD.html
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
+        AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 19.50
+        AND NOT DEFINED CMAKE_CXX26_STANDARD_COMPILE_OPTION)
+    set(CMAKE_CXX26_STANDARD_COMPILE_OPTION "/std:c++latest")
+    set(CMAKE_CXX26_EXTENSION_COMPILE_OPTION "/std:c++latest")
+    list(APPEND CMAKE_CXX_COMPILE_FEATURES cxx_std_26)
+endif()
+
+set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 

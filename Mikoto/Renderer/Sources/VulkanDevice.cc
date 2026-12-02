@@ -1433,10 +1433,12 @@ namespace mikoto::renderer::vulkan {
             IsFeatureSupported( GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
             IsFeatureRequested( GpuFeatureSupportFlagsBits::RayTracingPipelines )
         };
+
         const bool rayQueries{
             IsFeatureSupported( GpuFeatureSupportFlagsBits::RayQueries ) &&
             IsFeatureRequested( GpuFeatureSupportFlagsBits::RayQueries )
         };
+
         if ( rayTracingPipelines || rayQueries ) {
             mDescriptorAllocatorPool->SetPoolSizeMultiplier( VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, poolMultiplier );
         }
@@ -1553,8 +1555,8 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto CommandList::Open( const renderer::rhi::CommandListBeginDescription &desc ) -> void {
-        std::lock_guard lock{ mRecordingMutex };
         MKT_BEGIN_PROFILER();
+        std::lock_guard lock{ mRecordingMutex };
 
         if ( mRecording || mReadyForSubmission ) {
             MKT_THROW_RUNTIME_ERROR( "Vulkan recording must be ended and submitted before beginning another recording." );
@@ -1585,8 +1587,8 @@ namespace mikoto::renderer::vulkan {
         MKT_VK_CHECK( vkResetCommandPool( device->GetDevice(), mRecordingContext[mRecordingContextIndex].mCommandPool, MKT_VK_FLAGS_NONE ) );
         MKT_VK_CHECK( vkResetCommandBuffer( mCurrentCommandBuffer, MKT_VK_FLAGS_NONE ) );
         MKT_VK_CHECK( vkBeginCommandBuffer( mCurrentCommandBuffer, MKT_ADDRESSOF( beginInfo ) ) );
+        
         mRecording = true;
-
         mRecordingScopeName = desc.mScopeName.empty() ? "UnnamedScope" : desc.mScopeName.c_str();
 
         // Must be in recording state
@@ -1629,8 +1631,8 @@ namespace mikoto::renderer::vulkan {
 
         mRecording = false;
         mReadyForSubmission = true;
-        mBoundRayTracingPipeline = nullptr;
         mBoundShaderTable = nullptr;
+        mBoundRayTracingPipeline = nullptr;
     }
 
 
@@ -1691,6 +1693,7 @@ namespace mikoto::renderer::vulkan {
         VkBufferMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
         barrier.srcStageMask = GetStageMask( description.mStageBefore );
         barrier.srcAccessMask = GetAccessMask( description.mAccessBefore );
+
         // The other half has no local synchronization scope.
         barrier.srcQueueFamilyIndex = mQueueFamilyIndex;
         barrier.dstQueueFamilyIndex = family;
@@ -1733,12 +1736,15 @@ namespace mikoto::renderer::vulkan {
         VkImageMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
         barrier.dstStageMask = GetStageMask( description.mStageAfter );
         barrier.dstAccessMask = GetAccessMask( description.mAccessAfter );
+
         // The other half has no local synchronization scope.
         barrier.srcQueueFamilyIndex = family;
         barrier.dstQueueFamilyIndex = mQueueFamilyIndex;
         barrier.image = description.mTexture->GetNativeHandle( rhi::ObjectType::Vk_Image );
+        
         barrier.oldLayout = vulkan::GetImageLayout( description.mLayoutBefore );
         barrier.newLayout = vulkan::GetImageLayout( description.mLayoutAfter );
+
         const auto &range{ description.mSubresourceSet };
         barrier.subresourceRange = {
             .aspectMask = GetAspectMask( description.mTexture->GetFormat() ),
@@ -1792,8 +1798,10 @@ namespace mikoto::renderer::vulkan {
         barrier.srcQueueFamilyIndex = mQueueFamilyIndex;
         barrier.dstQueueFamilyIndex = family;
         barrier.image = description.mTexture->GetNativeHandle( rhi::ObjectType::Vk_Image );
+        
         barrier.oldLayout = vulkan::GetImageLayout( description.mLayoutBefore );
         barrier.newLayout = vulkan::GetImageLayout( description.mLayoutAfter );
+
         const auto &range{ description.mSubresourceSet };
         barrier.subresourceRange = {
             .aspectMask = GetAspectMask( description.mTexture->GetFormat() ),

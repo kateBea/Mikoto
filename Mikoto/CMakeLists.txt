@@ -70,7 +70,7 @@ foreach(module IN LISTS MIKOTO_DEPENDENCY_ORDER)
     endif()
 endforeach()
 
-target_compile_features(Mikoto PUBLIC cxx_std_20)
+target_compile_features(Mikoto PUBLIC cxx_std_26)
 
 target_include_directories(Mikoto PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 

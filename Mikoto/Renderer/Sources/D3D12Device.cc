@@ -4643,7 +4643,6 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::RunGarbageCollection() -> void {
         MKT_BEGIN_PROFILER();
-        mGpuAllocator->BeginFrame();
         eastl::fixed_vector<Queue*, 4> visited{};
 
         for ( auto& handle: mQueues | std::views::values ) {

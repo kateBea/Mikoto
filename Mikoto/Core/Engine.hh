@@ -40,6 +40,7 @@ namespace mikoto::core {
 
         bool mEnableImGui{ true };
         bool mCompressTextures{ false };
+        u32 mTextureCompressionWorkerCount{};
 
         ISOLanguage mIsoLanguage{ ISOLanguage::EN_US };
     };
@@ -127,6 +128,7 @@ namespace mikoto::core {
 
         bool mEnableImGui{ true };
         bool mCompressTextures{ false };
+        u32 mTextureCompressionWorkerCount{};
 
         platform::IWindow* mWindow{};
     };

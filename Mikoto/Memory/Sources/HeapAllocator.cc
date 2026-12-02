@@ -19,7 +19,9 @@
 #include <thread>
 
 #include <Core/Platform.hh>
+#include <Core/Profiler.hh>
 #include <Memory/HeapAllocator.hh>
+#include <Memory/MemoryProfiler.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS ) && defined( _DEBUG )
 #include <crtdbg.h>
@@ -93,6 +95,8 @@ namespace mikoto::memory {
     // Each thread normally updates its own shard; cross-thread frees use the
     // shard stored with the block. A snapshot only locks one shard at a time.
     static constinit HeapState sHeap{};
+    static thread_local ThreadAllocationStatistics sThreadStatistics{};
+    static constexpr std::array<core::cstr, kAllocationKindCount> kAllocationPools{ "Mikoto/EASTL", "Mikoto/C++ arrays" };
     static thread_local core::u32 sCategory{ kNoAllocationCategory };
     static thread_local std::array<CategoryCacheEntry, kCategoryCacheCapacity> sCategoryCache{};
 
@@ -286,6 +290,14 @@ namespace mikoto::memory {
             RecordAllocation( shard.mSizes[header.mKind][header.mSizeBucket], header );
         }
 
+        sThreadStatistics.mAllocatedBytes += size;
+        ++sThreadStatistics.mAllocations;
+        MemoryProfiler::RecordAllocation( memory, size, header.mBackingBytes, header.mCategory, kind );
+        // Tracy's named memory pools can correlate these events with CPU zones
+        // and callstacks configured in its client. Keep both notifications after
+        // shard locks, and free notification before the address can be reused.
+        // https://github.com/wolfpld/tracy/blob/master/public/tracy/Tracy.hpp
+        MKT_PROFILE_MEMORY_ALLOC( memory, size, kAllocationPools[header.mKind] );
         return memory;
     }
 
@@ -304,6 +316,11 @@ namespace mikoto::memory {
             RecordFree( shard.mCategories[header.mCategory][header.mKind], header );
             RecordFree( shard.mSizes[header.mKind][header.mSizeBucket], header );
         }
+
+        sThreadStatistics.mFreedBytes += header.mRequestedBytes;
+        ++sThreadStatistics.mFrees;
+        MemoryProfiler::RecordFree( memory, header.mRequestedBytes, header.mBackingBytes, header.mCategory, static_cast<AllocationKind>( header.mKind ) );
+        MKT_PROFILE_MEMORY_FREE( memory, kAllocationPools[header.mKind] );
 
 #if defined( MIKOTO_PLATFORM_WINDOWS ) && defined( _DEBUG )
         _free_dbg( header.mBase, _NORMAL_BLOCK );
@@ -340,6 +357,14 @@ namespace mikoto::memory {
                 }
             }
         }
+    }
+
+    auto GetThreadAllocationStatistics() noexcept -> ThreadAllocationStatistics {
+        return sThreadStatistics;
+    }
+
+    auto GetCurrentAllocationCategory() noexcept -> core::u32 {
+        return sCategory == kNoAllocationCategory ? 0u : sCategory;
     }
 
     AllocationScope::AllocationScope( core::cstr name ) noexcept

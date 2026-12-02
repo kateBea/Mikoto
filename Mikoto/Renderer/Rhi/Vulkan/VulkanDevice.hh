@@ -44,6 +44,7 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDlss.hh>
+#include <Renderer/Rhi/Vulkan/VulkanDeviceFault.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
@@ -844,6 +845,12 @@ namespace mikoto::renderer::vulkan {
 
         auto RunGarbageCollection() -> void override;
 
+        // Native failure observation stays in the backend. This only reports
+        // device loss; callers preserve success/timeout/out-of-date/error handling.
+        auto ReportDeviceFault( VkResult result, const char *operation,
+            const std::source_location &location = std::source_location::current() ) noexcept -> void;
+        MKT_NODISCARD auto IsDeviceLost() const noexcept -> bool;
+
         // Vulkan specifics ================================================
         MKT_NODISCARD auto CreateTexture( const ExternalTextureDescription& info ) -> rhi::TextureHandle;
         MKT_NODISCARD auto CreateBinarySemaphore() -> BinarySemaphoreHandle;
@@ -940,6 +947,7 @@ namespace mikoto::renderer::vulkan {
         bool mOidnSupported{};
         bool mDlssExtensionsReady{};
         DlssContext mDlssContext{};
+        DeviceFaultReporter mDeviceFaultReporter{};
 
         // Presentation support (only if requested)
         VkSurfaceKHR mSurface{};

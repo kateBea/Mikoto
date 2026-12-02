@@ -32,6 +32,7 @@
 #include <Core/Profiler.hh>
 #include <Core/Timer.hh>
 #include <Core/Types.hh>
+#include <Memory/MemoryProfiler.hh>
 
 #include <Logging/Logger.hh>
 
@@ -136,6 +137,7 @@ namespace mikoto::renderer {
 
     auto GeometryAllocator::GetOrAllocate( const MeshRenderDataHandle &mesh ) -> const MeshAllocation & {
         MKT_BEGIN_PROFILER();
+
         const auto found{ mAllocationIndices.find( mesh.GetPtr() ) };
 
         if ( found != mAllocationIndices.end() ) {
@@ -241,6 +243,7 @@ namespace mikoto::renderer {
 
                 const auto &source{ mSources[index] };
                 mAttributeBytes = GetAlignedGeometryOffset( mAttributeBytes );
+
                 auto &allocation{ mAllocations[index] };
                 allocation.mFirstIndex = core::as<core::u32>( mIndexCount );
                 const core::usize streams{ source->IsSkinned() ? kMeshStreamCount : core::as<core::usize>( MeshStream::Joints0 ) };
@@ -293,7 +296,9 @@ namespace mikoto::renderer {
             const auto attributes{ source->GetAttributes() };
             const auto positionStream{ core::as<core::usize>( MeshStream::Position ) };
             const auto offset{ mAllocations[index].mStreamOffsets[positionStream] - source->GetOffsets()[positionStream] };
+
             ctx.Copy( info.mAttributeBuffer, offset, attributes.data(), attributes.size() );
+            
             mUploadedRevisions[index] = source->GetRevision();
         }
 
@@ -312,6 +317,7 @@ namespace mikoto::renderer {
             // allocation's byte offset rather than assuming payloads are adjacent.
             const auto positionStream{ core::as<core::usize>( MeshStream::Position ) };
             const auto attributeOffset{ allocation.mStreamOffsets[positionStream] - source->GetOffsets()[positionStream] };
+
             ctx.Copy( info.mAttributeBuffer, attributeOffset, attributes.data(), attributes.size() );
             ctx.Copy( info.mIndexBuffer, core::usize{ allocation.mFirstIndex } * sizeof( core::u32 ), indices.data(), indices.size() * sizeof( core::u32 ) );
 
@@ -445,9 +451,10 @@ namespace mikoto::renderer {
     }
 
     auto GeometryCullModule::RegisterGeometryFilterPass( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+
         mSheenModule.RegisterPasses( graph );
         mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
-        MKT_BEGIN_PROFILER_NAMED();
 
         // Create the resources
         auto &geometryFilterInfo{ graph.GetOrCreate<GeometryCullModuleInfo>() };
@@ -522,6 +529,7 @@ namespace mikoto::renderer {
             .SetSizeBytes( 65536 )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         geometryFilterInfo.mMaterialsBuffer = graph.Create( materialsDesc );
+
         geometryFilterInfo.mSubsurfaceKernels = graph.Create( FGBufferDescription{}
             .SetName( "SubsurfaceKernels" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured |
@@ -556,8 +564,8 @@ namespace mikoto::renderer {
             return graph.Create( FGBufferDescription{}
                 .SetName( name )
                 .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured |
-                               renderer::rhi::BufferUsageFlagsBits::CopySource |
-                               renderer::rhi::BufferUsageFlagsBits::CopyDest )
+                                renderer::rhi::BufferUsageFlagsBits::CopySource |
+                                renderer::rhi::BufferUsageFlagsBits::CopyDest )
                 .SetSizeBytes( size ) );
         };
 
@@ -922,12 +930,14 @@ namespace mikoto::renderer {
             }
 
             const auto jobIndex{ core::as<core::u32>( mSkinningJobs.size() ) };
-            mSkinningJobs.push_back( { .mGeometryIndex = geometryIndex,
+            mSkinningJobs.push_back( { 
+                .mGeometryIndex = geometryIndex,
                 .mPaletteIndex = palette,
                 .mMaterialIndex = geometry.mMaterialIndex,
                 .mVertexCount = mesh.GetVertexCount(),
                 .mPositions = mSkinningCacheAddress + mSkinningCacheBytes,
                 .mNormals = mSkinningCacheAddress + mSkinningCacheBytes + streamBytes } );
+
             mSkinningCacheBytes += streamBytes * 2;
             found = mSkinningJobIndices.emplace( key, jobIndex ).first;
         }
@@ -1031,6 +1041,7 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         mIndirectBuffer = graph.Create( indirectCommandsDesc );
         info.mIndirectBuffer = mIndirectBuffer;
+
         // Capability discovery reports hardware support even when the device request
         // disables the feature. Match enablement before producing GPU-counted draws.
         const auto *device{ RenderSystem::Get()->GetGpuDevice() };
@@ -1058,12 +1069,15 @@ namespace mikoto::renderer {
             indirectCommandsDesc.SetName( "GeometryFrustumCommands" );
             mFrustumIndirectBuffer = graph.Create( indirectCommandsDesc );
             info.mFrustumIndirectBuffer = mFrustumIndirectBuffer;
+
             indirectCommandsDesc.SetName( "GeometryOcclusionSeedCommands" );
             mOcclusionSeedIndirectBuffer = graph.Create( indirectCommandsDesc );
             info.mOcclusionSeedIndirectBuffer = mOcclusionSeedIndirectBuffer;
+
             indirectCommandsDesc.SetName( "GeometryOcclusionRecoveryCommands" );
             mOcclusionRecoveryIndirectBuffer = graph.Create( indirectCommandsDesc );
             info.mOcclusionRecoveryIndirectBuffer = mOcclusionRecoveryIndirectBuffer;
+
             mOcclusionVisibilityBuffer = graph.Create( FGBufferDescription{}
                 .SetName( "GeometryOcclusionVisibility" )
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured )
@@ -1082,7 +1096,9 @@ namespace mikoto::renderer {
             []( FGNodeBuilder &builder, GeometryCullModuleInfo &data ) {
                 builder.UseResource( data.mUnculledIndirectBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 builder.UseResource( data.mDrawBoundsBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+
                 const auto output{ data.mFrustumIndirectBuffer.mHandle ? data.mFrustumIndirectBuffer : data.mIndirectBuffer };
+                
                 builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
             },
 
@@ -1101,12 +1117,18 @@ namespace mikoto::renderer {
                     core::u64 mBounds{};
                     core::u64 mOutput{};
                     core::u32 mCount{};
+
                     // Low bits hold the opaque boundary; high bits select culling
                     // and count generation without growing the existing push range.
                     core::u32 mOptions{};
                 } parameters{
-                    .mPlanes = { rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1],
-                        rows[3] - rows[1], rows[2], rows[3] - rows[2] },
+                    .mPlanes = { 
+                        rows[3] + rows[0], 
+                        rows[3] - rows[0], 
+                        rows[3] + rows[1],
+                        rows[3] - rows[1], 
+                        rows[2], rows[3] - rows[2] 
+                    },
                     .mSource = ctx.GetDeviceBufferAddress( data.mUnculledIndirectBuffer ),
                     .mBounds = ctx.GetDeviceBufferAddress( data.mDrawBoundsBuffer ),
                     .mOutput = ctx.GetDeviceBufferAddress( mOcclusionCullingEnabled ? data.mFrustumIndirectBuffer : data.mIndirectBuffer ),
@@ -1173,6 +1195,7 @@ namespace mikoto::renderer {
             .SetName( "GeometryDrawPrefix_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "GeometryDrawPrefix_Comp.slang", FGStageType::eCompute ) ) };
+
         const auto compactPipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "GeometryDrawCompact_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eCompute )
@@ -1203,6 +1226,7 @@ namespace mikoto::renderer {
                 };
                 ctx.BindPipeline( prefixPipeline );
                 ctx.PushConstants( parameters );
+
                 // Run even for an empty scene so counts never retain old draws.
                 ctx.Dispatch( 1, 1, 1 );
             } );
@@ -1270,6 +1294,7 @@ namespace mikoto::renderer {
             core::u32 mEnabled{};
             eastl::array<core::u32, kGeometryHiZMaxLevels> mLevels{};
         };
+
         info.mOcclusionFrameBuffer = graph.Create( FGBufferDescription{}
             .SetName( "GeometryOcclusionFrame" )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
@@ -1319,9 +1344,11 @@ namespace mikoto::renderer {
                         ( levelSize.y + kGeometryHiZBuildGroupSize - 1 ) / kGeometryHiZBuildGroupSize, 1 );
                 } );
             info.mHiZLevelCount = level + 1;
+
             if ( levelSize.x == 1 && levelSize.y == 1 ) {
                 break;
             }
+
             sourceSize = levelSize;
             levelSize = ( levelSize + 1u ) / 2u;
         }
@@ -1338,13 +1365,16 @@ namespace mikoto::renderer {
                     .mViewProjection = mCamera ? mCamera->GetViewProjection() : core::float4x4{ 1.0f },
                     .mDimensions = size,
                     .mLevelCount = data.mHiZLevelCount,
+
                     // A debug culling camera can differ from the depth camera.
                     // Bypass occlusion rather than testing mismatched projections.
                     .mEnabled = mCamera && !mCullingDebugCamera ? 1u : 0u,
                 };
+
                 for ( core::u32 level{}; level < data.mHiZLevelCount; ++level ) {
                     frame.mLevels[level] = ctx.PushSRV( data.mHiZLevels[level] );
                 }
+
                 ctx.Copy( data.mOcclusionFrameBuffer, 0, &frame, sizeof( frame ) );
             } );
 
@@ -1352,6 +1382,7 @@ namespace mikoto::renderer {
             .SetName( "GeometryOcclusionCull_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "GeometryOcclusionCull_Comp.slang", FGStageType::eCompute ) ) };
+
         graph.RegisterPass<GeometryCullModuleInfo>(
             "GeometryOcclusionCull",
             FGPassType::eCompute,
@@ -1360,9 +1391,11 @@ namespace mikoto::renderer {
                 builder.UseResource( data.mFrustumIndirectBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 builder.UseResource( data.mOcclusionSeedIndirectBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 builder.UseResource( data.mDrawBoundsBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+
                 for ( core::u32 level{}; level < data.mHiZLevelCount; ++level ) {
                     builder.UseResource( data.mHiZLevels[level], FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 }
+
                 builder.UseResource( data.mIndirectBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
                 builder.UseResource( data.mOcclusionRecoveryIndirectBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
                 builder.UseResource( data.mOcclusionVisibilityBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
@@ -1398,9 +1431,11 @@ namespace mikoto::renderer {
                     .mOpaqueCount = mOpaqueDrawCount,
                     .mCountEnabled = mUseIndirectCount ? 1u : 0u,
                 };
+
                 ctx.BindPipeline( cullPipeline );
                 ctx.PushConstants( parameters );
                 ctx.Dispatch( ( count + kGeometryCullGroupSize - 1 ) / kGeometryCullGroupSize, 1, 1 );
+
                 // Callbacks record in graph order. Seed has already consumed the old
                 // flags; queue order preserves this GPU-written history for next frame.
                 mOcclusionHistoryReady = true;
@@ -1413,6 +1448,7 @@ namespace mikoto::renderer {
                 const auto &depth{ b.Get<PrepassModuleInfo>() };
                 const auto &camera{ b.Get<CameraModuleInfo>() };
                 const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
+
                 builder.UseResource( depth.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
                 builder.UseResource( depth.mDepthPrepassColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
                 builder.UseResource( camera.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
@@ -1428,6 +1464,7 @@ namespace mikoto::renderer {
                 const auto &depth{ b.Get<PrepassModuleInfo>() };
                 const auto &camera{ b.Get<CameraModuleInfo>() };
                 const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
+
                 // Reuse the depth shader, including alpha/sidedness, skinning and
                 // wind, so the occlusion test and final depth agree on coverage.
                 struct Parameters {
@@ -1445,15 +1482,20 @@ namespace mikoto::renderer {
                     .mMaterials = ctx.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
                     .mSampler = ctx.PushSampler( geometry.mMaterialSampler ),
                 };
+
                 ctx.PushConstants( parameters );
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.x ), core::as<core::i32>( size.y ) } )
                     .AddDepthTarget( depth.mPrepassDepthTarget, rhi::LoadOp::eLoad )
                     .AddRenderTarget( depth.mDepthPrepassColorTarget, rhi::kColorBlack, rhi::LoadOp::eLoad ) );
+
                 ctx.SetViewportState( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( size.x ), core::as<core::f32>( size.y ) } ) );
+
                 ctx.BindPipeline( depth.mDepthPrepassPipeline );
+
                 DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, true, GeometryDrawPhase::eOcclusionRecovery );
+                
                 ctx.EndRender();
             } );
 
@@ -1536,14 +1578,17 @@ namespace mikoto::renderer {
             &MeshGeometryInfo::mJoints1Offset,
             &MeshGeometryInfo::mWeights1Offset
         };
+
+        bool changed{};
         auto &geometry{ mGeometryList[slot] };
         const auto &offsets{ mGeometryAllocator.Get( mInstanceStates[slot].mGeometryIndex ).mStreamOffsets };
-        bool changed{};
+
         for ( core::usize stream{}; stream < kMeshStreamCount; ++stream ) {
             auto &offset{ geometry.*members[stream] };
             changed |= offset != offsets[stream];
             offset = offsets[stream];
         }
+
         if ( changed ) {
             mInstanceUpload.MarkDirty( slot );
         }
@@ -2586,6 +2631,7 @@ namespace mikoto::renderer {
         if ( !mMeshesVisible ) {
             return;
         }
+
         const auto first{ group == GeometryDrawGroup::eTransparent ? mOpaqueDrawCount : 0 };
         const auto count{ group == GeometryDrawGroup::eOpaqueAndMasked ? mOpaqueDrawCount : core::as<core::u32>( mIndirectCmds.size() ) - first };
 
@@ -2604,6 +2650,7 @@ namespace mikoto::renderer {
             const core::u32 countIndex{ group == GeometryDrawGroup::eAll ? kGeometryAllCount :
                 group == GeometryDrawGroup::eOpaqueAndMasked ? kGeometryOpaqueCount : kGeometryTransparentCount };
             const auto firstDraw{ group == GeometryDrawGroup::eTransparent ? core::as<core::u32>( mIndirectCmds.size() ) : 0u };
+
             context.DrawIndexedIndirect( DrawIndexedIndirectState{}
                 .SetIndexBuffer( mIndexBuffer )
                 .SetBuffer( mCompactedIndirectBuffer )

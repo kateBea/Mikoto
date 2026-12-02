@@ -87,7 +87,7 @@ namespace mikoto::renderer {
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
             case FinalImageType::eSsao: {
                 const auto &post{ b.Get<PostProcessModuleInfo>() };
-                return post.mSsaoBlurColorTarget.mHandle ? post.mSsaoBlurColorTarget : post.mAfterToneMapping.mColorImage;
+                return post.mScreenSpaceAoTarget.mHandle ? post.mScreenSpaceAoTarget : post.mAfterToneMapping.mColorImage;
             }
             case FinalImageType::eRayTracedAmbientOcclusion:
                 return b.Get<RayTracingInfo>().mAmbientOcclusion;
@@ -272,7 +272,7 @@ namespace mikoto::renderer {
 
                 AddPresentImage( displayEffectsData.mChromaAbRenderTarget );
                 AddPresentImage( displayEffectsData.mVignetteCompositeTarget );
-                AddPresentImage( blackboard.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget );
+                AddPresentImage( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget );
 
                 AddPresentImage( wireframeData.mColorImage );
                 AddPresentImage( blackboard.Get<OverdrawDebugViewData>().mColorImage );
@@ -311,7 +311,7 @@ namespace mikoto::renderer {
                 const bool reconstructionTarget{ mPresentTarget >= FinalImageType::eDlssNoisyColor && mPresentTarget <= FinalImageType::eDlssRoughness };
                 const bool reconstructionDebug{ reconstructionTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mReconstructionReady };
                 const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao &&
-                    b.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget.mHandle ) };
+                    b.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget.mHandle ) };
 
                 if ( reconstructionDebug ) {
                     struct Parameters {

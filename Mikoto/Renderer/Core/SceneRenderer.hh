@@ -43,6 +43,7 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/Particle/ParticleSystem.hh>
+#include <Renderer/Postprocess/Gtao.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
@@ -92,6 +93,7 @@ namespace mikoto::renderer {
         bool mCascadedShadowsEnabled{ true };
         bool mSoftShadowsEnabled{};
         bool mSsaoEnabled{ true };
+        GtaoSettings mGtao{};
 
         core::f32 mSsaoIntensity{ 1.0f };
         BloomSettings mBloom{};

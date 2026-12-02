@@ -270,11 +270,26 @@ namespace mikoto::renderer::vulkan {
 
         MKT_CORE_LOGGER_INFO( "VulkanDevice Shutting down Vulkan Device." );
 
-        WaitIdle();
+        // Device loss is terminal, but must not throw a second exception while
+        // shutting down after the original failure. Destruction is still required.
+        if ( !IsDeviceLost() ) {
+            const auto result{ vkDeviceWaitIdle( mLogicalDevice ) };
+            ReportDeviceFault( result, "vkDeviceWaitIdle during shutdown" );
+            if ( result != VK_ERROR_DEVICE_LOST ) {
+                MKT_VK_CHECK( result );
+            }
+        }
 
+        mDeviceFaultReporter.WaitForReport();
         DestroyDummyResources();
 
-        SerializePipelineCache();
+        // Avoid further driver queries/cache writes against the lost device.
+        if ( !IsDeviceLost() ) {
+            SerializePipelineCache();
+        } else {
+            vkDestroyPipelineCache( mLogicalDevice, mPipelineCache, nullptr );
+            mPipelineCache = VK_NULL_HANDLE;
+        }
 
         // Clear descriptor manager
         mDescriptorAllocatorPool.reset();
@@ -859,10 +874,21 @@ namespace mikoto::renderer::vulkan {
         mDescriptorAllocatorPool->Flip();
     }
 
+    auto Device::ReportDeviceFault( VkResult result, const char *operation,
+        const std::source_location &location ) noexcept -> void {
+        mDeviceFaultReporter.Report( result, operation, location );
+    }
+
+    auto Device::IsDeviceLost() const noexcept -> bool {
+        return mDeviceFaultReporter.IsDeviceLost();
+    }
+
     auto Device::WaitIdle() -> void {
         MKT_BEGIN_PROFILER();
 
-        MKT_VK_CHECK( vkDeviceWaitIdle( mLogicalDevice ) );
+        const auto result{ vkDeviceWaitIdle( mLogicalDevice ) };
+        ReportDeviceFault( result, "vkDeviceWaitIdle" );
+        MKT_VK_CHECK( result );
 
         // Drop completed recording refs while allocators and descriptor pools
         // still exist, including command lists that will never be used again.
@@ -1004,6 +1030,19 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceRayTracingPipelineFeaturesKHR tracingFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
         VkPhysicalDeviceRayQueryFeaturesKHR queryFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
         VkPhysicalDeviceMeshShaderFeaturesEXT meshFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT };
+        VkPhysicalDeviceFaultFeaturesEXT faultFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
+
+        // Fault data is only queryable after loss when the feature was enabled at
+        // creation. Unsupported optional diagnostics must not prevent startup.
+        // https://docs.vulkan.org/samples/latest/samples/extensions/device_fault/README.html
+        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::DeviceFaultReporting ) &&
+             IsFeatureSupported( GpuFeatureSupportFlagsBits::DeviceFaultReporting ) ) {
+            mExtensions.emplace_back( VK_EXT_DEVICE_FAULT_EXTENSION_NAME );
+            faultFeatures.deviceFault = VK_TRUE;
+            faultFeatures.deviceFaultVendorBinary = mPhysicalDevice->mFaultFeatures.deviceFaultVendorBinary;
+            faultFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = &faultFeatures;
+        }
 
         const bool rayTracingPipelines{
             IsFeatureSupported( GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
@@ -1019,9 +1058,11 @@ namespace mikoto::renderer::vulkan {
         if ( rayTracingPipelines || rayQueries ) {
             mExtensions.emplace_back( VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME );
             mExtensions.emplace_back( VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME );
+
             accelerationFeatures.accelerationStructure = VK_TRUE;
             accelerationFeatures.descriptorBindingAccelerationStructureUpdateAfterBind = VK_TRUE;
             accelerationFeatures.pNext = mEnabled13Features.pNext;
+            
             mEnabled13Features.pNext = MKT_ADDRESSOF( accelerationFeatures );
         }
 
@@ -1055,6 +1096,7 @@ namespace mikoto::renderer::vulkan {
 
         mEnabled12Features.descriptorIndexing = VK_TRUE;
         mEnabled12Features.bufferDeviceAddress = VK_TRUE;
+
         // Optional core-1.2 feature: renderers retain a fixed-count fallback.
         mEnabled12Features.drawIndirectCount =
             IsFeatureRequested( GpuFeatureSupportFlagsBits::DrawIndirectCount ) &&
@@ -1122,35 +1164,40 @@ namespace mikoto::renderer::vulkan {
         // cooperative matrices, or push descriptors on devices lacking them.
         VkPhysicalDeviceCooperativeMatrixFeaturesKHR oidnCooperative{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR };
 #if MIKOTO_ENABLE_OIDN
-        const auto &supported{ *mPhysicalDevice };
-        mOidnSupported = supported.mFeatures.shaderInt16 && supported.mFeatures.shaderInt64 &&
-                         supported.mFeatures.shaderStorageImageReadWithoutFormat && supported.mFeatures.shaderStorageImageWriteWithoutFormat &&
-                         supported.mFeatures11.storageBuffer16BitAccess && supported.mFeatures12.shaderFloat16 &&
-                         supported.mFeatures12.bufferDeviceAddress && supported.mFeatures12.vulkanMemoryModel &&
-                         supported.mFeatures12.vulkanMemoryModelDeviceScope && supported.mFeatures13.maintenance4 &&
-                         supported.mFeatures13.subgroupSizeControl && supported.mFeatures13.computeFullSubgroups &&
-                         supported.IsExtensionAvailable( VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME );
+        const auto &physicalDevice{ *mPhysicalDevice };
+        mOidnSupported = physicalDevice.mFeatures.shaderInt16 && physicalDevice.mFeatures.shaderInt64 &&
+                         physicalDevice.mFeatures.shaderStorageImageReadWithoutFormat && physicalDevice.mFeatures.shaderStorageImageWriteWithoutFormat &&
+                         physicalDevice.mFeatures11.storageBuffer16BitAccess && physicalDevice.mFeatures12.shaderFloat16 &&
+                         physicalDevice.mFeatures12.bufferDeviceAddress && physicalDevice.mFeatures12.vulkanMemoryModel &&
+                         physicalDevice.mFeatures12.vulkanMemoryModelDeviceScope && physicalDevice.mFeatures13.maintenance4 &&
+                         physicalDevice.mFeatures13.subgroupSizeControl && physicalDevice.mFeatures13.computeFullSubgroups &&
+                         physicalDevice.IsExtensionAvailable( VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME );
+
         if ( mOidnSupported ) {
             bool cooperative{};
-            if ( supported.IsExtensionAvailable( VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME ) ) {
+            if ( physicalDevice.IsExtensionAvailable( VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME ) ) {
                 VkPhysicalDeviceFeatures2 query{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
                 query.pNext = &oidnCooperative;
-                vkGetPhysicalDeviceFeatures2( supported.mPhysicalDevice, &query );
+
+                vkGetPhysicalDeviceFeatures2( physicalDevice.mPhysicalDevice, &query );
+                
                 cooperative = oidnCooperative.cooperativeMatrix;
                 oidnCooperative.cooperativeMatrixRobustBufferAccess = VK_FALSE;
             }
 
             std::vector<const char *> extensions{};
-            vkoidn::getRequiredDeviceExtensions( Context::Get()->GetInstance().mInstance,
-                supported.mPhysicalDevice, vkGetInstanceProcAddr, extensions );
+            vkoidn::getRequiredDeviceExtensions( Context::Get()->GetInstance().mInstance, physicalDevice.mPhysicalDevice, vkGetInstanceProcAddr, extensions );
             for ( const auto *extension: extensions ) {
                 if ( !cooperative && std::strcmp( extension, VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME ) == 0 ) {
                     continue;
                 }
-                if ( eastl::none_of( mExtensions.begin(), mExtensions.end(), [extension]( const auto &name ) {
+
+                if ( eastl::none_of( mExtensions.begin(), mExtensions.end(), 
+                    [extension]( const auto &name ) {
                          return name == extension;
-                     } ) ) {
-                    mExtensions.emplace_back( extension );
+                    } ) ) 
+                { 
+                    mExtensions.emplace_back( extension ); 
                 }
             }
 
@@ -1158,25 +1205,27 @@ namespace mikoto::renderer::vulkan {
                 oidnCooperative.pNext = mEnabled13Features.pNext;
                 mEnabled13Features.pNext = &oidnCooperative;
             }
-            vkoidn::enableRequiredFeatures( mEnabledFeatures2, mEnabled11Features, mEnabled12Features,
-                mEnabled13Features, cooperative ? &oidnCooperative : nullptr );
+
+            vkoidn::enableRequiredFeatures( mEnabledFeatures2, mEnabled11Features, mEnabled12Features, mEnabled13Features, cooperative ? &oidnCooperative : nullptr );
             mEnabledFeatures = mEnabledFeatures2.features;
         }
 #endif
 
         // These extensions must be enabled at device creation. Feature startup
         // itself is deferred to the device-owned NGX worker, shared by all views.
-        const auto dlss{ DlssContext::GetRequiredDeviceExtensions( Context::Get()->GetInstance().mInstance,
-            mPhysicalDevice->mPhysicalDevice ) };
+        const auto dlss{ DlssContext::GetRequiredDeviceExtensions( Context::Get()->GetInstance().mInstance, mPhysicalDevice->mPhysicalDevice ) };
         mDlssExtensionsReady = Context::Get()->GetInstance().mDlssExtensionsReady && dlss.mAvailable &&
             std::ranges::all_of( dlss.mNames, [this]( const auto &extension ) {
                 return mPhysicalDevice->IsExtensionAvailable( extension.c_str() );
             } );
+
         if ( mDlssExtensionsReady ) {
             for ( const auto &extension: dlss.mNames ) {
-                if ( eastl::none_of( mExtensions.begin(), mExtensions.end(), [&]( const auto &enabled ) {
+                if ( eastl::none_of( mExtensions.begin(), mExtensions.end(), 
+                    [&]( const auto &enabled ) {
                          return enabled == extension.c_str();
-                     } ) ) {
+                    } ) ) 
+                {
                     mExtensions.emplace_back( extension.c_str() );
                 }
             }
@@ -1201,8 +1250,7 @@ namespace mikoto::renderer::vulkan {
             queueFamilies.emplace( mPhysicalDevice->GetFamilyIndexWithSupport( renderer::rhi::QueueOpSupportFlagsBits::Presentation ) );
         }
 
-        MKT_ASSERT( !queueFamilies.contains( PhysicalDevice::kInvalidQueueFamilyIndex ) && !queueFamilies.empty(),
-            "Queue family requires at least one valid family index" );
+        MKT_ASSERT( !queueFamilies.contains( PhysicalDevice::kInvalidQueueFamilyIndex ) && !queueFamilies.empty(), "Queue family requires at least one valid family index" );
 
         eastl::vector<VkDeviceQueueCreateInfo> queueCreateInfos{};
         eastl::vector queuePriority( kMaxQueuesPerFamily, kQueueDefaultPriority );
@@ -1261,6 +1309,13 @@ namespace mikoto::renderer::vulkan {
           * See: https://github.com/zeux/volk
           * */
         volkLoadDevice( mLogicalDevice );
+
+        mDeviceFaultReporter.Initialize( mLogicalDevice, mPhysicalDevice->mProperties,
+            faultFeatures.deviceFault ? vkGetDeviceFaultInfoEXT : nullptr,
+            faultFeatures.deviceFaultVendorBinary == VK_TRUE, {} );
+        MKT_CORE_LOGGER_INFO( "Vulkan device-fault diagnostics: {} (vendor binary: {}).",
+            faultFeatures.deviceFault ? "enabled" : "unavailable or not requested",
+            faultFeatures.deviceFaultVendorBinary ? "enabled" : "unavailable" );
     }
 
     auto Device::InitLogicalQueues() -> void {
@@ -3751,7 +3806,15 @@ namespace mikoto::renderer::vulkan {
 
     auto Queue::Destroy() -> void {
         MKT_BEGIN_PROFILER();
-        WaitIdle();
+        auto *device{ core::checked_cast<Device *>( mDevice ) };
+        if ( !device->IsDeviceLost() ) {
+            std::lock_guard lock{ mSubmissionMutex };
+            const auto result{ vkQueueWaitIdle( mQueue ) };
+            device->ReportDeviceFault( result, "vkQueueWaitIdle during queue destruction" );
+            if ( result != VK_ERROR_DEVICE_LOST ) {
+                MKT_VK_CHECK( result );
+            }
+        }
 
 #if defined( MIKOTO_ENABLE_TRACY )
         mGpuProfiler.reset();
@@ -3764,7 +3827,9 @@ namespace mikoto::renderer::vulkan {
     auto Queue::Present( const VkPresentInfoKHR &info ) -> VkResult {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mSubmissionMutex };
-        return vkQueuePresentKHR( mQueue, MKT_ADDRESSOF( info ) );
+        const auto result{ vkQueuePresentKHR( mQueue, MKT_ADDRESSOF( info ) ) };
+        core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueuePresentKHR" );
+        return result;
     }
 
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo &submitInfo ) -> void {
@@ -3862,7 +3927,9 @@ namespace mikoto::renderer::vulkan {
             labelInfo.color[3] = mSubmissionLabelColor.mA;
 
             vkQueueBeginDebugUtilsLabelEXT( mQueue, &labelInfo );
-            MKT_VK_CHECK( vkQueueSubmit2( mQueue, 1, &submitInfo2, VK_NULL_HANDLE ) );
+            const auto result{ vkQueueSubmit2( mQueue, 1, &submitInfo2, VK_NULL_HANDLE ) };
+            core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueueSubmit2" );
+            MKT_VK_CHECK( result );
 
             // Failed submissions never own a command list or its staging allocations.
             for ( auto command: submitInfo.mCommands ) {
@@ -3900,7 +3967,9 @@ namespace mikoto::renderer::vulkan {
             .pValues = &value
         };
 
-        MKT_VK_CHECK( vkWaitSemaphores( device->GetDevice(), &waitInfo, UINT64_MAX ) );
+        const auto result{ vkWaitSemaphores( device->GetDevice(), &waitInfo, UINT64_MAX ) };
+        device->ReportDeviceFault( result, "vkWaitSemaphores (queue completion)" );
+        MKT_VK_CHECK( result );
     }
 
     auto Queue::ExecuteCommandLists( SubmitSemaphoresInfo && submitInfo ) -> core::u64 {
@@ -3972,7 +4041,9 @@ namespace mikoto::renderer::vulkan {
                 .signalSemaphoreInfoCount = ( core::u32 )signalInfos.size(),
                 .pSignalSemaphoreInfos = signalInfos.data()
             };
-            MKT_VK_CHECK( vkQueueSubmit2( mQueue, 1, &queueSubmitInfo, VK_NULL_HANDLE ) );
+            const auto result{ vkQueueSubmit2( mQueue, 1, &queueSubmitInfo, VK_NULL_HANDLE ) };
+            core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueueSubmit2" );
+            MKT_VK_CHECK( result );
 
             for ( auto command: submitInfo.mCommands ) {
                 core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, submissionID );
@@ -4005,7 +4076,9 @@ namespace mikoto::renderer::vulkan {
     auto Queue::WaitIdle() -> void {
         {
             std::lock_guard lock{ mSubmissionMutex };
-            MKT_VK_CHECK( vkQueueWaitIdle( mQueue ) );
+            const auto result{ vkQueueWaitIdle( mQueue ) };
+            core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueueWaitIdle" );
+            MKT_VK_CHECK( result );
         }
 
         CollectGarbage();
@@ -4455,7 +4528,9 @@ namespace mikoto::renderer::vulkan {
         MKT_BEGIN_PROFILER();
         Device *device{ core::checked_cast<Device *>( mDevice ) };
 
-        MKT_VK_CHECK( vkGetSemaphoreCounterValue( device->GetDevice(), mSemaphore, MKT_ADDRESSOF( mTimeline ) ) );
+        const auto result{ vkGetSemaphoreCounterValue( device->GetDevice(), mSemaphore, MKT_ADDRESSOF( mTimeline ) ) };
+        device->ReportDeviceFault( result, "vkGetSemaphoreCounterValue" );
+        MKT_VK_CHECK( result );
 
         return mTimeline;
     }
@@ -4470,7 +4545,9 @@ namespace mikoto::renderer::vulkan {
             .value = fenceValue
         };
 
-        return vkSignalSemaphore( device->GetDevice(), &signalInfo ) == VK_SUCCESS;
+        const auto result{ vkSignalSemaphore( device->GetDevice(), &signalInfo ) };
+        device->ReportDeviceFault( result, "vkSignalSemaphore" );
+        return result == VK_SUCCESS;
     }
 
     auto Fence::Wait( core::u64 fenceValue, core::u64 timeoutMs ) -> bool {
@@ -4489,6 +4566,7 @@ namespace mikoto::renderer::vulkan {
         constexpr core::u64 nanosecondsPerMillisecond{ 1000000 };
         const core::u64 timeout{ timeoutMs > UINT64_MAX / nanosecondsPerMillisecond ? UINT64_MAX : timeoutMs * nanosecondsPerMillisecond };
         const auto result{ vkWaitSemaphores( device->GetDevice(), &waitInfo, timeout ) };
+        device->ReportDeviceFault( result, "vkWaitSemaphores (fence)" );
 
         if ( result == VK_TIMEOUT ) {
             return false;

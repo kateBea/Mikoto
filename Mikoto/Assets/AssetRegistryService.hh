@@ -67,6 +67,8 @@ namespace mikoto::asset {
     struct AssetRegistryServiceDescription {
         filesystem::Path mShadersPath{};
         bool mCompressTextures{ false };
+        // Zero uses the hardware-derived shared model/texture import budget.
+        core::u32 mTextureCompressionWorkerCount{};
     };
 
     // This service will ultimately be scoped, we cannot tie this to the application
@@ -424,6 +426,7 @@ namespace mikoto::asset {
         eastl::unordered_map<AssetID, AssetMetadata> mMetadata{};
         eastl::unordered_map<eastl::string, AssetID> mMetadataPaths{};
 
+        core::u32 mTextureCompressionWorkerCount{};
         eastl::atomic<bool> mIsTextureCompressionEnabled{ false };
     };
 

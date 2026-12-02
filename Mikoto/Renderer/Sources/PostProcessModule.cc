@@ -301,6 +301,10 @@ namespace mikoto::renderer {
             } );
     }
 
+    auto PostEffectsPass::SetGtaoSettings( const GtaoSettings &settings ) -> void {
+        mGtaoSettings = settings;
+    }
+
     auto PostEffectsPass::RegisterSsao( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -335,6 +339,7 @@ namespace mikoto::renderer {
                 renderer::rhi::TextureUsageFlagsBits::ShaderResource )
             .SetFormat( renderer::rhi::Format::eR8_UNORM ) };
         info.mSsaoBlurColorTarget = graph.Create( blurColorImage );
+        info.mScreenSpaceAoTarget = info.mSsaoBlurColorTarget;
 
         const auto noiseTexture{ FGTextureDescription{}
             .SetName( "SSAO_NoiseImage01" )
@@ -526,6 +531,185 @@ namespace mikoto::renderer {
 
                 ctx.EndRender();
             } );
+    }
+
+    auto PostEffectsPass::RegisterGtao( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        auto &info{ graph.GetOrCreate<PostProcessModuleInfo>() };
+        const auto dimensions{ rhi::InferDimensions( mResolution ) };
+        const core::uint2 size{ dimensions.first, dimensions.second };
+
+        const auto createTexture{ [&]( eastl::string_view name, core::uint2 extent ) {
+            return graph.Create( FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( extent.x )
+                .SetHeight( extent.y )
+                .SetFormat( rhi::Format::eR32_FLOAT )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
+        } };
+
+        const auto depthPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "GTAO_Depth_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "GTAODepth_Comp.slang", FGStageType::eCompute ) ) };
+
+        // XeGTAO prefilters linear depth, then searches coarser levels farther
+        // from the receiver. Mikoto already has linear depth in the G-buffer.
+        // Individual graph nodes replace the upstream multi-mip UAV dispatch:
+        // every read/write and its compute barrier remains visible to the graph.
+        // https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/XeGTAO.hlsli#L579
+        auto sourceSize{ size };
+        auto targetSize{ size };
+        for ( core::u32 level{}; level < kGtaoDepthLevelCount; ++level ) {
+            const auto target{ createTexture( string::Format( "GTAO_Depth{}", level ), targetSize ) };
+            info.mGtaoDepthLevels[level] = target;
+            const auto source{ level == 0 ? graph.GetOrCreate<PrepassModuleInfo>().mGBufferPositionTarget : info.mGtaoDepthLevels[level - 1] };
+
+            graph.RegisterPass(
+                string::Format( "GTAO_Depth{}", level ),
+                FGPassType::eCompute,
+                [source, target]( FGNodeBuilder &builder, core::Blackboard & ) {
+                    builder.UseResource( source, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                    builder.UseResource( target, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                },
+                [this, depthPipeline, source, target, sourceSize, targetSize, level]( CommandContext &context, core::Blackboard & ) {
+                    struct Parameters {
+                        core::u32 mSource{};
+                        core::u32 mTarget{};
+                        core::uint2 mSourceSize{};
+                        core::uint2 mTargetSize{};
+                        core::u32 mCopyLinearDepth{};
+                        core::f32 mEffectRadius{};
+                        core::f32 mFalloffRange{};
+                    } parameters{
+                        .mSource = context.PushSRV( source ),
+                        .mTarget = context.PushUAV( target ),
+                        .mSourceSize = sourceSize,
+                        .mTargetSize = targetSize,
+                        .mCopyLinearDepth = level == 0 ? 1u : 0u,
+                        .mEffectRadius = mGtaoSettings.mRadius * mGtaoSettings.mRadiusMultiplier,
+                        .mFalloffRange = mGtaoSettings.mFalloffRange,
+                    };
+
+                    context.BindPipeline( depthPipeline );
+                    context.PushConstants( parameters );
+                    context.Dispatch( ( targetSize.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
+                        ( targetSize.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
+                } );
+
+            sourceSize = targetSize;
+            targetSize = glm::max( ( targetSize + 1u ) / 2u, core::uint2{ 1 } );
+        }
+
+        info.mGtaoRawVisibility = createTexture( "GTAO_RawVisibility", size );
+        info.mGtaoEdges = createTexture( "GTAO_Edges", size );
+        const auto mainPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "GTAO_Main_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "GTAO_Comp.slang", FGStageType::eCompute ) ) };
+
+        graph.RegisterPass(
+            "GTAO_Main",
+            FGPassType::eCompute,
+            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+                const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                builder.UseResource( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                for ( const auto depth: data.mGtaoDepthLevels ) {
+                    builder.UseResource( depth, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                }
+                builder.UseResource( data.mGtaoRawVisibility, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                builder.UseResource( data.mGtaoEdges, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+            },
+            [this, mainPipeline, size]( CommandContext &context, core::Blackboard &blackboard ) {
+                const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+                eastl::array<core::u32, kGtaoDepthLevelCount> levels{};
+                for ( core::u32 level{}; level < kGtaoDepthLevelCount; ++level ) {
+                    levels[level] = context.PushSRV( data.mGtaoDepthLevels[level] );
+                }
+
+                struct Parameters {
+                    core::u64 mCamera{};
+                    core::uint2 mDimensions{};
+                    core::u32 mNormals{};
+                    core::u32 mTarget{};
+                    core::u32 mEdges{};
+                    eastl::array<core::u32, kGtaoDepthLevelCount> mDepthLevels{};
+                    core::u32 mSlices{};
+                    core::u32 mStepsPerSlice{};
+                    core::f32 mRadius{};
+                    core::f32 mRadiusMultiplier{};
+                    core::f32 mFalloffRange{};
+                    core::f32 mSampleDistributionPower{};
+                    core::f32 mThinOccluderCompensation{};
+                    core::f32 mDepthMipOffset{};
+                    core::f32 mFinalValuePower{};
+                } parameters{
+                    .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mDimensions = size,
+                    .mNormals = context.PushSRV( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget ),
+                    .mTarget = context.PushUAV( data.mGtaoRawVisibility ),
+                    .mEdges = context.PushUAV( data.mGtaoEdges ),
+                    .mDepthLevels = levels,
+                    .mSlices = mGtaoSettings.mSlices,
+                    .mStepsPerSlice = mGtaoSettings.mStepsPerSlice,
+                    .mRadius = mGtaoSettings.mRadius,
+                    .mRadiusMultiplier = mGtaoSettings.mRadiusMultiplier,
+                    .mFalloffRange = mGtaoSettings.mFalloffRange,
+                    .mSampleDistributionPower = mGtaoSettings.mSampleDistributionPower,
+                    .mThinOccluderCompensation = mGtaoSettings.mThinOccluderCompensation,
+                    .mDepthMipOffset = mGtaoSettings.mDepthMipOffset,
+                    .mFinalValuePower = mGtaoSettings.mFinalValuePower,
+                };
+
+                context.BindPipeline( mainPipeline );
+                context.PushConstants( parameters );
+                context.Dispatch( ( size.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
+                    ( size.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
+            } );
+
+        // Spatial filtering only: a fixed Hilbert/R2 pattern avoids flicker when
+        // raster TAA is absent. No un-reprojected temporal AO history is retained.
+        const auto denoisePipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "GTAO_Denoise_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "GTAODenoise_Comp.slang", FGStageType::eCompute ) ) };
+        auto source{ info.mGtaoRawVisibility };
+        for ( core::u32 pass{}; pass < mGtaoSettings.mDenoisePasses; ++pass ) {
+            const auto target{ createTexture( string::Format( "GTAO_Denoised{}", pass ), size ) };
+            const auto edges{ info.mGtaoEdges };
+            graph.RegisterPass(
+                string::Format( "GTAO_Denoise{}", pass ),
+                FGPassType::eCompute,
+                [source, target, edges]( FGNodeBuilder &builder, core::Blackboard & ) {
+                    builder.UseResource( source, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                    builder.UseResource( edges, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                    builder.UseResource( target, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                },
+                [this, denoisePipeline, source, target, edges, size]( CommandContext &context, core::Blackboard & ) {
+                    struct Parameters {
+                        core::u32 mSource{};
+                        core::u32 mTarget{};
+                        core::u32 mEdges{};
+                        core::uint2 mDimensions{};
+                        core::f32 mStrength{};
+                    } parameters{
+                        .mSource = context.PushSRV( source ),
+                        .mTarget = context.PushUAV( target ),
+                        .mEdges = context.PushSRV( edges ),
+                        .mDimensions = size,
+                        .mStrength = mGtaoSettings.mDenoiseStrength,
+                    };
+
+                    context.BindPipeline( denoisePipeline );
+                    context.PushConstants( parameters );
+                    context.Dispatch( ( size.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
+                        ( size.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
+                } );
+            source = target;
+        }
+        info.mScreenSpaceAoTarget = source;
     }
 
     auto PostEffectsPass::RegisterBloom( FrameGraph& graph, FGTextureHandle source,

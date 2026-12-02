@@ -54,12 +54,12 @@ namespace mikoto::renderer {
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
-        ~ThumbnailRenderer() override;
 
         // Render-thread API. One job is retained until its submission completes;
         // CPU model preparation is asynchronous; Poll never waits. The callback receives owned RGBA pixels for caching.
         // A supplied image bypasses model rendering and is uploaded directly.
         using PreviewCallback = eastl::function<void( asset::ImageHandle )>;
+
         auto BeginModelPreview( asset::ModelHandle model,
             const ThumbnailPreviewSettings& settings,
             material::MaterialHandle material = {},
@@ -67,8 +67,7 @@ namespace mikoto::renderer {
             core::u32 width = 512, core::u32 height = 512, asset::ImageHandle image = {} ) -> bool;
 
         // Apply the scene post-process passes to a scene-linear HDR reference image.
-        auto BeginPostProcessPreview( const rhi::TextureHandle& source,
-            const material::PostProcessMaterial& material ) -> bool;
+        auto BeginPostProcessPreview( const rhi::TextureHandle& source, const material::PostProcessMaterial& material ) -> bool;
 
         auto Poll() -> void;
         MKT_NODISCARD auto IsBusy() const -> bool;
@@ -100,28 +99,39 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD static auto Create( const ThumbnailRendererCreateInfo& spec ) -> eastl::unique_ptr<ThumbnailRenderer>;
 
+        ~ThumbnailRenderer() override;
+
     private:
         struct Preparation;
         struct PostProcessPreview;
+
+    private:
         auto SubmitPreview( const ThumbnailPreviewSettings& settings, material::MaterialHandle material ) -> void;
 
-        eastl::shared_ptr<Preparation> mPreparation{};
+    private:
         rhi::IGpuDevice* mDevice{};
-        eastl::string mShaderPath{};
         asset::ShaderLibrary* mShaderLibrary{};
-        eastl::unique_ptr<ThumbnailPasses> mPasses{};
+
+        eastl::string mError{};
+        eastl::string mShaderPath{};
+        
         eastl::unique_ptr<FrameGraph> mGraph{};
+        eastl::unique_ptr<ThumbnailPasses> mPasses{};
+        eastl::shared_ptr<Preparation> mPreparation{};
         eastl::unique_ptr<PostProcessPreview> mPostProcessPreview{};
+
         asset::ModelHandle mPreviewModel{};
         asset::ImageHandle mCompletedImage{};
-        rhi::TextureHandle mFlatPreview{};
-        PreviewCallback mCallback{};
+
         core::u32 mWidth{};
         core::u32 mHeight{};
+        PreviewCallback mCallback{};
+        rhi::TextureHandle mFlatPreview{};
+        
         bool mBusy{};
         bool mCompleted{};
         bool mShowPostProcessPreview{};
-        eastl::string mError{};
+        
         filesystem::Path mAssetCacheThumbnails{ "Assets/.cache/Thumbnails" };
     };
 

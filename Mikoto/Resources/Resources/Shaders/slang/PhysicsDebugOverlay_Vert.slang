@@ -43,14 +43,16 @@ struct VSOutput {
 [shader( "vertex" )]
 VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     BufferReference<DebugVertex> vertices = ( BufferReference<DebugVertex> )parameters.mLines;
-    BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCamera;
+    // Reuse the camera value for all projections in this invocation. Repeated
+    // reference indexing can emit duplicate matrix loads before driver optimization.
+    const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
 
     VSOutput output;
 
     DebugVertex start = vertices[instanceID * 2];
     DebugVertex end = vertices[instanceID * 2 + 1];
-    float4 a = mul( camera[0].mProjection, mul( camera[0].mViewMatrix, float4( start.mPosition.xyz, 1 ) ) );
-    float4 b = mul( camera[0].mProjection, mul( camera[0].mViewMatrix, float4( end.mPosition.xyz, 1 ) ) );
+    float4 a = mul( camera.mProjection, mul( camera.mViewMatrix, float4( start.mPosition.xyz, 1 ) ) );
+    float4 b = mul( camera.mProjection, mul( camera.mViewMatrix, float4( end.mPosition.xyz, 1 ) ) );
     output.mColor = float4( start.mColor.rgb, 1 );
 
     // Clip before perspective division and line expansion. Camera volumes and

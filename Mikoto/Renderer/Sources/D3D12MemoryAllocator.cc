@@ -146,14 +146,6 @@ namespace mikoto::renderer::d3d12 {
         return { core::as<core::usize>( local.UsageBytes ), core::as<core::usize>( shared.UsageBytes ), true };
     }
 
-    auto GpuMemoryAllocator::BeginFrame() -> void {
-        if ( mAllocator ) {
-            // Let D3D12MA refresh its OS budget cache even when this frame did
-            // not create allocations. Otherwise process usage can remain stale.
-            mAllocator->SetCurrentFrameIndex( ++mFrameIndex );
-        }
-    }
-
     auto GpuMemoryAllocator::GetMemoryUsage() const -> core::usize {
         MKT_BEGIN_PROFILER();
         // https://gpuopen-librariesandsdks.github.io/D3D12MemoryAllocator/html/optimal_allocation.html

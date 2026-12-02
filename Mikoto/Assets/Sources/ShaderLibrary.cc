@@ -330,6 +330,7 @@ namespace mikoto::asset {
     }
 
     auto ShaderLibrary::LoadShader( eastl::string_view uri, renderer::rhi::ShaderType type, eastl::string_view entryPoint ) -> renderer::rhi::ShaderModuleHandle {
+
         MKT_BEGIN_PROFILER_NAMED();
         const auto path{ filesystem::PathBuilder{}.SetPath( mRootPath ).SetPath( uri.data() ).Build() };
         std::promise<ShaderModuleHandle> compilation{};

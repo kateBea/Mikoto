@@ -27,7 +27,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CpuPathTraceModule.hh>
@@ -242,7 +242,7 @@ namespace mikoto::renderer {
             ParticleSimulationModule mParticleSimulation{ mTargetResolution };
 
             // Scene shading
-            AtmosphericScatteringModule mAtmosModule{ mTargetResolution };
+            AtmosphereModule mAtmosModule{ mTargetResolution };
             VolumeModule mVolumeModule{ mTargetResolution };
             CloudsModule mCloudsModule{ mTargetResolution };
             VideoModule mVideoModule{};
@@ -258,6 +258,8 @@ namespace mikoto::renderer {
             TonemapModule mTonemapModule{ mTargetResolution };
             TextRenderModule mTextRendering{ mTargetResolution };
             PostEffectsPass mPostEffectsPasses{ mTargetResolution };
+            GtaoSettings mGtaoGraphSettings{};
+            bool mSsaoGraphEnabled{ true };
             ShaderToyModule mShaderToyModule{ mTargetResolution };
             DisplayEffectsModule mDisplayEffectsModule{ mTargetResolution };
 

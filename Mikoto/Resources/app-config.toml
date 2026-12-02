@@ -33,6 +33,8 @@ device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer
 device_feature_raytracing_pipelines = true
 device_feature_ray_queries = false
 device_feature_draw_indirect_count = true
+# Optional GPU crash diagnostics; ignored when the device/backend does not support it.
+device_feature_device_fault_reporting = true
 device_feature_texture_compression = true
 device_feature_hardware_wireframe = true
 device_feature_presentation_support = true
@@ -47,6 +49,11 @@ resizable = true                   # Allow resizing the window (true/false)
 
 [logging]
 logs = "mikoto-trace.log"                    # If it doesn't exist, it will create a new log file
+
+[profiling]
+# Enable captures started by MKT_SCOPED_PROFILE_MEMORY. Restart the editor to apply.
+# Manual captures from the Memory profiler panel are always available.
+memory_capture = false
 
 [assets]
 # Shared model/texture import and BC6H/BC7 workers. 0 = hardware threads minus 3 (minimum 1).

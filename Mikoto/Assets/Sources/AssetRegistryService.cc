@@ -175,7 +175,8 @@ namespace mikoto::asset {
 
 
     AssetRegistryService::AssetRegistryService( const AssetRegistryServiceDescription& options )
-        : mIsTextureCompressionEnabled{ options.mCompressTextures } {
+        : mTextureCompressionWorkerCount{ options.mTextureCompressionWorkerCount },
+          mIsTextureCompressionEnabled{ options.mCompressTextures } {
     }
 
     auto AssetRegistryService::Initialize() -> void {
@@ -186,6 +187,11 @@ namespace mikoto::asset {
         }
 
         MKT_CORE_LOGGER_INFO( "Initializing AssetRegistryService..." );
+
+        // Configure the shared import budget before factories or the streamer
+        // can start jobs. An already-running pool cannot be resized safely.
+        SetTextureCompressionWorkerCount( mTextureCompressionWorkerCount );
+        MKT_CORE_LOGGER_INFO( "Texture compression workers: {}", GetTextureCompressionWorkerCount() );
 
         mGpuDevice = renderer::RenderSystem::Get()->GetGpuDevice();
         mAudioDevice = audio::AudioService::Get()->GetDevice();

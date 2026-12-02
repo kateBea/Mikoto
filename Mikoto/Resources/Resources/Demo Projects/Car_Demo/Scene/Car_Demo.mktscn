@@ -1,5 +1,5 @@
 # Vehicle controls, a follow camera and an interactive retained canvas.
-# Press Play: WASD drives, Space brakes, Shift applies the handbrake, arrows orbit.
+# Press Play: WASD drives, Space brakes, Shift applies the handbrake, right-mouse drag orbits.
 # The controls canvas runs Assets/Scripts/CSharp/CarDemo.cs and changes follow, distance and power.
 # Car owns the VehicleComponent; its mesh children provide visuals independently of the chassis.
 # Tune wheels and suspension on the vehicle, and ground friction on the static surface.
@@ -3530,7 +3530,7 @@ Objects:
           Scale: [1,1]
           Rotation: 0
           Color: [0.92,0.95,1,1]
-          Text: "Shift handbrake - Arrows orbit"
+          Text: "Shift handbrake - RMB drag orbit"
           FontSize: 17
           Thickness: 1
           Rounding: 6

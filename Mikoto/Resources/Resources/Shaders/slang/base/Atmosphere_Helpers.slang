@@ -22,7 +22,7 @@
 
 static const float AtmosGroundOffset = 0.01;
 
-// Matches the 32x32x32 aerial-perspective atlas allocated by AtmosphericScatteringModule.
+// Matches the 32x32x32 aerial-perspective atlas allocated by AtmosphereModule.
 static const uint kAtmosAerialSliceSize = 32;
 static const uint kAtmosAerialSliceCount = 32;
 static const uint kAtmosAerialLastSlice = kAtmosAerialSliceCount - 1;

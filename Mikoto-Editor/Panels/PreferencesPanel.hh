@@ -62,9 +62,13 @@ namespace mikoto::editor {
         auto DrawPlatformSettings() -> void;
         auto DrawFontSelector( core::usize &index, const char *labelKey ) -> bool;
         auto LoadSystemFonts() -> void;
+        MKT_NODISCARD auto GetDefaultConsoleFontIndex() const -> core::usize;
 
         static constexpr core::i32 kPlatformCategory{ 5 };
         static constexpr core::f32 kDefaultTextScale{ 1.20f };
+        static constexpr core::cstr kDefaultConsoleFontFamily{ "JetBrains Mono" };
+        static constexpr core::f32 kDefaultConsoleTextScale{ 0.95f };
+        static constexpr bool kDefaultConsoleUseEditorFont{ false };
         static constexpr bool kDefaultCompactSpacing{ true };
 
         EditorState* mState{};
@@ -81,8 +85,8 @@ namespace mikoto::editor {
         core::usize mFontIndex{};
         core::usize mConsoleFontIndex{};
         eastl::optional<core::usize> mAppliedConsoleFontIndex{};
-        core::f32 mConsoleTextScale{ 0.95f };
-        bool mConsoleUseEditorFont{ true };
+        core::f32 mConsoleTextScale{ kDefaultConsoleTextScale };
+        bool mConsoleUseEditorFont{ kDefaultConsoleUseEditorFont };
         eastl::optional<core::usize> mAppliedFontIndex{};
         ImGuiTextFilter mFontFilter{};
 

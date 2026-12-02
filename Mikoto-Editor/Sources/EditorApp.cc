@@ -37,6 +37,8 @@
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
+#include <Memory/MemoryProfiler.hh>
+
 #include <Platform/Utility.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
@@ -47,8 +49,9 @@ namespace mikoto::editor {
     using namespace mikoto::platform;
     using namespace mikoto::renderer;
 
-    EditorApp::EditorApp( platform::IWindow *window )
-        : mWindow{ window } {
+    EditorApp::EditorApp( platform::IWindow *window, core::u32 textureCompressionWorkerCount )
+        : mWindow{ window },
+          mTextureCompressionWorkerCount{ textureCompressionWorkerCount } {
         MKT_ASSERT( mWindow, "Window must not be null" );
     }
 
@@ -56,15 +59,18 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         MKT_CORE_LOGGER_DEBUG( "Initializing Editor application..." );
 
-        const eastl::string_view isoLanguage{
-            core::CVarRegistry::Get()->GetValue<eastl::string>( "language_iso", "en-us" )
-        };
+        // Apply the TOML startup preference before any instrumented services run.
+        // Manual captures from the profiler panel keep their own lifetime.
+        memory::MemoryProfiler::SetAutomaticCaptureEnabled( core::CVarRegistry::Get()->GetValue<bool>( "profiling.memory_capture", false ) );
+
+        const eastl::string_view isoLanguage{ core::CVarRegistry::Get()->GetValue<eastl::string>( "language_iso", "en-us" ) };
         const ISOLanguage iso{ core::InferIso( isoLanguage ) };
 
         const core::EngineDescription config{
             .mEnableAllServices = true,
             .mEnableAllSubsystems = true,
             .mWindow = mWindow,
+            .mTextureCompressionWorkerCount = mTextureCompressionWorkerCount,
             .mIsoLanguage = iso,
         };
 
@@ -158,11 +164,12 @@ namespace mikoto::editor {
 
     auto EditorApp::Update() -> void {
         MKT_BEGIN_PROFILER();
+
         core::TimeService::Get()->Tick();
 
 #if MIKOTO_MODULE_NETWORKING
-        if ( auto *network{ network::NetworkService::GetPtr() } ) {
-            network->PollTasks();
+        if ( network::NetworkService::HasInstance() ) {
+            network::NetworkService::GetPtr()->PollTasks();
         }
 #endif
 
@@ -174,8 +181,10 @@ namespace mikoto::editor {
             
             UpdateWindowTitleBar();
 
-            mLayers.OnUpdate( core::as<core::f32>( timeStep ) );
-            mEngine->Update( core::as<core::f32>( timeStep ) );
+            core::f32 timeStepSeconds{ core::as<core::f32>( timeStep ) };
+
+            mLayers.OnUpdate( timeStepSeconds );
+            mEngine->Update( timeStepSeconds );
 
             // Submit frame to be processed and present
             renderer::RenderSystem::Get()->SubmitFrame();
@@ -212,47 +221,47 @@ namespace mikoto::editor {
 
         AddHandler<platform::WindowCloseEvent>(
             [this]( platform::Event &event ) -> bool {
-            // Layers can defer shutdown while the user resolves unsaved work.
-            mLayers.OnEvent( event );
+                // Layers can defer shutdown while the user resolves unsaved work.
+                mLayers.OnEvent( event );
 
-            if ( event.IsHandled() ) {
+                if ( event.IsHandled() ) {
+                    return true;
+                }
+
+                mState = core::ApplicationStatus::eStopped;
+                event.SetHandled( true );
                 return true;
-            }
-
-            mState = core::ApplicationStatus::eStopped;
-            event.SetHandled( true );
-            return true;
-        } );
+            } );
 
         AddHandler<platform::KeyPressedEvent>(
             [this]( platform::Event &event ) -> bool {
-            mLayers.OnEvent( event );
-            return event.IsHandled();
-        } );
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
 
         AddHandler<platform::MouseButtonPressedEvent>(
             [this]( platform::Event &event ) -> bool {
-            mLayers.OnEvent( event );
-            return event.IsHandled();
-        } );
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
 
         AddHandler<platform::MouseMovedEvent>(
             [this]( platform::Event &event ) -> bool {
-            mLayers.OnEvent( event );
-            return event.IsHandled();
-        } );
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
 
         AddHandler<platform::MouseButtonReleasedEvent>(
             [this]( platform::Event &event ) -> bool {
-            mLayers.OnEvent( event );
-            return event.IsHandled();
-        } );
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
 
         AddHandler<platform::ContentDroppedEvent>(
             [this]( platform::Event &event ) -> bool {
-            mLayers.OnEvent( event );
-            return event.IsHandled();
-        } );
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
 
         // To debug gamepad input
         AddHandler<platform::GamepadButtonPressedEvent>(

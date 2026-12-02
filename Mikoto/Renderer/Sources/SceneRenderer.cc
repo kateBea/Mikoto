@@ -141,6 +141,24 @@ namespace mikoto::renderer {
 
         mSsaoIntensity = glm::clamp( mSsaoIntensity, 0.0f, 4.0f );
 
+        // Positive radius/falloff bound the GTAO sampling and depth-filter
+        // denominators. These are authoring boundaries, not per-pixel checks.
+        mGtao.mSlices = glm::clamp( mGtao.mSlices, 1u, GtaoSettings::kMaxSlices );
+        mGtao.mStepsPerSlice = glm::clamp( mGtao.mStepsPerSlice, 1u, GtaoSettings::kMaxStepsPerSlice );
+        mGtao.mDenoisePasses = glm::min( mGtao.mDenoisePasses, GtaoSettings::kMaxDenoisePasses );
+        mGtao.mRadius = glm::clamp( mGtao.mRadius, 0.01f, 20.0f );
+        mGtao.mIntensity = glm::clamp( mGtao.mIntensity, 0.0f, 4.0f );
+        mGtao.mRadiusMultiplier = glm::clamp( mGtao.mRadiusMultiplier, 0.5f, 3.0f );
+        mGtao.mFalloffRange = glm::clamp( mGtao.mFalloffRange, 0.05f, 1.0f );
+        mGtao.mSampleDistributionPower = glm::clamp( mGtao.mSampleDistributionPower, 1.0f, 3.0f );
+        mGtao.mThinOccluderCompensation = glm::clamp( mGtao.mThinOccluderCompensation, 0.0f, 1.0f );
+        mGtao.mFinalValuePower = glm::clamp( mGtao.mFinalValuePower, 0.5f, 4.0f );
+        mGtao.mDepthMipOffset = glm::clamp( mGtao.mDepthMipOffset, 0.0f, 6.0f );
+        mGtao.mDenoiseStrength = glm::clamp( mGtao.mDenoiseStrength, 0.0f, 1.0f );
+        if ( mGtao.mEnabled ) {
+            mSsaoEnabled = false;
+        }
+
         mShadowDistance = glm::clamp( mShadowDistance, 200.0f, 1000.0f );
         mChromaticAberration.mIntensity = glm::clamp( mChromaticAberration.mIntensity, 0.0f, 32.0f );
         mChromaticAberration.mDirection = glm::clamp( mChromaticAberration.mDirection, -180.0f, 180.0f );

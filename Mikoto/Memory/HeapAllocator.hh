@@ -30,10 +30,17 @@ namespace mikoto::memory {
     };
 
     inline constexpr core::usize kAllocationKindCount{ static_cast<core::usize>( AllocationKind::eCount ) };
-    inline constexpr core::usize kAllocationCategoryCapacity{ 64 };
+    inline constexpr core::usize kAllocationCategoryCapacity{ 256 };
     inline constexpr core::usize kAllocationCategoryNameCapacity{ 96 };
     inline constexpr std::array<core::usize, 8> kAllocationSizeLimits{
         64, 256, 1024, 4096, 16384, 65536, 1048576, std::numeric_limits<core::usize>::max(),
+    };
+
+    struct ThreadAllocationStatistics {
+        core::u64 mAllocatedBytes{};
+        core::u64 mFreedBytes{};
+        core::u64 mAllocations{};
+        core::u64 mFrees{};
     };
 
     struct AllocationCounters {
@@ -68,6 +75,10 @@ namespace mikoto::memory {
     // Shards are sampled individually: a live snapshot is observational; after
     // workers stop, totals and category/size breakdowns agree exactly.
     auto GetHeapStatistics( HeapStatistics& statistics ) noexcept -> void;
+    // Cumulative traffic on this calling thread. Frees may belong to allocations
+    // created elsewhere; these are operation counts, not thread-owned live bytes.
+    MKT_NODISCARD auto GetThreadAllocationStatistics() noexcept -> ThreadAllocationStatistics;
+    MKT_NODISCARD auto GetCurrentAllocationCategory() noexcept -> core::u32;
 
     // Attribution follows allocation lifetime, not scope lifetime: a block freed
     // on another thread is charged back to its original category. Names are

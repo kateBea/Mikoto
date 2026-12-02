@@ -125,6 +125,7 @@ namespace mikoto::core {
           mEnableAllSubsystems{ config.mEnableAllSubsystems },
           mEnableImGui{ config.mEnableImGui },
           mCompressTextures{ config.mCompressTextures },
+          mTextureCompressionWorkerCount{ config.mTextureCompressionWorkerCount },
           mWindow{ config.mWindow } {
         MKT_BEGIN_PROFILER();
 #if defined( MIKOTO_ENABLE_TRACY )
@@ -140,6 +141,7 @@ namespace mikoto::core {
 
     auto Engine::Initialize() -> void {
         MKT_BEGIN_PROFILER();
+
         CheckOwnerThread();
 
         if ( mInitialized ) {
@@ -193,8 +195,9 @@ namespace mikoto::core {
                     mWindow && mWindow->IsApi( renderer::rhi::GraphicsAPI::eOpenGL )
                 };
                 PushService<asset::AssetRegistryService>( assetsOnMainThread, 
-                    asset::AssetRegistryServiceDescription{ 
-                        .mCompressTextures = mCompressTextures 
+                    asset::AssetRegistryServiceDescription{
+                        .mCompressTextures = mCompressTextures,
+                        .mTextureCompressionWorkerCount = mTextureCompressionWorkerCount
                     } );
 #endif
             }
@@ -398,7 +401,9 @@ namespace mikoto::core {
 
     auto Engine::StopBackgroundWork() -> void {
         MKT_BEGIN_PROFILER_NAMED();
+
         CheckOwnerThread();
+        
         mInitialized = false;
 
         // Stop watchers and worker services before draining jobs. Keep the

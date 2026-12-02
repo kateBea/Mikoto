@@ -41,7 +41,13 @@ namespace mikoto::renderer {
         Slang::ComPtr<slang::ISession> mVertexSession{};
         Slang::ComPtr<slang::ISession> mRaySession{};
         std::array<eastl::string, 3> mCacheKeys{};
+        // The pool mutex protects this reservation, including idle-resource
+        // cleanup outside the mutex. Only the pool releases the reservation.
         bool mInUse{};
+
+        // Requires exclusive ownership of the slot. Derived sessions must be
+        // released before their global session; configuration storage is reusable.
+        auto ReleaseResources() noexcept -> void;
     };
 
 

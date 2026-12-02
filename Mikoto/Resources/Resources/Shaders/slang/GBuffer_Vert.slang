@@ -75,20 +75,22 @@ VSOutput main( VSInput input ) {
     float4 worldPos = skinningResult.mPosition;
     float3 worldNormal = skinningResult.mNormal;
 
-    BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCameraBda;
+    // Reuse the camera value for all projections in this invocation. Repeated
+    // reference indexing can emit duplicate matrix loads before driver optimization.
+    const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCameraBda, 0 );
 
     o.mTexCoord0 = vertex.mUv0;
     o.mTexCoord1 = vertex.mUv1;
     o.mColor = vertex.mColor;
 
     o.mWorldPos = worldPos.xyz;
-    o.mViewPos = mul( camera[0].mViewMatrix, worldPos ).xyz;
+    o.mViewPos = mul( camera.mViewMatrix, worldPos ).xyz;
     o.mNormal = worldNormal;
 
     o.mMaterialIndex = meshInfo.mMaterialIndex;
     o.mFaceFlags = meshInfo.mFaceFlags;
 
-    o.mPosition = CameraClipPosition( worldPos, camera[0] );
+    o.mPosition = CameraClipPosition( worldPos, camera );
 
     return o;
 }

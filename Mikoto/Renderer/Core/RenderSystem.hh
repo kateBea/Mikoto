@@ -66,12 +66,12 @@ namespace mikoto::renderer {
         auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void;
 
         auto PrepareFrame() -> void;
-        MKT_NODISCARD auto AcquireVideoBitstream( const core::Ref<asset::VideoClip>& clip,
-            rhi::IVideoDecoder* decoder ) -> core::Ref<VideoBitstream>;
         auto SubmitFrame() -> void;
 
-        // Request presentation to the submitted window if any
         auto PresentFrame() -> void;
+
+        auto PrepareSlangSession( SlangCompilerContext &context ) -> void;
+        auto ReleaseSlangSession( SlangCompilerContext &context ) -> void;
 
         // Must be called once per frame for now
         auto SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void;
@@ -85,15 +85,15 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsApiActive( renderer::rhi::GraphicsAPI api ) const -> bool;
         MKT_NODISCARD auto GetActiveGraphicsApi() const -> renderer::rhi::GraphicsAPI;
 
-        /** Waits for an available slot. Compilation runs without the pool lock. */
         MKT_NODISCARD auto AcquireSlangSession() -> SlangSessionLease;
 
-        auto PrepareSlangSession( SlangCompilerContext &context ) -> void;
-        auto ReleaseSlangSession( SlangCompilerContext &context ) -> void;
+        MKT_NODISCARD auto AcquireVideoBitstream( const core::Ref<asset::VideoClip> &clip, rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
 
     private:
+        // [Internal usage]
         auto InitContext() -> void;
-        auto InitializeSlang() -> void; 
+        auto InitializeSlang() -> void;
+        auto ClearUnusedSlangContexts() -> void;
         auto InitGuiService() -> void;
 
     private:
@@ -111,6 +111,7 @@ namespace mikoto::renderer {
         eastl::vector<eastl::unique_ptr<SlangCompilerContext>> mSlangCompilers{};
 
         std::mutex mSlangMutex{};
+        static constexpr core::usize kMaximumCompilerContexts{ 15 };
         core::usize mSlangSessionLimit{ 1 };
         std::condition_variable mSlangAvailable{};
 

@@ -27,9 +27,6 @@
 
 namespace mikoto::renderer::vulkan {
 
-    
-    
-
     class Shader final : public rhi::IShaderModule {
     public:
         auto GetType() const -> rhi::ShaderType override;

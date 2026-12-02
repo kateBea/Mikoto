@@ -43,19 +43,22 @@ namespace mikoto::renderer {
     // https://docs.shader-slang.org/en/latest/compilation-api.html
     static auto ShaderSessionKey( slang::IGlobalSession &global, slang::SessionDesc &description ) -> eastl::string {
         Slang::ComPtr<slang::IBlob> digest{};
+        
         if ( !SLANG_SUCCEEDED( global.getSessionDescDigest( &description, digest.writeRef() ) ) || !digest ) {
             MKT_THROW_RUNTIME_ERROR( "Cannot fingerprint the shader compiler configuration." );
         }
+
         eastl::string key{ global.getBuildTagString() };
         constexpr char digits[]{ "0123456789abcdef" };
         const auto *bytes{ static_cast<const unsigned char *>( digest->getBufferPointer() ) };
+
         for ( usize i{}; i < digest->getBufferSize(); ++i ) {
             key += digits[bytes[i] >> 4];
             key += digits[bytes[i] & 15];
         }
+
         return key;
     }
-
 
     RenderSystem::RenderSystem( const RenderSystemCreateInfo &options )
         : mWindow{ options.mWindow }, mApi{ options.mApi }, mRefreshRate{ options.mRefreshRate }, mEnableImGui{ options.mEnableImGui } {
@@ -66,11 +69,10 @@ namespace mikoto::renderer {
 
         MKT_CORE_LOGGER_INFO( "Initializing RenderSystem..." );
 
-        // Backends create compiler contexts lazily when they acquire a lease.
+        // Backends create compiler contexts
+        // lazily when they acquire a lease.
         InitializeSlang();
-
         InitContext();
-
 
         mIsInitialized = true;
     }
@@ -142,6 +144,8 @@ namespace mikoto::renderer {
 
     auto RenderSystem::PrepareFrame() -> void {
         MKT_BEGIN_PROFILER();
+
+        ClearUnusedSlangContexts();
 
         // Submitted command lists retain the underlying buffer until their GPU work completes.
         for ( auto entry{ mVideoBitstreams.begin() }; entry != mVideoBitstreams.end(); ) {
@@ -235,6 +239,39 @@ namespace mikoto::renderer {
         }
     }
 
+    auto RenderSystem::ClearUnusedSlangContexts() -> void {
+        MKT_BEGIN_PROFILER();
+        std::array<SlangCompilerContext *, kMaximumCompilerContexts> unused{};
+        core::usize unusedCount{};
+        {
+            const std::lock_guard lock{ mSlangMutex };
+            if ( mSlangStopping ) {
+                return;
+            }
+
+            for ( const auto &context: mSlangCompilers ) {
+                if ( !context->mInUse && context->mGlobal ) {
+                    // Keep the slot reserved and counted against the configured
+                    // limit until destruction finishes. Shader jobs and shutdown
+                    // must not borrow/destroy a context being cleared here.
+                    context->mInUse = true;
+                    unused[unusedCount++] = context.get();
+                }
+            }
+        }
+
+        // Compiler object graphs can be expensive to destroy. Release them
+        // without holding the availability mutex, so other leased slots can
+        // finish normally. GPU shaders retain copied bytecode, not these objects.
+        // The DLL allocator may retain backing pages after COM objects are freed.
+        // https://docs.shader-slang.org/en/stable/external/slang/docs/user-guide/08-compiling.html#creating-a-global-session
+        for ( core::usize index{}; index < unusedCount; ++index ) {
+            auto &context{ *unused[index] };
+            context.ReleaseResources();
+            ReleaseSlangSession( context );
+        }
+    }
+
     auto RenderSystem::GetContext() -> RenderContext * {
         MKT_BEGIN_PROFILER();
         return mContext.get();
@@ -262,12 +299,16 @@ namespace mikoto::renderer {
 
     auto RenderSystem::InitializeSlang() -> void {
         MKT_BEGIN_PROFILER();
-        const auto *tasks{ threading::TaskService::GetPtr() };
-        const auto concurrency{ tasks && tasks->IsInitialized()
-                                    ? tasks->GetWorkersCount()
-                                    : std::thread::hardware_concurrency() };
+        const auto concurrency{ threading::TaskService::HasInstance() && 
+            threading::TaskService::GetPtr()->IsInitialized() ?
+            threading::TaskService::GetPtr()->GetWorkersCount() : std::thread::hardware_concurrency() };
+
         const std::lock_guard lock{ mSlangMutex };
-        mSlangSessionLimit = std::max<core::usize>( 1, concurrency );
+
+        // Each slot retains a separate core module and compiler object graph.
+        // Bound compiler memory independently of the general worker pool; excess
+        // shader jobs wait for a lease instead of creating more retained contexts.
+        mSlangSessionLimit = std::clamp<core::usize>( concurrency, 1, kMaximumCompilerContexts );
         mSlangCompilers.reserve( mSlangSessionLimit );
         mSlangStopping = false;
     }
@@ -279,6 +320,7 @@ namespace mikoto::renderer {
 
     auto RenderSystem::InitContext() -> void {
         MKT_BEGIN_PROFILER();
+
         const RenderContextCreateInfo createInfo{
             .mWindow = mWindow,
             .mRefreshRate = mRefreshRate,
@@ -305,12 +347,14 @@ namespace mikoto::renderer {
 
     auto RenderSystem::InitGuiService() -> void {
         MKT_BEGIN_PROFILER();
+
         // Imgui service
         imgui::ImGuiServiceDescription imguiServiceCreateInfo{
             .mWindow = mWindow,
             .mDevice = GetGpuDevice(),
             .mApi = mApi
         };
+
         mImguiService = eastl::make_unique<imgui::ImGuiService>( imguiServiceCreateInfo );
         mImguiService->Initialize();
     }

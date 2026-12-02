@@ -60,14 +60,12 @@ namespace mikoto::renderer::d3d12 {
     class GpuMemoryAllocator final : public rhi::IGpuAllocator {
     public:
     private:
-        rhi::IGpuDevice* mDevice{};
 
     public:
         explicit GpuMemoryAllocator( rhi::IGpuDevice* device );
 
         auto Init() -> void override;
         auto Shutdown() -> void override;
-        auto BeginFrame() -> void override;
 
         auto FreeImage( ImageAllocation& allocation ) -> void;
         auto AllocateImage( ImageAllocation& allocation ) -> HRESULT ;
@@ -90,11 +88,12 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetMemoryAvailable() const -> core::usize override;
 
     private:
+        rhi::IGpuDevice* mDevice{};
         D3D12MA::Allocator* mAllocator{};
+        D3D12MA::TotalStatistics mStatistics{};
+
         std::mutex mVideoPoolMutex{};
         Microsoft::WRL::ComPtr<D3D12MA::Pool> mVideoBitstreamPool{};
-        core::u32 mFrameIndex{};
-        D3D12MA::TotalStatistics mStatistics{};
     };
 
 }

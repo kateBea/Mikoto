@@ -506,6 +506,9 @@ namespace mikoto::renderer::rhi {
 
         // Inline traversal from graphics/compute shaders; no ray-tracing pipeline or SBT.
         static constexpr GpuFeatureSupportFlags RayQueries{ BIT_SET(12) };
+
+        // Optional backend diagnostics after GPU device loss, independent of rendering policy.
+        static constexpr GpuFeatureSupportFlags DeviceFaultReporting{ BIT_SET(13) };
     };
 
     enum class GpuDeviceType : core::i32 {

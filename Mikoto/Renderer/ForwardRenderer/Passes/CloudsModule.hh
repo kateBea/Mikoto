@@ -21,7 +21,7 @@
 #include <Renderer/Clouds/Clouds.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Scene.hh>

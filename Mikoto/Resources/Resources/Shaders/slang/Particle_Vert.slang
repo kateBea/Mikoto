@@ -47,7 +47,9 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     float s;
     float c;
     float2 local = corners[vertexID];
-    BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCamera;
+    // Reuse the camera value for all projections in this invocation. Repeated
+    // reference indexing can emit duplicate matrix loads before driver optimization.
+    const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     ParticleRenderData p = ( ( BufferReference<ParticleRenderData> )parameters.mParticles )[instanceID];
 
     // GPU simulation draws its bounded slot range without a CPU count readback.
@@ -67,10 +69,10 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
 
     // Offset in view space: billboards face either a perspective or orthographic
     // camera without an inverse-view basis or a vertex buffer per emitter.
-    float4 viewPosition = mul( camera[0].mViewMatrix, float4( p.mPositionSize.xyz, 1 ) );
+    float4 viewPosition = mul( camera.mViewMatrix, float4( p.mPositionSize.xyz, 1 ) );
     viewPosition.xy += rotated * ( p.mPositionSize.w * 0.5f );
 
-    o.mPosition = mul( camera[0].mProjection, viewPosition );
+    o.mPosition = mul( camera.mProjection, viewPosition );
     o.mLocal = local;
     o.mColor = p.mColor;
     o.mSoftness = p.mRotationSoftness.y;

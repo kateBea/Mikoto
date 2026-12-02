@@ -369,6 +369,7 @@ namespace mikoto::renderer {
     }
 
     auto FrameGraph::Compile() -> void {
+
         MKT_BEGIN_PROFILER_NAMED();
         mExecutionPlan = mGraphCompiler->Compile( *this );
 
@@ -1132,6 +1133,7 @@ namespace mikoto::renderer {
     }
 
     auto FrameGraph::CreateResource( FGResourceType type, const FGNodeResource &node, rhi::PipelineHandle pipeline ) -> core::Ref<core::Resource> {
+
         MKT_BEGIN_PROFILER();
         const auto &description{ node.mDescription };
         core::Ref<core::Resource> resource{};

@@ -117,6 +117,7 @@ namespace mikoto::renderer::vulkan {
 
         const auto result{ vkAcquireNextImageKHR( device, mSwapChain, ( eastl::numeric_limits<core::u64>::max )(),
             semaphore, acquired, MKT_ADDRESSOF( imageIndex ) ) };
+        core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkAcquireNextImageKHR" );
 
         if ( acquired != VK_NULL_HANDLE ) {
             VkResult waitResult{ VK_SUCCESS };
@@ -125,6 +126,7 @@ namespace mikoto::renderer::vulkan {
                 waitResult = vkWaitForFences( device, 1, &acquired, VK_TRUE, ( eastl::numeric_limits<core::u64>::max )() );
             }
 
+            core::checked_cast<Device *>( mDevice )->ReportDeviceFault( waitResult, "vkWaitForFences (acquire)" );
             vkDestroyFence( device, acquired, nullptr );
             MKT_VK_CHECK( waitResult );
 

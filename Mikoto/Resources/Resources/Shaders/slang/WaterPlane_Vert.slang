@@ -27,10 +27,11 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
     BufferReference<uint> indices = ( BufferReference<uint> )parameters.mIndices;
     uint index = indices[surface.mGeometry.y + vertexID];
 
-    // Rest positions are packed float3s (12 bytes); pull scalars to preserve stride.
-    BufferReference<float> vertices = ( BufferReference<float> )parameters.mVertices;
-    uint offset = ( surface.mGeometry.x + index ) * 3;
-    float3 rest = float3( vertices[offset], vertices[offset + 1], vertices[offset + 2] );
+    // Rest positions use the same packed 12-byte stride as their CPU upload.
+    // A typed byte-offset load fetches XYZ together without a float3 array's
+    // std430 padding or a float4 read past the end of the position stream.
+    const uint positionIndex = surface.mGeometry.x + index;
+    float3 rest = LoadBufferFloat3( parameters.mVertices, positionIndex * sizeof( float3 ) );
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     float2 grid = float2( index % surface.mGeometry.z, index / surface.mGeometry.z );
     bool ocean = ( surface.mGeometry.w & 64u ) != 0;

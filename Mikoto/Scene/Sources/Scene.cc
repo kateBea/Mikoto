@@ -71,7 +71,7 @@
 #include <Physics/Shape.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
 #include <Renderer/Particle/ParticleSystem.hh>

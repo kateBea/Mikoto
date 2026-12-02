@@ -33,6 +33,21 @@ T LoadBufferValue<T>( uint64_t address, uint byteOffset ) {
 #endif
 }
 
+// Packed XYZ streams require only 4-byte alignment. Keep the Vulkan access
+// as one float3 OpLoad, and explicitly use HLSL Load3 because Slang's generic
+// ByteAddressBuffer.Load<float3> currently lowers to three scalar DXIL loads.
+// Both paths read exactly 12 bytes, including at the last vertex in a stream.
+// https://docs.shader-slang.org/en/stable/external/slang/docs/language-reference/types-pointer.html
+// https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-object-byteaddressbuffer-load3
+float3 LoadBufferFloat3( uint64_t address, uint byteOffset ) {
+#if defined( MKT_SUPPORT_D3D12 )
+    ByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) - 1 )];
+    return asfloat( buffer.Load3( uint( address ) + byteOffset ) );
+#else
+    return LoadBufferValue<float3>( address, byteOffset );
+#endif
+}
+
 T LoadRWBufferValue<T>( uint64_t address, uint byteOffset ) {
 #if defined( MKT_SUPPORT_D3D12 )
     RWByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) )];

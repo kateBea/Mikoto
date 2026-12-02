@@ -30,7 +30,7 @@
 
 #include <Material/SkyboxMaterial.hh>
 
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
 #include <Scene/Scene.hh>
 

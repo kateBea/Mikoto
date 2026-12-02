@@ -30,7 +30,7 @@
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/Denoising/Denoiser.hh>
 #include <Renderer/Denoising/DlssInputs.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 

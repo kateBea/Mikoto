@@ -34,6 +34,7 @@
 #include <Logging/Logger.hh>
 
 #include <Memory/Allocator.hh>
+#include <Memory/MemoryProfiler.hh>
 
 #include <Platform/Windows/Windows.hh>
 
@@ -217,6 +218,10 @@ namespace mikoto::core {
         }
 
         mElapsedSinceUpdate = glm::fmod( mElapsedSinceUpdate, mUpdateFrequency );
+        // Sampling follows the existing monitor cadence even if Stats is closed.
+        // Like Godot's monitors, this avoids querying process counters per frame.
+        // https://docs.godotengine.org/en/stable/classes/class_performance.html
+        memory::MemoryProfiler::Sample();
 #if defined( __linux__ )
         std::ifstream meminfo{ "/proc/meminfo" };
 

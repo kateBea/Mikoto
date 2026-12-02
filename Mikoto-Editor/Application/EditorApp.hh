@@ -29,7 +29,7 @@ namespace mikoto::editor {
 
     class EditorApp final : public core::Application, public platform::Subscriber {
     public:
-        explicit EditorApp( platform::IWindow* window );
+        explicit EditorApp( platform::IWindow* window, core::u32 textureCompressionWorkerCount = 0 );
 
         auto Init() -> void override;
         auto Run() -> void override;
@@ -45,6 +45,7 @@ namespace mikoto::editor {
 
     private:
         platform::IWindow* mWindow{};
+        core::u32 mTextureCompressionWorkerCount{};
 
         eastl::string mOriginalTitle{};
         eastl::unique_ptr<core::Engine> mEngine{};

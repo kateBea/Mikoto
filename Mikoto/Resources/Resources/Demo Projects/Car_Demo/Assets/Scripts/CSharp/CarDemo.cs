@@ -4,12 +4,19 @@ using Mikoto;
 /// <summary>Drives the car and updates its follow camera and canvas controls.</summary>
 /// <remarks>
 /// Attached to the controls canvas. Press Play to run: WASD drives, Space brakes,
-/// Shift applies the handbrake, and arrow keys orbit the camera. The canvas adjusts
+/// Shift applies the handbrake, and right-mouse drag orbits the camera. The canvas adjusts
 /// follow, distance and power. Car and Driving Camera are unparented entities.
 /// Naming follows https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/identifier-names.
 /// </remarks>
 public sealed class CarDemo : EntityScript
 {
+    private const float CameraYawDegreesPerPixel = 0.16f;
+    private const float CameraPitchDegreesPerPixel = 0.12f;
+    private const float MinimumCameraPitch = -75.0f;
+    private const float MaximumCameraPitch = -5.0f;
+
+    private Vector2 _previousMousePosition;
+    private bool _wasRotatingCamera;
     private VehicleComponent _vehicle = null!;
     private TransformComponent _car = null!;
     private TransformComponent _camera = null!;
@@ -35,12 +42,11 @@ public sealed class CarDemo : EntityScript
         _distanceControl = canvas.FindElement("Camera distance");
         _powerControl = canvas.FindElement("Drive power");
         _speedLabel = canvas.FindElement("Speed");
-        UpdateCamera(0.0f);
+        UpdateCamera();
     }
 
     public override void OnUpdate(float timeStep)
     {
-        float deltaTime = Math.Clamp(timeStep, 0.0f, 0.1f);
         float throttle = ReadAxis(KeyCode.S, KeyCode.W) * _powerControl.Value;
         float steering = ReadAxis(KeyCode.A, KeyCode.D);
         float brake = Input.IsKeyPressed(KeyCode.Space) ? 1.0f : 0.0f;
@@ -61,19 +67,33 @@ public sealed class CarDemo : EntityScript
 
         _vehicle.SetInputs(throttle, steering, brake, handBrake);
         _speedLabel.Text = $"Speed: {MathF.Abs(speed) * 3.6f:0} km/h";
-        UpdateCamera(deltaTime);
+        UpdateCamera();
     }
 
-    private void UpdateCamera(float deltaTime)
+    private void UpdateCamera()
     {
+        bool isFollowing = _followControl.Value >= 0.5f;
+        bool isRotatingCamera = isFollowing && Input.IsFocused && Input.IsPointerOver
+            && Input.IsMouseButtonPressed(MouseButton.Right);
+        Vector2 mousePosition = Input.MousePosition;
+
+        // Match the other demos: right-drag leaves left-click available to the HUD.
+        // Mouse deltas are already per-frame displacement, so do not scale by time.
+        // A fresh drag/focus/follow session seeds its position instead of snapping.
+        if (isRotatingCamera && _wasRotatingCamera)
+        {
+            Vector2 delta = mousePosition - _previousMousePosition;
+            _yaw = MathF.IEEERemainder(_yaw - delta.X * CameraYawDegreesPerPixel, 360.0f);
+            _pitch = Math.Clamp(_pitch - delta.Y * CameraPitchDegreesPerPixel, MinimumCameraPitch, MaximumCameraPitch);
+        }
+        _wasRotatingCamera = isRotatingCamera;
+        _previousMousePosition = mousePosition;
+
         // Disabling follow freezes the game camera; editor navigation remains independent.
-        if (_followControl.Value < 0.5f)
+        if (!isFollowing)
         {
             return;
         }
-
-        _yaw = MathF.IEEERemainder(_yaw - ReadAxis(KeyCode.Left, KeyCode.Right) * 80.0f * deltaTime, 360.0f);
-        _pitch = Math.Clamp(_pitch + ReadAxis(KeyCode.Down, KeyCode.Up) * 55.0f * deltaTime, -75.0f, -5.0f);
 
         // Transform rotations use degrees; trigonometry expects radians.
         float yaw = _yaw * MathF.PI / 180.0f;

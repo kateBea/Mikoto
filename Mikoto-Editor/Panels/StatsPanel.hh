@@ -24,7 +24,7 @@
 #include <Core/Types.hh>
 
 #include <Diagnostics/FrameHistory.hh>
-#include <Memory/HeapAllocator.hh>
+#include <Memory/MemoryProfiler.hh>
 
 #include <Panels/Panel.hh>
 
@@ -51,6 +51,7 @@ namespace mikoto::editor {
         auto DrawSceneInfo() -> void;
         auto CaptureAllocations() -> void;
         auto DrawAllocations() -> void;
+        auto DrawMemoryProfiler() -> void;
 
     private:
         struct Snapshot {
@@ -104,7 +105,23 @@ namespace mikoto::editor {
 
         Snapshot mSnapshot{};
 
-        memory::HeapStatistics mHeapStatistics{};
+        static constexpr core::usize kMemoryUiPageSize{ 512 };
+        memory::MemorySnapshot mMemorySnapshot{};
+        memory::MemorySnapshot mMemoryBaseline{};
+        memory::MemorySnapshot mMemoryComparison{};
+        memory::MemoryCaptureStatistics mMemoryCaptureStatistics{};
+        eastl::vector<memory::MemoryAllocation> mMemoryLive{};
+        eastl::vector<memory::MemoryAllocationEvent> mMemoryEvents{};
+        eastl::vector<memory::MemoryScopeRecord> mMemoryScopes{};
+        eastl::vector<memory::MemorySample> mMemorySamples{};
+        std::array<double, memory::kMemorySampleCapacity> mMemorySampleTimes{};
+        std::array<double, memory::kMemorySampleCapacity> mMemorySamplePrivate{};
+        std::array<double, memory::kMemorySampleCapacity> mMemorySampleTracked{};
+        ImGuiTextFilter mMemoryScopeFilter{};
+        core::usize mMemoryLiveOffset{};
+        bool mMemoryHasBaseline{};
+        bool mMemoryHasComparison{};
+        bool mMemoryError{};
         std::array<core::u64, memory::kAllocationKindCount> mHeapSampledPeaks{};
         std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousAllocations{};
         std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousBytes{};

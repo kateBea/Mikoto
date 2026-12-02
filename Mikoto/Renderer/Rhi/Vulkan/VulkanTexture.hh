@@ -32,28 +32,16 @@ namespace mikoto::renderer::vulkan {
 
     class Sampler final : public rhi::ISampler {
     public:
+        explicit Sampler( const rhi::SamplerCreateDescription &desc );
+
+        auto SetDebugName( eastl::string_view name ) -> void override;
+
         MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
         MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
         MKT_NODISCARD auto GetWrapU() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapV() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapW() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetMipLevels() const -> float override;
-
-    private:
-        float mMipLevels{ 1.0f };
-
-        rhi::SamplerFilter mMinFilter{ rhi::SamplerFilter::eNearest };
-        rhi::SamplerFilter mMagFilter{ rhi::SamplerFilter::eNearest };
-        rhi::SamplerWrapMode mWrapU{ rhi::SamplerWrapMode::eRepeat };
-        rhi::SamplerWrapMode mWrapV{ rhi::SamplerWrapMode::eRepeat };
-        rhi::SamplerWrapMode mWrapW{ rhi::SamplerWrapMode::eRepeat };
-
-        rhi::Color mBorderColor{};
-
-    public:
-        explicit Sampler( const rhi::SamplerCreateDescription &desc );
-
-        auto SetDebugName( eastl::string_view name ) -> void override;
 
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
@@ -69,6 +57,16 @@ namespace mikoto::renderer::vulkan {
     private:
         VkSampler mSampler{ VK_NULL_HANDLE };
         VkSamplerCreateInfo mCreateInfo{};
+        
+        core::f32 mMipLevels{ 1.0f };
+        rhi::Color mBorderColor{};
+
+        rhi::SamplerFilter mMinFilter{ rhi::SamplerFilter::eNearest };
+        rhi::SamplerFilter mMagFilter{ rhi::SamplerFilter::eNearest };
+        rhi::SamplerWrapMode mWrapU{ rhi::SamplerWrapMode::eRepeat };
+        rhi::SamplerWrapMode mWrapV{ rhi::SamplerWrapMode::eRepeat };
+        rhi::SamplerWrapMode mWrapW{ rhi::SamplerWrapMode::eRepeat };
+
     };
 
     struct ExternalTextureDescription {

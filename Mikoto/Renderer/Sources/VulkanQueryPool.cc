@@ -135,6 +135,7 @@ namespace mikoto::renderer::vulkan {
         const auto status{ vkGetQueryPoolResults( device->GetDevice(), mPool,
             index, 1, size, data.data(), size,
             VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT ) };
+        device->ReportDeviceFault( status, "vkGetQueryPoolResults" );
 
         if ( status == VK_NOT_READY ) {
             return false;

@@ -41,6 +41,18 @@ namespace mikoto::renderer {
 
     using namespace mikoto::core;
 
+    auto SlangCompilerContext::ReleaseResources() noexcept -> void {
+        // Both frame cleanup and failed compilation must discard the complete
+        // compiler graph. No module, entry point or program may outlive its lease.
+        mVertexSession = nullptr;
+        mRaySession = nullptr;
+        mSession = nullptr;
+        mGlobal = nullptr;
+        for ( auto &key: mCacheKeys ) {
+            key.clear();
+        }
+    }
+
     SlangSessionLease::SlangSessionLease( RenderSystem &owner, SlangCompilerContext &context )
         : mOwner{ &owner }, mContext{ &context }, mUncaughtExceptions{ std::uncaught_exceptions() } {
     }
@@ -69,10 +81,7 @@ namespace mikoto::renderer {
             // Slang can cache a failed module. Retry with a fresh context after
             // the caller has released its temporary compiler objects.
             if ( std::uncaught_exceptions() > mUncaughtExceptions ) {
-                mContext->mVertexSession = nullptr;
-                mContext->mRaySession = nullptr;
-                mContext->mSession = nullptr;
-                mContext->mGlobal = nullptr;
+                mContext->ReleaseResources();
             }
 
             mOwner->ReleaseSlangSession( *mContext );

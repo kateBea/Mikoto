@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+#include <cmath>
+
 #include <imgui.h>
 
 #include <EASTL/array.h>
@@ -24,6 +26,8 @@
 #include <glm/gtx/compatibility.hpp>
 
 #include <implot.h>
+
+#include <Filesystem/FileSystem.hh>
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
@@ -57,6 +61,40 @@ namespace mikoto::editor {
         ImGui::TableSetupColumn( "##Label", ImGuiTableColumnFlags_WidthStretch, 3.0f );
         ImGui::TableSetupColumn( "##Value", ImGuiTableColumnFlags_WidthStretch, 2.0f );
         return true;
+    }
+
+    MKT_NODISCARD static auto BeginMemoryTable( const char *id, int columns, float widthInEm, float rows ) -> bool {
+        // Scroll an explicit minimum content width instead of squeezing a stretch
+        // name column between fixed numeric columns in a narrow docked panel.
+        // Keep names on one line so long categories never become vertical text.
+        const float innerWidth{ ImGui::GetFontSize() * widthInEm +
+            ImGui::GetStyle().CellPadding.x * 2.0f * columns };
+        const ImGuiTableFlags flags{ ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+            ImGuiTableFlags_ScrollX | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit |
+            ImGuiTableFlags_NoSavedSettings };
+        if ( !ImGui::BeginTable( id, columns, flags,
+                { 0.0f, ImGui::GetTextLineHeightWithSpacing() * rows }, innerWidth ) ) {
+            return false;
+        }
+        ImGui::TableSetupScrollFreeze( 0, 1 );
+        return true;
+    }
+
+    static auto SetupMemoryAxis( double maximumMiB, ImPlotCond condition ) -> void {
+        // A compact plot has too little vertical room for ImPlot's default tick
+        // density. Three major labels plus a font-scaled plot height leave clear
+        // space between labels, including sub-MiB and multi-GiB ranges.
+        constexpr double minimumRangeMiB{ 1.0 / 1024.0 };
+        constexpr double peakHeadroom{ 1.1 };
+        const double maximum{ std::max( minimumRangeMiB, maximumMiB * peakHeadroom ) };
+        const double magnitude{ std::pow( 10.0, std::floor( std::log10( maximum ) ) ) };
+        const double scaled{ maximum / magnitude };
+        const double ceiling{ scaled <= 1.0 ? 1.0 : scaled <= 2.0 ? 2.0 : scaled <= 5.0 ? 5.0 : 10.0 };
+        const double upperLimit{ ceiling * magnitude };
+        const std::array<double, 3> ticks{ 0.0, upperLimit * 0.5, upperLimit };
+        ImPlot::SetupAxisLimits( ImAxis_Y1, 0.0, upperLimit, condition );
+        ImPlot::SetupAxisTicks( ImAxis_Y1, ticks.data(), static_cast<int>( ticks.size() ) );
+        ImPlot::SetupAxisFormat( ImAxis_Y1, "%.3g" );
     }
 
     static auto MetricValue( const char* value ) -> void {
@@ -224,7 +262,7 @@ namespace mikoto::editor {
                 mHeapHistoryWrite = 0;
                 mHeapHistoryCount = 0;
                 for ( core::usize kind{}; kind < memory::kAllocationKindCount; ++kind ) {
-                    mHeapSampledPeaks[kind] = mHeapStatistics.mKinds[kind].mLiveBytes;
+                    mHeapSampledPeaks[kind] = mMemorySnapshot.mHeap.mKinds[kind].mLiveBytes;
                 }
             }
 
@@ -436,10 +474,22 @@ namespace mikoto::editor {
         // its own temporary strings look like persistent allocations. Sampling
         // is throttled with the existing Stats refresh and pause controls.
         constexpr double bytesPerMiB{ 1024.0 * 1024.0 };
-        memory::GetHeapStatistics( mHeapStatistics );
+        const memory::AllocationScope uiAllocations{ "Editor/MemoryProfiler" };
+        memory::MemoryProfiler::GetSnapshot( mMemorySnapshot );
+        mMemoryCaptureStatistics = memory::MemoryProfiler::GetCaptureStatistics();
+        if ( mMemoryCaptureStatistics.mStartedNs != 0 ) {
+            mMemoryScopes.resize( memory::kMemoryScopeCapacity );
+            mMemoryScopes.resize( memory::MemoryProfiler::GetScopes( { mMemoryScopes.data(), mMemoryScopes.size() } ) );
+            mMemorySamples.resize( memory::kMemorySampleCapacity );
+            mMemorySamples.resize( memory::MemoryProfiler::GetSamples( { mMemorySamples.data(), mMemorySamples.size() } ) );
+        }
+        else {
+            mMemoryScopes.clear();
+            mMemorySamples.clear();
+        }
         const double elapsed{ mSnapshot.uptime - mHeapCapturedAt };
         for ( core::usize kind{}; kind < memory::kAllocationKindCount; ++kind ) {
-            const auto& counters{ mHeapStatistics.mKinds[kind] };
+            const auto& counters{ mMemorySnapshot.mHeap.mKinds[kind] };
             if ( mHeapCapturedAt > 0 && elapsed > 0 ) {
                 mHeapAllocationRates[kind] = double( counters.mAllocations - mHeapPreviousAllocations[kind] ) / elapsed;
                 mHeapByteRates[kind] = double( counters.mAllocatedBytes - mHeapPreviousBytes[kind] ) / elapsed;
@@ -454,6 +504,240 @@ namespace mikoto::editor {
         mHeapHistoryCount = eastl::min( mHeapHistoryCount + 1, core::usize{ FrameHistory::kCapacity } );
     }
 
+    static auto SignedMemory( core::i64 bytes ) -> eastl::string {
+        return string::Format( "{:+.3f} MiB", double( bytes ) / ( 1024.0 * 1024.0 ) );
+    }
+
+    static auto MemoryControlSameLine( const char *label ) -> void {
+        const auto &style{ ImGui::GetStyle() };
+        const float width{ ImGui::CalcTextSize( label ).x + style.FramePadding.x * 2.0f };
+        const float used{ eastl::max( 0.0f, ImGui::GetItemRectMax().x - ImGui::GetCursorScreenPos().x ) };
+        if ( ImGui::GetContentRegionAvail().x - used >= width + style.ItemSpacing.x ) {
+            ImGui::SameLine();
+        }
+    }
+
+    auto StatsPanel::DrawMemoryProfiler() -> void {
+        const memory::AllocationScope uiAllocations{ "Editor/MemoryProfiler" };
+        auto &profiler{ mMemoryCaptureStatistics };
+        if ( ImGui::Button( MKT_LOC( profiler.mCapturing ? "memory_stop_capture" : "memory_start_capture" ).c_str() ) ) {
+            if ( profiler.mCapturing ) {
+                memory::MemoryProfiler::StopCapture();
+                mMemoryError = false;
+            }
+            else {
+                mMemoryError = !memory::MemoryProfiler::StartCapture( "Editor capture" );
+                mMemorySamples.clear();
+                mMemoryScopes.clear();
+                mMemoryLiveOffset = 0;
+            }
+            profiler = memory::MemoryProfiler::GetCaptureStatistics();
+        }
+        MemoryControlSameLine( MKT_LOC( "memory_clear_capture" ).c_str() );
+        ImGui::BeginDisabled( profiler.mCapturing );
+        if ( ImGui::Button( MKT_LOC( "memory_clear_capture" ).c_str() ) ) {
+            ( void )memory::MemoryProfiler::ClearCapture();
+            profiler = memory::MemoryProfiler::GetCaptureStatistics();
+            mMemoryLiveOffset = 0;
+            mMemorySamples.clear();
+            mMemoryScopes.clear();
+        }
+        ImGui::EndDisabled();
+        MemoryControlSameLine( MKT_LOC( "memory_export_capture" ).c_str() );
+        ImGui::BeginDisabled( profiler.mCapturing || profiler.mStartedNs == 0 );
+        if ( ImGui::Button( MKT_LOC( "memory_export_capture" ).c_str() ) ) {
+            const auto path{ filesystem::SaveFileDialog( "MemoryCapture.json", { { "JSON", "json" } } ) };
+            if ( !path.IsEmpty() ) {
+                mMemoryError = !memory::MemoryProfiler::ExportCaptureJSON( path.GetPathTyped<std::filesystem::path>() );
+            }
+        }
+        ImGui::EndDisabled();
+        if ( mMemoryError ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "memory_operation_failed" ).c_str() );
+        }
+
+        if ( Metrics( "MemoryProcess" ) ) {
+            const auto unavailable{ MKT_LOC( "stats_unavailable" ) };
+            Row( MKT_LOC( "memory_private_commit" ).c_str(), mMemorySnapshot.mProcess.mAvailable ? AllocationMemory( mMemorySnapshot.mProcess.mPrivateBytes ).c_str() : unavailable.c_str() );
+            Row( MKT_LOC( "memory_resident" ).c_str(), mMemorySnapshot.mProcess.mAvailable ? AllocationMemory( mMemorySnapshot.mProcess.mResidentBytes ).c_str() : unavailable.c_str() );
+            Row( MKT_LOC( "memory_capture_storage" ).c_str(), AllocationMemory( profiler.mStorageBytes ).c_str() );
+            Row( MKT_LOC( "memory_capture_live" ).c_str(), string::Format( "{} / {}", profiler.mLiveAllocations, AllocationMemory( profiler.mLiveBytes ) ).c_str() );
+            Row( MKT_LOC( "memory_overwritten" ).c_str(), string::Format( "{} / {}", profiler.mOverwrittenEvents, profiler.mOverwrittenScopes ).c_str(),
+                MKT_LOC( "memory_capture_limits_help" ).c_str() );
+            Row( MKT_LOC( "memory_live_overflow" ).c_str(), string::Format( "{} / {} / {}", profiler.mLiveTrackingOverflow, profiler.mUnmatchedFrees, profiler.mIncompleteScopes ).c_str(),
+                MKT_LOC( "memory_capture_limits_help" ).c_str() );
+            ImGui::EndTable();
+        }
+
+        if ( ImGui::Button( MKT_LOC( "memory_snapshot_a" ).c_str() ) ) {
+            memory::MemoryProfiler::GetSnapshot( mMemoryBaseline );
+            mMemoryHasBaseline = true;
+            mMemoryHasComparison = false;
+        }
+        MemoryControlSameLine( MKT_LOC( "memory_snapshot_b" ).c_str() );
+        ImGui::BeginDisabled( !mMemoryHasBaseline );
+        if ( ImGui::Button( MKT_LOC( "memory_snapshot_b" ).c_str() ) ) {
+            memory::MemoryProfiler::GetSnapshot( mMemoryComparison );
+            mMemoryHasComparison = true;
+        }
+        ImGui::EndDisabled();
+        MemoryControlSameLine( MKT_LOC( "memory_export_snapshot" ).c_str() );
+        if ( ImGui::Button( MKT_LOC( "memory_export_snapshot" ).c_str() ) ) {
+            const auto path{ filesystem::SaveFileDialog( "MemorySnapshot.csv", { { "CSV", "csv" } } ) };
+            if ( !path.IsEmpty() ) {
+                mMemoryError = !memory::MemoryProfiler::ExportSnapshotCSV( path.GetPathTyped<std::filesystem::path>(),
+                    mMemoryHasComparison ? mMemoryComparison : mMemorySnapshot );
+            }
+        }
+        if ( mMemoryHasBaseline ) {
+            const auto difference{ memory::MemoryProfiler::GetDifference( mMemoryBaseline,
+                mMemoryHasComparison ? mMemoryComparison : mMemorySnapshot ) };
+            const auto &kind{ difference.mKinds[static_cast<core::usize>( mHeapKind )] };
+            if ( Metrics( "MemoryComparison" ) ) {
+                Row( MKT_LOC( "memory_private_delta" ).c_str(), difference.mProcessAvailable ? SignedMemory( difference.mPrivateBytes ).c_str() : "-" );
+                Row( MKT_LOC( "memory_retained_delta" ).c_str(), SignedMemory( kind.mLiveBytes ).c_str() );
+                Row( MKT_LOC( "memory_allocated_freed" ).c_str(), string::Format( "{} / {}", SignedMemory( kind.mAllocatedBytes ), SignedMemory( kind.mFreedBytes ) ).c_str() );
+                ImGui::EndTable();
+            }
+        }
+
+        if ( mMemorySamples.size() > 1 && ImPlot::BeginPlot( "##MemoryCaptureTimeline", { -1.0f, ImGui::GetTextLineHeightWithSpacing() * 11.0f }, ImPlotFlags_NoMenus ) ) {
+            constexpr double nanosecondsPerSecond{ 1000000000.0 };
+            constexpr double bytesPerMiB{ 1024.0 * 1024.0 };
+            double maximumMiB{};
+            for ( core::usize index{}; index < mMemorySamples.size(); ++index ) {
+                mMemorySampleTimes[index] = double( mMemorySamples[index].mTimestampNs - profiler.mStartedNs ) / nanosecondsPerSecond;
+                mMemorySamplePrivate[index] = double( mMemorySamples[index].mPrivateBytes ) / bytesPerMiB;
+                mMemorySampleTracked[index] = double( mMemorySamples[index].mTrackedBytes ) / bytesPerMiB;
+                maximumMiB = std::max( maximumMiB, mMemorySampleTracked[index] );
+                if ( mMemorySamples[index].mProcessAvailable ) {
+                    maximumMiB = std::max( maximumMiB, mMemorySamplePrivate[index] );
+                }
+            }
+            ImPlot::SetupAxes( MKT_LOC( "memory_capture_seconds" ).c_str(), "MiB", ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_None );
+            SetupMemoryAxis( maximumMiB, ImPlotCond_Always );
+            if ( mMemorySamples.back().mProcessAvailable ) {
+                ImPlot::PlotLine( MKT_LOC( "memory_private_commit" ).c_str(), mMemorySampleTimes.data(), mMemorySamplePrivate.data(), core::as<int>( mMemorySamples.size() ) );
+            }
+            ImPlot::PlotLine( MKT_LOC( "memory_tracked" ).c_str(), mMemorySampleTimes.data(), mMemorySampleTracked.data(), core::as<int>( mMemorySamples.size() ) );
+            ImPlot::EndPlot();
+        }
+
+        const auto tagName{ [this]( core::u32 tag ) -> core::cstr {
+            return tag < mMemorySnapshot.mHeap.mCategoryCount ? mMemorySnapshot.mHeap.mCategories[tag].mName.data() : "?";
+        } };
+        if ( ImGui::TreeNode( MKT_LOC( "memory_live_allocations" ).c_str() ) ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "memory_capture_coverage" ).c_str() );
+            memory::MemoryAllocationQuery query{
+                .mOffset = mMemoryLiveOffset,
+                .mKind = static_cast<memory::AllocationKind>( mHeapKind ),
+                .mFilterKind = true,
+            };
+            mMemoryLive.resize( kMemoryUiPageSize );
+            auto result{ memory::MemoryProfiler::GetLiveAllocations( { mMemoryLive.data(), mMemoryLive.size() }, query ) };
+            if ( mMemoryLiveOffset != 0 && mMemoryLiveOffset >= result.mTotal ) {
+                mMemoryLiveOffset = 0;
+                query.mOffset = 0;
+                result = memory::MemoryProfiler::GetLiveAllocations( { mMemoryLive.data(), mMemoryLive.size() }, query );
+            }
+            mMemoryLive.resize( result.mWritten );
+            ImGui::BeginDisabled( mMemoryLiveOffset == 0 );
+            if ( ImGui::Button( MKT_LOC( "memory_previous" ).c_str() ) ) {
+                mMemoryLiveOffset -= eastl::min( mMemoryLiveOffset, kMemoryUiPageSize );
+            }
+            ImGui::EndDisabled();
+            MemoryControlSameLine( MKT_LOC( "memory_next" ).c_str() );
+            ImGui::BeginDisabled( mMemoryLiveOffset + result.mWritten >= result.mTotal );
+            if ( ImGui::Button( MKT_LOC( "memory_next" ).c_str() ) ) {
+                mMemoryLiveOffset += kMemoryUiPageSize;
+            }
+            ImGui::EndDisabled();
+            ImGui::Text( "%zu / %zu", result.mWritten, result.mTotal );
+            if ( BeginMemoryTable( "MemoryLive", 4, 54.0f, 9.0f ) ) {
+                ImGui::TableSetupColumn( MKT_LOC( "memory_address" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 12.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_bytes" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_category" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 24.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "memory_thread" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 10.0f );
+                ImGui::TableHeadersRow();
+                for ( const auto &allocation: mMemoryLive ) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::Text( "0x%llx", allocation.mAddress );
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( AllocationMemory( allocation.mRequestedBytes ).c_str() );
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( tagName( allocation.mCategory ) );
+                    imgui::widget::ItemTooltip( "%s", tagName( allocation.mCategory ) );
+                    ImGui::TableNextColumn();
+                    ImGui::Text( "%llu", allocation.mThread );
+                }
+                ImGui::EndTable();
+            }
+            ImGui::TreePop();
+        }
+
+        if ( ImGui::TreeNode( MKT_LOC( "memory_allocation_history" ).c_str() ) ) {
+            mMemoryEvents.resize( kMemoryUiPageSize );
+            mMemoryEvents.resize( memory::MemoryProfiler::GetAllocationEvents( { mMemoryEvents.data(), mMemoryEvents.size() } ) );
+            if ( BeginMemoryTable( "MemoryEvents", 4, 40.0f, 9.0f ) ) {
+                ImGui::TableSetupColumn( MKT_LOC( "memory_operation" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 10.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "memory_address" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 12.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_bytes" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "memory_thread" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 10.0f );
+                ImGui::TableHeadersRow();
+                for ( const auto &event: mMemoryEvents ) {
+                    if ( event.mAllocation.mKind != static_cast<memory::AllocationKind>( mHeapKind ) ) {
+                        continue;
+                    }
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( MKT_LOC( event.mOperation == memory::MemoryAllocationOperation::eAllocate ? "memory_allocate" : "memory_free" ).c_str() );
+                    ImGui::TableNextColumn();
+                    ImGui::Text( "0x%llx", event.mAllocation.mAddress );
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( AllocationMemory( event.mAllocation.mRequestedBytes ).c_str() );
+                    ImGui::TableNextColumn();
+                    ImGui::Text( "%llu", event.mThread );
+                }
+                ImGui::EndTable();
+            }
+            ImGui::TreePop();
+        }
+
+        if ( ImGui::TreeNode( MKT_LOC( "memory_scopes" ).c_str() ) ) {
+            imgui::widget::SearchFilter( "##MemoryScopeFilter", mMemoryScopeFilter, MKT_LOC( "stats_allocations_search" ), -1.0f );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "memory_scopes_help" ).c_str() );
+            if ( BeginMemoryTable( "MemoryScopes", 5, 72.0f, 10.0f ) ) {
+                ImGui::TableSetupColumn( MKT_LOC( "memory_scope" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 36.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "memory_allocated" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "memory_freed" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "memory_private_delta" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 10.0f );
+                ImGui::TableSetupColumn( MKT_LOC( "memory_duration" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 10.0f );
+                ImGui::TableHeadersRow();
+                for ( const auto &scope: mMemoryScopes ) {
+                    if ( !mMemoryScopeFilter.PassFilter( scope.mName.data() ) ) {
+                        continue;
+                    }
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( scope.mName.data() );
+                    imgui::widget::ItemTooltip( "%s\n%s | %llu", scope.mName.data(), scope.mPhase.data(), scope.mThread );
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( AllocationMemory( scope.mThreadAllocatedBytes ).c_str() );
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( AllocationMemory( scope.mThreadFreedBytes ).c_str() );
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted( scope.mProcessSampled ? SignedMemory( scope.mPrivateBytes ).c_str() : "-" );
+                    ImGui::TableNextColumn();
+                    ImGui::Text( "%.3f ms", double( scope.mDurationNs ) / 1000000.0 );
+                }
+                ImGui::EndTable();
+            }
+            ImGui::TreePop();
+        }
+    }
+
+
     auto StatsPanel::DrawAllocations() -> void {
         if ( !ImGui::CollapsingHeader( MKT_LOC( "stats_allocations_heading" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             return;
@@ -466,11 +750,14 @@ namespace mikoto::editor {
             ImGui::TextUnformatted( MKT_LOC( "stats_allocations_source" ).c_str() );
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth( -1.0f );
-            ImGui::Combo( "##HeapKind", &mHeapKind, kinds, IM_ARRAYSIZE( kinds ) );
+            if ( ImGui::Combo( "##HeapKind", &mHeapKind, kinds, IM_ARRAYSIZE( kinds ) ) ) {
+                mMemoryLiveOffset = 0;
+            }
             ImGui::EndTable();
         }
+        DrawMemoryProfiler();
         const auto kind{ static_cast<core::usize>( mHeapKind ) };
-        const auto& counters{ mHeapStatistics.mKinds[kind] };
+        const auto& counters{ mMemorySnapshot.mHeap.mKinds[kind] };
         if ( Metrics( "HeapCounters" ) ) {
             Row( MKT_LOC( "stats_allocations_live_bytes" ).c_str(), AllocationMemory( counters.mLiveBytes ).c_str() );
             Row( MKT_LOC( "stats_allocations_backing" ).c_str(), AllocationMemory( counters.mLiveBackingBytes ).c_str(),
@@ -487,16 +774,11 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
-        if ( mHeapHistoryCount > 0 && ImPlot::BeginPlot( "##HeapHistory", { -1.0f, 120.0f }, ImPlotFlags_NoLegend | ImPlotFlags_NoMenus ) ) {
+        if ( mHeapHistoryCount > 0 && ImPlot::BeginPlot( "##HeapHistory", { -1.0f, ImGui::GetTextLineHeightWithSpacing() * 9.0f }, ImPlotFlags_NoLegend | ImPlotFlags_NoMenus ) ) {
             ImPlot::SetupAxes( MKT_LOC( "stats_allocations_samples" ).c_str(), "MiB",
-                ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit );
-            // Memory usage cannot be negative. Give an empty heap a 1 KiB
-            // display range and leave headroom above the sampled high-water mark.
+                ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_None );
             constexpr double bytesPerMiB{ 1024.0 * 1024.0 };
-            constexpr double minimumRangeMiB{ 1.0 / 1024.0 };
-            constexpr double peakHeadroom{ 1.1 };
-            const double maximumMiB{ eastl::max( minimumRangeMiB, double( mHeapSampledPeaks[kind] ) / bytesPerMiB * peakHeadroom ) };
-            ImPlot::SetupAxisLimits( ImAxis_Y1, 0.0, maximumMiB, mPaused ? ImPlotCond_Once : ImPlotCond_Always );
+            SetupMemoryAxis( double( mHeapSampledPeaks[kind] ) / bytesPerMiB, mPaused ? ImPlotCond_Once : ImPlotCond_Always );
             const int offset{ mHeapHistoryCount == FrameHistory::kCapacity ? static_cast<int>( mHeapHistoryWrite ) : 0 };
             ImPlotSpec line{};
             line.Offset = offset;
@@ -506,44 +788,53 @@ namespace mikoto::editor {
         }
 
         ImGui::SeparatorText( MKT_LOC( "stats_allocations_categories" ).c_str() );
-        if ( !mHeapStatistics.mEastlNamesEnabled ) {
+        if ( !mMemorySnapshot.mHeap.mEastlNamesEnabled ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "stats_allocations_release_names" ).c_str() );
         }
         imgui::widget::SearchFilter( "##HeapCategoryFilter", mHeapCategoryFilter,
             MKT_LOC( "stats_allocations_search" ), -1.0f );
         std::array<core::usize, memory::kAllocationCategoryCapacity> order{};
-        for ( core::usize index{}; index < mHeapStatistics.mCategoryCount; ++index ) {
+        for ( core::usize index{}; index < mMemorySnapshot.mHeap.mCategoryCount; ++index ) {
             order[index] = index;
         }
-        eastl::sort( order.begin(), order.begin() + mHeapStatistics.mCategoryCount,
+        eastl::sort( order.begin(), order.begin() + mMemorySnapshot.mHeap.mCategoryCount,
             [this, kind]( core::usize left, core::usize right ) {
-                return mHeapStatistics.mCategories[left].mKinds[kind].mLiveBytes > mHeapStatistics.mCategories[right].mKinds[kind].mLiveBytes;
+                return mMemorySnapshot.mHeap.mCategories[left].mKinds[kind].mLiveBytes > mMemorySnapshot.mHeap.mCategories[right].mKinds[kind].mLiveBytes;
             } );
-        const float tableHeight{ ImGui::GetTextLineHeightWithSpacing() * 9.0f };
-        if ( ImGui::BeginTable( "HeapCategories", 4,
-                ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX | ImGuiTableFlags_NoSavedSettings,
-                { 0.0f, tableHeight } ) ) {
-            ImGui::TableSetupScrollFreeze( 0, 1 );
-            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_category" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 2.0f );
-            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_bytes" ).c_str(), ImGuiTableColumnFlags_WidthFixed, 85.0f );
-            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_blocks" ).c_str(), ImGuiTableColumnFlags_WidthFixed, 75.0f );
-            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_count" ).c_str(), ImGuiTableColumnFlags_WidthFixed, 90.0f );
+        if ( BeginMemoryTable( "HeapCategories", 5, 52.0f, 9.0f ) ) {
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_category" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 20.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_bytes" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_live_blocks" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "stats_allocations_count" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
+            ImGui::TableSetupColumn( MKT_LOC( "memory_retained_delta" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f );
             ImGui::TableHeadersRow();
-            for ( core::usize index{}; index < mHeapStatistics.mCategoryCount; ++index ) {
-                const auto& category{ mHeapStatistics.mCategories[order[index]] };
+            for ( core::usize index{}; index < mMemorySnapshot.mHeap.mCategoryCount; ++index ) {
+                const auto& category{ mMemorySnapshot.mHeap.mCategories[order[index]] };
                 const auto& values{ category.mKinds[kind] };
                 if ( ( values.mAllocations == 0 && values.mFailures == 0 ) || !mHeapCategoryFilter.PassFilter( category.mName.data() ) ) {
                     continue;
                 }
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                ImGui::TextWrapped( "%s", category.mName.data() );
+                ImGui::TextUnformatted( category.mName.data() );
+                imgui::widget::ItemTooltip( "%s", category.mName.data() );
                 ImGui::TableNextColumn();
                 MetricValue( AllocationMemory( values.mLiveBytes ).c_str() );
                 ImGui::TableNextColumn();
                 MetricValue( string::Format( "{}", values.mLiveAllocations ).c_str() );
                 ImGui::TableNextColumn();
                 MetricValue( string::Format( "{}", values.mAllocations ).c_str() );
+                ImGui::TableNextColumn();
+                if ( mMemoryHasBaseline ) {
+                    const auto &comparison{ mMemoryHasComparison ? mMemoryComparison : mMemorySnapshot };
+                    const auto delta{ memory::MemoryProfiler::GetCountersDifference(
+                        mMemoryBaseline.mHeap.mCategories[order[index]].mKinds[kind],
+                        comparison.mHeap.mCategories[order[index]].mKinds[kind] ) };
+                    MetricValue( SignedMemory( delta.mLiveBytes ).c_str() );
+                }
+                else {
+                    MetricValue( "-" );
+                }
             }
             ImGui::EndTable();
         }
@@ -551,7 +842,7 @@ namespace mikoto::editor {
         if ( ImGui::TreeNode( MKT_LOC( "stats_allocations_sizes" ).c_str() ) ) {
             if ( Metrics( "HeapSizes" ) ) {
                 for ( core::usize bucket{}; bucket < memory::kAllocationSizeLimits.size(); ++bucket ) {
-                    const auto& values{ mHeapStatistics.mSizes[kind][bucket] };
+                    const auto& values{ mMemorySnapshot.mHeap.mSizes[kind][bucket] };
                     const auto limit{ memory::kAllocationSizeLimits[bucket] };
                     const auto label{ bucket + 1 == memory::kAllocationSizeLimits.size()
                         ? string::Format( "> {}", AllocationMemory( memory::kAllocationSizeLimits[bucket - 1] ) )
@@ -563,7 +854,7 @@ namespace mikoto::editor {
             ImGui::TextWrapped( "%s", MKT_LOC( "stats_allocations_sizes_help" ).c_str() );
             ImGui::TreePop();
         }
-        ImGui::TextDisabled( "%s: %s", MKT_LOC( "stats_allocations_tracker" ).c_str(), AllocationMemory( mHeapStatistics.mTrackerBytes ).c_str() );
+        ImGui::TextDisabled( "%s: %s", MKT_LOC( "stats_allocations_tracker" ).c_str(), AllocationMemory( mMemorySnapshot.mHeap.mTrackerBytes ).c_str() );
     }
 
     auto StatsPanel::DrawSceneInfo() -> void {

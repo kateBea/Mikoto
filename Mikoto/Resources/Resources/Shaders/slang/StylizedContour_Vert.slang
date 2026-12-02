@@ -105,29 +105,31 @@ VSOutput main( VSInput input ) {
     float4 worldPos = skinningResult.mPosition;
     float3 worldNormal = skinningResult.mNormal;
 
-    BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCameraPtr;
+    // Reuse the camera value for all projections in this invocation. Repeated
+    // reference indexing can emit duplicate matrix loads before driver optimization.
+    const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCameraPtr, 0 );
 
     o.mTexCoord0 = vertex.mUv0;
     o.mTexCoord1 = vertex.mUv1;
     o.mColor = vertex.mColor;
 
     o.mFragmentWorldPos = worldPos.xyz;
-    o.mFragmentViewPos = mul( camera[0].mViewMatrix, worldPos ).xyz;
+    o.mFragmentViewPos = mul( camera.mViewMatrix, worldPos ).xyz;
     o.mNormal = worldNormal;
 
     o.mDrawIdentity = instanceIndex + 1;
     o.mMaterialIndex = meshInfo.mMaterialIndex;
     o.mFaceFlags = meshInfo.mFaceFlags;
 
-    o.mPositionH = CameraClipPosition( worldPos, camera[0] );
+    o.mPositionH = CameraClipPosition( worldPos, camera );
 
     MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr )[meshInfo.mMaterialIndex];
-    float4 projectedNormal = mul( camera[0].mProjection, mul( camera[0].mViewMatrix, float4( worldNormal, 0 ) ) );
+    float4 projectedNormal = mul( camera.mProjection, mul( camera.mViewMatrix, float4( worldNormal, 0 ) ) );
     // Differentiate the perspective divide, then normalize in pixel space.
-    float2 direction = ( projectedNormal.xy * o.mPositionH.w - o.mPositionH.xy * projectedNormal.w ) * camera[0].mScreenDimensions.xy;
+    float2 direction = ( projectedNormal.xy * o.mPositionH.w - o.mPositionH.xy * projectedNormal.w ) * camera.mScreenDimensions.xy;
     float lengthSquared = dot( direction, direction );
     if ( lengthSquared > 1e-12 && o.mPositionH.w > 0 ) {
-        o.mPositionH.xy += direction * rsqrt( lengthSquared ) * ( 2 * material.mSubsurfaceColorOpacity.a / camera[0].mScreenDimensions.xy ) * o.mPositionH.w;
+        o.mPositionH.xy += direction * rsqrt( lengthSquared ) * ( 2 * material.mSubsurfaceColorOpacity.a / camera.mScreenDimensions.xy ) * o.mPositionH.w;
     }
     return o;
 }

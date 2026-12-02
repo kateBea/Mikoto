@@ -39,9 +39,6 @@
 #include <Platform/WindowsService.hh>
 #include <Platform/Windows/Windows.hh>
 
-#include <Assets/Utility.hh>
-#include <Assets/ImageProcessing.hh>
-
 #include <Application/EditorApp.hh>
 #include <Application/Configuration.hh>
 
@@ -73,11 +70,6 @@ mikoto::platform::WindowsService* gWindowsService{ nullptr };
 
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
-
-MKT_NODISCARD static auto GetWindowDimension( const i32 value, const i32 fallback ) -> i32 {
-    MKT_BEGIN_PROFILER();
-    return value > 0 ? value : fallback;
-}
 
 auto InitCVariables() -> void {
     MKT_BEGIN_PROFILER();
@@ -135,6 +127,12 @@ auto InitCVariables() -> void {
         "language_iso",
         "Engine language specification.",
         gConfiguration.Get<eastl::string>( "engine.language", "en-us" ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "profiling.memory_capture",
+        "Enable automatic scoped memory captures; manual panel captures remain independent.",
+        gConfiguration.Get<bool>( "profiling.memory_capture", false ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     // Device configurations
@@ -202,7 +200,7 @@ auto InitWindow() -> bool {
     MKT_BEGIN_PROFILER();
 
     if ( !gConfiguration.IsLoaded() ) {
-        MKT_CORE_LOGGER_ERROR( "Could not load configuration at '{}'.", kConfigPath );
+        MKT_CORE_LOGGER_ERROR( "Configuration at '{}' not loaded.", kConfigPath );
         return false;
     }
     
@@ -223,8 +221,8 @@ auto InitWindow() -> bool {
     // Create the main window
     const mikoto::platform::WindowProperties properties{
         .mTitle = gConfiguration.Get<eastl::string>( "application.title", "Mikoto - Engine" ),
-        .mWidth = GetWindowDimension( gConfiguration.Get<mikoto::core::i32>( "application.width", defaultWidth ), defaultWidth ),
-        .mHeight = GetWindowDimension( gConfiguration.Get<mikoto::core::i32>( "application.height", defaultHeight ), defaultHeight ),
+        .mWidth = gConfiguration.Get<mikoto::core::i32>( "application.width", defaultWidth ),
+        .mHeight = gConfiguration.Get<mikoto::core::i32>( "application.height", defaultHeight ),
         .mBackend = mikoto::renderer::rhi::InferAPI( gConfiguration.Get<eastl::string>( "renderer.api" ) ),
         .mResizable = gConfiguration.Get<bool>( "application.resizable" ),
         .mCustomTitleBar = true
@@ -248,8 +246,6 @@ auto InitEditor() -> bool {
         return false;
     }
 
-    gApplication = new ( std::nothrow ) mikoto::editor::EditorApp{ gWindow };
-
     try {
         MKT_FILE_LOGGER_INFO( "Startup working directory: {}", mikoto::filesystem::GetProcessPath().GetC_Str() );
         const mikoto::core::i64 compressionWorkers{ gConfiguration.Get<mikoto::core::i64>( "assets.texture_compression_workers", 0 ) };
@@ -258,9 +254,7 @@ auto InitEditor() -> bool {
             MKT_THROW_INVALID_ARGUMENT( "assets.texture_compression_workers must be a nonnegative 32-bit integer." );
         }
 
-        mikoto::asset::SetTextureCompressionWorkerCount( mikoto::core::as<mikoto::core::u32>( compressionWorkers ) );
-        MKT_CORE_LOGGER_INFO( "Texture compression workers: {}", mikoto::asset::GetTextureCompressionWorkerCount() );
-
+        gApplication = new ( std::nothrow ) mikoto::editor::EditorApp{ gWindow, mikoto::core::as<mikoto::core::u32>( compressionWorkers ) };
         gApplication->Init();
 
         // You can enable these from the configuration file to test some features standalone. See app-config.toml for examples.

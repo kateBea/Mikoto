@@ -34,6 +34,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
 #include <Renderer/Postprocess/Bloom.hh>
+#include <Renderer/Postprocess/Gtao.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Scene.hh>
@@ -41,6 +42,11 @@
 namespace mikoto::renderer {
 
     inline constexpr core::u32 kSsaoKernelSize{ 64 };
+
+    // Match GTAO_Helpers.slang. Separate textures expose each reduction to the
+    // graph until texture-subresource views are part of its public API.
+    inline constexpr core::u32 kGtaoDepthLevelCount{ 5 };
+    inline constexpr core::u32 kGtaoGroupSize{ 8 };
 
     inline constexpr core::u32 kMaxBloomChainImages{ 7 };
     inline constexpr core::u32 kSsaoNoiseDimensions{ 8 };
@@ -64,6 +70,10 @@ namespace mikoto::renderer {
     };
 
     struct PostProcessModuleInfo {
+        // Published by either SSAO or GTAO; lighting and diagnostic consumers
+        // depend on this handle rather than an algorithm-specific blur target.
+        FGTextureHandle mScreenSpaceAoTarget{};
+
         // SSAO
         FGSamplerHandle mSsaoSampler{};
 
@@ -75,6 +85,11 @@ namespace mikoto::renderer {
 
         FGPipelineHandle mSsaoBlurPipeline{};
         FGPipelineHandle mSsaoRenderPipeline{};
+
+        // GTAO
+        eastl::array<FGTextureHandle, kGtaoDepthLevelCount> mGtaoDepthLevels{};
+        FGTextureHandle mGtaoRawVisibility{};
+        FGTextureHandle mGtaoEdges{};
 
         // Bloom
         BloomSettings mBloomSettings{};
@@ -141,7 +156,10 @@ namespace mikoto::renderer {
         auto SetGamma( core::f32 gamma ) -> void;
         auto SetExposure( core::f32 exposure ) -> void;
 
+        auto SetGtaoSettings( const GtaoSettings &settings ) -> void;
+
         auto RegisterSsao( FrameGraph& graph ) -> void;
+        auto RegisterGtao( FrameGraph &graph ) -> void;
     private:
         auto SetupPostProcessMaterials( CommandContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void;
 
@@ -163,6 +181,10 @@ namespace mikoto::renderer {
         // Tonemap
         core::f32 mGamma{ 1.0f };
         core::f32 mExposure{ 1.0f };
+
+        // GTAO parameters update pass constants; denoise-pass count is captured
+        // when the renderer rebuilds the graph, just like the AO method itself.
+        GtaoSettings mGtaoSettings{};
 
         // SSAO
         eastl::array<core::float4, kSsaoKernelSize> mSsaoKernelSamples{};

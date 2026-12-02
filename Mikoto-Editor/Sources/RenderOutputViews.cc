@@ -39,7 +39,7 @@ namespace mikoto::editor {
     };
 
     static constexpr RenderOutputChoice kRenderOutputChoices[]{
-        { renderer::FinalImageType::eSsao, "editor_layer_ssao", "SSAO", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eSsao, "editor_layer_ssao", "Screen-space AO", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eRayTracedAmbientOcclusion, "renderer_ray_traced_ao", "Ray-traced AO (PBRT)", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::ePostProcessBeforeToneMapping, "post_process_debug_before", "Post-process before tone mapping", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::ePostProcessAfterToneMapping, "post_process_debug_after", "Post-process after tone mapping", RenderOutputGroup::eGeneral },

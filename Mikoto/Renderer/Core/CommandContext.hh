@@ -234,7 +234,6 @@ namespace mikoto::renderer {
         auto Copy( FGTextureHandle source, rhi::TextureHandle destination ) -> void;
 
         auto PushConstants( const auto &data ) -> void {
-            MKT_BEGIN_PROFILER();
             const void *ptr{ MKT_ADDRESSOF( data ) };
             const core::usize size{ MKT_SIZEOF( data ) };
 
@@ -253,29 +252,27 @@ namespace mikoto::renderer {
             core::u32 mIndexCount{};
             core::u32 mVertexCount{};
             core::u32 mVertexStride{};
+
             rhi::BufferHandle mVertices{};
             rhi::BufferHandle mIndices{};
+            
             rhi::AccelStructureHandle mStructure{};
 
-            MKT_NODISCARD auto CanReuse( const FGAccelerationGeometry &geometry,
-                const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool;
+            MKT_NODISCARD auto CanReuse( const FGAccelerationGeometry &geometry, const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool;
         };
+
+        friend class FrameGraph;
 
     private:
         // [Internal usage]
-        friend class FrameGraph;
-        // Pass callbacks declare uses; only the graph records their barriers.
-        auto SubmitBarriers(
-            const ankerl::unordered_dense::map<FGResourceHandle,
-                eastl::pair<eastl::string, FGBarrier>> &barriers ) -> void;
+        auto RefreshBufferCaches() -> void;
 
         auto SubmitBarriers( const eastl::vector<eastl::pair<FGResource *, FGBarrier>> &barriers ) -> void;
+        auto SubmitBarriers( const ankerl::unordered_dense::map<FGResourceHandle, eastl::pair<eastl::string, FGBarrier>> &barriers ) -> void;
 
-        auto CacheGpuDeviceAddress( FGBufferHandle handle ) -> rhi::DeviceAddress;
-
-        auto RefreshBufferCaches() -> void;
         auto CacheResource( FGBufferHandle handle ) -> renderer::rhi::IBuffer *;
         auto CacheResource( FGTextureHandle handle ) -> renderer::rhi::ITexture *;
+        auto CacheGpuDeviceAddress( FGBufferHandle handle ) -> rhi::DeviceAddress;
 
     private:
         FrameGraphPass *mNode{};
@@ -320,6 +317,8 @@ namespace mikoto::renderer {
             core::usize mOffset{};
             eastl::vector<core::ubyte> mBytes{};
         };
+
+    private:
         eastl::vector<Upload> mUploads{};
     };
 }// namespace mikoto::renderer

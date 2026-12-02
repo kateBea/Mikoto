@@ -45,13 +45,15 @@ struct VSOutput {
 VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     BufferReference<float4> vertices = ( BufferReference<float4> )parameters.mVertices;
     BufferReference<ArmatureBone> bones = ( BufferReference<ArmatureBone> )parameters.mBones;
-    BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCamera;
+    // Reuse the camera value for all projections in this invocation. Repeated
+    // reference indexing can emit duplicate matrix loads before driver optimization.
+    const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     ArmatureBone bone = bones[instanceID];
     float3 local = vertices[vertexID].xyz;
 
     VSOutput output;
     output.mWorldPosition = bone.mOrigin.xyz + local.x * bone.mAxisX.xyz + local.y * bone.mAxisY.xyz + local.z * bone.mAxisZ.xyz;
-    output.mPosition = mul( camera[0].mProjection, mul( camera[0].mViewMatrix, float4( output.mWorldPosition, 1 ) ) );
+    output.mPosition = mul( camera.mProjection, mul( camera.mViewMatrix, float4( output.mWorldPosition, 1 ) ) );
     output.mColor = bone.mColor;
     return output;
 }

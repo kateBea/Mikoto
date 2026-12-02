@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_ATMOSPHERIC_SCATTERING_MODULE_HH
-#define MIKOTO_RENDERER_FORWARD_RENDERER_ATMOSPHERIC_SCATTERING_MODULE_HH
+#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_ATMOSPHERE_MODULE_HH
+#define MIKOTO_RENDERER_FORWARD_RENDERER_ATMOSPHERE_MODULE_HH
 
 #include <EASTL/optional.h>
 
@@ -85,9 +85,9 @@ namespace mikoto::renderer {
         core::float4 mView{};
     };
 
-    class AtmosphericScatteringModule {
+    class AtmosphereModule {
     public:
-        explicit AtmosphericScatteringModule( rhi::RenderResolution resolution );
+        explicit AtmosphereModule( rhi::RenderResolution resolution );
 
         auto RegisterTransmittance( FrameGraph& graph ) -> void;
         auto RegisterParameterUpload( FrameGraph& graph ) -> void;
@@ -133,5 +133,5 @@ namespace mikoto::renderer {
     };
 }// namespace mikoto::renderer
 
-#endif// MIKOTO_RENDERER_FORWARD_RENDERER_ATMOSPHERIC_SCATTERING_MODULE_HH
+#endif// MIKOTO_RENDERER_FORWARD_RENDERER_ATMOSPHERE_MODULE_HH
 

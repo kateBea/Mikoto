@@ -42,10 +42,6 @@ namespace mikoto::renderer::rhi {
         virtual auto Shutdown() -> void = 0;
 
 
-        /** Advances per-frame allocator accounting, including cached OS budgets. */
-        virtual auto BeginFrame() -> void = 0;
-
-
         /**
          * Returns allocated GPU memory in bytes.
          *

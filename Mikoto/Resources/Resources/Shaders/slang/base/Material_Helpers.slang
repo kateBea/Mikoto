@@ -301,10 +301,12 @@ float SphereLightAttenuation( float distance, float radius ) {
 // Read a tightly packed float3 stream using the mesh-local index supplied by
 // the indexed draw. Position and shading streams use the same resolved index.
 float3 PullFloat3( uint64_t address, uint vertexID ) {
-    // Scalar loads avoid the 16-byte array stride of a std430 float3 pointer.
-    BufferReference<float> values = ( BufferReference<float> )address;
-    uint offset = vertexID * 3;
-    return float3( values[offset], values[offset + 1], values[offset + 2] );
+    // Keep the CPU stream's 12-byte stride explicit, then load the vector as a
+    // single typed value. Indexing a std430 float3 array would imply 16-byte
+    // stride; byte-offset addressing keeps packed positions/normals unchanged.
+    // The memory helper preserves this vector load on both backends without
+    // requiring float4 padding or an extra read beyond the stream's last XYZ.
+    return LoadBufferFloat3( address, vertexID * sizeof( float3 ) );
 }
 
 VertexDescription PullPositionVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {

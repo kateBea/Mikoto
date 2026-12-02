@@ -29,7 +29,7 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>

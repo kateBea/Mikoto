@@ -64,10 +64,12 @@ VSOutput main( VSInput input ) {
     // Compute world position
     float4 worldPos = ApplySkinningPosition( vertex, meshInfo, parameters.mSkinningPtr );
 
-    BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCameraBda;
+    // Reuse the camera value for all projections in this invocation. Repeated
+    // reference indexing can emit duplicate matrix loads before driver optimization.
+    const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCameraBda, 0 );
 
     // Final position
-    o.mPosition = mul( camera[0].mProjection, mul( camera[0].mViewMatrix, worldPos ) );
+    o.mPosition = mul( camera.mProjection, mul( camera.mViewMatrix, worldPos ) );
     o.mFaceFlags = meshInfo.mFaceFlags;
 
     return o;

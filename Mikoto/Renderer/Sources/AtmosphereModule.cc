@@ -23,7 +23,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
 #include <Scene/Scene.hh>
 #include <Scene/Camera.hh>
@@ -49,23 +49,23 @@ namespace mikoto::renderer {
     }
 
 
-    AtmosphericScatteringModule::AtmosphericScatteringModule( renderer::rhi::RenderResolution resolution )
+    AtmosphereModule::AtmosphereModule( renderer::rhi::RenderResolution resolution )
         : mResolution{ resolution } {
     }
 
-    auto AtmosphericScatteringModule::SetCamera( const scene::Camera* camera ) -> void {
+    auto AtmosphereModule::SetCamera( const scene::Camera* camera ) -> void {
         mCamera = camera;
     }
 
-    auto AtmosphericScatteringModule::SetSkyVisible( bool visible ) -> void {
+    auto AtmosphereModule::SetSkyVisible( bool visible ) -> void {
         mSkyVisible = visible;
     }
 
-    auto AtmosphericScatteringModule::IsEnabled() const -> bool {
+    auto AtmosphereModule::IsEnabled() const -> bool {
         return mEnabled;
     }
 
-    auto AtmosphericScatteringModule::Prepare( const scene::Scene* scene, FrameGraph& graph ) -> bool {
+    auto AtmosphereModule::Prepare( const scene::Scene* scene, FrameGraph& graph ) -> bool {
         MKT_BEGIN_PROFILER();
         auto& sunLight{ graph.GetOrCreate<AtmosphereModuleInfo>().mSunLight };
         sunLight.reset();
@@ -211,7 +211,7 @@ namespace mikoto::renderer {
     }
 
 
-    auto AtmosphericScatteringModule::RegisterParameterUpload( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterParameterUpload( FrameGraph& graph ) -> void {
         mInitialized = false;
         mConfigured = false;
         mEnabled = false;
@@ -234,7 +234,7 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto AtmosphericScatteringModule::RegisterTransmittance( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterTransmittance( FrameGraph& graph ) -> void {
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
 
         info.mSampler = graph.Create( FGSamplerDescription{}
@@ -259,7 +259,7 @@ namespace mikoto::renderer {
         RegisterLookupTablePass( graph, "Atmosphere_Transmittance", info.mTransmittance, 0 );
     }
 
-    auto AtmosphericScatteringModule::RegisterMultipleScattering( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterMultipleScattering( FrameGraph& graph ) -> void {
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
 
         constexpr core::u32 resolution{ 32 };
@@ -307,19 +307,19 @@ namespace mikoto::renderer {
         graph.SetExecutionPolicy( "Atmosphere_MultipleScattering", FGExecutionPolicy::eOnWake );
     }
 
-    auto AtmosphericScatteringModule::RegisterSkyView( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterSkyView( FrameGraph& graph ) -> void {
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
         info.mSkyView = CreateAtmosphereTexture( graph, "Atmosphere_SkyViewLUT", 192, 108 );
         RegisterLookupTablePass( graph, "Atmosphere_SkyView", info.mSkyView, 2 );
     }
 
-    auto AtmosphericScatteringModule::RegisterEnvironment( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterEnvironment( FrameGraph& graph ) -> void {
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
         info.mEnvironmentCube = CreateAtmosphereTexture( graph, "Atmosphere_EnvironmentCube", 128, 128, rhi::TextureDimension::eTextureCube );
         RegisterLookupTablePass( graph, "Atmosphere_Environment", info.mEnvironmentCube, 3 );
     }
 
-    auto AtmosphericScatteringModule::RegisterAerialPerspective( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterAerialPerspective( FrameGraph& graph ) -> void {
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
         // Thirty-two 32x32 depth slices packed vertically, as before.
 
@@ -344,7 +344,7 @@ namespace mikoto::renderer {
         RegisterLookupTablePass( graph, "Atmosphere_AerialPerspective", info.mAerialRadiance, 4 );
     }
 
-    auto AtmosphericScatteringModule::RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void {
+    auto AtmosphereModule::RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void {
         graph.RegisterPass(
             name,
             FGPassType::eGraphics,
@@ -383,7 +383,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto AtmosphericScatteringModule::RegisterSceneCopy( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterSceneCopy( FrameGraph& graph ) -> void {
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
         
         const auto [width, height]{ InferDimensions( mResolution ) };
@@ -404,11 +404,11 @@ namespace mikoto::renderer {
         RegisterCompositePass( graph, 5 );
     }
 
-    auto AtmosphericScatteringModule::RegisterComposite( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterComposite( FrameGraph& graph ) -> void {
         RegisterCompositePass( graph, 6 );
     }
 
-    auto AtmosphericScatteringModule::RegisterSun( FrameGraph& graph ) -> void {
+    auto AtmosphereModule::RegisterSun( FrameGraph& graph ) -> void {
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
         info.mSunPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Atmosphere_Sun" )
@@ -424,7 +424,7 @@ namespace mikoto::renderer {
         RegisterCompositePass( graph, 7 );
     }
 
-    auto AtmosphericScatteringModule::RegisterCompositePass( FrameGraph& graph, core::u32 stage ) -> void {
+    auto AtmosphereModule::RegisterCompositePass( FrameGraph& graph, core::u32 stage ) -> void {
 
         graph.RegisterPass( stage == 5 ? "Atmosphere_SceneCopy" : 
             stage == 6 ? 
@@ -454,7 +454,7 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto AtmosphericScatteringModule::Draw( CommandContext& ctx, core::Blackboard& b, core::u32 stage, core::u32 face ) -> void {
+    auto AtmosphereModule::Draw( CommandContext& ctx, core::Blackboard& b, core::u32 stage, core::u32 face ) -> void {
         const auto& info{ b.Get<AtmosphereModuleInfo>() };
 
         struct DrawParams {
@@ -555,7 +555,7 @@ namespace mikoto::renderer {
         ctx.EndRender();
     }
 
-    auto AtmosphericScatteringModule::GetData() const -> const AtmosphereData& {
+    auto AtmosphereModule::GetData() const -> const AtmosphereData& {
         return mData;
     }
 

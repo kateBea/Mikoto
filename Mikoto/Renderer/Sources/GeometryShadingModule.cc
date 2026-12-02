@@ -30,7 +30,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
@@ -1240,7 +1240,7 @@ namespace mikoto::renderer {
                     builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                 }
 
-                builder.UseResource( blackboard.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
                 if ( blackboard.Contains<RayTracingInfo>() ) {
                     const auto &ray{ blackboard.Get<RayTracingInfo>() };
@@ -1354,7 +1354,7 @@ namespace mikoto::renderer {
                     .mClusterBufferSize = prePassData.mClusterCount,
                     .mSsaoIntensity = mSsaoIntensity,
 
-                    .mSsaoTextureID = mEnableSsao && !transparent ? ctx.PushSRV( blackboard.Get<PostProcessModuleInfo>().mSsaoBlurColorTarget ) : 0xFFFFFFFFu,
+                    .mSsaoTextureID = mEnableSsao && !transparent ? ctx.PushSRV( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget ) : 0xFFFFFFFFu,
 
                     .mBrdfColorTargetID = ctx.PushSRV( finalCompData.mBrdfColorTarget ),
                     .mPrefilterCubeRtID = ctx.PushSRV( mAtmosphereEnabled ? finalCompData.mAtmospherePrefilter : finalCompData.mPrefilterCubeRT ),

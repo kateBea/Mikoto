@@ -212,6 +212,21 @@ namespace mikoto::project {
         // Persist display effects independently of the lighting technique.
         out << YAML::Key << "SsaoEnabled" << YAML::Value << settings.mSsaoEnabled;
         out << YAML::Key << "SsaoIntensity" << YAML::Value << settings.mSsaoIntensity;
+        out << YAML::Key << "GTAO" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Enabled" << YAML::Value << settings.mGtao.mEnabled;
+        out << YAML::Key << "Slices" << YAML::Value << settings.mGtao.mSlices;
+        out << YAML::Key << "StepsPerSlice" << YAML::Value << settings.mGtao.mStepsPerSlice;
+        out << YAML::Key << "DenoisePasses" << YAML::Value << settings.mGtao.mDenoisePasses;
+        out << YAML::Key << "Radius" << YAML::Value << settings.mGtao.mRadius;
+        out << YAML::Key << "Intensity" << YAML::Value << settings.mGtao.mIntensity;
+        out << YAML::Key << "RadiusMultiplier" << YAML::Value << settings.mGtao.mRadiusMultiplier;
+        out << YAML::Key << "FalloffRange" << YAML::Value << settings.mGtao.mFalloffRange;
+        out << YAML::Key << "SampleDistributionPower" << YAML::Value << settings.mGtao.mSampleDistributionPower;
+        out << YAML::Key << "ThinOccluderCompensation" << YAML::Value << settings.mGtao.mThinOccluderCompensation;
+        out << YAML::Key << "FinalValuePower" << YAML::Value << settings.mGtao.mFinalValuePower;
+        out << YAML::Key << "DepthMipOffset" << YAML::Value << settings.mGtao.mDepthMipOffset;
+        out << YAML::Key << "DenoiseStrength" << YAML::Value << settings.mGtao.mDenoiseStrength;
+        out << YAML::EndMap;
         out << YAML::Key << "DepthOfFieldQuality" << YAML::Value << static_cast<unsigned>( settings.mDepthOfFieldQuality );
         out << YAML::Key << "BloomEnabled" << YAML::Value << settings.mBloom.mEnabled;
         out << YAML::Key << "BloomThreshold" << YAML::Value << settings.mBloom.mThreshold;
@@ -338,6 +353,21 @@ namespace mikoto::project {
 
         settings.mSsaoEnabled = node["SsaoEnabled"].as<bool>( settings.mSsaoEnabled );
         settings.mSsaoIntensity = node["SsaoIntensity"].as<float>( settings.mSsaoIntensity );
+        if ( const auto gtao{ node["GTAO"] }; gtao && gtao.IsMap() ) {
+            settings.mGtao.mEnabled = gtao["Enabled"].as<bool>( settings.mGtao.mEnabled );
+            settings.mGtao.mSlices = gtao["Slices"].as<unsigned>( settings.mGtao.mSlices );
+            settings.mGtao.mStepsPerSlice = gtao["StepsPerSlice"].as<unsigned>( settings.mGtao.mStepsPerSlice );
+            settings.mGtao.mDenoisePasses = gtao["DenoisePasses"].as<unsigned>( settings.mGtao.mDenoisePasses );
+            settings.mGtao.mRadius = gtao["Radius"].as<float>( settings.mGtao.mRadius );
+            settings.mGtao.mIntensity = gtao["Intensity"].as<float>( settings.mGtao.mIntensity );
+            settings.mGtao.mRadiusMultiplier = gtao["RadiusMultiplier"].as<float>( settings.mGtao.mRadiusMultiplier );
+            settings.mGtao.mFalloffRange = gtao["FalloffRange"].as<float>( settings.mGtao.mFalloffRange );
+            settings.mGtao.mSampleDistributionPower = gtao["SampleDistributionPower"].as<float>( settings.mGtao.mSampleDistributionPower );
+            settings.mGtao.mThinOccluderCompensation = gtao["ThinOccluderCompensation"].as<float>( settings.mGtao.mThinOccluderCompensation );
+            settings.mGtao.mFinalValuePower = gtao["FinalValuePower"].as<float>( settings.mGtao.mFinalValuePower );
+            settings.mGtao.mDepthMipOffset = gtao["DepthMipOffset"].as<float>( settings.mGtao.mDepthMipOffset );
+            settings.mGtao.mDenoiseStrength = gtao["DenoiseStrength"].as<float>( settings.mGtao.mDenoiseStrength );
+        }
         settings.mDepthOfFieldQuality = static_cast<renderer::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mDepthOfFieldQuality ) ) );
         settings.mBloom.mEnabled = node["BloomEnabled"].as<bool>( settings.mBloom.mEnabled );
         settings.mBloom.mThreshold = node["BloomThreshold"].as<float>( settings.mBloom.mThreshold );
@@ -768,7 +798,7 @@ namespace mikoto::project {
                 value.mRayTracing.mRayGiSamplesPerFrame,
                 value.mRayTracing.mRayGiMaxBounces, value.mRayTracing.mPathSamplesPerFrame,
                 value.mRayTracing.mPathMaxBounces, value.mRayTracing.mPathMaxSamples,
-                value.mSsaoEnabled, value.mSsaoIntensity, value.mDepthOfFieldQuality,
+                value.mSsaoEnabled, value.mSsaoIntensity, value.mGtao, value.mDepthOfFieldQuality,
                 value.mBloom.mEnabled, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,
                 value.mChromaticAberration.mIntensity, value.mChromaticAberration.mDirection,

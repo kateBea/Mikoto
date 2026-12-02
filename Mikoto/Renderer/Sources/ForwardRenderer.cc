@@ -63,7 +63,9 @@ namespace mikoto::renderer {
                a.mClouds.mFieldResolution == b.mClouds.mFieldResolution &&
                a.mShadowQuality == b.mShadowQuality && a.mCascadedShadowsEnabled == b.mCascadedShadowsEnabled &&
                a.mResolution == b.mResolution && a.mMultisampling == b.mMultisampling &&
-               a.mOcclusionCullingEnabled == b.mOcclusionCullingEnabled;
+               a.mOcclusionCullingEnabled == b.mOcclusionCullingEnabled &&
+               a.mGtao.mEnabled == b.mGtao.mEnabled &&
+               a.mGtao.mDenoisePasses == b.mGtao.mDenoisePasses;
     }
 
     ForwardRenderer::ForwardRenderer( const SceneRendererCreateInfo &createInfo )
@@ -81,6 +83,7 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::Initialize() -> void {
+
         MKT_BEGIN_PROFILER();
 
         RegisterRenderState();
@@ -91,6 +94,7 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::RegisterRenderState() -> void {
+
         const bool rayTracingPipelines{
             mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
             mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
@@ -116,6 +120,7 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::CompleteRenderState() -> void {
+
         BindGeometryManagers();
         ConfigureSharedExecutionPolicies();
         mState->mPresentationModule.SetFinalImageTarget( mFinalImageType );
@@ -124,6 +129,7 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::ConfigureRenderState() -> void {
+
         const bool rayTracingPipelines{
             mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
             mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
@@ -136,6 +142,9 @@ namespace mikoto::renderer {
         mState->mShadowQuality = mSettings.mShadowQuality;
         mState->mCascadedShadowsEnabled = mSettings.mCascadedShadowsEnabled;
         mState->mDenoiserSettings = mSettings.mDenoiser;
+        mState->mGtaoGraphSettings = mSettings.mGtao;
+        mState->mSsaoGraphEnabled = mSettings.mSsaoEnabled;
+        mState->mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
         mState->mPathMode = mSettings.mRayTracing.mPathTracingEnabled && rayTracingPipelines;
         // Path tracing now bakes the same foliage pose into its acceleration geometry.
         mState->mGeometryManagement.SetFoliageWindEnabled( true );
@@ -331,9 +340,15 @@ namespace mikoto::renderer {
         mState->mOutlineModule.RegisterSeedInit( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterJumpFlood( *mState->mFrameGraph );
 
-        // SSAO consumes the G-buffer and must be registered before PBR,
-        // whose builder immediately declares its ambient-occlusion input.
-        mState->mPostEffectsPasses.RegisterSsao( *mState->mFrameGraph );
+        // Screen-space AO consumes the resolved G-buffer before PBR. Both
+        // algorithms publish one visibility texture; RT AO can replace it in
+        // the existing hybrid consumer. Full path tracing registers neither.
+        if ( mSettings.mGtao.mEnabled ) {
+            mState->mPostEffectsPasses.RegisterGtao( *mState->mFrameGraph );
+        }
+        else {
+            mState->mPostEffectsPasses.RegisterSsao( *mState->mFrameGraph );
+        }
         mState->mAtmosModule.RegisterParameterUpload( *mState->mFrameGraph );
         mState->mAtmosModule.RegisterTransmittance( *mState->mFrameGraph );
         mState->mAtmosModule.RegisterMultipleScattering( *mState->mFrameGraph );
@@ -731,6 +746,8 @@ namespace mikoto::renderer {
         const auto *clouds{ mState->mFrameGraph->GetBlackBoard().TryGet<CloudsModuleInfo>() };
         mCloudVolumeCapacity = clouds ? core::as<core::u32>( clouds->mVolumes.size() ) : 0u;
         mSettings.mClouds = mState->mCloudsModule.GetSettings();
+        mSettings.mGtao = mState->mGtaoGraphSettings;
+        mSettings.mSsaoEnabled = mState->mSsaoGraphEnabled;
         mSettings.mDenoiser = mState->mDenoiserSettings;
         mTargetResolution = mState->mTargetResolution;
         mSettings.mMultisampling = mState->mMultisampling;
@@ -968,8 +985,9 @@ namespace mikoto::renderer {
         mState->mDisplayEffectsModule.SetDepthOfFieldQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
         mState->mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
         mState->mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
-        mState->mGeometryShading.SetEnableSsao( mSettings.mSsaoEnabled );
-        mState->mGeometryShading.SetSsaoIntensity( mSettings.mSsaoIntensity );
+        mState->mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
+        mState->mGeometryShading.SetEnableSsao( mSettings.mSsaoEnabled || mSettings.mGtao.mEnabled );
+        mState->mGeometryShading.SetSsaoIntensity( mSettings.mGtao.mEnabled ? mSettings.mGtao.mIntensity : mSettings.mSsaoIntensity );
 
         const bool materialPreview{ mFinalImageType == FinalImageType::eGBuffer_Color ||
             mFinalImageType == FinalImageType::eGBuffer_Emissive || mFinalImageType == FinalImageType::eGBuffer_Normals ||
@@ -1073,11 +1091,16 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::SetEnableSsao( bool enabled ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto previous{ mSettings };
         mSettings.mSsaoEnabled = enabled;
+        if ( enabled ) {
+            mSettings.mGtao.mEnabled = false;
+        }
+        mRebuildPending |= !SameRenderGraphSettings( previous, mSettings );
 
         // Bypass screen-space occlusion in PBR while retaining the AO textures
         // for inspection. Material occlusion maps still contribute normally.
-        mState->mGeometryShading.SetEnableSsao( enabled );
+        mState->mGeometryShading.SetEnableSsao( enabled || mSettings.mGtao.mEnabled );
     }
 
     auto ForwardRenderer::IsSsaoEnabled() const -> bool {

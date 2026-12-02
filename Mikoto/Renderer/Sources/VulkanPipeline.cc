@@ -294,13 +294,15 @@ namespace mikoto::renderer::vulkan {
         pipelineInfo.pColorBlendState = MKT_ADDRESSOF( mColorBlendInfo );
         pipelineInfo.pDepthStencilState = MKT_ADDRESSOF( mDepthStencilInfo );
 
-        MKT_VK_CHECK( vkCreateGraphicsPipelines(
+        const auto result{ vkCreateGraphicsPipelines(
             device->GetDevice(),
             mPipelineCache,
             1,
             MKT_ADDRESSOF( pipelineInfo ),
             nullptr,
-            MKT_ADDRESSOF( mPipeline ) ) );
+            MKT_ADDRESSOF( mPipeline ) ) };
+        device->ReportDeviceFault( result, "vkCreateGraphicsPipelines" );
+        MKT_VK_CHECK( result );
 
         mIsAllocated = true;
     }
@@ -406,13 +408,15 @@ namespace mikoto::renderer::vulkan {
             pipelineInfo.layout = *device->GetDummyPipelineLayout();
         }
 
-        MKT_VK_CHECK( vkCreateComputePipelines(
+        const auto result{ vkCreateComputePipelines(
             core::checked_cast<Device*>( mDevice )->GetDevice(),
             mPipelineCache,
             1,
             MKT_ADDRESSOF( pipelineInfo ),
             nullptr,
-            MKT_ADDRESSOF( mPipeline ) ) );
+            MKT_ADDRESSOF( mPipeline ) ) };
+        device->ReportDeviceFault( result, "vkCreateComputePipelines" );
+        MKT_VK_CHECK( result );
 
         mIsAllocated = true;
     }
@@ -508,7 +512,9 @@ namespace mikoto::renderer::vulkan {
         pipelineInfo.maxPipelineRayRecursionDepth = mDescription.mRecursionDepth;
         pipelineInfo.layout = mDescription.mPipelineLayout->GetNativeHandle( rhi::ObjectType::Vk_PipelineLayout );
 
-        MKT_VK_CHECK( vkCreateRayTracingPipelinesKHR( device->GetDevice(), VK_NULL_HANDLE, mPipelineCache, 1, &pipelineInfo, nullptr, &mPipeline ) );
+        const auto result{ vkCreateRayTracingPipelinesKHR( device->GetDevice(), VK_NULL_HANDLE, mPipelineCache, 1, &pipelineInfo, nullptr, &mPipeline ) };
+        device->ReportDeviceFault( result, "vkCreateRayTracingPipelinesKHR" );
+        MKT_VK_CHECK( result );
 
         mIsAllocated = true;
     }

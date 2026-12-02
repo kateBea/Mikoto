@@ -62,7 +62,6 @@ namespace mikoto::renderer::vulkan {
         auto FreeBuffer( BufferAllocation& allocation ) -> void;
         auto AllocateBuffer( BufferAllocation& allocation ) -> VkResult;
 
-        auto BeginFrame() -> void override;
         auto GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory override;
 
         // Allocates memory for objects such as video sessions that have no buffer or image.

@@ -153,6 +153,7 @@ namespace mikoto::renderer {
             return texture;
         };
 
+        // TODO: grow on demand
         // Construct maps for each type
         for ( core::u32 light = 0; light < kMaxShadowLightsPerType; ++light ) {
             for ( core::u32 face = 0; face < mDirectionalCascadeCount; ++face ) {

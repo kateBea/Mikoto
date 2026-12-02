@@ -273,8 +273,15 @@ namespace mikoto::imgui {
             io.Fonts->AddFontDefault();
         }
 
-        // Match the editor family without sharing its font instance or selection.
-        mConsoleFont = AddInterfaceFont( path, 0 );
+        // Start with the console's own face before saved preferences are applied.
+        const filesystem::Path consoleFontPath{ filesystem::PathBuilder()
+            .SetPath( mFontsRootDir.GetC_Str() )
+            .SetPath( "JetBrainsMono" )
+            .SetPath( "fonts" )
+            .SetPath( "ttf" )
+            .SetPath( "JetBrainsMono-Regular.ttf" )
+            .Build() };
+        mConsoleFont = AddInterfaceFont( consoleFontPath, 0 );
 
         try {
             InitImplementation();

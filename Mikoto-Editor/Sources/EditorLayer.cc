@@ -210,9 +210,7 @@ namespace mikoto::editor {
             };
 
             const auto priority{ primitive ? asset::LoadPriority::eCritical : asset::LoadPriority::eBackground };
-            prefab.mRequest = asset::AssetRegistryService::Get()->Request<asset::Model>(
-                prefab.mReference, asset::ModelLoadDescription{
-                                       .mPriority = priority } );
+            prefab.mRequest = asset::AssetRegistryService::Get()->Request<asset::Model>( prefab.mReference, asset::ModelLoadDescription{ .mPriority = priority } );
         }
     }
 
@@ -780,13 +778,11 @@ namespace mikoto::editor {
     auto EditorLayer::InitAssets() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        auto *assets = asset::AssetRegistryService::GetPtr();
-
-        if ( !assets || !assets->IsInitialized() ) {
+        if ( !asset::AssetRegistryService::HasInstance() || !asset::AssetRegistryService::GetPtr()->IsInitialized() ) {
             MKT_THROW_RUNTIME_ERROR( "Prefab loading requires initialized AssetRegistryService. Check the service startup error above." );
         }
 
-        static constexpr std::array<std::pair<PrefabModelType, eastl::string_view>, 17> modelPaths{ {
+        constexpr eastl::array<std::pair<PrefabModelType, eastl::string_view>, 17> modelPaths{ {
             { PrefabModelType::eCube, "Resources/Prefabs/cube/gltf/scene.gltf" },
             { PrefabModelType::eCone, "Resources/Prefabs/cone/gltf/scene.gltf" },
             { PrefabModelType::eSphere, "Resources/Prefabs/sphere/gltf/scene.gltf" },
@@ -828,13 +824,13 @@ namespace mikoto::editor {
                 }
 
                 mTitleBarIcon = mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
-                        .SetName( "Editor title bar icon" )
-                        .SetImageData( titleBarIconImage )
-                        .SetWidth( titleBarIconImage->mWidth )
-                        .SetHeight( titleBarIconImage->mHeight )
-                        .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                        .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                        .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
+                    .SetName( "Editor title bar icon" )
+                    .SetImageData( titleBarIconImage )
+                    .SetWidth( titleBarIconImage->mWidth )
+                    .SetHeight( titleBarIconImage->mHeight )
+                    .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
+                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
             }
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_WARN( "Cannot load the editor title bar icon: {}", error.what() );
@@ -881,10 +877,10 @@ namespace mikoto::editor {
 
         // Editor renderer
         mEditorRenderer = ISceneRenderer::Create()
-                              .SetName( "MainSceneRenderer" )
-                              .SetRenderResolution( mEditorState->mResolution )
-                              .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-                              .Build();
+            .SetName( "MainSceneRenderer" )
+            .SetRenderResolution( mEditorState->mResolution )
+            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+            .Build();
         if ( mEditorRenderer ) {
             mEditorRenderer->Initialize();
         }
@@ -893,11 +889,11 @@ namespace mikoto::editor {
         // Game renderer
         const auto settings{ mEditorRenderer->GetSettings() };
         mGameRenderer = ISceneRenderer::Create()
-                            .SetName( "GameSceneRenderer" )
-                            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
-                            .SetRenderResolution( settings.mResolution )
-                            .SetMultisampling( settings.mMultisampling )
-                            .Build();
+            .SetName( "GameSceneRenderer" )
+            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+            .SetRenderResolution( settings.mResolution )
+            .SetMultisampling( settings.mMultisampling )
+            .Build();
 
         if ( mGameRenderer ) {
             // The hidden game view needs settings, not a second scene graph.
@@ -907,10 +903,10 @@ namespace mikoto::editor {
 
         // Thumbnails renderer
         auto thumbnailRendererDesc{ ThumbnailRendererCreateInfo{}
-                .SetName( "MainThumbnailRenderer" )
-                .SetShaderBasePath( "Resources/Shaders/slang" )
-                .SetRenderResolution( mEditorState->mResolution )
-                .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() ) };
+            .SetName( "MainThumbnailRenderer" )
+            .SetShaderBasePath( "Resources/Shaders/slang" )
+            .SetRenderResolution( mEditorState->mResolution )
+            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() ) };
         mThumbnailRenderer = renderer::ThumbnailRenderer::Create( thumbnailRendererDesc );
 
         if ( mThumbnailRenderer ) {
@@ -965,11 +961,11 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER_NAMED();
 
         auto cameraDesc{ scene::SceneCameraDescription{}
-                .SetFieldOfView( 45.0f )
-                .SetNearPlane( 0.1f )
-                .SetFarPlane( 3000.0f )
-                .SetTargetWindow( mWindow )
-                .SetAspectRatio( core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) ) };
+            .SetFieldOfView( 45.0f )
+            .SetNearPlane( 0.1f )
+            .SetFarPlane( 3000.0f )
+            .SetTargetWindow( mWindow )
+            .SetAspectRatio( core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) ) };
         mEditorCamera = eastl::make_unique<scene::SceneCamera>( cameraDesc );
         mEditorCamera->ResetSettings();
         mEditorCamera->ResetView();
@@ -1828,6 +1824,7 @@ namespace mikoto::editor {
             panel->SetVisible( true );
             ImGui::DockBuilderDockWindow( panel->GetHeaderName().data(), node );
         } };
+
         place( mPanelRegistry.Get<HierarchyPanel>(), left );
         place( mPanelRegistry.Get<ViewportPanel>(), center );
         place( mPanelRegistry.Get<GamePreviewPanel>(), center );
@@ -1837,6 +1834,7 @@ namespace mikoto::editor {
         place( mPanelRegistry.Get<LayoutsPanel>(), right );
         place( mPanelRegistry.Get<ContentBrowserPanel>(), bottom );
         place( mPanelRegistry.Get<RuntimeConsolePanel>(), bottom );
+
         ImGui::DockBuilderFinish( dock );
     }
 
@@ -1873,17 +1871,11 @@ namespace mikoto::editor {
             ImGui::BeginDisabled( mEditorState->mRuntimeActive );
 
             DrawFileMenu();
-
             DrawEditMenu();
-
             DrawGameObjectMenu();
-
             DrawWindowMenu();
-
             DrawToolsMenu();
-
             DrawPlatformMenu();
-
             DrawHelpMenu();
 
             ImGui::EndDisabled();
@@ -2274,9 +2266,7 @@ namespace mikoto::editor {
 
         if ( EditorBeginMenu( MKT_LOC( "editor_layer_menu_tools" ).c_str(), mEditorState->HasWorkspace() ) ) {
             DrawPhysicsMenu();
-
             DrawAudioMenu();
-
             DrawGraphicsMenu();
 
             ImGui::Separator();
@@ -2334,7 +2324,9 @@ namespace mikoto::editor {
             const bool available{ mEditorState->mPhysicsDebugRendererSimple != nullptr };
             ImGui::BeginDisabled( !available );
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_show_physics_debug", "Show Physics Debug" ).c_str(), nullptr, &debug.mEnabled );
+
             ImGui::Separator();
+            
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_collider_wireframes", "Collider Wireframes" ).c_str(), nullptr, &debug.mShapes );
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_bounding_boxes", "Bounding Boxes" ).c_str(), nullptr, &debug.mBoundingBoxes );
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_body_axes", "Body Axes" ).c_str(), nullptr, &debug.mBodyAxes );
@@ -2343,8 +2335,11 @@ namespace mikoto::editor {
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_constraints", "Constraints" ).c_str(), nullptr, &debug.mConstraints );
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_constraint_limits", "Constraint Limits" ).c_str(), nullptr, &debug.mConstraintLimits );
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_constraint_frames", "Constraint Frames" ).c_str(), nullptr, &debug.mConstraintFrames );
+            
             ImGui::Separator();
+            
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_show_through_geometry", "Show Through Geometry" ).c_str(), nullptr, &debug.mShowThroughGeometry );
+            
             ImGui::TextDisabled( MKT_LOC( "editor_layer_lines" ).c_str(), mEditorRenderer->GetPhysicsDebugLineCount() );
 
             if ( const auto dropped{ mEditorRenderer->GetDroppedPhysicsDebugLineCount() }; dropped > 0 ) {

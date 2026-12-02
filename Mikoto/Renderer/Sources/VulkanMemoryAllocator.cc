@@ -64,6 +64,10 @@ namespace mikoto::renderer::vulkan {
         allocInfo.device = device->GetDevice();
         allocInfo.physicalDevice = device->GetPhysicalDevice()->mPhysicalDevice;
 
+        // Left this here cause I was playing around with stuff, setting to 0
+        // uses VMA defalut preffered size which is 256 MiB
+        allocInfo.preferredLargeHeapBlockSize = MKT_MIBIBYTES( 0 );
+
         //  VMA tries to fetch remaining pointers that are still null
         //  by calling vkGetInstanceProcAddr and vkGetDeviceProcAddr on its own.
         //  You need to only fill in VmaVulkanFunctions::vkGetInstanceProcAddr and
@@ -269,9 +273,6 @@ namespace mikoto::renderer::vulkan {
 
     auto GpuMemoryAllocator::FlushBuffer( const BufferAllocation& allocation, VkDeviceSize offset, VkDeviceSize size ) const -> void {
         MKT_VK_CHECK( vmaFlushAllocation( mAllocator, allocation.mAllocation, offset, size ) );
-    }
-
-    auto GpuMemoryAllocator::BeginFrame() -> void {
     }
 
     auto GpuMemoryAllocator::GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory {

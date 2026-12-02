@@ -22,6 +22,7 @@
 #include <Core/Exception.hh>
 
 #include <Memory/HeapAllocator.hh>
+#include <Memory/HeapAllocator.hh>
 
 #include <Threading/TaskService.hh>
 
@@ -38,6 +39,7 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::Compile( FrameGraph& graph ) -> core::Ref<FGExecutionPlan> {
+
         MKT_BEGIN_PROFILER();
         const memory::AllocationScope allocations{ "Renderer/FrameGraph" };
 
@@ -63,6 +65,7 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildResources() -> void {
+
         MKT_BEGIN_PROFILER();
 
         struct ResourceBuild {
@@ -203,6 +206,7 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildNodeEdges() -> void {
+
         MKT_BEGIN_PROFILER();
         // Compilation may be repeated after editing the graph.
         for ( auto& [name, pass]: mNodeControl->mNodes ) {
@@ -225,6 +229,7 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildExecutionContext() -> void {
+
         MKT_BEGIN_PROFILER();
 
         // TopoSort Kahn's Topological Sort
@@ -260,6 +265,7 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::CullGraphNodes() -> void {
+
         MKT_BEGIN_PROFILER();
         auto& passesMap{ mNodeControl->mNodes };
 
@@ -286,6 +292,7 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildNodeBarriers() -> void {
+
         MKT_BEGIN_PROFILER();
 
         for ( const auto& passName: mExecutionPlan->mSortedPasses ) {

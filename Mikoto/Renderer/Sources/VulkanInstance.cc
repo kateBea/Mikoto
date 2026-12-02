@@ -356,6 +356,10 @@ namespace mikoto::renderer::vulkan {
             supported |= GpuFeatureSupportFlagsBits::MeshShaders;
         }
 
+        if ( IsExtensionAvailable( VK_EXT_DEVICE_FAULT_EXTENSION_NAME ) && mFaultFeatures.deviceFault ) {
+            supported |= GpuFeatureSupportFlagsBits::DeviceFaultReporting;
+        }
+
         // Presentation is specific to the surface queried by this instance.
         // Without a surface it remains unverified, even if VK_KHR_swapchain exists.
         if ( IsExtensionAvailable( VK_KHR_SWAPCHAIN_EXTENSION_NAME ) &&
@@ -440,6 +444,11 @@ namespace mikoto::renderer::vulkan {
                 physicalDevice.mFeatures13.pNext = MKT_ADDRESSOF( physicalDevice.mMeshFeatures );
             }
 
+            if ( physicalDevice.IsExtensionAvailable( VK_EXT_DEVICE_FAULT_EXTENSION_NAME ) ) {
+                physicalDevice.mFaultFeatures.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = &physicalDevice.mFaultFeatures;
+            }
+
             vkGetPhysicalDeviceFeatures2( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mFeatures2 ) );
             physicalDevice.mFeatures = physicalDevice.mFeatures2.features;
 
@@ -452,6 +461,7 @@ namespace mikoto::renderer::vulkan {
             physicalDevice.mRayTracingFeatures.pNext = nullptr;
             physicalDevice.mRayQueryFeatures.pNext = nullptr;
             physicalDevice.mMeshFeatures.pNext = nullptr;
+            physicalDevice.mFaultFeatures.pNext = nullptr;
 
             // Adapter identity, limits and memory heaps are also independent of requests.
             vkGetPhysicalDeviceProperties( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mProperties ) );

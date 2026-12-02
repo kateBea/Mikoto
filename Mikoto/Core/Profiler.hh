@@ -32,6 +32,8 @@
 #define MKT_PROFILE_ZONE_TEXT( data, size ) ZoneText( data, size )
 #define MKT_PROFILE_FRAME()                 FrameMark
 #define MKT_PROFILE_THREAD( name )          tracy::SetThreadName( name )
+#define MKT_PROFILE_MEMORY_ALLOC( pointer, size, pool ) TracyAllocN( pointer, size, pool )
+#define MKT_PROFILE_MEMORY_FREE( pointer, pool ) TracyFreeN( pointer, pool )
 #else
 // Disabled builds do not format strings, allocate timers, or log each call.
 // Arguments are not evaluated, even in Debug builds.
@@ -41,6 +43,8 @@
 #define MKT_PROFILE_ZONE_TEXT( data, size )
 #define MKT_PROFILE_FRAME()
 #define MKT_PROFILE_THREAD( name )
+#define MKT_PROFILE_MEMORY_ALLOC( pointer, size, pool )
+#define MKT_PROFILE_MEMORY_FREE( pointer, pool )
 #endif
 
 // Preserve existing instrumentation while exposing the shorter public spelling.

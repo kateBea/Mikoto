@@ -24,6 +24,8 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
+#include <Memory/MemoryProfiler.hh>
+
 #include <Math/Math.hh>
 
 #include <Material/PostProcessMaterial.hh>

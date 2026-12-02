@@ -39,7 +39,7 @@
 #include <Core/Serializer.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/ForwardRenderer/Passes/AtmosphericScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/Text/Font.hh>
 

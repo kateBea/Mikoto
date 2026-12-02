@@ -71,7 +71,7 @@ namespace mikoto::editor {
         { "stop", "viewport_stop", &EditorState::ToolbarSettings::mStop } } };
 
     static auto GetBundledInterfaceFonts() -> eastl::vector<platform::InstalledFontFamily> {
-        // The first bundled family is used for new and reset preferences.
+        // The first family is the editor default; the console selects its own face.
         return {
             { .mFamily = "Rajdhani", .mPath = "Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Regular.ttf" },
             { .mFamily = "Fira Sans" },
@@ -110,8 +110,18 @@ namespace mikoto::editor {
         mPath = filesystem::Path{ directory / "Mikoto" / "preferences.toml" };
         mFontChoices = GetBundledInterfaceFonts();
         mBundledFontCount = mFontChoices.size();
+        mConsoleFontIndex = GetDefaultConsoleFontIndex();
         mPanelIsVisible = false;
         Load();
+    }
+
+    auto PreferencesPanel::GetDefaultConsoleFontIndex() const -> core::usize {
+        // Resolve by family so reordering or extending the picker does not change
+        // the console default or couple it to the editor's selected font.
+        const auto font{ eastl::find_if( mFontChoices.begin(), mFontChoices.end(), []( const auto &choice ) {
+            return choice.mFamily == kDefaultConsoleFontFamily;
+        } ) };
+        return font == mFontChoices.end() ? 0 : core::as<core::usize>( font - mFontChoices.begin() );
     }
 
     auto PreferencesPanel::Load() -> void {
@@ -147,9 +157,9 @@ namespace mikoto::editor {
             }
         }
 
-        mConsoleUseEditorFont = table["appearance"]["console_use_editor_font"].value_or( true );
-        mConsoleTextScale = glm::clamp( table["appearance"]["console_text_scale"].value_or( 0.95f ), 0.8f, 1.2f );
-        const auto consoleFamily{ table["appearance"]["console_font_family"].value_or( std::string_view{} ) };
+        mConsoleUseEditorFont = table["appearance"]["console_use_editor_font"].value_or( kDefaultConsoleUseEditorFont );
+        mConsoleTextScale = glm::clamp( table["appearance"]["console_text_scale"].value_or( kDefaultConsoleTextScale ), 0.8f, 1.2f );
+        const auto consoleFamily{ table["appearance"]["console_font_family"].value_or( std::string_view{ kDefaultConsoleFontFamily } ) };
         if ( !consoleFamily.empty() ) {
             const auto matchesFamily{ [&]( const auto &choice ) {
                 return eastl::string_view{ choice.mFamily } == eastl::string_view{ consoleFamily.data(), consoleFamily.size() };
@@ -707,9 +717,9 @@ namespace mikoto::editor {
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "preferences_reset_defaults" ).c_str() ) ) {
                 mTheme = 0;
                 mFontIndex = 0;
-                mConsoleFontIndex = 0;
-                mConsoleUseEditorFont = true;
-                mConsoleTextScale = 0.95f;
+                mConsoleFontIndex = GetDefaultConsoleFontIndex();
+                mConsoleUseEditorFont = kDefaultConsoleUseEditorFont;
+                mConsoleTextScale = kDefaultConsoleTextScale;
                 mTextScale = kDefaultTextScale;
                 mTooltipDelay = 0.4f;
                 mCompact = kDefaultCompactSpacing;

@@ -54,6 +54,9 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceFeatures mFeatures{};
         VkPhysicalDeviceProperties mProperties{};
         VkPhysicalDeviceMemoryProperties mMemoryProperties{};
+        // Optimal 2D format limits for the scene HDR color and depth usages.
+        VkImageFormatProperties mSceneColorImageProperties{};
+        VkImageFormatProperties mSceneDepthImageProperties{};
         VkPhysicalDeviceFeatures2 mFeatures2{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
 
         // Cached support, queried independently of logical-device requests.

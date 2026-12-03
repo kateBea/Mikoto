@@ -467,6 +467,24 @@ namespace mikoto::renderer::vulkan {
             vkGetPhysicalDeviceProperties( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mProperties ) );
             vkGetPhysicalDeviceMemoryProperties( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mMemoryProperties ) );
 
+            // Cache the exact format/usage combinations once per adapter. General
+            // framebuffer sample-count limits do not guarantee HDR sampling/copy support.
+            // An unsupported combination retains a zero sample mask, rather than
+            // failing device enumeration or being queried again for every sample count.
+            if ( vkGetPhysicalDeviceImageFormatProperties( vkPhysicalDevice, VK_FORMAT_R16G16B16A16_SFLOAT,
+                     VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                     0, MKT_ADDRESSOF( physicalDevice.mSceneColorImageProperties ) ) != VK_SUCCESS ) {
+                physicalDevice.mSceneColorImageProperties = {};
+            }
+
+            if ( vkGetPhysicalDeviceImageFormatProperties( vkPhysicalDevice, VK_FORMAT_D32_SFLOAT,
+                     VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                     0, MKT_ADDRESSOF( physicalDevice.mSceneDepthImageProperties ) ) != VK_SUCCESS ) {
+                physicalDevice.mSceneDepthImageProperties = {};
+            }
+
             // Queues info
             core::u32 queueFamilyCount{};
             vkGetPhysicalDeviceQueueFamilyProperties( vkPhysicalDevice, MKT_ADDRESSOF( queueFamilyCount ), nullptr );

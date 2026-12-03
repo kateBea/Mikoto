@@ -923,20 +923,8 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Device::SupportsSceneMultisampling( rhi::Multisampling samples ) const -> bool {
-        VkImageFormatProperties color{};
-        VkImageFormatProperties depth{};
-        const auto physical{ mPhysicalDevice->mPhysicalDevice };
-
-        if ( vkGetPhysicalDeviceImageFormatProperties( physical, VK_FORMAT_R16G16B16A16_SFLOAT,
-                 VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
-                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                     VK_IMAGE_USAGE_SAMPLED_BIT,
-                 0, &color ) != VK_SUCCESS ||
-             vkGetPhysicalDeviceImageFormatProperties( physical, VK_FORMAT_D32_SFLOAT,
-                 VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
-                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, 0, &depth ) != VK_SUCCESS ) {
-            return false;
-        }
+        const auto &color{ mPhysicalDevice->mSceneColorImageProperties };
+        const auto &depth{ mPhysicalDevice->mSceneDepthImageProperties };
 
         const auto count{ GetSampleCount( samples ) };
         return ( color.sampleCounts & depth.sampleCounts & count ) != 0;

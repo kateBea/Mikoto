@@ -24,6 +24,7 @@
 #include "base/LightInfo.slang"
 #include "base/Tonemap_Helpers.slang"
 #include "base/Water_Helpers.slang"
+#include "base/WaterScreenSpace_Helpers.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( WaterParameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D )
@@ -171,6 +172,66 @@ float3 WaterTransmission( WaterVaryings input, CameraInfo camera, WaterSurface s
     return total > 0 ? result / total : background.SampleLevel( sampler, uv, 0 ).rgb;
 }
 
+// Cords (2007) separates the parts of objects on either side of the water:
+// https://doi.org/10.2312/PE/vriphys/vriphys07/059-068
+// Our adaptation tests a screen-depth hit against the outgoing hemisphere instead
+// of rendering virtual-eye refraction maps. Hidden/off-screen surfaces still need
+// another representation; never interpret an unrelated foreground sample as a hit.
+bool GetWaterSceneHit( WaterVaryings input, CameraInfo camera, WaterSurface surface,
+    float3 normal, float3 direction, float hemisphere, out WaterScreenHit hit, out float3 world ) {
+    hit = ( WaterScreenHit )0;
+    world = input.mWorldPosition;
+    if ( parameters.mSceneColor == 0xffffffffu || parameters.mSceneDepth == 0xffffffffu ) {
+        return false;
+    }
+    float3 originView = mul( ( float3x3 )camera.mViewMatrix, input.mWorldPosition - camera.mViewPosition.xyz );
+    float3 directionView = mul( ( float3x3 )camera.mViewMatrix, direction );
+    if ( !TraceWaterScreen( textures[parameters.mSceneDepth], camera, originView, directionView,
+             surface.mScreenSpace.x, surface.mScreenSpace.y, hit ) ) {
+        return false;
+    }
+    world = camera.mViewPosition.xyz + mul( transpose( ( float3x3 )camera.mViewMatrix ), hit.mViewPosition );
+    return hemisphere * dot( world - input.mWorldPosition, normal ) >= -surface.mScreenSpace.y;
+}
+
+float3 WaterEnvironmentRadiance( float3 direction, float roughness ) {
+    if ( parameters.mEnvironment == 0xffffffffu ) {
+        return 0;
+    }
+    uint width;
+    uint height;
+    uint levels;
+    TextureCube environment = texturesCube[parameters.mEnvironment];
+    environment.GetDimensions( 0, width, height, levels );
+    return parameters.mEnvironmentScale * environment.SampleLevel( samplers[parameters.mSampler], direction, roughness * ( levels - 1 ) ).rgb;
+}
+
+float3 WaterRefractedSky( float3 direction, CameraInfo camera, float roughness ) {
+    float3 fallback = WaterEnvironmentRadiance( direction, roughness );
+    if ( parameters.mSceneColor == 0xffffffffu || parameters.mSceneDepth == 0xffffffffu || camera.mProjection[3][3] != 0 ) {
+        return fallback;
+    }
+    float3 viewDirection = mul( ( float3x3 )camera.mViewMatrix, direction );
+    if ( viewDirection.z >= 0 ) {
+        return fallback;
+    }
+    float2 uv = WaterScreenUv( mul( camera.mProjection, float4( viewDirection, 0 ) ) );
+    if ( !WaterScreenInside( uv ) ) {
+        return fallback;
+    }
+    uint width;
+    uint height;
+    textures[parameters.mSceneDepth].GetDimensions( width, height );
+    // At infinity the refracted direction can reuse the rendered sky/clouds.
+    // Accept only clear-depth pixels; finite geometry needs an actual ray hit,
+    // otherwise this lookup would paste foreground silhouettes into the sky.
+    float raw = textures[parameters.mSceneDepth].Load( int3( int2( uv * float2( width, height ) ), 0 ) ).r;
+    if ( raw >= 1 ) {
+        return textures[parameters.mSceneColor].SampleLevel( samplers[parameters.mScreenSampler], uv, 0 ).rgb;
+    }
+    return fallback;
+}
+
 // Interpolate adjacent atmosphere depth slices from the 2D aerial-perspective atlas. Radiance
 // and transmittance use identical atlas coordinates.
 float3 WaterAirVolume( uint textureID, float2 uv, float slice, SamplerState sourceSampler ) {
@@ -212,7 +273,9 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     WaterSurface surface = surfaces[parameters.mSurface];
     BufferReference<CameraInfo> cameras = ( BufferReference<CameraInfo> )parameters.mCamera;
     CameraInfo camera = cameras[0];
-    float3 v = normalize( camera.mViewPosition.xyz - input.mWorldPosition );
+    float3 v = camera.mProjection[3][3] != 0
+        ? mul( transpose( ( float3x3 )camera.mViewMatrix ), float3( 0, 0, 1 ) )
+        : normalize( camera.mViewPosition.xyz - input.mWorldPosition );
     // Per-pixel tangents follow the displaced surface, independent of mesh density.
     float3 tangentX;
     float3 tangentZ;
@@ -294,20 +357,48 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float ratio = ( ior - 1 ) / ( ior + 1 );
     float f0 = ratio * ratio;
     float nv = max( dot( n, v ), 0.001 );
-    float fresnel = WaterFresnel( nv, f0 );
-    float3 refracted = refract( -v, n, underside ? ior : 1 / ior );
+    float eta = underside ? ior : 1 / ior;
+    float fresnel = WaterDielectricFresnel( saturate( dot( n, v ) ), eta );
+    float3 refracted = refract( -v, n, eta );
     bool totalInternalReflection = dot( refracted, refracted ) < 1e-8;
     if ( totalInternalReflection ) {
         fresnel = 1;
     }
     float pathLength = thickness / max( abs( dot( refracted, n ) ), 0.1 );
-    float depthBelow;
-    float3 bottom;
-    float shoreGap;
-    float3 behind = WaterTransmission( input, camera, surface, n, roughness, pathLength, depthBelow, bottom, shoreGap );
-    if ( underside && ( surface.mGeometry.w & kWaterUnderwaterScattering ) != 0 ) {
+    float depthBelow = surface.mBounds.z;
+    float3 bottom = input.mWorldPosition - WaterUp( surface ) * depthBelow;
+    float shoreGap = 1e20;
+    float3 behind = 0;
+    if ( !totalInternalReflection && transmission > 0 ) {
+        // Looking up from water, refract the viewing ray into AIR. Sampling the
+        // cubemap along that ray forms Snell's compressed window even when the
+        // sky lies outside the original viewport. Waves distort its boundary.
+        // https://graphics.unizar.es/projects/EG24Underwater/
+        behind = underside ? WaterRefractedSky( refracted, camera, roughness )
+            : WaterTransmission( input, camera, surface, n, roughness, pathLength, depthBelow, bottom, shoreGap );
+        if ( ( surface.mGeometry.w & kWaterScreenRefraction ) != 0 ) {
+            WaterScreenHit hit;
+            float3 hitWorld;
+            if ( GetWaterSceneHit( input, camera, surface, n, refracted, -1, hit, hitWorld ) ) {
+                // GPU Gems 2 ch.19: sample a pre-water scene image, accepting
+                // only depth-valid coverage. Here a refracted ray finds the UV
+                // instead of applying an arbitrary full-screen wobble.
+                // https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation
+                float3 scene = textures[parameters.mSceneColor].SampleLevel( samplers[parameters.mScreenSampler], hit.mUv, 0 ).rgb;
+                behind = lerp( behind, scene, hit.mConfidence );
+                if ( !underside ) {
+                    pathLength = lerp( pathLength, hit.mDistance, hit.mConfidence );
+                    bottom = lerp( bottom, hitWorld, hit.mConfidence );
+                    depthBelow = max( dot( input.mWorldPosition - bottom, WaterUp( surface ) ), 0.0 );
+                }
+            }
+        }
+    }
+    if ( underside ) {
+        // The refracted branch travels through air after the interface. The
+        // existing medium pass integrates camera-to-interface water exactly once.
         pathLength = 0;
-    }// The post-water pass integrates the camera-to-interface segment.
+    }
     // Apply Beer-Lambert attenuation along the underwater path. Absorption is wavelength-
     // dependent, so the background tint changes with optical distance.
     float3 extinction = WaterExtinction( surface );
@@ -389,25 +480,44 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         foamLighting += light.mDiffuse.rgb * light.mIntensity * attenuation * saturate( dot( n, l ) ) / 3.14159265;
     }
 
+    float reflectionWeight = fresnel;
     if ( parameters.mEnvironment != 0xffffffffu ) {
-        TextureCube environment = texturesCube[parameters.mEnvironment];
         SamplerState sampler = samplers[parameters.mSampler];
-        uint width;
-        uint height;
-        uint levels;
-        environment.GetDimensions( 0, width, height, levels );
-        float3 reflection = environment.SampleLevel( sampler, reflect( -v, n ), roughness * ( levels - 1 ) ).rgb;
         float2 brdf = textures[parameters.mBrdf].SampleLevel( sampler, float2( nv, 1 - roughness ), 0 ).rg;
         float3 irradiance = texturesCube[parameters.mIrradiance].SampleLevel( sampler, n, 0 ).rgb;
         foamLighting += parameters.mEnvironmentScale * irradiance;
-        float reflectionWeight = totalInternalReflection ? 1 : f0 * brdf.x + brdf.y;
-        color += parameters.mEnvironmentScale * ( reflection * reflectionWeight +
-                                                   irradiance * tint * ( 1 - transmission ) * ( 1 - fresnel ) );
+        // Below the surface, preserve the dielectric critical-angle response;
+        // the air-side split-sum lookup alone cannot form Snell's window.
+        // The LUT integrates a Schlick approximation. Rescale its response to
+        // the exact interface Fresnel, retaining roughness masking while making
+        // an authored IOR of 1 transmit without a false grazing reflection.
+        float schlick = WaterFresnel( nv, f0 );
+        reflectionWeight = underside ? fresnel : ( f0 * brdf.x + brdf.y ) * fresnel / max( schlick, 1e-6 );
+        color += parameters.mEnvironmentScale * irradiance * tint * ( 1 - transmission ) * ( 1 - fresnel );
     }
     else {
         color += 0.15 * tint * ( 1 - transmission ) * ( 1 - fresnel );
         foamLighting += 0.15;
     }
+    float3 reflectedDirection = reflect( -v, n );
+    float3 reflectedRadiance = WaterEnvironmentRadiance( reflectedDirection, roughness );
+    float screenReflectionWeight = 1 - smoothstep( kWaterScreenRoughFadeStart, kWaterScreenRoughFadeEnd, roughness );
+    if ( ( surface.mGeometry.w & kWaterScreenReflections ) != 0 && screenReflectionWeight > 0 && reflectionWeight > 0 ) {
+        WaterScreenHit hit;
+        float3 hitWorld;
+        if ( GetWaterSceneHit( input, camera, surface, n, reflectedDirection, 1, hit, hitWorld ) ) {
+            float3 scene = textures[parameters.mSceneColor].SampleLevel( samplers[parameters.mScreenSampler], hit.mUv, 0 ).rgb;
+            if ( underside ) {
+                scene *= exp( -extinction * hit.mDistance );
+            }
+            // Replace the environment contribution instead of adding a second
+            // reflection. Screen radiance already contains scene lighting;
+            // environment intensity belongs only to the cubemap fallback.
+            // https://alextardif.com/Water.html
+            reflectedRadiance = lerp( reflectedRadiance, scene, hit.mConfidence * screenReflectionWeight );
+        }
+    }
+    color += reflectedRadiance * reflectionWeight;
     // Combine the refracted background and in-water light separately from interface reflection.
     // Total internal reflection removes the transmitted branch.
     float3 transmitted = 0;

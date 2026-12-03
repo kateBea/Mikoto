@@ -3305,6 +3305,18 @@ namespace mikoto::editor {
             water.SetFoamAmount( foam );
         }
 
+        if ( ImGui::CollapsingHeader( MKT_LOC( "water_screen_optics" ).c_str() ) ) {
+            auto appearance{ water.GetAppearance() };
+            bool changed{};
+            changed |= imgui::CheckBox( MKT_LOC( "water_screen_reflections" ), appearance.mScreenSpaceReflectionsEnabled );
+            changed |= imgui::CheckBox( MKT_LOC( "water_screen_refraction" ), appearance.mScreenSpaceRefractionEnabled );
+            changed |= DrawFloatProperty( MKT_LOC( "water_screen_distance" ), &appearance.mScreenTraceDistance, { 1.0f, 500.0f }, "%.1f m", true );
+            changed |= DrawFloatProperty( MKT_LOC( "water_screen_thickness" ), &appearance.mScreenTraceThickness, { .01f, 2.0f }, "%.3f m", true );
+            if ( changed ) {
+                water.SetAppearance( appearance );
+            }
+        }
+
         if ( ImGui::CollapsingHeader( "Coast and underwater" ) ) {
             auto appearance{ water.GetAppearance() };
             bool changed{};

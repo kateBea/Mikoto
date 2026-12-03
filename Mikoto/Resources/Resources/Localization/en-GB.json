@@ -2754,5 +2754,10 @@
   "stats_allocations_count": "Allocations",
   "stats_allocations_sizes": "Allocation size buckets",
   "stats_allocations_sizes_help": "Each row shows live block count / requested payload. Totals are cumulative since process startup; pause and reset history do not reset allocation ownership.",
-  "stats_allocations_tracker": "Static tracker storage"
+  "stats_allocations_tracker": "Static tracker storage",
+  "water_screen_optics": "Screen-space optics",
+  "water_screen_reflections": "Object reflections",
+  "water_screen_refraction": "Surface refraction",
+  "water_screen_distance": "Trace distance",
+  "water_screen_thickness": "Depth thickness"
 }

@@ -241,6 +241,10 @@ namespace mikoto::renderer {
         mState->mTerrainGenerationModule.RegisterTerrainRendering( *mState->mFrameGraph );
         mState->mGeometryShading.RegisterContours( *mState->mFrameGraph, false );
         mState->mTextRendering.RegisterTextRender( *mState->mFrameGraph );
+        // Water needs linear scene radiance/depth for object reflections and
+        // water-to-air refraction. Composite before tone mapping, outside the
+        // tracer/denoiser histories, just like the other raster-lit overlays.
+        mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph, true );
         mState->mParticleSimulation.RegisterRenderPass( *mState->mFrameGraph );
         mState->mGeometryShading.RegisterWireframe( *mState->mFrameGraph );
         mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph,
@@ -270,7 +274,6 @@ namespace mikoto::renderer {
         mState->mDebugPasses.RegisterOverdrawDebugView( *mState->mFrameGraph );
         mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
-        mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph );
         mState->mGuiModule.RegisterUploadPass( *mState->mFrameGraph );
         mState->mGuiModule.RegisterRenderPass( *mState->mFrameGraph );
         mState->mTextRendering.RegisterScreenPass( *mState->mFrameGraph );

@@ -60,7 +60,8 @@ namespace mikoto::renderer {
             .SetWidth( width )
             .SetHeight( height )
             .SetFormat( rhi::Format::eRGBA16_FLOAT )
-            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
+                           rhi::TextureUsageFlagsBits::CopySource ) );
         info.mSceneSampler = graph.Create( FGSamplerDescription{}
             .SetName( "PathTracing_SceneSampler" )
             .SetFilter( rhi::SamplerFilter::eLinear )

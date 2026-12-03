@@ -888,6 +888,7 @@ namespace mikoto::renderer::vulkan {
 
         const auto result{ vkDeviceWaitIdle( mLogicalDevice ) };
         ReportDeviceFault( result, "vkDeviceWaitIdle" );
+
         MKT_VK_CHECK( result );
 
         // Drop completed recording refs while allocators and descriptor pools
@@ -898,32 +899,26 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Device::GetDummySampler() -> Sampler * {
-        MKT_BEGIN_PROFILER();
         return core::checked_cast<Sampler *>( mDummySampler.GetPtr() );
     }
 
     auto Device::GetDummyPipelineLayout() -> PipelineLayout * {
-        MKT_BEGIN_PROFILER();
         return core::checked_cast<PipelineLayout *>( mEmptyPipelineLayout.GetPtr() );
     }
 
     auto Device::GetLayoutForEmptySet() -> VkDescriptorSetLayout {
-        MKT_BEGIN_PROFILER();
         return mEmptyBindingLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_DescriptorSetLayout );
     }
 
     auto Device::GetUploadManager() -> GpuUploadManager * {
-        MKT_BEGIN_PROFILER();
         return mUploadManager.get();
     }
 
     auto Device::GetDescriptorAllocator() -> DescriptorAllocatorHandle {
-        MKT_BEGIN_PROFILER();
         return mDescriptorAllocatorPool->GetAllocator();
     }
 
     auto Device::GetPhysicalDevice() const -> const PhysicalDevice * {
-        MKT_BEGIN_PROFILER();
         return mPhysicalDevice;
     }
 
@@ -948,12 +943,10 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Device::GetAllocator() -> GpuMemoryAllocator * {
-        MKT_BEGIN_PROFILER();
         return core::checked_cast<GpuMemoryAllocator *>( mGpuAllocator.get() );
     }
 
     auto Device::GetQueue( renderer::rhi::QueueType type ) -> renderer::rhi::IQueue * {
-        MKT_BEGIN_PROFILER();
         const auto it{ mQueues.find( type ) };
         return it != mQueues.end() ? it->second.GetPtr() : nullptr;
     }
@@ -963,27 +956,22 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Device::GetMemoryUsage() const -> core::usize {
-        MKT_BEGIN_PROFILER();
         return mGpuAllocator->GetMemoryUsage();
     }
 
     auto Device::GetMemoryTotal() const -> core::usize {
-        MKT_BEGIN_PROFILER();
         return mGpuAllocator->GetMemoryTotal();
     }
 
     auto Device::GetMemoryAvailable() const -> core::usize {
-        MKT_BEGIN_PROFILER();
         return mGpuAllocator->GetMemoryAvailable();
     }
 
     auto Device::GetActivePhysicalDeviceFeatures() const -> const VkPhysicalDeviceFeatures & {
-        MKT_BEGIN_PROFILER();
         return mEnabledFeatures;
     }
 
     auto Device::GetActivePhysicalDeviceFeatures2() const -> const VkPhysicalDeviceFeatures2 & {
-        MKT_BEGIN_PROFILER();
         return mEnabledFeatures2;
     }
 

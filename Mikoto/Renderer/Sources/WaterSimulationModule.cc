@@ -53,6 +53,9 @@ namespace mikoto::renderer {
     static constexpr u32 kFftTileSize{ 8 };
     static constexpr u32 kFftSampleCount{ kFftResolution * kFftResolution };
     static constexpr f32 kWaterGravity{ 9.81f };
+    // Keep the appearance flags in sync with WaterScreenSpace_Helpers.slang.
+    static constexpr u32 kWaterScreenReflections{ 128u };
+    static constexpr u32 kWaterScreenRefraction{ 256u };
     static constexpr f64 kFftLoopSeconds{ 600.0 };// Frequencies are snapped to this period.
 
     // Keep these records in sync with base/Water_Helpers.slang. Using float4
@@ -84,9 +87,10 @@ namespace mikoto::renderer {
         core::float4 mCoastSettings{};
         core::uint4 mCoastRange{};
         core::uint4 mAirResources{ 0xffffffffu };
+        core::float4 mScreenSpace{};
     };
 
-    static_assert( sizeof( WaterSurfaceGPU ) == 416 );
+    static_assert( sizeof( WaterSurfaceGPU ) == 432 );
 
     struct WaterFftSpectrumParameters {
         core::u64 mInitialSpectrum{};
@@ -243,6 +247,10 @@ namespace mikoto::renderer {
 
         const auto colorTarget{ hdr ? graph.GetData<GeomShadingModuleInfo>().mColorImage : graph.GetData<PresentationPassData>().mColorImage };
 
+        // Immutable pre-water HDR/depth snapshots serve both screen-space reflection
+        // and refraction. Declare the copy and shader reads through the graph below;
+        // sampling the live attachments would let water reflect/refract itself.
+        // https://alextardif.com/Water.html
         if ( hdr ) {
             const auto [width, height]{ rhi::InferDimensions( mResolution ) };
             auto snapshot{ FGTextureDescription{}
@@ -971,6 +979,8 @@ namespace mikoto::renderer {
                 ( water.IsGridVisible() ? 1u : 0u ) | ( water.AreVerticesVisible() ? 2u : 0u ) };
 
             const auto &appearance{ water.GetAppearance() };
+            surface.mScreenSpace = { glm::clamp( appearance.mScreenTraceDistance, 1.0f, 500.0f ),
+                glm::clamp( appearance.mScreenTraceThickness, .01f, 2.0f ), 0.0f, 0.0f };
             if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
                 surface.mAirResources = { ctx.PushSRV( atmosphere->mAerialRadiance ),
                     ctx.PushSRV( atmosphere->mAerialTransmittance ), ctx.PushSampler( atmosphere->mSampler ), 0 };
@@ -985,7 +995,9 @@ namespace mikoto::renderer {
                 glm::clamp( appearance.mCausticsScale, .01f, 4.0f ), glm::clamp( appearance.mCausticsDepth, .1f, 100.0f ), 0.0f };
             surface.mGeometry.w |= ( appearance.mShoreFoamEnabled ? 4u : 0u ) |
                                    ( appearance.mUnderwaterScatteringEnabled ? 8u : 0u ) | ( appearance.mCausticsEnabled ? 16u : 0u ) |
-                                   ( appearance.mDepthBasedRefractionEnabled ? 32u : 0u ) | ( appearance.mInfiniteOcean ? 64u : 0u );
+                                   ( appearance.mDepthBasedRefractionEnabled ? 32u : 0u ) | ( appearance.mInfiniteOcean ? 64u : 0u ) |
+                                   ( appearance.mScreenSpaceReflectionsEnabled ? kWaterScreenReflections : 0u ) |
+                                   ( appearance.mScreenSpaceRefractionEnabled ? kWaterScreenRefraction : 0u );
 
             const auto *simulation{ mScene->GetRegistry().try_get<scene::WaterSimulationComponent>( plane.mEntity ) };
 

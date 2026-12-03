@@ -2451,6 +2451,10 @@ namespace mikoto::scene {
     struct WaterAppearanceSettings {
         bool mInfiniteOcean{};
         bool mDepthBasedRefractionEnabled{ true };
+        bool mScreenSpaceReflectionsEnabled{ true };
+        bool mScreenSpaceRefractionEnabled{ true };
+        core::f32 mScreenTraceDistance{ 100.0f };
+        core::f32 mScreenTraceThickness{ .2f };
         bool mShoreFoamEnabled{ true };
         bool mUnderwaterScatteringEnabled{ true };
         bool mCausticsEnabled{ true };

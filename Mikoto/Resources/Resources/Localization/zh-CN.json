@@ -2726,5 +2726,10 @@
   "stats_allocations_count": "分配次数",
   "stats_allocations_sizes": "分配大小分布",
   "stats_allocations_sizes_help": "各行显示存活块数 / 请求数据量。总计自进程启动累计；暂停或重置历史不会重置分配归属记录。",
-  "stats_allocations_tracker": "跟踪器静态内存"
+  "stats_allocations_tracker": "跟踪器静态内存",
+  "water_screen_optics": "屏幕空间光学",
+  "water_screen_reflections": "物体反射",
+  "water_screen_refraction": "水面折射",
+  "water_screen_distance": "追踪距离",
+  "water_screen_thickness": "深度厚度"
 }

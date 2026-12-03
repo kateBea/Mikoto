@@ -1602,6 +1602,10 @@ namespace mikoto::scene {
                 << YAML::Key << "Appearance" << YAML::Value << YAML::BeginMap
                 << YAML::Key << "InfiniteOcean" << YAML::Value << appearance.mInfiniteOcean
                 << YAML::Key << "DepthBasedRefraction" << YAML::Value << appearance.mDepthBasedRefractionEnabled
+                << YAML::Key << "ScreenSpaceReflections" << YAML::Value << appearance.mScreenSpaceReflectionsEnabled
+                << YAML::Key << "ScreenSpaceRefraction" << YAML::Value << appearance.mScreenSpaceRefractionEnabled
+                << YAML::Key << "ScreenTraceDistance" << YAML::Value << appearance.mScreenTraceDistance
+                << YAML::Key << "ScreenTraceThickness" << YAML::Value << appearance.mScreenTraceThickness
                 << YAML::Key << "ShoreFoam" << YAML::Value << appearance.mShoreFoamEnabled
                 << YAML::Key << "UnderwaterScattering" << YAML::Value << appearance.mUnderwaterScatteringEnabled
                 << YAML::Key << "Caustics" << YAML::Value << appearance.mCausticsEnabled
@@ -3302,6 +3306,10 @@ namespace mikoto::scene {
                     if ( const auto properties{ node["Appearance"] } ) {
                         appearance.mInfiniteOcean = properties["InfiniteOcean"].as<bool>( false );
                         appearance.mDepthBasedRefractionEnabled = properties["DepthBasedRefraction"].as<bool>( appearance.mDepthBasedRefractionEnabled );
+                        appearance.mScreenSpaceReflectionsEnabled = properties["ScreenSpaceReflections"].as<bool>( appearance.mScreenSpaceReflectionsEnabled );
+                        appearance.mScreenSpaceRefractionEnabled = properties["ScreenSpaceRefraction"].as<bool>( appearance.mScreenSpaceRefractionEnabled );
+                        appearance.mScreenTraceDistance = properties["ScreenTraceDistance"].as<core::f32>( appearance.mScreenTraceDistance );
+                        appearance.mScreenTraceThickness = properties["ScreenTraceThickness"].as<core::f32>( appearance.mScreenTraceThickness );
                         appearance.mShoreFoamEnabled = properties["ShoreFoam"].as<bool>( appearance.mShoreFoamEnabled );
                         appearance.mUnderwaterScatteringEnabled = properties["UnderwaterScattering"].as<bool>( appearance.mUnderwaterScatteringEnabled );
                         appearance.mCausticsEnabled = properties["Caustics"].as<bool>( appearance.mCausticsEnabled );

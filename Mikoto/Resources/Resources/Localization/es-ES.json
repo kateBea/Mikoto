@@ -2733,5 +2733,10 @@
   "stats_allocations_count": "Asignaciones",
   "stats_allocations_sizes": "Rangos de tamaño",
   "stats_allocations_sizes_help": "Cada fila muestra bloques activos / datos solicitados. Los totales se acumulan desde el inicio; pausar o reiniciar el historial no reinicia las asignaciones.",
-  "stats_allocations_tracker": "Memoria estática de seguimiento"
+  "stats_allocations_tracker": "Memoria estática de seguimiento",
+  "water_screen_optics": "Óptica en espacio de pantalla",
+  "water_screen_reflections": "Reflejos de objetos",
+  "water_screen_refraction": "Refracción de la superficie",
+  "water_screen_distance": "Distancia de trazado",
+  "water_screen_thickness": "Espesor de profundidad"
 }

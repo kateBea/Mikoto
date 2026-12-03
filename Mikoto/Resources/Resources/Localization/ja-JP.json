@@ -2726,5 +2726,10 @@
   "stats_allocations_count": "割り当て数",
   "stats_allocations_sizes": "割り当てサイズ別",
   "stats_allocations_sizes_help": "各行は使用中ブロック数 / 要求データ量です。合計は起動時からの累計で、一時停止や履歴リセットでは割り当ての記録は消去されません。",
-  "stats_allocations_tracker": "トラッカーの静的領域"
+  "stats_allocations_tracker": "トラッカーの静的領域",
+  "water_screen_optics": "スクリーンスペース光学",
+  "water_screen_reflections": "オブジェクトの反射",
+  "water_screen_refraction": "水面の屈折",
+  "water_screen_distance": "トレース距離",
+  "water_screen_thickness": "深度の厚み"
 }

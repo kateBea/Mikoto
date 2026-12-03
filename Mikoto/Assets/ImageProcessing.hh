@@ -26,6 +26,8 @@
 
 namespace mikoto::asset {
 
+    // TODO: Consider switching to https://github.com/richgel999/bc7enc_rdo
+
     /** One active encoder invocation. Counters measure finished BC6H/BC7 blocks. */
     struct TextureCompressionProgress {
         filesystem::Path mPath{};

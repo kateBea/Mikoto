@@ -15,9 +15,10 @@
 #ifndef MIKOTO_RENDERER_RHI_UTILITY_HH
 #define MIKOTO_RENDERER_RHI_UTILITY_HH
 
-#include <EASTL/utility.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <EASTL/utility.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -49,6 +50,25 @@ namespace mikoto::renderer::rhi {
     MKT_NODISCARD auto GetFormatInfo( Format format ) -> const FormatInfo&;
 
     class ITexture;
+
+    struct TextureUploadRegion {
+        core::u32 mMip{};
+        core::u32 mLayer{};
+        core::u32 mWidth{};
+        core::u32 mHeight{};
+        core::u32 mDepth{};
+        core::usize mOffset{};
+        core::usize mRowPitch{};
+        core::usize mSlicePitch{};
+        core::usize mSize{};
+    };
+
+    /**
+     * Returns packed layer-major, then mip-major upload regions.
+     * Accepts mip zero for every layer or a complete mip chain; rejects other byte counts.
+     * Row/slice pitches exclude backend staging alignment.
+     */
+    MKT_NODISCARD auto GetTextureUploadRegions( const ITexture &texture, core::usize byteSize ) -> eastl::vector<TextureUploadRegion>;
 
     /** Returns the packed row size for a valid color readback, or zero if the region does not fit. */
     MKT_NODISCARD auto GetTextureReadbackRowSize( const ITexture& texture, const Rect& region, core::usize capacity ) -> core::usize;

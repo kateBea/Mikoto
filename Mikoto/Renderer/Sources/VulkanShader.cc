@@ -248,8 +248,7 @@ namespace mikoto::renderer::vulkan {
 
             if ( !slangModule ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}', loading Slang module:\n{}", modulePath,
-                    diagnosticsBlob ? static_cast<const char*>( diagnosticsBlob->getBufferPointer() ) : "Slang returned no diagnostics." )
-                    .c_str() );
+                    diagnosticsBlob ? static_cast<const char*>( diagnosticsBlob->getBufferPointer() ) : "Slang returned no diagnostics." ).c_str() );
             }
 
             // Compose and link the requested entry point before code generation.
@@ -266,14 +265,17 @@ namespace mikoto::renderer::vulkan {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}', composing program:\n{}", modulePath,
                     diagnosticsBlob ? static_cast<const char*>( diagnosticsBlob->getBufferPointer() ) : "Slang returned no diagnostics." ).c_str() );
             }
+            
             if ( !SLANG_SUCCEEDED( program->link( linked.writeRef(), diagnosticsBlob.writeRef() ) ) ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}', linking program:\n{}", modulePath,
                     diagnosticsBlob ? static_cast<const char*>( diagnosticsBlob->getBufferPointer() ) : "Slang returned no diagnostics." ).c_str() );
             }
+            
             const auto compileResult{ linked->getEntryPointCode( 0, 0, spirv.writeRef(), diagnosticsBlob.writeRef() ) };
             if ( !SLANG_SUCCEEDED( compileResult ) || !spirv ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot emit SPIR-V shader bytecode." );
             }
+
             mSpirvContents.resize( spirv->getBufferSize() / sizeof( u32 ) );
             std::memcpy( mSpirvContents.data(), spirv->getBufferPointer(), spirv->getBufferSize() );
         }
@@ -486,7 +488,6 @@ namespace mikoto::renderer::vulkan {
             Destroy();
         }
     }
-
 
     auto Shader::GetType() const -> rhi::ShaderType {
         return mStage;

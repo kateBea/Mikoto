@@ -12,7 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <format>
+#include <limits>
 #include <ranges>
+#include <stdexcept>
+#include <string_view>
 
 #include <EASTL/algorithm.h>
 
@@ -167,6 +171,86 @@ namespace mikoto::renderer::rhi {
         const FormatInfo &info = kFormatInfo[core::u32( format )];
         assert( info.mFormat == format );
         return info;
+    }
+
+    MKT_NODISCARD static auto GetTextureMipUploadRegion( const ITexture &texture, const FormatInfo &format,
+        core::u32 mipLevel ) -> TextureUploadRegion {
+        const auto blockSize{ eastl::max( 1u, core::as<core::u32>( format.mBlockSize ) ) };
+        const auto width{ eastl::max( 1u, texture.GetWidth() >> mipLevel ) };
+        const auto height{ eastl::max( 1u, texture.GetHeight() >> mipLevel ) };
+        const auto depth{ texture.GetDimension() == TextureDimension::eTexture3D
+            ? eastl::max( 1u, texture.GetDepth() >> mipLevel ) : 1u };
+
+        // Block-compressed tails still occupy a complete block, including 1x1 mips.
+        const auto blockColumns{ ( width + blockSize - 1 ) / blockSize };
+        const auto blockRows{ ( height + blockSize - 1 ) / blockSize };
+        const auto rowPitch{ core::as<core::usize>( blockColumns ) * format.mBytesPerBlock };
+        const auto slicePitch{ rowPitch * blockRows };
+
+        return TextureUploadRegion{
+            .mMip = mipLevel,
+            .mWidth = width,
+            .mHeight = height,
+            .mDepth = depth,
+            .mRowPitch = rowPitch,
+            .mSlicePitch = slicePitch,
+            .mSize = slicePitch * depth,
+        };
+    }
+
+    auto GetTextureUploadRegions( const ITexture &texture, core::usize byteSize ) -> eastl::vector<TextureUploadRegion> {
+        // Mip dimensions use shifts of a 32-bit base extent; larger indices are invalid.
+        constexpr core::u32 kMaximumMipCount{ std::numeric_limits<core::u32>::digits };
+        constexpr core::u32 kCubeFaceCount{ 6 };
+        const auto mipCount{ texture.GetMipLevelCount() };
+        if ( mipCount == 0 || mipCount > kMaximumMipCount ) {
+            throw std::invalid_argument( "Invalid mip count for a texture upload." );
+        }
+
+        const auto &format{ GetFormatInfo( texture.GetFormat() ) };
+        const auto layerCount{ texture.GetDimension() == TextureDimension::eTextureCube ? kCubeFaceCount : 1u };
+        const auto baseMip{ GetTextureMipUploadRegion( texture, format, 0 ) };
+        const auto baseSize{ baseMip.mSize * layerCount };
+
+        core::usize completeSize{ baseSize };
+        for ( core::u32 mipLevel{ 1 }; mipLevel < mipCount; ++mipLevel ) {
+            completeSize += GetTextureMipUploadRegion( texture, format, mipLevel ).mSize * layerCount;
+        }
+
+        // Accept a complete chain or just mip zero for textures whose other levels
+        // will be generated on the GPU. Partial chains have no defined packed layout.
+        if ( byteSize != baseSize && byteSize != completeSize ) {
+            const auto debugName{ texture.GetDebugName() };
+            std::string_view name{ "<unnamed>" };
+            if ( !debugName.empty() ) {
+                name = { debugName.data(), debugName.size() };
+            }
+
+            throw std::invalid_argument( std::format(
+                "Texture upload '{}' ({}x{}x{}, {}, {} mips): received {} bytes; "
+                "expected {} for mip zero or {} for the complete mip chain.",
+                name, texture.GetWidth(), texture.GetHeight(), texture.GetDepth(), format.mName,
+                mipCount, byteSize, baseSize, completeSize ) );
+        }
+
+        const auto uploadMipCount{ byteSize == completeSize ? mipCount : 1u };
+        eastl::vector<TextureUploadRegion> regions{};
+        regions.reserve( layerCount * uploadMipCount );
+
+        // Initializer bytes are layer-major, then mip-major. All backends consume
+        // these same packed offsets; API-specific alignment is handled by the uploader.
+        core::usize offset{};
+        for ( core::u32 layer{}; layer < layerCount; ++layer ) {
+            for ( core::u32 mipLevel{}; mipLevel < uploadMipCount; ++mipLevel ) {
+                auto region{ GetTextureMipUploadRegion( texture, format, mipLevel ) };
+                region.mLayer = layer;
+                region.mOffset = offset;
+                offset += region.mSize;
+                regions.push_back( region );
+            }
+        }
+
+        return regions;
     }
 
     auto GetTextureReadbackRowSize( const ITexture& texture, const Rect& region, core::usize capacity ) -> core::usize {

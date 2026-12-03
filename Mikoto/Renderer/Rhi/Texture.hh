@@ -15,13 +15,9 @@
 #ifndef MIKOTO_RENDERER_RHI_TEXTURE_HH
 #define MIKOTO_RENDERER_RHI_TEXTURE_HH
 
-#include <stdexcept>
-#include <string>
-
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
-#include <EASTL/vector.h>
 
 #include <Assets/Image.hh>
 
@@ -433,67 +429,6 @@ namespace mikoto::renderer::rhi {
          */
         ~ITexture() override = default;
     };
-
-    // Uploads are packed layer-major, then mip-major. A base-only upload is
-    // still valid for render targets whose remaining levels are generated later.
-    struct TextureUploadRegion {
-        core::u32 mMip{};
-        core::u32 mLayer{};
-        core::u32 mWidth{}, mHeight{}, mDepth{};
-        core::usize mOffset{}, mRowPitch{}, mSlicePitch{}, mSize{};
-    };
-
-    template<typename Texture>
-    MKT_NODISCARD inline auto GetTextureUploadRegions( const Texture &texture, core::usize bytes ) -> eastl::vector<TextureUploadRegion> {
-        if ( !texture.GetMipLevelCount() || texture.GetMipLevelCount() > 32 ) {
-            throw std::invalid_argument( "Invalid mip count for a texture upload." );
-        }
-        const auto &format{ GetFormatInfo( texture.GetFormat() ) };
-        const core::u32 block{ eastl::max( 1u, core::u32( format.mBlockSize ) ) };
-        const core::u32 layers{ texture.GetDimension() == TextureDimension::eTextureCube ? 6u : 1u };
-        const auto makeRegion{ [&]( core::u32 mip, core::u32 layer ) {
-            TextureUploadRegion r{};
-            r.mMip = mip;
-            r.mLayer = layer;
-            r.mWidth = eastl::max( 1u, texture.GetWidth() >> mip );
-            r.mHeight = eastl::max( 1u, texture.GetHeight() >> mip );
-            r.mDepth = texture.GetDimension() == TextureDimension::eTexture3D ? eastl::max( 1u, texture.GetDepth() >> mip ) : 1u;
-            r.mRowPitch = core::usize( ( r.mWidth + block - 1 ) / block ) * format.mBytesPerBlock;
-            r.mSlicePitch = r.mRowPitch * ( ( r.mHeight + block - 1 ) / block );
-            r.mSize = r.mSlicePitch * r.mDepth;
-            return r;
-        } };
-        core::usize complete{};
-        for ( core::u32 mip{}; mip < texture.GetMipLevelCount(); ++mip ) {
-            complete += makeRegion( mip, 0 ).mSize * layers;
-        }
-        const auto base{ makeRegion( 0, 0 ).mSize * layers };
-        if ( bytes != base && bytes != complete ) {
-            std::string name{ "<unnamed>" };
-            if constexpr ( requires { texture.GetDebugName(); } ) {
-                const auto debugName{ texture.GetDebugName() };
-                if ( !debugName.empty() ) {
-                    name.assign( debugName.data(), debugName.size() );
-                }
-            }
-            throw std::invalid_argument( "Texture upload '" + name + "' (" +
-                                         std::to_string( texture.GetWidth() ) + "x" + std::to_string( texture.GetHeight() ) + "x" + std::to_string( texture.GetDepth() ) +
-                                         ", " + format.mName + ", " + std::to_string( texture.GetMipLevelCount() ) + " mips): received " + std::to_string( bytes ) +
-                                         " bytes; expected " + std::to_string( base ) + " for mip zero or " + std::to_string( complete ) + " for the complete mip chain." );
-        }
-        const auto mips{ bytes == complete ? texture.GetMipLevelCount() : 1u };
-        eastl::vector<TextureUploadRegion> result{};
-        core::usize offset{};
-        for ( core::u32 layer{}; layer < layers; ++layer ) {
-            for ( core::u32 mip{}; mip < mips; ++mip ) {
-                auto r{ makeRegion( mip, layer ) };
-                r.mOffset = offset;
-                offset += r.mSize;
-                result.push_back( r );
-            }
-        }
-        return result;
-    }
 
     using TextureHandle = core::Ref<ITexture>;
 }// namespace mikoto::renderer::rhi

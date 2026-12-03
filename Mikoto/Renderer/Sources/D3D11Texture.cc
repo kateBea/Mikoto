@@ -21,6 +21,7 @@
 
 #include <Memory/Allocator.hh>
 
+#include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/D3D11/D3D11Device.hh>
 #include <Renderer/Rhi/D3D11/D3D11Texture.hh>
 #include <Renderer/Rhi/D3D11/Direct3D11Helpers.hh>

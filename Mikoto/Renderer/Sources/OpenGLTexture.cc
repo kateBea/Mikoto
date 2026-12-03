@@ -22,6 +22,7 @@
 
 #include <Core/Exception.hh>
 
+#include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLHelpers.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLTexture.hh>
 

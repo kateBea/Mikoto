@@ -54,6 +54,7 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceFeatures mFeatures{};
         VkPhysicalDeviceProperties mProperties{};
         VkPhysicalDeviceMemoryProperties mMemoryProperties{};
+
         // Optimal 2D format limits for the scene HDR color and depth usages.
         VkImageFormatProperties mSceneColorImageProperties{};
         VkImageFormatProperties mSceneDepthImageProperties{};
@@ -68,17 +69,18 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceRayTracingPipelineFeaturesKHR mRayTracingFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR };
         VkPhysicalDeviceRayQueryFeaturesKHR mRayQueryFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
         VkPhysicalDeviceMeshShaderFeaturesEXT mMeshFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT };
-
         VkPhysicalDeviceFaultFeaturesEXT mFaultFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
 
         ankerl::unordered_dense::set<eastl::string> mAvailableExtensions{};
         ankerl::unordered_dense::map<core::u32, VulkanQueueData> mQueueInfos{};
+        
+        MKT_NODISCARD auto IsExtensionAvailable( eastl::string_view name ) const -> bool;
+        MKT_NODISCARD auto IsExtensionListAvailable( eastl::span<eastl::string> extensions ) const -> bool;
+
+        MKT_NODISCARD auto GetSupportedFeatures() const -> rhi::GpuFeatureSupportFlags;
+        MKT_NODISCARD auto GetFamilyIndexWithSupport( rhi::QueueOpSupportFlags ops ) const -> core::i32;
 
         MKT_NODISCARD auto HasQueueSupport( rhi::QueueOpSupportFlags ops ) const -> bool;
-        MKT_NODISCARD auto GetSupportedFeatures() const -> rhi::GpuFeatureSupportFlags;
-        MKT_NODISCARD auto IsExtensionAvailable( eastl::string_view name ) const -> bool;
-        MKT_NODISCARD auto GetFamilyIndexWithSupport( rhi::QueueOpSupportFlags ops ) const -> core::i32;
-        MKT_NODISCARD auto IsExtensionListAvailable( eastl::span<eastl::string> extensions ) const -> bool;
         MKT_NODISCARD auto GetQueueWithSupport( rhi::QueueOpSupportFlags ops ) const -> const VulkanQueueData*;
     };
 

@@ -83,7 +83,6 @@ namespace mikoto::editor {
         mRenderer->SetEditorOverlaysEnabled( false );
         mRenderer->SetEnableSsao( false );
         mRenderer->SetEnableInfiniteGrid( true );
-        mRenderer->SetParticleSimulationMode( renderer::ParticleSimulationMode::eCpu );
         mRenderer->SetRenderBackground( renderer::SceneBackgroundType::ePrefilterMap );
 
         mRenderer->Initialize();
@@ -127,7 +126,7 @@ namespace mikoto::editor {
 
             // Populate the first preview immediately. Later edits keep its playback clock.
             for ( core::u32 step{}; step < 60; ++step ) {
-                simulator.Update( 1.0f / 60.0f, emitterWorld, 1, renderer::ParticleSimulationMode::eCpu );
+                simulator.Update( 1.0f / 60.0f, emitterWorld, 1 );
             }
         }
 
@@ -181,7 +180,7 @@ namespace mikoto::editor {
 
         mCamera.LookAt( target + settings.mDistance * cameraOffset, target );
 
-        simulator.Update( glm::clamp( timeStep, 0.0f, 0.1f ), emitterWorld, 1, renderer::ParticleSimulationMode::eCpu );
+        simulator.Update( glm::clamp( timeStep, 0.0f, 0.1f ), emitterWorld, 1 );
         mRenderer->Render( mScene.get() );
 
         return mRenderer->GetFinalImage();

@@ -248,6 +248,15 @@ void RenderDenoiserInputs( uint2 pixel ) {
             s.mDielectricF0, s.mSpecularStrength, dot( s.mNormal, -direction ) ), float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
         specularFactor = max( specularFactor * s.mF90, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
     }
+    if ( s.mIridescence.x > 0.0 ) {
+        // Use the same directional film factors for demodulation and subsequent
+        // reconstruction; otherwise NRD would wash away the interference colour.
+        float cosine = saturate( dot( s.mNormal, -direction ) );
+        specularFactor = max( lerp( specularFactor, saturate( GetIridescenceLayerFresnel(
+            s.mDielectricF0 * s.mSpecularStrength, s.mBase, s.mMetallic, cosine, s.mIridescence ) ), s.mIridescence.x ), float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
+        diffuseFactor = max( lerp( diffuseFactor, s.mBase * ( 1.0 - s.mMetallic ) *
+            GetIridescenceDiffuseTransmission( s.mDielectricF0 * s.mSpecularStrength, cosine, s.mIridescence ), s.mIridescence.x ), float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
+    }
     if ( any( s.mSheenColor > 0.0 ) ) {
         // A coloured fibre layer is not represented by the base GGX F0. Keep
         // demodulation and reconstruction on the same layered reflectance so

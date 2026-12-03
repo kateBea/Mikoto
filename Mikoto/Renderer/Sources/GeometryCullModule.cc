@@ -1744,6 +1744,11 @@ namespace mikoto::renderer {
             material.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
             material.mCheckerboardOffset = { checker.mOffset, 0.0f };
 
+            const auto &iridescence{ pSurfaceMaterial->GetIridescence() };
+            material.mIridescence = { iridescence.mFactor, iridescence.mIOR, iridescence.mThicknessMinimum, iridescence.mThicknessMaximum };
+            material.mIridescenceTextureInfo = { textureIndex( material::MapType::eIridescence ),
+                textureIndex( material::MapType::eIridescenceThickness ), iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
+
             const auto &sheen{ pSurfaceMaterial->GetSheen() };
             material.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
             material.mSheenTextureInfo = { textureIndex( material::MapType::eSheenColor ),
@@ -1830,7 +1835,8 @@ namespace mikoto::renderer {
                  material.mMetallicIndex == previous.mMetallicIndex &&
                  material.mRoughnessIndex == previous.mRoughnessIndex &&
                  material.mMetallicRoughnessIndex == previous.mMetallicRoughnessIndex &&
-                 material.mSpecularGlossinessIndex == previous.mSpecularGlossinessIndex ) {
+                 material.mSpecularGlossinessIndex == previous.mSpecularGlossinessIndex &&
+                 material.mIridescenceTextureInfo == previous.mIridescenceTextureInfo ) {
                 continue;
             }
 

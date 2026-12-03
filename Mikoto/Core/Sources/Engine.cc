@@ -70,7 +70,6 @@
 #endif
 
 #if MIKOTO_MODULE_RENDERER
-#include <Renderer/Particle/ParticleSystem.hh>
 
 #endif
 
@@ -217,10 +216,6 @@ namespace mikoto::core {
 
 #if MIKOTO_MODULE_ANIMATION
                 PushService<animation::AnimationSystem>( false, animation::AnimationSystemCreateInfo{} );
-#endif
-
-#if MIKOTO_MODULE_RENDERER
-                PushService<renderer::ParticleSystem>( false, renderer::ParticleSystemCreateInfo{} );
 #endif
 
 #if MIKOTO_MODULE_RENDERER

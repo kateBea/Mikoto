@@ -108,11 +108,6 @@ namespace mikoto::renderer {
 
         auto SetEnableInfiniteGrid( bool value ) -> void override;
 
-        /** Overrides the global particle backend for an isolated scene/preview.
-         * The caller must advance that scene's emitter instances using the same mode.
-         * Pass nullopt to follow ParticleSystem again. Changing mode rebuilds the graph.
-         */
-        auto SetParticleSimulationMode( eastl::optional<ParticleSimulationMode> mode ) -> void override;
         auto SetArmatureDebugMode( ArmatureDebugMode mode ) -> void override;
         auto SetOutlineStyle( const core::float4 &color, core::f32 width ) -> void;
         auto SetTextureDropHover( core::u32 id ) -> void override;
@@ -291,7 +286,7 @@ namespace mikoto::renderer {
             bool mSubsurfaceAllocated{};
             bool mFogAllocated{};
             core::u32 mCloudVolumeCapacity{};
-            ParticleSimulationMode mParticleMode{};
+            bool mGpuParticlesAllocated{};
             std::future<void> mCompilation{};
         };
 
@@ -309,7 +304,7 @@ namespace mikoto::renderer {
         core::f32 mSkyboxBlur{ 0.05f };
         core::f32 mAmbientScale{ 1.0f };
 
-        eastl::optional<ParticleSimulationMode> mParticleModeOverride{};
+        bool mGpuParticlesAllocated{};
 
         bool mEnvironmentAllocated{};
         bool mSubsurfaceAllocated{};

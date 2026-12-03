@@ -200,6 +200,16 @@ void RenderDlssInputs( uint2 pixel ) {
         if ( surface.mHasCustomSpecular ) {
             diffuse *= GetSpecularDiffuseScale( surface.mDielectricF0, surface.mSpecularStrength, dot( surface.mNormal, -direction ) );
         }
+        if ( surface.mIridescence.x > 0.0 ) {
+            // RR has RGB albedo guides, not a spectral film model. Preserve the
+            // view-dependent film colour without changing the geometric guides.
+            float cosine = saturate( dot( surface.mNormal, -direction ) );
+            specular = lerp( specular, saturate( GetIridescenceLayerFresnel( surface.mDielectricF0 * surface.mSpecularStrength,
+                surface.mBase, surface.mMetallic, cosine, surface.mIridescence ) ), surface.mIridescence.x );
+            float3 baseDiffuse = surface.mBase * ( 1.0 - surface.mMetallic ) * ( 1.0 - surface.mTransmission );
+            diffuse = lerp( diffuse, baseDiffuse * GetIridescenceDiffuseTransmission(
+                surface.mDielectricF0 * surface.mSpecularStrength, cosine, surface.mIridescence ), surface.mIridescence.x );
+        }
         if ( any( surface.mSheenColor > 0.0 ) ) {
             // RR has one diffuse/specular guide pair for a layered material.
             // Include the sheen's directional reflectance in that approximation.

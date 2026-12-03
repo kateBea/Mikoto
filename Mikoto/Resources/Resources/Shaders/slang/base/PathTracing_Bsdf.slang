@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "Iridescence_Helpers.slang"
 #include "SheenLayer_Helpers.slang"
 
 // Surface BSDFs and volume phase functions share the transport sampling interface.
@@ -43,20 +44,40 @@ float3 FresnelSchlick( float3 f0, float cosine, float f90 = 1.0 ) {
     return f0 + ( f90 - f0 ) * pow( 1.0 - cosine, 5.0 );
 }
 
+float3 GetSurfaceFresnel( Surface surface, float cosine ) {
+    float3 fresnel = FresnelSchlick( surface.mF0, cosine, surface.mF90 );
+    if ( surface.mIridescence.x > 0.0 ) {
+        fresnel = lerp( fresnel, GetIridescenceLayerFresnel( surface.mDielectricF0 * surface.mSpecularStrength, surface.mBase, surface.mMetallic, cosine, surface.mIridescence ), surface.mIridescence.x );
+    }
+
+    return fresnel;
+}
+
+float3 GetSurfaceDiffuseScale( Surface surface, float cosine ) {
+    float3 scale = surface.mHasCustomSpecular ? float3( GetSpecularDiffuseScale( surface.mDielectricF0, surface.mSpecularStrength, cosine ) ) : 1.0 - FresnelSchlick( surface.mF0, cosine, surface.mF90 );
+    if ( surface.mIridescence.x > 0.0 ) {
+        float transmission = GetIridescenceDiffuseTransmission( surface.mDielectricF0 * surface.mSpecularStrength, cosine, surface.mIridescence );
+        scale = lerp( scale, float3( transmission ), surface.mIridescence.x );
+    }
+
+    return scale;
+}
+
 float SpecularProbability( Surface surface, float3 view, uint lobes ) {
     if ( ( lobes & DIFFUSE ) == 0 || surface.mMetallic >= 1.0 || !any( surface.mBase > 0.0 ) ) {
         return 1.0;
     }
+
     if ( ( lobes & SPECULAR ) == 0 ) {
         return 0.0;
     }
 
-    if ( surface.mF90 == 0.0 ) {
+    if ( surface.mF90 == 0.0 && surface.mIridescence.x == 0.0 ) {
         return 0.0;
     }
 
     // The mixture is an engine material adapter; both SampleBSDF and its PDF use it.
-    float specular = saturate( MaxComponent( FresnelSchlick( surface.mF0, saturate( dot( surface.mNormal, view ) ), surface.mF90 ) ) );
+    float specular = saturate( MaxComponent( GetSurfaceFresnel( surface, saturate( dot( surface.mNormal, view ) ) ) ) );
     float diffuse = MaxComponent( surface.mBase ) * ( 1.0 - surface.mMetallic ) * ( 1.0 - specular );
     return clamp( specular / max( specular + diffuse, 1e-8 ), 0.05, 0.95 );
 }
@@ -137,14 +158,13 @@ float3 EvaluateBSDF( Surface surface, float3 view, float3 light, out float pdf, 
     // Visible-normal density converted to the sampled reflection direction.
     float specularPDF = distribution / ( 4.0 * nDotV * ( 1.0 + lambdaV ) );
     pdf = probability * specularPDF + ( 1.0 - probability ) * nDotL * INV_PI;
-    float3 fresnel = surface.mModel == MATERIAL_CONDUCTOR ? FresnelConductor( vDotH, surface.mAbsorption, surface.mScattering ) * surface.mBase : FresnelSchlick( surface.mF0, vDotH, surface.mF90 );
+    float3 fresnel = surface.mModel == MATERIAL_CONDUCTOR ? FresnelConductor( vDotH, surface.mAbsorption, surface.mScattering ) * surface.mBase : GetSurfaceFresnel( surface, vDotH );
     float3 value = float3( 0.0 );
     if ( ( lobes & SPECULAR ) != 0 ) {
         value += fresnel * distribution * masking / ( 4.0 * nDotV * nDotL );
     }
     if ( ( lobes & DIFFUSE ) != 0 ) {
-        float3 diffuseScale = surface.mHasCustomSpecular ? float3( GetSpecularDiffuseScale(
-            surface.mDielectricF0, surface.mSpecularStrength, vDotH ) ) : 1.0 - fresnel;
+        float3 diffuseScale = GetSurfaceDiffuseScale( surface, vDotH );
         value += diffuseScale * ( 1.0 - surface.mMetallic ) * surface.mBase * INV_PI;
     }
     if ( any( surface.mSheenColor > 0.0 ) ) {

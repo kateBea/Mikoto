@@ -150,6 +150,9 @@ namespace mikoto::renderer {
         core::float4 mSpecularColorStrength{ 1.0f };
         glm::ivec4 mSpecularTextureInfo{ -1, -1, 0, 0 };
         glm::uvec4 mSpecularOptions{};
+        // KHR_materials_iridescence: factor, IOR, thickness endpoints (nm).
+        core::float4 mIridescence{ 0.0f, 1.3f, 100.0f, 400.0f };
+        glm::ivec4 mIridescenceTextureInfo{ -1, -1, 0, 0 };
         // KHR_texture_transform: two affine UV rows per MapType.
         eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
     };

@@ -64,8 +64,10 @@ namespace mikoto::renderer {
             }
 
             mMeshes.push_back( { &mesh, {}, {}, core::Ref<material::SurfaceMaterial>::New( mesh.GetProperties() ) } );
+
             auto& previewMesh{ mMeshes.back() };
             previewMesh.mPaletteOffset = mPalettes.size();
+
             const auto& joints{ restPose.GetJointModelMatrices( mesh.GetSkinBinding().mRigIndex ) };
             const core::usize count{ mesh.GetSkinBinding().mJoints.size() };
 
@@ -88,8 +90,10 @@ namespace mikoto::renderer {
 
             for ( core::usize vertexIndex{}; vertexIndex < vertexCount; ++vertexIndex ) {
                 const core::float3 vertex{ previewMesh.mJointCount
-                                               ? animation::SkinVertexPosition( mesh.GetSkinningVertices()[vertexIndex], { mPalettes.data() + previewMesh.mPaletteOffset, count } )
+                                               ? animation::SkinVertexPosition( mesh.GetSkinningVertices()[vertexIndex], 
+                                                   { mPalettes.data() + previewMesh.mPaletteOffset, count } )
                                                : mesh.GetCollisionVertices()[vertexIndex] };
+
                 const core::float3 point{ mesh.GetTransform() * core::float4{ vertex, 1.0f } };
 
                 if ( !meshValid ) {
@@ -121,6 +125,7 @@ namespace mikoto::renderer {
         const core::float3 extent{ maximum - minimum };
         const core::f32 scale{ 2.0f / eastl::max( eastl::max( extent.x, extent.y ), eastl::max( extent.z, 0.001f ) ) };
         const core::float3 origin{ ( minimum.x + maximum.x ) * 0.5f, minimum.y, ( minimum.z + maximum.z ) * 0.5f };
+
         // Normalize once at import boundaries. Orbit and lighting then work in
         // stable preview units, regardless of the source model's units or pivot.
         mNormalization = glm::translate( core::float4x4{ 1.0f }, core::float3{ 0, kPreviewStageElevation, 0 } ) *
@@ -137,6 +142,7 @@ namespace mikoto::renderer {
     auto ThumbnailPasses::RegisterUpload( FrameGraph& graph ) -> void {
         mSheenModule.RegisterPasses( graph );
         mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
+
         mPaletteBuffer = graph.Create( FGBufferDescription{}
             .SetName( "Preview.RestPose" )
             .SetSizeBytes( mPalettes.size() * sizeof( core::float4x4 ) )
@@ -178,12 +184,15 @@ namespace mikoto::renderer {
             .SetHeight( 1024 )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetFormat( renderer::rhi::Format::eD32 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::DepthTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::DepthTarget |
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+
         mSampler = graph.Create( FGSamplerDescription{}
             .SetName( "Preview.Repeat" )
             .SetMipLevels( 16.0f )
             .SetFilter( renderer::rhi::SamplerFilter::eLinear )
             .SetWrap( renderer::rhi::SamplerWrapMode::eRepeat ) );
+
         mShadowPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Preview.Shadow" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
@@ -195,6 +204,7 @@ namespace mikoto::renderer {
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .PushShader( "ThumbnailMesh_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailShadow_Frag.slang", FGStageType::ePixel ) );
+
         graph.RegisterPass(
             "Preview.Shadows",
             FGPassType::eGraphics,
@@ -252,7 +262,9 @@ namespace mikoto::renderer {
             .SetHeight( mHeight )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget |
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+
         auto fullscreen{ FGPipelineDescription{}
             .SetName( "Preview.Environment" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
@@ -264,7 +276,9 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailEnvironment_Frag.slang", FGStageType::ePixel ) };
+
         mEnvironmentPipeline = graph.Create( fullscreen );
+
         graph.RegisterPass(
             "Preview.Environment",
             FGPassType::eGraphics,
@@ -277,7 +291,9 @@ namespace mikoto::renderer {
                 context.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( mWidth ), static_cast<core::i32>( mHeight ) } )
                     .AddRenderTarget( mHdr, renderer::rhi::kColorBlack ) );
+                
                 SetViewport( context, mWidth, mHeight );
+
                 context.PushConstants( ParametersFor( context, 2 ) );
                 context.BindPipeline( mEnvironmentPipeline );
                 context.Draw( 3 );
@@ -293,13 +309,16 @@ namespace mikoto::renderer {
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetFormat( renderer::rhi::Format::eD32 )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::DepthTarget ) );
+
         mBloomSeed = graph.Create( FGTextureDescription{}
             .SetName( "Preview.Emission" )
             .SetWidth( mWidth )
             .SetHeight( mHeight )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+
         auto meshPipeline{ FGPipelineDescription{}
             .SetName( "Preview.Opaque" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
@@ -313,11 +332,13 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
             .PushShader( "ThumbnailMesh_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailMaterial_Frag.slang", FGStageType::ePixel ) };
+
         mOpaquePipeline = graph.Create( meshPipeline );
         mTransparentPipeline = graph.Create( meshPipeline
             .SetName( "Preview.Transparent" )
             .SetDepthWrite( false )
             .SetBlendEnable( true ) );
+
         graph.RegisterPass(
             "Preview.Materials",
             FGPassType::eGraphics,
@@ -336,15 +357,25 @@ namespace mikoto::renderer {
                     .AddRenderTarget( mHdr, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad )
                     .AddRenderTarget( mBloomSeed, renderer::rhi::kColorBlack )
                     .AddDepthTarget( mDepth ) );
+
                 SetViewport( context, mWidth, mHeight );
+
                 DrawMeshes( context, false );
+                
                 context.EndRender();
             } );
     }
 
     auto ThumbnailPasses::RegisterBloom( FrameGraph& graph ) -> void {
         const auto bloomTexture = [&]( const eastl::string& name, core::u32 width, core::u32 height ) {
-            return graph.Create( FGTextureDescription{}.SetName( name ).SetWidth( width ).SetHeight( height ).SetDimensions( renderer::rhi::TextureDimension::eTexture2D ).SetFormat( renderer::rhi::Format::eRGBA16_FLOAT ).SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            return graph.Create( FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( width )
+                .SetHeight( height )
+                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
+                .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget |
+                    renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
         };
 
         for ( core::u32 level{}; level < mBloomDown.size(); ++level ) {
@@ -368,11 +399,15 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailEnvironment_Frag.slang", FGStageType::ePixel ) };
+
         mBloomPipeline = graph.Create( fullscreen
             .SetName( "Preview.Bloom" )
             .PushShader( "ThumbnailBloom_Frag.slang", FGStageType::ePixel ) );
-        const auto registerBloom = [&]( const eastl::string& name, FGTextureHandle source,
-                                       FGTextureHandle detail, FGTextureHandle output, core::u32 level, bool upsample ) {
+
+        const auto registerBloom = [&]( 
+            const eastl::string& name, FGTextureHandle source, FGTextureHandle detail, 
+                FGTextureHandle output, core::u32 level, bool upsample ) 
+            {
             const auto width{ eastl::max( 1u, mWidth >> ( level + 1 ) ) };
             const auto height{ eastl::max( 1u, mHeight >> ( level + 1 ) ) };
             graph.RegisterPass(
@@ -392,7 +427,9 @@ namespace mikoto::renderer {
                     context.BeginRender( RenderBeginDescription{}
                         .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
                         .AddRenderTarget( output, renderer::rhi::kColorBlack ) );
+
                     SetViewport( context, width, height );
+
                     auto parameters{ ParametersFor( context, upsample ? 5u : 4u ) };
                     parameters.mColor = context.PushSRV( source );
                     parameters.mDrawIndex = level;
@@ -427,7 +464,10 @@ namespace mikoto::renderer {
             .SetHeight( mHeight )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopySource ) );
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource | 
+                renderer::rhi::TextureUsageFlagsBits::CopySource ) );
+
         auto fullscreen{ FGPipelineDescription{}
             .SetName( "Preview.Environment" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
@@ -439,7 +479,9 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailEnvironment_Frag.slang", FGStageType::ePixel ) };
+
         fullscreen.mColorFormats.clear();
+
         mTonemapPipeline = graph.Create( fullscreen
             .SetName( "Preview.Tonemap" )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
@@ -582,12 +624,14 @@ namespace mikoto::renderer {
         const core::f32 elevation{ glm::radians( glm::clamp( settings.mLightElevation, 5.0f, 85.0f ) ) };
         const core::float3 light{ glm::cos( elevation ) * glm::sin( azimuth ), glm::sin( elevation ), glm::cos( elevation ) * glm::cos( azimuth ) };
         auto shadowProjection{ glm::orthoRH_ZO( -5.0f, 5.0f, -5.0f, 5.0f, 0.1f, 20.0f ) };
+
         // Use the same clip-space convention for the camera and shadow camera.
         mSceneData.mLightViewProjection = shadowProjection * glm::lookAtRH( target + light * 8.0f, target, core::float3{ 0, 1, 0 } );
         mSceneData.mCamera = core::float4{ eye, settings.mExposure };
         mSceneData.mLightDirection = core::float4{ light, settings.mShadows ? 1.0f : 0.0f };
         mSceneData.mLightColor = core::float4{ 1.0f, 0.96f, 0.90f, settings.mLightIntensity };
         mSceneData.mSettings = { static_cast<core::f32>( mWidth ), static_cast<core::f32>( mHeight ), settings.mEnvironmentIntensity, settings.mBackgroundBlur };
+
         const auto& bloom{ settings.mBloom };
         mSceneData.mBloom = { bloom.mThreshold, bloom.mEnabled ? bloom.mIntensity : 0.0f, bloom.mScatter, bloom.mRadius };
     }
@@ -597,7 +641,9 @@ namespace mikoto::renderer {
             auto& mesh{ mMeshes[index] };
             auto* physical{ dynamic_cast<material::SurfaceMaterial*>( mOverride.GetPtr() ) };
             auto& material{ physical ? *physical : *mesh.mMaterial };
+
             material.UpdateTextureResidency();
+            
             auto& data{ mDrawData[index] };
             data = {};
             data.mModel = mNormalization * mesh.mMesh->GetTransform();
@@ -612,10 +658,12 @@ namespace mikoto::renderer {
             data.mBaseColor = material.GetBaseColorFactor();
             data.mEmission = core::float4{ material.GetEmissiveFactor(), material.GetEmissiveStrength() };
             data.mFactors = { material.GetMetallicFactor(), material.GetRoughnessFactor(), material.GetNormalScale(), material.GetOcclusionStrength() * material.GetAoFactor() };
+            
             if ( material.GetShadingModel() == material::ShadingModel::eConductor ) {
                 data.mBaseColor *= core::float4{ material.GetConductorReflectance(), 1 };
                 data.mFactors.x = 1;
             }
+
             data.mFlags = { static_cast<core::f32>( material.GetAlphaMask() ), material.GetAlphaMaskCutoff(), material.IsDoubleSided() ? 1.0f : 0.0f, 0.0f };
             const auto textureID{ [&]( material::MapType type ) -> core::i32 {
                 if ( !material.IsTextureUsed( type ) ) {
@@ -625,6 +673,12 @@ namespace mikoto::renderer {
                 const auto texture{ material.GetTexture( type ) };
                 return texture ? static_cast<core::i32>( context.PushSRV( context.ImportTexture( texture ) ) ) : -1;
             } };
+
+            const auto &iridescence{ material.GetIridescence() };
+            data.mIridescence = { iridescence.mFactor, iridescence.mIOR, iridescence.mThicknessMinimum, iridescence.mThicknessMaximum };
+            data.mIridescenceTextureInfo = { textureID( material::MapType::eIridescence ),
+                textureID( material::MapType::eIridescenceThickness ), iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
+
             const auto &sheen{ material.GetSheen() };
             data.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
             data.mSheenTextureInfo = { textureID( material::MapType::eSheenColor ), textureID( material::MapType::eSheenRoughness ),
@@ -641,14 +695,17 @@ namespace mikoto::renderer {
             data.mClearCoatNormalTextureSet = material.GetClearCoatNormalTextureSet();
             data.mClearCoatNormalScale = material.GetClearCoatNormalScale();
             data.mUvTransform = material.GetUvTransform();
+            
             for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
                 const auto rows{ material.GetTextureTransformRows( core::as<material::MapType>( map ) ) };
                 data.mTextureTransforms[map * 2] = rows[0];
                 data.mTextureTransforms[map * 2 + 1] = rows[1];
             }
+
             data.mTextures0 = { textureID( material::MapType::eBaseColor ), textureID( material::MapType::eNormal ), textureID( material::MapType::eMetallicRoughness ), textureID( material::MapType::eEmissive ) };
             data.mTextures1 = { textureID( material::MapType::eAmbientOcclusion ), textureID( material::MapType::eMetallic ), textureID( material::MapType::eRoughness ), -1 };
             data.mUv0 = { material.GetBaseColorTextureSet(), material.GetNormalTextureSet(), material.GetMetallicRoughnessTextureSet(), material.GetEmissiveTextureSet() };
+            
             // A reflected instance reverses winding even though the source mesh
             // keeps its index order. Correct front-facing tests in the shaders.
             data.mUv1 = { material.GetOcclusionTextureSet(), glm::determinant( core::float3x3{ data.mModel } ) < 0.0f ? 1 : 0, 0, 0 };
@@ -711,6 +768,7 @@ namespace mikoto::renderer {
         ground.mBaseColor = { 0.32f, 0.35f, 0.39f, 1.0f };
         ground.mFactors = { 0.0f, 0.8f, 1.0f, 1.0f };
         ground.mFlags.w = 1.0f;
+
         context.Copy( mSceneBuffer, mSceneData, 0 );
         context.Copy( mDrawBuffer, 0, mDrawData.data(), mDrawData.size() * sizeof( DrawData ) );
         context.Copy( mPaletteBuffer, 0, mPalettes.data(), mPalettes.size() * sizeof( core::float4x4 ) );
@@ -722,6 +780,7 @@ namespace mikoto::renderer {
             .SetMipLevels( static_cast<core::f32>( kPrefilterMipCount - 1 ) )
             .SetFilter( renderer::rhi::SamplerFilter::eLinear )
             .SetWrap( renderer::rhi::SamplerWrapMode::eClampToEdge ) );
+
         // Use ForwardRenderer's cubemap area-mip shader and shared GGX convolution.
         const auto source{ graph.Create( FGTextureDescription{}
             .SetName( "Preview.EnvironmentCube" )
@@ -730,13 +789,17 @@ namespace mikoto::renderer {
             .SetMipCount( 11 )
             .SetDimensions( renderer::rhi::TextureDimension::eTextureCube )
             .SetFormat( renderer::rhi::Format::eRGBA32_FLOAT )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest | 
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+
         const auto scratch{ graph.Create( FGTextureDescription{}
             .SetName( "Preview.EnvironmentScratch" )
             .SetWidth( 1024 )
             .SetHeight( 1024 )
             .SetFormat( renderer::rhi::Format::eRGBA32_FLOAT )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::CopySource ) ) };
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
+                renderer::rhi::TextureUsageFlagsBits::CopySource ) ) };
+
         auto description{ FGPipelineDescription{}
             .SetName( "Preview.EnvironmentCube" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
@@ -747,10 +810,15 @@ namespace mikoto::renderer {
             .SetBlendEnable( false )
             .AddColorFormat( renderer::rhi::Format::eRGBA32_FLOAT )
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex ) };
+
         auto projectionDescription{ description };
         projectionDescription.PushShader( "ThumbnailEnvironmentCube_Frag.slang", FGStageType::ePixel );
+
         const auto projection{ graph.Create( projectionDescription ) };
-        description.SetName( "Preview.EnvironmentMips" ).PushShader( "SkyboxMip_Frag.slang", FGStageType::ePixel );
+        description
+            .SetName( "Preview.EnvironmentMips" )
+            .PushShader( "SkyboxMip_Frag.slang", FGStageType::ePixel );
+        
         const auto mipPipeline{ graph.Create( description ) };
         // Render each face, then copy it in a separate pass. The graph orders
         // scratch reuse and completes each cube mip before the next one samples it.
@@ -817,7 +885,13 @@ namespace mikoto::renderer {
                     },
                     [source, scratch, mip, face, size]( CommandContext& context, core::Blackboard& ) {
                         context.Copy( scratch, renderer::rhi::TextureSlice{ .mWidth = size, .mHeight = size },
-                            source, renderer::rhi::TextureSlice{ .mWidth = size, .mHeight = size, .mMipLevel = mip, .mArrayLayer = face } );
+                            source, 
+                            renderer::rhi::TextureSlice{ 
+                                .mWidth = size, 
+                                .mHeight = size, 
+                                .mMipLevel = mip, 
+                                .mArrayLayer = face 
+                            } );
                     } );
             }
         }
@@ -829,7 +903,9 @@ namespace mikoto::renderer {
             .SetMipCount( kPrefilterMipCount )
             .SetDimensions( renderer::rhi::TextureDimension::eTextureCube )
             .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
+
         mPrefilterPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Preview.Prefilter" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
@@ -841,6 +917,7 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailPrefilter_Frag.slang", FGStageType::ePixel ) );
+
         graph.RegisterPass(
             "Preview.Prefilter",
             FGPassType::eGraphics,
@@ -906,6 +983,7 @@ namespace mikoto::renderer {
 
     auto ThumbnailPasses::DrawMeshes( CommandContext& context, bool shadow ) -> void {
         auto parameters{ ParametersFor( context, shadow ? 1 : 0 ) };
+
         // Ground and opaque/masked geometry establish depth before transparent
         // surfaces. Transparent meshes are sorted back-to-front by mesh center.
         if ( !shadow && mSettings.mGround ) {

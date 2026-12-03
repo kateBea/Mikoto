@@ -100,7 +100,7 @@ namespace mikoto::asset {
                                  fastgltf::Extensions::KHR_lights_punctual |
                                  fastgltf::Extensions::KHR_materials_unlit |
                                  fastgltf::Extensions::KHR_materials_clearcoat |
-                                 fastgltf::Extensions::KHR_materials_sheen |
+                                 fastgltf::Extensions::KHR_materials_iridescence | fastgltf::Extensions::KHR_materials_sheen |
                                  fastgltf::Extensions::KHR_materials_specular |
                                  fastgltf::Extensions::KHR_materials_emissive_strength |
                                  fastgltf::Extensions::KHR_mesh_quantization |
@@ -1273,6 +1273,26 @@ namespace mikoto::asset {
                 if ( const auto& info{ specular->specularColorTexture } ) {
                     props.mSpecular.mColorTextureSet = GetTextureCoordinateSet( *info );
                     bindTexture( *info, material::MapType::eSpecularColor );
+                }
+            }
+
+            // KHR_materials_iridescence: factor R and thickness G are linear
+            // data. Preserve separate UV sets and KHR_texture_transform bindings.
+            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_iridescence#properties
+            if ( const auto &iridescence{ gltfMaterial.iridescence } ) {
+                props.mIridescence.mFactor = iridescence->iridescenceFactor;
+                props.mIridescence.mIOR = iridescence->iridescenceIor;
+                props.mIridescence.mThicknessMinimum = iridescence->iridescenceThicknessMinimum;
+                props.mIridescence.mThicknessMaximum = iridescence->iridescenceThicknessMaximum;
+
+                if ( const auto &info{ iridescence->iridescenceTexture } ) {
+                    props.mIridescence.mFactorTextureSet = GetTextureCoordinateSet( *info );
+                    bindTexture( *info, material::MapType::eIridescence );
+                }
+
+                if ( const auto &info{ iridescence->iridescenceThicknessTexture } ) {
+                    props.mIridescence.mThicknessTextureSet = GetTextureCoordinateSet( *info );
+                    bindTexture( *info, material::MapType::eIridescenceThickness );
                 }
             }
 

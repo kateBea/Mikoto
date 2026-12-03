@@ -39,6 +39,8 @@
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 #include "base/Volume_Helpers.slang"
+#include "base/Iridescence_Helpers.slang"
+#include "base/Specular_Helpers.slang"
 
 struct DrawParams {
     Pointer mAttributes;
@@ -78,20 +80,17 @@ struct DrawParams {
     uint mShadowRecordCount;
 };
 
-MKT_DECLARE_STRUCTURED_SRV buffers;
-
-MKT_DECLARE_TEXTURE_SRV( Texture2D )
-textures2D;
-MKT_DECLARE_TEXTURE_SRV( TextureCube )
-texturesCube;
-
 MKT_DECLARE_SAMPLERS samplers;
+MKT_DECLARE_STRUCTURED_SRV buffers;
+MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures2D;
+MKT_DECLARE_TEXTURE_SRV( TextureCube ) texturesCube;
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
-#include "base/Specular_Helpers.slang"
-
 struct BaseInputs {
+    float3 mIridescence;
+    float3 mBaseColor;
+    float3 mBaseDiffuseColor;
     bool mCustomSpecular;
     float3 mDielectricF0;
     float mSpecularStrength;
@@ -132,7 +131,8 @@ struct FSInput {
 // specular radiance. Ray-lit lobes are omitted here so hybrid lighting does not add them twice.
 float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColor, float specularF90, float perceptualRoughness, float3 n,
     float3 reflection, Texture2D brdfLut, TextureCube irradianceMap, TextureCube prefilterMap,
-    SamplerState sampler, bool useRayLighting, out float3 environmentSpecular ) {
+    SamplerState sampler, bool useRayLighting, out float3 environmentSpecular,
+    float3 film, float3 dielectricF0, float3 metalF0, float metallic, float3 baseDiffuseColor ) {
     // Avoid rough reflections sample invalid mip levels
     float lod = perceptualRoughness * ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1 );
 
@@ -147,6 +147,16 @@ float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColo
 
     float3 diffuse = diffuseLight * diffuseColor;
     float3 specular = specularLight * ( specularColor * brdf.x + specularF90 * brdf.y );
+
+    if ( film.x > 0.0 ) {
+        // The prefilter retains Mikoto's roughness convolution; the Fresnel
+        // colour is evaluated at NdotV as an environment-light approximation.
+        // Direct/path-traced lights instead evaluate the actual VdotH below.
+        float3 filmFresnel = GetIridescenceLayerFresnel( dielectricF0, metalF0, metallic, NdotV, film );
+        specular = lerp( specular, specularLight * filmFresnel * ( brdf.x + brdf.y ), film.x );
+        float transmission = GetIridescenceDiffuseTransmission( dielectricF0, NdotV, film );
+        diffuse = lerp( diffuse, diffuseLight * baseDiffuseColor * transmission, film.x );
+    }
 
     diffuse *= parameters.mScaleIblAmbient;
     specular *= parameters.mScaleIblAmbient;
@@ -177,12 +187,24 @@ float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightI
 
     // Calculate the shading terms for the microfacet specular shading model
     float3 F = SpecularReflection( pbrInputs );// kS
+    if ( inputs.mIridescence.x > 0.0 ) {
+        F = lerp( F, GetIridescenceLayerFresnel( inputs.mDielectricF0 * inputs.mSpecularStrength,
+            inputs.mBaseColor, inputs.mMetallic, VdotH, inputs.mIridescence ), inputs.mIridescence.x );
+    }
     float G = GeometricOcclusion( pbrInputs );
     float D = MicrofacetDistribution( pbrInputs );
 
     // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
+    float3 ordinaryFresnel = SpecularReflection( pbrInputs );
     float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
-        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - F ) * DiffuseBurley( pbrInputs );
+        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - ordinaryFresnel ) * DiffuseBurley( pbrInputs );
+    if ( inputs.mIridescence.x > 0.0 ) {
+        PBRInfo filmInputs = pbrInputs;
+        filmInputs.mDiffuseColor = inputs.mBaseDiffuseColor;
+        float transmission = GetIridescenceDiffuseTransmission( inputs.mDielectricF0 * inputs.mSpecularStrength,
+            VdotH, inputs.mIridescence );
+        diffuseContrib = lerp( diffuseContrib, transmission * DiffuseBurley( filmInputs ), inputs.mIridescence.x );
+    }
     float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
@@ -255,13 +277,25 @@ float3 ComputePointlLightContribution( float3 n, float3 v, LightInfo lightInfo, 
         inputs.mDiffuseColor, inputs.mSpecularColor );
 
     // Calculate the shading terms for the microfacet specular shading model
-    const float3 F = SpecularReflection( pbrInputs );// kS
+    float3 F = SpecularReflection( pbrInputs );// kS
+    if ( inputs.mIridescence.x > 0.0 ) {
+        F = lerp( F, GetIridescenceLayerFresnel( inputs.mDielectricF0 * inputs.mSpecularStrength,
+            inputs.mBaseColor, inputs.mMetallic, VdotH, inputs.mIridescence ), inputs.mIridescence.x );
+    }
     const float G = GeometricOcclusion( pbrInputs );
     const float D = MicrofacetDistribution( pbrInputs );
 
     // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
-    const float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
-        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - F ) * DiffuseBurley( pbrInputs );
+    float3 ordinaryFresnel = SpecularReflection( pbrInputs );
+    float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
+        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - ordinaryFresnel ) * DiffuseBurley( pbrInputs );
+    if ( inputs.mIridescence.x > 0.0 ) {
+        PBRInfo filmInputs = pbrInputs;
+        filmInputs.mDiffuseColor = inputs.mBaseDiffuseColor;
+        float transmission = GetIridescenceDiffuseTransmission( inputs.mDielectricF0 * inputs.mSpecularStrength,
+            VdotH, inputs.mIridescence );
+        diffuseContrib = lerp( diffuseContrib, transmission * DiffuseBurley( filmInputs ), inputs.mIridescence.x );
+    }
     const float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
@@ -308,12 +342,24 @@ float3 ComputeSpotLightContribution( float3 n, float3 v, LightInfo lightInfo, Ba
 
     // Calculate the shading terms for the microfacet specular shading model
     float3 F = SpecularReflection( pbrInputs );// kS
+    if ( inputs.mIridescence.x > 0.0 ) {
+        F = lerp( F, GetIridescenceLayerFresnel( inputs.mDielectricF0 * inputs.mSpecularStrength,
+            inputs.mBaseColor, inputs.mMetallic, VdotH, inputs.mIridescence ), inputs.mIridescence.x );
+    }
     float G = GeometricOcclusion( pbrInputs );
     float D = MicrofacetDistribution( pbrInputs );
 
     // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
+    float3 ordinaryFresnel = SpecularReflection( pbrInputs );
     float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
-        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - F ) * DiffuseBurley( pbrInputs );
+        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - ordinaryFresnel ) * DiffuseBurley( pbrInputs );
+    if ( inputs.mIridescence.x > 0.0 ) {
+        PBRInfo filmInputs = pbrInputs;
+        filmInputs.mDiffuseColor = inputs.mBaseDiffuseColor;
+        float transmission = GetIridescenceDiffuseTransmission( inputs.mDielectricF0 * inputs.mSpecularStrength,
+            VdotH, inputs.mIridescence );
+        diffuseContrib = lerp( diffuseContrib, transmission * DiffuseBurley( filmInputs ), inputs.mIridescence.x );
+    }
     float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
@@ -790,6 +836,25 @@ FSOutput main( FSInput input ) {
         return output;
     }
 
+    // KHR_materials_iridescence is a Fresnel layer over metallic/roughness,
+    // not a shading model. Unlit and legacy specular/glossiness are excluded.
+    float3 iridescence = float3( 0.0 );
+    if ( material.mIridescence.x > 0.0 && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
+         ( shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT || shadingModel == SURFACE_DIELECTRIC ) ) {
+        int4 info = material.mIridescenceTextureInfo;
+        float factorSample = 1.0;
+        float thicknessSample = 1.0;
+        if ( info.x >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapIridescence, info.z == 0 ? input.mTexCoord0 : input.mTexCoord1 );
+            factorSample = textures2D[NonUniformResourceIndex( info.x )].Sample( samplerBasic, uv ).r;
+        }
+        if ( info.y >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapIridescenceThickness, info.w == 0 ? input.mTexCoord0 : input.mTexCoord1 );
+            thicknessSample = textures2D[NonUniformResourceIndex( info.y )].Sample( samplerBasic, uv ).g;
+        }
+        iridescence = GetIridescenceParameters( material.mIridescence, factorSample, thicknessSample );
+    }
+
     // dielectrics default to 4%
     // Build the material BRDF inputs. Metallic color and dielectric interface reflectance
     // determine how much energy enters diffuse, specular and transmission lobes.
@@ -902,6 +967,9 @@ FSOutput main( FSInput input ) {
     inputs.mCustomSpecular = customSpecular;
     inputs.mDielectricF0 = f0;
     inputs.mSpecularStrength = specularStrength;
+    inputs.mIridescence = iridescence;
+    inputs.mBaseColor = baseColor.rgb;
+    inputs.mBaseDiffuseColor = diffuseAlbedo * diffuseFactor;
     inputs.mSheen = sheen;
     inputs.mUseSimplerVisibilityTerm = useSimplerVisibilityTerm;
     inputs.mSheenAlbedo = sheenAlbedo;
@@ -976,7 +1044,8 @@ FSOutput main( FSInput input ) {
             if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
                 AreaSurfaceLighting area = EvaluateAreaLight( light, input.mFragmentWorldPos, n, v,
                     inputs.mDiffuseColor, inputs.mSpecularEnvironmentR0, inputs.mSpecularEnvironmentR90, inputs.mPerceptualRoughness,
-                    inputs.mCustomSpecular, inputs.mDielectricF0, inputs.mSpecularStrength );
+                    inputs.mCustomSpecular, inputs.mDielectricF0, inputs.mSpecularStrength,
+                    inputs.mIridescence, inputs.mBaseColor, inputs.mMetallic, inputs.mBaseDiffuseColor );
                 if ( light.mAreaEmission.x != 0xffffffffu ) {
                     Texture2D source = textures2D[NonUniformResourceIndex( light.mAreaEmission.x )];
                     SamplerState sourceSampler = samplers[NonUniformResourceIndex( light.mAreaEmission.y )];
@@ -1020,7 +1089,8 @@ FSOutput main( FSInput input ) {
     if ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u ) {
         iblLighting = GetIBLContribution( NdotV, customSpecular ? diffuseColor * GetSpecularDiffuseScale( f0, specularStrength, NdotV ) : diffuseColor,
             specularColor, customSpecular ? reflectance90 : 1.0, perceptualRoughness, n, reflection,
-            brdfLUT, irradianceMap, prefilteredMap, samplerCube, useRayLighting, environmentSpecular );
+            brdfLUT, irradianceMap, prefilteredMap, samplerCube, useRayLighting, environmentSpecular,
+            iridescence, f0 * specularStrength, baseColor.rgb, metallic, diffuseAlbedo * diffuseFactor );
         if ( any( sheen.rgb > 0.0 ) ) {
             float scale = GetSheenBaseScale( sheen.rgb, sheenAlbedo, useSimplerVisibilityTerm );
             iblLighting *= scale;
@@ -1098,6 +1168,12 @@ FSOutput main( FSInput input ) {
                 distance / max( material.mSurfaceShading.w, 0.001 ) );
             float fresnel = customSpecular ? 1.0 - GetSpecularDiffuseScale( f0, specularStrength, dot( n, v ) ) :
                 f0.x + ( 1 - f0.x ) * pow( 1 - saturate( dot( n, v ) ), 5.0 );
+            if ( iridescence.x > 0.0 ) {
+                // The same film that reflects light reduces the energy entering
+                // the transmitted lobe; Snell's direction remains unchanged.
+                fresnel = lerp( fresnel, 1.0 - GetIridescenceDiffuseTransmission(
+                    f0 * specularStrength, saturate( dot( n, v ) ), iridescence ), iridescence.x );
+            }
             if ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0 ) {
                 float maxLod = max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1, 0 );
                 color += prefilteredMap.SampleLevel( samplerCube, ray, perceptualRoughness * maxLod ).rgb *

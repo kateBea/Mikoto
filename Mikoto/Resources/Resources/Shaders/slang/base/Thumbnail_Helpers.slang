@@ -62,6 +62,9 @@ struct PreviewDraw {
     float4 mSpecularColorStrength;
     int4 mSpecularTextureInfo;
     uint4 mSpecularOptions;
+    // KHR_materials_iridescence: synchronized with the corresponding CPU record.
+    float4 mIridescence;
+    int4 mIridescenceTextureInfo;
     // KHR_texture_transform: two affine UV rows per MapType.
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
 };

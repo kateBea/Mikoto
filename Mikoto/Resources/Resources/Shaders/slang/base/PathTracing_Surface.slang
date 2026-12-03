@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "Iridescence_Helpers.slang"
 #include "SheenLayer_Helpers.slang"
 #include "Specular_Helpers.slang"
 
@@ -252,6 +253,22 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
         surface.mF0 = material.mSpecular.rgb * SrgbToLinear( mr.rgb );
         surface.mRoughness = clamp( 1.0 - ( 1.0 - material.mValues.y ) * mr.a, kMinPerceptualRoughness, 1.0 );
     }
+    // KHR_materials_iridescence shares raster's linear channels and independent
+    // texture transforms. Ray-cone gradients choose the thickness/factor mips.
+    if ( material.mIridescence.x > 0.0 && material.mExtra.w == 0.0 &&
+         ( surface.mModel == MATERIAL_PBR || surface.mModel == MATERIAL_CLEAR_COAT || surface.mModel == MATERIAL_DIELECTRIC ) ) {
+        int4 info = material.mIridescenceTextureInfo;
+        float factorSample = GetMaterialMap( surface.mMaterial, info.x, MaterialMapIridescence, info.z, uv, uvDx, uvDy ).r;
+        float thicknessSample = GetMaterialMap( surface.mMaterial, info.y, MaterialMapIridescenceThickness, info.w, uv, uvDx, uvDy ).g;
+        surface.mIridescence = GetIridescenceParameters( material.mIridescence, factorSample, thicknessSample );
+        if ( surface.mIridescence.x > 0.0 && surface.mModel == MATERIAL_DIELECTRIC && !surface.mHasCustomSpecular ) {
+            // Physical dielectric materials use their authored substrate IOR;
+            // the standard metallic/roughness substrate retains its default F0.
+            float ratio = ( surface.mIOR - 1.0 ) / ( surface.mIOR + 1.0 );
+            surface.mDielectricF0 = float3( ratio * ratio );
+        }
+    }
+
     // KHR_materials_sheen. Ray stages use the same selected visibility model
     // and directional-albedo table as raster, with explicit texture gradients.
     surface.mSheenColor = material.mSheenColorRoughness.rgb;

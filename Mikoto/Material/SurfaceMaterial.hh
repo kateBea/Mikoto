@@ -76,6 +76,9 @@ namespace mikoto::material {
         eSheenRoughness,
         eSpecularStrength,
         eSpecularColor,
+        // Append roles to preserve the numeric IDs stored in existing materials.
+        eIridescence,
+        eIridescenceThickness,
         eCount,
     };
 
@@ -161,6 +164,17 @@ namespace mikoto::material {
         core::float3 mColorFactor{ 1.0f };
         core::i32 mFactorTextureSet{};
         core::i32 mColorTextureSet{};
+    };
+
+    // KHR_materials_iridescence: film thickness is authored in nanometers.
+    // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_iridescence
+    struct IridescenceSettings {
+        core::f32 mFactor{};
+        core::f32 mIOR{ 1.3f };
+        core::f32 mThicknessMinimum{ 100.0f };
+        core::f32 mThicknessMaximum{ 400.0f };
+        core::i32 mFactorTextureSet{};
+        core::i32 mThicknessTextureSet{};
     };
 
     // KHR_materials_sheen
@@ -272,6 +286,8 @@ namespace mikoto::material {
         FoliageWindSettings mFoliageWind{};
         ShadingModel mShadingModel{};
         SurfaceShadingSettings mSurfaceShading{};
+        // KHR_materials_iridescence
+        IridescenceSettings mIridescence{};
         // KHR_materials_sheen
         SheenSettings mSheen{};
         // KHR_materials_specular
@@ -315,6 +331,7 @@ namespace mikoto::material {
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
         auto SetSpecular( const SpecularSettings &settings ) -> void;
+        auto SetIridescence( const IridescenceSettings &settings ) -> void;
         auto SetSheen( const SheenSettings &settings ) -> void;
         auto SetCheckerboard( const CheckerboardSettings &settings ) -> void;
         auto SetFoliageWind( const FoliageWindSettings &settings ) -> void;
@@ -441,6 +458,7 @@ namespace mikoto::material {
 
         MKT_NODISCARD auto GetShadingModel() const -> ShadingModel;
         MKT_NODISCARD auto GetSpecular() const -> const SpecularSettings &;
+        MKT_NODISCARD auto GetIridescence() const -> const IridescenceSettings &;
         MKT_NODISCARD auto GetSheen() const -> const SheenSettings &;
         MKT_NODISCARD auto GetSurfaceShading() const -> const SurfaceShadingSettings &;
         MKT_NODISCARD auto GetDielectric() const -> const DielectricSettings &;
@@ -471,6 +489,8 @@ namespace mikoto::material {
         ShadingModel mShadingModel{};
         SubsurfaceSettings mSubsurface{};
         SurfaceShadingSettings mSurfaceShading{};
+        // KHR_materials_iridescence
+        IridescenceSettings mIridescence{};
         // KHR_materials_sheen
         SheenSettings mSheen{};
         // KHR_materials_specular

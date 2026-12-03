@@ -38,7 +38,6 @@
 
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/ForwardRenderer/Passes/OutlineModule.hh>
-#include <Renderer/Particle/ParticleSystem.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -894,31 +893,6 @@ namespace mikoto::editor {
                 }
 
                 ImGui::TextDisabled( MKT_LOC( "renderer_applied_to_the_selected_entity_and_its_highlighted_hierarchy" ).c_str() );
-            }
-
-            if ( auto *particles{ renderer::ParticleSystem::GetPtr() }; particles && ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "renderer_particles", "Particles" ).c_str() ) ) {
-                const auto mode{ particles->GetSimulationMode() };
-
-                if ( BeginRendererRows( "ParticleSettings" ) ) {
-                    RendererControlRow( MKT_LOC( "renderer_simulation" ).c_str() );
-                    if ( ImGui::BeginCombo( "##renderer_simulation", mode == renderer::ParticleSimulationMode::eGpu ? MKT_LOC( "renderer_gpu_compute" ).c_str() : MKT_LOC( "renderer_cpu" ).c_str() ) ) {
-                        for ( const auto choice: { renderer::ParticleSimulationMode::eCpu, renderer::ParticleSimulationMode::eGpu } ) {
-                            if ( ImGui::Selectable( choice == renderer::ParticleSimulationMode::eGpu ? MKT_LOC( "renderer_gpu_compute" ).c_str() : MKT_LOC( "renderer_cpu" ).c_str(), choice == mode ) ) {
-                                particles->SetSimulationMode( choice );
-                            }
-                        }
-
-                        ImGui::EndCombo();
-                    }
-
-                    ImGui::EndTable();
-                }
-
-                ImGui::TextWrapped( MKT_LOC( "renderer_applies_to_all_scenes_switching_restarts_emitters_on_their_next" ).c_str() );
-
-                if ( mode == renderer::ParticleSimulationMode::eGpu ) {
-                    ImGui::TextWrapped( MKT_LOC( "renderer_experimental_256_emitters_and_65_536_reserved_particle_slots_per" ).c_str() );
-                }
             }
 
             if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "renderer_cinematic_depth_of_field", "Cinematic depth of field" ).c_str() ) ) {

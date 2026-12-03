@@ -287,9 +287,6 @@ namespace mikoto::renderer {
     auto CompatibilityRenderer::SetEnablePolygonComplexity( bool ) -> void {
     }
 
-    auto CompatibilityRenderer::SetParticleSimulationMode( eastl::optional<ParticleSimulationMode> ) -> void {
-    }
-
     auto CompatibilityRenderer::ResetPathAccumulation() -> void {
     }
 

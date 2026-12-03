@@ -47,7 +47,6 @@ namespace mikoto::physics {
 }
 namespace mikoto::renderer {
     class RenderSystem;
-    class ParticleSystem;
 }// namespace mikoto::renderer
 namespace mikoto::scene {
     class SceneManager;
@@ -127,7 +126,7 @@ namespace mikoto::core {
         : ServiceDependencySet<
                   ServiceList<filesystem::FileService, platform::EventSystem, platform::InputSystem>,
                   ServiceList<platform::InputSystem, animation::AnimationSystem, physics::PhysicSystem,
-                              renderer::ParticleSystem, scripting::ScriptingService, SystemStats
+                              scripting::ScriptingService, SystemStats
                               >> {
     };
 
@@ -148,13 +147,6 @@ namespace mikoto::core {
     template<>
     struct ServiceDependencies<animation::AnimationSystem>
         : ServiceDependencySet<ServiceList<threading::TaskService>, InputUpdateDependencies> {
-    };
-
-    // Particle spawning reads the transforms and emitter state published by these services.
-    template<>
-    struct ServiceDependencies<renderer::ParticleSystem>
-        : ServiceDependencySet<ServiceList<>,
-                               ServiceList<physics::PhysicSystem, scripting::ScriptingService, animation::AnimationSystem>> {
     };
 
     // Scripts receive contacts only after physics jobs and pose synchronization join.
@@ -189,12 +181,12 @@ namespace mikoto::core {
         : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService, threading::TaskService>> {
     };
 
-    // Destroy scenes while their assets, physics worlds, particles, animators, audio and
+    // Destroy scenes while their assets, physics worlds, animators, audio and
     // script handles still have live owners to unregister from.
     template<>
     struct ServiceDependencies<scene::SceneManager>
         : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService,
-                                           physics::PhysicSystem, renderer::ParticleSystem,
+                                           physics::PhysicSystem,
                                            animation::AnimationSystem, scripting::ScriptingService
 #if MIKOTO_MODULE_VIDEO
                                            , video::VideoService

@@ -126,7 +126,7 @@ namespace mikoto::editor {
         // The preview uses the convolved environment for its soft background;
         // ordinary skybox mipmaps only reduce image resolution.
         renderer->SetRenderBackground( renderer::SceneBackgroundType::ePrefilterMap );
-        renderer->SetParticleSimulationMode( mMode );
+        entity->GetComponent<scene::ParticleSimulatorComponent>().SetSimulationMode( mMode );
         renderer->Initialize();
         renderer->SetMainCamera( &mCamera );
         mRenderer = eastl::move( renderer );
@@ -453,7 +453,7 @@ namespace mikoto::editor {
         const core::f32 pitch{ glm::radians( mPitch ) };
         const core::float3 target{ 0, renderer::kPreviewStageElevation + mTargetHeight, 0 };
         mCamera.LookAt( target + mDistance * core::float3{ glm::sin( yaw ) * glm::cos( pitch ), glm::sin( pitch ), glm::cos( yaw ) * glm::cos( pitch ) }, target );
-        mRenderer->SetParticleSimulationMode( mMode );
+        simulator.SetSimulationMode( mMode );
         if ( mStep ) {
             for ( auto &instance: instances ) {
                 instance.Play();
@@ -462,7 +462,7 @@ namespace mikoto::editor {
 
         const auto step{ mStep ? 1.0f / 60.0f : glm::clamp( timeStep, 0.0f, 0.1f ) * mSpeed };
         const auto emitterWorld{ glm::translate( core::float4x4{ 1.0f }, core::float3{ 0, renderer::kPreviewStageElevation, 0 } ) };
-        simulator.Update( step, emitterWorld, 1, mMode );
+        simulator.Update( step, emitterWorld, 1 );
         if ( mStep || eastl::any_of( instances.begin(), instances.end(), isPlaying ) ) {
             mElapsed += step;
         }

@@ -28,7 +28,6 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/ForwardRenderer/ForwardRenderer.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
-#include <Renderer/Particle/ParticleSystem.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
 namespace mikoto::renderer {
@@ -221,9 +220,7 @@ namespace mikoto::renderer {
             mState->mCloudsModule.RegisterLightingPasses( *mState->mFrameGraph );
         }
 
-        const auto *particleSystem{ ParticleSystem::GetPtr() };
-        mState->mParticleSimulation.SetSimulationMode(
-            mParticleModeOverride.value_or( particleSystem ? particleSystem->GetSimulationMode() : ParticleSimulationMode::eCpu ) );
+        mState->mParticleSimulation.SetGpuSimulationEnabled( mGpuParticlesAllocated );
         mState->mParticleSimulation.RegisterSimulationPasses( *mState->mFrameGraph );
 
         auto &pathTracing{ mState->mPathTracing.GetRayTracingModule() };
@@ -328,9 +325,7 @@ namespace mikoto::renderer {
         }
 
 
-        const auto *particleSystem{ ParticleSystem::GetPtr() };
-        mState->mParticleSimulation.SetSimulationMode(
-            mParticleModeOverride.value_or( particleSystem ? particleSystem->GetSimulationMode() : ParticleSimulationMode::eCpu ) );
+        mState->mParticleSimulation.SetGpuSimulationEnabled( mGpuParticlesAllocated );
 
         mState->mParticleSimulation.RegisterSimulationPasses( *mState->mFrameGraph );
 
@@ -618,12 +613,13 @@ namespace mikoto::renderer {
             scene->UpdateStreamingView( this, *mMainCamera, mState->mPathMode || skyRays );
         }
 
-        {
-            const auto *particles{ ParticleSystem::GetPtr() };
-            // Replacing the graph also fences its old particle buffers. Never mutate
-            // buffers still consumed by the previous frame when switching backends.
-            mRebuildPending |= mState->mParticleSimulation.GetSimulationMode() !=
-                               mParticleModeOverride.value_or( particles ? particles->GetSimulationMode() : ParticleSimulationMode::eCpu );
+        // This is graph allocation only; each component selects its simulation.
+        // Graph replacement retires the old GPU state safely when the scene no
+        // longer contains GPU emitters, rather than mutating in-flight buffers.
+        const bool needsGpuParticles{ scene && scene->HasGpuParticleSimulators() };
+        if ( mGpuParticlesAllocated != needsGpuParticles ) {
+            mGpuParticlesAllocated = needsGpuParticles;
+            mRebuildPending = true;
         }
     }
 
@@ -636,13 +632,11 @@ namespace mikoto::renderer {
             }
 
             auto pending{ eastl::move( mPendingRenderState ) };
-            const auto *particles{ ParticleSystem::GetPtr() };
-            const auto particleMode{ mParticleModeOverride.value_or( particles ? particles->GetSimulationMode() : ParticleSimulationMode::eCpu ) };
             const bool current{ SameRenderGraphSettings( pending->mSettings, mSettings ) &&
                                 pending->mState->mTargetResolution == mTargetResolution &&
                                 pending->mEnvironmentAllocated == mEnvironmentAllocated &&
                                 pending->mSubsurfaceAllocated == mSubsurfaceAllocated && pending->mFogAllocated == mFogAllocated &&
-                                pending->mCloudVolumeCapacity == mCloudVolumeCapacity && pending->mParticleMode == particleMode };
+                                pending->mCloudVolumeCapacity == mCloudVolumeCapacity && pending->mGpuParticlesAllocated == mGpuParticlesAllocated };
 
             try {
                 pending->mCompilation.get();
@@ -723,8 +717,7 @@ namespace mikoto::renderer {
             pending->mSubsurfaceAllocated = mSubsurfaceAllocated;
             pending->mFogAllocated = mFogAllocated;
             pending->mCloudVolumeCapacity = mCloudVolumeCapacity;
-            const auto *particles{ ParticleSystem::GetPtr() };
-            pending->mParticleMode = mParticleModeOverride.value_or( particles ? particles->GetSimulationMode() : ParticleSimulationMode::eCpu );
+            pending->mGpuParticlesAllocated = mGpuParticlesAllocated;
             mState = previous;
 
             pending->mCompilation = std::async( std::launch::async, [state = pending->mState] {
@@ -759,12 +752,7 @@ namespace mikoto::renderer {
         mSettings.mResolution = mTargetResolution;
         mSettings.mRayTracing.mPathTracingEnabled = mState->mPathMode;
 
-        if ( mParticleModeOverride ) {
-            mParticleModeOverride = mState->mParticleSimulation.GetSimulationMode();
-        }
-        else if ( auto *particles{ ParticleSystem::GetPtr() } ) {
-            particles->SetSimulationMode( mState->mParticleSimulation.GetSimulationMode() );
-        }
+        mGpuParticlesAllocated = mState->mParticleSimulation.IsGpuSimulationEnabled();
     }
 
     auto ForwardRenderer::BindSceneToPasses( const scene::Scene *scene ) -> bool {
@@ -1395,10 +1383,6 @@ namespace mikoto::renderer {
     auto ForwardRenderer::GetRenderResolution() const -> rhi::RenderResolution {
         MKT_BEGIN_PROFILER();
         return mState->mTargetResolution;
-    }
-
-    auto ForwardRenderer::SetParticleSimulationMode( eastl::optional<ParticleSimulationMode> mode ) -> void {
-        mParticleModeOverride = mode;
     }
 
     auto ForwardRenderer::SetEnableInfiniteGrid( bool value ) -> void {

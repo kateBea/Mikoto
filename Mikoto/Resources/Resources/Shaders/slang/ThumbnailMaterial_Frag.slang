@@ -16,6 +16,7 @@
 
 #include "base/Thumbnail_Helpers.slang"
 #include "base/SurfaceShading_Helpers.slang"
+#include "base/Iridescence_Helpers.slang"
 #include "base/Specular_Helpers.slang"
 #include "base/Bloom_Helpers.slang"
 
@@ -165,7 +166,18 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         f0 = lerp( dielectricF0 * strength, base.rgb, metallic );
         f90 = lerp( strength, 1.0, metallic );
     }
+    float3 film = float3( 0.0 );
+    if ( draw.mIridescence.x > 0.0 && draw.mSpecularOptions.y != 0 &&
+         ( model == SURFACE_PBR || model == SURFACE_CLEAR_COAT || model == SURFACE_DIELECTRIC ) ) {
+        int4 info = draw.mIridescenceTextureInfo;
+        film = GetIridescenceParameters( draw.mIridescence,
+            PreviewTexture( info.x, PreviewUv( draw, input, info.z, MaterialMapIridescence ), float4( 1 ) ).r,
+            PreviewTexture( info.y, PreviewUv( draw, input, info.w, MaterialMapIridescenceThickness ), float4( 1 ) ).g );
+    }
     float3 fresnel = GetSpecularFresnel( f0, f90, vh );
+    if ( film.x > 0.0 ) {
+        fresnel = lerp( fresnel, GetIridescenceLayerFresnel( dielectricF0 * strength, base.rgb, metallic, vh, film ), film.x );
+    }
     float alpha = roughness * roughness;
     float alpha2 = alpha * alpha;
     float denominator = nh * nh * ( alpha2 - 1.0 ) + 1.0;
@@ -173,7 +185,10 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
     float k = ( roughness + 1.0 ) * ( roughness + 1.0 ) / 8.0;
     float geometry = nv / ( nv * ( 1.0 - k ) + k ) * nl / max( nl * ( 1.0 - k ) + k, 1e-6 );
     float3 specular = distribution * geometry * fresnel / max( 4.0 * nv * nl, 0.001 );
-    float3 diffuseScale = customSpecular ? float3( GetSpecularDiffuseScale( dielectricF0, strength, vh ) ) : 1.0 - fresnel;
+    float3 diffuseScale = customSpecular ? float3( GetSpecularDiffuseScale( dielectricF0, strength, vh ) ) : 1.0 - GetSpecularFresnel( f0, f90, vh );
+    if ( film.x > 0.0 ) {
+        diffuseScale = lerp( diffuseScale, float3( GetIridescenceDiffuseTransmission( dielectricF0 * strength, vh, film ) ), film.x );
+    }
     float3 diffuse = diffuseScale * ( 1.0 - metallic ) * (1 - transmission) * base.rgb / 3.14159265;
     float visibility = PreviewVisibility( scene, input.mWorld, normal );
     float4 sheen = draw.mSheenColorRoughness;
@@ -192,6 +207,11 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
                     ( SurfaceStylized( model ) ? 1.0 : visibility );
     float3 ambientFresnel = f0 + ( max( float3( f90 * ( 1.0 - roughness ) ), f0 ) - f0 ) * pow( 1.0 - nv, 5.0 );
     float3 ambientDiffuseScale = customSpecular ? float3( GetSpecularDiffuseScale( dielectricF0, strength, nv ) ) : 1.0 - ambientFresnel;
+    if ( film.x > 0.0 ) {
+        ambientFresnel = lerp( ambientFresnel, GetIridescenceLayerFresnel( dielectricF0 * strength, base.rgb, metallic, nv, film ), film.x );
+        ambientDiffuseScale = lerp( ambientDiffuseScale,
+            float3( GetIridescenceDiffuseTransmission( dielectricF0 * strength, nv, film ) ), film.x );
+    }
     float3 reflection = PreviewBlurredEnvironment( reflect( -view, normal ), roughness );
     float3 ambient =
             ( ( 1.0 - metallic ) * (1 - transmission) * ambientDiffuseScale * base.rgb * PreviewBlurredEnvironment( normal, 1.0 ) +
@@ -226,6 +246,9 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         float pathLength = draw.mSurfaceShading.z / max( abs( dot( ray, normal ) ), 0.1 );
         float3 absorption = pow( max( draw.mDielectricAttenuation.rgb, 0.0001 ), pathLength / max( draw.mDielectricAttenuation.a, 0.001 ) );
         float fresnelV = customSpecular ? 1.0 - GetSpecularDiffuseScale( dielectricF0, strength, nv ) : f0.x + (1 - f0.x) * pow( 1 - nv, 5.0 );
+        if ( film.x > 0.0 ) {
+            fresnelV = lerp( fresnelV, 1.0 - GetIridescenceDiffuseTransmission( dielectricF0 * strength, nv, film ), film.x );
+        }
         ambient += PreviewBlurredEnvironment( ray, roughness ) * absorption * base.rgb * transmission * (1 - fresnelV) * scene.mSettings.z;
     }
     float3 color = max( direct + ambient + emission, 0.0 );

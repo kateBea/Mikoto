@@ -53,7 +53,6 @@ namespace mikoto::physics {
 }// namespace mikoto::physics
 
 namespace mikoto::renderer {
-    class ParticleSystem;
     class ISceneRenderer;
     struct SceneGeometryCache;
 }// namespace mikoto::renderer
@@ -134,6 +133,8 @@ namespace mikoto::scene {
         using HierarchySignal = entt::sigh<void( bool )>;
 
         explicit Scene( eastl::string_view name = "New Scene" );
+
+        MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
         auto Update( core::f32 timeStep ) -> void;
 
@@ -251,7 +252,6 @@ namespace mikoto::scene {
         // TODO: Remove these are from a different module
         friend class physics::PhysicsWorld;
         friend class physics::PhysicSystem;
-        friend class renderer::ParticleSystem;
 
         struct EntityCommand {
             enum class Type {
@@ -298,7 +298,7 @@ namespace mikoto::scene {
 
         auto OnScriptAdded( entt::registry &reg, entt::entity e ) -> void;
         auto OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void;
-        auto OnParticleSimulatorAdded( entt::registry &reg, entt::entity e ) -> void;
+        auto UpdateParticles( core::f32 timeStep ) -> void;
 
         template<typename Collider>
         auto OnColliderAdded( entt::registry &reg, entt::entity e ) -> void;

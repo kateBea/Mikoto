@@ -623,7 +623,7 @@ namespace mikoto::scene {
         if ( effect ) {
             instances.reserve( effect->GetEmitters().size() );
             for ( const auto &emitter: effect->GetEmitters() ) {
-                instances.emplace_back( emitter );
+                instances.emplace_back( emitter ).SetSimulationMode( mSimulationMode );
             }
         }
 
@@ -638,10 +638,19 @@ namespace mikoto::scene {
         mInstances[index].SetEmitter( eastl::move( emitter ) );
     }
 
-    auto ParticleSimulatorComponent::Update( core::f32 timeStep, const core::float4x4 &world,
-        core::u64 seed, renderer::ParticleSimulationMode mode ) -> void {
+    auto ParticleSimulatorComponent::SetSimulationMode( renderer::ParticleSimulationMode mode ) -> void {
+        mSimulationMode = mode == renderer::ParticleSimulationMode::eGpu ? mode : renderer::ParticleSimulationMode::eCpu;
         for ( auto &instance: mInstances ) {
-            instance.SetSimulationMode( mode );
+            instance.SetSimulationMode( mSimulationMode );
+        }
+    }
+
+    auto ParticleSimulatorComponent::GetSimulationMode() const -> renderer::ParticleSimulationMode {
+        return mSimulationMode;
+    }
+
+    auto ParticleSimulatorComponent::Update( core::f32 timeStep, const core::float4x4 &world, core::u64 seed ) -> void {
+        for ( auto &instance: mInstances ) {
             instance.Update( timeStep, world, seed++ );
         }
     }

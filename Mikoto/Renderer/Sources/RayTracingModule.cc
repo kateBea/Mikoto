@@ -838,6 +838,8 @@ namespace mikoto::renderer {
             material.mHeightInfo.x = resolve( material.mHeightInfo.x );
             material.mSheenTextureInfo.x = resolve( material.mSheenTextureInfo.x );
             material.mSheenTextureInfo.y = resolve( material.mSheenTextureInfo.y );
+            material.mIridescenceTextureInfo.x = resolve( material.mIridescenceTextureInfo.x );
+            material.mIridescenceTextureInfo.y = resolve( material.mIridescenceTextureInfo.y );
             material.mSpecularTextureInfo.x = resolve( material.mSpecularTextureInfo.x );
             material.mSpecularTextureInfo.y = resolve( material.mSpecularTextureInfo.y );
             std::memcpy( data.data() + offset, &material, sizeof( material ) );
@@ -1390,6 +1392,11 @@ namespace mikoto::renderer {
         result.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
         result.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
         result.mCheckerboardOffset = { checker.mOffset, 0.0f };
+        const auto &iridescence{ source.GetIridescence() };
+        result.mIridescence = { iridescence.mFactor, iridescence.mIOR, iridescence.mThicknessMinimum, iridescence.mThicknessMaximum };
+        result.mIridescenceTextureInfo = { materialTextureIndex( material::MapType::eIridescence ),
+            materialTextureIndex( material::MapType::eIridescenceThickness ), iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
+
         const auto &sheen{ source.GetSheen() };
         result.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
         result.mSheenTextureInfo = { materialTextureIndex( material::MapType::eSheenColor ),

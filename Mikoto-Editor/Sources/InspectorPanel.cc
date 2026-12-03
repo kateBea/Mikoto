@@ -566,6 +566,50 @@ namespace mikoto::editor {
         }
     }
 
+    static auto EditIridescenceProperties( material::SurfaceMaterial &material ) -> void {
+        DrawMaterialTextureSlot( material, material::MapType::eIridescence, MKT_LOC( "inspector_iridescence_factor_texture" ).c_str() );
+        DrawMaterialTextureSlot( material, material::MapType::eIridescenceThickness, MKT_LOC( "inspector_iridescence_thickness_texture" ).c_str() );
+        auto settings{ material.GetIridescence() };
+        bool edited{};
+
+        if ( ImGui::BeginTable( "##IridescenceProperties", 2,
+                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
+            const auto property{ []( const char *key ) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 0 );
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
+                ImGui::TableSetColumnIndex( 1 );
+                ImGui::SetNextItemWidth( -1.0f );
+            } };
+
+            property( "inspector_iridescence_factor" );
+            edited |= DrawFloatProperty( "##IridescenceFactor", &settings.mFactor, { 0.0f, 1.0f }, "%.3f", false );
+
+            property( "inspector_iridescence_ior" );
+            edited |= DrawFloatProperty( "##IridescenceIOR", &settings.mIOR, { 1.0f, 3.0f }, "%.3f", false );
+
+            property( "inspector_iridescence_thickness_minimum" );
+            edited |= DrawFloatProperty( "##IridescenceThicknessMinimum", &settings.mThicknessMinimum, { 0.0f, 2000.0f }, "%.1f nm", false );
+
+            property( "inspector_iridescence_thickness_maximum" );
+            edited |= DrawFloatProperty( "##IridescenceThicknessMaximum", &settings.mThicknessMaximum, { 0.0f, 2000.0f }, "%.1f nm", false );
+
+            property( "inspector_iridescence_factor_uv" );
+            edited |= ImGui::Combo( "##IridescenceFactorUV", &settings.mFactorTextureSet, "UV0\0UV1\0" );
+
+            property( "inspector_iridescence_thickness_uv" );
+            edited |= ImGui::Combo( "##IridescenceThicknessUV", &settings.mThicknessTextureSet, "UV0\0UV1\0" );
+            ImGui::EndTable();
+        }
+
+        if ( edited ) {
+            material.SetIridescence( settings );
+        }
+    }
+
     static auto EditSheenProperties( material::SurfaceMaterial &material ) -> void {
         // KHR_materials_sheen: independent authoring controls for the surface layer.
         DrawMaterialTextureSlot( material, material::MapType::eSheenColor, MKT_LOC( "inspector_sheen_color_texture" ).c_str() );
@@ -931,6 +975,7 @@ namespace mikoto::editor {
                     DisplayTextureEditTreeNode( MKT_LOC( "inspector_normals" ).c_str(), *material, EditNormalsProperties );
                 }
                 if ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ) {
+                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_iridescence" ).c_str(), *material, EditIridescenceProperties );
                     DisplayTextureEditTreeNode( MKT_LOC( "inspector_sheen" ).c_str(), *material, EditSheenProperties );
                 }
                 if ( material->GetWorkflow() == material::Workflow::eMetallicRoughness &&
@@ -5940,6 +5985,12 @@ namespace mikoto::editor {
         bool edit{};
         bool save{};
         if ( BeginParticleSettingsRows( "##ParticleEffectActions" ) ) {
+            core::i32 mode{ simulator.GetSimulationMode() == renderer::ParticleSimulationMode::eGpu ? 1 : 0 };
+            if ( ImGui::Combo( ParticleControlRow( "particle_simulation_simulation" ).c_str(), &mode,
+                     MKT_LOC( "particle_simulation_cpu_gpu_compute_experimental" ).c_str() ) ) {
+                simulator.SetSimulationMode( mode ? renderer::ParticleSimulationMode::eGpu : renderer::ParticleSimulationMode::eCpu );
+            }
+
             ( void )ParticleControlRow( "particle_effect_asset" );
             load = ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_load", "Load##ParticleEffect" ).c_str(), { -1, 0 } );
             ( void )ParticleControlRow( "particle_effect_edit" );

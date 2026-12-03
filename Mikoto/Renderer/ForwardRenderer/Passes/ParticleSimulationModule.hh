@@ -94,14 +94,15 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::Scene *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
-        auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
+        auto SetGpuSimulationEnabled( bool enabled ) -> void;
 
         MKT_NODISCARD auto GetVisibleCount() const -> core::u32;
         MKT_NODISCARD auto GetDroppedCount() const -> core::u32;
-        MKT_NODISCARD auto GetSimulationMode() const -> ParticleSimulationMode;
+        MKT_NODISCARD auto IsGpuSimulationEnabled() const -> bool;
 
     private:
         auto RegisterUploadPass( FrameGraph &graph ) -> void;
+        auto RegisterCpuSnapshotUploadPass( FrameGraph &graph ) -> void;
         auto RegisterParameterUploadPass( FrameGraph &graph ) -> void;
         auto RegisterSnapshotClearPass( FrameGraph &graph ) -> void;
         auto RegisterSimulationPass( FrameGraph &graph ) -> void;
@@ -123,7 +124,11 @@ namespace mikoto::renderer {
         static constexpr core::u32 kMaxGpuEmitters{ 256 };
         static constexpr core::u32 kMaxGpuTextureBindings{ kMaxRenderedParticles + kMaxGpuEmitters };
 
-        ParticleSimulationMode mSimulationMode{ ParticleSimulationMode::eCpu };
+        // Allocation topology only: component modes determine which emitters
+        // each gather consumes. A mixed scene shares one sorted draw snapshot.
+        bool mGpuSimulationEnabled{};
+        static constexpr core::u32 kMaxSnapshotParticles{ kMaxRenderedParticles * 2 };
+        core::u32 mDrawCount{};
         core::u32 mGpuDrawCount{};
         eastl::array<EmitterSlot, kMaxGpuEmitters> mSlots{};
         eastl::array<EmitterParameters, kMaxGpuEmitters> mParameters{};

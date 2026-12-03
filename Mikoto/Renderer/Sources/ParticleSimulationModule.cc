@@ -30,7 +30,6 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ParticleSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/Particle/ParticleSystem.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
@@ -102,8 +101,8 @@ namespace mikoto::renderer {
         return static_cast<core::u32>( mRenderData.size() );
     }
 
-    auto ParticleSimulationModule::GetSimulationMode() const -> ParticleSimulationMode {
-        return mSimulationMode;
+    auto ParticleSimulationModule::IsGpuSimulationEnabled() const -> bool {
+        return mGpuSimulationEnabled;
     }
 
     auto ParticleSimulationModule::GetDroppedCount() const -> core::u32 {
@@ -124,7 +123,7 @@ namespace mikoto::renderer {
 
         for ( const auto [entity, simulator, tag]:
             mScene->GetRegistry().view<scene::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
-            if ( !tag.IsActive() ) {
+            if ( !tag.IsActive() || simulator.GetSimulationMode() != ParticleSimulationMode::eCpu ) {
                 continue;
             }
 
@@ -162,14 +161,15 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto ParticleSimulationModule::SetSimulationMode( ParticleSimulationMode mode ) -> void {
-        mSimulationMode = mode;
+    auto ParticleSimulationModule::SetGpuSimulationEnabled( bool enabled ) -> void {
+        mGpuSimulationEnabled = enabled;
     }
 
     auto ParticleSimulationModule::RegisterSimulationPasses( FrameGraph &graph ) -> void {
-        if ( mSimulationMode == ParticleSimulationMode::eGpu ) {
+        if ( mGpuSimulationEnabled ) {
             RegisterParameterUploadPass( graph );
             RegisterSnapshotClearPass( graph );
+            RegisterCpuSnapshotUploadPass( graph );
             RegisterSimulationPass( graph );
             RegisterSortPass( graph );
         }
@@ -235,7 +235,7 @@ namespace mikoto::renderer {
                 builder.UseResource( b.Get<PrepassModuleInfo>().mGBufferEmissiveTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
             },
             [this]( CommandContext &ctx, core::Blackboard &b ) {
-                const auto drawCount{ mSimulationMode == ParticleSimulationMode::eGpu ? mGpuDrawCount : core::as<core::u32>( mRenderData.size() ) };
+                const auto drawCount{ mGpuSimulationEnabled ? mDrawCount : core::as<core::u32>( mRenderData.size() ) };
 
                 if ( !drawCount ) {
                     return;
@@ -476,7 +476,7 @@ namespace mikoto::renderer {
             .SetName( "ParticleSimulation_Instances" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured |
                            renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetElementsSize( kMaxRenderedParticles, sizeof( ParticleRenderData ) )
+            .SetElementsSize( kMaxSnapshotParticles, sizeof( ParticleRenderData ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
         const auto createBuffer{ [&]( core::cstr name, core::u32 count, core::u32 stride ) {
@@ -502,12 +502,19 @@ namespace mikoto::renderer {
                 builder.UseResource( info.mTextureDescriptors, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
             },
             [this, &graph]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                const auto previousDrawCount{ mGpuDrawCount };
+                const auto previousDrawCount{ mDrawCount };
+                GatherCpuParticles( ctx );
                 GatherGpuEmitters( ctx );
+                const auto snapshotCount{ mGpuDrawCount + core::as<core::u32>( mRenderData.size() ) };
+                mDrawCount = snapshotCount ? std::bit_ceil( snapshotCount ) : 0;
+                for ( auto &particle: mRenderData ) {
+                    // Unique tie-break IDs span both sources after the merge.
+                    particle.mRotationSoftness.w += core::as<core::f32>( mGpuDrawCount );
+                }
 
-                if ( previousDrawCount != mGpuDrawCount ) {
+                if ( previousDrawCount != mDrawCount ) {
                     for ( const auto &stage: mSortStages ) {
-                        if ( stage.mRequiredCount <= mGpuDrawCount ) {
+                        if ( stage.mRequiredCount <= mDrawCount ) {
                             graph.EnablePass( stage.mName );
                         }
                         else {
@@ -523,6 +530,24 @@ namespace mikoto::renderer {
                     if ( !mTextureDescriptors.empty() ) {
                         ctx.Copy( info.mTextureDescriptors, 0, mTextureDescriptors.data(), MKT_VECTOR_SIZE_BYTES( mTextureDescriptors ) );
                     }
+                }
+            } );
+    }
+
+    auto ParticleSimulationModule::RegisterCpuSnapshotUploadPass( FrameGraph &graph ) -> void {
+        graph.RegisterPass<ParticleSimulationInfo>(
+            "ParticleCpu_UploadMixedSnapshot",
+            FGPassType::eTransfer,
+            []( FGNodeBuilder &builder, ParticleSimulationInfo &info ) {
+                builder.UseResource( info.mParticlesBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            },
+            [this]( CommandContext &context, core::Blackboard &blackboard ) {
+                if ( !mRenderData.empty() ) {
+                    // Clearing precedes this upload; simulation writes only the
+                    // disjoint GPU span. The graph orders both before sorting.
+                    const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
+                    context.Copy( info.mParticlesBuffer, mGpuDrawCount * sizeof( ParticleRenderData ),
+                        mRenderData.data(), mRenderData.size() * sizeof( ParticleRenderData ) );
                 }
             } );
     }
@@ -545,7 +570,7 @@ namespace mikoto::renderer {
                 builder.UseResource( info.mParticlesBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
             },
             [this]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                if ( !mGpuDrawCount ) {
+                if ( !mDrawCount ) {
                     return;
                 }
 
@@ -553,12 +578,12 @@ namespace mikoto::renderer {
                 ctx.BindPipeline( info.mSortPipeline );
                 ctx.PushConstants( SortParameters{
                     .mOutput = ctx.GetDeviceBufferAddress( info.mParticlesBuffer ),
-                    .mCount = mGpuDrawCount,
+                    .mCount = mDrawCount,
                     .mStage = 0,
                     .mStride = 0,
                     .mClear = 1,
                 } );
-                ctx.Dispatch( ( mGpuDrawCount + 127 ) / 128, 1, 1 );
+                ctx.Dispatch( ( mDrawCount + 127 ) / 128, 1, 1 );
             } );
     }
 
@@ -633,7 +658,7 @@ namespace mikoto::renderer {
 
         // Each compare step needs a barrier before the next one can read its
         // results. Declaring separate passes lets the graph synchronize them.
-        for ( core::u32 stage{ 2 }; stage <= kMaxRenderedParticles; stage <<= 1 ) {
+        for ( core::u32 stage{ 2 }; stage <= kMaxSnapshotParticles; stage <<= 1 ) {
             for ( core::u32 stride{ stage >> 1 }; stride; stride >>= 1 ) {
                 const auto &sort{ mSortStages.emplace_back( SortStage{
                     .mName = string::Format( "ParticleGpu_Sort_{}_{}", stage, stride ),
@@ -649,10 +674,10 @@ namespace mikoto::renderer {
                         ctx.BindPipeline( info.mSortPipeline );
                         ctx.PushConstants( SortParameters{
                             .mOutput = ctx.GetDeviceBufferAddress( info.mParticlesBuffer ),
-                            .mCount = mGpuDrawCount,
+                            .mCount = mDrawCount,
                             .mStage = stage,
                             .mStride = stride } );
-                        ctx.Dispatch( ( mGpuDrawCount + 127 ) / 128, 1, 1 );
+                        ctx.Dispatch( ( mDrawCount + 127 ) / 128, 1, 1 );
                     } );
                 graph.DisablePass( sort.mName );
             }

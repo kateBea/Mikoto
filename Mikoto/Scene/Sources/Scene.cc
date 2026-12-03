@@ -74,7 +74,6 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
-#include <Renderer/Particle/ParticleSystem.hh>
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Component.hh>
@@ -1420,6 +1419,10 @@ namespace mikoto::scene {
     }
 
     static auto SerializeComponent( const ParticleSimulatorComponent &component, YAML::Emitter &emitter ) -> void {
+        // Simulation is per entity, while a reusable effect remains backend neutral.
+        emitter << YAML::BeginMap << YAML::Key << "SimulationMode" << YAML::Value
+                << static_cast<core::u32>( component.GetSimulationMode() )
+                << YAML::Key << "Effect" << YAML::Value;
         if ( const auto &effect{ component.GetEffect() } ) {
             effect->Serialize( emitter );
         }
@@ -1427,6 +1430,7 @@ namespace mikoto::scene {
             emitter << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 1
                     << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq << YAML::EndSeq << YAML::EndMap;
         }
+        emitter << YAML::EndMap;
     }
 
     static auto SerializeComponent( const AudioListenerComponent &listener, YAML::Emitter &emitter ) -> void {
@@ -2460,6 +2464,7 @@ namespace mikoto::scene {
             eastl::optional<RigidBodyComponent> mRigidBody{};
             eastl::optional<SphereColliderComponent> mSphere{};
             eastl::optional<AudioListenerComponent> mListener{};
+            renderer::ParticleSimulationMode mParticleSimulationMode{ renderer::ParticleSimulationMode::eCpu };
             asset::ParticleEffectHandle mParticleEffect{};
             eastl::optional<CloudComponent> mCloud{};
             eastl::optional<CloudInteractionComponent> mCloudInteraction{};
@@ -3076,7 +3081,12 @@ namespace mikoto::scene {
                 }
 
                 if ( const auto effect{ object["ParticleSimulatorComponent"] } ) {
-                    record.mParticleEffect = asset::ParticleEffect::Deserialize( effect );
+                    // Accept the old inline effect payload as well as the new
+                    // component wrapper; old scenes retain CPU simulation.
+                    record.mParticleEffect = asset::ParticleEffect::Deserialize( effect["Effect"] ? effect["Effect"] : effect );
+                    const auto mode{ effect["SimulationMode"].as<core::u32>( 0 ) };
+                    record.mParticleSimulationMode = mode == static_cast<core::u32>( renderer::ParticleSimulationMode::eGpu )
+                        ? renderer::ParticleSimulationMode::eGpu : renderer::ParticleSimulationMode::eCpu;
                 }
                 else if ( const auto legacyEmitter{ object["ParticleEmitterComponent"] } ) {
                     record.mParticleEffect = asset::ParticleEffect::Deserialize( legacyEmitter );
@@ -3711,7 +3721,9 @@ namespace mikoto::scene {
                 }
 
                 if ( record.mParticleEffect ) {
-                    entity->AddComponent<ParticleSimulatorComponent>().SetEffect( record.mParticleEffect );
+                    auto &simulator{ entity->AddComponent<ParticleSimulatorComponent>() };
+                    simulator.SetSimulationMode( record.mParticleSimulationMode );
+                    simulator.SetEffect( record.mParticleEffect );
                 }
 
                 if ( record.mCloudInteraction ) {
@@ -3909,7 +3921,6 @@ namespace mikoto::scene {
         // Renderer
         mRegistry.on_construct<MeshComponent>().connect<&OnMeshRendererAdded>();
 
-        mRegistry.on_construct<ParticleSimulatorComponent>().connect<&Scene::OnParticleSimulatorAdded>( this );
 
         mRegistry.on_construct<SkyboxMaterialComponent>().connect<&OnSkyboxMaterialAdded>();
 
@@ -3950,19 +3961,6 @@ namespace mikoto::scene {
         };
         mPhysicsWorld = physics::PhysicSystem::Get()->CreatePhysicsWorld( spec );
 
-        if ( auto *particles{ renderer::ParticleSystem::GetPtr() } ) {
-            particles->RegisterScene( *this );
-        }
-    }
-
-    auto Scene::OnParticleSimulatorAdded( entt::registry &, entt::entity ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        // Clear unregisters the scene. Reusing it, including deserialization,
-        // reconnects particle updates as soon as an emitter is added again.
-        if ( auto *particles{ renderer::ParticleSystem::GetPtr() } ) {
-            particles->RegisterScene( *this );
-        }
     }
 
     auto Scene::OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void {
@@ -4078,12 +4076,6 @@ namespace mikoto::scene {
         }
 
         mRegistry.clear();
-
-        // Clear is also used by the destructor; neither path may leave a
-        // dangling scene registration in the particle service.
-        if ( auto *particles{ renderer::ParticleSystem::GetPtr() } ) {
-            particles->UnRegisterScene( *this );
-        }
 
         mEntities.clear();
         mRootEntities.clear();
@@ -4503,6 +4495,32 @@ namespace mikoto::scene {
         return mSceneState == SceneState::eSimulating;
     }
 
+    auto Scene::HasGpuParticleSimulators() const -> bool {
+        for ( const auto entity: mRegistry.view<ParticleSimulatorComponent>() ) {
+            if ( mRegistry.get<ParticleSimulatorComponent>( entity ).GetSimulationMode() == renderer::ParticleSimulationMode::eGpu ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    auto Scene::UpdateParticles( core::f32 timeStep ) -> void {
+        MKT_BEGIN_PROFILER();
+        if ( !IsPlaying() && !IsSimulating() ) {
+            return;
+        }
+
+        // Scene updates publish script/keyframe transforms before spawning.
+        // Renderers only consume snapshots/ticks: extra viewports never advance
+        // an emitter twice, and idle scenes retain their paused particle state.
+        for ( auto [entity, simulator, transform, tag]:
+            mRegistry.view<ParticleSimulatorComponent, TransformComponent, TagComponent>().each() ) {
+            if ( tag.IsActive() ) {
+                simulator.Update( timeStep, transform.GetWorldTransform(), tag.GetGuid() );
+            }
+        }
+    }
+
     auto Scene::Update( core::f32 timeStep ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -4550,6 +4568,8 @@ namespace mikoto::scene {
         if ( mPhysicsWorld ) {
             mPhysicsWorld->Synchronize();
         }
+
+        UpdateParticles( timeStep );
 
         UpdateAudioListenerAndSources( timeStep );
 

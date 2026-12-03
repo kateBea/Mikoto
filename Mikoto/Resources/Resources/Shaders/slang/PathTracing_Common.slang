@@ -118,11 +118,15 @@ struct MaterialRecord {
     float4 mSpecularColorStrength;
     int4 mSpecularTextureInfo;
     uint4 mSpecularOptions;
+
+    // KHR_materials_iridescence; part of the fixed per-hit material prefix.
+    float4 mIridescence;
+    int4 mIridescenceTextureInfo;
 };
 
 // Complete CPU upload layout (raytracing::Material), used for stride only.
 // Keeping the array out of MaterialRecord prevents dynamic UV lookups from
-// materializing and repeatedly copying 480-byte local tables in raygen.
+// materializing and repeatedly copying the entire local UV table in raygen.
 struct MaterialStorageRecord {
     MaterialRecord mMaterial;
     float4 mTextureTransforms[MaterialTextureTransformRowCount];

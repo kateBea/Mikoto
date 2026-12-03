@@ -68,11 +68,19 @@ bool RefractSnell( float3 view, float3 normal, float eta, out float3 direction )
 // Keep total internal reflection physical when no transmitted direction exists.
 float3 GetDielectricReflection( Surface surface, float cosine, float eta ) {
     float exact = FresnelDielectric( cosine, eta );
-    if ( !surface.mHasCustomSpecular || exact >= 1.0 ) {
-        return float3( exact );
+    if ( exact >= 1.0 ) {
+        return float3( 1.0 );
     }
-    return GetSpecularFresnel( surface.mDielectricF0 * surface.mSpecularStrength,
-        surface.mSpecularStrength, cosine );
+
+    float3 fresnel = surface.mHasCustomSpecular ? GetSpecularFresnel( surface.mDielectricF0 * surface.mSpecularStrength, surface.mSpecularStrength, cosine ) : float3( exact );
+    if ( surface.mIridescence.x > 0.0 ) {
+        // Reflection/transmission selection and evaluation consume this same
+        // coloured Fresnel, retaining Snell directions and physical TIR.
+        float3 film = EvaluateThinFilmFresnel( 1.0, surface.mIridescence.y, cosine, surface.mIridescence.z, surface.mDielectricF0 * surface.mSpecularStrength );
+        fresnel = saturate( lerp( fresnel, film, surface.mIridescence.x ) );
+    }
+
+    return fresnel;
 }
 
 float EvaluateNormalizedFresnelBSSRDF( float eta, float cosine ) {

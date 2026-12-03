@@ -42,7 +42,7 @@
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
-#include <Renderer/Particle/ParticleSystem.hh>
+#include <Renderer/Particle/ParticleEmitter.hh>
 #include <Renderer/Postprocess/Gtao.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Texture.hh>
@@ -268,14 +268,6 @@ namespace mikoto::renderer {
          * can still require the wireframe pass when this overlay is disabled.
          */
         virtual auto SetEnablePolygonComplexity( bool enabled ) -> void = 0;
-
-
-        /**
-         * @brief Overrides the particle-simulation backend for this renderer.
-         * @param mode CPU/GPU override, or eastl::nullopt to follow ParticleSystem's mode.
-         * ForwardRenderer handles any required raster-graph replacement on Render().
-         */
-        virtual auto SetParticleSimulationMode( eastl::optional<ParticleSimulationMode> mode ) -> void = 0;
 
 
         /**

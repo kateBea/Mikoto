@@ -31,7 +31,9 @@ static const uint MaterialMapSheenColor = 11;
 static const uint MaterialMapSheenRoughness = 12;
 static const uint MaterialMapSpecularStrength = 13;
 static const uint MaterialMapSpecularColor = 14;
-static const uint MaterialTextureMapCount = 15;
+static const uint MaterialMapIridescence = 15;
+static const uint MaterialMapIridescenceThickness = 16;
+static const uint MaterialTextureMapCount = 17;
 static const uint MaterialTextureRowsPerMap = 2;
 static const uint MaterialTextureTransformRowCount = MaterialTextureMapCount * MaterialTextureRowsPerMap;
 

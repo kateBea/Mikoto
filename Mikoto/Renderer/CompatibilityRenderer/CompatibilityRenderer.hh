@@ -58,7 +58,6 @@ namespace mikoto::renderer {
 
         auto SetEnableInfiniteGrid( bool enabled ) -> void override;
         auto SetEnablePolygonComplexity( bool enabled ) -> void override;
-        auto SetParticleSimulationMode( eastl::optional<ParticleSimulationMode> mode ) -> void override;
 
         auto ResetPathAccumulation() -> void override;
         MKT_NODISCARD auto GetPathSampleCount() const -> core::u32 override;

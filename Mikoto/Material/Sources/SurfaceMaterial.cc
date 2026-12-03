@@ -49,6 +49,7 @@ namespace mikoto::material {
           mShadingModel{ other.mShadingModel },
           mSubsurface{ other.mSubsurface },
           mSurfaceShading{ other.mSurfaceShading },
+          mIridescence{ other.mIridescence },
           mSheen{ other.mSheen },
           mSpecular{ other.mSpecular },
           mDielectric{ other.mDielectric },
@@ -108,6 +109,7 @@ namespace mikoto::material {
 
         mShadingModel = props.Unlit ? ShadingModel::eUnlit : props.mShadingModel;
         SetSurfaceShading( props.mSurfaceShading );
+        SetIridescence( props.mIridescence );
         SetSheen( props.mSheen );
         SetSpecular( props.mSpecular );
         SetCheckerboard( props.mCheckerboard );
@@ -900,6 +902,30 @@ namespace mikoto::material {
         return mSpecular;
     }
 
+    auto SurfaceMaterial::SetIridescence( const IridescenceSettings &settings ) -> void {
+        auto value{ settings };
+        value.mFactor = glm::clamp( value.mFactor, 0.0f, 1.0f );
+        value.mIOR = glm::max( value.mIOR, 1.0f );
+        // These are texture endpoints, not sorted bounds: Khronos explicitly
+        // permits minimum > maximum to reverse the thickness texture's ramp.
+        value.mThicknessMinimum = glm::max( value.mThicknessMinimum, 0.0f );
+        value.mThicknessMaximum = glm::max( value.mThicknessMaximum, 0.0f );
+        value.mFactorTextureSet = glm::clamp( value.mFactorTextureSet, 0, 1 );
+        value.mThicknessTextureSet = glm::clamp( value.mThicknessTextureSet, 0, 1 );
+        if ( value.mFactor == mIridescence.mFactor && value.mIOR == mIridescence.mIOR &&
+             value.mThicknessMinimum == mIridescence.mThicknessMinimum && value.mThicknessMaximum == mIridescence.mThicknessMaximum &&
+             value.mFactorTextureSet == mIridescence.mFactorTextureSet && value.mThicknessTextureSet == mIridescence.mThicknessTextureSet ) {
+            return;
+        }
+
+        mIridescence = value;
+        BumpRevision();
+    }
+
+    auto SurfaceMaterial::GetIridescence() const -> const IridescenceSettings & {
+        return mIridescence;
+    }
+
     auto SurfaceMaterial::SetSheen( const SheenSettings &settings ) -> void {
         auto value{ settings };
         value.mColorFactor = glm::clamp( value.mColorFactor, core::float3{}, core::float3{ 1.0f } );
@@ -1111,6 +1137,7 @@ namespace mikoto::material {
         mShadingModel = eastl::move( value->mShadingModel );
         mSubsurface = value->mSubsurface;
         mSurfaceShading = value->mSurfaceShading;
+        mIridescence = value->mIridescence;
         mSheen = value->mSheen;
         mSpecular = value->mSpecular;
         mDielectric = value->mDielectric;
@@ -1289,6 +1316,16 @@ namespace mikoto::material {
         for ( core::u32 channel{}; channel < 3; ++channel ) {
             node["Specular"]["ColorFactor"].push_back( specular.mColorFactor[channel] );
         }
+
+        // KHR_materials_iridescence: texture bindings/transforms use the common
+        // map serializer below; keep their independent UV selections here.
+        const auto &iridescence{ GetIridescence() };
+        node["Iridescence"]["Factor"] = iridescence.mFactor;
+        node["Iridescence"]["IOR"] = iridescence.mIOR;
+        node["Iridescence"]["ThicknessMinimum"] = iridescence.mThicknessMinimum;
+        node["Iridescence"]["ThicknessMaximum"] = iridescence.mThicknessMaximum;
+        node["Iridescence"]["FactorTextureSet"] = iridescence.mFactorTextureSet;
+        node["Iridescence"]["ThicknessTextureSet"] = iridescence.mThicknessTextureSet;
 
         // KHR_materials_sheen: persist authoring controls independently of the base model.
         const auto &sheen{ GetSheen() };
@@ -1664,6 +1701,17 @@ namespace mikoto::material {
                 }
             }
             SetSpecular( settings );
+        }
+
+        if ( const auto iridescence{ node["Iridescence"] } ) {
+            IridescenceSettings settings{};
+            settings.mFactor = iridescence["Factor"].as<core::f32>( settings.mFactor );
+            settings.mIOR = iridescence["IOR"].as<core::f32>( settings.mIOR );
+            settings.mThicknessMinimum = iridescence["ThicknessMinimum"].as<core::f32>( settings.mThicknessMinimum );
+            settings.mThicknessMaximum = iridescence["ThicknessMaximum"].as<core::f32>( settings.mThicknessMaximum );
+            settings.mFactorTextureSet = iridescence["FactorTextureSet"].as<core::i32>( settings.mFactorTextureSet );
+            settings.mThicknessTextureSet = iridescence["ThicknessTextureSet"].as<core::i32>( settings.mThicknessTextureSet );
+            SetIridescence( settings );
         }
 
         if ( const auto sheen{ node["Sheen"] } ) {

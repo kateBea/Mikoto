@@ -27,6 +27,9 @@ struct Surface {
     float mSpecularStrength;
     bool mHasCustomSpecular;
 
+    // Sampled strength, film IOR and thickness (nm); zero strength bypasses it.
+    float3 mIridescence;
+
     // KHR_materials_sheen, sampled independently from the base GGX lobe.
     float3 mSheenColor;
     float mSheenRoughness;

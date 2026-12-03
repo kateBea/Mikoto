@@ -1222,7 +1222,6 @@ namespace mikoto::editor {
         },
             "editor_layer_stats" );
 
-        // Guizmos
         mActionManager->Bind( platform::KeyCode::Key_1, platform::ModKey::eControl, [this]() {
             MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + 1 (Translation Guizmo)" );
             ViewportPanel *scenePanel{ mPanelRegistry.Get<ViewportPanel>() };
@@ -1377,6 +1376,7 @@ namespace mikoto::editor {
             const ImGuiDockNodeFlags flags{ mEditorState->HasWorkspace() && mEditorState->mScreenPresentTarget == ScreenPresentTarget::ePanels
                                                 ? ImGuiDockNodeFlags_None
                                                 : ImGuiDockNodeFlags_KeepAliveOnly };
+
             // DockSpace lays out its tabs before the individual panels begin.
             const imgui::ImGuiScopedStyleVar tabPadding{ ImGuiStyleVar_FramePadding, imgui::kWindowTabPadding };
             ImGui::DockSpace( ImGui::GetID( "MikotoDockEditor" ), { 0.0f, 0.0f }, flags );
@@ -1431,18 +1431,14 @@ namespace mikoto::editor {
                 ImVec4{ 0.55f, 0.76f, 0.48f, 1.0f }, ImVec4{ 0.35f, 0.82f, 0.46f, 1.0f }, ImVec4{ 0.30f, 0.64f, 0.96f, 1.0f }
             };
 
-            const SceneState state{ mEditorState->mRuntimeActive ||
-                                            ( activeScene && activeScene->IsPlaying() )
-                                        ? SceneState::ePlaying
-                                    : activeScene && activeScene->IsSimulating() ? SceneState::eSimulating
-                                                                                 : SceneState::eIdle };
+            const SceneState state{ mEditorState->mRuntimeActive || ( activeScene && activeScene->IsPlaying() ) ? 
+                SceneState::ePlaying : activeScene && activeScene->IsSimulating() ? SceneState::eSimulating : SceneState::eIdle };
 
             float stateWidth{};
             const auto stateIndex{ core::as<core::usize>( state ) };
 
             for ( core::usize index{}; index < states.size(); ++index ) {
-                stateWidth = glm::max( stateWidth, ImGui::CalcTextSize( states[index] ).x +
-                                                       ImGui::CalcTextSize( stateIcons[index] ).x + ImGui::CalcTextSize( " " ).x );
+                stateWidth = glm::max( stateWidth, ImGui::CalcTextSize( states[index] ).x + ImGui::CalcTextSize( stateIcons[index] ).x + ImGui::CalcTextSize( " " ).x );
             }
 
             // Reserve the longest state label so playback changes cannot shift the next field.

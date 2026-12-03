@@ -41,6 +41,9 @@ MKT_DECLARE_SAMPLERS samplers;
 // offset.
 static const uint kWaterRefractionTapCount = 4;
 static const float kWaterGradientSampleOffset = .35;
+// Rest-plane units covered by one pixel; these filter wave detail, not the material BRDF.
+static const float kWaterNormalFadeStartFootprint = .5;
+static const float kWaterNormalFadeEndFootprint = 6.0;
 
 float WaterFresnel( float cosine, float f0 ) {
     return f0 + ( 1 - f0 ) * pow( 1 - saturate( cosine ), 5.0 );
@@ -260,17 +263,17 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float3 worldZ = mul( ( float3x3 )surface.mWorld, tangentZ );
     float3 n = cross( worldZ, worldX );
     n *= rsqrt( max( dot( n, n ), 1e-20 ) );
+    // Filter the outward wave normal before deciding which side is visible.
+    // At the horizon an unresolved crest could previously flip the side test,
+    // then force the filtered normal downward and select the wrong IOR ratio.
+    float footprint = max( length( ddx( input.mRestPosition ) ), length( ddy( input.mRestPosition ) ) );
+    float unresolved = smoothstep( kWaterNormalFadeStartFootprint, kWaterNormalFadeEndFootprint, footprint );
+    n = normalize( lerp( n, WaterUp( surface ), unresolved ) );
+
     bool underside = dot( n, v ) < 0;
     if ( underside ) {
         n = -n;
     }
-
-    // Estimate how much wave detail the current pixel can resolve. Unresolved slopes fade
-    // toward the mean normal while roughness retains their lost specular variance.
-    float footprint = max( length( ddx( input.mRestPosition ) ), length( ddy( input.mRestPosition ) ) );
-    float unresolved = smoothstep( .5, 6.0, footprint );
-    float3 up = underside ? -WaterUp( surface ) : WaterUp( surface );
-    n = normalize( lerp( n, up, unresolved ) );
 
     // The determinant measures horizontal area compression: 1 is flat water,
     // smaller values mark compressed crests. This is instant whitecap coverage,
@@ -283,8 +286,10 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float ior = surface.mOptics.x;
     float transmission = surface.mOptics.y;
     float thickness = surface.mOptics.z;
-    // Raise the specular lobe width as normal frequencies become unresolved.
-    float roughness = sqrt( lerp( surface.mColorRoughness.a * surface.mColorRoughness.a, max( surface.mColorRoughness.a * surface.mColorRoughness.a, .35 * .35 ), unresolved ) );
+    // Preserve the authored interface roughness. The old distance-driven 0.35
+    // floor broadened even flat water's reflection and darkened its grazing-angle
+    // BRDF into a horizon band. Roughness filtering needs actual slope variance.
+    float roughness = surface.mColorRoughness.a;
     float3 tint = surface.mColorRoughness.rgb;
     float ratio = ( ior - 1 ) / ( ior + 1 );
     float f0 = ratio * ratio;

@@ -90,7 +90,6 @@ namespace mikoto::editor {
     auto EditorApp::Run() -> void {
         while ( IsRunning() ) {
             Update();
-            MKT_PROFILE_FRAME();
         }
     }
 

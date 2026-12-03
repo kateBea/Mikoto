@@ -18,7 +18,11 @@
 #include <EASTL/fixed_hash_map.h>
 #include <EASTL/vector.h>
 
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
 #include <Filesystem/File.hh>
+#include <Filesystem/Path.hh>
 
 #include <Assets/Image.hh>
 

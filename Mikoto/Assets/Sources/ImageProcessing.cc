@@ -70,6 +70,10 @@ namespace mikoto::asset {
     constexpr core::usize kBlocksPerGroup{ 256 };
     constexpr core::usize kSerialBlockLimit{ 512 };
 
+    // Bits select BC7 modes: 0-3 store RGB with implicit alpha 255; 4-7 encode RGBA.
+    constexpr core::ubyte kBc7RgbModeMask{ 0x0F };
+    constexpr core::ubyte kBc7RgbaModeMask{ 0xFF };
+
     struct CompressionActivity;
 
     struct CompressionActivities {
@@ -472,6 +476,7 @@ namespace mikoto::asset {
 
                 core::ubyte rgba[64]{};
                 core::u16 rgbHalf[48]{};
+                bool isOpaqueBlock{ true };
 
                 for ( core::u32 y{}; y < kBlockWidth; ++y ) {
                     for ( core::u32 x{}; x < kBlockWidth; ++x ) {
@@ -485,11 +490,24 @@ namespace mikoto::asset {
                             }
                         } else {
                             eastl::copy_n( bytes + pixel * 4, 4, rgba + ( y * 4 + x ) * 4 );
+                            isOpaqueBlock = isOpaqueBlock && bytes[pixel * 4 + 3] == 255;
                         }
                     }
                 }
 
                 auto* destination{ blocks.data() + block * kBlockBytes };
+
+                if ( !hdr ) {
+                    // Combined RGB/alpha modes can turn opaque alpha 255 into 254.
+                    // Bistro marks opaque walls as BLEND, so that quantization makes
+                    // texels fail opaque coverage in depth, G-buffer and shadow passes.
+                    // The pinned codec ignores colourRestrict at quality >= 0.5; use
+                    // an explicit RGB-only mask for opaque blocks and retain all modes
+                    // for blocks containing authored transparency. Each job owns its options.
+                    // https://compressonator.readthedocs.io/en/latest/developer_sdk/cmp_core/index.html#bc7-alpha-options
+                    // https://github.com/GPUOpen-Tools/compressonator/blob/9da0bc2be8d095adfab04ba9262e94842b48dac2/cmp_core/shaders/bc7_encode_kernel.cpp
+                    SetMaskBC7( codec.mOptions, isOpaqueBlock ? kBc7RgbModeMask : kBc7RgbaModeMask );
+                }
 
                 // The BC6 core API consumes packed RGB half floats, with stride in shorts.
                 const auto status{ hdr ? CompressBlockBC6( rgbHalf, 12, destination, codec.mOptions ) : 
@@ -733,9 +751,11 @@ namespace mikoto::asset {
 
         const auto modified{ std::filesystem::last_write_time( native ).time_since_epoch().count() };
         const auto size{ std::filesystem::file_size( native ) };
+        // Older BC7 caches can contain fractional alpha introduced by compression,
+        // even for opaque source images. Re-encode them with opaque-block protection.
         const filesystem::Path cached{ cacheDirectory.GetPathTyped<std::filesystem::path>() /
                                        string::Format( "{}", GetHashedAssetID( source ) ).c_str() /
-                                       string::Format( "texture-v2-{}-{}.ktx2", modified, size ).c_str() };
+                                       string::Format( "texture-v3-{}-{}.ktx2", modified, size ).c_str() };
 
         if ( cached.Exists() ) {
             try {

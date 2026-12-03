@@ -92,9 +92,10 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto InitContext() -> void;
-        auto InitializeSlang() -> void;
-        auto ClearUnusedSlangContexts() -> void;
         auto InitGuiService() -> void;
+        auto InitializeSlang() -> void;
+
+        auto ClearUnusedSlangContexts() -> void;
 
     private:
         platform::IWindow* mWindow{ nullptr };

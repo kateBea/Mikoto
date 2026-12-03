@@ -191,9 +191,11 @@ namespace mikoto::renderer {
         SlangCompilerContext *available{};
         {
             std::unique_lock lock{ mSlangMutex };
+
             mSlangAvailable.wait( lock, [this] {
                 return mSlangStopping || mSlangCompilers.size() < mSlangSessionLimit ||
-                       std::any_of( mSlangCompilers.begin(), mSlangCompilers.end(), []( const auto &context ) {
+                       std::any_of( mSlangCompilers.begin(), mSlangCompilers.end(), 
+                           []( const auto &context ) {
                            return !context->mInUse;
                        } );
             } );

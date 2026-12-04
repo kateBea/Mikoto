@@ -59,7 +59,7 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER_NAMED();
 
         auto& info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
-        const auto source{ graph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage };
+
         const auto sampler{ graph.Create( FGSamplerDescription{}
             .SetName( "Tonemap_LinearClamp" )
             .SetFilter( SamplerFilter::eLinear )
@@ -93,18 +93,20 @@ namespace mikoto::renderer {
         graph.RegisterPass(
             "Tonemap",
             FGPassType::eGraphics,
-            [source]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
+            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
                 auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
+                auto &postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
 
                 // The before-stage input can be raster camera effects or accumulated path-traced HDR.
-                builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( blackboard.Get<PostProcessModuleInfo>().mBloomResult, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( postProcessData.mBloomResult, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( postProcessData.mBeforeToneMapping.mColorImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
                 builder.UseResource( geometryData.mTonemapColor, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
             },
-            [this, source, sampler]( CommandContext& ctx, core::Blackboard& blackboard ) {
+            [this, sampler]( CommandContext& ctx, core::Blackboard& blackboard ) {
                 const auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
-                const auto& post{ blackboard.Get<PostProcessModuleInfo>() };
+                const auto& postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
+                const auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
 
                 struct DrawParams {
                     core::u32 mFinalImageID{};
@@ -120,16 +122,16 @@ namespace mikoto::renderer {
                     core::u32 mBloomEnabled{};
                     core::u32 mVisualizeDepthOfField{};
                 } params{
-                    .mFinalImageID = ctx.PushSRV( source ),
+                    .mFinalImageID = ctx.PushSRV( postProcessData.mBeforeToneMapping.mColorImage ),
                     .mBasicSamplerID = ctx.PushSampler( sampler ),
                     .mExposure = mExposure,
                     .mGamma = mGamma,
                     .mToneMapType = core::as<core::i32>( mToneMapType ),
-                    .mBloomImageID = ctx.PushSRV( post.mBloomResult ),
-                    .mBloomSamplerID = ctx.PushSampler( post.mBloomSampler ),
-                    .mBloomIntensity = post.mBloomSettings.mIntensity,
-                    .mBloomEnabled = post.mBloomSettings.mEnabled && post.mBloomSettings.mIntensity > 0.0f ? 1u : 0u,
-                    .mVisualizeDepthOfField = blackboard.Get<DisplayEffectsModuleInfo>().mVisualizeDepthOfField ? 1u : 0u
+                    .mBloomImageID = ctx.PushSRV( postProcessData.mBloomResult ),
+                    .mBloomSamplerID = ctx.PushSampler( postProcessData.mBloomSampler ),
+                    .mBloomIntensity = postProcessData.mBloomSettings.mIntensity,
+                    .mBloomEnabled = postProcessData.mBloomSettings.mEnabled && postProcessData.mBloomSettings.mIntensity > 0.0f ? 1u : 0u,
+                    .mVisualizeDepthOfField = displayEffectsData.mVisualizeDepthOfField ? 1u : 0u
                 };
 
                 ctx.PushConstants( params );

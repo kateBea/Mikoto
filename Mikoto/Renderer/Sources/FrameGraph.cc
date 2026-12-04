@@ -163,17 +163,18 @@ namespace mikoto::renderer {
         return mContexts->mValues.at( name );
     }
 
-    auto FGNodeControl::RegisterContext( const eastl::string &name, FrameGraphPass &node,
+    auto FGNodeControl::RegisterContext( 
+        const eastl::string &name, FrameGraphPass &node,
         FGResourceManager &resources, FrameGraphDescriptorAllocator &descriptors,
         rhi::PipelineLayoutHandle pipelineLayout, FGStatisticsManager &statistics ) -> void {
         // Recompilation can replace GPU generations; recreate contexts to discard
         // cached native pointers and BLASes before the next execution.
-        mContexts->mValues.insert_or_assign( name, CommandContext{
-                                                       &node, &resources, &descriptors, eastl::move( pipelineLayout ), &statistics } );
+        mContexts->mValues.insert_or_assign( name, CommandContext{ &node, &resources, &descriptors, eastl::move( pipelineLayout ), &statistics } );
     }
 
     auto FGNodeControl::Clear() -> void {
         MKT_BEGIN_PROFILER();
+
         mContexts->mValues.clear();
         mResources.clear();
         mNodes.clear();
@@ -184,7 +185,6 @@ namespace mikoto::renderer {
     }
 
     auto FGNodeBuilder::UseResource( FGTextureHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
-        MKT_BEGIN_PROFILER();
         UseResource( handle.mHandle, stage, access, FGResourceType::eTexture );
     }
 
@@ -197,7 +197,6 @@ namespace mikoto::renderer {
     }
 
     auto FGNodeBuilder::UseResource( FGBufferHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
-        MKT_BEGIN_PROFILER();
         UseResource( handle.mHandle, stage, access, FGResourceType::eBuffer );
     }
 
@@ -226,9 +225,7 @@ namespace mikoto::renderer {
 
         const auto resource{ mNodeControl->mResources.find( handle ) };
         if ( handle == 0 || resource == mNodeControl->mResources.end() || resource->second.mVersions.empty() ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' uses an unregistered resource (handle {}).",
-                mGraphNode->mName.c_str(), handle )
-                    .c_str() );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' uses an unregistered resource (handle {}).", mGraphNode->mName.c_str(), handle ).c_str() );
         }
 
         if ( const auto existing{ mGraphNode->mResourceStates.find( handle ) }; existing != mGraphNode->mResourceStates.end() ) {
@@ -257,13 +254,14 @@ namespace mikoto::renderer {
             TrackRead( handle );
         }
 
-        mGraphNode->mResourceStates.emplace( handle, FGResourceTrack{
-                                                         .mStages = { stage },
-                                                         .mAccess = access } );
+        mGraphNode->mResourceStates.emplace( handle, 
+            FGResourceTrack{
+                .mStages = { stage },
+                .mAccess = access 
+            } );
     }
 
     auto FGNodeBuilder::TrackRead( FGResourceHandle handle ) -> void {
-        MKT_BEGIN_PROFILER();
         MKT_ASSERT( handle != 0, "Invalid resource handle" );
         auto &resourceLatestVersion{ mNodeControl->mResources[handle].mVersions.back() };
 
@@ -421,9 +419,10 @@ namespace mikoto::renderer {
         // before any image consumers. Keep the existing
         // single graphics batch for every other pass.
         RecordVideoCommands();
+        
         mVideoRecordedThisFrame = mScheduler->HasVideoWork();
-        RecordGraphicsCommands();
 
+        RecordGraphicsCommands();
         SubmitRecordedCommands();
 
         // Keep history for live pictures without retaining every allocation from past seeks.
@@ -526,8 +525,10 @@ namespace mikoto::renderer {
 #endif
             mGpuProfiler->BeginPass( *mGraphicsCommands, pass.mName );
             const auto &barriers{ mExecutionPlan->mBarriers.at( passName ) };
+
             ctx.ResetCallCounts();
             ctx.SubmitBarriers( barriers );
+            
             SubmitRuntimeTextureBarriers( pass, ctx );
 
             Timer timer{ false };
@@ -544,7 +545,9 @@ namespace mikoto::renderer {
 
             stats.mLastExecutionTime = elapsed;
             stats.mCommands = ctx.GetStatistics();
+
             ++mExecutedPassCount;
+            
             stats.mDrawCallCount = ctx.GetDrawCallCount();
             stats.mDispatchCallCount = ctx.GetDispatchCallCount();
 

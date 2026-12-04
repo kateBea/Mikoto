@@ -19,13 +19,11 @@
 namespace mikoto::renderer::rhi {
 
     auto SubmitInfo::AddCommandList( CommandListHandle cmd ) -> SubmitInfo & {
-        MKT_BEGIN_PROFILER();
         mCommands.emplace_back( cmd );
         return *this;
     }
 
     auto SubmitInfo::AddWait( FenceHandle fence, core::u64 value ) -> SubmitInfo & {
-        MKT_BEGIN_PROFILER();
         mWaits.emplace_back( SignalInfo{
             .mSignalValue = value,
             .mSignalFence = eastl::move( fence ) } );
@@ -34,7 +32,6 @@ namespace mikoto::renderer::rhi {
     }
 
     auto SubmitInfo::AddSignal( FenceHandle fence, core::u64 value ) -> SubmitInfo & {
-        MKT_BEGIN_PROFILER();
         mSignals.emplace_back( SignalInfo{
             .mSignalValue = value,
             .mSignalFence = eastl::move( fence ) } );
@@ -43,19 +40,16 @@ namespace mikoto::renderer::rhi {
     }
 
     auto SubmitInfo::AddCommandLists( eastl::span<CommandListHandle> commands ) -> SubmitInfo & {
-        MKT_BEGIN_PROFILER();
         mCommands.insert( mCommands.end(), commands.begin(), commands.end() );
         return *this;
     }
 
     auto SubmitInfo::AddWaits( eastl::span<SignalInfo> signals ) -> SubmitInfo & {
-        MKT_BEGIN_PROFILER();
         mWaits.insert( mWaits.end(), signals.begin(), signals.end() );
         return *this;
     }
 
     auto SubmitInfo::AddSignals( eastl::span<SignalInfo> signals ) -> SubmitInfo & {
-        MKT_BEGIN_PROFILER();
         mSignals.insert( mSignals.end(), signals.begin(), signals.end() );
         return *this;
     }

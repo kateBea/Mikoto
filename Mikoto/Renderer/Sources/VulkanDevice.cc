@@ -964,17 +964,14 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Device::GetActive11Features() const -> const VkPhysicalDeviceVulkan11Features & {
-        MKT_BEGIN_PROFILER();
         return mEnabled11Features;
     }
 
     auto Device::GetActive12Features() const -> const VkPhysicalDeviceVulkan12Features & {
-        MKT_BEGIN_PROFILER();
         return mEnabled12Features;
     }
 
     auto Device::GetActive13Features() const -> const VkPhysicalDeviceVulkan13Features & {
-        MKT_BEGIN_PROFILER();
         return mEnabled13Features;
     }
 

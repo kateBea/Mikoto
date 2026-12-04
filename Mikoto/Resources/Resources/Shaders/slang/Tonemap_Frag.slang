@@ -72,8 +72,7 @@ FSOutput main( FSInput input ) {
     }
 
     if ( parameters.mBloomEnabled != 0 ) {
-        float3 bloom =
-                textures[parameters.mBloomImageID].SampleLevel( samplers[parameters.mBloomSamplerID], input.mUV, 0 ).rgb;
+        float3 bloom = textures[parameters.mBloomImageID].SampleLevel( samplers[parameters.mBloomSamplerID], input.mUV, 0 ).rgb;
         color = BloomComposite( color, bloom, parameters.mBloomIntensity );
     }
 

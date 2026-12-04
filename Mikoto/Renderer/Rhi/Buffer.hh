@@ -217,11 +217,13 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetGpuDeviceAddress() -> DeviceAddress = 0;
 
+
         /**
          * Returns the Shader virtual address, or @ref kNullDeviceAddress when unavailable.
          * @returns The result of GetShaderDeviceAddress, can be used to directly access resources within shaders.
          */
         MKT_NODISCARD virtual auto GetShaderDeviceAddress() -> DeviceAddress = 0;
+
 
         /**
          * Returns the intended uses declared for this buffer.
@@ -229,11 +231,13 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetUsage() const -> BufferUsageFlags = 0;
 
+
         /**
          * Returns the logical data classification of this buffer.
          * @returns The result of GetDataType.
          */
         MKT_NODISCARD virtual auto GetDataType() const -> BufferDataType = 0;
+
 
         /**
          * Returns retained CPU upload contents, if initialization data was preserved.
@@ -241,17 +245,20 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetData() const -> memory::BufferSpanHandle = 0;
 
+
         /**
          * Returns the total logical size of the buffer in bytes.
          * @returns The result of GetSizeBytes.
          */
         MKT_NODISCARD virtual auto GetSizeBytes() const -> core::usize = 0;
 
+
         /**
          * Returns the element format, or @ref Format::eUnknown for unformatted buffers.
          * @returns The result of GetFormat.
          */
         MKT_NODISCARD virtual auto GetFormat() const -> Format = 0;
+
 
         /**
          * Returns the element count, inferring it for raw formatted buffers.

@@ -352,6 +352,7 @@ namespace mikoto::renderer {
 
     auto ParticleEmitterInstance::Stop( bool clear ) -> void {
         mEmitting = false;
+
         // A draining emitter keeps integrating old particles but produces no new ones.
         mPlayback = clear ? ParticlePlayback::eStopped : ParticlePlayback::ePlaying;
 
@@ -452,42 +453,51 @@ namespace mikoto::renderer {
     }
 
     auto ParticleEmitterInstance::Spawn( const core::float4x4 &world ) -> void {
-        const auto &s{ mEmitter->GetSettings() };
-        const core::f32 phi{ Random() * glm::two_pi<core::f32>() };
+        const auto &emitterSettings{ mEmitter->GetSettings() };
+
         const core::f32 z{ Random() * 2.0f - 1.0f };
+        const core::f32 phi{ Random() * glm::two_pi<core::f32>() };
         const core::f32 radial{ glm::sqrt( eastl::max( 0.0f, 1.0f - z * z ) ) };
+
         // cbrt gives uniform volume density rather than clustering toward the center.
-        const core::float3 offset{ core::float3{ radial * glm::cos( phi ), z, radial * glm::sin( phi ) } * ( s.mRadius * std::cbrt( Random() ) ) };
-        const auto tangent{ glm::normalize( glm::cross( s.mDirection, glm::abs( s.mDirection.y ) < 0.99f ? core::float3{ 0, 1, 0 } : core::float3{ 1, 0, 0 } ) ) };
-        const auto bitangent{ glm::cross( s.mDirection, tangent ) };
-        const core::f32 cosTheta{ glm::mix( glm::cos( glm::radians( s.mConeAngle ) ), 1.0f, Random() ) };
-        const core::f32 sinTheta{ glm::sqrt( eastl::max( 0.0f, 1.0f - cosTheta * cosTheta ) ) };
+        const core::float3 offset{ core::float3{ radial * glm::cos( phi ), z, radial * glm::sin( phi ) } * ( emitterSettings.mRadius * std::cbrt( Random() ) ) };
+        
+        const auto tangent{ glm::normalize( glm::cross( emitterSettings.mDirection, glm::abs( emitterSettings.mDirection.y ) < 0.99f ? core::float3{ 0, 1, 0 } : core::float3{ 1, 0, 0 } ) ) };
+        const auto bitangent{ glm::cross( emitterSettings.mDirection, tangent ) };
+        
         const core::f32 angle{ Random() * glm::two_pi<core::f32>() };
-        const auto localDirection{ s.mDirection * cosTheta + ( tangent * glm::cos( angle ) + bitangent * glm::sin( angle ) ) * sinTheta };
+        const core::f32 cosTheta{ glm::mix( glm::cos( glm::radians( emitterSettings.mConeAngle ) ), 1.0f, Random() ) };
+        const core::f32 sinTheta{ glm::sqrt( eastl::max( 0.0f, 1.0f - cosTheta * cosTheta ) ) };
+        
+        const auto localDirection{ emitterSettings.mDirection * cosTheta + ( tangent * glm::cos( angle ) + bitangent * glm::sin( angle ) ) * sinTheta };
         auto direction{ core::float3{ world * core::float4{ localDirection, 0 } } };
+        
         const auto directionLength{ glm::length( direction ) };
-        direction = directionLength > 0.0001f ? direction / directionLength : s.mDirection;
-        auto &p{ mParticles.emplace_back() };
-        p.mPosition = core::float3{ world * core::float4{ offset, 1 } };
-        p.mVelocity = direction * s.mSpeed * ( 1.0f + ( Random() * 2.0f - 1.0f ) * s.mSpeedVariation );
-        p.mLifetime = s.mLifetime * ( 1.0f + ( Random() * 2.0f - 1.0f ) * s.mLifetimeVariation );
-        p.mRotation = Random() * glm::two_pi<core::f32>();
+        direction = directionLength > 0.0001f ? direction / directionLength : emitterSettings.mDirection;
+        auto &particle{ mParticles.emplace_back() };
+
+        particle.mRotation = Random() * glm::two_pi<core::f32>();
+        particle.mPosition = core::float3{ world * core::float4{ offset, 1 } };
+        particle.mLifetime = emitterSettings.mLifetime * ( 1.0f + ( Random() * 2.0f - 1.0f ) * emitterSettings.mLifetimeVariation );
+        particle.mVelocity = direction * emitterSettings.mSpeed * ( 1.0f + ( Random() * 2.0f - 1.0f ) * emitterSettings.mSpeedVariation );
 
         const auto tint{ mEmitter->GetTint() };
-        p.mAcceleration = s.mAcceleration;
-        p.mDrag = s.mDrag;
-        p.mAngularSpeed = s.mAngularSpeed;
-        p.mSoftness = s.mSoftness;
+        particle.mAcceleration = emitterSettings.mAcceleration;
+        particle.mDrag = emitterSettings.mDrag;
+        particle.mAngularSpeed = emitterSettings.mAngularSpeed;
+        particle.mSoftness = emitterSettings.mSoftness;
+
         // Capture animation at birth so live authoring only changes new particles.
-        p.mFadeIn = s.mFadeEnabled ? s.mFadeIn : 0.0f;
-        p.mFadeOut = s.mFadeEnabled ? s.mFadeOut : 0.0f;
-        p.mStartSize = s.mStartSize;
-        p.mEndSize = s.mEndSize;
-        p.mStartColor = s.mStartColor * tint;
-        p.mEndColor = s.mEndColor * tint;
-        p.mTextureIndex = mSpawnTextureIndex;
+        particle.mFadeIn = emitterSettings.mFadeEnabled ? emitterSettings.mFadeIn : 0.0f;
+        particle.mFadeOut = emitterSettings.mFadeEnabled ? emitterSettings.mFadeOut : 0.0f;
+        particle.mStartSize = emitterSettings.mStartSize;
+        particle.mEndSize = emitterSettings.mEndSize;
+        particle.mStartColor = emitterSettings.mStartColor * tint;
+        particle.mEndColor = emitterSettings.mEndColor * tint;
+        particle.mTextureIndex = mSpawnTextureIndex;
+
         const auto &material{ mEmitter->GetMaterial() };
-        p.mBloomIntensity = material && material->IsBloomEnabled() ? material->GetBloomIntensity() : 0.0f;
+        particle.mBloomIntensity = material && material->IsBloomEnabled() ? material->GetBloomIntensity() : 0.0f;
 
         if ( mSpawnTextureIndex != kInvalidParticleTextureIndex ) {
             ++mTextureSlots[mSpawnTextureIndex].mLiveCount;
@@ -495,42 +505,44 @@ namespace mikoto::renderer {
     }
 
     auto ParticleEmitterInstance::Step( core::f32 dt, const core::float4x4 &world ) -> void {
-        const auto &s{ mEmitter->GetSettings() };
+        const auto &emitterSettings{ mEmitter->GetSettings() };
+
         // Swap-remove expired particles. Rendering sorts a separate snapshot, so
         // simulation storage never needs stable ordering or per-particle allocations.
-        for ( core::usize i{}; i < mParticles.size(); ) {
-            auto &p{ mParticles[i] };
-            p.mAge += dt;
+        for ( core::usize i{}; i < mParticles.size(); ++i ) {
+            auto& particle{ mParticles[i] };
+            particle.mAge += dt;
 
-            if ( p.mAge >= p.mLifetime ) {
-                if ( p.mTextureIndex != kInvalidParticleTextureIndex ) {
-                    --mTextureSlots[p.mTextureIndex].mLiveCount;
+            if ( particle.mAge >= particle.mLifetime ) {
+                if ( particle.mTextureIndex != kInvalidParticleTextureIndex ) {
+                    --mTextureSlots[particle.mTextureIndex].mLiveCount;
                 }
 
-                p = mParticles.back();
+                particle = mParticles.back();
                 mParticles.pop_back();
                 continue;
             }
 
-            const core::f32 damping{ glm::exp( -p.mDrag * dt ) };
-            p.mVelocity = ( p.mVelocity + p.mAcceleration * dt ) * damping;
-            p.mPosition += p.mVelocity * dt;
-            p.mRotation += p.mAngularSpeed * dt;
-            ++i;
+            const core::f32 damping{ glm::exp( -particle.mDrag * dt ) };
+
+            particle.mVelocity = ( particle.mVelocity + particle.mAcceleration * dt ) * damping;
+            particle.mPosition += particle.mVelocity * dt;
+            particle.mRotation += particle.mAngularSpeed * dt;
         }
 
-        const core::f32 emissionTime{ s.mLooping ? dt : eastl::clamp( s.mDuration - mElapsed, 0.0f, dt ) };
+        const core::f32 emissionTime{ emitterSettings.mLooping ? dt : eastl::clamp( emitterSettings.mDuration - mElapsed, 0.0f, dt ) };
         mElapsed += dt;
 
         if ( !mEmitting ) {
             return;
         }
 
-        mEmissionAccumulator += s.mEmissionRate * emissionTime;
+        mEmissionAccumulator += emitterSettings.mEmissionRate * emissionTime;
         const auto requested{ static_cast<core::u32>( mEmissionAccumulator ) };
         mEmissionAccumulator -= requested;
+
         // Reducing capacity lets existing particles expire naturally.
-        const auto available{ s.mMaxParticles - eastl::min( s.mMaxParticles, core::as<core::u32>( mParticles.size() ) ) };
+        const auto available{ emitterSettings.mMaxParticles - eastl::min( emitterSettings.mMaxParticles, core::as<core::u32>( mParticles.size() ) ) };
         const auto count{ eastl::min( requested, available ) };
         mDroppedParticles += requested - count;
 

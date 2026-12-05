@@ -35,7 +35,14 @@ namespace mikoto::renderer::d3d11 {
     using namespace mikoto::renderer::rhi;
 
     Buffer::Buffer( const renderer::rhi::BufferCreateDescription &description )
-        : mUploadContents{ description.mSpanHandle }, mElementCount{ description.mElementCount }, mElementSize{ description.mElementSize }, mDataType{ description.mDataType }, mUsage{ description.mUsageFlags }, mInitialState{ description.mInitialState }, mIsVolatile{ description.mIsVolatile }, mMaxVersions{ description.mMaxVersions }, mFormat{ description.mFormat } {
+        : mUploadContents{ description.mSpanHandle },
+          mElementCount{ description.mElementCount },
+          mElementSize{ description.mElementSize },
+          mDataType{ description.mDataType },
+          mUsage{ description.mUsageFlags },
+          mIsVolatile{ description.mIsVolatile },
+          mMaxVersions{ description.mMaxVersions },
+          mFormat{ description.mFormat } {
         mHeapType = description.mHeapType;
         mResourceType = description.mResourceType;
     }

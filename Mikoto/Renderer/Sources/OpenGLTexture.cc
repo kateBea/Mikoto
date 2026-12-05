@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 #include <cstring>
 
 #include <EASTL/algorithm.h>
@@ -28,8 +27,27 @@
 
 namespace mikoto::renderer::opengl {
 
+    auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
+        return mInitialLayout;
+    }
+
     Texture::Texture( const renderer::rhi::TextureCreateDescription &desc, eastl::shared_ptr<DeviceState> state, GLuint native )
-        : mWidth{ desc.mWidth }, mHeight{ desc.mHeight }, mDepth{ desc.mDimension == rhi::TextureDimension::eTexture3D ? desc.mDepth : 1u }, mMipCount{ desc.mMipCount }, mImageData{ desc.mImageHandle }, mBufferSpan{ desc.mBufferSpan }, mFormat{ desc.mFormat }, mDimension{ desc.mDimension }, mTextureUsage{ desc.mUsage }, mMultisampling{ desc.mMultisampling }, mInitialState{ desc.mInitialState }, mSubResources{ desc.mSubresourceSet }, mState{ eastl::move( state ) }, mName{ native }, mOwned{ native == 0 }, mKeepInitializers{ desc.mKeepInitializerResources } {
+        : mWidth{ desc.mWidth },
+          mHeight{ desc.mHeight },
+          mDepth{ desc.mDimension == rhi::TextureDimension::eTexture3D ? desc.mDepth : 1u },
+          mMipCount{ desc.mMipCount },
+          mImageData{ desc.mImageHandle },
+          mBufferSpan{ desc.mBufferSpan },
+          mFormat{ desc.mFormat },
+          mDimension{ desc.mDimension },
+          mTextureUsage{ desc.mUsage },
+          mMultisampling{ desc.mMultisampling },
+          mInitialLayout{ desc.mInitialLayout },
+          mSubResources{ desc.mSubresourceSet },
+          mState{ eastl::move( state ) },
+          mName{ native },
+          mOwned{ native == 0 },
+          mKeepInitializers{ desc.mKeepInitializerResources } {
         mHeapType = desc.mHeapType;
         mResourceType = desc.mResourceType;
     }
@@ -146,7 +164,6 @@ namespace mikoto::renderer::opengl {
             mBufferSpan.Reset();
         }
 
-        SetResourceState( mInitialState );
         mIsAllocated = true;
     }
 
@@ -385,7 +402,15 @@ namespace mikoto::renderer::opengl {
     }
 
     Sampler::Sampler( const renderer::rhi::SamplerCreateDescription &desc, eastl::shared_ptr<DeviceState> state )
-        : mMipLevels{ desc.mMipLevels }, mMinFilter{ desc.mMinFilter }, mMagFilter{ desc.mMagFilter }, mWrapU{ desc.mWrapU }, mWrapV{ desc.mWrapV }, mWrapW{ desc.mWrapW }, mBorderColor{ desc.mBorderColor }, mDesc{ desc }, mState{ eastl::move( state ) } {
+        : mMipLevels{ desc.mMipLevels },
+          mMinFilter{ desc.mMinFilter },
+          mMagFilter{ desc.mMagFilter },
+          mWrapU{ desc.mWrapU },
+          mWrapV{ desc.mWrapV },
+          mWrapW{ desc.mWrapW },
+          mBorderColor{ desc.mBorderColor },
+          mDesc{ desc },
+          mState{ eastl::move( state ) } {
     }
 
     Sampler::~Sampler() {

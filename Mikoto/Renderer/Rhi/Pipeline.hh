@@ -60,7 +60,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetShader( ShaderModuleHandle shader ) -> InputLayoutCreateDescription&;
 
-
         /**
          * Sets the value handled by SetBindings.
          *
@@ -68,7 +67,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetBindings.
          */
         auto SetBindings( eastl::span<const VertexBindingDescription> items ) -> InputLayoutCreateDescription&;
-
 
         /**
          * Sets the value handled by SetAttributes.
@@ -78,7 +76,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetAttributes( eastl::span<const VertexAttributeDescription> items ) -> InputLayoutCreateDescription&;
 
-
         /**
          * Adds the supplied value through PushBinding.
          *
@@ -86,7 +83,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of PushBinding.
          */
         auto PushBinding( const VertexBindingDescription& desc ) -> InputLayoutCreateDescription&;
-
 
         /**
          * Adds the supplied value through PushAttribute.
@@ -108,7 +104,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetNumAttributes.
          */
         MKT_NODISCARD virtual auto GetNumAttributes() const -> core::u32 = 0;
-
 
         /**
          * Returns the vertex attribute at @p index.
@@ -135,7 +130,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetRegisterSpace() const -> core::u32 = 0;
 
-
         /**
          * Returns whether this layout represents bindless descriptor arrays.
          * @returns The result of IsBindless.
@@ -150,7 +144,6 @@ namespace mikoto::renderer::rhi {
          * Creates the native binding-layout object.
          */
         auto Initialize() -> void override = 0;
-
 
         /**
          * Releases the native binding-layout object.
@@ -175,7 +168,6 @@ namespace mikoto::renderer::rhi {
          */
         auto Initialize() -> void override = 0;
 
-
         /**
          * Releases the native pipeline-layout object.
          */
@@ -192,7 +184,6 @@ namespace mikoto::renderer::rhi {
         ShaderFlags mPushConstantsVisibility{ ShaderFlagsBits::All };
         eastl::fixed_vector<BindingLayoutHandle, kMaxBindingLayouts> mBindingLayouts{};
 
-
         /**
          * Sets the value handled by SetPushConstantSize.
          *
@@ -201,7 +192,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetPushConstantSize( core::usize size ) -> PipelineLayoutCreateDescription&;
 
-
         /**
          * Sets the value handled by SetPushConstantsVisibility.
          *
@@ -209,7 +199,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetPushConstantsVisibility.
          */
         auto SetPushConstantsVisibility( ShaderFlags stage ) -> PipelineLayoutCreateDescription&;
-
 
         /**
          * Adds the supplied value through AddBindingLayout.
@@ -233,13 +222,11 @@ namespace mikoto::renderer::rhi {
          */
         ~IPipeline() override = default;
 
-
         /**
          * Returns the pipeline bind point.
          * @returns The result of GetPipelineType.
          */
         MKT_NODISCARD virtual auto GetPipelineType() const -> PipelineType = 0;
-
 
         /**
          * Returns the layout used to bind resources to this pipeline.
@@ -257,7 +244,6 @@ namespace mikoto::renderer::rhi {
         ShaderModuleHandle mStage{};
         PipelineLayoutHandle mPipelineLayout{};
 
-        bool mTrackState{ true };
         bool mUseReflection{ false };
 
         /**
@@ -268,7 +254,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetUseReflection( bool value ) -> ComputePipelineDescription&;
 
-
         /**
          * Sets the value handled by SetComputeStage.
          *
@@ -276,7 +261,6 @@ namespace mikoto::renderer::rhi {
          * @returns A reference to the implicit parameter.
          */
         auto SetComputeStage( ShaderModuleHandle handle ) -> ComputePipelineDescription&;
-
 
         /**
          * Sets the value handled by SetPipelineLayout.
@@ -286,7 +270,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetPipelineLayout( PipelineLayoutHandle handle ) -> ComputePipelineDescription&;
     };
-
 
     /**
      * Controls how fragment output combines with an existing render target.
@@ -362,7 +345,6 @@ namespace mikoto::renderer::rhi {
         auto SetWriteMask( ColorWriteMask value ) -> BlendState&;
     };
 
-
     /**
      * Immutable graphics pipeline state and attached shader modules.
      */
@@ -373,8 +355,6 @@ namespace mikoto::renderer::rhi {
 
         BlendState mAlphaBlendState{};
         bool mEnableSampleRateShading{ false };
-
-        bool mTrackState{ true };
 
         bool mUseReflection{ false };
 
@@ -405,7 +385,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetPipelineLayout( PipelineLayoutHandle handle ) -> GraphicsPipelineDescription&;
 
-
         /**
          * Sets the value handled by SetInputLayout.
          *
@@ -413,7 +392,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetInputLayout.
          */
         auto SetInputLayout( InputLayoutHandle handle ) -> GraphicsPipelineDescription&;
-
 
         /**
          * Sets the value handled by SetPolygonMode.
@@ -423,7 +401,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetPolygonMode( PolygonMode mode ) -> GraphicsPipelineDescription&;
 
-
         /**
          * Sets the value handled by SetTopology.
          *
@@ -431,7 +408,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetTopology.
          */
         auto SetTopology( PrimitiveTopology topology ) -> GraphicsPipelineDescription&;
-
 
         /**
          * Sets the value handled by SetMultisampling.
@@ -441,7 +417,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetMultisampling( Multisampling msaa ) -> GraphicsPipelineDescription&;
 
-
         /**
          * Sets the value handled by SetUseReflection.
          *
@@ -449,7 +424,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetUseReflection.
          */
         auto SetUseReflection( bool value ) -> GraphicsPipelineDescription&;
-
 
         /**
          * Adds the supplied value through AddShader.
@@ -459,7 +433,6 @@ namespace mikoto::renderer::rhi {
          */
         auto AddShader( ShaderModuleHandle handle ) -> GraphicsPipelineDescription&;
 
-
         /**
          * Sets the value handled by SetCullMode.
          *
@@ -467,7 +440,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetCullMode.
          */
         auto SetCullMode( CullMode mode ) -> GraphicsPipelineDescription&;
-
 
         /**
          * @brief Sets the blending factors, operations, and write mask for all color attachments.
@@ -483,7 +455,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetBlendEnable( bool value ) -> GraphicsPipelineDescription&;
 
-
         /**
          * Sets the value handled by SetDepthTest.
          *
@@ -491,7 +462,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetDepthTest.
          */
         auto SetDepthTest( bool value ) -> GraphicsPipelineDescription&;
-
 
         /**
          * Sets the value handled by SetDepthWrite.
@@ -501,7 +471,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetDepthWrite( bool value ) -> GraphicsPipelineDescription&;
 
-
         /**
          * Sets the value handled by SetDepthFormat.
          *
@@ -510,7 +479,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetDepthFormat( Format format ) -> GraphicsPipelineDescription&;
 
-
         /**
          * Adds the supplied value through AddColorFormat.
          *
@@ -518,7 +486,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of AddColorFormat.
          */
         auto AddColorFormat( Format format ) -> GraphicsPipelineDescription&;
-
 
         /**
          * Sets the value handled by SetWindingOrder.
@@ -541,13 +508,11 @@ namespace mikoto::renderer::rhi {
          */
         explicit GraphicsPipeline(const GraphicsPipelineDescription& desc);
 
-
         /**
          * Returns the immutable description used to create this pipeline.
          * @returns The result of GetDescription.
          */
         MKT_NODISCARD auto GetDescription() const noexcept -> const GraphicsPipelineDescription&;
-
 
         /**
          * Returns the layout used by this graphics pipeline.
@@ -555,7 +520,6 @@ namespace mikoto::renderer::rhi {
          * @returns The pipeline layout.
          */
         MKT_NODISCARD auto GetPipelineLayout() const -> PipelineLayoutHandle override;
-
 
         /**
          * Returns type of pipeline.
@@ -581,13 +545,11 @@ namespace mikoto::renderer::rhi {
          */
         explicit ComputePipeline(const ComputePipelineDescription& desc);
 
-
         /**
          * Returns the immutable description used to create this pipeline.
          * @returns The result of GetDescription.
          */
         MKT_NODISCARD auto GetDescription() const noexcept -> const ComputePipelineDescription&;
-
 
         /**
          * Returns the layout used by this compute pipeline.
@@ -595,7 +557,6 @@ namespace mikoto::renderer::rhi {
          * @returns The pipeline layout.
          */
         MKT_NODISCARD auto GetPipelineLayout() const -> PipelineLayoutHandle override;
-
 
         /**
          * Returns type of pipeline.
@@ -637,13 +598,11 @@ namespace mikoto::renderer::rhi {
          */
         explicit RayTracingPipeline( const RayTracingPipelineDescription& description );
 
-
         /** @brief Returns the immutable shader entries, hit-group name and layout.
          *
          * @return Description retained by this pipeline.
          */
         MKT_NODISCARD auto GetDescription() const -> const RayTracingPipelineDescription&;
-
 
         /** @brief Identifies the ray-tracing bind point.
          *
@@ -651,13 +610,11 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD auto GetPipelineType() const -> PipelineType override;
 
-
         /** @brief Returns the layout shared by resource and constant binding.
          *
          * @return The layout supplied when the pipeline was created.
          */
         MKT_NODISCARD auto GetPipelineLayout() const -> PipelineLayoutHandle override;
-
 
         ~RayTracingPipeline() override = default;
 

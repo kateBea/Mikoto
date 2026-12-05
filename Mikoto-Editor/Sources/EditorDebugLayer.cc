@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 #include <EASTL/array.h>
 
 #include <Core/Core.hh>
@@ -47,7 +46,6 @@
 #include <Scene/SceneCamera.hh>
 
 #include <Layers/EditorDebugLayer.hh>
-
 
 namespace mikoto::editor {
 
@@ -110,11 +108,40 @@ namespace mikoto::editor {
                 continue;
             }
 
-            mCommandList->SetTransition( renderer::rhi::TransitionDescription{}
-                .AddBuffer( mesh->GetIndexBuffer().GetPtr(), renderer::rhi::ResourceStates::eIndexBuffer )
-                .AddBuffer( mesh->GetVertexBuffer().GetPtr(), renderer::rhi::ResourceStates::eVertexBuffer ) );
+            mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
+            .SetBuffer( mesh->GetIndexBuffer().GetPtr() )
+            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::VertexInput )
+            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::IndexRead ) )
+            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
+            .SetBuffer( mesh->GetVertexBuffer().GetPtr() )
+            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::VertexInput )
+            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::VertexAttributeRead ) ) );
         }
 
+        // Both targets are cleared, so discard their previous contents while
+        // waiting for any earlier recording that used the same storage.
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mColorImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::RenderTarget ) )
+            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mDepthImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::DepthStencil ) ) );
         mCommandList->BeginRenderPass( graphicsState );
 
         mCommandList->BindPipeline( mPipeline.GetPtr() );
@@ -151,6 +178,15 @@ namespace mikoto::editor {
         }
 
         mCommandList->EndRenderPass();
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}.AddTexture(
+            renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mColorImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::RenderTarget )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::ShaderResource ) ) );
 
         mCommandList->Close();
 
@@ -267,7 +303,6 @@ namespace mikoto::editor {
 
         // Create the command list
         mCommandList = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
-        mCommandList->SetEnableAutomaticBarriers( true );
         mCommandList->SetDebugName( "GameLayer CommandList" );
 
         // We will upload a texture and a buffer to do some effects, see Triangle_Frag

@@ -62,8 +62,6 @@ namespace mikoto::renderer::d3d12 {
         rhi::BufferDataType mDataType{ rhi::BufferDataType::eInvalid };
         rhi::BufferUsageFlags mUsage{ rhi::BufferUsageFlagsBits::None };
 
-        const rhi::ResourceStates mInitialState;
-
         bool mIsVolatile{};
         core::usize mMaxVersions{ 0 };
 
@@ -88,7 +86,6 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetMappedAddress() const -> const void*;
 
         MKT_NODISCARD auto GetResourceIndex() const -> DescriptorIndex;
-
 
         auto CreateCBV(core::usize descriptor, rhi::BufferRange range, rhi::Format format = rhi::Format::eUnknown) const -> void;
         auto CreateSRV(core::usize descriptor, rhi::BufferRange range, rhi::ResourceType resourceType = rhi::ResourceType::eInvalid, rhi::Format format = rhi::Format::eUnknown) const -> void;

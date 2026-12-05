@@ -22,6 +22,7 @@
 #include <Memory/Allocator.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/FrameGraphTypes.hh>
 
@@ -96,67 +97,6 @@ namespace mikoto::renderer {
         return renderer::rhi::PipelineStageFlagsBits::AllCommands;
     }
 
-    /*
-     * TODO: Revisit texture layout inference in the FrameGraph.
-     *
-     * Currently, GetTextureLayout() infers texture layouts from FGPipelineStage
-     * and FGResourceAccess. This is ambiguous because pipeline stages describe
-     * when a resource is accessed, not how it is used.
-     *
-     * Problems:
-     * - Shader reads can target either sampled textures (ShaderResource) or
-     *   storage textures (UnorderedAccess), requiring different layouts.
-     * - ReadWrite access is currently treated as ShaderResource instead of
-     *   UnorderedAccess.
-     * - Depth attachments may require distinct read-only and writable layouts.
-     * - FGPipelineStage mixes execution stages with resource usage concepts.
-     *
-     * Proposed solution:
-     * - Introduce FGTextureUsage to explicitly distinguish sampled, storage,
-     *   render target, depth/stencil, transfer, resolve, and present usages.
-     * - Derive texture layouts from FGTextureUsage rather than FGPipelineStage.
-     * - Keep FGResourceAccess for read/write hazard detection.
-     * - Keep FGPipelineStage for synchronization stage masks.
-     * - Infer these properties automatically from FrameGraph pass declarations.
-     *
-     * The RHI should translate the resulting resource state into the appropriate
-     * Vulkan image layout, access masks, and pipeline stages, or their D3D12
-     * Enhanced Barrier equivalents.
-     */
-
-    /**
-     * @brief Maps a tracked state or declared access to a texture layout.
-     * @param state Tracked RHI state, or the declared graph stage for the access overload.
-     * @param access Read or write access declared by the pass.
-     * @returns Layout required by the resource use.
-     */
-    MKT_NODISCARD static constexpr auto GetTextureLayout( const FGPipelineStage state, const FGResourceAccess access ) -> renderer::rhi::TextureLayoutFlags {
-        switch ( state ) {
-            case FGPipelineStage::eUnknown:
-                return renderer::rhi::TextureLayoutBits::Unknown;
-            case FGPipelineStage::eVertexShader:
-            case FGPipelineStage::eHullShader:
-            case FGPipelineStage::eDomainShader:
-            case FGPipelineStage::eGeometryShader:
-            case FGPipelineStage::eComputeShader:
-            case FGPipelineStage::eRayTracingShader:
-            case FGPipelineStage::ePixelShader:
-                return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::UnorderedAccess : renderer::rhi::TextureLayoutBits::ShaderResource;
-            case FGPipelineStage::eRenderTarget:
-                return renderer::rhi::TextureLayoutBits::RenderTarget;
-            case FGPipelineStage::eDepthTarget:
-                return renderer::rhi::TextureLayoutBits::DepthStencil;
-            case FGPipelineStage::eCopy:
-                return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::CopyDest : renderer::rhi::TextureLayoutBits::CopySource;
-            case FGPipelineStage::eResolve:
-                return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::ResolveDest : renderer::rhi::TextureLayoutBits::ResolveSource;
-            case FGPipelineStage::ePresent:
-                return renderer::rhi::TextureLayoutBits::Present;
-            default:
-                return renderer::rhi::TextureLayoutBits::General;
-        }
-    }
-
     /**
      * @brief Derives a barrier-access mask from a declared resource use.
      * @param stage Frame-graph pipeline stage declaring the use.
@@ -215,144 +155,10 @@ namespace mikoto::renderer {
         }
     }
 
-    // Imported resources may lack exact graph history. Normal uses retain their scopes.
-    /**
-     * @brief Derives conservative access flags before exact history is available.
-     * @param state Tracked RHI resource state.
-     * @param type Texture or buffer resource kind.
-     * @returns Access flags describing the tracked state.
-     */
-    MKT_NODISCARD static constexpr auto GetAccessForState( renderer::rhi::ResourceStates state, FGResourceType type ) -> renderer::rhi::BarrierAccessFlags {
-        using A = renderer::rhi::BarrierAccessFlagsBits;
-
-        switch ( state ) {
-            case renderer::rhi::ResourceStates::eUnknown:
-            case renderer::rhi::ResourceStates::ePresent:
-                return A::None;
-            case renderer::rhi::ResourceStates::eConstantBuffer:
-                return A::ConstantBuffer;
-            case renderer::rhi::ResourceStates::eVertexBuffer:
-                return A::VertexAttributeRead;
-            case renderer::rhi::ResourceStates::eIndexBuffer:
-                return A::IndexRead;
-            case renderer::rhi::ResourceStates::eIndirectArgument:
-                return A::IndirectCommandRead;
-            case renderer::rhi::ResourceStates::eShaderResource:
-                return type == FGResourceType::eTexture ? A::ShaderSampledRead : A::StructuredBufferRead;
-            case renderer::rhi::ResourceStates::eRenderTarget:
-                return A::ColorAttachmentRead | A::ColorAttachmentWrite;
-            case renderer::rhi::ResourceStates::eDepthRead:
-                return A::DepthStencilRead;
-            case renderer::rhi::ResourceStates::eDepthWrite:
-                return A::DepthStencilRead | A::DepthStencilWrite;
-            case renderer::rhi::ResourceStates::eCopySource:
-                return A::TransferRead;
-            case renderer::rhi::ResourceStates::eCopyDest:
-                return A::TransferWrite;
-            case renderer::rhi::ResourceStates::eResolveSource:
-                return A::ResolveRead;
-            case renderer::rhi::ResourceStates::eResolveDest:
-                return A::ResolveWrite;
-            case renderer::rhi::ResourceStates::eUnorderedAccess:
-                return A::ShaderStorageRead | A::ShaderStorageWrite;
-            case renderer::rhi::ResourceStates::eAccelStructRead:
-                return A::AccelerationStructureRead;
-            case renderer::rhi::ResourceStates::eAccelStructBuildInput:
-                return A::AccelerationStructureBuildInputRead;
-            case renderer::rhi::ResourceStates::eAccelStructWrite:
-            case renderer::rhi::ResourceStates::eAccelStructBuildBlas:
-                return A::AccelerationStructureRead | A::AccelerationStructureWrite;
-            default:
-                return A::MemoryRead | A::MemoryWrite;
-        }
-    }
-
-    auto GetTextureLayout( const renderer::rhi::ResourceStates state ) -> renderer::rhi::TextureLayoutFlags {
-        MKT_BEGIN_PROFILER();
-
-        switch ( state ) {
-            case rhi::ResourceStates::eVideoDecodeOutput:
-                return rhi::TextureLayoutBits::VideoDecodeOutput;
-            case rhi::ResourceStates::eVideoDecodeReference:
-                return rhi::TextureLayoutBits::VideoDecodeReference;
-            case renderer::rhi::ResourceStates::eUnknown:
-                return renderer::rhi::TextureLayoutBits::Unknown;
-            case renderer::rhi::ResourceStates::eShaderResource:
-                return renderer::rhi::TextureLayoutBits::ShaderResource;
-            case renderer::rhi::ResourceStates::eUnorderedAccess:
-                return renderer::rhi::TextureLayoutBits::UnorderedAccess;
-            case renderer::rhi::ResourceStates::eRenderTarget:
-                return renderer::rhi::TextureLayoutBits::RenderTarget;
-            case renderer::rhi::ResourceStates::eDepthRead:
-                return renderer::rhi::TextureLayoutBits::DepthStencilReadOnly;
-            case renderer::rhi::ResourceStates::eDepthWrite:
-                return renderer::rhi::TextureLayoutBits::DepthStencil;
-            case renderer::rhi::ResourceStates::eCopyDest:
-                return renderer::rhi::TextureLayoutBits::CopyDest;
-            case renderer::rhi::ResourceStates::eResolveDest:
-                return renderer::rhi::TextureLayoutBits::ResolveDest;
-            case renderer::rhi::ResourceStates::eCopySource:
-                return renderer::rhi::TextureLayoutBits::CopySource;
-            case renderer::rhi::ResourceStates::eResolveSource:
-                return renderer::rhi::TextureLayoutBits::ResolveSource;
-            case renderer::rhi::ResourceStates::ePresent:
-                return renderer::rhi::TextureLayoutBits::Present;
-            default:
-                return renderer::rhi::TextureLayoutBits::General;
-        }
-    }
-
-    auto GetResourceState( const FGPipelineStage state, const FGResourceAccess access ) -> renderer::rhi::ResourceStates {
-        MKT_BEGIN_PROFILER();
-
-        switch ( state ) {
-            case FGPipelineStage::eUnknown:
-                return renderer::rhi::ResourceStates::eUnknown;
-            case FGPipelineStage::eRenderTarget:
-                return renderer::rhi::ResourceStates::eRenderTarget;
-            // BeginRenderPass currently uses writable depth attachment layouts.
-            case FGPipelineStage::eDepthTarget:
-                return renderer::rhi::ResourceStates::eDepthWrite;
-            case FGPipelineStage::ePresent:
-                return renderer::rhi::ResourceStates::ePresent;
-            case FGPipelineStage::eConstantBuffer:
-                return renderer::rhi::ResourceStates::eConstantBuffer;
-            case FGPipelineStage::eVertexBuffer:
-                return renderer::rhi::ResourceStates::eVertexBuffer;
-            case FGPipelineStage::eIndexBuffer:
-                return renderer::rhi::ResourceStates::eIndexBuffer;
-            case FGPipelineStage::eIndirectArgument:
-                return renderer::rhi::ResourceStates::eIndirectArgument;
-            case FGPipelineStage::eVertexShader:
-            case FGPipelineStage::eHullShader:
-            case FGPipelineStage::eDomainShader:
-            case FGPipelineStage::eGeometryShader:
-            case FGPipelineStage::eComputeShader:
-            case FGPipelineStage::eRayTracingShader:
-            case FGPipelineStage::ePixelShader:
-                return access == FGResourceAccess::eWrite || access == FGResourceAccess::eReadStorage ? renderer::rhi::ResourceStates::eUnorderedAccess : renderer::rhi::ResourceStates::eShaderResource;
-            case FGPipelineStage::eCopy:
-                return access == FGResourceAccess::eWrite ? renderer::rhi::ResourceStates::eCopyDest : renderer::rhi::ResourceStates::eCopySource;
-            case FGPipelineStage::eResolve:
-                return access == FGResourceAccess::eWrite ? renderer::rhi::ResourceStates::eResolveDest : renderer::rhi::ResourceStates::eResolveSource;
-            case FGPipelineStage::eAccelStructRead:
-                return renderer::rhi::ResourceStates::eAccelStructRead;
-            case FGPipelineStage::eAccelStructWrite:
-                return renderer::rhi::ResourceStates::eAccelStructWrite;
-            case FGPipelineStage::eAccelStructBuildInput:
-                return renderer::rhi::ResourceStates::eAccelStructBuildInput;
-            case FGPipelineStage::eAccelStructBuildBlas:
-                return renderer::rhi::ResourceStates::eAccelStructBuildBlas;
-            default:
-                return renderer::rhi::ResourceStates::eCommon;
-        }
-    }
-
     RenderBeginDescription::RenderTargetState::operator FGTextureHandle() const {
         MKT_BEGIN_PROFILER();
         return mRenderTarget;
     }
-
 
     auto DrawIndirectState::SetBuffer( FGBufferHandle handle ) -> DrawIndirectState & {
         MKT_BEGIN_PROFILER();
@@ -632,7 +438,6 @@ namespace mikoto::renderer {
 
         struct PendingState {
             FGResource *mResource{};
-            renderer::rhi::DeviceObject *mDeviceResource{};
             FGBarrierHistory mHistory{};
         };
 
@@ -650,16 +455,31 @@ namespace mikoto::renderer {
             }
 
             auto *deviceResource{ core::checked_cast<renderer::rhi::DeviceObject *>( resource.mResource.GetPtr() ) };
-            const renderer::rhi::ResourceStates stateBefore{ deviceResource->GetResourceState() };
-            const renderer::rhi::ResourceStates stateAfter{ GetResourceState( required.mNewStages.front(), required.mNewAccess ) };
             const auto &history{ resource.mBarrierHistory };
+            auto layoutBefore{ history.mLayout };
+            auto stageBefore{ history.mStages };
+            auto accessBefore{ history.mAccess };
 
-            const bool historyIsCurrent{ history.IsCurrent( stateBefore ) };
-
-            const renderer::rhi::PipelineStageFlags stageBefore{ historyIsCurrent ? history.mStages : stateBefore == renderer::rhi::ResourceStates::eUnknown ? renderer::rhi::PipelineStageFlagsBits::None
-                                                                                                                                                             : renderer::rhi::PipelineStageFlagsBits::AllCommands };
-
-            const renderer::rhi::BarrierAccessFlags accessBefore{ historyIsCurrent ? history.mAccess : GetAccessForState( stateBefore, resource.mType ) };
+            if ( !history.mIsValid ) {
+                // Creation metadata describes only first use. Imported producers
+                // seed graph history explicitly; buffers require no image layout.
+                if ( resource.mType == FGResourceType::eTexture ) {
+                    layoutBefore = core::checked_cast<rhi::ITexture *>( deviceResource )->GetInitialLayout();
+                }
+                if ( resource.mType != FGResourceType::eTexture || layoutBefore != rhi::TextureLayoutBits::Unknown ) {
+                    stageBefore = rhi::PipelineStageFlagsBits::AllCommands;
+                    accessBefore = rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite;
+                }
+            }
+            // Queue acquisitions and earlier intra-pass copies are more recent
+            // than persistent graph history (notably newly decoded video images).
+            if ( const auto recorded{ mCommands->GetResourceUsage( deviceResource ) } ) {
+                layoutBefore = recorded->mLayout;
+                stageBefore = recorded->mStages;
+                accessBefore = recorded->mAccess;
+            }
+            const auto layoutAfter{ resource.mType == FGResourceType::eTexture ?
+                GetTextureLayout( required.mNewStages.front(), required.mNewAccess ) : rhi::TextureLayoutBits::Unknown };
 
             renderer::rhi::PipelineStageFlags stageAfter{ renderer::rhi::PipelineStageFlagsBits::None };
             renderer::rhi::BarrierAccessFlags accessAfter{ renderer::rhi::BarrierAccessFlagsBits::None };
@@ -689,10 +509,10 @@ namespace mikoto::renderer {
                 case FGResourceType::eTexture: {
                     description.AddTexture( renderer::rhi::TextureBarrierDescription{}
                             .SetTexture( core::checked_cast<renderer::rhi::ITexture *>( resource.mResource.GetPtr() ) )
-                            .SetBeforeLayout( GetTextureLayout( stateBefore ) )
+                            .SetBeforeLayout( layoutBefore )
                             .SetBeforeStage( stageBefore )
                             .SetBeforeAccess( accessBefore )
-                            .SetAfterLayout( GetTextureLayout( required.mNewStages.front(), required.mNewAccess ) )
+                            .SetAfterLayout( layoutAfter )
                             .SetAfterStage( stageAfter )
                             .SetAfterAccess( accessAfter ) );
                     break;
@@ -716,8 +536,8 @@ namespace mikoto::renderer {
             // Keep all outstanding reader scopes until a write or layout change.
             // A barrier is still emitted between reads: it carries availability
             // from the preceding writer to consumers at a different shader stage.
-            const auto nextHistory{ history.Next( stateBefore, stateAfter, stageAfter, accessAfter ) };
-            pendingStates.push_back( PendingState{ &resource, deviceResource, nextHistory } );
+            const auto nextHistory{ history.Next( layoutAfter, stageAfter, accessAfter ) };
+            pendingStates.push_back( PendingState{ .mResource = &resource, .mHistory = nextHistory } );
         }
 
         mCommands->SetBarrier( description );
@@ -725,7 +545,6 @@ namespace mikoto::renderer {
         // Publish only after recording. Compilation and skipped passes must not
         // advance either the layout or its access history.
         for ( auto &pending: pendingStates ) {
-            pending.mDeviceResource->SetResourceState( pending.mHistory.mState );
             pending.mResource->mBarrierHistory = pending.mHistory;
         }
     }
@@ -801,7 +620,6 @@ namespace mikoto::renderer {
         if ( state.mInstanceCount == 0 ) {
             return;
         }
-
 
         MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
         FGResource resource{ mResourceManager->Get( state.mIndirectBuffer.mHandle ) };
@@ -1057,13 +875,37 @@ namespace mikoto::renderer {
         MKT_ASSERT( texture != destination.GetPtr(), "Texture copies require distinct resources." );
         MKT_ASSERT( texture->GetWidth() == destination->GetWidth() && texture->GetHeight() == destination->GetHeight() && texture->GetDepth() == destination->GetDepth(), "Texture copy extents must match." );
 
-        // A private history copy is part of this pass. Restore its declared state
-        // afterwards, but discard old shader-only scopes because a copy also ran.
-        const auto state{ texture->GetResourceState() };
-        mResourceManager->Get( source.mHandle ).mBarrierHistory = {};
-
+        // A private history copy writes the whole destination. Its old contents
+        // can be discarded; restore the source so graph history remains accurate.
+        const auto &history{ mResourceManager->Get( source.mHandle ).mBarrierHistory };
+        const rhi::ResourceUsage before{
+            .mStages = history.mStages,
+            .mAccess = history.mAccess,
+            .mLayout = history.mLayout,
+        };
+        const rhi::ResourceUsage copySource{
+            .mStages = rhi::PipelineStageFlagsBits::Copy,
+            .mAccess = rhi::BarrierAccessFlagsBits::TransferRead,
+            .mLayout = rhi::TextureLayoutBits::CopySource,
+        };
+        const rhi::ResourceUsage copyDest{
+            .mStages = rhi::PipelineStageFlagsBits::Copy,
+            .mAccess = rhi::BarrierAccessFlagsBits::TransferWrite,
+            .mLayout = rhi::TextureLayoutBits::CopyDest,
+        };
+        const rhi::ResourceUsage sampled{
+            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+            .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+            .mLayout = rhi::TextureLayoutBits::ShaderResource,
+        };
+        mCommands->SetBarrier( rhi::BarrierDescription{}
+            .AddTexture( rhi::GetTextureBarrier( texture, before, copySource ) )
+            .AddTexture( rhi::GetTextureBarrier( destination.GetPtr(), { .mStages = rhi::PipelineStageFlagsBits::AllCommands }, copyDest ) ) );
         const rhi::TextureSlice slice{ .mWidth = texture->GetWidth(), .mHeight = texture->GetHeight(), .mDepth = texture->GetDepth() };
         mCommands->Copy( texture, slice, destination.GetPtr(), slice );
+        mCommands->SetBarrier( rhi::BarrierDescription{}
+            .AddTexture( rhi::GetTextureBarrier( texture, copySource, before ) )
+            .AddTexture( rhi::GetTextureBarrier( destination.GetPtr(), copyDest, sampled ) ) );
     }
 
     auto CommandContext::ResolveTexture( FGTextureHandle source, FGTextureHandle destination ) -> void {
@@ -1148,7 +990,6 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
         return core::as<core::u32>( GetStatistics().mDispatchCallCount );
     }
-
 
     auto BufferUploadBatch::Clear() -> void {
         mUploads.clear();

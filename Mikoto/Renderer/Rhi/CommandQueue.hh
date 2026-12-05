@@ -43,6 +43,7 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Batch of command lists and queue-level fence waits/signals.
+     * These handles own the submission payload, not the queued GPU execution.
      */
     struct SubmitInfo {
         eastl::fixed_vector<CommandListHandle, 5> mCommands{};
@@ -124,6 +125,9 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Submits command lists and their GPU-side fence dependencies.
+         * The queue does not retain command lists or caller fences after this call.
+         * Keep them alive until a completion fence has signaled; a local upload
+         * must wait before its command list and fence leave scope.
          *
          * @param submitInfo Input value used by this operation.
          */

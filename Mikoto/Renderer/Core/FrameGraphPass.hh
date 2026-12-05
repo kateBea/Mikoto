@@ -62,7 +62,7 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::set<eastl::string> mDependsOn{};
         eastl::fixed_vector<eastl::string, kMaxSuccessors> mSuccessors{};
 
-        ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mResourceStates{};
+        ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mResourceUsages{};
         eastl::vector<FGRuntimeTextureUse> mRuntimeTextureUses{};
 
         core::u32 mInDegree{};

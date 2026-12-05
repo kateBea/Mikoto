@@ -176,7 +176,6 @@ namespace mikoto::renderer::vulkan {
         eastl::vector<std::unique_ptr<PoolStorage>> mDescriptorPools{};
     };
 
-
     Device::Device( const renderer::rhi::GpuDeviceCreateInfo &createInfo )
         : mApi{ createInfo.mApi }, mDeviceType{ createInfo.mDeviceType }, mRequestedFeatures{ createInfo.mFeatureSupportFlags } {
     }
@@ -373,7 +372,6 @@ namespace mikoto::renderer::vulkan {
         return sampler;
     }
 
-
     auto Device::CreateShader( const renderer::rhi::ShaderModuleCreateDescription &desc ) -> renderer::rhi::ShaderModuleHandle {
         MKT_BEGIN_PROFILER();
         renderer::rhi::ShaderModuleHandle result{ core::Ref<Shader>::New( desc ) };
@@ -387,7 +385,6 @@ namespace mikoto::renderer::vulkan {
 
         return result;
     }
-
 
     auto Device::CreateVideoDecoder( const VideoDecoderDescription &description ) -> VideoDecoderHandle {
         if ( !GetQueue( QueueType::eVideoDecode ) || !description.mConfiguration ) {
@@ -1608,7 +1605,6 @@ namespace mikoto::renderer::vulkan {
         mBoundRayTracingPipeline = nullptr;
     }
 
-
     auto CommandList::AcquireResource( const rhi::BufferBarrierDescription &description, rhi::IQueue *sourceQueue ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1623,7 +1619,6 @@ namespace mikoto::renderer::vulkan {
         }
 
         RetainResource( description.mBuffer );
-        CommitBarriers();
 
         VkBufferMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
         barrier.dstStageMask = GetStageMask( description.mStageAfter );
@@ -1646,8 +1641,8 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
+        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddBuffer( description ) );
     }
-
 
     auto CommandList::ReleaseResource( const rhi::BufferBarrierDescription &description, rhi::IQueue *destQueue ) -> void {
         const auto family{ core::checked_cast<Queue *>( destQueue )->GetFamilyIndex() };
@@ -1661,7 +1656,6 @@ namespace mikoto::renderer::vulkan {
         }
 
         RetainResource( description.mBuffer );
-        CommitBarriers();
 
         VkBufferMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
         barrier.srcStageMask = GetStageMask( description.mStageBefore );
@@ -1684,8 +1678,8 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
+        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddBuffer( description ) );
     }
-
 
     auto CommandList::AcquireResource( const rhi::TextureBarrierDescription &description, rhi::IQueue *sourceQueue ) -> void {
         const auto family{ core::checked_cast<Queue *>( sourceQueue )->GetFamilyIndex() };
@@ -1704,7 +1698,6 @@ namespace mikoto::renderer::vulkan {
         }
 
         RetainResource( description.mTexture );
-        CommitBarriers();
 
         VkImageMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
         barrier.dstStageMask = GetStageMask( description.mStageAfter );
@@ -1737,8 +1730,8 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
+        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddTexture( description ) );
     }
-
 
     auto CommandList::ReleaseResource( const rhi::TextureBarrierDescription &description, rhi::IQueue *destQueue ) -> void {
         MKT_BEGIN_PROFILER();
@@ -1761,7 +1754,6 @@ namespace mikoto::renderer::vulkan {
 
         RetainResource( description.mTexture );
 
-        CommitBarriers();
 
         VkImageMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
         barrier.srcStageMask = GetStageMask( description.mStageBefore );
@@ -1794,8 +1786,8 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
+        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddTexture( description ) );
     }
-
 
     auto CommandList::DecodeVideo( const VideoDecodeDescription &description ) -> void {
         MKT_BEGIN_PROFILER();
@@ -1910,145 +1902,6 @@ namespace mikoto::renderer::vulkan {
         vkCmdEndVideoCodingKHR( mCurrentCommandBuffer, &end );
     }
 
-    auto CommandList::CommitBarriers() -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mBufferBarriers.empty() && mImageBarriers.empty() ) {
-            return;
-        }
-
-        if ( mIsRenderScopeActive ) {
-            MKT_ASSERT( false, "Pipeline barriers must be committed before beginning dynamic rendering." );
-            return;
-        }
-
-        VkDependencyInfo depInfo{};
-
-        depInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-
-        depInfo.imageMemoryBarrierCount = core::as<core::u32>( mImageBarriers.size() );
-        depInfo.pImageMemoryBarriers = mImageBarriers.data();
-
-        depInfo.bufferMemoryBarrierCount = core::as<core::u32>( mBufferBarriers.size() );
-        depInfo.pBufferMemoryBarriers = mBufferBarriers.data();
-
-        ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mCallCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mImageCount += depInfo.imageMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mBufferCount += depInfo.bufferMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += depInfo.memoryBarrierCount;
-        vkCmdPipelineBarrier2( mCurrentCommandBuffer, &depInfo );
-
-        mBufferBarriers.clear();
-        mImageBarriers.clear();
-    }
-
-    auto CommandList::SetTransition( renderer::rhi::IBuffer *buffer, renderer::rhi::ResourceStates newState ) -> void {
-        MKT_BEGIN_PROFILER();
-        // https://docs.vulkan.org/guide/latest/synchronization.html#synchronization
-        // https://docs.vulkan.org/samples/latest/samples/performance/pipeline_barriers/README.html
-
-        // https://www.rastergrid.com/blog/gpu-tech/2026/03/vulkan-memory-barriers-and-image-layouts-explained/
-        // https://docs.vulkan.org/samples/latest/samples/performance/pipeline_barriers/README.html
-        // https://gpuopen.com/learn/vulkan-barriers-explained/
-        // https://cpp-rendering.io/barriers-vulkan-not-difficult/
-
-        RetainResource( buffer );
-
-        const ResourceStates oldState{ buffer->GetResourceState() };
-
-        // If the dynamicRenderingLocalRead feature is not enabled, and vkCmdPipelineBarrier2 is called within a
-        // render pass instance started with vkCmdBeginRendering, there must be no buffer or image memory barriers specified by this command
-        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdPipelineBarrier2.html
-        if ( mIsRenderScopeActive ) {
-            MKT_ASSERT( false, "Buffer transitions must be recorded before beginning dynamic rendering." );
-            return;
-        }
-
-        VkBufferMemoryBarrier2 barrier{
-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-            .srcStageMask = GetStageMask( oldState ),
-            .srcAccessMask = GetAccessMask( oldState ),
-            .dstStageMask = GetStageMask( newState ),
-            .dstAccessMask = GetAccessMask( newState ),
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .buffer = buffer->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ),
-            .offset = 0,
-            .size = VK_WHOLE_SIZE
-        };
-
-        VkDependencyInfo dependencyInfo{
-            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-            .bufferMemoryBarrierCount = 1,
-            .pBufferMemoryBarriers = MKT_ADDRESSOF( barrier )
-        };
-
-        ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mCallCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mImageCount += dependencyInfo.imageMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mBufferCount += dependencyInfo.bufferMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependencyInfo.memoryBarrierCount;
-        vkCmdPipelineBarrier2( mCurrentCommandBuffer, MKT_ADDRESSOF( dependencyInfo ) );
-
-        if ( newState != renderer::rhi::ResourceStates::eUnknown ) {
-            buffer->SetResourceState( newState );
-        }
-    }
-
-    auto CommandList::SetTransition( renderer::rhi::ITexture *texture, renderer::rhi::ResourceStates newState ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        RetainResource( texture );
-
-        const renderer::rhi::ResourceStates oldState{ texture->GetResourceState() };
-
-        if ( mIsRenderScopeActive ) {
-            MKT_ASSERT( false, "Texture transitions must be recorded before beginning dynamic rendering." );
-            return;
-        }
-
-        VkImageMemoryBarrier2 barrier{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask = GetStageMask( oldState ),
-            .srcAccessMask = GetAccessMask( oldState ),
-            .dstStageMask = GetStageMask( newState ),
-            .dstAccessMask = GetAccessMask( newState ),
-            .oldLayout = GetImageLayout( oldState ),
-            .newLayout = GetImageLayout( newState ),
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image = texture->GetNativeHandle( renderer::rhi::ObjectType::Vk_Image ),
-            .subresourceRange = {
-                .aspectMask = GetAspectMask( texture->GetFormat() ),
-                .baseMipLevel = 0,
-                .levelCount = texture->GetMipLevelCount(),
-                .baseArrayLayer = 0,
-                .layerCount = texture->GetDimension() == renderer::rhi::TextureDimension::eTextureCube ? renderer::rhi::kMaxCubeFaces : 1 }
-        };
-
-        VkDependencyInfo dependencyInfo{
-            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-            .imageMemoryBarrierCount = 1,
-            .pImageMemoryBarriers = MKT_ADDRESSOF( barrier )
-        };
-
-        ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mCallCount;
-
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mImageCount += dependencyInfo.imageMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mBufferCount += dependencyInfo.bufferMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependencyInfo.memoryBarrierCount;
-
-        vkCmdPipelineBarrier2( mCurrentCommandBuffer, MKT_ADDRESSOF( dependencyInfo ) );
-
-        if ( newState != renderer::rhi::ResourceStates::eUnknown ) {
-            texture->SetResourceState( newState );
-        }
-    }
-
-    auto CommandList::SetEnableAutomaticBarriers( bool enable ) -> void {
-        MKT_BEGIN_PROFILER();
-        mEnableAutomaticBarriers = enable;
-    }
-
     auto CommandList::BindShaderTable( rhi::IShaderTable *table ) -> void {
         MKT_BEGIN_PROFILER();
         RetainResource( table );
@@ -2079,18 +1932,6 @@ namespace mikoto::renderer::vulkan {
             &regions[2],
             &regions[3],
             desc.mWidth, desc.mHeight, desc.mDepth );
-    }
-
-    auto CommandList::SetTransition( const renderer::rhi::TransitionDescription &description ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        for ( const auto &transition: description.mBuffers ) {
-            SetTransition( transition.mBuffer, transition.mState );
-        }
-
-        for ( const auto &transition: description.mTextures ) {
-            SetTransition( transition.mTexture, transition.mState );
-        }
     }
 
     // https://docs.vulkan.org/guide/latest/synchronization_examples.html
@@ -2140,6 +1981,32 @@ namespace mikoto::renderer::vulkan {
             ++mRecordingContext[mRecordingContextIndex].mStatistics.mDispatchCallCount;
         }
         return result;
+    }
+
+#if !defined( MIKOTO_ENABLE_TRACY )
+    auto CommandList::CollectGpuProfile() -> void {
+    }
+
+    auto CommandList::BeginGpuProfileZone( eastl::string_view, std::source_location ) -> void {
+    }
+
+    auto CommandList::EndGpuProfileZone() -> void {
+    }
+
+#endif
+
+    auto CommandList::GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> {
+        if ( mRecordingContext.empty() ) {
+            return eastl::nullopt;
+        }
+        return mRecordingContext[mRecordingContextIndex].mResources.GetUsage( resource );
+    }
+
+    auto CommandList::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
+        if ( mRecordingContext.empty() ) {
+            return eastl::nullopt;
+        }
+        return mRecordingContext[mRecordingContextIndex].mResources.GetTextureUsage( texture, range );
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription &description ) -> void {
@@ -2203,18 +2070,15 @@ namespace mikoto::renderer::vulkan {
             barrier.dstStageMask = GetStageMask( barrierDescription.mStageAfter );
             barrier.dstAccessMask = GetAccessMask( barrierDescription.mAccessAfter );
 
-            const VkImageLayout trackedLayout{ GetImageLayout( texture->GetResourceState() ) };
-
             barrier.oldLayout = vulkan::GetImageLayout( barrierDescription.mLayoutBefore );
             barrier.newLayout = vulkan::GetImageLayout( barrierDescription.mLayoutAfter );
-
-            // Keep old layouts if nothing changes or wrong layout is specified
             if ( barrier.oldLayout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-                barrier.oldLayout = trackedLayout;
+                // Discarding contents needs execution ordering, not availability
+                // of their previous values. Preserve the explicit source stage.
+                barrier.srcAccessMask = VK_ACCESS_2_NONE;
             }
-
             if ( barrier.newLayout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-                barrier.oldLayout;
+                MKT_THROW_INVALID_ARGUMENT( "Texture barriers require an explicit destination layout." );
             }
 
             barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -2239,7 +2103,6 @@ namespace mikoto::renderer::vulkan {
             };
 
             images.push_back( barrier );
-            texture->SetResourceState( vulkan::GetResourceState( barrier.newLayout ) );
         }
 
         VkDependencyInfo dependency{ VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
@@ -2258,8 +2121,8 @@ namespace mikoto::renderer::vulkan {
             mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
             vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
         }
+        mRecordingContext[mRecordingContextIndex].mResources.Record( description );
     }
-
 
     auto CommandList::SetClearColor( renderer::rhi::ITexture *renderTarget, renderer::rhi::Color color ) -> void {
         MKT_BEGIN_PROFILER();
@@ -2268,37 +2131,34 @@ namespace mikoto::renderer::vulkan {
             return;
         }
 
-
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
         }
 
         RetainResource( renderTarget );
 
-        // Image needs to be VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( renderTarget, renderer::rhi::ResourceStates::eCopyDest );
+        // SetClearColor is a render-target operation on every backend. Clearing
+        // through dynamic rendering keeps its declared RenderTarget scope/layout
+        // identical to D3D12's RTV clear (no hidden transfer transition).
+        const auto *texture{ core::checked_cast<const Texture *>( renderTarget ) };
+        const auto layers{ vulkan::GetArraLayerCount( texture->GetDimension() ) };
+        for ( core::u32 mip{}; mip < texture->GetMipLevelCount(); ++mip ) {
+            for ( core::u32 layer{}; layer < layers; ++layer ) {
+                VkRenderingAttachmentInfo attachment{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+                attachment.imageView = texture->GetRenderView( mip, layer );
+                attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+                attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                attachment.clearValue.color = { color.mR, color.mG, color.mB, color.mA };
+                VkRenderingInfo rendering{ VK_STRUCTURE_TYPE_RENDERING_INFO };
+                rendering.renderArea.extent = { eastl::max( 1u, texture->GetWidth() >> mip ), eastl::max( 1u, texture->GetHeight() >> mip ) };
+                rendering.layerCount = 1;
+                rendering.colorAttachmentCount = 1;
+                rendering.pColorAttachments = &attachment;
+                vkCmdBeginRendering( mCurrentCommandBuffer, &rendering );
+                vkCmdEndRendering( mCurrentCommandBuffer );
+            }
         }
-
-        VkClearColorValue clearColor{ { color.mR, color.mG, color.mB, color.mA } };
-
-        VkImageSubresourceRange range{};
-        range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        range.baseMipLevel = 0;
-
-        // Clear all mip levels starting from baseMipLevel
-        range.levelCount = VK_REMAINING_MIP_LEVELS;
-        range.baseArrayLayer = 0;
-
-        range.levelCount = VK_REMAINING_MIP_LEVELS;
-        range.baseArrayLayer = 0;
-
-        // Clear all layers starting from baseArrayLayer
-        range.layerCount = VK_REMAINING_ARRAY_LAYERS;
-
-        vkCmdClearColorImage( mCurrentCommandBuffer,
-            renderTarget->GetNativeHandle( renderer::rhi::ObjectType::Vk_Image ),
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearColor, 1, &range );
     }
 
     auto CommandList::Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void {
@@ -2346,14 +2206,15 @@ namespace mikoto::renderer::vulkan {
             EndRenderPass();
         }
 
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( texture, renderer::rhi::ResourceStates::eCopyDest );
-        }
-
         // Each subresource gets an aligned upload range, including small mips.
         for ( const auto &region: rhi::GetTextureUploadRegions( *texture, byteSize ) ) {
             auto *allocation{ mUploadManager->SubAllocate( region.mSize, eastl::max<core::usize>( 4, rhi::GetFormatInfo( texture->GetFormat() ).mBytesPerBlock ) ) };
-            SetTransition( allocation->mBuffer, rhi::ResourceStates::eCopySource );
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( allocation->mBuffer )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::Host )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::HostWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferRead ) );
             std::memcpy( allocation->mMappedMemory, static_cast<const core::u8 *>( data ) + region.mOffset, region.mSize );
             VkBufferImageCopy copy{};
             copy.bufferOffset = allocation->mOffset;
@@ -2403,10 +2264,6 @@ namespace mikoto::renderer::vulkan {
             EndRenderPass();
         }
 
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( buffer, renderer::rhi::ResourceStates::eCopyDest );
-        }
-
         VkBuffer vkBuffer{ buffer->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ) };
 
         if ( byteSize <= 65536 ) {// 64 KB limit
@@ -2426,7 +2283,12 @@ namespace mikoto::renderer::vulkan {
             // every time I call End() I just reset the allocator?
             GpuUploadAllocation *allocation{ mUploadManager->SubAllocate( byteSize ) };
 
-            SetTransition( allocation->mBuffer, renderer::rhi::ResourceStates::eCopySource );
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( allocation->mBuffer )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::Host )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::HostWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferRead ) );
 
             std::memcpy( allocation->mMappedMemory, data, byteSize );
 
@@ -2552,9 +2414,11 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::BufferBarrierDescription &barrier ) -> void {
+        SetBarrier( rhi::BarrierDescription{}.AddBuffer( barrier ) );
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::TextureBarrierDescription &barrier ) -> void {
+        SetBarrier( rhi::BarrierDescription{}.AddTexture( barrier ) );
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest ) -> void {
@@ -2587,11 +2451,20 @@ namespace mikoto::renderer::vulkan {
             }
         }
         else {
-            SetTransition( { pAccelStructure->mDescription.mVertices.GetPtr(), renderer::rhi::ResourceStates::eAccelStructBuildInput } );
-            SetTransition( { pAccelStructure->mDescription.mIndices.GetPtr(), renderer::rhi::ResourceStates::eAccelStructBuildInput } );
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( pAccelStructure->mDescription.mVertices.GetPtr() )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( pAccelStructure->mDescription.mIndices.GetPtr() )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
         }
 
-        CommitBarriers();
 
         // Build scratch is temporary. The recording retains it until queue completion,
         // so cached BLASes do not keep build scratch resident after the build finishes.
@@ -2657,11 +2530,6 @@ namespace mikoto::renderer::vulkan {
         // The data I’m copying fits inside the destination buffer, starting at dstOffset
         MKT_ASSERT( size <= ( dest->GetSizeBytes() - dstOffset ), "Destination buffer is too small" );
 
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( src, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dest, renderer::rhi::ResourceStates::eCopyDest );
-        }
-
         VkBufferCopy region{};
         region.srcOffset = 0;
         region.dstOffset = dstOffset;
@@ -2683,11 +2551,6 @@ namespace mikoto::renderer::vulkan {
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
-        }
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( src, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dest, renderer::rhi::ResourceStates::eCopyDest );
         }
 
         VkBufferImageCopy region{
@@ -2738,11 +2601,6 @@ namespace mikoto::renderer::vulkan {
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
-        }
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( src, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dest, renderer::rhi::ResourceStates::eCopyDest );
         }
 
         VkBufferImageCopy region{
@@ -2824,21 +2682,6 @@ namespace mikoto::renderer::vulkan {
             EndRenderPass();
         }
 
-        if ( mEnableAutomaticBarriers ) {
-            for ( auto &rt: state.mCurrentRenderTargets ) {
-                SetTransition( rt.mRenderTarget.GetPtr(), renderer::rhi::ResourceStates::eRenderTarget );
-            }
-
-            if ( !state.mDepthTarget.mRenderTarget.IsEmpty() ) {
-                if ( state.mDepthTarget.mLoadOp == renderer::rhi::LoadOp::eClear ) {
-                    SetTransition( state.mDepthTarget.mRenderTarget.GetPtr(), renderer::rhi::ResourceStates::eDepthWrite );
-                }
-                else {
-                    SetTransition( state.mDepthTarget.mRenderTarget.GetPtr(), renderer::rhi::ResourceStates::eDepthRead );
-                }
-            }
-        }
-
         mRenderingScopeName = state.mName;
 
         if ( !mRenderingScopeName.empty() ) {
@@ -2881,7 +2724,8 @@ namespace mikoto::renderer::vulkan {
 
             depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
             depthAttachment.imageView = texture->GetNativeHandle( renderer::rhi::ObjectType::Vk_ImageView );// Depth for now defaults to mip 0
-            depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            const auto depthUsage{ GetTextureUsage( texture, rhi::kAllSubResources ) };
+            depthAttachment.imageLayout = depthUsage ? GetImageLayout( depthUsage->mLayout ) : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
             depthAttachment.loadOp = loadOp;
             depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             depthAttachment.clearValue.depthStencil = { 1.0f, 0 };
@@ -3028,20 +2872,12 @@ namespace mikoto::renderer::vulkan {
         MKT_BEGIN_PROFILER();
         RetainResource( buffer );
 
-        if ( mEnableAutomaticBarriers && buffer->GetResourceState() != rhi::ResourceStates::eIndexBuffer ) {
-            SetTransition( buffer, rhi::ResourceStates::eIndexBuffer );
-        }
-
         vkCmdBindIndexBuffer( mCurrentCommandBuffer, buffer->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ), 0, GetIndexType( buffer->GetFormat() ) );
     }
 
     auto CommandList::BindIndirectBuffer( renderer::rhi::IBuffer *buffer ) -> void {
         MKT_BEGIN_PROFILER();
         RetainResource( buffer );
-
-        if ( mEnableAutomaticBarriers && buffer->GetResourceState() != rhi::ResourceStates::eIndirectArgument ) {
-            SetTransition( buffer, rhi::ResourceStates::eIndirectArgument );
-        }
 
         mIndirectBuffer = buffer;
     }
@@ -3062,10 +2898,6 @@ namespace mikoto::renderer::vulkan {
         for ( const auto &binding: bindings ) {
             RetainResource( binding.mBuffer );
             offsets.emplace_back( binding.mOffset );
-
-            if ( mEnableAutomaticBarriers && binding.mBuffer->GetResourceState() != rhi::ResourceStates::eVertexBuffer ) {
-                SetTransition( binding.mBuffer, rhi::ResourceStates::eVertexBuffer );
-            }
 
             firstBinding = eastl::min( binding.mSlot, firstBinding );
 
@@ -3155,11 +2987,6 @@ namespace mikoto::renderer::vulkan {
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
-        }
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( srcTexture, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dstTexture, renderer::rhi::ResourceStates::eCopyDest );
         }
 
         // Compare the regions, not base texture sizes: copying a temporary
@@ -3266,11 +3093,6 @@ namespace mikoto::renderer::vulkan {
 
         MKT_ASSERT( srcImage != VK_NULL_HANDLE, "Source Vulkan image is null" );
         MKT_ASSERT( dstImage != VK_NULL_HANDLE, "Destination Vulkan image is null" );
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( srcTexture, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dstTexture, renderer::rhi::ResourceStates::eCopyDest );
-        }
 
         VkImageResolve2 imageResolve{};
         imageResolve.sType = VK_STRUCTURE_TYPE_IMAGE_RESOLVE_2;
@@ -3502,7 +3324,6 @@ namespace mikoto::renderer::vulkan {
         vkCmdEndDebugUtilsLabelEXT( mCurrentCommandBuffer );
     }
 
-
     auto CommandList::MarkExecuted( rhi::IQueue *queue, core::u64 submissionID ) -> void {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mRecordingMutex };
@@ -3537,8 +3358,7 @@ namespace mikoto::renderer::vulkan {
 
         // Barriers and binds often mention the same object many times.
         // One reference per recording avoids allocation/refcount churn.
-        mRecordingContext[mRecordingContextIndex].mInFlightResources.try_emplace(
-            resource, const_cast<renderer::rhi::DeviceObject *>( resource ) );
+        mRecordingContext[mRecordingContextIndex].mResources.Retain( resource );
     }
 
     auto CommandList::ReleaseCompletedResources() -> void {
@@ -3614,7 +3434,7 @@ namespace mikoto::renderer::vulkan {
                 subAllocations->mInUse.clear();
             }
 
-            item.mInFlightResources.clear();
+            item.mResources.Clear();
             item.mInFlightSubAllocations.clear();
         }
 
@@ -3638,7 +3458,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         context.mInFlightSubAllocations.clear();
-        context.mInFlightResources.clear();
+        context.mResources.Clear();
 
 #if defined( MIKOTO_ENABLE_TRACY )
         context.mGpuProfiler.reset();
@@ -4046,7 +3866,6 @@ namespace mikoto::renderer::vulkan {
     Queue::operator core::u32() const {
         return mFamilyIndex;
     }
-
 
     Queue::~Queue() {
         if ( mIsAllocated ) {
@@ -4919,7 +4738,6 @@ namespace mikoto::renderer::vulkan {
                 binding.descriptorCount = 1;
                 binding.stageFlags = GetShaderStageFlags( mBindingLayoutDesc.mStageVisibility );
                 binding.pImmutableSamplers = nullptr;
-
 
                 bindings.emplace_back( binding );
             }

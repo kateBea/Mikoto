@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 #include <EASTL/algorithm.h>
 
 #include <Core/Exception.hh>
@@ -22,7 +21,6 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/FrameGraphResourceManager.hh>
-
 
 namespace mikoto::renderer {
 
@@ -222,6 +220,14 @@ namespace mikoto::renderer {
         auto &resource{ Allocate( FGResourceType::eTexture, handle.GetPtr() ) };
 
         resource.mResource = handle;
+        if ( !resource.mBarrierHistory.mIsValid ) {
+            resource.mBarrierHistory = {
+                .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                .mLayout = rhi::TextureLayoutBits::ShaderResource,
+                .mIsValid = true,
+            };
+        }
 
         return FGTextureHandle{ .mHandle = resource.mResourceID };
     }

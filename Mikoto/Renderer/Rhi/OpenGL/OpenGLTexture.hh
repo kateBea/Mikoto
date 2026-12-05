@@ -20,7 +20,6 @@
 
 namespace mikoto::renderer::opengl {
 
-
     class Sampler final : public renderer::rhi::ISampler {
     public:
         Sampler( const renderer::rhi::SamplerCreateDescription &desc, eastl::shared_ptr<DeviceState> state );
@@ -68,6 +67,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
+        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
         MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
 
         MKT_NODISCARD auto GetWidth() const -> core::u32 override;
@@ -121,7 +121,7 @@ namespace mikoto::renderer::opengl {
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
 
-        const rhi::ResourceStates mInitialState;
+        rhi::TextureLayoutFlags mInitialLayout{ rhi::TextureLayoutBits::Unknown };
 
         rhi::TextureUsageFlags mTextureUsage{ rhi::TextureUsageFlagsBits::ShaderResource };
 

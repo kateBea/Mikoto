@@ -303,7 +303,7 @@ namespace mikoto::renderer {
             // EnablePass/DisablePass and Once/OnWake policies can change the
             // actual producer without recompiling this plan. Resolve source
             // states when recording; compilation must not advance resource state.
-            for ( const auto& [resourceHandle, usage]: pass.mResourceStates ) {
+            for ( const auto& [resourceHandle, usage]: pass.mResourceUsages ) {
                 const auto& resource{ mNodeControl->mResources.at( resourceHandle ) };
                 barriers.emplace( resourceHandle, eastl::make_pair(
                 resource.mName, FGBarrier{

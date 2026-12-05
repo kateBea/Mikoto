@@ -47,7 +47,6 @@ namespace mikoto::renderer::vulkan {
         return mImageAllocation.mImage;
     }
 
-
     Sampler::Sampler( const renderer::rhi::SamplerCreateDescription &desc )
         : mMipLevels{ desc.mMipLevels },
           mMinFilter{ desc.mMinFilter },
@@ -148,7 +147,6 @@ namespace mikoto::renderer::vulkan {
         return mMipLevels;
     }
 
-
     Sampler::~Sampler() {
         MKT_BEGIN_PROFILER();
 
@@ -183,6 +181,10 @@ namespace mikoto::renderer::vulkan {
         mIsAllocated = true;
     }
 
+    auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
+        return mInitialLayout;
+    }
+
     Texture::Texture( const renderer::rhi::TextureCreateDescription &data )
         : mWidth{ data.mWidth },
           mHeight{ data.mHeight },
@@ -192,7 +194,7 @@ namespace mikoto::renderer::vulkan {
           mBufferSpan{ data.mBufferSpan },
           mFormat{ data.mFormat },
           mDimension{ data.mDimension },
-          mInitialState{ data.mInitialState },
+          mInitialLayout{ data.mInitialLayout },
           mSubResources{ data.mSubresourceSet },
           mMultisampling{ data.mMultisampling },
           mTextureUsage{ data.mUsage },
@@ -248,19 +250,28 @@ namespace mikoto::renderer::vulkan {
 
         core::u64 fenceValue{ 0 };
         renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-        renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eTransfer ) };
+        renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
         cmd->Open( { .mScopeName = string::Format( "Texture upload: {}", mDebugName ) } );
 
-        // Data is always writen at mip zero
+        // A newly allocated image has no contents to preserve. Upload first,
+        // then publish the initialized sampled layout to future graph imports.
+        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+            .SetTexture( this )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+            .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
         cmd->Write( this, buffer->GetData(), buffer->GetSize() );
-
-        if ( mInitialState != renderer::rhi::ResourceStates::eUnknown ) {
-            cmd->SetTransition( { this, mInitialState } );
+        if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
+            mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
         }
-        else {
-            // These textures are often loaded to be read from shaders
-            cmd->SetTransition( { this, renderer::rhi::ResourceStates::eShaderResource } );
-        }
+        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+            .SetTexture( this )
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+            .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
+            .SetAfterLayout( mInitialLayout ) ) );
 
         cmd->Close();
 
@@ -270,7 +281,7 @@ namespace mikoto::renderer::vulkan {
         const auto submitInfo{ renderer::rhi::SubmitInfo{}
                 .AddSignal( fence, fenceValue )
                 .AddCommandList( cmd ) };
-        mDevice->GetQueue( renderer::rhi::QueueType::eTransfer )->ExecuteCommandLists( submitInfo );
+        mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( submitInfo );
         ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );// Host wait
     }
 
@@ -299,7 +310,6 @@ namespace mikoto::renderer::vulkan {
             }
         }
     }
-
 
     Texture::~Texture() {
         MKT_BEGIN_PROFILER();
@@ -409,15 +419,19 @@ namespace mikoto::renderer::vulkan {
             else if ( !mBufferSpan.IsEmpty() ) {
                 CopyInitialData( mBufferSpan );
             }
-            else if ( mInitialState != renderer::rhi::ResourceStates::eUnknown ) {
+            else if ( mInitialLayout != rhi::TextureLayoutBits::Unknown ) {
                 // Just transition state if needed, otherwise leave in undefined because that is
                 // the state in which resources are created
                 core::u64 fenceValue{ 0 };
                 renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-                renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eTransfer ) };
+                renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
 
                 cmd->Open( { .mScopeName = string::Format( "Buffer Transition: {}", mDebugName ) } );
-                cmd->SetTransition( { this, mInitialState } );
+                cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+                    .SetTexture( this )
+                    .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
+                    .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
+                    .SetAfterLayout( mInitialLayout ) ) );
                 cmd->Close();
 
                 // Signal fenceValue on one fence on completion of these
@@ -426,7 +440,7 @@ namespace mikoto::renderer::vulkan {
                 const auto submitInfo{ renderer::rhi::SubmitInfo{}
                         .AddSignal( fence, fenceValue )
                         .AddCommandList( cmd ) };
-                mDevice->GetQueue( renderer::rhi::QueueType::eTransfer )->ExecuteCommandLists( submitInfo );
+                mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( submitInfo );
                 ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );
             }
 

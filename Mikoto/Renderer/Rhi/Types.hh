@@ -412,31 +412,6 @@ namespace mikoto::renderer::rhi {
         eTexture3D
     };
 
-    enum class ResourceStates {
-        eUnknown,
-        eCommon,
-        eConstantBuffer,
-        eVertexBuffer,
-        eIndexBuffer,
-        eIndirectArgument,
-        eShaderResource,
-        eUnorderedAccess,
-        eRenderTarget,
-        eDepthWrite,
-        eDepthRead,
-        eCopyDest,
-        eCopySource,
-        eResolveDest,
-        eResolveSource,
-        ePresent,
-        eAccelStructRead,
-        eAccelStructWrite,
-        eAccelStructBuildInput,
-        eAccelStructBuildBlas,
-        eVideoDecodeOutput,
-        eVideoDecodeReference,
-    };
-
     // Describes how a resource is used by shaders
     enum class ResourceType {
         eInvalid = -1,
@@ -721,6 +696,15 @@ namespace mikoto::renderer::rhi {
         static constexpr TextureLayoutFlags DepthStencilReadOnly{ BIT_SET(11) };
         static constexpr TextureLayoutFlags VideoDecodeOutput{ BIT_SET(12) };
         static constexpr TextureLayoutFlags VideoDecodeReference{ BIT_SET(13) };
+    };
+
+    /** A recorded GPU use, keeping layout, execution, and memory scopes independent. */
+    struct ResourceUsage {
+        PipelineStageFlags mStages{ PipelineStageFlagsBits::None };
+        BarrierAccessFlags mAccess{ BarrierAccessFlagsBits::None };
+        TextureLayoutFlags mLayout{ TextureLayoutBits::Unknown };
+
+        MKT_NODISCARD auto operator==( const ResourceUsage& other ) const -> bool = default;
     };
 
     /**

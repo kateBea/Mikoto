@@ -41,7 +41,6 @@ namespace mikoto::renderer::vulkan {
           mElementSize{ createInfo.mElementSize },
           mDataType{ createInfo.mDataType },
           mUsage{ createInfo.mUsageFlags },
-          mInitialState{ createInfo.mInitialState },
           mIsVolatile{ createInfo.mIsVolatile },
           mMaxVersions{ createInfo.mMaxVersions },
           mFormat{ createInfo.mFormat },
@@ -244,29 +243,6 @@ namespace mikoto::renderer::vulkan {
             cmd->Open( { .mScopeName = string::Format( "Buffer upload: {}", mDebugName ) } );
             cmd->Write( this, mUploadContents->GetData(), mUploadContents->GetSize() );
 
-            if ( mInitialState != renderer::rhi::ResourceStates::eUnknown ) {
-                cmd->SetTransition( { this, mInitialState } );
-            }
-
-            cmd->Close();
-
-            // Signal fenceValue on one fence on completion of these
-            // commands, then we wait for that completion this blocks the caller
-            // but client should ideally offload this task to worker threads
-            const auto submitInfo{ renderer::rhi::SubmitInfo{}
-                .AddSignal( fence, fenceValue )
-                .AddCommandList( cmd ) };
-            mDevice->GetQueue( renderer::rhi::QueueType::eTransfer )->ExecuteCommandLists( submitInfo );
-            ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );
-        } else if ( mInitialState != renderer::rhi::ResourceStates::eUnknown ) {
-            // Just transition state if needed, otherwise leave in undefined because that is
-            // the state in which resources are created
-            core::u64 fenceValue{ 0 };
-            renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-            renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eTransfer ) };
-
-            cmd->Open( { .mScopeName = string::Format( "Buffer Transition: {}", mDebugName ) } );
-            cmd->SetTransition( { this, mInitialState } );
             cmd->Close();
 
             // Signal fenceValue on one fence on completion of these
@@ -325,7 +301,6 @@ namespace mikoto::renderer::vulkan {
         return mAllocation.mAllocationInfo.pMappedData;
     }
 
-
     auto Buffer::PersistentMap() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -382,26 +357,21 @@ namespace mikoto::renderer::vulkan {
         return mUsage;
     }
 
-
     auto Buffer::GetDataType() const -> rhi::BufferDataType {
         return mDataType;
     }
-
 
     auto Buffer::GetData() const -> memory::BufferSpanHandle {
         return mUploadContents;
     }
 
-
     auto Buffer::GetSizeBytes() const -> core::usize {
         return mElementCount == 0 ? mElementSize : mElementCount * mElementSize;
     }
 
-
     auto Buffer::GetFormat() const -> rhi::Format {
         return mFormat;
     }
-
 
     auto Buffer::GetCount() const -> core::usize {
         return mElementCount == 0 ? rhi::InferElementCount( mFormat, mElementSize ) : mElementCount;

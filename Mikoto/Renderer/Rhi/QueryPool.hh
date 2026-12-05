@@ -75,7 +75,6 @@ namespace mikoto::renderer::rhi {
         bool mPreciseOcclusion{};
         core::u32 mStream{};
 
-        bool mTrackState{ true };
     };
 
     struct QueryResult {

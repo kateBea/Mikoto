@@ -43,7 +43,6 @@ namespace mikoto::renderer::rhi {
         core::u32 mDepth{ 1 };// Voxel depth for Texture3D; other dimensions retain one.
         core::u32 mMipCount{ 1 };
 
-        bool mTrackState{ true };
         bool mKeepInitializerResources{ false };
 
         // Only one of these can be used, this is provided so we can
@@ -57,7 +56,13 @@ namespace mikoto::renderer::rhi {
         TextureSubresourceSet mSubresourceSet{};
 
         ResourceType mResourceType{ ResourceType::eInvalid };
-        ResourceStates mInitialState{ ResourceStates::eUnknown };
+        TextureLayoutFlags mInitialLayout{ TextureLayoutBits::Unknown };
+
+        /** Layout established by Initialize; subsequent uses belong to command buffers. */
+        constexpr auto SetInitialLayout( TextureLayoutFlags layout ) -> TextureCreateDescription& {
+            mInitialLayout = layout;
+            return *this;
+        }
 
         Format mFormat{ Format::eRGBA8_SNORM };
         HeapType mHeapType{ HeapType::eDeviceLocal };
@@ -174,28 +179,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetSubResources( const TextureSubresourceSet &subResources ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetInitialState.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetInitialState.
-         */
-        constexpr auto SetInitialState( ResourceStates value ) -> TextureCreateDescription & {
-            mInitialState = value;
-            return *this;
-        }
-
-        /**
-         * Performs the operation represented by EnableAutomaticStateTracking.
-         *
-         * @param initialState Input value used by this operation.
-         * @returns The result of EnableAutomaticStateTracking.
-         */
-        constexpr auto EnableAutomaticStateTracking( ResourceStates initialState ) -> TextureCreateDescription & {
-            mInitialState = initialState;
-            mTrackState = true;
-            return *this;
-        }
     };
 
     /**
@@ -368,6 +351,9 @@ namespace mikoto::renderer::rhi {
          * Returns the texture format.
          * @returns The result of GetFormat.
          */
+        /** Immutable initialized layout, used only when importing a previously unseen image. */
+        MKT_NODISCARD virtual auto GetInitialLayout() const -> TextureLayoutFlags = 0;
+
         MKT_NODISCARD virtual auto GetFormat() const -> Format = 0;
 
         /**
@@ -396,7 +382,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetImage.
          */
         MKT_NODISCARD virtual auto GetImage() const -> asset::ImageHandle = 0;
-
 
         /**
          * Returns the retained initializer byte count, or zero when no initializer was retained.

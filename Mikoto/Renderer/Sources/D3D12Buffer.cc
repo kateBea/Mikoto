@@ -45,7 +45,15 @@ namespace mikoto::renderer::d3d12 {
     using namespace mikoto::renderer::rhi;
 
     Buffer::Buffer( const rhi::BufferCreateDescription& createInfo, DeviceResources& resources )
-        : mUploadContents{ createInfo.mSpanHandle }, mElementCount{ createInfo.mElementCount }, mElementSize{ createInfo.mElementSize }, mDataType{ createInfo.mDataType }, mUsage{ createInfo.mUsageFlags }, mInitialState{ createInfo.mInitialState }, mIsVolatile{ createInfo.mIsVolatile }, mMaxVersions{ createInfo.mMaxVersions }, mFormat{ createInfo.mFormat }, mResources{ MKT_ADDRESSOF( resources ) } {
+        : mUploadContents{ createInfo.mSpanHandle },
+          mElementCount{ createInfo.mElementCount },
+          mElementSize{ createInfo.mElementSize },
+          mDataType{ createInfo.mDataType },
+          mUsage{ createInfo.mUsageFlags },
+          mIsVolatile{ createInfo.mIsVolatile },
+          mMaxVersions{ createInfo.mMaxVersions },
+          mFormat{ createInfo.mFormat },
+          mResources{ MKT_ADDRESSOF( resources ) } {
         mHeapType = createInfo.mHeapType;
         mResourceType = createInfo.mResourceType;
     }
@@ -340,38 +348,18 @@ namespace mikoto::renderer::d3d12 {
             mAllocation.mDesc.Width = core::align( mAllocation.mDesc.Width, static_cast<core::u64>( d3d12::kConstantBufferOffsetSizeAlignment ) );
         }
 
-        // Allocator creates them in common state
-        mResourceState = renderer::rhi::ResourceStates::eCommon;
-
         mAllocation.mAllocDesc.HeapType = d3d12::GetHeapType( mHeapType );
         mAllocation.mAllocDesc.ExtraHeapFlags |= D3D12_HEAP_FLAG_CREATE_NOT_ZEROED;
 
-        if ( mHeapType == renderer::rhi::HeapType::eUpload && mUsage.Has( rhi::BufferUsageFlagsBits::VideoDecodeSource ) ) {
+        if ( mHeapType == rhi::HeapType::eUpload && mUsage.Has( rhi::BufferUsageFlagsBits::VideoDecodeSource ) ) {
             mAllocation.mAllocDesc.CustomPool = device->GetAllocator()->GetVideoBitstreamPool();
-            mAllocation.mInitialState = D3D12_RESOURCE_STATE_VIDEO_DECODE_READ;
-            mResourceState = renderer::rhi::ResourceStates::eVideoDecodeReference;
         }
-        else if ( mHeapType == renderer::rhi::HeapType::eUpload ) {
-            mAllocation.mInitialState = D3D12_RESOURCE_STATE_GENERIC_READ;
-            // RHI tracks the intended access; the native upload heap remains GENERIC_READ.
-            mResourceState = mInitialState;
-        }
-        else if ( mHeapType == renderer::rhi::HeapType::eReadback ) {
-            mAllocation.mInitialState = D3D12_RESOURCE_STATE_COPY_DEST;
-            mResourceState = renderer::rhi::ResourceStates::eCopyDest;
-        }
-        else if ( mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureStorage ) ) {
-            // DXR result buffers remain in this state for their entire lifetime.
-            mAllocation.mInitialState = D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE;
-            mResourceState = rhi::ResourceStates::eAccelStructRead;
-        }
-        else if ( mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) {
-            mAllocation.mInitialState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-            mResourceState = rhi::ResourceStates::eUnorderedAccess;
-        }
-        else if ( mInitialState != renderer::rhi::ResourceStates::eCommon ) {
-            mAllocation.mInitialState = d3d12::GetResourceState( mInitialState );
-            mResourceState = mInitialState;
+
+        // Enhanced barriers identify DXR result storage by resource flag rather
+        // than a permanent legacy RAYTRACING_ACCELERATION_STRUCTURE state.
+        // https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_resource_flags
+        if ( mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureStorage ) ) {
+            mAllocation.mDesc.Flags |= D3D12_RESOURCE_FLAG_RAYTRACING_ACCELERATION_STRUCTURE;
         }
 
         auto* allocator{ device->GetAllocator() };
@@ -379,8 +367,8 @@ namespace mikoto::renderer::d3d12 {
 
         if ( mHeapType != renderer::rhi::HeapType::eReadback && !mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureStorage ) ) {
             // Paired raw views give shader references a stable read/write identity.
-            // The buffer is retained by submissions, so these slots cannot be
-            // recycled until its last GPU use completes.
+            // Caller-owned command recordings retain the buffer, so these
+            // slots remain valid through those recordings' final GPU use.
             mSrvDescriptorIndex = mResources->mResourceDescriptorHeap->AllocateDescriptors( 2 );
             auto cpu{ mResources->mResourceDescriptorHeap->GetCpuHandle( mSrvDescriptorIndex ) };
             CreateSRV( cpu.ptr, {}, renderer::rhi::ResourceType::eRawBuffer_SRV );

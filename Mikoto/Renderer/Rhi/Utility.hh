@@ -50,6 +50,11 @@ namespace mikoto::renderer::rhi {
     MKT_NODISCARD auto GetFormatInfo( Format format ) -> const FormatInfo&;
 
     class ITexture;
+    struct TextureBarrierDescription;
+
+    /** Builds a fine-grained barrier from caller-owned source and destination usages. */
+    MKT_NODISCARD auto GetTextureBarrier( ITexture* texture, const ResourceUsage& before,
+        const ResourceUsage& after, const TextureSubresourceSet& range = kAllSubResources ) -> TextureBarrierDescription;
 
     struct TextureUploadRegion {
         core::u32 mMip{};

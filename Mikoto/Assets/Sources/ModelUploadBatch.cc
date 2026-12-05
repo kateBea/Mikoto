@@ -12,6 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Memory/Allocator.hh>
+
+#include <Renderer/Rhi/Utility.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
+
 #include <Assets/ModelUploadBatch.hh>
 
 namespace mikoto::asset {
@@ -19,7 +24,7 @@ namespace mikoto::asset {
     using namespace renderer::rhi;
 
     ModelUploadBatch::ModelUploadBatch( renderer::rhi::IGpuDevice& device )
-        : mDevice{ device }, mFence{ device.CreateFence( 0 ) } {
+        : mDevice{ MKT_ADDRESSOF( device ) }, mFence{ device.CreateFence( 0 ) } {
     }
 
     ModelUploadBatch::~ModelUploadBatch() {
@@ -32,7 +37,7 @@ namespace mikoto::asset {
             // Device loss can prevent fence completion. Drain the device before
             // unwinding retained resources; destructors must not mask the import error.
             try {
-                mDevice.WaitIdle();
+                mDevice->WaitIdle();
             } catch ( ... ) {
             }
         }
@@ -45,27 +50,58 @@ namespace mikoto::asset {
             Submit();
         }
 
+        // The batch publishes sampled textures and geometry on the consumer
+        // graphics queue; a dedicated transfer queue cannot name shader scopes.
         if ( !mRecording.mCommand ) {
-            mRecording.mCommand = mDevice.CreateCommandList( renderer::rhi::QueueType::eTransfer );
+            mRecording.mCommand = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
             mRecording.mCommand->Open( {} );
         }
 
         mBytes += size;
     }
 
-    auto ModelUploadBatch::Write( renderer::rhi::BufferHandle buffer, const void* data, core::usize size, renderer::rhi::ResourceStates state ) -> void {
+    auto ModelUploadBatch::Write( renderer::rhi::BufferHandle buffer, const void* data, core::usize size, const renderer::rhi::ResourceUsage& usage ) -> void {
         Prepare( size );
+
         mRecording.mBuffers.push_back( buffer );
         mRecording.mCommand->Write( buffer.GetPtr(), data, size );
-        mRecording.mCommand->SetTransition( { buffer.GetPtr(), state } );
+        mRecording.mCommand->SetBarrier( renderer::rhi::BarrierDescription{}.AddBuffer(
+            renderer::rhi::BufferBarrierDescription{}
+                .SetBuffer( buffer.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::Copy | renderer::rhi::PipelineStageFlagsBits::Clear )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::TransferWrite )
+                .SetAfterStage( usage.mStages )
+                .SetAfterAccess( usage.mAccess ) ) );
     }
 
     auto ModelUploadBatch::Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void {
         Prepare( size );
         mRecording.mTextures.push_back( texture );
+
+        // A batch uploads newly created textures; discard only those new contents.
+        mRecording.mCommand->SetBarrier( renderer::rhi::BarrierDescription{}.AddTexture(
+            renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( texture.GetPtr() )
+                .SetBeforeLayout( texture->GetInitialLayout() )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::Copy )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::TransferWrite )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::CopyDest ) ) );
         mRecording.mCommand->Write( texture.GetPtr(), data, size );
-        mRecording.mCommand->SetTransition( renderer::rhi::TransitionDescription{}
-            .AddTexture( texture.GetPtr(), renderer::rhi::ResourceStates::eShaderResource ) );
+
+        mRecording.mCommand->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                texture.GetPtr(),
+                mRecording.mCommand->GetTextureUsage( texture.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) ) );
     }
 
     auto ModelUploadBatch::Submit() -> void {
@@ -83,7 +119,11 @@ namespace mikoto::asset {
         auto& batch{ mPending.back() };
 
         try {
-            mDevice.GetQueue( renderer::rhi::QueueType::eTransfer )->ExecuteCommandLists( renderer::rhi::SubmitInfo{}.AddCommandList( batch.mCommand ).AddSignal( mFence, batch.mCompletion ) );
+            renderer::rhi::IQueue *graphicsQueue{ mDevice->GetQueue( renderer::rhi::QueueType::eGraphics ) };
+
+            graphicsQueue->ExecuteCommandLists( renderer::rhi::SubmitInfo{}
+                .AddCommandList( batch.mCommand )
+                .AddSignal( mFence, batch.mCompletion ) );
         } catch ( ... ) {
             // No signal will arrive for a rejected submission. Keep only batches
             // that were accepted, otherwise cleanup would wait indefinitely.
@@ -105,16 +145,6 @@ namespace mikoto::asset {
 
     auto ModelUploadBatch::Finish() -> void {
         Submit();
-
-        if ( mSubmitted && mDevice.GetQueue( renderer::rhi::QueueType::eTransfer ) != mDevice.GetQueue( renderer::rhi::QueueType::eGraphics ) ) {
-            // A host wait alone is not a cross-queue GPU memory dependency. Publish through
-            // the render queue before any later draw can reference this completed model.
-            auto visible{ mDevice.CreateFence( 0 ) };
-            mDevice.GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( renderer::rhi::SubmitInfo{}.AddWait( mFence, mSubmitted ).AddSignal( visible, 1 ) );
-
-            while ( !visible->Wait( 1, 1000 ) ) {
-            }
-        }
 
         while ( !mPending.empty() ) {
             RetireOldest();

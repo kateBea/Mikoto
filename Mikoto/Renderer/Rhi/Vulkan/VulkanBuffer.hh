@@ -81,8 +81,6 @@ namespace mikoto::renderer::vulkan {
         rhi::BufferDataType mDataType{ rhi::BufferDataType::eInvalid };
         rhi::BufferUsageFlags mUsage{ rhi::BufferUsageFlagsBits::None };
 
-        const rhi::ResourceStates mInitialState;
-
         bool mIsVolatile{};
         core::usize mMaxVersions{ 0 };
 

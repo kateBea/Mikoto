@@ -19,6 +19,8 @@
 
 #include <EASTL/vector.h>
 
+#include <ankerl/unordered_dense.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -81,7 +83,14 @@ namespace mikoto::renderer {
         core::u64 mVideoFenceValue{};
         rhi::FenceHandle mVideoFence{};
         eastl::vector<rhi::TextureHandle> mVideoOutputs{};
-        
+        struct VideoUsage {
+            rhi::TextureHandle mTexture{};
+            rhi::ResourceUsage mUsage{};
+        };
+        // Submission history belongs to this graph's queue scheduler, never to
+        // DeviceObject. A strong reference prevents address reuse while tracked.
+        ankerl::unordered_dense::map<const rhi::ITexture*, VideoUsage> mVideoUsages{};
+
         bool mVideoUsed{};
         bool mReleaseRecording{};
 

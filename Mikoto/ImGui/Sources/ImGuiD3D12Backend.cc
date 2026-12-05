@@ -333,6 +333,28 @@ namespace mikoto::imgui {
             .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( mDimensions.Width ), core::as<core::i32>( mDimensions.Height ) } )
             .AddDepthTarget( mDepthImage )
             .AddRenderTarget( mColorImage, renderer::rhi::kColorMagenta ) };
+
+        // Both targets are cleared, so discard their previous contents while
+        // waiting for any earlier recording that used the same storage.
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mColorImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::RenderTarget ) )
+            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mDepthImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | 
+                    renderer::rhi::PipelineStageFlagsBits::LateFragmentTests )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::DepthStencil ) ) );
+
         mCommandList->BeginRenderPass( graphicsState );
         mCommandList->SetClearColor( mColorImage.GetPtr(), mClearColor );
 
@@ -344,6 +366,17 @@ namespace mikoto::imgui {
         ImGui_ImplDX12_RenderDrawData( ImGui::GetDrawData(), d3d12CmdList );
 
         mCommandList->EndRenderPass();
+
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}.AddTexture(
+            renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mColorImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::RenderTarget )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::ShaderResource ) ) );
+
     }
 }// namespace mikoto::gui
 

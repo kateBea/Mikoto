@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Renderer/Rhi/Utility.hh>
+
 #include <Core/Core.hh>
 #include <Core/Layer.hh>
 #include <Core/Types.hh>
@@ -110,7 +112,6 @@ namespace mikoto::editor {
 
         // Create the command list
         mCommandList = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
-        mCommandList->SetEnableAutomaticBarriers( true );
         mCommandList->SetDebugName( "HelloTriangleLayer CommandList" );
     }
 
@@ -138,6 +139,25 @@ namespace mikoto::editor {
             .SetRenderArea( renderer::rhi::Rect{ 1920, 1080 } )
             .AddDepthTarget( mDepthImage )
             .AddRenderTarget( mColorImage, renderer::rhi::Color{ 1.0f, 0.2f, 0.4f, 1.0f } ) };
+        // Both targets are cleared, so discard their previous contents while
+        // waiting for any earlier recording that used the same storage.
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mColorImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::RenderTarget ) )
+            .AddTexture( renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mDepthImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::None )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::Unknown )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::DepthStencil ) ) );
         mCommandList->BeginRenderPass( graphicsState );
 
         mCommandList->BindPipeline( mPipeline.GetPtr() );
@@ -152,7 +172,20 @@ namespace mikoto::editor {
 
         mCommandList->EndRenderPass();
 
-        mCommandList->SetTransition( { mColorImage.GetPtr(), renderer::rhi::ResourceStates::eShaderResource } );
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mColorImage.GetPtr(),
+                mCommandList->GetTextureUsage( mColorImage.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) ) );
 
         mCommandList->Close();
 

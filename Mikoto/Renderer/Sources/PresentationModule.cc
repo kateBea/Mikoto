@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
@@ -58,7 +57,8 @@ namespace mikoto::renderer {
     auto PresentationModule::RegisterTransition( FrameGraph& graph, bool rayTracingConsumers ) -> void {
         MKT_BEGIN_PROFILER();
 
-        // The final image can feed an ImGui viewport or another view's surface material.
+        // Export a sampled-ready image for ImGui or another view's material.
+        // Presentation copies restore this layout, keeping graph history valid.
         graph.RegisterPass(
             "ResourceTransition",
             FGPassType::eGraphics,
@@ -389,5 +389,7 @@ namespace mikoto::renderer {
 
                 ctx.EndRender();
             } );
+
+
     }
 }// namespace mikoto::renderer

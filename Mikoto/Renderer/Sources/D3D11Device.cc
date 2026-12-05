@@ -13,8 +13,8 @@
 // limitations under the License.
 
 #include <bit>
-#include <thread>
 #include <cstring>
+#include <thread>
 
 #include <EASTL/utility.h>
 
@@ -58,7 +58,6 @@
 namespace mikoto::renderer::d3d11 {
 
     using namespace mikoto::renderer::rhi;
-
 
     auto CommandList::GetStatistics() const -> const rhi::CommandListStatistics& {
         return mStatistics;
@@ -108,12 +107,34 @@ namespace mikoto::renderer::d3d11 {
         MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
     }
 
-    auto CommandList::SetTransition( const renderer::rhi::TransitionDescription &description ) -> void {
-        // D3D11 controls resource hazards, explicit enhanced barriers are a no-op.
+    // SDK denoiser recording is unavailable on this backend.
+    auto CommandList::InitializeDenoiser( rhi::IDenoiser* ) -> bool {
+        return false;
     }
 
-    auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription & ) -> void {
-        // D3D11 controls resource hazards, explicit enhanced barriers are a no-op.
+    auto CommandList::DispatchDenoiser( rhi::IDenoiser*, const rhi::DenoiserDispatch& ) -> rhi::DenoiserResult {
+        return rhi::DenoiserResult::eUnavailable;
+    }
+
+    auto CommandList::CollectGpuProfile() -> void {
+    }
+
+    auto CommandList::BeginGpuProfileZone( eastl::string_view, std::source_location ) -> void {
+    }
+
+    auto CommandList::EndGpuProfileZone() -> void {
+    }
+
+    auto CommandList::GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> {
+        return mCurrentRecordingContext ? mCurrentRecordingContext->mResources.GetUsage( resource ) : eastl::nullopt;
+    }
+
+    auto CommandList::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
+        return mCurrentRecordingContext ? mCurrentRecordingContext->mResources.GetTextureUsage( texture, range ) : eastl::nullopt;
+    }
+
+    auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription& desc ) -> void {
+        GetRecordingContext().mResources.Record( desc );
     }
 
     auto Fence::GetCompletionValue() const -> core::u64 {
@@ -225,6 +246,16 @@ namespace mikoto::renderer::d3d11 {
         }
 
         mIsAllocated = true;
+    }
+
+    auto BindingTable::RetainResources( rhi::CommandListResources& resources ) const -> void {
+        // Native views refer to their backing allocations. Keep the matching RHI
+        // owners from this binding version alive in the submitted recording too.
+        resources.Retain( this );
+        resources.Retain( mBindingLayout.GetPtr() );
+        for ( const auto& binding: mBindingDescription.mBindings ) {
+            resources.Retain( core::checked_cast<const rhi::DeviceObject*>( binding.mResource ) );
+        }
     }
 
     auto BindingTable::Bind( ID3D11DeviceContext *ctx, renderer::rhi::ShaderFlags visibility ) const -> void {
@@ -413,16 +444,25 @@ namespace mikoto::renderer::d3d11 {
     }
 
     Queue::Queue( renderer::rhi::QueueType type, renderer::rhi::QueueOpSupportFlags flags )
-        : mType{ type }, mOpSupportFlags{ flags } {
+        : mType{ type },
+          mOpSupportFlags{ flags } {
     }
 
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo &submitInfo ) -> void {
         MKT_BEGIN_PROFILER();
+        CollectGarbage();
         std::lock_guard lock{ mSubmitMutex };
-        PendingResources pending{};
+        CompletionMarker pending{ .mValue = mSubmissionValue + 1 };
 
+        eastl::vector<const CommandList*> recordings{};
+        recordings.reserve( submitInfo.mCommands.size() );
         for ( auto command: submitInfo.mCommands ) {
-            core::checked_cast<CommandList *>( command.GetPtr() )->ValidateSubmission();
+            core::checked_cast<CommandList *>( command.GetPtr() )->ValidateSubmission( this );
+            const auto* recording{ core::checked_cast<const CommandList*>( command.GetPtr() ) };
+            if ( eastl::find( recordings.begin(), recordings.end(), recording ) != recordings.end() ) {
+                MKT_THROW_INVALID_ARGUMENT( "A submission cannot contain the same recording twice." );
+            }
+            recordings.push_back( recording );
         }
 
         const D3D11_QUERY_DESC description{ D3D11_QUERY_EVENT, 0 };
@@ -431,7 +471,7 @@ namespace mikoto::renderer::d3d11 {
             MKT_THROW_RUNTIME_ERROR( "Cannot track D3D11 submission completion." );
         }
 
-        mPendingResources.reserve( mPendingResources.size() + 1 );
+        mCompletionMarkers.reserve( mCompletionMarkers.size() + 1 );
 
         for ( auto command: submitInfo.mCommands ) {
             ID3D11CommandList *native{ command->GetNativeHandle( renderer::rhi::ObjectType::D3D11_CommandList ) };
@@ -440,10 +480,32 @@ namespace mikoto::renderer::d3d11 {
         }
 
         mDeviceContext->End( pending.mCompletion.Get() );
-        mPendingResources.push_back( eastl::move( pending ) );
+        mSubmissionValue = pending.mValue;
+        mCompletionMarkers.push_back( eastl::move( pending ) );
 
         for ( auto command: submitInfo.mCommands ) {
-            core::checked_cast<CommandList *>( command.GetPtr() )->MarkSubmitted();
+            core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, mSubmissionValue );
+        }
+    }
+
+    auto Queue::GetCurrentTimeline() const -> core::u64 {
+        return mCompletedValue.load( std::memory_order_acquire );
+    }
+
+    auto Queue::WaitForSubmission( core::u64 value ) -> void {
+        if ( value <= GetCurrentTimeline() ) {
+            return;
+        }
+        {
+            std::lock_guard lock{ mSubmitMutex };
+            mDeviceContext->Flush();
+        }
+        // DONOTFLUSH is appropriate after the one explicit flush. Polling only
+        // advances completion; the command list owns every retained resource.
+        // https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
+        while ( GetCurrentTimeline() < value ) {
+            CollectGarbage();
+            std::this_thread::yield();
         }
     }
 
@@ -454,7 +516,7 @@ namespace mikoto::renderer::d3d11 {
             mDeviceContext->Flush();
         }
 
-        for ( auto it{ mPendingResources.begin() }; it != mPendingResources.end(); ) {
+        for ( auto it{ mCompletionMarkers.begin() }; it != mCompletionMarkers.end(); ) {
             HRESULT result{};
             do {
                 result = mDeviceContext->GetData( it->mCompletion.Get(), nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH );
@@ -472,7 +534,8 @@ namespace mikoto::renderer::d3d11 {
                 break;
             }
 
-            it = mPendingResources.erase( it );
+            mCompletedValue.store( it->mValue, std::memory_order_release );
+            it = mCompletionMarkers.erase( it );
         }
     }
 
@@ -505,9 +568,13 @@ namespace mikoto::renderer::d3d11 {
     auto CommandList::Open( const renderer::rhi::CommandListBeginDescription &desc ) -> void {
         MKT_BEGIN_PROFILER();
 
+        std::lock_guard lock{ mRecordingMutex };
+
         if ( mRecording || mExecutable ) {
             MKT_THROW_RUNTIME_ERROR( "The previous D3D11 recording has not been submitted." );
         }
+
+        SelectRecordingContext();
 
         ClearState();
 
@@ -522,9 +589,9 @@ namespace mikoto::renderer::d3d11 {
         }
 
         MKT_ASSERT( mDeviceContextDeferred, "Deferred context is null" );
-        mCommandList.Reset();// release previous one
+        GetRecordingContext().mCommandList.Reset();
 
-        if ( FAILED( mDeviceContextDeferred->FinishCommandList( FALSE, &mCommandList ) ) ) {
+        if ( FAILED( mDeviceContextDeferred->FinishCommandList( FALSE, &GetRecordingContext().mCommandList ) ) ) {
             MKT_THROW_RUNTIME_ERROR( "Failed to finish D3D11 command list." );
         }
 
@@ -532,22 +599,92 @@ namespace mikoto::renderer::d3d11 {
         mExecutable = true;
     }
 
-    auto CommandList::ValidateSubmission() const -> void {
-        if ( !mExecutable ) {
-            MKT_THROW_RUNTIME_ERROR( "The command recording must be closed and submitted only once." );
+    auto CommandList::MarkExecuted( Queue* queue, core::u64 submission ) -> void {
+        std::lock_guard lock{ mRecordingMutex };
+        if ( queue != mQueue.GetPtr() || !mExecutable ) {
+            MKT_THROW_LOGIC_ERROR( "Command recording must be submitted once to its owning queue." );
         }
-    }
-
-    auto CommandList::MarkSubmitted() -> void {
+        GetRecordingContext().mSubmissionID = submission;
         mExecutable = false;
     }
 
-    auto CommandList::SetEnableAutomaticBarriers( bool enable ) -> void {
-        MKT_BEGIN_PROFILER();
-        mEnableAutomaticBarriers = enable;
+    auto CommandList::GetRecordingContext() -> RecordingContext& {
+        MKT_ASSERT( mCurrentRecordingContext, "Command list has no active recording context." );
+        return *mCurrentRecordingContext;
+    }
+
+    auto CommandList::GetRecordingContext() const -> const RecordingContext& {
+        MKT_ASSERT( mCurrentRecordingContext, "Command list has no active recording context." );
+        return *mCurrentRecordingContext;
+    }
+
+    auto CommandList::RetainResource( const rhi::DeviceObject* resource ) -> void {
+        GetRecordingContext().mResources.Retain( resource );
+    }
+
+    auto CommandList::ReleaseCompletedResources() -> void {
+        std::lock_guard lock{ mRecordingMutex };
+        const auto completed{ mQueue->GetCurrentTimeline() };
+        for ( auto& context: mRecordingContexts ) {
+            // Zero denotes a recording not yet submitted; its references must
+            // survive even when a garbage-collection pass runs before submission.
+            if ( context->mSubmissionID && context->mSubmissionID <= completed ) {
+                context->mResources.Clear();
+                context->mSubmissionID = 0;
+                context->mCommandList.Reset();
+            }
+        }
+    }
+
+    auto CommandList::SelectRecordingContext() -> void {
+        const auto completed{ mQueue->GetCurrentTimeline() };
+        // Retire every completed slot, including ones no longer selected during
+        // steady-state rendering. Otherwise an old burst could pin its resources.
+        for ( auto& context: mRecordingContexts ) {
+            if ( context->mSubmissionID && context->mSubmissionID <= completed ) {
+                context->mResources.Clear();
+                context->mSubmissionID = 0;
+                context->mCommandList.Reset();
+            }
+        }
+        for ( const auto& context: mRecordingContexts ) {
+            if ( !context->mSubmissionID ) {
+                mCurrentRecordingContext = context;
+                return;
+            }
+        }
+
+        // Bound native command-list storage when the CPU outruns the GPU.
+        // Wait only for this recorder's oldest slot, not for the entire queue.
+        if ( mRecordingContexts.size() >= mSelfManagedCommandListCount ) {
+            auto oldest{ mRecordingContexts.front() };
+            for ( const auto& context: mRecordingContexts ) {
+                if ( context->mSubmissionID < oldest->mSubmissionID ) {
+                    oldest = context;
+                }
+            }
+            mQueue->WaitForSubmission( oldest->mSubmissionID );
+            oldest->mResources.Clear();
+            oldest->mSubmissionID = 0;
+            oldest->mCommandList.Reset();
+            mCurrentRecordingContext = eastl::move( oldest );
+            return;
+        }
+
+        auto context{ eastl::make_shared<RecordingContext>() };
+        mRecordingContexts.push_back( context );
+        mCurrentRecordingContext = eastl::move( context );
+    }
+
+    auto CommandList::ValidateSubmission( const Queue* queue ) const -> void {
+        if ( queue != mQueue.GetPtr() || !mExecutable ) {
+            MKT_THROW_RUNTIME_ERROR( "The closed recording must be submitted once to its owning queue." );
+        }
     }
 
     auto CommandList::SetClearColor( renderer::rhi::ITexture *renderTarget, renderer::rhi::Color color ) -> void {
+        RetainResource( renderTarget );
+
         MKT_BEGIN_PROFILER();
 
         if ( !renderTarget ) {
@@ -564,7 +701,7 @@ namespace mikoto::renderer::d3d11 {
         mStatistics = {};
         MKT_BEGIN_PROFILER();
         mDeviceContextDeferred->ClearState();
-        MarkSubmitted();
+        mExecutable = false;
 
         mCurrentGraphicsStateValid = false;
         mCurrentComputeStateValid = false;
@@ -578,6 +715,9 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void {
+        RetainResource( src );
+        RetainResource( dest );
+
         MKT_BEGIN_PROFILER();
         ID3D11Resource *srcBuffer{ *core::checked_cast<Buffer *>( src ) };
         ID3D11Resource *texture{ *core::checked_cast<Texture *>( dest ) };
@@ -586,6 +726,8 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::Write( renderer::rhi::ITexture *target, const void *data, core::usize byteSize ) -> void {
+        RetainResource( target );
+
         MKT_BEGIN_PROFILER();
         //https://eatplayhate.me/2013/09/29/d3d11-texture-update-costs/
 
@@ -608,6 +750,8 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::Write( renderer::rhi::IBuffer *target, const void *data, core::usize byteSize ) -> void {
+        RetainResource( target );
+
         MKT_BEGIN_PROFILER();
         ID3D11Buffer *buffer{ target->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
         D3D11_BUFFER_DESC description{};
@@ -655,6 +799,10 @@ namespace mikoto::renderer::d3d11 {
 
     auto CommandList::BeginRenderPass( renderer::rhi::RenderPassDescription &state ) -> void {
         MKT_BEGIN_PROFILER();
+        for ( const auto& target: state.mCurrentRenderTargets ) {
+            RetainResource( target.mRenderTarget.GetPtr() );
+        }
+        RetainResource( state.mDepthTarget.mRenderTarget.GetPtr() );
         // Render targets
         eastl::fixed_vector<ID3D11RenderTargetView *, renderer::rhi::kMaxRenderTargets> renderTargetViews{};
 
@@ -685,6 +833,8 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::BindPipeline( renderer::rhi::IPipeline *pipeline ) -> void {
+        RetainResource( pipeline );
+
         MKT_BEGIN_PROFILER();
 
         if ( pipeline->GetPipelineType() != renderer::rhi::PipelineType::eGraphics ) {
@@ -782,6 +932,8 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::BindIndexBuffer( renderer::rhi::IBuffer *buffer ) -> void {
+        RetainResource( buffer );
+
         MKT_BEGIN_PROFILER();
 
         if ( !buffer ) {
@@ -818,6 +970,7 @@ namespace mikoto::renderer::d3d11 {
         offsets.reserve( bindings.size() );
 
         for ( const auto &binding: bindings ) {
+            RetainResource( binding.mBuffer );
             ID3D11Buffer *d3dBuffer{ binding.mBuffer->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
             buffers.push_back( d3dBuffer );
             strides.push_back( core::as<UINT>( binding.mElementStride ) );
@@ -834,10 +987,13 @@ namespace mikoto::renderer::d3d11 {
 
     auto CommandList::BindPipelineResources( const renderer::rhi::BindResourcesDescription &desc ) -> void {
         MKT_BEGIN_PROFILER();
+        RetainResource( desc.mPipelineLayout );
         PipelineLayout *pl{ core::checked_cast<PipelineLayout *>( desc.mPipelineLayout ) };
 
         for ( const auto &resourceSet: desc.mResourceSets ) {
             const BindingTable *set{ core::checked_cast<const BindingTable *>( resourceSet.second ) };
+
+            set->RetainResources( GetRecordingContext().mResources );
 
             // For D3D11 we default to making resources visible to all stages
             set->Bind( mDeviceContextDeferred.Get(), renderer::rhi::ShaderFlagsBits::All );
@@ -851,6 +1007,8 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::BindIndirectBuffer( renderer::rhi::IBuffer *buffer ) -> void {
+        RetainResource( buffer );
+
         MKT_BEGIN_PROFILER();
         mCurrentIndirectBuffer = buffer;
     }
@@ -889,6 +1047,10 @@ namespace mikoto::renderer::d3d11 {
         MKT_THROW_RUNTIME_ERROR( "D3D11 does not support ray-tracing dispatch." );
     }
 
+    auto CommandList::DrawIndexedIndirectCount( rhi::IBuffer*, core::u32, core::u32, core::u32 ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "This backend does not support GPU indirect draw counts." );
+    }
+
     auto CommandList::Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
         ++mStatistics.mDispatchCallCount;
         MKT_BEGIN_PROFILER();
@@ -901,8 +1063,8 @@ namespace mikoto::renderer::d3d11 {
     auto CommandList::SetDebugName( eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( mCommandList ) {
-            mCommandList->SetPrivateData( WKPDID_D3DDebugObjectName, core::as<UINT>( name.size() ), name.data() );
+        if ( mCurrentRecordingContext && GetRecordingContext().mCommandList ) {
+            GetRecordingContext().mCommandList->SetPrivateData( WKPDID_D3DDebugObjectName, core::as<UINT>( name.size() ), name.data() );
         }
 
         if ( mDeviceContextDeferred ) {
@@ -917,7 +1079,7 @@ namespace mikoto::renderer::d3d11 {
             return renderer::rhi::Object( nullptr );
         }
 
-        return renderer::rhi::Object( mCommandList.Get() );
+        return renderer::rhi::Object( mCurrentRecordingContext ? GetRecordingContext().mCommandList.Get() : nullptr );
     }
 
     auto CommandList::BeginDebugLabel( eastl::string_view name, renderer::rhi::Color color ) -> void {
@@ -936,6 +1098,10 @@ namespace mikoto::renderer::d3d11 {
 
     auto CommandList::Destroy() -> void {
         MKT_BEGIN_PROFILER();
+        // The caller must wait for submitted work before releasing this list.
+        // Lifetime errors must not be hidden by a blocking destructor.
+        mCurrentRecordingContext.reset();
+        mRecordingContexts.clear();
         mIsAllocated = false;
     }
 
@@ -947,6 +1113,8 @@ namespace mikoto::renderer::d3d11 {
             MKT_THROW_RUNTIME_ERROR( "Failed to create deferred context" );
         }
 
+        mQueue = core::checked_cast<Queue *>( mDevice->GetQueue( mQueueType ) );
+        mRecordingContexts.reserve( mSelfManagedCommandListCount );
         mIsAllocated = true;
     }
 

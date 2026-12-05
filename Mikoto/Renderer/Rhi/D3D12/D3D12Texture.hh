@@ -112,6 +112,7 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
+        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
         MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
 
         MKT_NODISCARD auto GetWidth() const -> core::u32 override;
@@ -172,7 +173,7 @@ namespace mikoto::renderer::d3d12 {
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
 
-        const rhi::ResourceStates mInitialState;
+        rhi::TextureLayoutFlags mInitialLayout{ rhi::TextureLayoutBits::Unknown };
 
         rhi::TextureUsageFlags mTextureUsage{ rhi::TextureUsageFlagsBits::ShaderResource };
 

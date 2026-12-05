@@ -94,9 +94,25 @@ namespace mikoto::renderer::d3d12 {
         // 64KB for every buffer and base textures types
         // 4MB for MSAA textures
 
-        HRESULT result{ mAllocator->CreateResource(
-            &allocation.mAllocDesc, &allocation.mDesc,
-            allocation.mInitialState, allocation.mOptimizedClearValue,
+        // Creating textures with a legacy shader/copy state introduces private
+        // LEGACY_* layouts, which cannot be named by an enhanced barrier.
+        // Start in the requested enhanced layout, including upload destinations.
+        // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#initial-resource-state
+        const D3D12_RESOURCE_DESC1 description{
+            .Dimension = allocation.mDesc.Dimension,
+            .Alignment = allocation.mDesc.Alignment,
+            .Width = allocation.mDesc.Width,
+            .Height = allocation.mDesc.Height,
+            .DepthOrArraySize = allocation.mDesc.DepthOrArraySize,
+            .MipLevels = allocation.mDesc.MipLevels,
+            .Format = allocation.mDesc.Format,
+            .SampleDesc = allocation.mDesc.SampleDesc,
+            .Layout = allocation.mDesc.Layout,
+            .Flags = allocation.mDesc.Flags,
+        };
+        HRESULT result{ mAllocator->CreateResource3(
+            &allocation.mAllocDesc, &description,
+            allocation.mInitialLayout, allocation.mOptimizedClearValue, 0, nullptr,
             &allocation.mAllocation, IID_PPV_ARGS( &allocation.mResource ) ) };
 
         return result;
@@ -113,9 +129,23 @@ namespace mikoto::renderer::d3d12 {
 
     auto GpuMemoryAllocator::AllocateBuffer( BufferAllocation &allocation ) -> HRESULT {
         MKT_BEGIN_PROFILER();
-        HRESULT result{ mAllocator->CreateResource(
-            &allocation.mAllocDesc, &allocation.mDesc,
-            allocation.mInitialState, nullptr,
+        // Buffers have access scopes, but no texture layout. Enhanced creation
+        // avoids legacy promotion/decay, including for DXR result buffers.
+        const D3D12_RESOURCE_DESC1 description{
+            .Dimension = allocation.mDesc.Dimension,
+            .Alignment = allocation.mDesc.Alignment,
+            .Width = allocation.mDesc.Width,
+            .Height = allocation.mDesc.Height,
+            .DepthOrArraySize = allocation.mDesc.DepthOrArraySize,
+            .MipLevels = allocation.mDesc.MipLevels,
+            .Format = allocation.mDesc.Format,
+            .SampleDesc = allocation.mDesc.SampleDesc,
+            .Layout = allocation.mDesc.Layout,
+            .Flags = allocation.mDesc.Flags,
+        };
+        HRESULT result{ mAllocator->CreateResource3(
+            &allocation.mAllocDesc, &description,
+            D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, 0, nullptr,
             &allocation.mAllocation, IID_PPV_ARGS( &allocation.mResource ) ) };
 
         return result;
@@ -176,7 +206,6 @@ namespace mikoto::renderer::d3d12 {
                    ? core::as<core::usize>( videoMemBudget.BudgetBytes - videoMemBudget.UsageBytes )
                    : 0;
     }
-
 
 }// namespace mikoto::renderer::d3d12
 

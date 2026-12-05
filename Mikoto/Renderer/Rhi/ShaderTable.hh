@@ -31,8 +31,6 @@ namespace mikoto::renderer::rhi {
         core::u32 mMissRecordCount{ 1 };
         core::u32 mHitGroupRecordCount{ 1 };
 
-        bool mTrackState{ true };
-
         constexpr auto SetPipeline( IPipeline* pipeline ) -> ShaderTableDescription& { mPipeline = pipeline; return *this; }
         constexpr auto SetMissRecordCount( core::u32 count ) -> ShaderTableDescription& {  mMissRecordCount = count;  return *this; }
         constexpr auto SetHitGroupRecordCount( core::u32 count ) -> ShaderTableDescription& { mHitGroupRecordCount = count; return *this; }

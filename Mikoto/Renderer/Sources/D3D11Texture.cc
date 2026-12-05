@@ -117,8 +117,24 @@ namespace mikoto::renderer::d3d11 {
         mSampler->SetPrivateData( WKPDID_D3DDebugObjectName, core::as<UINT>( name.size() ), name.data() );
     }
 
+    auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
+        return mInitialLayout;
+    }
+
     Texture::Texture( const renderer::rhi::TextureCreateDescription &data )
-        : mWidth{ data.mWidth }, mHeight{ data.mHeight }, mDepth{ data.mDimension == rhi::TextureDimension::eTexture3D ? data.mDepth : 1u }, mMipCount{ data.mMipCount }, mImageData{ data.mImageHandle }, mBufferSpan{ data.mBufferSpan }, mFormat{ data.mFormat }, mDimension{ data.mDimension }, mTextureUsage{ data.mUsage }, mMultisampling{ data.mMultisampling }, mInitialState{ data.mInitialState }, mSubResources{ data.mSubresourceSet }, mKeepInitializerResources{ data.mKeepInitializerResources } {
+        : mWidth{ data.mWidth },
+          mHeight{ data.mHeight },
+          mDepth{ data.mDimension == rhi::TextureDimension::eTexture3D ? data.mDepth : 1u },
+          mMipCount{ data.mMipCount },
+          mImageData{ data.mImageHandle },
+          mBufferSpan{ data.mBufferSpan },
+          mFormat{ data.mFormat },
+          mDimension{ data.mDimension },
+          mTextureUsage{ data.mUsage },
+          mMultisampling{ data.mMultisampling },
+          mInitialLayout{ data.mInitialLayout },
+          mSubResources{ data.mSubresourceSet },
+          mKeepInitializerResources{ data.mKeepInitializerResources } {
         mHeapType = data.mHeapType;
         mResourceType = data.mResourceType;
     }
@@ -170,30 +186,6 @@ namespace mikoto::renderer::d3d11 {
         }
 
         return renderer::rhi::Object( nullptr );
-    }
-
-    auto Texture::EnableUsage( renderer::rhi::ResourceStates state ) -> void {
-        MKT_BEGIN_PROFILER();
-        // When we create the texture we only create the types of views
-        // according to specified usage, when we transition usage we may create
-        // more type of views if not present, say a texture only supported RTV,
-        // but now we need it to support shader read
-        switch ( state ) {
-            case renderer::rhi::ResourceStates::eShaderResource:
-                if ( mShaderResourceView == nullptr ) {
-                    // Create the shader target view.
-                    HRESULT result{ core::as<Device *>( mDevice )->GetDevice()->CreateShaderResourceView( mTexture.Get(),
-                        nullptr, mShaderResourceView.GetAddressOf() ) };
-
-                    if ( FAILED( result ) ) {
-                        MKT_CORE_LOGGER_ERROR( "D3D11Texture::Initialize CreateShaderResourceView failed" );
-                    }
-                }
-
-                break;
-            default:
-                break;
-        }
     }
 
     Texture::operator ID3D11Resource *() const {

@@ -39,6 +39,7 @@
 #include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
+#include <Renderer/Rhi/CommandListResources.hh>
 
 #if defined(MIKOTO_PLATFORM_WINDOWS)
 
@@ -61,6 +62,7 @@ namespace tracy {
     class D3D12QueueCtx;
 }
 #endif
+
 
 namespace mikoto::renderer::d3d12 {
 
@@ -498,7 +500,6 @@ namespace mikoto::renderer::d3d12 {
 
         auto WaitIdle() -> void;
         auto WaitForSubmission( core::u64 value ) -> void;
-        auto CollectGarbage() -> void;
         auto Signal(Fence* fence, core::u64 value) -> void;
 
         // Conversion operators
@@ -523,8 +524,6 @@ namespace mikoto::renderer::d3d12 {
         std::mutex mSubmissionMutex{};
         rhi::FenceHandle mFence{};
         core::u64 mFenceValue{};
-        eastl::vector<eastl::pair<core::u64, rhi::CommandListHandle>> mPendingCommands{};
-        eastl::vector<eastl::pair<core::u64, rhi::FenceHandle>> mPendingFences{};
 
         Microsoft::WRL::ComPtr<ID3D12CommandQueue> mQueue{};
 
@@ -540,7 +539,7 @@ namespace mikoto::renderer::d3d12 {
 
         Microsoft::WRL::ComPtr<ID3D12CommandAllocator> mCommandAllocator{};
         Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList7> mCommandList{};
-        Microsoft::WRL::ComPtr<ID3D12VideoDecodeCommandList> mVideoCommandList{};
+        Microsoft::WRL::ComPtr<ID3D12VideoDecodeCommandList3> mVideoCommandList{};
 
 #if defined( MIKOTO_ENABLE_TRACY )
         eastl::shared_ptr<tracy::D3D12QueueCtx> mGpuProfiler{};
@@ -549,7 +548,7 @@ namespace mikoto::renderer::d3d12 {
         // Resources that I'm currently using,
         // I keep a strong reference to them to avoid
         // destroying them while this command buffer is still being executed
-        ankerl::unordered_dense::map<const renderer::rhi::DeviceObject*, renderer::rhi::DeviceObjectHandle> mInFlightResources{};
+        rhi::CommandListResources mResources{};
 
         // Suballocations that I'm currently using
         eastl::fixed_vector<GpuUploadAllocation*, 10> mInFlightSubAllocations{};
@@ -574,6 +573,9 @@ namespace mikoto::renderer::d3d12 {
         auto PrepareRayTracing( rhi::DeviceObject& resource ) -> ID3D12GraphicsCommandList7*;
 
     public:
+        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
+
         explicit CommandList( rhi::IQueue* queue );
 
         MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
@@ -584,7 +586,6 @@ namespace mikoto::renderer::d3d12 {
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
-        auto SetTransition( const rhi::TransitionDescription& description ) -> void override;
         auto SetBarrier( const rhi::BarrierDescription& description ) -> void override;
 
         auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
@@ -593,7 +594,8 @@ namespace mikoto::renderer::d3d12 {
         auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
 
-        auto SetEnableAutomaticBarriers( bool enable ) -> void override;
+        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
 
         auto SetClearColor( rhi::ITexture* renderTarget, rhi::Color color ) -> void override;
 
@@ -654,11 +656,9 @@ namespace mikoto::renderer::d3d12 {
         auto BeginDebugLabel( eastl::string_view name, rhi::Color color ) -> void override;
         auto EndDebugLabel() -> void override;
 
-#if defined( MIKOTO_ENABLE_TRACY )
         auto CollectGpuProfile() -> void override;
         auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
         auto EndGpuProfileZone() -> void override;
-#endif
 
         // A query pool is one submission batch. Reset only after its completion
         // fence. Begin/End must use this same recording; Resolve precedes host reads.
@@ -690,14 +690,9 @@ namespace mikoto::renderer::d3d12 {
         // [Internal usage]
         auto RecordBarrier( const rhi::BufferBarrierDescription& ) -> void;
         auto RecordBarrier( const rhi::TextureBarrierDescription& ) -> void;
-        auto RecordTransition( rhi::IBuffer*, rhi::ResourceStates ) -> void;
-        auto RecordTransition( rhi::ITexture*, rhi::ResourceStates ) -> void;
-        auto SetTransition( rhi::IBuffer*, rhi::ResourceStates ) -> void;
-        auto SetTransition( rhi::ITexture*, rhi::ResourceStates ) -> void;
         auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
         auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
         auto CommitBarriers() -> void;
-
 
         auto Initialize() -> void override;
         auto Destroy() -> void override;
@@ -736,11 +731,8 @@ namespace mikoto::renderer::d3d12 {
         bool mRecording{};
         bool mReadyForSubmission{};
         bool mIsRenderScopeActive{};
-        bool mEnableAutomaticBarriers{ true };
-        eastl::fixed_vector<D3D12_RESOURCE_BARRIER, rhi::kMaxBarriers> mResourceBarriers{};
         eastl::fixed_vector<D3D12_BUFFER_BARRIER, rhi::kMaxBarriers> mBufferBarriers{};
         eastl::fixed_vector<D3D12_TEXTURE_BARRIER, rhi::kMaxBarriers> mTextureBarriers{};
-
 
         // For debug
         rhi::Color mLabelColor{};
@@ -960,5 +952,4 @@ namespace mikoto::renderer::d3d12 {
 #endif
 
 #endif// MIKOTO_RENDERER_RHI_D3D12_D3D12_DEVICE_HH
-
 

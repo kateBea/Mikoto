@@ -1165,42 +1165,90 @@ namespace mikoto::renderer::opengl {
     }
 
     Queue::Queue( renderer::rhi::QueueType type, eastl::shared_ptr<DeviceState> state )
-        : mType{ type }, mOpSupportFlags{ renderer::rhi::QueueOpSupportFlagsBits::Graphics | renderer::rhi::QueueOpSupportFlagsBits::Compute | renderer::rhi::QueueOpSupportFlagsBits::Transfer | renderer::rhi::QueueOpSupportFlagsBits::Presentation }, mState{ eastl::move( state ) } {
+        : mType{ type },
+          mOpSupportFlags{ renderer::rhi::QueueOpSupportFlagsBits::Graphics | renderer::rhi::QueueOpSupportFlagsBits::Compute | renderer::rhi::QueueOpSupportFlagsBits::Transfer | renderer::rhi::QueueOpSupportFlagsBits::Presentation },
+          mState{ eastl::move( state ) } {
     }
 
     auto Queue::Initialize() -> void {
         mIsAllocated = true;
     }
 
+    Queue::~Queue() {
+        if ( mIsAllocated ) {
+            Destroy();
+        }
+    }
+
     auto Queue::Destroy() -> void {
+        auto submissions{ eastl::move( mCompletionMarkers ) };
+        mState->Retire( [submissions = eastl::move( submissions )] {
+            for ( const auto& submission: submissions ) {
+                glDeleteSync( submission.mCompletion );
+            }
+        } );
         mIsAllocated = false;
+    }
+
+    auto Queue::GetCurrentTimeline() const -> core::u64 {
+        return mCompletedValue.load( std::memory_order_acquire );
+    }
+
+    auto Queue::WaitForSubmission( core::u64 value ) -> void {
+        if ( value <= GetCurrentTimeline() ) {
+            return;
+        }
+        mState->RequireOwner();
+        constexpr GLuint64 kCompletionPollNanoseconds{ 1'000'000 };
+        // Flush the producer and wait only for the requested submission. The
+        // recording contexts remain owned by their recorder throughout this wait.
+        // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glClientWaitSync.xhtml
+        while ( GetCurrentTimeline() < value ) {
+            const auto result{ glClientWaitSync( mCompletionMarkers.front().mCompletion,
+                GL_SYNC_FLUSH_COMMANDS_BIT, kCompletionPollNanoseconds ) };
+            if ( result == GL_WAIT_FAILED ) {
+                MKT_THROW_RUNTIME_ERROR( "Waiting for an OpenGL submission failed." );
+            }
+            CollectGarbage();
+        }
     }
 
     auto Queue::CollectGarbage() -> void {
         mState->RequireOwner();
 
-        for ( auto it{ mPendingResources.begin() }; it != mPendingResources.end(); ) {
+        for ( auto it{ mCompletionMarkers.begin() }; it != mCompletionMarkers.end(); ) {
             const auto status{ glClientWaitSync( it->mCompletion, 0, 0 ) };
 
+            if ( status == GL_WAIT_FAILED ) {
+                MKT_THROW_RUNTIME_ERROR( "OpenGL submission completion query failed." );
+            }
             if ( status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED ) {
                 break;
             }
 
             glDeleteSync( it->mCompletion );
-            it = mPendingResources.erase( it );
+            mCompletedValue.store( it->mValue, std::memory_order_release );
+            it = mCompletionMarkers.erase( it );
         }
     }
 
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo &info ) -> void {
         mState->RequireOwner();
-        // Native GL commands retain their objects; track submission completion.
-        PendingResources pending{};
+        CollectGarbage();
+        CompletionMarker pending{ .mValue = mSubmissionValue + 1 };
 
+        eastl::vector<const CommandList*> recordings{};
+        recordings.reserve( info.mCommands.size() );
         for ( auto command: info.mCommands ) {
-            core::checked_cast<CommandList *>( command.GetPtr() )->ValidateSubmission();
+            core::checked_cast<CommandList *>( command.GetPtr() )->ValidateSubmission( this );
+            const auto* recording{ core::checked_cast<const CommandList*>( command.GetPtr() ) };
+            if ( eastl::find( recordings.begin(), recordings.end(), recording ) != recordings.end() ) {
+                MKT_THROW_INVALID_ARGUMENT( "A submission cannot contain the same recording twice." );
+            }
+            recordings.push_back( recording );
         }
 
-        mPendingResources.reserve( mPendingResources.size() + 1 );
+        mCompletionMarkers.reserve( mCompletionMarkers.size() + 1 );
 
         try {
 
@@ -1237,15 +1285,17 @@ namespace mikoto::renderer::opengl {
             throw;
         }
 
-        mPendingResources.push_back( eastl::move( pending ) );
+        mSubmissionValue = pending.mValue;
+        mCompletionMarkers.push_back( eastl::move( pending ) );
 
         for ( auto command: info.mCommands ) {
-            core::checked_cast<CommandList *>( command.GetPtr() )->MarkSubmitted();
+            core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, mSubmissionValue );
         }
     }
 
     CommandList::CommandList( renderer::rhi::QueueType type, eastl::shared_ptr<DeviceState> state )
-        : mQueueType{ type }, mState{ eastl::move( state ) } {
+        : mQueueType{ type },
+          mState{ eastl::move( state ) } {
     }
 
     CommandList::~CommandList() {
@@ -1261,6 +1311,8 @@ namespace mikoto::renderer::opengl {
     }
 
     auto CommandList::Initialize() -> void {
+        mQueue = core::checked_cast<Queue *>( mDevice->GetQueue( mQueueType ) );
+        mRecordingContexts.reserve( mSelfManagedCommandListCount );
         mIsAllocated = true;
     }
 
@@ -1284,28 +1336,34 @@ namespace mikoto::renderer::opengl {
         MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
     }
 
-
     auto CommandList::Destroy() -> void {
         // Detach native names now; deletion must run on the context owner.
         const auto framebuffer{ eastl::exchange( mFramebuffer, 0 ) };
         const auto vao{ eastl::exchange( mVertexArray, 0 ) };
         const auto push{ eastl::exchange( mPushBuffer, 0 ) };
 
+        // The caller has completed submitted work before destruction. Only
+        // native GL deletion needs the context thread; no recording survives here.
+        mCommands.clear();
+        mCurrentRecordingContext.reset();
+        mRecordingContexts.clear();
         mState->Retire( [framebuffer, vao, push] {
             glDeleteFramebuffers( 1, &framebuffer );
             glDeleteVertexArrays( 1, &vao );
             glDeleteBuffers( 1, &push );
         } );
 
-        mCommands.clear();
-
         mIsAllocated = false;
     }
 
     auto CommandList::Open( const renderer::rhi::CommandListBeginDescription & ) -> void {
+        std::lock_guard lock{ mRecordingMutex };
+
         if ( mRecording || mExecutable ) {
             MKT_THROW_RUNTIME_ERROR( "The previous OpenGL recording has not been submitted." );
         }
+
+        SelectRecordingContext();
 
         mStatistics = {};
         mCommands.clear();
@@ -1326,14 +1384,85 @@ namespace mikoto::renderer::opengl {
         mExecutable = true;
     }
 
-    auto CommandList::ValidateSubmission() const -> void {
-        if ( !mExecutable ) {
-            MKT_THROW_RUNTIME_ERROR( "The command recording must be closed and submitted only once." );
+    auto CommandList::MarkExecuted( Queue* queue, core::u64 submission ) -> void {
+        std::lock_guard lock{ mRecordingMutex };
+        if ( queue != mQueue.GetPtr() || !mExecutable ) {
+            MKT_THROW_LOGIC_ERROR( "Command recording must be submitted once to its owning queue." );
+        }
+        GetRecordingContext().mSubmissionID = submission;
+        mExecutable = false;
+    }
+
+    auto CommandList::GetRecordingContext() -> RecordingContext& {
+        MKT_ASSERT( mCurrentRecordingContext, "Command list has no active recording context." );
+        return *mCurrentRecordingContext;
+    }
+
+    auto CommandList::GetRecordingContext() const -> const RecordingContext& {
+        MKT_ASSERT( mCurrentRecordingContext, "Command list has no active recording context." );
+        return *mCurrentRecordingContext;
+    }
+
+    auto CommandList::RetainResource( const rhi::DeviceObject* resource ) -> void {
+        GetRecordingContext().mResources.Retain( resource );
+    }
+
+    auto CommandList::ReleaseCompletedResources() -> void {
+        std::lock_guard lock{ mRecordingMutex };
+        const auto completed{ mQueue->GetCurrentTimeline() };
+        for ( auto& context: mRecordingContexts ) {
+            // Zero denotes a recording not yet submitted; its references must
+            // survive even when a garbage-collection pass runs before submission.
+            if ( context->mSubmissionID && context->mSubmissionID <= completed ) {
+                context->mResources.Clear();
+                context->mSubmissionID = 0;
+            }
         }
     }
 
-    auto CommandList::MarkSubmitted() -> void {
-        mExecutable = false;
+    auto CommandList::SelectRecordingContext() -> void {
+        const auto completed{ mQueue->GetCurrentTimeline() };
+        // Retire every completed slot, including ones no longer selected during
+        // steady-state rendering. Otherwise an old burst could pin its resources.
+        for ( auto& context: mRecordingContexts ) {
+            if ( context->mSubmissionID && context->mSubmissionID <= completed ) {
+                context->mResources.Clear();
+                context->mSubmissionID = 0;
+            }
+        }
+        for ( const auto& context: mRecordingContexts ) {
+            if ( !context->mSubmissionID ) {
+                mCurrentRecordingContext = context;
+                return;
+            }
+        }
+
+        // Bound native recordings on the submission thread. OpenGL workers
+        // cannot wait on a context-thread GL sync, so they may grow CPU slots
+        // until the owner next polls completion; they never execute GL here.
+        if ( mRecordingContexts.size() >= mSelfManagedCommandListCount && mState->mOwner == std::this_thread::get_id() ) {
+            auto oldest{ mRecordingContexts.front() };
+            for ( const auto& context: mRecordingContexts ) {
+                if ( context->mSubmissionID < oldest->mSubmissionID ) {
+                    oldest = context;
+                }
+            }
+            mQueue->WaitForSubmission( oldest->mSubmissionID );
+            oldest->mResources.Clear();
+            oldest->mSubmissionID = 0;
+            mCurrentRecordingContext = eastl::move( oldest );
+            return;
+        }
+
+        auto context{ eastl::make_shared<RecordingContext>() };
+        mRecordingContexts.push_back( context );
+        mCurrentRecordingContext = eastl::move( context );
+    }
+
+    auto CommandList::ValidateSubmission( const Queue* queue ) const -> void {
+        if ( queue != mQueue.GetPtr() || !mExecutable ) {
+            MKT_THROW_RUNTIME_ERROR( "The closed recording must be submitted once to its owning queue." );
+        }
     }
 
     auto CommandList::Record( eastl::function<void()> command ) -> void {
@@ -1383,12 +1512,74 @@ namespace mikoto::renderer::opengl {
             command();
         }
 
-        // These native calls have consumed their CPU payload. The queue keeps
-        // explicit resource refs until its GL sync signals completion.
+        // Replay consumed the CPU closures. Resource and descriptor-snapshot
+        // references remain in this recording's context until its timeline retires.
         mCommands.clear();
         mBoundTables.clear();
         mBoundPipeline = nullptr;
         CheckError( "command list submission" );
+    }
+
+    // SDK denoiser recording is unavailable on this backend.
+    auto CommandList::InitializeDenoiser( rhi::IDenoiser* ) -> bool {
+        return false;
+    }
+
+    auto CommandList::DispatchDenoiser( rhi::IDenoiser*, const rhi::DenoiserDispatch& ) -> rhi::DenoiserResult {
+        return rhi::DenoiserResult::eUnavailable;
+    }
+
+    auto CommandList::CollectGpuProfile() -> void {
+    }
+
+    auto CommandList::BeginGpuProfileZone( eastl::string_view, std::source_location ) -> void {
+    }
+
+    auto CommandList::EndGpuProfileZone() -> void {
+    }
+
+    auto CommandList::GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> {
+        return mCurrentRecordingContext ? mCurrentRecordingContext->mResources.GetUsage( resource ) : eastl::nullopt;
+    }
+
+    auto CommandList::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
+        return mCurrentRecordingContext ? mCurrentRecordingContext->mResources.GetTextureUsage( texture, range ) : eastl::nullopt;
+    }
+
+    static auto GetMemoryBarrierBits( rhi::BarrierAccessFlags access, bool texture ) -> GLbitfield {
+        using Access = rhi::BarrierAccessFlagsBits;
+        if ( access & ( Access::MemoryRead | Access::MemoryWrite ) ) {
+            return GL_ALL_BARRIER_BITS;
+        }
+        GLbitfield bits{};
+        if ( access & Access::VertexAttributeRead ) {
+            bits |= GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT;
+        }
+        if ( access & Access::IndexRead ) {
+            bits |= GL_ELEMENT_ARRAY_BARRIER_BIT;
+        }
+        if ( access & Access::ConstantBuffer ) {
+            bits |= GL_UNIFORM_BARRIER_BIT;
+        }
+        if ( access & Access::IndirectCommandRead ) {
+            bits |= GL_COMMAND_BARRIER_BIT;
+        }
+        if ( access & Access::ShaderSampledRead ) {
+            bits |= GL_TEXTURE_FETCH_BARRIER_BIT;
+        }
+        if ( access & ( Access::ShaderStorageRead | Access::ShaderStorageWrite | Access::StructuredBufferRead ) ) {
+            bits |= texture ? GL_SHADER_IMAGE_ACCESS_BARRIER_BIT : GL_SHADER_STORAGE_BARRIER_BIT;
+        }
+        if ( access & ( Access::ColorAttachmentRead | Access::ColorAttachmentWrite | Access::DepthStencilRead | Access::DepthStencilWrite | Access::ResolveRead | Access::ResolveWrite ) ) {
+            bits |= GL_FRAMEBUFFER_BARRIER_BIT;
+        }
+        if ( access & ( Access::TransferRead | Access::TransferWrite ) ) {
+            bits |= texture ? GL_TEXTURE_UPDATE_BARRIER_BIT : GL_BUFFER_UPDATE_BARRIER_BIT;
+        }
+        if ( access & ( Access::HostRead | Access::HostWrite ) ) {
+            bits |= GL_CLIENT_MAPPED_BUFFER_BARRIER_BIT;
+        }
+        return bits;
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription &desc ) -> void {
@@ -1396,60 +1587,33 @@ namespace mikoto::renderer::opengl {
             return;
         }
 
-        // OpenGL has no image layouts or queue-family ownership. A full memory
-        // barrier makes earlier shader writes visible to subsequent RHI consumers.
-        // Keep this conservative until per-access bit mapping is measured.
-        ++mStatistics.mBarriers.mCallCount;
-        ++mStatistics.mBarriers.mMemoryCount;
-
-        Record( [] {
-            glMemoryBarrier( GL_ALL_BARRIER_BITS );
-        } );
-    }
-
-    auto CommandList::SetTransition( const renderer::rhi::TransitionDescription &desc ) -> void {
-        for ( const auto &item: desc.mBuffers ) {
-            auto buffer{ Retain<Buffer>( item.mBuffer ) };
-            Record( [buffer, state = item.mState]() mutable {
-                buffer->SetResourceState( state );
-            } );
+        // GL barriers name subsequent consumers. Layout/queue ownership have
+        // no GL equivalent; preserve the RHI's explicit access scopes instead.
+        // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glMemoryBarrier.xhtml
+        GLbitfield bits{};
+        for ( const auto& barrier: desc.mBuffers ) {
+            bits |= GetMemoryBarrierBits( barrier.mAccessAfter, false );
         }
-
-        for ( const auto &item: desc.mTextures ) {
-            auto texture{ Retain<Texture>( item.mTexture ) };
-            Record( [texture, state = item.mState]() mutable {
-                texture->SetResourceState( state );
-            } );
+        for ( const auto& barrier: desc.mTextures ) {
+            bits |= GetMemoryBarrierBits( barrier.mAccessAfter, true );
         }
-
-        if ( !desc.mBuffers.empty() || !desc.mTextures.empty() ) {
+        for ( const auto& barrier: desc.mMemory ) {
+            bits |= GetMemoryBarrierBits( barrier.mAccessAfter, false );
+            bits |= GetMemoryBarrierBits( barrier.mAccessAfter, true );
+        }
+        if ( bits ) {
             ++mStatistics.mBarriers.mCallCount;
             ++mStatistics.mBarriers.mMemoryCount;
-
-            Record( [] {
-                glMemoryBarrier( GL_ALL_BARRIER_BITS );
+            Record( [bits] {
+                glMemoryBarrier( bits );
             } );
         }
-    }
-
-    auto CommandList::SetEnableAutomaticBarriers( bool enable ) -> void {
-        // Configuration is valid before Begin() and persists across recordings.
-        // Draws/dispatches capture it when recorded, so later changes cannot alter
-        // an ended command list or commands recorded before a mid-list toggle.
-        mAutomaticBarriers = enable;
-
-        if ( mRecording && enable ) {
-            ++mStatistics.mBarriers.mCallCount;
-            ++mStatistics.mBarriers.mMemoryCount;
-
-            Record( [] {
-                glMemoryBarrier( GL_ALL_BARRIER_BITS );
-            } );
-        }
+        GetRecordingContext().mResources.Record( desc );
     }
 
     auto CommandList::SetClearColor( renderer::rhi::ITexture *target, renderer::rhi::Color color ) -> void {
         auto texture{ Retain<Texture>( target ) };
+        RetainResource( target );
         Record( [texture, color] {
             const auto format{ opengl::GetFormat( texture->GetFormat() ) };
 
@@ -1480,6 +1644,7 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Write( renderer::rhi::IBuffer *target, core::usize offset, const void *data, core::usize size ) -> void {
         auto buffer{ Retain<Buffer>( target ) };
+        RetainResource( target );
 
         if ( offset > target->GetSizeBytes() || size > target->GetSizeBytes() - offset ) {
             MKT_THROW_OUT_OF_RANGE( "Buffer write exceeds allocation." );
@@ -1494,6 +1659,7 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Write( renderer::rhi::ITexture *target, const void *data, core::usize size ) -> void {
         auto texture{ Retain<Texture>( target ) };
+        RetainResource( target );
         Record( [texture, bytes = Payload( data, size )]() mutable {
             glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
             texture->Upload( bytes.data(), bytes.size() );
@@ -1502,7 +1668,9 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void {
         auto buffer{ Retain<Buffer>( src ) };
+        RetainResource( src );
         auto texture{ Retain<Texture>( dest ) };
+        RetainResource( dest );
         Record( [buffer, texture]() mutable {
             glBindBuffer( GL_PIXEL_UNPACK_BUFFER, buffer->Name() );
 
@@ -1523,7 +1691,9 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize offset ) -> void {
         auto source{ Retain<Buffer>( src ) };
+        RetainResource( src );
         auto destination{ Retain<Buffer>( dest ) };
+        RetainResource( dest );
 
         if ( src == dest || offset > dest->GetSizeBytes() || src->GetSizeBytes() > dest->GetSizeBytes() - offset ) {
             MKT_THROW_INVALID_ARGUMENT( "Invalid buffer copy range." );
@@ -1536,7 +1706,9 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Copy( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void {
         auto source{ Retain<Texture>( src ) };
+        RetainResource( src );
         auto destination{ Retain<Texture>( dest ) };
+        RetainResource( dest );
         ValidateSlice( *source, srcSlice );
         ValidateSlice( *destination, destSlice );
 
@@ -1554,7 +1726,9 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Resolve( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &a, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &b ) -> void {
         auto source{ Retain<Texture>( src ) };
+        RetainResource( src );
         auto destination{ Retain<Texture>( dest ) };
+        RetainResource( dest );
         ValidateSlice( *source, a );
         ValidateSlice( *destination, b );
 
@@ -1596,7 +1770,9 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Copy( renderer::rhi::IBuffer *dest, renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &slice ) -> void {
         auto source{ Retain<Texture>( src ) };
+        RetainResource( src );
         auto destination{ Retain<Buffer>( dest ) };
+        RetainResource( dest );
 
         ValidateSlice( *source, slice );
 
@@ -1623,6 +1799,11 @@ namespace mikoto::renderer::opengl {
         if ( mInsidePass ) {
             MKT_THROW_LOGIC_ERROR( "Nested render passes are invalid." );
         }
+
+        for ( const auto& target: desc.mCurrentRenderTargets ) {
+            RetainResource( target.mRenderTarget.GetPtr() );
+        }
+        RetainResource( desc.mDepthTarget.mRenderTarget.GetPtr() );
 
         Record( [this, desc] {
             for ( core::u32 index{}; index < renderer::rhi::kMaxRenderTargets; ++index ) {
@@ -1715,13 +1896,9 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::BindPipeline( renderer::rhi::IPipeline *pipeline ) -> void {
         auto retained{ Retain<Pipeline>( pipeline ) };
+        RetainResource( pipeline );
 
         ++mStatistics.mPipelineBindCount;
-
-        if ( mAutomaticBarriers ) {
-            ++mStatistics.mBarriers.mCallCount;
-            ++mStatistics.mBarriers.mMemoryCount;
-        }
 
         Record( [this, retained] {
             retained->Bind( mVertexArray );
@@ -1778,6 +1955,7 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::BindIndexBuffer( renderer::rhi::IBuffer *buffer ) -> void {
         auto retained{ Retain<Buffer>( buffer ) };
+        RetainResource( buffer );
 
         if ( buffer->GetFormat() != renderer::rhi::Format::eR16_UINT && buffer->GetFormat() != renderer::rhi::Format::eR32_UINT ) {
             MKT_THROW_INVALID_ARGUMENT( "Index buffers must use 16-bit or 32-bit unsigned elements." );
@@ -1793,6 +1971,7 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::BindIndirectBuffer( renderer::rhi::IBuffer *buffer ) -> void {
         auto retained{ Retain<Buffer>( buffer ) };
+        RetainResource( buffer );
         Record( [this, retained] {
             glBindBuffer( GL_DRAW_INDIRECT_BUFFER, retained->Name() );
             mIndirect = true;
@@ -1802,6 +1981,7 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::BindVertexBuffer( const renderer::rhi::VertexBufferBinding &binding ) -> void {
         auto retained{ Retain<Buffer>( binding.mBuffer ) };
+        RetainResource( binding.mBuffer );
         Record( [this, retained, binding] {
             glVertexArrayVertexBuffer( mVertexArray, binding.mSlot, retained->Name(), binding.mOffset,
                 static_cast<GLsizei>( binding.mElementStride ) );
@@ -1817,9 +1997,11 @@ namespace mikoto::renderer::opengl {
     auto CommandList::BindPipelineResources( const renderer::rhi::BindResourcesDescription &desc ) -> void {
         for ( const auto &[set, table]: desc.mResourceSets ) {
             auto retained{ Retain<BindingTable>( table ) };
+            RetainResource( table );
             // Snapshot descriptors while recording; later table updates do not
             // mutate already recorded draws or release their resources early.
             auto snapshot{ retained->Snapshot() };
+            RetainResource( snapshot.GetPtr() );
             Record( [this, set, snapshot] {
                 snapshot->Bind();
 
@@ -1842,6 +2024,7 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::SetPushConstants( renderer::rhi::IPipelineLayout *layout, const void *data, core::usize size, renderer::rhi::ShaderFlags ) -> void {
         auto retained{ Retain<PipelineLayout>( layout ) };
+        RetainResource( layout );
 
         if ( size > retained->GetDescription().mPushConstantsSize ) {
             MKT_THROW_OUT_OF_RANGE( "Push constant update exceeds layout." );
@@ -1863,12 +2046,7 @@ namespace mikoto::renderer::opengl {
 
         ++mStatistics.mDrawCallCount;
 
-        if ( mAutomaticBarriers ) {
-            ++mStatistics.mBarriers.mCallCount;
-            ++mStatistics.mBarriers.mMemoryCount;
-        }
-
-        Record( [this, args, automaticBarriers = mAutomaticBarriers] {
+        Record( [this, args] {
             if ( !mHasPipeline || mBoundType != renderer::rhi::PipelineType::eGraphics ) {
                 MKT_THROW_LOGIC_ERROR( "Draw requires a pipeline." );
             }
@@ -1876,9 +2054,6 @@ namespace mikoto::renderer::opengl {
             mBoundPipeline->BindCombinedSamplers( mBoundTables );
             glDrawArraysInstancedBaseInstance( mTopology, args.mFirstVertex, args.mVertexCount, args.mInstanceCount, args.mFirstInstance );
 
-            if ( automaticBarriers ) {
-                glMemoryBarrier( GL_ALL_BARRIER_BITS );
-            }
         } );
     }
 
@@ -1889,12 +2064,7 @@ namespace mikoto::renderer::opengl {
 
         ++mStatistics.mDrawCallCount;
 
-        if ( mAutomaticBarriers ) {
-            ++mStatistics.mBarriers.mCallCount;
-            ++mStatistics.mBarriers.mMemoryCount;
-        }
-
-        Record( [this, args, automaticBarriers = mAutomaticBarriers] {
+        Record( [this, args] {
             if ( !mHasPipeline || mBoundType != renderer::rhi::PipelineType::eGraphics || !mIndexed ) {
                 MKT_THROW_LOGIC_ERROR( "Indexed draw requires a pipeline and index buffer." );
             }
@@ -1911,9 +2081,6 @@ namespace mikoto::renderer::opengl {
                 reinterpret_cast<void *>( core::usize{ args.mFirstIndex } * ( mIndexType == GL_UNSIGNED_SHORT ? 2 : 4 ) ), args.mInstanceCount,
                 args.mVertexOffset, args.mFirstInstance );
 
-            if ( automaticBarriers ) {
-                glMemoryBarrier( GL_ALL_BARRIER_BITS );
-            }
         } );
     }
 
@@ -1924,12 +2091,7 @@ namespace mikoto::renderer::opengl {
 
         ++mStatistics.mDrawCallCount;
 
-        if ( mAutomaticBarriers ) {
-            ++mStatistics.mBarriers.mCallCount;
-            ++mStatistics.mBarriers.mMemoryCount;
-        }
-
-        Record( [this, offset, count, automaticBarriers = mAutomaticBarriers] {
+        Record( [this, offset, count] {
             if ( !mHasPipeline || mBoundType != renderer::rhi::PipelineType::eGraphics || !mIndirect ) {
                 MKT_THROW_LOGIC_ERROR( "Indirect draw is missing pipeline/buffer." );
             }
@@ -1941,9 +2103,6 @@ namespace mikoto::renderer::opengl {
             mBoundPipeline->BindCombinedSamplers( mBoundTables );
             glMultiDrawArraysIndirect( mTopology, reinterpret_cast<void *>( core::usize{ offset } ), count, sizeof( renderer::rhi::DrawIndirectArguments ) );
 
-            if ( automaticBarriers ) {
-                glMemoryBarrier( GL_ALL_BARRIER_BITS );
-            }
         } );
     }
 
@@ -1954,12 +2113,7 @@ namespace mikoto::renderer::opengl {
 
         ++mStatistics.mDrawCallCount;
 
-        if ( mAutomaticBarriers ) {
-            ++mStatistics.mBarriers.mCallCount;
-            ++mStatistics.mBarriers.mMemoryCount;
-        }
-
-        Record( [this, offset, count, automaticBarriers = mAutomaticBarriers] {
+        Record( [this, offset, count] {
             if ( !mHasPipeline || mBoundType != renderer::rhi::PipelineType::eGraphics || !mIndirect || !mIndexed ) {
                 MKT_THROW_LOGIC_ERROR( "Indexed indirect draw is missing pipeline/buffers." );
             }
@@ -1971,9 +2125,6 @@ namespace mikoto::renderer::opengl {
             mBoundPipeline->BindCombinedSamplers( mBoundTables );
             glMultiDrawElementsIndirect( mTopology, mIndexType, reinterpret_cast<void *>( core::usize{ offset } ), count, 5 * sizeof( core::u32 ) );
 
-            if ( automaticBarriers ) {
-                glMemoryBarrier( GL_ALL_BARRIER_BITS );
-            }
         } );
     }
 
@@ -1985,6 +2136,10 @@ namespace mikoto::renderer::opengl {
         MKT_THROW_RUNTIME_ERROR( "OpenGL does not support ray-tracing dispatch." );
     }
 
+    auto CommandList::DrawIndexedIndirectCount( rhi::IBuffer*, core::u32, core::u32, core::u32 ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "This backend does not support GPU indirect draw counts." );
+    }
+
     auto CommandList::Dispatch( core::u32 x, core::u32 y, core::u32 z ) -> void {
         if ( mInsidePass ) {
             MKT_THROW_LOGIC_ERROR( "Dispatch cannot run inside a render pass." );
@@ -1992,12 +2147,7 @@ namespace mikoto::renderer::opengl {
 
         ++mStatistics.mDispatchCallCount;
 
-        if ( mAutomaticBarriers ) {
-            ++mStatistics.mBarriers.mCallCount;
-            ++mStatistics.mBarriers.mMemoryCount;
-        }
-
-        Record( [this, x, y, z, automaticBarriers = mAutomaticBarriers] {
+        Record( [this, x, y, z] {
             if ( !mHasPipeline || mBoundType != renderer::rhi::PipelineType::eCompute ) {
                 MKT_THROW_LOGIC_ERROR( "Dispatch requires a compute pipeline." );
             }
@@ -2005,9 +2155,6 @@ namespace mikoto::renderer::opengl {
             mBoundPipeline->BindCombinedSamplers( mBoundTables );
             glDispatchCompute( x, y, z );
 
-            if ( automaticBarriers ) {
-                glMemoryBarrier( GL_ALL_BARRIER_BITS );
-            }
         } );
     }
 

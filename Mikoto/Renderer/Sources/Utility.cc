@@ -21,11 +21,13 @@
 #include <EASTL/algorithm.h>
 
 #include <Core/Core.hh>
+#include <Core/Exception.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
 #include <Platform/Windows/Windows.hh>
 
+#include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/Pipeline.hh>
@@ -34,6 +36,19 @@
 namespace mikoto::renderer::rhi {
 
     using namespace mikoto::core;
+
+    auto GetTextureBarrier( ITexture* texture, const ResourceUsage& before,
+        const ResourceUsage& after, const TextureSubresourceSet& range ) -> TextureBarrierDescription {
+        return TextureBarrierDescription{}
+            .SetTexture( texture )
+            .SetSubresourceSet( range )
+            .SetBeforeLayout( before.mLayout )
+            .SetBeforeStage( before.mStages )
+            .SetBeforeAccess( before.mAccess )
+            .SetAfterLayout( after.mLayout )
+            .SetAfterStage( after.mStages )
+            .SetAfterAccess( after.mAccess );
+    }
 
     // Format mapping table. The rows must be in the exactly same order as Format enum members are defined.
     static constexpr FormatInfo kFormatInfo[]{
@@ -112,7 +127,6 @@ namespace mikoto::renderer::rhi {
 
     using namespace core;
 
-
     auto InferAPI( eastl::string_view apiName ) -> GraphicsAPI {
         MKT_BEGIN_PROFILER();
 
@@ -147,7 +161,6 @@ namespace mikoto::renderer::rhi {
 
         return GraphicsAPI::eInvalid;
     }
-
 
     auto GetGraphicsApiName( GraphicsAPI api ) -> core::cstr {
         switch ( api ) {
@@ -397,7 +410,6 @@ namespace mikoto::renderer::rhi {
 
         return GpuDeviceType::eInvalid;
     }
-
 
     auto GetQueryTypeName( QueryType type ) -> cstr {
         constexpr eastl::array names{ "Timestamp", "Occlusion", "Pipeline statistics", "Transform feedback / stream output",

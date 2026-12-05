@@ -76,8 +76,7 @@ namespace mikoto::renderer::rhi {
     /**
      * Common base for RHI resources owned by an @ref IGpuDevice.
      *
-     * It centralizes device ownership, debug names, native-handle access and
-     * optional resource-state tracking for backend implementations.
+     * It centralizes device ownership, debug names and native-handle access.
      */
     class DeviceObject : public core::INonCopyable, public core::INonMoveable, public core::Resource {
     public:
@@ -87,27 +86,11 @@ namespace mikoto::renderer::rhi {
          */
         explicit DeviceObject() = default;
 
-
         /**
          * Associates the object with a device and initializes its backend resource.
          * @param device Input value used by this operation.
          */
         auto Initialize( IGpuDevice* device ) -> void;
-
-
-        /**
-         * Updates the tracked resource state.
-         * @param state Input value used by this operation.
-         */
-        auto SetResourceState( ResourceStates state ) -> void;
-
-
-        /**
-         * Returns the last tracked resource state.
-         * @returns The result of GetResourceState.
-         */
-        MKT_NODISCARD auto GetResourceState() const -> ResourceStates;
-
 
         /**
          * Sets the human-readable debug label for this resource.
@@ -115,20 +98,17 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetDebugName( eastl::string_view name ) -> void;
 
-
         /**
          * Returns the debug label assigned to this resource.
          * @returns The result of GetDebugName.
          */
         MKT_NODISCARD auto GetDebugName() const -> eastl::string_view;
 
-
         /**
          * Returns the fallback debug label for this resource type.
          * @returns The result of GetDefaultDebugName.
          */
         MKT_NODISCARD static auto GetDefaultDebugName() -> eastl::string_view;
-
 
         /**
          * Returns a mutable native backend handle of the requested type.
@@ -137,7 +117,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetNativeHandle( ObjectType type ) -> Object;
 
-
         /**
          * Returns a native backend handle without mutating this resource.
          * @param type Input value used by this operation.
@@ -145,19 +124,16 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetNativeHandle( ObjectType type ) const -> Object;
 
-
         /**
          * Returns the memory heap selected for this resource.
          * @returns The result of GetHeapType.
          */
         MKT_NODISCARD auto GetHeapType() const -> HeapType;
 
-
         /**
          * Destroys the device object.
          */
         MKT_NODISCARD auto GetOwningDevice() const -> IGpuDevice*;
-
 
         ~DeviceObject() override = default;
 
@@ -170,12 +146,10 @@ namespace mikoto::renderer::rhi {
          */
         DeviceObject( HeapType heapType, ResourceType resourceType );
 
-
         /**
          * Creates the backend resource after its device has been assigned.
          */
         auto Initialize() -> void override = 0;
-
 
         /**
          * Releases the native backend resource owned by this object.
@@ -185,12 +159,7 @@ namespace mikoto::renderer::rhi {
     protected:
         IGpuDevice* mDevice{};
         eastl::string mDebugName{};
-
-        // TODO: Move this to the command buffer class
-        // Same goes for the methods that use it. This is a temporary solution to track resource states for now.
-        // State tracking
         ResourceType mResourceType{ ResourceType::eInvalid };
-        ResourceStates mResourceState{ ResourceStates::eUnknown };
 
         // By default, the resource is device local
         // lives in memory "only accessible by device"

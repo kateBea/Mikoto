@@ -348,50 +348,6 @@ namespace mikoto::renderer::vulkan {
         }
     }
 
-    auto GetStageMask( renderer::rhi::ResourceStates state ) -> VkPipelineStageFlags2 {
-        MKT_BEGIN_PROFILER();
-
-        switch ( state ) {
-            case renderer::rhi::ResourceStates::eRenderTarget:
-                return VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-
-            case renderer::rhi::ResourceStates::eDepthWrite:
-                return VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                       VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-
-            case renderer::rhi::ResourceStates::eDepthRead:
-                return VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                       VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-
-            case renderer::rhi::ResourceStates::eShaderResource:
-                // Shader-readable buffers are also consumed by vertex pulling and ray tracing.
-                return VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-
-            case renderer::rhi::ResourceStates::eUnorderedAccess:
-                return VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-
-            case renderer::rhi::ResourceStates::eIndirectArgument:
-                return VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
-
-                // https://github.com/KhronosGroup/Vulkan-Docs/issues/2575
-                // VK_PIPELINE_STAGE_2_TRANSFER_BIT is an alias for VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT
-                // for backwards compatibility
-
-            case renderer::rhi::ResourceStates::eCopySource:
-            case renderer::rhi::ResourceStates::eResolveSource:
-
-            case renderer::rhi::ResourceStates::eCopyDest:
-            case renderer::rhi::ResourceStates::eResolveDest:
-                return VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-
-            case renderer::rhi::ResourceStates::ePresent:
-                return VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-
-            default:
-                return VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-        }
-    }
-
     auto GetStageMask( renderer::rhi::PipelineStageFlags stages ) -> VkPipelineStageFlags2 {
         MKT_BEGIN_PROFILER();
         // All means all queue commands, not every optional extension stage bit.
@@ -631,55 +587,6 @@ namespace mikoto::renderer::vulkan {
         }
 
         return VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    }
-
-    auto GetAccessMask( renderer::rhi::ResourceStates state ) -> VkAccessFlags2 {
-        MKT_BEGIN_PROFILER();
-
-        switch ( state ) {
-            case renderer::rhi::ResourceStates::eRenderTarget:
-                return VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
-                       VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT;
-
-            case renderer::rhi::ResourceStates::eDepthWrite:
-                return VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
-                       VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-
-            case renderer::rhi::ResourceStates::eDepthRead:
-                return VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-
-            case renderer::rhi::ResourceStates::eAccelStructBuildInput:
-                return VK_ACCESS_2_SHADER_READ_BIT;
-            case renderer::rhi::ResourceStates::eAccelStructRead:
-                return VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
-            case renderer::rhi::ResourceStates::eAccelStructWrite:
-            case renderer::rhi::ResourceStates::eAccelStructBuildBlas:
-                return VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
-            case renderer::rhi::ResourceStates::eShaderResource:
-                return VK_ACCESS_2_SHADER_READ_BIT;
-
-            case renderer::rhi::ResourceStates::eUnorderedAccess:
-                return VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT;
-
-            case renderer::rhi::ResourceStates::eIndirectArgument:
-                return VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
-
-            case renderer::rhi::ResourceStates::eCopySource:
-            case renderer::rhi::ResourceStates::eResolveSource:
-                return VK_ACCESS_2_TRANSFER_READ_BIT;
-
-            case renderer::rhi::ResourceStates::eCopyDest:
-            case renderer::rhi::ResourceStates::eResolveDest:
-                return VK_ACCESS_2_TRANSFER_WRITE_BIT;
-
-            case renderer::rhi::ResourceStates::ePresent:
-                // Presentation is synchronized by acquire/present semaphores;
-                // PRESENT_SRC_KHR has no pipeline memory-access scope.
-                return VK_ACCESS_2_NONE;
-
-            default:
-                return 0;
-        }
     }
 
     auto GetIndexType( renderer::rhi::Format format ) -> VkIndexType {
@@ -1150,67 +1057,6 @@ namespace mikoto::renderer::vulkan {
         return VK_IMAGE_TYPE_2D;
     }
 
-    auto GetImageLayout( renderer::rhi::ResourceStates state ) -> VkImageLayout {
-        MKT_BEGIN_PROFILER();
-
-        switch ( state ) {
-            case rhi::ResourceStates::eVideoDecodeOutput:
-                return VK_IMAGE_LAYOUT_VIDEO_DECODE_DST_KHR;
-            case rhi::ResourceStates::eVideoDecodeReference:
-                return VK_IMAGE_LAYOUT_VIDEO_DECODE_DPB_KHR;
-            case renderer::rhi::ResourceStates::eUnknown:
-                return VK_IMAGE_LAYOUT_UNDEFINED;
-
-            case renderer::rhi::ResourceStates::eCommon:
-                return VK_IMAGE_LAYOUT_GENERAL;
-
-            case renderer::rhi::ResourceStates::eRenderTarget:
-                return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::eDepthWrite:
-                return VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::eDepthRead:
-                return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::eShaderResource:
-                return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::eUnorderedAccess:
-                return VK_IMAGE_LAYOUT_GENERAL;
-
-            case renderer::rhi::ResourceStates::eCopyDest:
-                return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::eCopySource:
-                return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::eResolveDest:
-                return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::eResolveSource:
-                return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-
-            case renderer::rhi::ResourceStates::ePresent:
-                return VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-
-            case renderer::rhi::ResourceStates::eConstantBuffer:
-            case renderer::rhi::ResourceStates::eVertexBuffer:
-            case renderer::rhi::ResourceStates::eIndexBuffer:
-            case renderer::rhi::ResourceStates::eIndirectArgument:
-                return VK_IMAGE_LAYOUT_UNDEFINED;
-
-            case renderer::rhi::ResourceStates::eAccelStructRead:
-            case renderer::rhi::ResourceStates::eAccelStructWrite:
-            case renderer::rhi::ResourceStates::eAccelStructBuildInput:
-            case renderer::rhi::ResourceStates::eAccelStructBuildBlas:
-                return VK_IMAGE_LAYOUT_GENERAL;
-        }
-
-        MKT_ASSERT( false, "Unhandled ResourceState" );
-        return VK_IMAGE_LAYOUT_UNDEFINED;
-    }
-
     auto GetImageLayout( rhi::TextureLayoutFlags layout ) -> VkImageLayout {
         if ( layout == rhi::TextureLayoutBits::VideoDecodeOutput ) {
             return VK_IMAGE_LAYOUT_VIDEO_DECODE_DST_KHR;
@@ -1257,50 +1103,6 @@ namespace mikoto::renderer::vulkan {
         }
 
         return VK_IMAGE_LAYOUT_UNDEFINED;
-    }
-
-    auto GetResourceState( VkImageLayout layout ) -> renderer::rhi::ResourceStates {
-        MKT_BEGIN_PROFILER();
-
-        switch ( layout ) {
-            case VK_IMAGE_LAYOUT_UNDEFINED:
-                return renderer::rhi::ResourceStates::eUnknown;
-
-            case VK_IMAGE_LAYOUT_GENERAL:
-                // Could be UAV, ray tracing, or "common"
-                return renderer::rhi::ResourceStates::eUnorderedAccess;
-
-            case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
-                return renderer::rhi::ResourceStates::eRenderTarget;
-
-            case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
-                return renderer::rhi::ResourceStates::eDepthWrite;
-
-            case VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL:
-                return renderer::rhi::ResourceStates::eDepthRead;
-
-            case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
-                return renderer::rhi::ResourceStates::eShaderResource;
-
-            case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
-                return renderer::rhi::ResourceStates::eCopyDest;
-
-            case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
-                return renderer::rhi::ResourceStates::eCopySource;
-
-            case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
-                return renderer::rhi::ResourceStates::ePresent;
-
-            case VK_IMAGE_LAYOUT_VIDEO_DECODE_DST_KHR:
-                return renderer::rhi::ResourceStates::eVideoDecodeOutput;
-
-            case VK_IMAGE_LAYOUT_VIDEO_DECODE_DPB_KHR:
-                return renderer::rhi::ResourceStates::eVideoDecodeReference;
-
-            default:
-                MKT_ASSERT( false, "Unhandled VkImageLayout" );
-                return renderer::rhi::ResourceStates::eUnknown;
-        }
     }
 
     auto GetShaderStageFlags( renderer::rhi::ShaderFlags visibility ) -> VkShaderStageFlags {

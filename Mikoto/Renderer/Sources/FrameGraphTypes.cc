@@ -16,25 +16,46 @@
 
 namespace mikoto::renderer {
 
-    auto FGBarrierHistory::IsCurrent( renderer::rhi::ResourceStates state ) const -> bool {
-        MKT_BEGIN_PROFILER();
-        return mIsValid && mState == state;
+    auto GetTextureLayout( const FGPipelineStage state, const FGResourceAccess access ) -> renderer::rhi::TextureLayoutFlags {
+        switch ( state ) {
+            case FGPipelineStage::eUnknown:
+                return renderer::rhi::TextureLayoutBits::Unknown;
+            case FGPipelineStage::eVertexShader:
+            case FGPipelineStage::eHullShader:
+            case FGPipelineStage::eDomainShader:
+            case FGPipelineStage::eGeometryShader:
+            case FGPipelineStage::eComputeShader:
+            case FGPipelineStage::eRayTracingShader:
+            case FGPipelineStage::ePixelShader:
+                return access == FGResourceAccess::eWrite || access == FGResourceAccess::eReadStorage ? renderer::rhi::TextureLayoutBits::UnorderedAccess : renderer::rhi::TextureLayoutBits::ShaderResource;
+            case FGPipelineStage::eRenderTarget:
+                return renderer::rhi::TextureLayoutBits::RenderTarget;
+            case FGPipelineStage::eDepthTarget:
+                return access == FGResourceAccess::eWrite ? rhi::TextureLayoutBits::DepthStencil : rhi::TextureLayoutBits::DepthStencilReadOnly;
+            case FGPipelineStage::eCopy:
+                return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::CopyDest : renderer::rhi::TextureLayoutBits::CopySource;
+            case FGPipelineStage::eResolve:
+                return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::ResolveDest : renderer::rhi::TextureLayoutBits::ResolveSource;
+            case FGPipelineStage::ePresent:
+                return renderer::rhi::TextureLayoutBits::Present;
+            default:
+                return renderer::rhi::TextureLayoutBits::General;
+        }
     }
 
     auto FGBarrierHistory::Next(
-        renderer::rhi::ResourceStates stateBefore,
-        renderer::rhi::ResourceStates stateAfter,
+        rhi::TextureLayoutFlags layout,
         renderer::rhi::PipelineStageFlags stages,
         renderer::rhi::BarrierAccessFlags accesses ) const -> FGBarrierHistory {
         MKT_BEGIN_PROFILER();
         FGBarrierHistory next{
             .mStages = stages,
             .mAccess = accesses,
-            .mState = stateAfter,
+            .mLayout = layout,
             .mIsValid = true
         };
 
-        if ( IsCurrent( stateBefore ) && stateBefore == stateAfter &&
+        if ( mIsValid && mLayout == layout &&
              !( mAccess & renderer::rhi::BarrierAccessFlagsBits::Writes ) && !( accesses & renderer::rhi::BarrierAccessFlagsBits::Writes ) ) {
             next.mStages |= mStages;
             next.mAccess |= mAccess;

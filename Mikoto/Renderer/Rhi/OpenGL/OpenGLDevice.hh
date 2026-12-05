@@ -15,6 +15,8 @@
 #ifndef MIKOTO_RENDERER_RHI_OPENGL_OPENGL_DEVICE_HH
 #define MIKOTO_RENDERER_RHI_OPENGL_OPENGL_DEVICE_HH
 
+#include <atomic>
+
 #include <mutex>
 #include <memory>
 #include <thread>
@@ -33,6 +35,8 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/CommandList.hh>
 
+#include <Renderer/Rhi/CommandListResources.hh>
+
 namespace mikoto::renderer::opengl {
 
     class Pipeline;
@@ -48,7 +52,6 @@ namespace mikoto::renderer::opengl {
         // Resources released by workers are deleted on the context thread.
         std::mutex mDeletionMutex{};
         eastl::vector<eastl::function<void()>> mDeletions{};
-
 
         auto RequireOwner() const -> void;
         auto Retire( eastl::function<void()> deletion ) -> void;
@@ -161,6 +164,11 @@ namespace mikoto::renderer::opengl {
         // OpenGL specifics
         auto CollectGarbage() -> void;
 
+        MKT_NODISCARD auto GetCurrentTimeline() const -> core::u64;
+        auto WaitForSubmission( core::u64 value ) -> void;
+
+        ~Queue() override;
+
     private:
         auto Initialize() -> void override;
         auto Destroy() -> void override;
@@ -171,14 +179,26 @@ namespace mikoto::renderer::opengl {
 
         // Context ownership and native resource state.
         eastl::shared_ptr<DeviceState> mState{};
-        struct PendingResources {
+        // Native completion queries/syncs only. Submitted command lists
+        // and their resource references remain owned by the client.
+        struct CompletionMarker {
             GLsync mCompletion{};
+            core::u64 mValue{};
         };
-        eastl::vector<PendingResources> mPendingResources{};
+        eastl::vector<CompletionMarker> mCompletionMarkers{};
+        core::u64 mSubmissionValue{};
+        std::atomic<core::u64> mCompletedValue{};
     };
 
     class CommandList final : public renderer::rhi::ICommandList {
     public:
+        auto CollectGpuProfile() -> void override;
+        auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
+        auto EndGpuProfileZone() -> void override;
+
+        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
+
         explicit CommandList( renderer::rhi::QueueType type, eastl::shared_ptr<DeviceState> state );
 
         MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
@@ -190,7 +210,6 @@ namespace mikoto::renderer::opengl {
         auto Close() -> void override;
 
         auto SetBarrier( const renderer::rhi::BarrierDescription &description ) -> void override;
-        auto SetTransition( const renderer::rhi::TransitionDescription &description ) -> void override;
 
         auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
@@ -198,7 +217,8 @@ namespace mikoto::renderer::opengl {
         auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
 
-        auto SetEnableAutomaticBarriers( bool enable ) -> void override;
+        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
 
         auto SetClearColor( renderer::rhi::ITexture *renderTarget, renderer::rhi::Color color ) -> void override;
 
@@ -238,6 +258,8 @@ namespace mikoto::renderer::opengl {
         auto DrawIndexed( const renderer::rhi::DrawArguments &args ) -> void override;
         auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
         auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
+        auto DrawIndexedIndirectCount( rhi::IBuffer* countBuffer, core::u32 offset,
+            core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
         auto DispatchRays( const rhi::RayTracingDispatchDescription &desc ) -> void override;
@@ -268,10 +290,29 @@ namespace mikoto::renderer::opengl {
 
         auto Execute() -> void;
 
-        auto MarkSubmitted() -> void;
-        auto ValidateSubmission() const -> void;
+        auto MarkExecuted( Queue* queue, core::u64 submission ) -> void;
+        auto ReleaseCompletedResources() -> void;
+        auto ValidateSubmission( const Queue* queue ) const -> void;
 
         ~CommandList() override;
+
+    private:
+        struct RecordingContext {
+            rhi::CommandListResources mResources{};
+            core::u64 mSubmissionID{};
+        };
+
+        auto SelectRecordingContext() -> void;
+        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
+        MKT_NODISCARD auto GetRecordingContext() -> RecordingContext&;
+        MKT_NODISCARD auto GetRecordingContext() const -> const RecordingContext&;
+
+        // Slots stay owned by the command list until their submission completes.
+        // The queue owns only timeline markers, never these resource collections.
+        core::Ref<Queue> mQueue{};
+        eastl::vector<eastl::shared_ptr<RecordingContext>> mRecordingContexts{};
+        eastl::shared_ptr<RecordingContext> mCurrentRecordingContext{};
+        mutable std::mutex mRecordingMutex{};
 
     private:
         auto Initialize() -> void override;
@@ -294,7 +335,6 @@ namespace mikoto::renderer::opengl {
         bool mInsidePass{};
 
         // Persistent recording policy; commands snapshot it individually.
-        bool mAutomaticBarriers{ true };
 
         // Execution state is private to this list; reset at every submission.
         GLuint mFramebuffer{};
@@ -303,7 +343,6 @@ namespace mikoto::renderer::opengl {
 
         rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
         core::u32 mSelfManagedCommandListCount{ 4 };
-
 
         // Draw state cached while replaying this list.
         GLenum mTopology{ GL_TRIANGLES };
@@ -316,6 +355,7 @@ namespace mikoto::renderer::opengl {
         BindingTableSnapshots mBoundTables{};
         core::usize mIndirectSize{};
         core::usize mIndexSize{};
+
     };
 
     class InputLayout final : public renderer::rhi::IInputLayout {
@@ -392,7 +432,6 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetMemoryUsage() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryTotal() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryAvailable() const -> core::usize override;
-
 
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
 

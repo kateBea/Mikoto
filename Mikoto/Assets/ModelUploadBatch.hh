@@ -17,6 +17,9 @@
 
 #include <EASTL/deque.h>
 
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
 #include <Renderer/Rhi/GpuDevice.hh>
 
 namespace mikoto::asset {
@@ -26,33 +29,41 @@ namespace mikoto::asset {
      * including when import unwinds. Finish establishes visibility on the graphics queue
      * before the factory publishes its model. One oversized resource is allowed per batch.
      */
-    class ModelUploadBatch final {
+    class ModelUploadBatch final : public core::INonCopyable {
     public:
         explicit ModelUploadBatch( renderer::rhi::IGpuDevice& device );
-        ~ModelUploadBatch();
-        ModelUploadBatch( const ModelUploadBatch& ) = delete;
-        auto operator=( const ModelUploadBatch& ) -> ModelUploadBatch& = delete;
-        auto Write( renderer::rhi::BufferHandle buffer, const void* data, core::usize size,
-                    renderer::rhi::ResourceStates state ) -> void;
+
+        auto Write( 
+            renderer::rhi::BufferHandle buffer, 
+            const void* data, core::usize size,
+            const renderer::rhi::ResourceUsage& usage ) -> void;
+
         auto Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void;
         auto Finish() -> void;
 
+        ~ModelUploadBatch();
     private:
+
         struct Batch {
             renderer::rhi::CommandListHandle mCommand{};
             eastl::vector<renderer::rhi::BufferHandle> mBuffers{};
             eastl::vector<renderer::rhi::TextureHandle> mTextures{};
             core::u64 mCompletion{};
         };
-        auto Prepare( core::usize size ) -> void;
+
+    private:
         auto Submit() -> void;
         auto RetireOldest() -> void;
-        renderer::rhi::IGpuDevice& mDevice;
+        auto Prepare( core::usize size ) -> void;
+
+    private:
+        renderer::rhi::IGpuDevice* mDevice;
         renderer::rhi::FenceHandle mFence{};
+
         Batch mRecording{};
-        eastl::deque<Batch> mPending{};
         core::usize mBytes{};
         core::u64 mSubmitted{};
+        eastl::deque<Batch> mPending{};
     };
 }// namespace mikoto::asset
 

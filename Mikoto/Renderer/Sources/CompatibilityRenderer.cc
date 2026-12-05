@@ -121,9 +121,33 @@ namespace mikoto::renderer {
             .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.mWidth ), core::as<core::i32>( size.mHeight ) } )
             .AddDepthTarget( mDepth )
             .AddRenderTarget( mSceneColor, {} ) };
-        commands->SetTransition( rhi::TransitionDescription{}
-            .AddTexture( mSceneColor.GetPtr(), rhi::ResourceStates::eRenderTarget )
-            .AddTexture( mDepth.GetPtr(), rhi::ResourceStates::eDepthWrite ) );
+        commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mSceneColor.GetPtr(),
+                commands->GetTextureUsage( mSceneColor.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::RenderTarget,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::RenderTarget,
+                } ) )
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mDepth.GetPtr(),
+                commands->GetTextureUsage( mDepth.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::DepthStencil,
+                } ) ) );
         commands->BeginRenderPass( scenePass );
         SetCompatibilityViewport( commands, size );
 
@@ -182,7 +206,6 @@ namespace mikoto::renderer {
         }
 
         auto commands{ mDevice->CreateCommandList( rhi::QueueType::eGraphics ) };
-        commands->SetEnableAutomaticBarriers( true );
         commands->Open( {} );
         const bool drawOutline{ RecordScenePass( commands.GetPtr(), scene ) };
         auto finalImage{ RecordOutputPasses( commands.GetPtr(), drawOutline ) };

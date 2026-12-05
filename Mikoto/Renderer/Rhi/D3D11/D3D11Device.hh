@@ -15,8 +15,11 @@
 #ifndef MIKOTO_RENDERER_RHI_D3D11_D3D11_DEVICE_HH
 #define MIKOTO_RENDERER_RHI_D3D11_D3D11_DEVICE_HH
 
+#include <atomic>
 #include <mutex>
 
+#include <EASTL/shared_ptr.h>
+#include <EASTL/vector.h>
 #include <EASTL/fixed_vector.h>
 
 #include <ankerl/unordered_dense.h>
@@ -48,6 +51,8 @@
 #include <Renderer/Rhi/D3D11/D3D11Buffer.hh>
 #include <Renderer/Rhi/D3D11/D3D11Shader.hh>
 #include <Renderer/Rhi/D3D11/D3D11SwapChain.hh>
+
+#include <Renderer/Rhi/CommandListResources.hh>
 
 namespace mikoto::renderer::d3d11 {
 
@@ -102,6 +107,7 @@ namespace mikoto::renderer::d3d11 {
         explicit BindingTable( const renderer::rhi::BindingTableDescription& desc, renderer::rhi::BindingLayoutHandle layout );
 
         auto Bind(ID3D11DeviceContext* ctx, rhi::ShaderFlags stage ) const -> void;
+        auto RetainResources( rhi::CommandListResources& resources ) const -> void;
 
         ~BindingTable() override;
 
@@ -154,6 +160,9 @@ namespace mikoto::renderer::d3d11 {
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo& submitInfo ) -> void override;
 
         auto CollectGarbage( bool wait = false ) -> void;
+        MKT_NODISCARD auto GetCurrentTimeline() const -> core::u64;
+        auto WaitForSubmission( core::u64 value ) -> void;
+
         ~Queue() override;
 
     private:
@@ -162,10 +171,15 @@ namespace mikoto::renderer::d3d11 {
 
     private:
         std::mutex mSubmitMutex{};
-        struct PendingResources {
+        // Native completion queries/syncs only. Submitted command lists
+        // and their resource references remain owned by the client.
+        struct CompletionMarker {
             Microsoft::WRL::ComPtr<ID3D11Query> mCompletion{};
+            core::u64 mValue{};
         };
-        eastl::vector<PendingResources> mPendingResources{};
+        eastl::vector<CompletionMarker> mCompletionMarkers{};
+        core::u64 mSubmissionValue{};
+        std::atomic<core::u64> mCompletedValue{};
 
         ID3D11DeviceContext* mDeviceContext{};
         ID3D11DeviceContext3* mDeviceContext3{};
@@ -173,24 +187,6 @@ namespace mikoto::renderer::d3d11 {
 
     // https://gamedev.stackexchange.com/questions/204429/difference-between-command-lists-and-deferred-context
     class CommandList final : public rhi::ICommandList {
-    public:
-        // A query pool is one submission batch. Reset only after its completion
-        // fence. Begin/End must use this same recording; Resolve precedes host reads.
-        auto Reset( rhi::IQueryPool* pool ) -> void override;
-        auto BeginQuery( rhi::IQueryPool* pool, core::u32 index ) -> void override;
-        auto EndQuery( rhi::IQueryPool* pool, core::u32 index ) -> void override;
-        auto WriteTimestamp( rhi::IQueryPool* pool, core::u32 index ) -> void override;
-        auto Resolve( rhi::IQueryPool* pool, core::u32 first, core::u32 count ) -> void override;
-        // Initial immutable build, including any unbuilt BLAS dependencies.
-        auto Build( rhi::IAccelerationStructure* structure ) -> void override;
-
-        auto GetQueueType() const -> rhi::QueueType override;
-
-    private:
-
-        rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
-        core::u32 mSelfManagedCommandListCount{ 4 };
-
     public:
         explicit CommandList( rhi::QueueType type );
 
@@ -200,10 +196,10 @@ namespace mikoto::renderer::d3d11 {
 
         auto Open( const rhi::CommandListBeginDescription& desc ) -> void override;
         auto Close() -> void override;
-        auto ValidateSubmission() const -> void;
-        auto MarkSubmitted() -> void;
+        auto ValidateSubmission( const Queue* queue ) const -> void;
+        auto MarkExecuted( Queue* queue, core::u64 submission ) -> void;
+        auto ReleaseCompletedResources() -> void;
 
-        auto SetTransition( const rhi::TransitionDescription& description ) -> void override;
         auto SetBarrier( const rhi::BarrierDescription& description ) -> void override;
 
         auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
@@ -212,7 +208,14 @@ namespace mikoto::renderer::d3d11 {
         auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
 
-        auto SetEnableAutomaticBarriers( bool enable ) -> void override;
+        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
+
+        MKT_NODISCARD auto GetQueueType() const -> rhi::QueueType override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+
+        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject *resource ) const -> eastl::optional<rhi::ResourceUsage> override;
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture *texture, const rhi::TextureSubresourceSet &range ) const -> eastl::optional<rhi::ResourceUsage> override;
 
         auto SetClearColor( rhi::ITexture* renderTarget, rhi::Color color ) -> void override;
 
@@ -255,6 +258,8 @@ namespace mikoto::renderer::d3d11 {
 
         auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
         auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
+        auto DrawIndexedIndirectCount( rhi::IBuffer* countBuffer, core::u32 offset,
+            core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
@@ -266,12 +271,46 @@ namespace mikoto::renderer::d3d11 {
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        auto CollectGpuProfile() -> void override;
+        auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
+        auto EndGpuProfileZone() -> void override;
+
+        // A query pool is one submission batch. Reset only after its completion
+        // fence. Begin/End must use this same recording; Resolve precedes host reads.
+        auto Reset( rhi::IQueryPool *pool ) -> void override;
+
+        auto BeginQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
+        auto EndQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
+        
+        auto WriteTimestamp( rhi::IQueryPool *pool, core::u32 index ) -> void override;
+        auto Resolve( rhi::IQueryPool *pool, core::u32 first, core::u32 count ) -> void override;
+
+        // Initial immutable build, including any unbuilt BLAS dependencies.
+        auto Build( rhi::IAccelerationStructure *structure ) -> void override;
 
         auto BeginDebugLabel( eastl::string_view name, rhi::Color color ) -> void override;
         auto EndDebugLabel() -> void override;
 
         ~CommandList() override;
+
+    private:
+        struct RecordingContext {
+            Microsoft::WRL::ComPtr<ID3D11CommandList> mCommandList{};
+            rhi::CommandListResources mResources{};
+            core::u64 mSubmissionID{};
+        };
+
+        auto SelectRecordingContext() -> void;
+        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
+        MKT_NODISCARD auto GetRecordingContext() -> RecordingContext&;
+        MKT_NODISCARD auto GetRecordingContext() const -> const RecordingContext&;
+
+        // Slots stay owned by the command list until their submission completes.
+        // The queue owns only timeline markers, never these resource collections.
+        core::Ref<Queue> mQueue{};
+        eastl::vector<eastl::shared_ptr<RecordingContext>> mRecordingContexts{};
+        eastl::shared_ptr<RecordingContext> mCurrentRecordingContext{};
+        mutable std::mutex mRecordingMutex{};
 
     private:
         auto ClearState() -> void;
@@ -281,7 +320,6 @@ namespace mikoto::renderer::d3d11 {
         auto Destroy() -> void override;
 
     private:
-        Microsoft::WRL::ComPtr<ID3D11CommandList> mCommandList{};
 
         // Each command list must be recorded by a deferred context
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> mDeviceContextDeferred{};
@@ -290,7 +328,9 @@ namespace mikoto::renderer::d3d11 {
 
         bool mRecording{};
         bool mExecutable{};
-        bool mEnableAutomaticBarriers{ true };
+
+        core::u32 mSelfManagedCommandListCount{ 4 };
+        rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
 
         // State
         rhi::PipelineHandle mCurrentGraphicsPipeline{};
@@ -305,6 +345,7 @@ namespace mikoto::renderer::d3d11 {
 
         bool mCurrentGraphicsStateValid{ false };
         bool mCurrentComputeStateValid{ false };
+
     };
 
     class InputLayout : public renderer::rhi::IInputLayout {
@@ -474,6 +515,4 @@ namespace mikoto::renderer::d3d11 {
 #endif
 
 #endif// MIKOTO_RENDERER_RHI_D3D11_D3D11_DEVICE_HH
-
-
 

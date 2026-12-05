@@ -59,19 +59,13 @@ namespace mikoto::renderer::vulkan {
     MKT_NODISCARD auto GetViewType( rhi::TextureDimension dimensions ) -> VkImageViewType;
     MKT_NODISCARD auto GetTextureType( rhi::TextureDimension dimensions ) -> VkImageType;
 
-    MKT_NODISCARD auto GetImageLayout( rhi::ResourceStates state ) -> VkImageLayout;
     MKT_NODISCARD auto GetImageLayout( rhi::TextureLayoutFlags layout ) -> VkImageLayout;
-
-    MKT_NODISCARD auto GetResourceState( VkImageLayout layout ) -> rhi::ResourceStates;
-    MKT_NODISCARD auto GetStageMask( rhi::ResourceStates state ) -> VkPipelineStageFlags2;
 
     MKT_NODISCARD auto GetStageMask( rhi::PipelineStageFlags stages ) -> VkPipelineStageFlags2;
 
     MKT_NODISCARD auto GetAccessMask( rhi::BarrierAccessFlags accesses ) -> VkAccessFlags2;
 
     MKT_NODISCARD auto GetMipmapMode( rhi::SamplerMipmapMode mode ) -> VkSamplerMipmapMode;
-
-    MKT_NODISCARD auto GetAccessMask( rhi::ResourceStates state ) -> VkAccessFlags2;
 
     MKT_NODISCARD auto GetIndexType( rhi::Format format ) -> VkIndexType;
 

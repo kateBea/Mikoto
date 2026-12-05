@@ -36,16 +36,6 @@ namespace mikoto::renderer::rhi {
         Initialize();
     }
 
-    auto DeviceObject::SetResourceState( ResourceStates state ) -> void {
-        MKT_BEGIN_PROFILER();
-        mResourceState = state;
-    }
-
-    auto DeviceObject::GetResourceState() const -> ResourceStates {
-        MKT_BEGIN_PROFILER();
-        return mResourceState;
-    }
-
     auto DeviceObject::SetDebugName( eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
         mDebugName = name;

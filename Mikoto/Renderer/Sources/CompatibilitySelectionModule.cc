@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Renderer/Rhi/Utility.hh>
+
 #include <EASTL/hash_set.h>
 
 #include <Core/Profiler.hh>
@@ -138,14 +140,51 @@ namespace mikoto::renderer {
             .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.mWidth ), core::as<core::i32>( size.mHeight ) } )
             .AddDepthTarget( mDepth )
             .AddRenderTarget( mImage, {} ) };
-        commands->SetTransition( rhi::TransitionDescription{}
-            .AddTexture( mImage.GetPtr(), rhi::ResourceStates::eRenderTarget )
-            .AddTexture( mDepth.GetPtr(), rhi::ResourceStates::eDepthWrite ) );
+        commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mImage.GetPtr(),
+                commands->GetTextureUsage( mImage.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::RenderTarget,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::RenderTarget,
+                } ) )
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mDepth.GetPtr(),
+                commands->GetTextureUsage( mDepth.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::DepthStencil,
+                } ) ) );
         commands->BeginRenderPass( pass );
         SetCompatibilityViewport( commands, size );
         geometry.RecordSelection( commands, environment, frameUniform );
         commands->EndRenderPass();
-        commands->SetTransition( rhi::TransitionDescription{}.AddTexture( mImage.GetPtr(), rhi::ResourceStates::eShaderResource ) );
+        commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mImage.GetPtr(),
+                commands->GetTextureUsage( mImage.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) ) );
         mRecorded = true;
     }
 

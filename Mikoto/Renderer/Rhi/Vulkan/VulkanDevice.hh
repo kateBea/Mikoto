@@ -42,13 +42,15 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/Vulkan/VulkanDlss.hh>
-#include <Renderer/Rhi/Vulkan/VulkanDeviceFault.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/CommandList.hh>
-#include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Core/RenderContext.hh>
+
+#include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/ShaderTable.hh>
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandListResources.hh>
+
+#include <Renderer/Rhi/Vulkan/VulkanDlss.hh>
 #include <Renderer/Rhi/Vulkan/VulkanBuffer.hh>
 #include <Renderer/Rhi/Vulkan/VulkanShader.hh>
 #include <Renderer/Rhi/Vulkan/VulkanTexture.hh>
@@ -57,6 +59,7 @@
 #include <Renderer/Rhi/Vulkan/VulkanPipeline.hh>
 #include <Renderer/Rhi/Vulkan/VulkanSwapchain.hh>
 #include <Renderer/Rhi/Vulkan/VulkanQueryPool.hh>
+#include <Renderer/Rhi/Vulkan/VulkanDeviceFault.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 
 #if defined( MIKOTO_ENABLE_TRACY )
@@ -64,6 +67,7 @@ namespace tracy {
     class VkCtx;
 }
 #endif
+
 
 namespace mikoto::renderer::vulkan {
 
@@ -94,7 +98,6 @@ namespace mikoto::renderer::vulkan {
         VkSemaphore mSemaphore{ VK_NULL_HANDLE };
     };
 
-
     class BinarySemaphore final : public rhi::DeviceObject {
     public:
         explicit BinarySemaphore() = default;
@@ -118,7 +121,6 @@ namespace mikoto::renderer::vulkan {
         VkSemaphore mSemaphore{ VK_NULL_HANDLE };
     };
     using BinarySemaphoreHandle = core::Ref<BinarySemaphore>;
-
 
     struct GpuUploadAllocation {
         rhi::IBuffer* mBuffer{};
@@ -191,7 +193,7 @@ namespace mikoto::renderer::vulkan {
         // Resources that I'm currently using,
         // I keep a strong reference to them to avoid
         // destroying them while this command buffer is still being executed
-        ankerl::unordered_dense::map<const renderer::rhi::DeviceObject*, renderer::rhi::DeviceObjectHandle> mInFlightResources{};
+        rhi::CommandListResources mResources{};
 
         // Suballocations that I'm currently using
         eastl::fixed_vector<GpuUploadAllocation*, 10> mInFlightSubAllocations{};
@@ -199,6 +201,9 @@ namespace mikoto::renderer::vulkan {
 
     class CommandList final : public rhi::ICommandList {
     public:
+        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
+
         explicit CommandList( rhi::QueueType queueType, rhi::IQueue* queue, core::u32 familyIndex );
 
         MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
@@ -208,7 +213,6 @@ namespace mikoto::renderer::vulkan {
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
-        auto SetTransition( const rhi::TransitionDescription& description ) -> void override;
         auto SetBarrier( const rhi::BarrierDescription& description ) -> void override;
         MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser *denoiser ) -> bool override;
         MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser *denoiser, const rhi::DenoiserDispatch &dispatch ) -> rhi::DenoiserResult override;
@@ -218,8 +222,6 @@ namespace mikoto::renderer::vulkan {
 
         auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
-
-        auto SetEnableAutomaticBarriers( bool enable ) -> void override;
 
         auto SetClearColor( rhi::ITexture* renderTarget, rhi::Color color ) -> void override;
 
@@ -276,11 +278,9 @@ namespace mikoto::renderer::vulkan {
         auto BeginDebugLabel( eastl::string_view name, rhi::Color color ) -> void override;
         auto EndDebugLabel() -> void override;
 
-#if defined( MIKOTO_ENABLE_TRACY )
         auto CollectGpuProfile() -> void override;
         auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
         auto EndGpuProfileZone() -> void override;
-#endif
 
         auto Reset( rhi::IQueryPool* pool ) -> void override;
         auto BeginQuery( rhi::IQueryPool* pool, core::u32 index ) -> void override;
@@ -311,13 +311,10 @@ namespace mikoto::renderer::vulkan {
         ~CommandList() override;
 
     private:
-        auto SetTransition( rhi::IBuffer*, rhi::ResourceStates ) -> void;
-        auto SetTransition( rhi::ITexture*, rhi::ResourceStates ) -> void;
 
         auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
         auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
 
-        auto CommitBarriers() -> void;
 
         auto ValidateQueryPool( rhi::IQueryPool* pool ) const -> QueryPool&;
 
@@ -359,10 +356,7 @@ namespace mikoto::renderer::vulkan {
         bool mRecording{ false };
         bool mReadyForSubmission{ false  };
         bool mIsRenderScopeActive{ false };
-        bool mEnableAutomaticBarriers{ true };
         
-        eastl::vector<VkBufferMemoryBarrier2> mBufferBarriers{};
-        eastl::vector<VkImageMemoryBarrier2> mImageBarriers{};
 
         rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
         core::u32 mSelfManagedCommandListCount{ 4 };
@@ -372,7 +366,6 @@ namespace mikoto::renderer::vulkan {
         eastl::string mRecordingScopeName{};
         eastl::string mRenderingScopeName{};
     };
-
 
     struct SubmitSemaphoresInfo {
         eastl::fixed_vector<VkSemaphoreSubmitInfo, 5> mWaitSemaphores{};
@@ -462,7 +455,6 @@ namespace mikoto::renderer::vulkan {
         rhi::Color mSubmissionLabelColor{};
     };
 
-
     // -------------------------------------------------
     // Initial implementation taken from https://github.com/vblanco20-1/Vulkan-Descriptor-Allocator.git
     // and adapted to Mikoto environment
@@ -516,7 +508,6 @@ namespace mikoto::renderer::vulkan {
         core::i8 mPoolIndex{};
     };
 
-
     class IDescriptorAllocatorPool {
     public:
         virtual ~IDescriptorAllocatorPool() = default;
@@ -536,7 +527,6 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD virtual auto GetAllocator() -> DescriptorAllocatorHandle = 0;
     };
 
-
     struct DescriptorLayoutBuilder {
         eastl::vector<VkDescriptorSetLayoutBinding> mBindings{};
 
@@ -544,7 +534,6 @@ namespace mikoto::renderer::vulkan {
         // if the descriptor is an array arraySize != -1
         auto WithBinding( core::u32 binding, VkDescriptorType type, core::i32 arraySize, VkShaderStageFlags shaderStages ) -> DescriptorLayoutBuilder&;
     };
-
 
     struct DescriptorWriter final {
         // Keep descriptor payloads stable until UpdateSet consumes the writes.
@@ -566,7 +555,6 @@ namespace mikoto::renderer::vulkan {
         auto Clear() -> void;
         auto UpdateSet( VkDevice device, VkDescriptorSet set ) -> void;
     };
-
 
     class BindingLayout final : public rhi::IBindingLayout {
     public:
@@ -599,7 +587,6 @@ namespace mikoto::renderer::vulkan {
         VkDescriptorSetLayout mDescriptorSetLayout{};
         VkDescriptorSetLayoutCreateInfo mCreateInfo{};
     };
-
 
     class DescriptorTable : public rhi::IDescriptorTable {
     public:
@@ -645,7 +632,6 @@ namespace mikoto::renderer::vulkan {
         rhi::BindingLayoutHandle mBindingLayout{};
     };
 
-
     class BindingTable : public rhi::IBindingTable {
     public:
         explicit BindingTable( const rhi::BindingTableDescription& desc, rhi::BindingLayoutHandle layout );
@@ -671,7 +657,6 @@ namespace mikoto::renderer::vulkan {
         eastl::vector<rhi::DeviceObjectHandle> mResources{};
     };
 
-
     class InputLayout : public rhi::IInputLayout {
     public:
         explicit InputLayout( const rhi::InputLayoutCreateDescription& desc );
@@ -693,7 +678,6 @@ namespace mikoto::renderer::vulkan {
         eastl::fixed_vector<VkVertexInputBindingDescription, rhi::kMaxVertexBindings> mVertexBindingDescriptions{};
         eastl::fixed_vector<VkVertexInputAttributeDescription, rhi::kMaxVertexAttributes> mVertexAttributeDescriptions{};
     };
-
 
     class PipelineLayout : public rhi::IPipelineLayout {
     public:
@@ -820,7 +804,6 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetQueue( rhi::QueueType type ) -> renderer::rhi::IQueue* override;
 
         MKT_NODISCARD auto CreateSwapChain( const renderer::rhi::SwapChainDescription& description ) -> rhi::SwapChainHandle override;
-
 
         MKT_NODISCARD auto GetMemoryUsage() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryTotal() const -> core::usize override;

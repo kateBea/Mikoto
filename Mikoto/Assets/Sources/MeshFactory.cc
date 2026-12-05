@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 #include <EASTL/utility.h>
 #include <EASTL/array.h>
 #include <EASTL/memory.h>
@@ -58,7 +57,6 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/MeshRenderData.hh>
-
 
 namespace mikoto::asset {
 
@@ -143,11 +141,9 @@ namespace mikoto::asset {
         }
     }
 
-
     MeshFactory::MeshFactory( const MeshFactoryCreateInfo& createInfo )
         : mDevice{ createInfo.mDevice } {
     }
-
 
     auto MeshFactory::ImportModel( const ModelLoadDescription& description ) -> ModelHandle {
         MKT_BEGIN_PROFILER();
@@ -381,8 +377,17 @@ namespace mikoto::asset {
                 indicesDesc.mElementSize = MKT_VECTOR_SIZE_BYTES( sourceMesh.mIndices );
                 resources.mIndices = mDevice->CreateBuffer( indicesDesc );
 
-                uploads.Write( resources.mVertices, sourceMesh.mVertices.data(), verticesDesc.mElementSize, renderer::rhi::ResourceStates::eVertexBuffer );
-                uploads.Write( resources.mIndices, sourceMesh.mIndices.data(), indicesDesc.mElementSize, renderer::rhi::ResourceStates::eIndexBuffer );
+                uploads.Write( resources.mVertices, sourceMesh.mVertices.data(), verticesDesc.mElementSize, renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::VertexInput,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::VertexAttributeRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                } );
+
+                uploads.Write( resources.mIndices, sourceMesh.mIndices.data(), indicesDesc.mElementSize, renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::VertexInput,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::IndexRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                } );
 
                 resources.mRenderData = renderer::MeshRenderDataHandle::New(
                     eastl::span<const VertexDescription_Std430Alignment>{ sourceMesh.mVertices.data(), sourceMesh.mVertices.size() },

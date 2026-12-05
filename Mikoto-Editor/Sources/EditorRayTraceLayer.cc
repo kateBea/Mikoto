@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Renderer/Rhi/Utility.hh>
 
 #include <cstring>
 #include <exception>
@@ -38,7 +39,6 @@
 #include <ImGui/ImGuiService.hh>
 
 #include <Layers/EditorRayTraceLayer.hh>
-
 
 namespace mikoto::editor {
     using namespace core;
@@ -111,7 +111,6 @@ namespace mikoto::editor {
 
             mCommands = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
 
-            mCommands->SetEnableAutomaticBarriers( true );
         } catch ( const std::exception& error ) {
             mError = error.what();
         }
@@ -288,9 +287,34 @@ namespace mikoto::editor {
                     mCommands->Build( mTopLevel.GetPtr() );
                 }
 
-                mCommands->SetTransition( { mOutput.GetPtr(), ResourceStates::eUnorderedAccess } );
-                mCommands->SetTransition( { mVertices.GetPtr(), ResourceStates::eShaderResource } );
-                mCommands->SetTransition( { mIndices.GetPtr(), ResourceStates::eShaderResource } );
+                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mOutput.GetPtr(),
+                mCommands->GetTextureUsage( mOutput.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::RayTracingShader,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderStorageRead | renderer::rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::UnorderedAccess,
+                } ) ) );
+                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
+            .SetBuffer( mVertices.GetPtr() )
+            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RayTracingShader )
+            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::StructuredBufferRead ) ) );
+                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
+            .SetBuffer( mIndices.GetPtr() )
+            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::RayTracingShader )
+            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::StructuredBufferRead ) ) );
 
                 auto layout{ mPipeline->GetPipelineLayout() };
                 const auto visibility{ ShaderFlagsBits::RayGeneration | ShaderFlagsBits::Miss | ShaderFlagsBits::ClosestHit };
@@ -303,7 +327,20 @@ namespace mikoto::editor {
                     .AddResourceSet( 1, mSceneTable.GetPtr() ) );
                 mCommands->SetPushConstants( layout.GetPtr(), &camera, sizeof( camera ), visibility );
                 mCommands->DispatchRays( { .mWidth = width, .mHeight = height } );
-                mCommands->SetTransition( { mOutput.GetPtr(), ResourceStates::eShaderResource } );
+                mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mOutput.GetPtr(),
+                mCommands->GetTextureUsage( mOutput.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) ) );
                 mCommands->Close();
                 auto submission{ renderer::rhi::SubmitInfo{}.AddCommandList( mCommands ) };
                 renderer::RenderSystem::Get()->BatchSubmission( eastl::move( submission ), renderer::rhi::QueueType::eGraphics );

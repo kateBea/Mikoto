@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Renderer/Rhi/Utility.hh>
+
 #include <array>
 
 #include <imgui_impl_sdl3.h>
@@ -27,7 +29,6 @@
 #include <imgui.h>
 
 // clang-format on
-
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
@@ -323,18 +324,57 @@ namespace mikoto::imgui {
                     .mBinding = eastl::move( it->second.mBinding ),
                     .mLastUse = it->second.mLastUse
                 } );
+
                 it = mImGuiSets.erase( it );
             }
         }
 
-        mCommandList->SetTransition( renderer::rhi::TransitionDescription{}
-            .AddTexture( mColorImage.GetPtr(), renderer::rhi::ResourceStates::eRenderTarget )
-            .AddTexture( mDepthImage.GetPtr(), renderer::rhi::ResourceStates::eDepthWrite ) );
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mColorImage.GetPtr(),
+                mCommandList->GetTextureUsage( mColorImage.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::RenderTarget,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::RenderTarget,
+                } ) )
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mDepthImage.GetPtr(),
+                mCommandList->GetTextureUsage( mDepthImage.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | 
+                        renderer::rhi::PipelineStageFlagsBits::LateFragmentTests,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::DepthStencil,
+                } ) ) );
 
         RecordRenderCommands();
 
+        // Final composition is an exported sampled image, matching scene output.
+        mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}.AddTexture(
+            renderer::rhi::TextureBarrierDescription{}
+                .SetTexture( mColorImage.GetPtr() )
+                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::RenderTarget )
+                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite )
+                .SetBeforeLayout( renderer::rhi::TextureLayoutBits::RenderTarget )
+                .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
+                .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead )
+                .SetAfterLayout( renderer::rhi::TextureLayoutBits::ShaderResource ) ) );
+
         mCommandList->Close();
 
+        // TODO: This establishes a dependency between this module and the RenderSystem. At some point we
+        // might want to use the GUI but wire a custom render path and which case reusing this system is hard.
         auto submitInfo{ renderer::rhi::SubmitInfo{}
             .AddCommandList( mCommandList )
             .AddSignal( mSubmissionFence, mSubmissionValue++ ) };
@@ -368,9 +408,8 @@ namespace mikoto::imgui {
 
         ImTextureID result{};
 
-        if ( texture->GetResourceState() != renderer::rhi::ResourceStates::eShaderResource ) {
-            return result;
-        }
+        // Descriptor creation does not inspect mutable GPU state. Producers
+        // export UI images in sampled layout before this recording consumes them.
 
         const auto found{ mImGuiSets.find( texture ) };
 
@@ -413,7 +452,7 @@ namespace mikoto::imgui {
         VkRenderingAttachmentInfo depthAttachment{ renderer::vulkan::initializers::RenderingAttachmentInfo() };
 
         depthAttachment.imageView = mDepthImage->GetNativeHandle( renderer::rhi::ObjectType::Vk_ImageView );
-        depthAttachment.imageLayout = renderer::vulkan::GetImageLayout( renderer::rhi::ResourceStates::eDepthWrite );
+        depthAttachment.imageLayout = renderer::vulkan::GetImageLayout( renderer::rhi::TextureLayoutBits::DepthStencil );
         depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         depthAttachment.clearValue = clearValues[1];

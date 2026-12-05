@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 #include <bit>
 #include <chrono>
 #include <ranges>
@@ -41,7 +40,6 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
 #include <Renderer/Core/RenderSystem.hh>
-
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 
@@ -190,7 +188,6 @@ namespace mikoto::renderer::d3d12 {
         return mFenceEvent;
     }
 
-
     auto Fence::GetCompletionValue() const -> core::u64 {
         const auto value{ mFence->GetCompletedValue() };
 
@@ -283,7 +280,6 @@ namespace mikoto::renderer::d3d12 {
 
         return renderer::rhi::Object( nullptr );
     }
-
 
     Fence::operator ID3D12Fence*() const {
         MKT_BEGIN_PROFILER();
@@ -1298,7 +1294,6 @@ namespace mikoto::renderer::d3d12 {
             featureData.HighestVersion = D3D_ROOT_SIGNATURE_VERSION_1_0;
         }
 
-
         if ( featureData.HighestVersion < D3D_ROOT_SIGNATURE_VERSION_1_1 ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 bindless pipelines require root signature version 1.1." );
         }
@@ -1407,9 +1402,6 @@ namespace mikoto::renderer::d3d12 {
             commands.push_back( native );
         }
 
-        mPendingCommands.reserve( mPendingCommands.size() + submitInfo.mCommands.size() );
-        mPendingFences.reserve( mPendingFences.size() + submitInfo.mWaits.size() + submitInfo.mSignals.size() );
-
         for ( auto [value, handle]: submitInfo.mWaits ) {
             ID3D12Fence* fence{ *core::checked_cast<Fence*>( handle.GetPtr() ) };
             ThrowIfFailed( mQueue->Wait( fence, value ) );
@@ -1428,17 +1420,10 @@ namespace mikoto::renderer::d3d12 {
         ID3D12Fence* timeline{ *core::checked_cast<Fence*>( mFence.GetPtr() ) };
         ThrowIfFailed( mQueue->Signal( timeline, submission ) );
 
+        // Publish completion IDs into caller-owned recordings. The queue keeps
+        // only its own timeline fence; the client owns commands and caller fences.
         for ( auto handle: submitInfo.mCommands ) {
             core::checked_cast<CommandList*>( handle.GetPtr() )->MarkExecuted( this, submission );
-            mPendingCommands.emplace_back( submission, handle );
-        }
-
-        for ( const auto& [value, handle]: submitInfo.mWaits ) {
-            mPendingFences.emplace_back( submission, handle );
-        }
-
-        for ( const auto& [value, handle]: submitInfo.mSignals ) {
-            mPendingFences.emplace_back( submission, handle );
         }
     }
 
@@ -1462,31 +1447,12 @@ namespace mikoto::renderer::d3d12 {
         }
 
         WaitForSubmission( value );
-        CollectGarbage();
     }
 
     auto Queue::WaitForSubmission( core::u64 value ) -> void {
         if ( !mFence->Wait( value, UINT64_MAX ) ) {
             MKT_THROW_RUNTIME_ERROR( "Failed waiting for the D3D12 queue submission." );
         }
-    }
-
-    auto Queue::CollectGarbage() -> void {
-        std::lock_guard lock{ mSubmissionMutex };
-        const auto completed{ GetCurrentTimeline() };
-        const auto firstPending{ eastl::find_if( mPendingCommands.begin(), mPendingCommands.end(),
-            [completed]( const auto& entry ) {
-            return entry.first > completed;
-        } ) };
-
-        for ( auto it{ mPendingCommands.begin() }; it != firstPending; ++it ) {
-            core::checked_cast<CommandList*>( it->second.GetPtr() )->ReleaseCompletedResources();
-        }
-
-        mPendingCommands.erase( mPendingCommands.begin(), firstPending );
-        eastl::erase_if( mPendingFences, [completed]( const auto& entry ) {
-            return entry.first <= completed;
-        } );
     }
 
     auto Queue::Signal( Fence* fence, core::u64 value ) -> void {
@@ -1587,6 +1553,10 @@ namespace mikoto::renderer::d3d12 {
     auto CommandList::Open( const renderer::rhi::CommandListBeginDescription& desc ) -> void {
         MKT_BEGIN_PROFILER();
 
+        // Reopening retires every completed slot, including unused slots from
+        // an older burst. Queues never retain or revisit command-list objects.
+        ReleaseCompletedResources();
+
         std::lock_guard lock{ mRecordingMutex };
 
         if ( mRecording || mReadyForSubmission ) {
@@ -1683,14 +1653,12 @@ namespace mikoto::renderer::d3d12 {
 
         if ( access & ( D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ |
                           D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE ) ) {
-            // Acceleration-structure storage must remain in its immutable native state.
+            // DXR storage cannot be used by a copy queue.
             // Queue signal/wait supplies ordering; it cannot be handed to a copy queue.
             if ( type == rhi::QueueType::eTransfer || mQueueType == rhi::QueueType::eTransfer ) {
                 MKT_THROW_INVALID_ARGUMENT( "Acceleration structures cannot be handed to a copy queue." );
             }
 
-            RetainResource( description.mBuffer );
-            return;
         }
 
         auto barrier{ description };
@@ -1716,14 +1684,12 @@ namespace mikoto::renderer::d3d12 {
 
         if ( access & ( D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ |
                           D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE ) ) {
-            // Acceleration-structure storage must remain in its immutable native state.
+            // DXR storage cannot be used by a copy queue.
             // Queue signal/wait supplies ordering; it cannot be handed to a copy queue.
             if ( type == rhi::QueueType::eTransfer || mQueueType == rhi::QueueType::eTransfer ) {
                 MKT_THROW_INVALID_ARGUMENT( "Acceleration structures cannot be handed to a copy queue." );
             }
 
-            RetainResource( description.mBuffer );
-            return;
         }
 
         auto barrier{ description };
@@ -1783,7 +1749,6 @@ namespace mikoto::renderer::d3d12 {
         SetBarrier( barrier );
     }
 
-
     auto CommandList::SetDebugName( eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1804,85 +1769,30 @@ namespace mikoto::renderer::d3d12 {
         }
     }
 
-    auto CommandList::RecordBarrier( const renderer::rhi::BufferBarrierDescription& desc ) -> void {
-        MKT_BEGIN_PROFILER();
-
+    auto CommandList::RecordBarrier( const rhi::BufferBarrierDescription& desc ) -> void {
         if ( !desc.mBuffer ) {
             return;
         }
-
         RetainResource( desc.mBuffer );
-
         auto* buffer{ core::checked_cast<Buffer*>( desc.mBuffer ) };
-
-        if ( buffer->GetHeapType() == renderer::rhi::HeapType::eUpload || buffer->GetHeapType() == renderer::rhi::HeapType::eReadback ) {
+        if ( buffer->GetHeapType() == rhi::HeapType::eUpload || buffer->GetHeapType() == rhi::HeapType::eReadback ) {
+            // These heaps have fixed access rules; CPU writes and fence waits
+            // provide their host visibility. They must not receive transitions.
             return;
         }
 
-        const auto state{ [this]( D3D12_BARRIER_ACCESS access ) {
-            D3D12_RESOURCE_STATES result{ D3D12_RESOURCE_STATE_COMMON };
-
-            if ( access & D3D12_BARRIER_ACCESS_VERTEX_BUFFER ) {
-                result |= D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
-            }
-
-            if ( access & D3D12_BARRIER_ACCESS_CONSTANT_BUFFER ) {
-                result |= D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
-            }
-
-            if ( access & D3D12_BARRIER_ACCESS_INDEX_BUFFER ) {
-                result |= D3D12_RESOURCE_STATE_INDEX_BUFFER;
-            }
-
-            if ( access & D3D12_BARRIER_ACCESS_SHADER_RESOURCE ) {
-                result |= mQueueType == rhi::QueueType::eCompute ? D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
-            }
-
-            if ( access & D3D12_BARRIER_ACCESS_UNORDERED_ACCESS ) {
-                result |= D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-            }
-
-            if ( access & D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT ) {
-                result |= D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
-            }
-
-            if ( access & D3D12_BARRIER_ACCESS_COPY_SOURCE ) {
-                result |= D3D12_RESOURCE_STATE_COPY_SOURCE;
-            }
-
-            if ( access & D3D12_BARRIER_ACCESS_COPY_DEST ) {
-                result |= D3D12_RESOURCE_STATE_COPY_DEST;
-            }
-
-            if ( access & ( D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_READ |
-                              D3D12_BARRIER_ACCESS_RAYTRACING_ACCELERATION_STRUCTURE_WRITE ) ) {
-                result |= D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE;
-            }
-
-            return result;
-        } };
-
-        const auto before{ state( d3d12::GetBarrierAccess( desc.mAccessBefore ) ) };
-        const auto after{ state( d3d12::GetBarrierAccess( desc.mAccessAfter ) ) };
-        D3D12_RESOURCE_BARRIER barrier{};
-
-        if ( before == after ) {
-            if ( !( after & ( D3D12_RESOURCE_STATE_UNORDERED_ACCESS | D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE ) ) ) {
-                return;
-            }
-
-            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-            barrier.UAV.pResource = *buffer;
-        }
-        else {
-            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-            barrier.Transition.pResource = *buffer;
-            barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-            barrier.Transition.StateBefore = before;
-            barrier.Transition.StateAfter = after;
-        }
-
-        mResourceBarriers.push_back( barrier );
+        D3D12_BUFFER_BARRIER barrier{};
+        barrier.SyncBefore = GetBarrierSync( desc.mStageBefore );
+        barrier.SyncAfter = GetBarrierSync( desc.mStageAfter );
+        barrier.AccessBefore = GetBarrierAccess( desc.mAccessBefore );
+        barrier.AccessAfter = GetBarrierAccess( desc.mAccessAfter );
+        barrier.pResource = *buffer;
+        // The current D3D12 enhanced API requires whole-buffer ranges.
+        // Vulkan preserves the caller's byte range; this backend widens it.
+        // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#d3d12_buffer_barrier
+        barrier.Offset = 0;
+        barrier.Size = UINT64_MAX;
+        mBufferBarriers.push_back( barrier );
     }
 
     auto CommandList::Build( rhi::IAccelerationStructure *resource ) -> void {
@@ -1906,97 +1816,48 @@ namespace mikoto::renderer::d3d12 {
             }
         }
         else {
-            SetTransition( { pAccelStructure->mDescription.mVertices.GetPtr(), renderer::rhi::ResourceStates::eAccelStructBuildInput } );
-            SetTransition( { pAccelStructure->mDescription.mIndices.GetPtr(), renderer::rhi::ResourceStates::eAccelStructBuildInput } );
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( pAccelStructure->mDescription.mVertices.GetPtr() )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( pAccelStructure->mDescription.mIndices.GetPtr() )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
             PrepareRayTracing( *pAccelStructure );
         }
 
-        D3D12_RESOURCE_BARRIER barrier{};
-        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-        ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
-        ++mCurrentRecordingContext->mStatistics.mBarriers.mMemoryCount;
-        command->ResourceBarrier( 1, &barrier );
+        // A build can consume a preceding BLAS and reuse scratch storage.
+        // Use enhanced AS scopes rather than a legacy UAV state barrier.
+        rhi::BarrierDescription before{};
+        before.mMemory.push_back( rhi::MemoryBarrierDescription{
+            .mStageBefore = rhi::PipelineStageFlagsBits::AllCommands,
+            .mAccessBefore = rhi::BarrierAccessFlagsBits::MemoryWrite,
+            .mStageAfter = rhi::PipelineStageFlagsBits::AccelerationStructureBuild,
+            .mAccessAfter = rhi::BarrierAccessFlagsBits::AccelerationStructureRead | rhi::BarrierAccessFlagsBits::AccelerationStructureWrite,
+        } );
+        SetBarrier( before );
         command->BuildRaytracingAccelerationStructure( &pAccelStructure->mBuild, 0, nullptr );
-        barrier.UAV.pResource = *core::checked_cast<Buffer *>( pAccelStructure->mResult.GetPtr() );
-
-        ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
-        ++mCurrentRecordingContext->mStatistics.mBarriers.mBufferCount;
-        command->ResourceBarrier( 1, &barrier );
+        SetBarrier( rhi::BufferBarrierDescription{}
+            .SetBuffer( pAccelStructure->mResult.GetPtr() )
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureWrite )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild | rhi::PipelineStageFlagsBits::RayTracingShader )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureRead ) );
         pAccelStructure->mBuilt = true;
     }
 
     auto CommandList::RecordBarrier( const renderer::rhi::TextureBarrierDescription& desc ) -> void {
         MKT_BEGIN_PROFILER();
-
         RetainResource( desc.mTexture );
 
         auto* texture{ core::checked_cast<Texture*>( desc.mTexture ) };
         ID3D12Resource* resource{ *texture };
         const auto native{ resource->GetDesc() };
-        const auto state{ [this]( renderer::rhi::TextureLayoutFlags layout ) -> D3D12_RESOURCE_STATES {
-            if ( layout == TextureLayoutBits::RenderTarget ) {
-                return D3D12_RESOURCE_STATE_RENDER_TARGET;
-            }
-
-            if ( layout == TextureLayoutBits::DepthStencil ) {
-                return D3D12_RESOURCE_STATE_DEPTH_WRITE;
-            }
-
-            if ( layout == TextureLayoutBits::DepthStencilReadOnly ) {
-                return D3D12_RESOURCE_STATE_DEPTH_READ;
-            }
-
-            if ( layout == TextureLayoutBits::ShaderResource ) {
-                return mQueueType == rhi::QueueType::eCompute ? D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
-            }
-
-            if ( layout == TextureLayoutBits::UnorderedAccess ) {
-                return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-            }
-
-            if ( layout == TextureLayoutBits::CopySource ) {
-                return D3D12_RESOURCE_STATE_COPY_SOURCE;
-            }
-
-            if ( layout == TextureLayoutBits::CopyDest ) {
-                return D3D12_RESOURCE_STATE_COPY_DEST;
-            }
-
-            if ( layout == TextureLayoutBits::ResolveSource ) {
-                return D3D12_RESOURCE_STATE_RESOLVE_SOURCE;
-            }
-
-            if ( layout == TextureLayoutBits::ResolveDest ) {
-                return D3D12_RESOURCE_STATE_RESOLVE_DEST;
-            }
-
-            if ( layout == TextureLayoutBits::VideoDecodeOutput ) {
-                return D3D12_RESOURCE_STATE_VIDEO_DECODE_WRITE;
-            }
-
-            if ( layout == TextureLayoutBits::VideoDecodeReference ) {
-                return D3D12_RESOURCE_STATE_VIDEO_DECODE_READ;
-            }
-
-            return D3D12_RESOURCE_STATE_COMMON;
-        } };
-        // Texture transitions use one barrier model throughout this backend.
-        // Uploads, automatic transitions and DXR already use ResourceBarrier;
-        // mixing enhanced layouts into that stream requires COMMON handoffs.
-        const auto before{ state( desc.mLayoutBefore ) };
-        const auto after{ state( desc.mLayoutAfter ) };
-
-        if ( before == after ) {
-            if ( after == D3D12_RESOURCE_STATE_UNORDERED_ACCESS ) {
-                D3D12_RESOURCE_BARRIER barrier{};
-                barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-                barrier.UAV.pResource = resource;
-                mResourceBarriers.push_back( barrier );
-            }
-
-            return;
-        }
-
         const auto& range{ desc.mSubresourceSet };
         const UINT layers{ native.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D ? 1u : native.DepthOrArraySize };
 
@@ -2006,42 +1867,103 @@ namespace mikoto::renderer::d3d12 {
 
         const UINT mips{ glm::min( range.mNumMipLevels, UINT( native.MipLevels - range.mBaseMipLevel ) ) };
         const UINT slices{ glm::min( range.mNumArraySlices, layers - range.mBaseArraySlice ) };
-        D3D12_RESOURCE_BARRIER barrier{};
-        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        barrier.Transition.pResource = resource;
-        barrier.Transition.StateBefore = before;
-        barrier.Transition.StateAfter = after;
-
-        if ( range.mBaseMipLevel == 0 && range.mBaseArraySlice == 0 && mips == native.MipLevels && slices == layers ) {
-            barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-            mResourceBarriers.push_back( barrier );
+        const auto before{ desc.mLayoutBefore };
+        const auto after{ desc.mLayoutAfter };
+        if ( after == rhi::TextureLayoutBits::Unknown ) {
+            MKT_THROW_INVALID_ARGUMENT( "Texture barriers require an explicit destination layout." );
         }
-        else {
-            // The RHI range covers every aspect, including the separate stencil plane.
-            const UINT planes{ rhi::GetFormatInfo( texture->GetFormat() ).mHasStencil ? 2u : 1u };
-
-            for ( UINT plane{}; plane < planes; ++plane ) {
-                for ( UINT slice{}; slice < slices; ++slice ) {
-                    for ( UINT mip{}; mip < mips; ++mip ) {
-                        barrier.Transition.Subresource = range.mBaseMipLevel + mip +
-                                                         ( range.mBaseArraySlice + slice + plane * layers ) * native.MipLevels;
-                        mResourceBarriers.push_back( barrier );
-                    }
-                }
+        D3D12_TEXTURE_BARRIER barrier{};
+        barrier.SyncBefore = d3d12::GetBarrierSync( desc.mStageBefore );
+        barrier.SyncAfter = d3d12::GetBarrierSync( desc.mStageAfter );
+        barrier.AccessBefore = d3d12::GetBarrierAccess( desc.mAccessBefore );
+        barrier.AccessAfter = d3d12::GetBarrierAccess( desc.mAccessAfter );
+        barrier.LayoutBefore = d3d12::GetBarrierLayout( before );
+        barrier.LayoutAfter = d3d12::GetBarrierLayout( after );
+        barrier.pResource = resource;
+        // Vulkan's DPB layout supports reconstruction writes and reference reads.
+        // D3D12 names those roles with separate layouts; DecodeVideo records the
+        // role changes, while queue handoffs may declare their combined DPB scope.
+        // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#layout-access-compatibility
+        const auto videoAccess{ D3D12_BARRIER_ACCESS_VIDEO_DECODE_READ | D3D12_BARRIER_ACCESS_VIDEO_DECODE_WRITE };
+        if ( barrier.AccessBefore & videoAccess ) {
+            if ( before == rhi::TextureLayoutBits::VideoDecodeReference ) {
+                barrier.AccessBefore = D3D12_BARRIER_ACCESS_VIDEO_DECODE_READ;
+            }
+            else if ( before == rhi::TextureLayoutBits::VideoDecodeOutput ) {
+                barrier.AccessBefore = D3D12_BARRIER_ACCESS_VIDEO_DECODE_WRITE;
             }
         }
+        if ( barrier.AccessAfter & videoAccess ) {
+            if ( after == rhi::TextureLayoutBits::VideoDecodeReference ) {
+                barrier.AccessAfter = D3D12_BARRIER_ACCESS_VIDEO_DECODE_READ;
+            }
+            else if ( after == rhi::TextureLayoutBits::VideoDecodeOutput ) {
+                barrier.AccessAfter = D3D12_BARRIER_ACCESS_VIDEO_DECODE_WRITE;
+            }
+        }
+        if ( before == rhi::TextureLayoutBits::Unknown ) {
+            // Unknown explicitly discards old contents; it is not a request
+            // to guess a layout from mutable resource-object state.
+            barrier.Flags = D3D12_TEXTURE_BARRIER_FLAG_DISCARD;
+            // Undefined discards contents, so no previous data access is named.
+            // Keep SyncBefore: earlier work must still finish before reusing storage.
+            barrier.AccessBefore = D3D12_BARRIER_ACCESS_NO_ACCESS;
+        }
+
+        if ( range.mBaseMipLevel == 0 && range.mBaseArraySlice == 0 && mips == native.MipLevels && slices == layers ) {
+            // ALL_SUBRESOURCES includes stencil and both NV12 video planes.
+            barrier.Subresources.IndexOrFirstMipLevel = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        }
+        else {
+            barrier.Subresources.IndexOrFirstMipLevel = range.mBaseMipLevel;
+            barrier.Subresources.NumMipLevels = mips;
+            barrier.Subresources.FirstArraySlice = range.mBaseArraySlice;
+            barrier.Subresources.NumArraySlices = slices;
+            barrier.Subresources.FirstPlane = 0;
+            barrier.Subresources.NumPlanes = rhi::GetFormatInfo( texture->GetFormat() ).mHasStencil ? 2u : 1u;
+        }
+
+        // Keep uploads, graph transitions, and presentation on enhanced layouts.
+        // Reintroducing legacy shader/copy transitions would require COMMON
+        // handoffs and can invalidate the layout seen by the next graph pass.
+        // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#interop-with-legacy-resourcebarrier
+        mTextureBarriers.push_back( barrier );
+
     }
 
-    auto CommandList::SetTransition( const renderer::rhi::TransitionDescription& description ) -> void {
-        MKT_BEGIN_PROFILER();
+    // SDK denoiser recording is unavailable on this backend.
+    auto CommandList::InitializeDenoiser( rhi::IDenoiser* ) -> bool {
+        return false;
+    }
 
-        for ( const auto& transition: description.mBuffers ) {
-            SetTransition( transition.mBuffer, transition.mState );
-        }
+    auto CommandList::DispatchDenoiser( rhi::IDenoiser*, const rhi::DenoiserDispatch& ) -> rhi::DenoiserResult {
+        return rhi::DenoiserResult::eUnavailable;
+    }
 
-        for ( const auto& transition: description.mTextures ) {
-            SetTransition( transition.mTexture, transition.mState );
+#if !defined( MIKOTO_ENABLE_TRACY )
+    auto CommandList::CollectGpuProfile() -> void {
+    }
+
+    auto CommandList::BeginGpuProfileZone( eastl::string_view, std::source_location ) -> void {
+    }
+
+    auto CommandList::EndGpuProfileZone() -> void {
+    }
+
+#endif
+
+    auto CommandList::GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> {
+        if ( !mCurrentRecordingContext ) {
+            return eastl::nullopt;
         }
+        return mCurrentRecordingContext->mResources.GetUsage( resource );
+    }
+
+    auto CommandList::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
+        if ( !mCurrentRecordingContext ) {
+            return eastl::nullopt;
+        }
+        return mCurrentRecordingContext->mResources.GetTextureUsage( texture, range );
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription& description ) -> void {
@@ -2073,8 +1995,14 @@ namespace mikoto::renderer::d3d12 {
             group.pGlobalBarriers = memory.data();
             ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
             mCurrentRecordingContext->mStatistics.mBarriers.mMemoryCount += memory.size();
-            mCurrentRecordingContext->mCommandList->Barrier( 1, &group );
+            if ( mQueueType == QueueType::eVideoDecode ) {
+                mCurrentRecordingContext->mVideoCommandList->Barrier( 1, &group );
+            }
+            else {
+                mCurrentRecordingContext->mCommandList->Barrier( 1, &group );
+            }
         }
+        mCurrentRecordingContext->mResources.Record( description );
     }
 
     Fence::Fence( core::u64 initialValue ) {
@@ -2082,86 +2010,12 @@ namespace mikoto::renderer::d3d12 {
         mFenceInitialValue = initialValue;
     }
 
-
     auto CommandList::SetBarrier( const renderer::rhi::BufferBarrierDescription& desc ) -> void {
-        if ( desc.mBuffer ) {
-            RecordBarrier( desc );
-            CommitBarriers();
-        }
+        SetBarrier( rhi::BarrierDescription{}.AddBuffer( desc ) );
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::TextureBarrierDescription& desc ) -> void {
-        RecordBarrier( desc );
-        CommitBarriers();
-    }
-
-    auto CommandList::RecordTransition( renderer::rhi::IBuffer* buffer, renderer::rhi::ResourceStates stateBits ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        RetainResource( buffer );
-
-        const auto heap{ core::checked_cast<Buffer*>( buffer )->GetHeapType() };
-
-        if ( heap == renderer::rhi::HeapType::eUpload || heap == renderer::rhi::HeapType::eReadback ) {
-            return;
-        }
-        // ID3D12CommandList::ResourceBarrier: Before and after states must be different.
-        if ( d3d12::GetResourceState( buffer->GetResourceState() ) == d3d12::GetResourceState( stateBits ) ) {
-            return;
-        }
-
-        Buffer* d3d12Buffer{ core::checked_cast<Buffer*>( buffer ) };
-        ID3D12Resource* resource{ *d3d12Buffer };
-
-        D3D12_RESOURCE_BARRIER barrier{};
-        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-        barrier.Transition.pResource = resource;
-        barrier.Transition.StateBefore = d3d12::GetResourceState( buffer->GetResourceState() );
-        barrier.Transition.StateAfter = d3d12::GetResourceState( stateBits );
-        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-
-        mResourceBarriers.emplace_back( barrier );
-
-        if ( stateBits != renderer::rhi::ResourceStates::eUnknown ) {
-            buffer->SetResourceState( stateBits );
-        }
-    }
-
-    auto CommandList::RecordTransition( renderer::rhi::ITexture* texture, renderer::rhi::ResourceStates stateBits ) -> void {
-        RetainResource( texture );
-        MKT_BEGIN_PROFILER();
-        // ID3D12CommandList::ResourceBarrier: Before and after states must be different.
-        if ( d3d12::GetResourceState( texture->GetResourceState() ) == d3d12::GetResourceState( stateBits ) ) {
-            return;
-        }
-
-        Texture* d3d12Texture{ core::checked_cast<Texture*>( texture ) };
-        ID3D12Resource* resource{ *d3d12Texture };
-
-        D3D12_RESOURCE_BARRIER barrier{};
-        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-        barrier.Transition.pResource = resource;
-        barrier.Transition.StateBefore = d3d12::GetResourceState( texture->GetResourceState() );
-        barrier.Transition.StateAfter = d3d12::GetResourceState( stateBits );
-        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-
-        mResourceBarriers.emplace_back( barrier );
-
-        if ( stateBits != renderer::rhi::ResourceStates::eUnknown ) {
-            texture->SetResourceState( stateBits );
-        }
-    }
-
-    auto CommandList::SetTransition( renderer::rhi::IBuffer* buffer, renderer::rhi::ResourceStates stateBits ) -> void {
-        RecordTransition( buffer, stateBits );
-        CommitBarriers();
-    }
-
-    auto CommandList::SetTransition( renderer::rhi::ITexture* texture, renderer::rhi::ResourceStates stateBits ) -> void {
-        RecordTransition( texture, stateBits );
-        CommitBarriers();
+        SetBarrier( rhi::BarrierDescription{}.AddTexture( desc ) );
     }
 
     auto CommandList::DecodeVideo( const VideoDecodeDescription& description ) -> void {
@@ -2205,18 +2059,49 @@ namespace mikoto::renderer::d3d12 {
             const auto& reference{ description.mReferences[index] };
             auto image{ reference.mSurface->GetImage() };
             RetainResource( reference.mSurface.GetPtr() );
-            RecordTransition( image.GetPtr(), ResourceStates::eVideoDecodeReference );
+
             references[index] = *core::checked_cast<Texture*>( image.GetPtr() );
             heaps[index] = decoder->GetHeap();
         }
 
         references[count] = *core::checked_cast<Texture*>( reconstructionImage.GetPtr() );
         heaps[count] = decoder->GetHeap();
-        RecordTransition( reconstructionImage.GetPtr(), ResourceStates::eVideoDecodeOutput );
 
         if ( !decoder->UsesCoincidentOutput() ) {
-            RecordTransition( outputImage.GetPtr(), ResourceStates::eVideoDecodeOutput );
+
         }
+
+        rhi::BarrierDescription roles{};
+        for ( const auto& reference: description.mReferences ) {
+            auto image{ reference.mSurface->GetImage() };
+            const auto before{ GetTextureUsage( image.GetPtr(), rhi::kAllSubResources ) };
+            MKT_ASSERT( before.has_value(), "Video reference must be acquired before decode." );
+            roles.AddTexture( rhi::GetTextureBarrier(
+                image.GetPtr(),
+                *before,
+                rhi::ResourceUsage{
+                    .mStages = rhi::PipelineStageFlagsBits::VideoDecode,
+                    .mAccess = rhi::BarrierAccessFlagsBits::VideoDecodeRead,
+                    .mLayout = rhi::TextureLayoutBits::VideoDecodeReference,
+                } ) );
+        }
+        const auto prepareOutput = [&]( rhi::ITexture* image ) {
+            const auto before{ GetTextureUsage( image, rhi::kAllSubResources ) };
+            MKT_ASSERT( before.has_value(), "Video output must be acquired before decode." );
+            roles.AddTexture( rhi::GetTextureBarrier(
+                image,
+                *before,
+                rhi::ResourceUsage{
+                    .mStages = rhi::PipelineStageFlagsBits::VideoDecode,
+                    .mAccess = rhi::BarrierAccessFlagsBits::VideoDecodeWrite,
+                    .mLayout = rhi::TextureLayoutBits::VideoDecodeOutput,
+                } ) );
+        };
+        prepareOutput( reconstructionImage.GetPtr() );
+        if ( !decoder->UsesCoincidentOutput() ) {
+            prepareOutput( outputImage.GetPtr() );
+        }
+        SetBarrier( roles );
 
         // D3D12 consumes DXVA picture, quantization and short-slice arguments when recording.
         // https://learn.microsoft.com/en-us/windows/win32/api/d3d12video/ns-d3d12video-d3d12_video_decode_input_stream_arguments
@@ -2288,42 +2173,17 @@ namespace mikoto::renderer::d3d12 {
             ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
             mCurrentRecordingContext->mStatistics.mBarriers.mImageCount += mTextureBarriers.size();
             mCurrentRecordingContext->mStatistics.mBarriers.mBufferCount += mBufferBarriers.size();
-            mCurrentRecordingContext->mCommandList->Barrier( numGroups, groups.data() );
-        }
-
-        if ( !mResourceBarriers.empty() ) {
-            ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
-
-            for ( const auto& barrier: mResourceBarriers ) {
-                auto* resource{ barrier.Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION ? barrier.Transition.pResource : barrier.UAV.pResource };
-
-                if ( !resource ) {
-                    ++mCurrentRecordingContext->mStatistics.mBarriers.mMemoryCount;
-                }
-                else if ( resource->GetDesc().Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ) {
-                    ++mCurrentRecordingContext->mStatistics.mBarriers.mBufferCount;
-                }
-                else {
-                    ++mCurrentRecordingContext->mStatistics.mBarriers.mImageCount;
-                }
-            }
             if ( mQueueType == QueueType::eVideoDecode ) {
-                mCurrentRecordingContext->mVideoCommandList->ResourceBarrier( core::as<UINT>( mResourceBarriers.size() ), mResourceBarriers.data() );
+                mCurrentRecordingContext->mVideoCommandList->Barrier( numGroups, groups.data() );
             }
             else {
-                mCurrentRecordingContext->mCommandList->ResourceBarrier( core::as<UINT>( mResourceBarriers.size() ), mResourceBarriers.data() );
+                mCurrentRecordingContext->mCommandList->Barrier( numGroups, groups.data() );
             }
         }
 
         mBufferBarriers.clear();
         mTextureBarriers.clear();
 
-        mResourceBarriers.clear();
-    }
-
-    auto CommandList::SetEnableAutomaticBarriers( bool enable ) -> void {
-        MKT_BEGIN_PROFILER();
-        mEnableAutomaticBarriers = enable;
     }
 
     auto CommandList::SetClearColor( renderer::rhi::ITexture* renderTarget, renderer::rhi::Color color ) -> void {
@@ -2334,10 +2194,6 @@ namespace mikoto::renderer::d3d12 {
         }
 
         RetainResource( renderTarget );
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( renderTarget, renderer::rhi::ResourceStates::eRenderTarget );
-        }
 
         Device* device{ core::checked_cast<Device*>( mDevice ) };
         Texture* texture{ core::checked_cast<Texture*>( renderTarget ) };
@@ -2364,10 +2220,6 @@ namespace mikoto::renderer::d3d12 {
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
-        }
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( texture, renderer::rhi::ResourceStates::eCopyDest );
         }
 
         Texture* pTexture{ core::checked_cast<Texture*>( texture ) };
@@ -2433,11 +2285,6 @@ namespace mikoto::renderer::d3d12 {
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
-        }
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( srcTexture, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dstTexture, renderer::rhi::ResourceStates::eCopyDest );
         }
 
         // Source
@@ -2512,11 +2359,6 @@ namespace mikoto::renderer::d3d12 {
             EndRenderPass();
         }
 
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( src, renderer::rhi::ResourceStates::eResolveSource );
-            SetTransition( dest, renderer::rhi::ResourceStates::eResolveDest );
-        }
-
         ID3D12Resource* source{ *core::checked_cast<Texture*>( src ) };
         ID3D12Resource* target{ *core::checked_cast<Texture*>( dest ) };
 
@@ -2528,26 +2370,22 @@ namespace mikoto::renderer::d3d12 {
         const core::u32 srcSubresource{ srcSlice.mArrayLayer * src->GetMipLevelCount() };
 
         if ( target->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET ) {
-            // Placed render targets need clear/copy/discard initialization before a resolve.
-            // The full resolve replaces these contents, so discard is safe on every recording.
-            D3D12_RESOURCE_BARRIER barrier{};
-            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-            barrier.Transition.pResource = target;
-            barrier.Transition.Subresource = destSubresource;
-            barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RESOLVE_DEST;
-            barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
-            ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
-            ++mCurrentRecordingContext->mStatistics.mBarriers.mImageCount;
-            mCurrentRecordingContext->mCommandList->ResourceBarrier( 1, &barrier );
-
-            const D3D12_DISCARD_REGION region{ 0, nullptr, destSubresource, 1 };
-            mCurrentRecordingContext->mCommandList->DiscardResource( target, &region );
-
-            barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-            barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RESOLVE_DEST;
-            ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
-            ++mCurrentRecordingContext->mStatistics.mBarriers.mImageCount;
-            mCurrentRecordingContext->mCommandList->ResourceBarrier( 1, &barrier );
+            // A full resolve overwrites this subresource. Enhanced discard can
+            // initialize placed-texture metadata directly in RESOLVE_DEST,
+            // without a legacy round trip through RENDER_TARGET.
+            // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#d3d12_texture_barrier_flag_discard
+            D3D12_TEXTURE_BARRIER barrier{};
+            barrier.SyncBefore = D3D12_BARRIER_SYNC_ALL;
+            barrier.SyncAfter = D3D12_BARRIER_SYNC_RESOLVE;
+            barrier.AccessBefore = D3D12_BARRIER_ACCESS_NO_ACCESS;
+            barrier.AccessAfter = D3D12_BARRIER_ACCESS_RESOLVE_DEST;
+            barrier.LayoutBefore = D3D12_BARRIER_LAYOUT_UNDEFINED;
+            barrier.LayoutAfter = D3D12_BARRIER_LAYOUT_RESOLVE_DEST;
+            barrier.pResource = target;
+            barrier.Subresources.IndexOrFirstMipLevel = destSubresource;
+            barrier.Flags = D3D12_TEXTURE_BARRIER_FLAG_DISCARD;
+            mTextureBarriers.push_back( barrier );
+            CommitBarriers();
         }
 
         mCurrentRecordingContext->mCommandList->ResolveSubresource(
@@ -2581,10 +2419,6 @@ namespace mikoto::renderer::d3d12 {
         else if ( destination->GetHeapType() == renderer::rhi::HeapType::eDeviceLocal ) {
             RetainResource( buffer );
 
-            if ( mEnableAutomaticBarriers ) {
-                SetTransition( buffer, renderer::rhi::ResourceStates::eCopyDest );
-            }
-
             auto* allocation{ mUploadManager->SubAllocate( byteSize ) };
             mCurrentRecordingContext->mInFlightSubAllocations.emplace_back( allocation );
             std::memcpy( allocation->mMappedMemory, data, byteSize );
@@ -2612,11 +2446,6 @@ namespace mikoto::renderer::d3d12 {
 
         RetainResource( src );
         RetainResource( dest );
-
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( src, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dest, renderer::rhi::ResourceStates::eCopyDest );
-        }
 
         ID3D12Resource* source{ *core::checked_cast<Buffer*>( src ) };
         ID3D12Resource* target{ *core::checked_cast<Buffer*>( dest ) };
@@ -2679,11 +2508,6 @@ namespace mikoto::renderer::d3d12 {
             EndRenderPass();
         }
 
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( src, renderer::rhi::ResourceStates::eCopySource );
-            SetTransition( dest, renderer::rhi::ResourceStates::eCopyDest );
-        }
-
         // The RHI exposes tightly packed rows. D3D12 texture copies require
         // aligned rows, so remove padding on the GPU before the readback fence.
         renderer::rhi::BufferHandle staging{};
@@ -2695,8 +2519,7 @@ namespace mikoto::renderer::d3d12 {
                 .SetName( "D3D12_TextureReadbackPacking" )
                 .SetByteSize( totalBytes )
                 .SetResourceType( renderer::rhi::ResourceType::eRawBuffer_SRV )
-                .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::CopySource | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-                .SetInitialState( renderer::rhi::ResourceStates::eCopyDest ) );
+                .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::CopySource | renderer::rhi::BufferUsageFlagsBits::CopyDest ) );
             RetainResource( staging.GetPtr() );
             copyTarget = *core::checked_cast<Buffer*>( staging.GetPtr() );
         }
@@ -2714,7 +2537,12 @@ namespace mikoto::renderer::d3d12 {
         mCurrentRecordingContext->mCommandList->CopyTextureRegion( &to, 0, 0, 0, &from, &box );
 
         if ( staging ) {
-            SetTransition( staging.GetPtr(), renderer::rhi::ResourceStates::eCopySource );
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( staging.GetPtr() )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferRead ) );
 
             for ( UINT row{}; row < rows; ++row ) {
                 mCurrentRecordingContext->mCommandList->CopyBufferRegion( destination, row * rowBytes,
@@ -2753,10 +2581,6 @@ namespace mikoto::renderer::d3d12 {
         };
 
         for ( auto& renderTarget: state.mCurrentRenderTargets ) {
-            if ( mEnableAutomaticBarriers ) {
-                SetTransition( renderTarget.mRenderTarget.GetPtr(), renderer::rhi::ResourceStates::eRenderTarget );
-            }
-
             Texture* pColorTexture{ core::checked_cast<Texture*>( renderTarget.mRenderTarget.GetPtr() ) };
             D3D12_CPU_DESCRIPTOR_HANDLE rtvHandler{
                 deviceResources->mRenderTargetViewHeap->GetCpuHandle( pColorTexture->GetRtvDescriptorIndex( renderTarget.mSubresourceSet ) )
@@ -2785,11 +2609,6 @@ namespace mikoto::renderer::d3d12 {
         D3D12_CPU_DESCRIPTOR_HANDLE dsvHandler{ pDepthTexture ? deviceResources->mDepthStencilViewHeap->GetCpuHandle( pDepthTexture->GetDsvDescriptorIndex( state.mDepthTarget.mSubresourceSet ) ) : D3D12_CPU_DESCRIPTOR_HANDLE{} };
 
         if ( pDepthTexture ) {
-            if ( mEnableAutomaticBarriers ) {
-                // Loading existing depth does not make the attachment read-only.
-                SetTransition( pDepthTexture, renderer::rhi::ResourceStates::eDepthWrite );
-            }
-
             if ( state.mDepthTarget.mLoadOp == renderer::rhi::LoadOp::eClear || state.mDepthTarget.mLoadOp == renderer::rhi::LoadOp::eDontCare ) {
                 const bool partial{ isPartialClear( pDepthTexture, state.mDepthTarget.mSubresourceSet.mBaseMipLevel ) };
                 const auto flags{ rhi::GetFormatInfo( pDepthTexture->GetFormat() ).mHasStencil
@@ -2891,7 +2710,6 @@ namespace mikoto::renderer::d3d12 {
         mCurrentRecordingContext->mCommandList->RSSetViewports( core::as<UINT>( d3dViewports.size() ), d3dViewports.data() );
     }
 
-
     auto CommandList::SetScissors( eastl::span<const renderer::rhi::Rect> scissorRects ) -> void {
         MKT_BEGIN_PROFILER();
         eastl::fixed_vector<D3D12_RECT, kMaxScissors> scissors{};
@@ -2923,10 +2741,6 @@ namespace mikoto::renderer::d3d12 {
         Buffer* indexBuffer{ core::checked_cast<Buffer*>( buffer ) };
         ID3D12Resource* resource{ *indexBuffer };
 
-        if ( mEnableAutomaticBarriers ) {
-            SetTransition( indexBuffer, rhi::ResourceStates::eIndexBuffer );
-        }
-
         D3D12_INDEX_BUFFER_VIEW indexBufferView{};
 
         indexBufferView.BufferLocation = resource->GetGPUVirtualAddress();
@@ -2954,10 +2768,6 @@ namespace mikoto::renderer::d3d12 {
 
             RetainResource( buffer );
             ID3D12Resource* resource{ *buffer };
-
-            if ( mEnableAutomaticBarriers ) {
-                SetTransition( buffer, rhi::ResourceStates::eVertexBuffer );
-            }
 
             D3D12_VERTEX_BUFFER_VIEW bufferView{};
             bufferView.SizeInBytes = static_cast<UINT>( buffer->GetSizeBytes() - vertexBuffer.mOffset );
@@ -3392,7 +3202,7 @@ namespace mikoto::renderer::d3d12 {
             &signature, nullptr, IID_PPV_ARGS( &mDrawIndexedSignature ) ) );
 
         for ( auto& item: mRecordingContext ) {
-            item.mInFlightResources.reserve( 128 );
+            item.mResources.Reserve( 128 );
             const D3D12_COMMAND_LIST_TYPE cmdQueueType{ d3d12::GetQueueType( mQueueType ) };
 
             ThrowIfFailed( device->GetDevice()->CreateCommandAllocator( cmdQueueType, IID_PPV_ARGS( &item.mCommandAllocator ) ) );
@@ -3420,14 +3230,15 @@ namespace mikoto::renderer::d3d12 {
 #if defined( MIKOTO_ENABLE_TRACY )
         EndGpuProfileZone();
 #endif
-        // Submitted lists are retained by their queue until completion.
+        // The client must finish every submitted recording before releasing
+        // this object. Destruction does not insert a hidden queue wait.
         for ( auto& context: mRecordingContext ) {
             for ( auto* allocation: context.mInFlightSubAllocations ) {
                 allocation->mInUse.clear();
             }
 
             context.mInFlightSubAllocations.clear();
-            context.mInFlightResources.clear();
+            context.mResources.Clear();
 #if defined( MIKOTO_ENABLE_TRACY )
             context.mGpuProfiler.reset();
 #endif
@@ -3443,11 +3254,10 @@ namespace mikoto::renderer::d3d12 {
         }
 
         mCurrentRecordingContext->mInFlightSubAllocations.clear();
-        mCurrentRecordingContext->mInFlightResources.clear();
+        mCurrentRecordingContext->mResources.Clear();
 #if defined( MIKOTO_ENABLE_TRACY )
         mCurrentRecordingContext->mGpuProfiler.reset();
 #endif
-        mResourceBarriers.clear();
         mBufferBarriers.clear();
         mTextureBarriers.clear();
         mIsRenderScopeActive = false;
@@ -3471,7 +3281,7 @@ namespace mikoto::renderer::d3d12 {
                 }
 
                 context.mInFlightSubAllocations.clear();
-                context.mInFlightResources.clear();
+                context.mResources.Clear();
 #if defined( MIKOTO_ENABLE_TRACY )
                 context.mGpuProfiler.reset();
 #endif
@@ -3489,8 +3299,7 @@ namespace mikoto::renderer::d3d12 {
         if ( resource ) {
             // Repeated barriers/binds retain one reference in expected O(1)
             // time. Clearing still happens only after this context's fence.
-            mCurrentRecordingContext->mInFlightResources.try_emplace(
-                resource, const_cast<renderer::rhi::DeviceObject*>( resource ) );
+            mCurrentRecordingContext->mResources.Retain( resource );
         }
     }
 
@@ -3505,9 +3314,6 @@ namespace mikoto::renderer::d3d12 {
         RetainResource( buffer );
         MKT_BEGIN_PROFILER();
 
-        if ( buffer && mEnableAutomaticBarriers ) {
-            SetTransition( buffer, rhi::ResourceStates::eIndirectArgument );
-        }
     }
 
     GpuUploadManager::GpuUploadManager( renderer::rhi::IGpuDevice* device )
@@ -3729,6 +3535,14 @@ namespace mikoto::renderer::d3d12 {
 
         ThrowIfFailed( D3D12CreateDevice( mAdapter4.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS( &mDevice ) ) );
         mDevice->SetName( mDeviceDescription3.Description );
+
+        // Texture creation and command recording use enhanced layouts throughout.
+        D3D12_FEATURE_DATA_D3D12_OPTIONS12 barriers{};
+        ThrowIfFailed( mDevice->CheckFeatureSupport( D3D12_FEATURE_D3D12_OPTIONS12, &barriers, sizeof( barriers ) ) );
+
+        if ( !barriers.EnhancedBarriersSupported ) {
+            MKT_THROW_RUNTIME_ERROR( "The D3D12 renderer requires enhanced barrier support." );
+        }
 
         // The renderer uses base-instance semantics for GPU-generated draws.
         // These are available in DXIL starting with shader model 6.8.
@@ -3975,7 +3789,6 @@ namespace mikoto::renderer::d3d12 {
         ThrowIfFailed( mResourceHeaps.mSamplerDescriptorHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 2048 ) );
         ThrowIfFailed( mResourceHeaps.mResourceDescriptorHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1'000'000 ) );
 
-
         // Normal heaps
         ThrowIfFailed( mResourceHeaps.mRenderTargetViewHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 100, false ) );
         ThrowIfFailed( mResourceHeaps.mDepthStencilViewHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 100, false ) );
@@ -4046,7 +3859,6 @@ namespace mikoto::renderer::d3d12 {
 
         return sampler;
     }
-
 
     auto Device::CreateCommandList( renderer::rhi::QueueType queueType ) -> renderer::rhi::CommandListHandle {
         MKT_BEGIN_PROFILER();
@@ -4643,14 +4455,6 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::RunGarbageCollection() -> void {
         MKT_BEGIN_PROFILER();
-        eastl::fixed_vector<Queue*, 4> visited{};
-
-        for ( auto& handle: mQueues | std::views::values ) {
-            if ( eastl::find( visited.begin(), visited.end(), handle.GetPtr() ) == visited.end() ) {
-                visited.push_back( handle.GetPtr() );
-                handle->CollectGarbage();
-            }
-        }
 
         mUploadManager->ReclaimMemory();
     }

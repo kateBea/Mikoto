@@ -102,7 +102,7 @@ namespace mikoto::renderer::d3d12 {
         D3D12_HEAP_PROPERTIES properties{};
         properties.Type = D3D12_HEAP_TYPE_READBACK;
         properties.CreationNodeMask = properties.VisibleNodeMask = 1;
-        D3D12_RESOURCE_DESC buffer{};
+        D3D12_RESOURCE_DESC1 buffer{};
         buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
         buffer.Width = core::u64{ mStride } * mDescription.mCount;
         buffer.Height = 1;
@@ -110,8 +110,10 @@ namespace mikoto::renderer::d3d12 {
         buffer.SampleDesc.Count = 1;
         buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
 
-        if ( FAILED( device->GetDevice()->CreateCommittedResource( &properties, D3D12_HEAP_FLAG_NONE, &buffer,
-                 D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS( &mReadback ) ) ) ) {
+        Microsoft::WRL::ComPtr<ID3D12Device10> enhancedDevice{};
+        ThrowIfFailed( device->GetDevice()->QueryInterface( IID_PPV_ARGS( &enhancedDevice ) ) );
+        if ( FAILED( enhancedDevice->CreateCommittedResource3( &properties, D3D12_HEAP_FLAG_NONE, &buffer,
+                 D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, nullptr, 0, nullptr, IID_PPV_ARGS( &mReadback ) ) ) ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 query readback buffer creation failed." );
         }
 

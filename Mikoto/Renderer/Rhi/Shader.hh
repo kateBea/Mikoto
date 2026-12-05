@@ -44,8 +44,6 @@ namespace mikoto::renderer::rhi {
         eastl::string mModulePath{ "" };
         eastl::string mModuleName{ "" };
 
-        bool mTrackState{ true };
-
         /**
          * Sets the value handled by SetModulePath.
          *
@@ -53,7 +51,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetModulePath.
          */
         auto SetModulePath( eastl::string_view path ) -> ShaderModuleCreateDescription&;
-
 
         /**
          * Sets the value handled by SetModuleName.
@@ -63,7 +60,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetModuleName( eastl::string_view name ) -> ShaderModuleCreateDescription&;
 
-
         /**
          * Sets the value handled by SetStage.
          *
@@ -71,7 +67,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetStage.
          */
         auto SetStage( ShaderType stage ) -> ShaderModuleCreateDescription&;
-
 
         /**
          * Sets the value handled by SetLanguage.
@@ -81,7 +76,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetLanguage( ShaderLanguage language ) -> ShaderModuleCreateDescription&;
 
-
         /**
          * Sets the value handled by SetEntryPoint.
          *
@@ -90,7 +84,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetEntryPoint( eastl::string_view name ) -> ShaderModuleCreateDescription&;
 
-
         /**
          * Sets the value handled by SetContents.
          *
@@ -98,7 +91,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetContents.
          */
         auto SetContents( filesystem::FileHandle file ) -> ShaderModuleCreateDescription&;
-
 
         /**
          * Sets the value handled by SetContents.
@@ -122,7 +114,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetType() const -> ShaderType = 0;
 
-
         /**
          * Returns module bytes when the implementation retains them.
          * @returns The result of GetContents.
@@ -135,12 +126,10 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetContentsByteSize() const -> core::usize = 0;
 
-
         /**
          * Emits a human-readable representation of the shader, when supported.
          */
         virtual auto DumpShaderCode() -> void = 0;
-
 
         /**
          * Destroys the shader module.

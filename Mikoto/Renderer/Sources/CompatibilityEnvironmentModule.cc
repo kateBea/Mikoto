@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Renderer/Rhi/Utility.hh>
 
 #include <EASTL/array.h>
 #include <EASTL/algorithm.h>
@@ -68,7 +69,20 @@ namespace mikoto::renderer {
             .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.mWidth ), core::as<core::i32>( size.mHeight ) } )
             .AddRenderTarget( texture, rhi::kColorTransparent ) };
 
-        commands->SetTransition( rhi::TransitionDescription{}.AddTexture( texture.GetPtr(), rhi::ResourceStates::eRenderTarget ) );
+        commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                texture.GetPtr(),
+                commands->GetTextureUsage( texture.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::RenderTarget,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::RenderTarget,
+                } ) ) );
         commands->BeginRenderPass( pass );
         SetCompatibilityViewport( commands, size );
         commands->BindPipeline( &pipeline );
@@ -79,7 +93,20 @@ namespace mikoto::renderer {
 
         commands->Draw( rhi::DrawArguments{}.SetVertexCount( kFullscreenTriangleVertexCount ).SetInstanceCount( 1 ) );
         commands->EndRenderPass();
-        commands->SetTransition( rhi::TransitionDescription{}.AddTexture( texture.GetPtr(), rhi::ResourceStates::eShaderResource ) );
+        commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                texture.GetPtr(),
+                commands->GetTextureUsage( texture.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) ) );
     }
 
     auto CompatibilityEnvironment::DeclareBindings( rhi::BindingLayoutDescription& layout ) -> void {
@@ -180,9 +207,35 @@ namespace mikoto::renderer {
 
         if ( !mFallbackUploaded ) {
             constexpr eastl::array<core::u8, 4> white{ 255, 255, 255, 255 };
-            commands->SetTransition( rhi::TransitionDescription{}.AddTexture( mFallback.GetPtr(), rhi::ResourceStates::eCopyDest ) );
+            commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mFallback.GetPtr(),
+                commands->GetTextureUsage( mFallback.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::Copy,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::TransferWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::CopyDest,
+                } ) ) );
             commands->Write( mFallback.GetPtr(), white.data(), white.size() );
-            commands->SetTransition( rhi::TransitionDescription{}.AddTexture( mFallback.GetPtr(), rhi::ResourceStates::eShaderResource ) );
+            commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                mFallback.GetPtr(),
+                commands->GetTextureUsage( mFallback.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) ) );
             mFallbackUploaded = true;
         }
 

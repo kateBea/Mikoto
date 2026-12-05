@@ -23,7 +23,16 @@
 namespace mikoto::renderer::opengl {
 
     Buffer::Buffer( const renderer::rhi::BufferCreateDescription &desc, eastl::shared_ptr<DeviceState> state )
-        : mUploadContents{ desc.mSpanHandle }, mElementCount{ desc.mElementCount }, mElementSize{ desc.mElementSize }, mDataType{ desc.mDataType }, mUsage{ desc.mUsageFlags }, mInitialState{ desc.mInitialState }, mIsVolatile{ desc.mIsVolatile }, mMaxVersions{ desc.mMaxVersions }, mFormat{ desc.mFormat }, mState{ eastl::move( state ) }, mKeepInitializers{ desc.mKeepInitializerResources } {
+        : mUploadContents{ desc.mSpanHandle },
+          mElementCount{ desc.mElementCount },
+          mElementSize{ desc.mElementSize },
+          mDataType{ desc.mDataType },
+          mUsage{ desc.mUsageFlags },
+          mIsVolatile{ desc.mIsVolatile },
+          mMaxVersions{ desc.mMaxVersions },
+          mFormat{ desc.mFormat },
+          mState{ eastl::move( state ) },
+          mKeepInitializers{ desc.mKeepInitializerResources } {
         mHeapType = desc.mHeapType;
         mResourceType = desc.mResourceType;
         mCpuAccess = desc.mCpuAccess;
@@ -64,7 +73,6 @@ namespace mikoto::renderer::opengl {
             mUploadContents.Reset();
         }
 
-        SetResourceState( mInitialState );
         mIsAllocated = true;
     }
 

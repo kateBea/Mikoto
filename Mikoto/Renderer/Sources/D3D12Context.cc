@@ -322,7 +322,8 @@ namespace mikoto::renderer::d3d12 {
         mDebugController->EnableDebugLayer();
         mDebugController->SetEnableGPUBasedValidation( core::CVarRegistry::Get().GetValue<bool>( "renderer.gpu_validation", false ) );
         mDebugController->SetEnableSynchronizedCommandQueueValidation( true );
-        mDebugController->SetForceLegacyBarrierValidation( true );
+        // Let validation follow the enhanced texture barriers recorded below.
+        mDebugController->SetForceLegacyBarrierValidation( false );
 
         ThrowIfFailed( DXGIGetDebugInterface1( 0, IID_PPV_ARGS( &mDxGIDebug ) ) );
         constexpr UINT dxgiFactoryFlags{ DXGI_CREATE_FACTORY_DEBUG };
@@ -417,7 +418,35 @@ namespace mikoto::renderer::d3d12 {
             // Blit via full quad render
             renderer::rhi::TextureHandle colorImage{ mSwapChain->GetCurrentBackBufferImage() };
             mCommandList->Open( { .mScopeName = "Blit Swapchain" } );
-            mCommandList->SetTransition( renderer::rhi::TransitionDescription{}.AddTexture( mPresentTarget.GetPtr(), renderer::rhi::ResourceStates::eShaderResource ) );
+
+            // The producer may be a graph render target, copy, or compute output.
+            // Read its tracked layout; only the blit fragment shader samples it.
+            mCommandList->SetBarrier( rhi::BarrierDescription{}
+                .AddTexture( rhi::GetTextureBarrier(
+                    mPresentTarget.GetPtr(),
+                    mCommandList->GetTextureUsage( mPresentTarget.GetPtr() ).value_or(
+                        rhi::ResourceUsage{
+                            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                            .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                            .mLayout = rhi::TextureLayoutBits::ShaderResource,
+                        } ),
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::PixelShader,
+                        .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                        .mLayout = rhi::TextureLayoutBits::ShaderResource,
+                    } )
+                    .SetAfterStage( rhi::PipelineStageFlagsBits::PixelShader ) )
+                .AddTexture( rhi::GetTextureBarrier(
+                    colorImage.GetPtr(),
+                    mCommandList->GetTextureUsage( colorImage.GetPtr() ).value_or(
+                        rhi::ResourceUsage{
+                            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        } ),
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::RenderTarget,
+                        .mAccess = rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
+                        .mLayout = rhi::TextureLayoutBits::RenderTarget,
+                    } ) ) );
 
             if ( frame.mBlitTarget != mPresentTarget ) {
                 // PrepareFrame waited for this frame's fence, so its old descriptor is no longer in use.
@@ -463,7 +492,18 @@ namespace mikoto::renderer::d3d12 {
 
             mCommandList->EndRenderPass();
 
-            mCommandList->SetTransition( renderer::rhi::TransitionDescription{}.AddTexture( colorImage.GetPtr(), renderer::rhi::ResourceStates::ePresent ) );
+            mCommandList->SetBarrier( rhi::BarrierDescription{}
+                .AddTexture( rhi::GetTextureBarrier(
+                    colorImage.GetPtr(),
+                    mCommandList->GetTextureUsage( colorImage.GetPtr() ).value_or(
+                        rhi::ResourceUsage{
+                            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        } ),
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::None,
+                        .mAccess = rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = rhi::TextureLayoutBits::Present,
+                    } ) ) );
 
             mCommandList->Close();
 
@@ -479,6 +519,19 @@ namespace mikoto::renderer::d3d12 {
             const core::u32 copyHeight{ glm::min( mPresentTarget->GetHeight(), colorImage->GetHeight() ) };
 
             if ( copyWidth != colorImage->GetWidth() || copyHeight != colorImage->GetHeight() ) {
+                // Resize clears write through the RTV before the partial copy.
+                mCommandList->SetBarrier( rhi::BarrierDescription{}
+                    .AddTexture( rhi::GetTextureBarrier(
+                        colorImage.GetPtr(),
+                        mCommandList->GetTextureUsage( colorImage.GetPtr() ).value_or(
+                            rhi::ResourceUsage{
+                                .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                            } ),
+                        rhi::ResourceUsage{
+                            .mStages = rhi::PipelineStageFlagsBits::RenderTarget,
+                            .mAccess = rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
+                            .mLayout = rhi::TextureLayoutBits::RenderTarget,
+                        } ) ) );
                 mCommandList->SetClearColor( colorImage.GetPtr(), renderer::rhi::kColorBlack );
             }
 
@@ -492,12 +545,65 @@ namespace mikoto::renderer::d3d12 {
                 .mHeight = copyHeight
             };
 
+            mCommandList->SetBarrier( rhi::BarrierDescription{}
+                .AddTexture( rhi::GetTextureBarrier(
+                    mPresentTarget.GetPtr(),
+                    mCommandList->GetTextureUsage( mPresentTarget.GetPtr() ).value_or(
+                        rhi::ResourceUsage{
+                            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                            .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                            .mLayout = rhi::TextureLayoutBits::ShaderResource,
+                        } ),
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::Copy,
+                        .mAccess = rhi::BarrierAccessFlagsBits::TransferRead,
+                        .mLayout = rhi::TextureLayoutBits::CopySource,
+                    } )
+                    .SetAfterStage( rhi::PipelineStageFlagsBits::Copy ) )
+                .AddTexture( rhi::GetTextureBarrier(
+                    colorImage.GetPtr(),
+                    mCommandList->GetTextureUsage( colorImage.GetPtr() ).value_or(
+                        rhi::ResourceUsage{
+                            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        } ),
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::Copy,
+                        .mAccess = rhi::BarrierAccessFlagsBits::TransferWrite,
+                        .mLayout = rhi::TextureLayoutBits::CopyDest,
+                    } )
+                    .SetAfterStage( rhi::PipelineStageFlagsBits::Copy ) ) );
+
             mCommandList->Copy(
                 mPresentTarget.GetPtr(), srcSlice,
                 colorImage.GetPtr(), dstSlice );
 
-            mCommandList->SetTransition( TransitionDescription{}
-                .AddTexture( colorImage.GetPtr(), renderer::rhi::ResourceStates::ePresent ) );
+            mCommandList->SetBarrier( rhi::BarrierDescription{}
+                .AddTexture( rhi::GetTextureBarrier(
+                    colorImage.GetPtr(),
+                    mCommandList->GetTextureUsage( colorImage.GetPtr() ).value_or(
+                        rhi::ResourceUsage{
+                            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        } ),
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::None,
+                        .mAccess = rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = rhi::TextureLayoutBits::Present,
+                    } )
+                    .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy ) ) );
+
+            mCommandList->SetBarrier( rhi::BarrierDescription{}.AddTexture(
+                rhi::GetTextureBarrier(
+                    mPresentTarget.GetPtr(),
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::Copy,
+                        .mAccess = rhi::BarrierAccessFlagsBits::TransferRead,
+                        .mLayout = rhi::TextureLayoutBits::CopySource,
+                    },
+                    rhi::ResourceUsage{
+                        .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                        .mLayout = rhi::TextureLayoutBits::ShaderResource,
+                    } ) ) );
 
             mCommandList->Close();
 #endif

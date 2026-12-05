@@ -38,15 +38,13 @@ namespace mikoto::renderer {
         entries.push_back( info );
     }
 
-    static auto VideoBarrier( rhi::ITexture* texture, bool reference ) -> rhi::TextureBarrierDescription {
-        const bool undefined{ texture->GetResourceState() == rhi::ResourceStates::eUnknown };
+    static auto VideoBarrier( rhi::ITexture* texture, const rhi::ResourceUsage& before, bool reference ) -> rhi::TextureBarrierDescription {
 
         return rhi::TextureBarrierDescription{}
             .SetTexture( texture )
-            .SetBeforeLayout( GetTextureLayout( texture->GetResourceState() ) )
-            .SetBeforeStage( undefined ? rhi::PipelineStageFlagsBits::None : rhi::PipelineStageFlagsBits::AllCommands )
-            .SetBeforeAccess( undefined ? rhi::BarrierAccessFlagsBits::None :
-                rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetBeforeLayout( before.mLayout )
+            .SetBeforeStage( before.mStages )
+            .SetBeforeAccess( before.mAccess )
             .SetAfterLayout( reference ? rhi::TextureLayoutBits::VideoDecodeReference : rhi::TextureLayoutBits::VideoDecodeOutput )
             .SetAfterStage( rhi::PipelineStageFlagsBits::VideoDecode )
             .SetAfterAccess( reference ? rhi::BarrierAccessFlagsBits::VideoDecodeRead | rhi::BarrierAccessFlagsBits::VideoDecodeWrite :
@@ -79,6 +77,16 @@ namespace mikoto::renderer {
 
     auto FGScheduler::BeginVideoWork() -> void {
         mVideoOutputs.clear();
+        // Once the decoder, graph and in-flight recordings release an image,
+        // this history is its sole owner and can be retired without leaking pools.
+        for ( auto entry{ mVideoUsages.begin() }; entry != mVideoUsages.end(); ) {
+            if ( entry->second.mTexture->GetRefCount() == 1 ) {
+                entry = mVideoUsages.erase( entry );
+            }
+            else {
+                ++entry;
+            }
+        }
         mVideoUsed = false;
         mReleaseRecording = false;
     }
@@ -101,17 +109,18 @@ namespace mikoto::renderer {
             commands->Open( { .mScopeName = "Frame graph video decode" } );
         }
 
-        const auto state{ texture->GetResourceState() };
-        const bool graphicsOwned{ state != rhi::ResourceStates::eUnknown &&
-            state != rhi::ResourceStates::eVideoDecodeOutput && state != rhi::ResourceStates::eVideoDecodeReference };
-        auto barrier{ VideoBarrier( texture.GetPtr(), reference ) };
+        const auto found{ mVideoUsages.find( texture.GetPtr() ) };
+        const bool hasHistory{ found != mVideoUsages.end() };
+        const rhi::ResourceUsage before{ hasHistory ? found->second.mUsage :
+            rhi::ResourceUsage{ .mLayout = texture->GetInitialLayout() } };
+        const bool graphicsOwned{ hasHistory && before.mLayout == rhi::TextureLayoutBits::ShaderResource };
+        auto barrier{ VideoBarrier( texture.GetPtr(), before, reference ) };
 
         // Release previous graphics readers before recycling an output on the video queue.
         // https://docs.vulkan.org/spec/latest/chapters/synchronization.html#synchronization-queue-transfers
         if ( graphicsOwned && mVideoDecodeQueue != mGraphicsQueue ) {
             if ( !mGraphicsRelease ) {
                 mGraphicsRelease = mDevice->CreateCommandList( rhi::QueueType::eGraphics );
-                mGraphicsRelease->SetEnableAutomaticBarriers( false );
             }
 
             if ( !mReleaseRecording ) {
@@ -125,7 +134,14 @@ namespace mikoto::renderer {
             commands->SetBarrier( rhi::BarrierDescription{}.AddTexture( barrier ) );
         }
 
-        texture->SetResourceState( reference ? rhi::ResourceStates::eVideoDecodeReference : rhi::ResourceStates::eVideoDecodeOutput );
+        mVideoUsages[texture.GetPtr()] = {
+            .mTexture = texture,
+            .mUsage = {
+                .mStages = barrier.mStageAfter,
+                .mAccess = barrier.mAccessAfter,
+                .mLayout = barrier.mLayoutAfter,
+            },
+        };
         mVideoUsed = true;
 
         if ( graphicsOutput && eastl::find( mVideoOutputs.begin(), mVideoOutputs.end(), texture ) == mVideoOutputs.end() ) {
@@ -134,15 +150,22 @@ namespace mikoto::renderer {
     }
 
     auto FGScheduler::RestoreGraphicsResources( rhi::ICommandList* graphics, rhi::ICommandList& video ) -> void {
+        // Backend decode commands can refine a DPB image's read/write role.
+        // Commit the usage actually recorded, including non-displayed references.
+        for ( auto& [image, entry]: mVideoUsages ) {
+            if ( const auto recorded{ video.GetTextureUsage( image ) } ) {
+                entry.mUsage = *recorded;
+            }
+        }
         for ( auto texture: mVideoOutputs ) {
             auto barrier{ rhi::TextureBarrierDescription{}
                 .SetTexture( texture.GetPtr() )
-                .SetBeforeLayout( GetTextureLayout( texture->GetResourceState() ) )
-                .SetBeforeStage( rhi::PipelineStageFlagsBits::VideoDecode )
-                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::VideoDecodeRead | rhi::BarrierAccessFlagsBits::VideoDecodeWrite )
-                .SetAfterLayout( rhi::TextureLayoutBits::General )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite ) };
+                .SetBeforeLayout( mVideoUsages.at( texture.GetPtr() ).mUsage.mLayout )
+                .SetBeforeStage( mVideoUsages.at( texture.GetPtr() ).mUsage.mStages )
+                .SetBeforeAccess( mVideoUsages.at( texture.GetPtr() ).mUsage.mAccess )
+                .SetAfterLayout( rhi::TextureLayoutBits::ShaderResource )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::ComputeShader )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderSampledRead ) };
 
             if ( mVideoDecodeQueue != mGraphicsQueue ) {
                 video.ReleaseResource( barrier, mGraphicsQueue );
@@ -151,7 +174,11 @@ namespace mikoto::renderer {
                 graphics->SetBarrier( rhi::BarrierDescription{}.AddTexture( barrier ) );
             }
 
-            texture->SetResourceState( rhi::ResourceStates::eCommon );
+            mVideoUsages.at( texture.GetPtr() ).mUsage = {
+                .mStages = barrier.mStageAfter,
+                .mAccess = barrier.mAccessAfter,
+                .mLayout = barrier.mLayoutAfter,
+            };
         }
     }
 

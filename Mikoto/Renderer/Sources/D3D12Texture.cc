@@ -113,6 +113,10 @@ namespace mikoto::renderer::d3d12 {
         mDebugName = name;
     }
 
+    auto Texture::GetInitialLayout() const -> rhi::TextureLayoutFlags {
+        return mInitialLayout;
+    }
+
     Texture::Texture( const renderer::rhi::TextureCreateDescription &desc, DeviceResources &resources )
         : mWidth{ desc.mWidth },
           mHeight{ desc.mHeight },
@@ -122,7 +126,7 @@ namespace mikoto::renderer::d3d12 {
           mBufferSpan{ desc.mBufferSpan },
           mFormat{ desc.mFormat },
           mDimension{ desc.mDimension },
-          mInitialState{ desc.mInitialState },
+          mInitialLayout{ desc.mInitialLayout },
           mTextureUsage{ desc.mUsage },
           mMultisampling{ desc.mMultisampling },
           mSubResources{ desc.mSubresourceSet },
@@ -554,7 +558,6 @@ namespace mikoto::renderer::d3d12 {
         // be automatically resolved by the SDK depending on the resource.
         // Still those values represent the minimum size for a resource heap memory allocation.
 
-
         // Placed/nonzeroed RT and DS subresources need a full clear, copy or discard
         // before partial operations. The optimized clear value does not initialize them.
 
@@ -619,13 +622,12 @@ namespace mikoto::renderer::d3d12 {
                 mImageAllocation.mOptimizedClearValue = MKT_ADDRESSOF( mOptimizedClearValue );
             }
 
-            // Allocator creates them in common state
-            mResourceState = renderer::rhi::ResourceStates::eCommon;
-
-            if ( mInitialState != renderer::rhi::ResourceStates::eCommon ) {
-                mImageAllocation.mInitialState = d3d12::GetResourceState( mInitialState );
-                mResourceState = mInitialState;
+            // COMMON is the creation layout for an untouched enhanced-barrier image.
+            // This immutable initialization metadata is never updated by command recording.
+            if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
+                mInitialLayout = rhi::TextureLayoutBits::General;
             }
+            mImageAllocation.mInitialLayout = d3d12::GetBarrierLayout( mInitialLayout );
 
             auto *allocator{ device->GetAllocator() };
             ThrowIfFailed( allocator->AllocateImage( mImageAllocation ) );
@@ -691,11 +693,22 @@ namespace mikoto::renderer::d3d12 {
         cmd->Open( { .mScopeName = string::Format( "Texture upload: {}", mDebugName ) } );
 
         // Upload the supplied base level or complete mip chain.
+        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+            .SetTexture( this )
+            .SetBeforeLayout( mInitialLayout )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+            .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
         cmd->Write( this, buffer->GetData(), buffer->GetSize() );
-
-        // These textures are often loaded to be read from shaders
-        cmd->SetTransition( renderer::rhi::TransitionDescription{}
-                .AddTexture( this, renderer::rhi::ResourceStates::eShaderResource ) );
+        mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
+        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+            .SetTexture( this )
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+            .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderSampledRead )
+            .SetAfterLayout( mInitialLayout ) ) );
 
         cmd->Close();
 

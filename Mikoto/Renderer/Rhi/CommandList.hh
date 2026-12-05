@@ -18,6 +18,7 @@
 #include <source_location>
 
 #include <EASTL/fixed_vector.h>
+#include <EASTL/optional.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -117,7 +118,6 @@ namespace mikoto::renderer::rhi {
          */
         constexpr auto SetVertexCount( core::u32 value ) -> DrawArguments& { mVertexCount = value; return *this; }
 
-
         /**
          * Sets the value handled by SetIndexCount.
          *
@@ -125,7 +125,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetIndexCount.
          */
         constexpr auto SetIndexCount(core::u32 value) -> DrawArguments& { mIndexCount = value; return *this; }
-
 
         /**
          * Sets the value handled by SetInstanceCount.
@@ -135,7 +134,6 @@ namespace mikoto::renderer::rhi {
          */
         constexpr auto SetInstanceCount(core::u32 value) -> DrawArguments& { mInstanceCount = value; return *this; }
 
-
         /**
          * Sets the value handled by SetFirstVertex.
          *
@@ -143,7 +141,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetFirstVertex.
          */
         constexpr auto SetFirstVertex(core::u32 value) -> DrawArguments& { mFirstVertex = value; return *this; }
-
 
         /**
          * Sets the value handled by SetFirstInstance.
@@ -153,7 +150,6 @@ namespace mikoto::renderer::rhi {
          */
         constexpr auto SetFirstInstance(core::u32 value) -> DrawArguments& { mFirstInstance = value; return *this; }
 
-
         /**
          * Sets the value handled by SetFirstIndex.
          *
@@ -161,7 +157,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetFirstIndex.
          */
         constexpr auto SetFirstIndex(core::u32 value) -> DrawArguments& { mFirstIndex = value; return *this; }
-
 
         /**
          * Sets the value handled by SetVertexOffset.
@@ -189,7 +184,6 @@ namespace mikoto::renderer::rhi {
          */
         constexpr auto SetVertexCount(core::u32 value) -> DrawIndirectArguments& { mVertexCount = value; return *this; }
 
-
         /**
          * Sets the value handled by SetInstanceCount.
          *
@@ -198,7 +192,6 @@ namespace mikoto::renderer::rhi {
          */
         constexpr auto SetInstanceCount(core::u32 value) -> DrawIndirectArguments& { mInstanceCount = value; return *this; }
 
-
         /**
          * Sets the value handled by SetStartVertexLocation.
          *
@@ -206,7 +199,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetStartVertexLocation.
          */
         constexpr auto SetStartVertexLocation(core::u32 value) -> DrawIndirectArguments& { mStartVertexLocation = value; return *this; }
-
 
         /**
          * Sets the value handled by SetStartInstanceLocation.
@@ -217,7 +209,6 @@ namespace mikoto::renderer::rhi {
         constexpr auto SetStartInstanceLocation(core::u32 value) -> DrawIndirectArguments& { mStartInstanceLocation = value; return *this; }
     };
 
-
     /** @brief Invocation dimensions for the currently bound ray-tracing pipeline.
      *
      * Bind the pipeline, resources and constants explicitly before dispatch.
@@ -227,15 +218,12 @@ namespace mikoto::renderer::rhi {
         /** @brief The number of ray generation shader invocations in the X dimension. */
         core::u32 mWidth{};
 
-
         /** @brief The number of ray generation shader invocations in the Y dimension. */
         core::u32 mHeight{};
-
 
         /** @brief The number of ray generation shader invocations in the Z dimension. Defaults to 1. */
         core::u32 mDepth{ 1 };
     };
-
 
     /**
      * GPU-written parameter layout for an indexed indirect draw.
@@ -255,7 +243,6 @@ namespace mikoto::renderer::rhi {
          */
         constexpr auto SetIndexCount(core::u32 value) -> DrawIndexedIndirectArguments& { mIndexCount = value; return *this; }
 
-
         /**
          * Sets the value handled by SetInstanceCount.
          *
@@ -263,7 +250,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetInstanceCount.
          */
         constexpr auto SetInstanceCount(core::u32 value) -> DrawIndexedIndirectArguments& { mInstanceCount = value; return *this; }
-
 
         /**
          * Sets the value handled by SetStartIndexLocation.
@@ -273,7 +259,6 @@ namespace mikoto::renderer::rhi {
          */
         constexpr auto SetStartIndexLocation(core::u32 value) -> DrawIndexedIndirectArguments& { mStartIndexLocation = value; return *this; }
 
-
         /**
          * Sets the value handled by SetBaseVertexLocation.
          *
@@ -281,7 +266,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetBaseVertexLocation.
          */
         constexpr auto SetBaseVertexLocation(core::i32 value) -> DrawIndexedIndirectArguments& { mBaseVertexLocation = value; return *this; }
-
 
         /**
          * Sets the value handled by SetStartInstanceLocation.
@@ -309,7 +293,6 @@ namespace mikoto::renderer::rhi {
          */
         auto operator==( const VertexBufferBinding& b ) const -> bool;
 
-
         /**
          * Performs the operation represented by operator.
          *
@@ -317,7 +300,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of operator.
          */
         auto operator!=( const VertexBufferBinding& b ) const -> bool;
-
 
         /**
          * Sets the value handled by SetBuffer.
@@ -327,7 +309,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetBuffer( IBuffer* value ) -> VertexBufferBinding&;
 
-
         /**
          * Sets the value handled by SetBufferBinding.
          *
@@ -336,7 +317,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetBufferBinding( core::u32 value ) -> VertexBufferBinding&;
 
-
         /**
          * Sets the value handled by SetOffset.
          *
@@ -344,7 +324,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetOffset.
          */
         auto SetOffset( core::u64 value ) -> VertexBufferBinding&;
-
 
         /**
          * Sets the value handled by SetElementStride.
@@ -371,7 +350,6 @@ namespace mikoto::renderer::rhi {
          */
         auto operator==( const IndexBufferBinding& b ) const -> bool;
 
-
         /**
          * Performs the operation represented by operator.
          *
@@ -379,7 +357,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of operator.
          */
         auto operator!=( const IndexBufferBinding& b ) const -> bool;
-
 
         /**
          * Sets the value handled by SetBuffer.
@@ -389,7 +366,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetBuffer( IBuffer* value ) -> IndexBufferBinding&;
 
-
         /**
          * Sets the value handled by SetFormat.
          *
@@ -397,7 +373,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetFormat.
          */
         auto SetFormat( Format value ) -> IndexBufferBinding&;
-
 
         /**
          * Sets the value handled by SetOffset.
@@ -433,7 +408,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetScopeName( eastl::string_view name ) -> RenderPassDescription&;
 
-
         /**
          * Sets the value handled by SetRenderArea.
          *
@@ -441,7 +415,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetRenderArea.
          */
         auto SetRenderArea( const Rect& rec ) -> RenderPassDescription&;
-
 
         /**
          * Adds the supplied value through AddDepthTarget.
@@ -451,7 +424,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of AddDepthTarget.
          */
         auto AddDepthTarget( TextureHandle target, LoadOp op = LoadOp::eClear ) -> RenderPassDescription&;
-
 
         /**
          * Adds the supplied value through AddRenderTarget.
@@ -463,43 +435,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of AddRenderTarget.
          */
         auto AddRenderTarget( TextureHandle target, const Color& c, LoadOp op = LoadOp::eClear, TextureSubresourceSet set = kAllSubResources ) -> RenderPassDescription&;
-    };
-
-    /**
-     * Describes a whole-resource state transition. The command list records the
-     * transition immediately for every supplied buffer and texture.
-     */
-    struct TransitionDescription {
-        struct BufferTransition {
-            IBuffer* mBuffer{};
-            ResourceStates mState{ ResourceStates::eUnknown };
-        };
-
-        struct TextureTransition {
-            ITexture* mTexture{};
-            ResourceStates mState{ ResourceStates::eUnknown };
-        };
-
-        eastl::fixed_vector<BufferTransition, 20> mBuffers{};
-        eastl::fixed_vector<TextureTransition, 20> mTextures{};
-
-        TransitionDescription() = default;
-
-        TransitionDescription( IBuffer* buffer, ResourceStates state );
-        TransitionDescription( ITexture* texture, ResourceStates state );
-
-        /**
-         * @brief Adds a buffer and its destination state.
-         * @param buffer Buffer to transition.
-         * @param state Destination state. */
-        auto AddBuffer( IBuffer* buffer, ResourceStates state ) -> TransitionDescription&;
-
-
-        /**
-         * @brief Adds a texture and its destination state.
-         * @param texture Texture to transition.
-         * @param state Destination state. */
-        auto AddTexture( ITexture* texture, ResourceStates state ) -> TransitionDescription&;
     };
 
     /** Describes synchronization and access requirements for one buffer. */
@@ -522,14 +457,12 @@ namespace mikoto::renderer::rhi {
          */
         auto SetBeforeAccess( BarrierAccessFlags access ) -> BufferBarrierDescription&;
 
-
         /**
          * Sets the execution stage after which the barrier takes effect.
          * @param stage Combined pipeline stage flags specifying when subsequent operations can proceed.
          * @returns This description for chained configuration.
          */
         auto SetAfterStage( PipelineStageFlags stage ) -> BufferBarrierDescription&;
-
 
         /**
          * Sets the destination memory-access scope.
@@ -561,13 +494,8 @@ namespace mikoto::renderer::rhi {
          * @returns This description for chained configuration.
          */
         auto SetBeforeAccess( BarrierAccessFlags access ) -> TextureBarrierDescription&;
-
-
         auto SetAfterLayout( TextureLayoutFlags layout ) -> TextureBarrierDescription&;
-
-
         auto SetAfterStage( PipelineStageFlags stage ) -> TextureBarrierDescription&;
-
 
         /**
          * Sets the destination memory-access scope independently of the destination layout.
@@ -622,7 +550,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetPipelineLayout( IPipelineLayout* layout ) -> BindResourcesDescription&;
 
-
         /**
          * Sets the value handled by SetBindPoint.
          *
@@ -630,7 +557,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of SetBindPoint.
          */
         auto SetBindPoint( PipelineType bindPoint ) -> BindResourcesDescription&;
-
 
         /**
          * Sets the value handled by SetPushConstants.
@@ -642,7 +568,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetPushConstants( const void* ptr, core::usize sizeBytes, ShaderFlags stage ) -> BindResourcesDescription&;
 
-
         /**
          * Adds the supplied value through AddResourceSet.
          *
@@ -652,7 +577,6 @@ namespace mikoto::renderer::rhi {
          */
         auto AddResourceSet( core::u32 bindingIndex, IBindingTable* set ) -> BindResourcesDescription&;
     };
-
 
     /**
      * Per-recording metadata supplied when a command list begins.
@@ -668,7 +592,6 @@ namespace mikoto::renderer::rhi {
          */
         auto SetScopeName( eastl::string_view name ) -> CommandListBeginDescription;
     };
-
 
     /**
      * Allocation and queue configuration for a command list.
@@ -686,7 +609,7 @@ namespace mikoto::renderer::rhi {
 
     struct CommandListStatistics {
         // Count submitted native barriers,
-        // implicit transitions do not create image/buffer entries.
+        // Counts reflect explicit native buffer, texture and global barriers.
         struct BarrierStatistics {
             core::u64 mImageCount{};
             core::u64 mBufferCount{};
@@ -711,6 +634,11 @@ namespace mikoto::renderer::rhi {
      * Records GPU work for later execution by an @ref IQueue.
      *
      * Command lists are not thread-safe: one thread may record to a given list at a time.
+     * Resource use is explicit: record SetBarrier before the operation it protects.
+     * The recording retains referenced resources and caches these fine-grained uses;
+     * it does not infer layouts from binding a resource or mutate DeviceObject.
+     * The caller owns this command list through GPU completion. Destruction
+     * releases its recordings without waiting; submission does not extend its lifetime.
      */
     class ICommandList : public DeviceObject {
     public:
@@ -719,7 +647,6 @@ namespace mikoto::renderer::rhi {
          * @returns Borrowed counters owned by this command list, initially zero.
          */
         MKT_NODISCARD virtual auto GetStatistics() const -> const CommandListStatistics& = 0;
-
 
         /**
          * @brief Records the decoding of one H.264 picture.
@@ -732,7 +659,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DecodeVideo( const VideoDecodeDescription& description ) -> void = 0;
 
-
         /**
          * Opens a new recording scope using @p desc.
          *
@@ -740,13 +666,10 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Open( const CommandListBeginDescription& desc ) -> void = 0;
 
-
         /**
          * Closes the current recording scope.
          */
         virtual auto Close() -> void = 0;
-
-
 
         /**
          * @brief Records explicit synchronization barriers immediately.
@@ -755,30 +678,14 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetBarrier( const BarrierDescription& description ) -> void = 0;
 
+        /** Queries only uses recorded in this command buffer, never a global resource state. */
+        MKT_NODISCARD virtual auto GetResourceUsage( const DeviceObject* resource ) const -> eastl::optional<ResourceUsage> = 0;
+        MKT_NODISCARD virtual auto GetTextureUsage( const ITexture* texture, const TextureSubresourceSet& range = kAllSubResources ) const -> eastl::optional<ResourceUsage> = 0;
+
         // Record prepared uploads/feature creation once, without submitting work.
         // Calls retain the feature and its images until the submission completes.
-        MKT_NODISCARD virtual auto InitializeDenoiser( IDenoiser *denoiser ) -> bool;
-        MKT_NODISCARD virtual auto DispatchDenoiser( IDenoiser *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult;
-
-
-
-        /**
-         * @brief Records whole-resource state transitions immediately.
-         * @param description Resources and their required destination states.
-         * @pre This command list is recording.
-         */
-        virtual auto SetTransition( const TransitionDescription& description ) -> void = 0;
-
-
-        /**
-         * Enables or disables automatic barrier insertion.
-         * May be set before Open() and persists across recordings. Changes
-         * affect subsequently recorded commands, not commands already recorded.
-         *
-         * @param enable True to enable automatic barriers.
-         */
-        virtual auto SetEnableAutomaticBarriers( bool enable ) -> void = 0;
-
+        MKT_NODISCARD virtual auto InitializeDenoiser( IDenoiser *denoiser ) -> bool = 0;
+        MKT_NODISCARD virtual auto DispatchDenoiser( IDenoiser *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult = 0;
 
         /**
          * Sets the clear color used for a render target.
@@ -788,7 +695,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetClearColor( ITexture* renderTarget, Color color ) -> void = 0;
 
-
         /**
          * Uploads a buffer's contents to a texture.
          *
@@ -796,7 +702,6 @@ namespace mikoto::renderer::rhi {
          * @param dest Destination texture.
          */
         virtual auto Write( IBuffer* src, ITexture* dest ) -> void = 0;
-
 
         /**
          * Uploads raw data to a texture.
@@ -806,7 +711,6 @@ namespace mikoto::renderer::rhi {
          * @param byteSize Number of source bytes.
          */
         virtual auto Write( ITexture* target, const void* data, core::usize byteSize ) -> void = 0;
-
 
         /**
          * Copies a texture region.
@@ -818,7 +722,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Copy( ITexture* src, const TextureSlice& srcSlice, ITexture* dest, const TextureSlice& destSlice ) -> void = 0;
 
-
         /**
          * Resolves multisampled texture data into a destination texture.
          *
@@ -828,7 +731,6 @@ namespace mikoto::renderer::rhi {
          * @param destSlice Destination texture region.
          */
         virtual auto Resolve( ITexture* src, const TextureSlice& srcSlice, ITexture* dest, const TextureSlice& destSlice ) -> void = 0;
-
 
         /**
          * Uploads raw data to the beginning of a buffer.
@@ -842,7 +744,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Write( IBuffer* target, const void* data, core::usize byteSize ) -> void = 0;
 
-
         /**
          * Uploads raw data to a buffer at an offset.
          * Has the same upload-heap and recording requirements as the zero-offset overload.
@@ -854,7 +755,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Write( IBuffer* target, core::usize destOffset, const void* data, core::usize byteSize ) -> void = 0;
 
-
         /**
          * Copies an entire buffer.
          *
@@ -862,7 +762,6 @@ namespace mikoto::renderer::rhi {
          * @param dest Destination buffer.
          */
         virtual auto Copy( IBuffer* src, IBuffer* dest ) -> void = 0;
-
 
         /**
          * Copies a buffer to a destination offset.
@@ -873,7 +772,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Copy( IBuffer* src, IBuffer* dest, core::usize destOffset ) -> void = 0;
 
-
         /**
          * Copies a texture into a buffer.
          *
@@ -881,7 +779,6 @@ namespace mikoto::renderer::rhi {
          * @param src Source texture.
          */
         virtual auto Copy( IBuffer* dest, ITexture* src ) -> void = 0;
-
 
         /**
          * Copies a texture region into a buffer.
@@ -892,7 +789,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Copy( IBuffer* dest, ITexture* src, const TextureSlice& srcSlice ) -> void = 0;
 
-
         /**
          * Begins a rendering scope.
          *
@@ -900,12 +796,10 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BeginRenderPass( RenderPassDescription& state ) -> void = 0;
 
-
         /**
          * Ends the current rendering scope.
          */
         virtual auto EndRenderPass() -> void = 0;
-
 
         /**
          * Binds a graphics, compute, or ray-tracing pipeline.
@@ -914,14 +808,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BindPipeline( IPipeline* pipeline ) -> void = 0;
 
-
         /**
          * Applies viewport and scissor state.
          *
          * @param vs Viewport and scissor state.
          */
         virtual auto SetViewportState( const ViewportState& vs ) -> void = 0;
-
 
         /**
          * Sets active viewports.
@@ -930,14 +822,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetViewport( eastl::span<const Viewport> viewports ) -> void = 0;
 
-
         /**
          * Sets active scissor rectangles.
          *
          * @param scissorRects Scissor rectangles to set.
          */
         virtual auto SetScissors( eastl::span<const Rect> scissorRects ) -> void = 0;
-
 
         /**
          * Sets rasterized line width.
@@ -946,14 +836,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetPolygonLineWidth( core::f32 width ) -> void = 0;
 
-
         /**
          * Binds an index buffer.
          *
          * @param buffer Index buffer to bind.
          */
         virtual auto BindIndexBuffer( IBuffer* buffer ) -> void = 0;
-
 
         /**
          * Binds an indirect-argument buffer.
@@ -962,14 +850,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BindIndirectBuffer( IBuffer* buffer ) -> void = 0;
 
-
         /**
          * Binds one vertex buffer.
          *
          * @param binding Vertex-buffer binding.
          */
         virtual auto BindVertexBuffer( const VertexBufferBinding& binding ) -> void = 0;
-
 
         /**
          * Binds multiple vertex buffers.
@@ -978,14 +864,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BindVertexBuffers( eastl::span<const VertexBufferBinding> binding ) -> void = 0;
 
-
         /**
          * Binds descriptor tables and push constants for the active pipeline.
          *
          * @param desc Pipeline-resource binding description.
          */
         virtual auto BindPipelineResources( const BindResourcesDescription& desc ) -> void = 0;
-
 
         /**
          * Records a non-indexed draw.
@@ -994,14 +878,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Draw( const DrawArguments& args ) -> void = 0;
 
-
         /**
          * Records an indexed draw.
          *
          * @param args Draw arguments.
          */
         virtual auto DrawIndexed( const DrawArguments& args ) -> void = 0;
-
 
         /**
          * Records draws from the bound indirect buffer.
@@ -1010,7 +892,6 @@ namespace mikoto::renderer::rhi {
          * @param drawCount Number of draw arguments to execute.
          */
         virtual auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void = 0;
-
 
         /**
          * Records indexed draws from the bound indirect buffer.
@@ -1022,8 +903,7 @@ namespace mikoto::renderer::rhi {
 
         /** Read a bounded indexed draw count from countBuffer without CPU readback. */
         virtual auto DrawIndexedIndirectCount( IBuffer *countBuffer, core::u32 offset,
-            core::u32 countOffset, core::u32 maxDrawCount ) -> void;
-
+            core::u32 countOffset, core::u32 maxDrawCount ) -> void = 0;
 
         /**
          * Records a compute dispatch.
@@ -1033,7 +913,6 @@ namespace mikoto::renderer::rhi {
          * @param groupsZ Work-group count along Z.
          */
         virtual auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void = 0;
-
 
         /**
          * @brief Dispatches rays using the currently bound pipeline and resources.
@@ -1047,14 +926,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DispatchRays( const RayTracingDispatchDescription& desc ) -> void = 0;
 
-
         /** @brief Binds a built shader table for subsequent ray dispatches.
          *
          * @param table Table from this device, associated with the ray pipeline.
          * @throws core::RuntimeException If the table is unbuilt or incompatible.
          */
         virtual auto BindShaderTable( IShaderTable* table ) -> void = 0;
-
 
         /**
          * Sets pipeline push constants.
@@ -1066,14 +943,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetPushConstants( IPipelineLayout* pipelineLayout, const void* data, core::usize byteSize, ShaderFlags stageVisibility ) -> void = 0;
 
-
         /**
          * Returns the queue type that executes this command list.
          *
          * @returns The queue type.
          */
         MKT_NODISCARD virtual auto GetQueueType() const -> QueueType = 0;
-
 
         /**
          * Starts a labeled region in GPU debugging tools.
@@ -1083,21 +958,19 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BeginDebugLabel( eastl::string_view name, Color color ) -> void = 0;
 
-
         /**
          * Ends the current GPU debug-label region.
          */
         virtual auto EndDebugLabel() -> void = 0;
 
         /** Collects earlier GPU timings before recording a profiled graphics batch. */
-        virtual auto CollectGpuProfile() -> void {}
+        virtual auto CollectGpuProfile() -> void = 0;
 
         /** Starts a named GPU timing zone with the caller's source location. */
-        virtual auto BeginGpuProfileZone( eastl::string_view, std::source_location ) -> void {}
+        virtual auto BeginGpuProfileZone( eastl::string_view, std::source_location ) -> void = 0;
 
         /** Ends the current GPU timing zone outside a render pass. */
-        virtual auto EndGpuProfileZone() -> void {}
-
+        virtual auto EndGpuProfileZone() -> void = 0;
 
         /**
          * @brief Prepares all slots in a query pool for a new submission batch.
@@ -1113,7 +986,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Reset( IQueryPool* pool ) -> void = 0;
 
-
         /**
          * @brief Begins a range query at the specified pool slot.
          *
@@ -1127,7 +999,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BeginQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
 
-
         /**
          * @brief Ends the active range query at the specified pool slot.
          *
@@ -1138,7 +1009,6 @@ namespace mikoto::renderer::rhi {
          *       Resolve the slot and wait for the submission's completion fence.
          */
         virtual auto EndQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
-
 
         /**
          * @brief Records a GPU timestamp into a reset slot.
@@ -1151,7 +1021,6 @@ namespace mikoto::renderer::rhi {
          *       to convert a pair of results into a duration.
          */
         virtual auto WriteTimestamp( IQueryPool* pool, core::u32 index ) -> void = 0;
-
 
         /**
          * @brief Prepares a completed query range for host readback.
@@ -1170,7 +1039,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Resolve( IQueryPool* pool, core::u32 first, core::u32 count ) -> void = 0;
 
-
         /**
          * @brief Records an initial immutable acceleration-structure build.
          *
@@ -1188,7 +1056,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Build( IAccelerationStructure* structure ) -> void = 0;
 
-
         /**
          * @brief Acquires a buffer range from another queue on the receiving command list.
          *
@@ -1198,21 +1065,19 @@ namespace mikoto::renderer::rhi {
          * submit work or wait for the releasing queue.
          *
          * @param description Buffer range and producer/consumer stage and access scopes.
-         *       D3D12 legacy barriers transition the whole buffer, regardless of range.
+         *       D3D12 enhanced barriers currently synchronize the whole buffer.
          *       Upload/readback heaps and acceleration-structure storage keep their
-         *       fixed states; acceleration structures cannot transfer to copy queues.
+         *       fixed heap access rules; acceleration structures cannot transfer to copy queues.
          * @param sourceQueue Queue releasing the buffer, belonging to the same device.
          * @pre This command list is recording outside a render pass.
          * @note Vulkan emits a barrier only between different queue families. D3D12
          *       transitions through COMMON only between different queue types.
          *       D3D11/OpenGL do nothing. Same-family/type calls do not replace ordinary
-         *       barriers or submission dependencies. Disable automatic barriers and
-         *       manage resource states explicitly when using queue handoffs.
+         *       barriers or submission dependencies. Supply explicit stage/access/layout barriers when using queue handoffs.
          *       Vulkan resources must use exclusive sharing; submission signal/wait
          *       scopes must cover the release/acquire barriers (ALL_COMMANDS is safe).
          */
         virtual auto AcquireResource( const BufferBarrierDescription& description, IQueue* sourceQueue ) -> void = 0;
-
 
         /**
          * @brief Releases a buffer range to another queue on the producing command list.
@@ -1223,21 +1088,19 @@ namespace mikoto::renderer::rhi {
          * submit work or signal the receiving queue.
          *
          * @param description Buffer range and producer/consumer stage and access scopes.
-         *       D3D12 legacy barriers transition the whole buffer, regardless of range.
+         *       D3D12 enhanced barriers currently synchronize the whole buffer.
          *       Upload/readback heaps and acceleration-structure storage keep their
-         *       fixed states; acceleration structures cannot transfer to copy queues.
+         *       fixed heap access rules; acceleration structures cannot transfer to copy queues.
          * @param destQueue Queue acquiring the buffer, belonging to the same device.
          * @pre This command list is recording outside a render pass.
          * @note Vulkan emits a barrier only between different queue families. D3D12
          *       transitions through COMMON only between different queue types.
          *       D3D11/OpenGL do nothing. Same-family/type calls do not replace ordinary
-         *       barriers or submission dependencies. Disable automatic barriers and
-         *       manage resource states explicitly when using queue handoffs.
+         *       barriers or submission dependencies. Supply explicit stage/access/layout barriers when using queue handoffs.
          *       Vulkan resources must use exclusive sharing; submission signal/wait
          *       scopes must cover the release/acquire barriers (ALL_COMMANDS is safe).
          */
         virtual auto ReleaseResource( const BufferBarrierDescription& description, IQueue* destQueue ) -> void = 0;
-
 
         /**
          * @brief Acquires texture subresources from another queue on the receiving command list.
@@ -1253,13 +1116,11 @@ namespace mikoto::renderer::rhi {
          * @note Vulkan emits a barrier only between different queue families. D3D12
          *       transitions through COMMON only between different queue types.
          *       D3D11/OpenGL do nothing. Same-family/type calls do not replace ordinary
-         *       barriers or submission dependencies. Disable automatic barriers and
-         *       manage resource states explicitly when using queue handoffs.
+         *       barriers or submission dependencies. Supply explicit stage/access/layout barriers when using queue handoffs.
          *       Vulkan resources must use exclusive sharing; submission signal/wait
          *       scopes must cover the release/acquire barriers (ALL_COMMANDS is safe).
          */
         virtual auto AcquireResource( const TextureBarrierDescription& description, IQueue* sourceQueue ) -> void = 0;
-
 
         /**
          * @brief Releases texture subresources to another queue on the producing command list.
@@ -1276,13 +1137,11 @@ namespace mikoto::renderer::rhi {
          * @note Vulkan emits a barrier only between different queue families. D3D12
          *       transitions through COMMON only between different queue types.
          *       D3D11/OpenGL do nothing. Same-family/type calls do not replace ordinary
-         *       barriers or submission dependencies. Disable automatic barriers and
-         *       manage resource states explicitly when using queue handoffs.
+         *       barriers or submission dependencies. Supply explicit stage/access/layout barriers when using queue handoffs.
          *       Vulkan resources must use exclusive sharing; submission signal/wait
          *       scopes must cover the release/acquire barriers (ALL_COMMANDS is safe).
          */
         virtual auto ReleaseResource( const TextureBarrierDescription& description, IQueue* destQueue ) -> void = 0;
-
 
         /**
          * Destroys the command list.

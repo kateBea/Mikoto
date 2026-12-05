@@ -38,7 +38,6 @@ namespace mikoto::renderer::opengl {
         GL_TESS_EVALUATION_SHADER_INVOCATIONS_ARB,
         GL_COMPUTE_SHADER_INVOCATIONS_ARB };
 
-
     auto QueryPool::Capabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) -> renderer::rhi::QueryCapabilities {
         renderer::rhi::QueryCapabilities result{};
 
@@ -122,7 +121,6 @@ namespace mikoto::renderer::opengl {
         if ( mDescription.mPreciseOcclusion && !mCapabilities.mPreciseOcclusion ) {
             MKT_THROW_RUNTIME_ERROR( "Precise occlusion queries are unavailable." );
         }
-
 
         mState->RequireOwner();
 

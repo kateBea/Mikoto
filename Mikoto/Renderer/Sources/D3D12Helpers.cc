@@ -592,61 +592,6 @@ namespace mikoto::renderer::d3d12 {
         return D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
     }
 
-    auto GetResourceState( rhi::ResourceStates state ) -> D3D12_RESOURCE_STATES {
-        MKT_BEGIN_PROFILER();
-
-        switch ( state ) {
-            case rhi::ResourceStates::eCommon:
-                return D3D12_RESOURCE_STATE_COMMON;
-
-            case rhi::ResourceStates::eConstantBuffer:
-            case rhi::ResourceStates::eVertexBuffer:
-                return D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
-
-            case rhi::ResourceStates::eIndexBuffer:
-                return D3D12_RESOURCE_STATE_INDEX_BUFFER;
-            case rhi::ResourceStates::eIndirectArgument:
-                return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
-            case rhi::ResourceStates::eShaderResource:
-                return D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
-            case rhi::ResourceStates::eUnorderedAccess:
-                return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-            case rhi::ResourceStates::eRenderTarget:
-                return D3D12_RESOURCE_STATE_RENDER_TARGET;
-            case rhi::ResourceStates::eDepthWrite:
-                return D3D12_RESOURCE_STATE_DEPTH_WRITE;
-            case rhi::ResourceStates::eDepthRead:
-                return D3D12_RESOURCE_STATE_DEPTH_READ;
-            case rhi::ResourceStates::eCopyDest:
-                return D3D12_RESOURCE_STATE_COPY_DEST;
-            case rhi::ResourceStates::eCopySource:
-                return D3D12_RESOURCE_STATE_COPY_SOURCE;
-            case rhi::ResourceStates::eResolveDest:
-                return D3D12_RESOURCE_STATE_RESOLVE_DEST;
-            case rhi::ResourceStates::eResolveSource:
-                return D3D12_RESOURCE_STATE_RESOLVE_SOURCE;
-            case rhi::ResourceStates::eVideoDecodeOutput:
-                return D3D12_RESOURCE_STATE_VIDEO_DECODE_WRITE;
-            case rhi::ResourceStates::eVideoDecodeReference:
-                return D3D12_RESOURCE_STATE_VIDEO_DECODE_READ;
-            case rhi::ResourceStates::ePresent:
-                return D3D12_RESOURCE_STATE_PRESENT;
-
-            case rhi::ResourceStates::eAccelStructRead:
-                return D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE;
-            case rhi::ResourceStates::eAccelStructWrite:
-                return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-            case rhi::ResourceStates::eAccelStructBuildInput:
-                return D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-            case rhi::ResourceStates::eAccelStructBuildBlas:
-                return D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE;
-
-            case rhi::ResourceStates::eUnknown:
-            default:
-                return D3D12_RESOURCE_STATE_COMMON;// Resources are created by default in an unknown state which is Common, see the allocator
-        }
-    }
-
     auto GetBytesPerPixel( rhi::Format type ) -> UINT {
         MKT_BEGIN_PROFILER();
 
@@ -873,7 +818,14 @@ namespace mikoto::renderer::d3d12 {
         }
 
         if ( flags & S::Transfer ) {
-            result |= D3D12_BARRIER_SYNC_COPY | D3D12_BARRIER_SYNC_RESOLVE;
+            // Transfer covers several Vulkan operations. D3D12 rejects a
+            // COPY|RESOLVE scope paired with copy-only access, so use ALL for
+            // this broad scope; exact callers can request Copy or Resolve.
+            return D3D12_BARRIER_SYNC_ALL;
+        }
+
+        if ( flags & S::VideoDecode ) {
+            result |= D3D12_BARRIER_SYNC_VIDEO_DECODE;
         }
 
         if ( flags & S::Bottom ) {
@@ -977,6 +929,14 @@ namespace mikoto::renderer::d3d12 {
             result |= D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
         }
 
+        if ( accesses & A::VideoDecodeRead ) {
+            result |= D3D12_BARRIER_ACCESS_VIDEO_DECODE_READ;
+        }
+
+        if ( accesses & A::VideoDecodeWrite ) {
+            result |= D3D12_BARRIER_ACCESS_VIDEO_DECODE_WRITE;
+        }
+
         return result;
     }
 
@@ -1029,6 +989,14 @@ namespace mikoto::renderer::d3d12 {
 
         if ( layout == rhi::TextureLayoutBits::ResolveDest ) {
             return D3D12_BARRIER_LAYOUT_RESOLVE_DEST;
+        }
+
+        if ( layout == rhi::TextureLayoutBits::VideoDecodeOutput ) {
+            return D3D12_BARRIER_LAYOUT_VIDEO_DECODE_WRITE;
+        }
+
+        if ( layout == rhi::TextureLayoutBits::VideoDecodeReference ) {
+            return D3D12_BARRIER_LAYOUT_VIDEO_DECODE_READ;
         }
 
         return D3D12_BARRIER_LAYOUT_UNDEFINED;
@@ -1134,7 +1102,6 @@ namespace mikoto::renderer::d3d12 {
                 return D3D12_RESOURCE_DIMENSION_UNKNOWN;
         }
     }
-
 
     auto GetSampleCount( rhi::Multisampling multisampling ) -> UINT {
         MKT_BEGIN_PROFILER();

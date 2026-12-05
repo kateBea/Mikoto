@@ -15,7 +15,6 @@
 #include <EASTL/utility.h>
 
 #include <Core/Core.hh>
-#include <Core/Exception.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
@@ -29,18 +28,6 @@
 namespace mikoto::renderer::rhi {
     using namespace mikoto::core;
     using namespace mikoto::memory;
-
-    auto ICommandList::DrawIndexedIndirectCount( IBuffer*, core::u32, core::u32, core::u32 ) -> void {
-        MKT_THROW_RUNTIME_ERROR( "This backend does not support GPU indirect draw counts." );
-    }
-
-    auto ICommandList::InitializeDenoiser( IDenoiser * ) -> bool {
-        return false;
-    }
-
-    auto ICommandList::DispatchDenoiser( IDenoiser *, const DenoiserDispatch & ) -> DenoiserResult {
-        return DenoiserResult::eUnavailable;
-    }
 
     auto operator+=( CommandListStatistics& total,
         const CommandListStatistics& statistics ) -> CommandListStatistics& {
@@ -79,7 +66,6 @@ namespace mikoto::renderer::rhi {
         mScopeName = name;
         return *this;
     }
-
 
     auto RenderPassDescription::SetScopeName( eastl::string_view name ) -> RenderPassDescription& {
         MKT_BEGIN_PROFILER();
@@ -254,43 +240,11 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-    TransitionDescription::TransitionDescription( IBuffer* buffer, ResourceStates state ) {
-        MKT_BEGIN_PROFILER();
-        mBuffers.emplace_back( BufferTransition{
-            .mBuffer = buffer,
-            .mState = state,
-        } );
-    }
-
-    TransitionDescription::TransitionDescription( ITexture* texture, ResourceStates state ) {
-        MKT_BEGIN_PROFILER();
-        mTextures.emplace_back( TextureTransition{
-            .mTexture = texture,
-            .mState = state,
-        } );
-    }
-
-    auto TransitionDescription::AddBuffer( IBuffer* buffer, ResourceStates state ) -> TransitionDescription& {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( buffer, "Cannot add a null transition buffer" );
-        mBuffers.push_back( { .mBuffer = buffer, .mState = state } );
-        return *this;
-    }
-
-    auto TransitionDescription::AddTexture( ITexture* texture, ResourceStates state ) -> TransitionDescription& {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( texture, "Cannot add a null transition texture" );
-        mTextures.push_back( { .mTexture = texture, .mState = state } );
-        return *this;
-    }
-
-
     auto ViewportState::AddViewport( const Viewport& v ) -> ViewportState& {
         MKT_BEGIN_PROFILER();
         mViewports.push_back( v );
         return *this;
     }
-
 
     auto ViewportState::AddScissorRect( const Rect& r ) -> ViewportState& {
         MKT_BEGIN_PROFILER();
@@ -298,12 +252,10 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-
     auto ViewportState::AddViewportAndScissorRect( const Viewport& v ) -> ViewportState& {
         MKT_BEGIN_PROFILER();
         return AddViewport( v ).AddScissorRect( Rect( v ) );
     }
-
 
     auto VertexBufferBinding::SetBuffer( IBuffer* value ) -> VertexBufferBinding& {
         MKT_BEGIN_PROFILER();
@@ -311,13 +263,11 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-
     auto VertexBufferBinding::SetBufferBinding( core::u32 value ) -> VertexBufferBinding& {
         MKT_BEGIN_PROFILER();
         mSlot = value;
         return *this;
     }
-
 
     auto VertexBufferBinding::SetOffset( core::u64 value ) -> VertexBufferBinding& {
         MKT_BEGIN_PROFILER();
@@ -325,13 +275,11 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-
     auto VertexBufferBinding::SetElementStride( core::u64 value ) -> VertexBufferBinding& {
         MKT_BEGIN_PROFILER();
         mElementStride = value;
         return *this;
     }
-
 
     auto IndexBufferBinding::SetBuffer( IBuffer* value ) -> IndexBufferBinding& {
         MKT_BEGIN_PROFILER();
@@ -339,20 +287,17 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-
     auto IndexBufferBinding::SetFormat( Format value ) -> IndexBufferBinding& {
         MKT_BEGIN_PROFILER();
         mFormat = value;
         return *this;
     }
 
-
     auto IndexBufferBinding::SetOffset( core::u32 value ) -> IndexBufferBinding& {
         MKT_BEGIN_PROFILER();
         mOffset = value;
         return *this;
     }
-
 
     auto VertexBufferBinding::operator==( const VertexBufferBinding& b ) const -> bool {
         MKT_BEGIN_PROFILER();
@@ -363,7 +308,6 @@ namespace mikoto::renderer::rhi {
         MKT_BEGIN_PROFILER();
         return !( *this == b );
     }
-
 
     auto IndexBufferBinding::operator==( const IndexBufferBinding& b ) const -> bool {
         MKT_BEGIN_PROFILER();

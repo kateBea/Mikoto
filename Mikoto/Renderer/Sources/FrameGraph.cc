@@ -151,7 +151,6 @@ namespace mikoto::renderer {
         return taskID;
     }
 
-
     FGNodeControl::FGNodeControl()
         : mContexts{ eastl::make_unique<ContextStorage>() } {
     }
@@ -228,14 +227,14 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' uses an unregistered resource (handle {}).", mGraphNode->mName.c_str(), handle ).c_str() );
         }
 
-        if ( const auto existing{ mGraphNode->mResourceStates.find( handle ) }; existing != mGraphNode->mResourceStates.end() ) {
+        if ( const auto existing{ mGraphNode->mResourceUsages.find( handle ) }; existing != mGraphNode->mResourceUsages.end() ) {
             auto &usage{ existing->second };
             // A pass-boundary barrier cannot represent conflicting layouts or
             // order a read followed by a write inside the pass. Reject that case
             // instead of silently replacing an earlier declaration.
             if ( usage.mAccess != access ||
                  ( type == FGResourceType::eTexture &&
-                     GetResourceState( usage.mStages.front(), access ) != GetResourceState( stage, access ) ) ) {
+                     GetTextureLayout( usage.mStages.front(), access ) != GetTextureLayout( stage, access ) ) ) {
                 MKT_THROW_RUNTIME_ERROR( "Conflicting resource uses in one graph pass; split the operations into separate passes." );
             }
 
@@ -254,7 +253,7 @@ namespace mikoto::renderer {
             TrackRead( handle );
         }
 
-        mGraphNode->mResourceStates.emplace( handle, 
+        mGraphNode->mResourceUsages.emplace( handle, 
             FGResourceTrack{
                 .mStages = { stage },
                 .mAccess = access 
@@ -346,13 +345,10 @@ namespace mikoto::renderer {
         mComputeCommands = mDevice->CreateCommandList( renderer::rhi::QueueType::eCompute );
         mTransferCommands = mDevice->CreateCommandList( renderer::rhi::QueueType::eTransfer );
 
-        mGraphicsCommands->SetEnableAutomaticBarriers( false );
         mGraphicsCommands->SetDebugName( "FG GraphicsCommands" );
 
-        mComputeCommands->SetEnableAutomaticBarriers( false );
         mComputeCommands->SetDebugName( "FG ComputeCommands" );
 
-        mTransferCommands->SetEnableAutomaticBarriers( false );
         mTransferCommands->SetDebugName( "FG TransferCommands" );
 
         mStatisticsManager = eastl::make_unique<FGStatisticsManager>();
@@ -375,7 +371,6 @@ namespace mikoto::renderer {
         for ( auto &[passName, node]: mNodeControl->mNodes ) {
             if ( node.mType == FGPassType::eVideo && !mVideoCommands ) {
                 mVideoCommands = mDevice->CreateCommandList( rhi::QueueType::eVideoDecode );
-                mVideoCommands->SetEnableAutomaticBarriers( false );
             }
 
             node.mCommandList = node.mType == FGPassType::eVideo ? mVideoCommands : mGraphicsCommands;
@@ -443,7 +438,6 @@ namespace mikoto::renderer {
         if ( mVideoCommands.IsEmpty() ) {
             return;
         }
-
 
         for ( const auto &name: mExecutionPlan->mSortedPasses ) {
             auto &pass{ mNodeControl->mNodes.at( name ) };
@@ -598,8 +592,8 @@ namespace mikoto::renderer {
 
                 if ( !added ) {
                     if ( use->second.mNewAccess != declaration.mUsage.mAccess ||
-                         GetResourceState( use->second.mNewStages.front(), use->second.mNewAccess ) !=
-                             GetResourceState( declaration.mUsage.mStages.front(), declaration.mUsage.mAccess ) ) {
+                         GetTextureLayout( use->second.mNewStages.front(), use->second.mNewAccess ) !=
+                             GetTextureLayout( declaration.mUsage.mStages.front(), declaration.mUsage.mAccess ) ) {
                         MKT_THROW_RUNTIME_ERROR( "Conflicting runtime texture uses; split the operations into separate passes." );
                     }
 

@@ -99,7 +99,6 @@ namespace mikoto::renderer::d3d12 {
         description.mTextureUsage = TextureUsageFlagsBits::None;
         mImage = Ref<Texture>::New( description, *device->GetHeapResources() );
         mImage->Initialize( mDevice );
-        mImage->SetResourceState( ResourceStates::eCommon );
 
         if ( mSampled ) {
             description.mFormat = Format::eR8_UNORM;

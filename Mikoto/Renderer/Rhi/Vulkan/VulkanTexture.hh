@@ -89,6 +89,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
+        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
         MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
         MKT_NODISCARD auto GetWidth() const -> core::u32 override;
         MKT_NODISCARD auto GetHeight() const -> core::u32 override;
@@ -97,7 +98,6 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
 
         MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
-
 
         MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
         MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
@@ -132,7 +132,7 @@ namespace mikoto::renderer::vulkan {
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
 
-        const rhi::ResourceStates mInitialState;
+        rhi::TextureLayoutFlags mInitialLayout{ rhi::TextureLayoutBits::Unknown };
 
         rhi::TextureSubresourceSet mSubResources{};
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };

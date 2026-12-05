@@ -99,7 +99,7 @@ namespace mikoto::editor {
                 eastl::fixed_vector<FGResourceHandle, 32, true> handles{ pass.mReadResources.begin(), pass.mReadResources.end() };
                 handles.insert( handles.end(), pass.mWriteResources.begin(), pass.mWriteResources.end() );
 
-                for ( const auto& resource: pass.mResourceStates ) {
+                for ( const auto& resource: pass.mResourceUsages ) {
                     const auto& handle{ resource.first };
 
                     handles.push_back( handle );
@@ -114,7 +114,7 @@ namespace mikoto::editor {
                     usage.mRead = eastl::find( pass.mReadResources.begin(), pass.mReadResources.end(), handle ) != pass.mReadResources.end();
                     usage.mWrite = eastl::find( pass.mWriteResources.begin(), pass.mWriteResources.end(), handle ) != pass.mWriteResources.end();
 
-                    if ( auto track = pass.mResourceStates.find( handle ); track != pass.mResourceStates.end() ) {
+                    if ( auto track = pass.mResourceUsages.find( handle ); track != pass.mResourceUsages.end() ) {
                         for ( const auto pipelineStage: track->second.mStages ) {
                             if ( !usage.mStage.empty() ) {
                                 usage.mStage.append( " | " );

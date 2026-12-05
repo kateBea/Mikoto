@@ -68,8 +68,6 @@ namespace mikoto::renderer::d3d12 {
     MKT_NODISCARD auto GetTopologyType( rhi::PrimitiveTopology type ) -> D3D12_PRIMITIVE_TOPOLOGY_TYPE;
     MKT_NODISCARD auto GetCmdTopologyType( rhi::PrimitiveTopology type ) -> D3D_PRIMITIVE_TOPOLOGY;
 
-    MKT_NODISCARD auto GetResourceState( rhi::ResourceStates type ) -> D3D12_RESOURCE_STATES;
-
     MKT_NODISCARD auto GetBytesPerPixel( rhi::Format type ) -> UINT;
 
     MKT_NODISCARD auto GetHeapTypeName( D3D12_DESCRIPTOR_HEAP_TYPE type ) -> eastl::string_view;
@@ -80,7 +78,6 @@ namespace mikoto::renderer::d3d12 {
     // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#equivalent-d3d12_barrier_sync-bit-for-each-d3d12_resource_states-bit
     MKT_NODISCARD auto GetBarrierSync( rhi::PipelineStageFlags flags ) -> D3D12_BARRIER_SYNC;
     MKT_NODISCARD auto GetBarrierLayout( rhi::TextureLayoutFlags layout ) -> D3D12_BARRIER_LAYOUT;
-
     MKT_NODISCARD auto GetBarrierAccess( rhi::BarrierAccessFlags accesses ) -> D3D12_BARRIER_ACCESS;
 
     MKT_NODISCARD auto GetHeapType( rhi::HeapType type ) -> D3D12_HEAP_TYPE;

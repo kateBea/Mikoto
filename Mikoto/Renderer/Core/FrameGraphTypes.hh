@@ -370,26 +370,13 @@ namespace mikoto::renderer {
     struct FGBarrierHistory {
         rhi::PipelineStageFlags mStages{ rhi::PipelineStageFlagsBits::None };
         rhi::BarrierAccessFlags mAccess{ rhi::BarrierAccessFlagsBits::None };
-        rhi::ResourceStates mState{ rhi::ResourceStates::eUnknown };
+        rhi::TextureLayoutFlags mLayout{ rhi::TextureLayoutBits::Unknown };
         bool mIsValid{};
 
-        /**
-         * Checks whether this history still describes the recorded resource.
-         * @param state Current resource state.
-         * @returns True when the recorded history matches the tracked state.
-         */
-        MKT_NODISCARD auto IsCurrent( rhi::ResourceStates state ) const -> bool;
-
-        /**
-         * Prepares access history for the next recorded use, retaining compatible readers.
-         * @param stateBefore Current resource state.
-         * @param stateAfter Required state for the next use.
-         * @param stages Pipeline stages of the next use.
-         * @param accesses Memory accesses of the next use.
-         * @returns Pending history; publish after recording the barrier.
-         */
-        MKT_NODISCARD auto Next( rhi::ResourceStates stateBefore,
-            rhi::ResourceStates stateAfter, rhi::PipelineStageFlags stages, rhi::BarrierAccessFlags accesses ) const -> FGBarrierHistory;
+        // Graph-owned history survives command buffers; it advances only when
+        // the corresponding barrier is recorded, never during pass registration.
+        MKT_NODISCARD auto Next( rhi::TextureLayoutFlags layout,
+            rhi::PipelineStageFlags stages, rhi::BarrierAccessFlags accesses ) const -> FGBarrierHistory;
     };
 
     struct FGResource {
@@ -401,21 +388,8 @@ namespace mikoto::renderer {
         bool mNeedsRebuild{ true };
     };
 
-
-    /**
-     * @brief Maps a graph stage and access mode to a resource state.
-     * @param stage Frame-graph pipeline stage declaring the use.
-     * @param access Read or write access declared by the pass.
-     * @returns RHI state required by the declared use.
-     */
-    MKT_NODISCARD auto GetResourceState( FGPipelineStage stage, FGResourceAccess access ) -> rhi::ResourceStates;
-
-    /**
-     * @brief  Converts the tracked texture state into the layout used by graph barriers.
-     * @param state Tracked RHI state, or the declared graph stage for the access overload.
-     * @returns Layout required by the resource use.
-     */
-    MKT_NODISCARD auto GetTextureLayout( rhi::ResourceStates state ) -> rhi::TextureLayoutFlags;
+    /** Resolves the layout for a graph-declared sampled/storage/attachment use. */
+    MKT_NODISCARD auto GetTextureLayout( FGPipelineStage stage, FGResourceAccess access ) -> rhi::TextureLayoutFlags;
 
 }// namespace mikoto::renderer
 

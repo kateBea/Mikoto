@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Renderer/Rhi/Utility.hh>
 
 #include <Core/Exception.hh>
 
@@ -32,7 +33,6 @@ namespace mikoto::renderer {
         auto buffer{ device->CreateBuffer( rhi::BufferCreateDescription{}
             .SetHeapType( rhi::HeapType::eUpload )
             .SetCpuAccessType( rhi::AccessType::eWrite )
-            .SetInitialState( rhi::ResourceStates::eConstantBuffer )
             .SetBufferUsage( rhi::BufferUsageFlagsBits::Constant | rhi::BufferUsageFlagsBits::CopyDest )
             .SetResourceType( rhi::ResourceType::eConstantBuffer )
             .SetByteSize( size ) ) };
@@ -147,9 +147,33 @@ namespace mikoto::renderer {
             .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.mWidth ), core::as<core::i32>( size.mHeight ) } )
             .AddRenderTarget( output, {} ) };
 
-        commands->SetTransition( rhi::TransitionDescription{}
-            .AddTexture( source.GetPtr(), rhi::ResourceStates::eShaderResource )
-            .AddTexture( output.GetPtr(), rhi::ResourceStates::eRenderTarget ) );
+        commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                source.GetPtr(),
+                commands->GetTextureUsage( source.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) )
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                output.GetPtr(),
+                commands->GetTextureUsage( output.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
+                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::RenderTarget,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
+                    .mLayout = renderer::rhi::TextureLayoutBits::RenderTarget,
+                } ) ) );
         commands->BeginRenderPass( pass );
         SetCompatibilityViewport( commands, size );
 
@@ -161,6 +185,19 @@ namespace mikoto::renderer {
         commands->Draw( rhi::DrawArguments{}.SetVertexCount( kFullscreenTriangleVertexCount ).SetInstanceCount( 1 ) );
 
         commands->EndRenderPass();
-        commands->SetTransition( rhi::TransitionDescription{}.AddTexture( output.GetPtr(), rhi::ResourceStates::eShaderResource ) );
+        commands->SetBarrier( renderer::rhi::BarrierDescription{}
+            .AddTexture( renderer::rhi::GetTextureBarrier(
+                output.GetPtr(),
+                commands->GetTextureUsage( output.GetPtr() ).value_or(
+                    renderer::rhi::ResourceUsage{
+                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
+                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                    } ),
+                renderer::rhi::ResourceUsage{
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
+                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
+                } ) ) );
     }
 }// namespace mikoto::renderer

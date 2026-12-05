@@ -183,6 +183,11 @@ namespace mikoto::renderer {
 
         auto ConfigureSharedExecutionPolicies() -> void;
 
+        auto ClearMaterialRequirementCache() -> void;
+
+        // Refreshes binding membership, then queries each unique material only
+        // when its existing RevisionTracked revision changes.
+        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::Scene *scene ) -> bool;
         auto UpdateRenderRequirements( const scene::Scene *scene ) -> void;
         MKT_NODISCARD auto RebuildRenderState() -> bool;
         auto BindSceneToPasses( const scene::Scene *scene ) -> bool;
@@ -291,6 +296,27 @@ namespace mikoto::renderer {
         };
 
         rhi::Color mClearColor{ rhi::kColorBlue };
+
+        struct MaterialRequirementBinding {
+            entt::entity mEntity{ entt::null };
+            const material::IMaterial *mSource{};
+            core::u64 mLastSeen{};
+        };
+
+        struct MaterialRequirement {
+            material::MaterialHandle mSource{};
+            core::RevisionTracked::Revision mRevision{};
+            core::usize mBindings{};
+            bool mNeedsSubsurface{};
+        };
+
+        const scene::Scene *mRequirementScene{};
+        eastl::shared_ptr<SceneGeometryCache> mRequirementCache{};
+        core::RevisionTracked::Revision mRequirementChangesRevision{};
+        core::u64 mRequirementFrame{};
+        core::usize mRequirementBindingCount{};
+        eastl::vector<MaterialRequirementBinding> mRequirementBindings{};
+        ankerl::unordered_dense::map<const material::IMaterial *, MaterialRequirement> mMaterialRequirements{};
 
         SceneRenderSettings mSettings{};
         eastl::shared_ptr<RenderState> mState{};

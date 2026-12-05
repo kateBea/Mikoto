@@ -24,7 +24,6 @@ namespace mikoto::math {
     }
 
     random::Guid::operator core::u32() const {
-        MKT_BEGIN_PROFILER();
         return mId;
     }
 

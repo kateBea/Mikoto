@@ -567,6 +567,7 @@ namespace mikoto::scene {
         mMeshIndex = meshIndex;
         mPath = mModel->GetPath();
         mStreamingPinned = mModel->HasArmature();
+        NotifyGeometryChanged();
 
         if ( HasMesh() && GetMesh()->GetRenderData() ) {
             mStreamingCenter = GetMesh()->GetRenderData()->GetSortCenter();
@@ -608,7 +609,10 @@ namespace mikoto::scene {
         }
         else if ( now - mLastResidentUse >= std::chrono::seconds{ 10 } ) {
             mResidencyRequest = {};
-            mModel.Reset();
+            if ( mModel ) {
+                mModel.Reset();
+                NotifyGeometryChanged();
+            }
         }
     }
 
@@ -932,6 +936,8 @@ namespace mikoto::scene {
     }
 
     auto TagComponent::GetGuidObject() -> math::random::Guid & {
+        // Mutable identity access is rare (duplication); publish its pending edit.
+        NotifyGeometryChanged( false );
         return mGuid;
     }
 
@@ -963,7 +969,11 @@ namespace mikoto::scene {
     }
 
     TagComponent::TagComponent( TagComponent &&other ) noexcept
-        : mScene{ other.mScene }, mGuid{ other.mGuid }, mTag{ eastl::move( other.mTag ) }, mIsActive{ other.mIsActive } {
+        : GeometryChangeSource{ eastl::move( other ) },
+          mScene{ other.mScene },
+          mTag{ eastl::move( other.mTag ) },
+          mGuid{ other.mGuid },
+          mIsActive{ other.mIsActive } {
         other.mScene = nullptr;
     }
 
@@ -973,6 +983,7 @@ namespace mikoto::scene {
             // the source scene or replace the GUID used by the owning scene map.
             SetTag( other.mTag );
             mIsActive = other.mIsActive;
+            GeometryChangeSource::operator=( other );
         }
 
         return *this;
@@ -982,6 +993,7 @@ namespace mikoto::scene {
         if ( this != &other ) {
             // EnTT may move components when compacting storage. Transfer their
             // ownership and identity along with the data in that case.
+            GeometryChangeSource::operator=( eastl::move( other ) );
             mScene = other.mScene;
             mGuid = other.mGuid;
             mTag = eastl::move( other.mTag );
@@ -1064,12 +1076,18 @@ namespace mikoto::scene {
 
     auto TagComponent::SetActive( bool value ) -> void {
         MKT_BEGIN_PROFILER();
-        mIsActive = value;
+        if ( mIsActive != value ) {
+            mIsActive = value;
+            NotifyGeometryChanged();
+        }
     }
 
     auto HighlightComponent::SetHighlighted( bool value ) -> void {
         MKT_BEGIN_PROFILER();
-        mIsHighlighted = value;
+        if ( mIsHighlighted != value ) {
+            mIsHighlighted = value;
+            NotifyGeometryChanged( false );
+        }
     }
 
     auto HighlightComponent::IsHighlighted() const -> bool {
@@ -1096,7 +1114,8 @@ namespace mikoto::scene {
         *this = other;
     }
 
-    TransformComponent::TransformComponent( TransformComponent &&other ) noexcept {
+    TransformComponent::TransformComponent( TransformComponent &&other ) noexcept
+        : GeometryChangeSource{ eastl::move( other ) } {
         *this = other;
     }
 
@@ -1114,6 +1133,7 @@ namespace mikoto::scene {
             mWorldTransform = other.mWorldTransform;
             mWorldRevision = NextWorldRevision();
             mHasUniformScale = other.mHasUniformScale;
+            GeometryChangeSource::operator=( other );
             // A clean source can be copied into a different scene or parent.
             mTransformDirty = true;
         }
@@ -1122,7 +1142,11 @@ namespace mikoto::scene {
     }
 
     auto TransformComponent::operator=( TransformComponent &&other ) noexcept -> TransformComponent & {
-        return *this = static_cast<const TransformComponent &>( other );
+        if ( this != &other ) {
+            GeometryChangeSource::operator=( eastl::move( other ) );
+            *this = static_cast<const TransformComponent &>( other );
+        }
+        return *this;
     }
 
     auto TransformComponent::GetTranslation() const -> const core::float3 & {
@@ -1165,6 +1189,7 @@ namespace mikoto::scene {
         if ( mWorldTransform != worldTransform ) {
             mWorldTransform = worldTransform;
             mWorldRevision = NextWorldRevision();
+            NotifyGeometryChanged( false );
         }
         // Local space remains authoritative at the next scene update.
         mTransformDirty = true;
@@ -1229,7 +1254,10 @@ namespace mikoto::scene {
             return;
         }
 
-        mMaterial = mat;
+        if ( mMaterial != mat ) {
+            mMaterial = mat;
+            NotifyGeometryChanged();
+        }
     }
 
     TextureRenderComponent::TextureRenderComponent() = default;

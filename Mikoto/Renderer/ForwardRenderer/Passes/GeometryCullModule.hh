@@ -252,7 +252,7 @@ namespace mikoto::renderer {
 
     // CPU world-space results shared by every view of one scene. No component
     // pointers are retained, so EnTT storage moves cannot invalidate this cache.
-    struct SceneGeometryCache {
+    struct SceneGeometryCache : public core::RevisionTracked {
         struct Entry {
             entt::entity mEntity{ entt::null };
             core::u64 mRevision{};
@@ -271,6 +271,8 @@ namespace mikoto::renderer {
         // Entity index addresses the entry; the full handle rejects recycled generations.
         eastl::vector<Entry> mEntries{};
 
+        // Storage membership changes invalidate only the affected entity.
+        auto InvalidateMembership( entt::entity entity ) -> void;
         MKT_NODISCARD auto Resolve( entt::entity entity ) -> Entry &;
     };
 
@@ -303,7 +305,7 @@ namespace mikoto::renderer {
         core::u32 mHiZLevelCount{};
     };
 
-    class GeometryCullModule final {
+    class GeometryCullModule final : public core::RevisionTracked {
     public:
         auto RegisterGeometryFilterPass( FrameGraph &graph ) -> void;
         auto RegisterSceneUploadPass( FrameGraph &graph ) -> void;
@@ -365,7 +367,13 @@ namespace mikoto::renderer {
         auto UpdateInstance( core::u32 slot, const SceneGeometryCache::Entry &derived,
             core::u32 objectID, bool highlighted, core::i32 skinningPalette ) -> void;
 
+        MKT_NODISCARD auto IsInstanceUpdateRequired( core::u32 slot, const SceneGeometryCache::Entry &derived,
+            core::u32 objectID, bool highlighted, core::i32 skinningPalette ) const -> bool;
+
         auto RetireUnusedSlots() -> void;
+        auto RebuildInstanceMembership() -> void;
+        auto ProcessInstance( entt::entity entity, bool rebuildMembership ) -> void;
+        auto QueueInstanceChange( entt::entity entity ) -> void;
         auto ResolveMesh( core::u32 instanceSlot, const MeshRenderDataHandle &mesh ) -> void;
 
         auto CacheSkinning( MeshGeometryInfo &geometry, const MeshRenderData &mesh, core::u32 geometryIndex ) -> void;
@@ -419,6 +427,7 @@ namespace mikoto::renderer {
             core::usize mInstanceCount{};
             bool mBoundsDirty{};
             core::u32 mGeometryIndex{};
+            core::u64 mMeshRevision{};
             eastl::vector<core::u32> mSlots{};
         };
 
@@ -431,6 +440,9 @@ namespace mikoto::renderer {
             core::u32 mAlphaMode{};
             core::u32 mFaceFlags{};
             bool mClassificationValid{};
+            const material::SurfaceMaterial *mSurface{};
+            bool mUsesFoliageWind{};
+            bool mUsesDisplacement{};
         };
 
         struct InstanceSlot {
@@ -441,7 +453,10 @@ namespace mikoto::renderer {
             core::u32 mGeometryIndex{ kInvalidSlot };
             const MeshRenderData *mMesh{};// Pinned by GeometryAllocator.
             core::u64 mDerivedRevision{};
+            core::RevisionTracked::Revision mMaterialRevision{};
+            core::RevisionTracked::Revision mSettingsRevision{};
             bool mUploaded{};
+            core::u32 mDrawIndex{ kInvalidSlot };
         };
 
         struct DrawInstance {
@@ -473,6 +488,15 @@ namespace mikoto::renderer {
         SheenModule mSheenModule{};
         FGTextureHandle mSheenAlbedo{};
         eastl::shared_ptr<SceneGeometryCache> mSharedCache{};
+        core::RevisionTracked::Revision mChangesRevision{};
+        core::RevisionTracked::Revision mPreparedSettingsRevision{};
+        bool mRefreshMembership{ true };
+        // Full entity handles deduplicate queued edits without confusing reused indices.
+        eastl::vector<entt::entity> mQueuedEntities{};
+        eastl::vector<entt::entity> mChangedInstances{};
+        eastl::vector<entt::entity> mDynamicInstances{};
+        eastl::vector<core::u32> mChangedBounds{};
+        eastl::vector<core::u8> mQueuedBounds{};
 
         // Sparse entity-index -> GPU slot lookup. FindInstance also checks the
         // full entity generation in mInstanceStates before accepting a hit.

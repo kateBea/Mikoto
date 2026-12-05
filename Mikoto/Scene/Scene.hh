@@ -240,6 +240,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetEntityCount() const -> core::usize;
         MKT_NODISCARD auto GetRegistry() const -> const entt::registry &;
+        MKT_NODISCARD auto GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> &;
         MKT_NODISCARD auto GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;
         MKT_NODISCARD auto GetEntities() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Entity>> &;
 
@@ -306,6 +307,9 @@ namespace mikoto::scene {
         auto OnRigidBodyRemoved( entt::registry &reg, entt::entity e ) -> void;
 
         auto OnTransformStorageChanged( entt::registry &registry, entt::entity entity ) -> void;
+        auto OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void;
+        auto OnGeometryDataChanged( entt::registry &registry, entt::entity entity ) -> void;
+        auto BindGeometryChanges( entt::registry &registry, entt::entity entity ) -> void;
 
         auto RebuildTransformOrder() -> void;
         auto UpdateWorldTransformations() -> void;
@@ -334,6 +338,8 @@ namespace mikoto::scene {
 
     private:
         eastl::string mName{};
+        // Outlives registry storage; detached component copies hold weak bindings.
+        eastl::shared_ptr<GeometryChanges> mGeometryChanges{ eastl::make_shared<GeometryChanges>() };
         entt::registry mRegistry{};
         SceneState mSceneState{ SceneState::eIdle };
 

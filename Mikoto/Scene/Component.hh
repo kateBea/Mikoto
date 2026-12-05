@@ -70,6 +70,7 @@
 #include <Renderer/Text/Font.hh>
 #include <Renderer/Video/Video.hh>
 
+#include <Scene/GeometryChanges.hh>
 #include <Scene/SceneCamera.hh>
 
 #include <Scripting/Script.hh>
@@ -90,7 +91,7 @@ namespace mikoto::scene {
     class Entity;
     class CameraComponent;
 
-    class TagComponent {
+    class TagComponent : public GeometryChangeSource {
     public:
         explicit TagComponent() = default;
         explicit TagComponent( eastl::string_view tag, bool active = true );
@@ -104,6 +105,7 @@ namespace mikoto::scene {
         auto SetTag( eastl::string_view newName ) -> void;
 
         MKT_NODISCARD auto GetGuid() const -> core::u32;
+        // Mutable identity access queues a pending renderer update.
         MKT_NODISCARD auto GetGuidObject() -> math::random::Guid &;
         MKT_NODISCARD auto IsActive() const -> bool;
         MKT_NODISCARD auto GetTag() const -> const eastl::string &;
@@ -122,7 +124,7 @@ namespace mikoto::scene {
 
     // Used to identify objects that must be highlighted or
     // should be part of outline, highlight passes
-    class HighlightComponent final {
+    class HighlightComponent final : public GeometryChangeSource {
     public:
         auto SetHighlighted( bool value ) -> void;
         MKT_NODISCARD auto IsHighlighted() const -> bool;
@@ -132,7 +134,7 @@ namespace mikoto::scene {
     };
 
 
-    class TransformComponent {
+    class TransformComponent : public GeometryChangeSource {
     public:
         explicit TransformComponent();
 
@@ -276,7 +278,7 @@ namespace mikoto::scene {
     };
 
 
-    class MaterialComponent {
+    class MaterialComponent : public GeometryChangeSource {
     public:
         // Is internal is used for material that are part of loaded models
         explicit MaterialComponent( material::MaterialHandle mat =
@@ -309,9 +311,10 @@ namespace mikoto::scene {
      * as vertex buffers, index buffers, although this component won't be visible
      * in the editor UI
      * */
-    class MeshComponent {
+    class MeshComponent : public GeometryChangeSource {
     public:
         explicit MeshComponent( asset::ModelHandle model = asset::ModelHandle::CreateEmpty(), core::i32 meshIndex = {} );
+        MKT_PUSH_DEFAULT_MOVE_AND_COPY( MeshComponent );
         /** Release only render residency; mesh identity, transforms and scene edits survive. */
         auto UpdateResidency( bool wanted ) -> void;
         MKT_NODISCARD auto GetStreamingCenter() const -> const core::float3 &;

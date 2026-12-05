@@ -3916,6 +3916,32 @@ namespace mikoto::scene {
         : mName{ name }, mHierarchySignal{ eastl::make_shared<HierarchySignal>() } {
         mRegistry.on_construct<TransformComponent>().connect<&Scene::OnTransformStorageChanged>( this );
         mRegistry.on_destroy<TransformComponent>().connect<&Scene::OnTransformStorageChanged>( this );
+
+        // Renderer views compare the shared cache's revision. Observe structural
+        // changes once instead of revalidating every cached entity in every view.
+        const auto observeGeometry = [this]<typename Component>() {
+            mRegistry.on_construct<Component>().template connect<&Scene::OnGeometryMembershipChanged>( this );
+            mRegistry.on_destroy<Component>().template connect<&Scene::OnGeometryMembershipChanged>( this );
+            if constexpr ( std::is_same_v<Component, MeshComponent> || std::is_same_v<Component, MaterialComponent> ||
+                           std::is_same_v<Component, TagComponent> ) {
+                mRegistry.on_update<Component>().template connect<&Scene::OnGeometryMembershipChanged>( this );
+            }
+            else {
+                // Replacing runtime deformation/pose data preserves membership.
+                // Physics may publish it every frame through emplace_or_replace.
+                mRegistry.on_update<Component>().template connect<&Scene::OnGeometryDataChanged>( this );
+            }
+        };
+        observeGeometry.template operator()<TagComponent>();
+        observeGeometry.template operator()<TransformComponent>();
+        observeGeometry.template operator()<MeshComponent>();
+        observeGeometry.template operator()<MaterialComponent>();
+        observeGeometry.template operator()<HighlightComponent>();
+        observeGeometry.template operator()<SkinnedMeshRenderer>();
+        observeGeometry.template operator()<DeformedMeshComponent>();
+        observeGeometry.template operator()<VideoComponent>();
+        observeGeometry.template operator()<TextureRenderComponent>();
+
         MKT_BEGIN_PROFILER();
 
         // Renderer
@@ -4135,12 +4161,10 @@ namespace mikoto::scene {
 
 
     auto Scene::GetRegistry() -> entt::registry & {
-        MKT_BEGIN_PROFILER();
         return mRegistry;
     }
 
     auto Scene::GetRegistry() const -> const entt::registry & {
-        MKT_BEGIN_PROFILER();
         return mRegistry;
     }
 
@@ -6227,6 +6251,34 @@ namespace mikoto::scene {
         return *this;
     }
 
+    auto Scene::BindGeometryChanges( entt::registry &registry, entt::entity entity ) -> void {
+        // Bind freshly constructed/replaced components without retaining addresses
+        // into EnTT storage. Storage moves carry the binding with the component.
+        const auto bind = [&]<typename Component>() {
+            if ( auto *component{ registry.try_get<Component>( entity ) } ) {
+                component->BindGeometryChanges( mGeometryChanges, entity );
+            }
+        };
+        bind.template operator()<TagComponent>();
+        bind.template operator()<TransformComponent>();
+        bind.template operator()<MeshComponent>();
+        bind.template operator()<MaterialComponent>();
+        bind.template operator()<HighlightComponent>();
+    }
+
+    auto Scene::OnGeometryDataChanged( entt::registry &registry, entt::entity entity ) -> void {
+        BindGeometryChanges( registry, entity );
+        mGeometryChanges->Notify( entity, false );
+    }
+
+    auto Scene::OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void {
+        BindGeometryChanges( registry, entity );
+        mGeometryChanges->Notify( entity, true );
+        if ( mGeometryCache ) {
+            mGeometryCache->InvalidateMembership( entity );
+        }
+    }
+
     auto Scene::OnTransformStorageChanged( entt::registry &, entt::entity ) -> void {
         mTransformOrderDirty = true;
     }
@@ -6321,12 +6373,19 @@ namespace mikoto::scene {
                     if ( transform->mWorldTransform != mWorldTransforms[index] ) {
                         transform->mWorldTransform = mWorldTransforms[index];
                         transform->mWorldRevision = TransformComponent::NextWorldRevision();
+                        // Publish after parent propagation. Every changed child
+                        // queues its own GPU record, including hierarchy edits.
+                        mGeometryChanges->Notify( mTransformEntities[index], false );
                     }
 
                     transform->mTransformDirty = false;
                 }
             }
         }
+    }
+
+    auto Scene::GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> & {
+        return mGeometryChanges;
     }
 
     auto Scene::GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> & {

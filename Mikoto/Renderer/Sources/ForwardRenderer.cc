@@ -501,6 +501,7 @@ namespace mikoto::renderer {
         // The device and shader library must outlive any pending compilation.
         // Destroying the future joins its worker before releasing either graph.
         mPendingRenderState.reset();
+        ClearMaterialRequirementCache();
         mState->mFrameGraph = nullptr;
         mState->mGeometryShading.SetSkyboxMaterial( material::MaterialHandle::CreateEmpty() );
         mState->mSkyboxMaterial.Reset();
@@ -553,6 +554,105 @@ namespace mikoto::renderer {
         mHasSceneOutput = true;
     }
 
+    auto ForwardRenderer::ClearMaterialRequirementCache() -> void {
+        // Release cache-owned material and scene-geometry references when the
+        // renderer switches scenes or shuts down.
+        mRequirementBindings.clear();
+        mMaterialRequirements.clear();
+        mRequirementCache.reset();
+        mRequirementScene = nullptr;
+        mRequirementChangesRevision = 0;
+        mRequirementFrame = 0;
+        mRequirementBindingCount = 0;
+    }
+
+    auto ForwardRenderer::GetSubsurfaceRequirement( const scene::Scene *scene ) -> bool {
+        const auto cache{ scene ? scene->GetGeometryCache() : nullptr };
+        if ( mRequirementScene != scene || mRequirementCache != cache ) {
+            ClearMaterialRequirementCache();
+            mRequirementScene = scene;
+            mRequirementCache = cache;
+        }
+        if ( !scene ) {
+            return false;
+        }
+
+        const auto &changes{ scene->GetGeometryChanges() };
+        bool membershipChanged{};
+        const auto pending{ changes->GetChangesSince( mRequirementChangesRevision, membershipChanged ) };
+        for ( const auto &change: pending ) {
+            membershipChanged |= change.mMembership;
+        }
+        mRequirementChangesRevision = changes->GetRevision();
+        if ( membershipChanged ) {
+            // A moved object/camera cannot change which materials require an
+            // allocation. Binding edits notify this path; source edits use the
+            // unique material revisions below, without another entity walk.
+            const auto frame{ ++mRequirementFrame };
+            const auto components{ scene->GetRegistry().view<scene::MaterialComponent>() };
+            core::usize bindingCount{};
+
+            for ( const auto [entity, component]: components.each() ) {
+                ++bindingCount;
+                const auto index{ entt::to_entity( entity ) };
+                if ( index >= mRequirementBindings.size() ) {
+                    mRequirementBindings.resize( core::usize{ index } + 1 );
+                }
+                auto &binding{ mRequirementBindings[index] };
+                binding.mLastSeen = frame;
+                const auto &source{ component.GetMaterialReference() };
+                if ( binding.mEntity == entity && binding.mSource == source.GetPtr() ) {
+                    continue;
+                }
+
+                // Full entity handles distinguish a recycled index. Owning one
+                // handle per unique source also prevents pointer-identity reuse.
+                if ( binding.mSource ) {
+                    --mMaterialRequirements.at( binding.mSource ).mBindings;
+                }
+                binding.mEntity = entity;
+                binding.mSource = source.GetPtr();
+                if ( source ) {
+                    auto [entry, inserted]{ mMaterialRequirements.try_emplace( source.GetPtr() ) };
+                    if ( inserted ) {
+                        entry->second.mSource = source;
+                    }
+                    ++entry->second.mBindings;
+                }
+            }
+
+            // Removed components no longer appear in the binding walk above.
+            // Retire their pins only on membership edits, including recycled IDs.
+            for ( auto &binding: mRequirementBindings ) {
+                if ( binding.mEntity != entt::null && binding.mLastSeen != frame ) {
+                    if ( binding.mSource ) {
+                        --mMaterialRequirements.at( binding.mSource ).mBindings;
+                    }
+                    binding = {};
+                }
+            }
+            mRequirementBindingCount = bindingCount;
+        }
+
+        bool needsSubsurface{};
+        for ( auto entry{ mMaterialRequirements.begin() }; entry != mMaterialRequirements.end(); ) {
+            auto &requirement{ entry->second };
+            if ( requirement.mBindings == 0 ) {
+                entry = mMaterialRequirements.erase( entry );
+                continue;
+            }
+            const auto *surface{ dynamic_cast<const material::SurfaceMaterial *>( requirement.mSource.GetPtr() ) };
+            if ( surface && !surface->IsRevision( requirement.mRevision ) ) {
+                requirement.mRevision = surface->GetRevision();
+                requirement.mNeedsSubsurface = surface->GetShadingModel() == material::ShadingModel::eSubsurfaceScattering &&
+                                              surface->GetAlphaMask() != material::AlphaMode::eBlend;
+            }
+            needsSubsurface |= requirement.mNeedsSubsurface;
+            ++entry;
+        }
+        return needsSubsurface;
+    }
+
     auto ForwardRenderer::UpdateRenderRequirements( const scene::Scene *scene ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -568,22 +668,8 @@ namespace mikoto::renderer {
             mVideoRevision = revision;
         }
 
-        // Allocate the diffusion working set only for scenes using this model.
-        // Distance/strength edits stay in the material buffer and need no rebuild.
-        bool needsSubsurface{};
-
-        if ( scene && !mSettings.mRayTracing.mPathTracingEnabled ) {
-            for ( const auto [entity, component]: scene->GetRegistry().view<scene::MaterialComponent>().each() ) {
-                const auto source{ component.GetMaterial() };
-                const auto *surface{ dynamic_cast<const material::SurfaceMaterial *>( source.GetPtr() ) };
-
-                if ( surface && surface->GetShadingModel() == material::ShadingModel::eSubsurfaceScattering &&
-                     surface->GetAlphaMask() != material::AlphaMode::eBlend ) {
-                    needsSubsurface = true;
-                    break;
-                }
-            }
-        }
+        // Shared materials determine graph allocation.
+        const bool needsSubsurface{ GetSubsurfaceRequirement( mSettings.mRayTracing.mPathTracingEnabled ? nullptr : scene ) };
 
         if ( mSubsurfaceAllocated != needsSubsurface ) {
             mSubsurfaceAllocated = needsSubsurface;

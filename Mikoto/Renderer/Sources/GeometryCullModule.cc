@@ -298,7 +298,7 @@ namespace mikoto::renderer {
             const auto offset{ mAllocations[index].mStreamOffsets[positionStream] - source->GetOffsets()[positionStream] };
 
             ctx.Copy( info.mAttributeBuffer, offset, attributes.data(), attributes.size() );
-            
+
             mUploadedRevisions[index] = source->GetRevision();
         }
 
@@ -327,6 +327,18 @@ namespace mikoto::renderer {
         mUploadedCount = mAllocations.size();
     }
 
+    auto SceneGeometryCache::InvalidateMembership( entt::entity entity ) -> void {
+        BumpRevision();
+        const auto index{ entt::to_entity( entity ) };
+        if ( index < mEntries.size() && mEntries[index].mEntity == entity ) {
+            // Release mesh/model pins immediately. Keep the derived revision
+            // monotonic across removal/re-addition: a surviving view may still
+            // have uploaded the old entry with the same revision value.
+            const auto revision{ mEntries[index].mRevision };
+            mEntries[index] = { .mRevision = revision };
+        }
+    }
+
     auto SceneGeometryCache::Resolve( entt::entity entity ) -> Entry & {
         const auto index{ entt::to_entity( entity ) };
 
@@ -337,8 +349,8 @@ namespace mikoto::renderer {
         auto &entry{ mEntries[index] };
 
         if ( entry.mEntity != entity ) {
-            entry = {};
-            entry.mEntity = entity;
+            const auto revision{ entry.mRevision };
+            entry = { .mEntity = entity, .mRevision = revision };
         }
 
         return entry;
@@ -346,6 +358,14 @@ namespace mikoto::renderer {
 
     auto GeometryCullModule::ResetGeometryData() -> void {
         // Drop scene identities before reusing the backing upload and geometry storage.
+        mChangesRevision = 0;
+        mPreparedSettingsRevision = 0;
+        mRefreshMembership = true;
+        mQueuedEntities.clear();
+        mChangedInstances.clear();
+        mDynamicInstances.clear();
+        mChangedBounds.clear();
+        mQueuedBounds.clear();
         mMeshBatchInfos.clear();
         mInstanceSlots.clear();
         mMaterialSlots.clear();
@@ -389,7 +409,10 @@ namespace mikoto::renderer {
 
     auto GeometryCullModule::SetFoliageWindEnabled( bool enabled ) -> void {
         // Keep color, depth, picking and shadow geometry on the same wind setting.
-        mFoliageWindEnabled = enabled;
+        if ( mFoliageWindEnabled != enabled ) {
+            mFoliageWindEnabled = enabled;
+            BumpRevision();
+        }
     }
 
     auto GeometryCullModule::SetScene( const scene::Scene *scene ) -> void {
@@ -902,7 +925,7 @@ namespace mikoto::renderer {
         geometry.mSkinnedPositions = 0;
         geometry.mSkinnedNormals = 0;
 
-        const auto *surface{ dynamic_cast<const material::SurfaceMaterial *>( mMaterialStates[geometry.mMaterialIndex].mSource.GetPtr() ) };
+        const auto *surface{ mMaterialStates[geometry.mMaterialIndex].mSurface };
         const bool displaced{ surface && surface->GetHeightMapping().mMode == material::HeightMappingMode::eDisplacement &&
                               !surface->GetTexturePath( material::MapType::eHeight ).IsEmpty() && surface->IsTextureUsed( material::MapType::eHeight ) };
         const bool skinned{ geometry.mSkinningMatricesID > 0 && mesh.IsSkinned() };
@@ -930,7 +953,7 @@ namespace mikoto::renderer {
             }
 
             const auto jobIndex{ core::as<core::u32>( mSkinningJobs.size() ) };
-            mSkinningJobs.push_back( { 
+            mSkinningJobs.push_back( {
                 .mGeometryIndex = geometryIndex,
                 .mPaletteIndex = palette,
                 .mMaterialIndex = geometry.mMaterialIndex,
@@ -1098,7 +1121,7 @@ namespace mikoto::renderer {
                 builder.UseResource( data.mDrawBoundsBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
 
                 const auto output{ data.mFrustumIndirectBuffer.mHandle ? data.mFrustumIndirectBuffer : data.mIndirectBuffer };
-                
+
                 builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
             },
 
@@ -1122,12 +1145,12 @@ namespace mikoto::renderer {
                     // and count generation without growing the existing push range.
                     core::u32 mOptions{};
                 } parameters{
-                    .mPlanes = { 
-                        rows[3] + rows[0], 
-                        rows[3] - rows[0], 
+                    .mPlanes = {
+                        rows[3] + rows[0],
+                        rows[3] - rows[0],
                         rows[3] + rows[1],
-                        rows[3] - rows[1], 
-                        rows[2], rows[3] - rows[2] 
+                        rows[3] - rows[1],
+                        rows[2], rows[3] - rows[2]
                     },
                     .mSource = ctx.GetDeviceBufferAddress( data.mUnculledIndirectBuffer ),
                     .mBounds = ctx.GetDeviceBufferAddress( data.mDrawBoundsBuffer ),
@@ -1495,7 +1518,7 @@ namespace mikoto::renderer {
                 ctx.BindPipeline( depth.mDepthPrepassPipeline );
 
                 DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, true, GeometryDrawPhase::eOcclusionRecovery );
-                
+
                 ctx.EndRender();
             } );
 
@@ -1649,7 +1672,7 @@ namespace mikoto::renderer {
                 mMaterialsList.emplace_back();
             }
 
-            mMaterialStates[slot] = { source, 0, mFrame };
+            mMaterialStates[slot] = { .mSource = source, .mLastSeen = mFrame };
             mMaterialSlots.emplace( source.GetPtr(), slot );
         }
         else {
@@ -1670,6 +1693,9 @@ namespace mikoto::renderer {
         const auto revision{ source->GetRevision() };
 
         if ( !state.mClassificationValid || state.mClassificationRevision != revision ) {
+            state.mSurface = source;
+            state.mUsesFoliageWind = source->GetFoliageWind().mEnabled;
+            state.mUsesDisplacement = source->GetHeightMapping().mMode == material::HeightMappingMode::eDisplacement;
             state.mAlphaMode = core::as<core::u32>( source->GetAlphaMask() );
             state.mFaceFlags = source->IsDoubleSided() ? 1u : 0u;
             state.mClassificationRevision = revision;
@@ -1880,16 +1906,23 @@ namespace mikoto::renderer {
                 ++it;
             }
         }
+    }
 
-        if ( mSharedCache && mScene ) {
-            for ( auto &entry: mSharedCache->mEntries ) {
-                if ( entry.mEntity != entt::null && ( !mScene->GetRegistry().valid( entry.mEntity ) ||
-                                                        !mScene->GetRegistry().all_of<scene::MeshComponent>( entry.mEntity ) ||
-                                                        !mScene->GetRegistry().get<scene::MeshComponent>( entry.mEntity ).HasMesh() ) ) {
-                    entry = {};
-                }
-            }
-        }
+    auto GeometryCullModule::IsInstanceUpdateRequired( core::u32 slot, const SceneGeometryCache::Entry &derived,
+        core::u32 objectID, bool highlighted, core::i32 skinningPalette ) const -> bool {
+        const auto &instance{ mInstanceStates[slot] };
+        const auto &geometry{ mGeometryList[slot] };
+        const auto &material{ mMaterialStates[instance.mMaterialSlot] };
+        // Revisions are per view: another view may already have refreshed the
+        // shared world-space entry. Its update must not hide this view's upload.
+        // Deformation jobs are rebuilt every frame, even for an unchanged pose.
+        return !instance.mUploaded || instance.mDerivedRevision != derived.mRevision ||
+               instance.mMaterialRevision != material.mClassificationRevision ||
+               instance.mSettingsRevision != GetRevision() ||
+               geometry.mMaterialIndex != instance.mMaterialSlot || geometry.mObjectID != objectID ||
+               geometry.mIsHighlighted != ( highlighted ? MKT_SHADER_TRUE : MKT_SHADER_FALSE ) ||
+               geometry.mSkinningMatricesID != skinningPalette || skinningPalette > 0 ||
+               material.mUsesDisplacement || ( mFoliageWindEnabled && material.mUsesFoliageWind );
     }
 
     auto GeometryCullModule::UpdateInstance( core::u32 slot, const SceneGeometryCache::Entry &derived,
@@ -1903,7 +1936,7 @@ namespace mikoto::renderer {
         core::float4 foliageMotion{};
         core::float4 foliageShape{};
         core::float4 foliageWind{};
-        const auto *surfaceMaterial{ dynamic_cast<const material::SurfaceMaterial *>( material.mSource.GetPtr() ) };
+        const auto *surfaceMaterial{ material.mSurface };
 
         if ( mFoliageWindEnabled && surfaceMaterial && surfaceMaterial->GetFoliageWind().mEnabled && !instance.mMesh->IsSkinned() ) {
             const auto &settings{ surfaceMaterial->GetFoliageWind() };
@@ -1921,6 +1954,8 @@ namespace mikoto::renderer {
             ++mShadowCasterRevision;
         }
         const bool transformChanged{ !instance.mUploaded || instance.mDerivedRevision != derived.mRevision };
+        const bool materialChanged{ geometry.mMaterialIndex != instance.mMaterialSlot ||
+                                    instance.mMaterialRevision != material.mClassificationRevision };
         const bool drawChanged{ !instance.mUploaded || geometry.mObjectID != objectID || geometry.mAlphaMode != material.mAlphaMode };
         const bool instanceChanged{ transformChanged || drawChanged || geometry.mMaterialIndex != instance.mMaterialSlot ||
                                     geometry.mFaceFlags != faceFlags || geometry.mIsHighlighted != highlight ||
@@ -1932,7 +1967,9 @@ namespace mikoto::renderer {
             instance.mDerivedRevision = derived.mRevision;
         }
 
-        if ( transformChanged || drawChanged || foliageSettingsChanged ) {
+        if ( transformChanged || drawChanged || materialChanged || foliageSettingsChanged ) {
+            // Recompute the base bounds when material deformation changes, so
+            // removing displacement restores conservative culling eligibility.
             auto &bounds{ instance.mBounds };
             bounds.mCenter = derived.mCenter;
             bounds.mExtent = derived.mExtent;
@@ -1951,6 +1988,7 @@ namespace mikoto::renderer {
             }
 
             mMeshBatchInfos[instance.mGeometryIndex].mBoundsDirty = true;
+            mChangedBounds.push_back( slot );
         }
 
         geometry.mObjectID = objectID;
@@ -1968,7 +2006,7 @@ namespace mikoto::renderer {
         const auto previousPositions{ geometry.mSkinnedPositions };
         const auto previousNormals{ geometry.mSkinnedNormals };
         CacheSkinning( geometry, *instance.mMesh, instance.mGeometryIndex );
-        const auto *heightMaterial{ dynamic_cast<const material::SurfaceMaterial *>( material.mSource.GetPtr() ) };
+        const auto *heightMaterial{ material.mSurface };
         if ( heightMaterial && heightMaterial->GetHeightMapping().mMode == material::HeightMappingMode::eDisplacement ) {
             instance.mBounds.mCullable = false;
             mMeshBatchInfos[instance.mGeometryIndex].mBoundsDirty = true;
@@ -1982,53 +2020,131 @@ namespace mikoto::renderer {
         if ( drawChanged ) {
             UpdateStreamOffsets( slot );
         }
+        instance.mMaterialRevision = material.mClassificationRevision;
+        instance.mSettingsRevision = GetRevision();
         mCommandsDirty |= drawChanged;
     }
 
-    auto GeometryCullModule::InitGeometryData( CommandContext &ctx, core::Blackboard &b ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
+    auto GeometryCullModule::QueueInstanceChange( entt::entity entity ) -> void {
+        const auto index{ entt::to_entity( entity ) };
+        if ( index >= mQueuedEntities.size() ) {
+            mQueuedEntities.resize( core::usize{ index } + 1, entt::null );
+        }
+        if ( mQueuedEntities[index] != entity ) {
+            mQueuedEntities[index] = entity;
+            mChangedInstances.push_back( entity );
+        }
+    }
 
-        mFoliageWindField = mScene && mFoliageWindEnabled ? mScene->GetWindField() : scene::WindField{};
-        ++mFrame;
-        mSkinningJobs.clear();
-        mSkinningJobIndices.clear();
-        mSkinningCacheBytes = 0;
-        mSkinningCacheAddress = ctx.GetDeviceBufferAddress( b.Get<GeometryCullModuleInfo>().mSkinningCacheBuffer );
+    auto GeometryCullModule::ProcessInstance( entt::entity entity, bool rebuildMembership ) -> void {
+        auto &registry{ mScene->GetRegistry() };
+        if ( !registry.valid( entity ) || !registry.all_of<scene::TagComponent, scene::TransformComponent,
+                scene::MaterialComponent, scene::MeshComponent>( entity ) ) {
+            return;
+        }
+        auto [tagComponent, transformComponent, materialComponent, meshComponent]{
+            registry.get<scene::TagComponent, scene::TransformComponent, scene::MaterialComponent, scene::MeshComponent>( entity ) };
+        if ( !tagComponent.IsActive() || !meshComponent.HasMesh() || !materialComponent.HasMaterial() ) {
+            return;
+        }
+        const asset::MeshNode *pMeshNode{ meshComponent.GetMesh() };
 
-        if ( mScene ) {
-            const auto skinnedView{ mScene->GetRegistry().view<scene::SkinnedMeshRenderer, scene::MeshComponent, scene::TagComponent, scene::MaterialComponent, scene::TransformComponent>() };
-            const auto availableSkinningSlots{ mFreeSkinningSlots.size() + kMaxRenderableEntities - mSkinningStates.size() };
+        const auto *deformed{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
+        const auto &renderData{ deformed && deformed->mMesh ? deformed->mMesh : pMeshNode->GetRenderData() };
 
-            if ( !mSkinningSlots.empty() && skinnedView.size_hint() > availableSkinningSlots ) {
-                // Normally the main traversal marks palettes and retirement follows it.
-                // Only near capacity, reclaim departed bindings first so replacements
-                // can reuse slots without evicting live meshes we have not visited yet.
-                // size_hint is an upper bound, so it cannot underestimate new demand.
-                for ( const auto &[entity, skinned, mesh, tag, material, transform]:
-                    skinnedView.each() ) {
-                    if ( tag.IsActive() && mesh.HasMesh() && material.HasMaterial() && animation::AnimationSystem::Get()->GetAnimator( skinned.GetAnimatorID() ) ) {
-                        const auto found{ mSkinningSlots.find( std::make_pair( skinned.GetAnimatorID(), mesh.GetMesh() ) ) };
+        if ( !renderData ) {
+            MKT_THROW_RUNTIME_ERROR( "Mesh is missing packed render attributes. Create it through MeshFactory." );
+        }
 
-                        if ( found != mSkinningSlots.end() ) {
-                            mSkinningStates[found->second].mLastSeen = mFrame;
-                        }
-                    }
-                }
+        const auto instanceSlot{ ResolveInstance( entity ) };
+        mRefreshMembership |= mInstanceStates[instanceSlot].mMesh != renderData.GetPtr();
+        ResolveMesh( instanceSlot, renderData );
+        auto &instance{ mInstanceStates[instanceSlot] };
+        auto &meshBatchDrawInfo{ mMeshBatchInfos[instance.mGeometryIndex] };
+        if ( rebuildMembership ) {
+            const auto batchIndex{ meshBatchDrawInfo.mInstanceCount };
 
-                RetireSkinningSlots();
+            if ( batchIndex == meshBatchDrawInfo.mSlots.size() ) {
+                meshBatchDrawInfo.mSlots.push_back( instanceSlot );
+                mCommandsDirty = true;
+            }
+            else if ( meshBatchDrawInfo.mSlots[batchIndex] != instanceSlot ) {
+                meshBatchDrawInfo.mSlots[batchIndex] = instanceSlot;
+                mCommandsDirty = true;
             }
         }
 
-        if ( !mScene || !mCamera ) {
-            mIndirectCmds.clear();
-            mTransparentDraws.clear();
-            mOpaqueDrawCount = 0;
-            mCommandsDirty = true;
-            return;
+        core::i32 skinningPalette{ -1 };
+
+        if ( const auto *sm{ registry.try_get<scene::SkinnedMeshRenderer>( entity ) }; sm ) {
+            skinningPalette = ResolveSkinningPalette( sm->GetAnimatorID(), *pMeshNode, meshComponent.GetModel() );
         }
 
+        auto &derived{ mSharedCache->Resolve( entity ) };
+        const bool posed{ skinningPalette > 0 };
+
+        if ( derived.mRevision == 0 || derived.mWorldRevision != transformComponent.GetWorldRevision() ||
+             derived.mMesh != renderData || derived.mMeshRevision != renderData->GetRevision() || derived.mNode != pMeshNode || derived.mPosed != posed ) {
+            ++derived.mRevision;
+            derived.mWorldRevision = transformComponent.GetWorldRevision();
+            derived.mMesh = renderData;
+            derived.mMeshRevision = renderData->GetRevision();
+            derived.mModel = meshComponent.GetModel();
+            derived.mNode = pMeshNode;
+            derived.mPosed = posed;
+            const core::float4x4 bindPose{ posed ? core::float4x4{ 1.0f } : pMeshNode->GetSkinBinding().mBindPoseTransform };
+            derived.mTransform = transformComponent.GetWorldTransform() * bindPose;
+            derived.mMirrored = glm::determinant( glm::mat3{ derived.mTransform } ) < 0.0f ? 2u : 0u;
+            derived.mCenter = core::float3{ derived.mTransform * core::float4{ renderData->GetSortCenter(), 1.0f } };
+            const auto extent{ renderData->GetBoundsExtent() };
+            derived.mExtent = glm::abs( core::float3{ derived.mTransform[0] } ) * extent.x +
+                              glm::abs( core::float3{ derived.mTransform[1] } ) * extent.y + glm::abs( core::float3{ derived.mTransform[2] } ) * extent.z;
+        }
+
+        // Dynamic presentations override authored bindings. Plain instances
+        // borrow their shared material; reference-counting it per cube adds
+        // CPU work without changing resource ownership.
+        const auto *videoComponent{ registry.try_get<scene::VideoComponent>( entity ) };
+        const auto videoData{ videoComponent ? videoComponent->GetRenderData() : VideoRenderDataHandle{} };
+        const auto videoMaterial{ videoData ? videoData->GetMaterial() : material::MaterialHandle{} };
+        const auto *capture{ registry.try_get<scene::TextureRenderComponent>( entity ) };
+        const auto capturedMaterial{ capture ? capture->GetMaterial() : material::MaterialHandle{} };
+        const auto &renderMaterial{ capturedMaterial ? capturedMaterial : videoMaterial ? videoMaterial
+                                                                                       : materialComponent.GetMaterialReference() };
+        const auto materialSlot{ ResolveMaterial( renderMaterial, instance.mMaterialSlot ) };
+        mRefreshMembership |= instance.mMaterialSlot != materialSlot;
+        instance.mMaterialSlot = materialSlot;
+        const auto *highlight{ registry.try_get<HighlightComponent>( entity ) };
+        const bool highlighted{ highlight && highlight->IsHighlighted() };
+
+        // Only queued edits and dynamic geometry reach this point. Camera
+        // movement leaves static instance records and their GPU storage intact.
+        const auto objectID{ tagComponent.GetGuid() };
+        if ( IsInstanceUpdateRequired( instanceSlot, derived, objectID, highlighted, skinningPalette ) ) {
+            UpdateInstance( instanceSlot, derived, objectID, highlighted, skinningPalette );
+        }
+
+        if ( rebuildMembership ) {
+            meshBatchDrawInfo.mInstanceCount += 1;
+            const auto &material{ mMaterialStates[instance.mMaterialSlot] };
+            if ( deformed || registry.all_of<scene::SkinnedMeshRenderer>( entity ) || videoComponent || capture ||
+                 material.mUsesDisplacement || ( mFoliageWindEnabled && material.mUsesFoliageWind ) ) {
+                // These jobs own transient offsets or time-varying input. Keep
+                // their small active set running while static records sleep.
+                mDynamicInstances.push_back( entity );
+            }
+        }
+    }
+
+    auto GeometryCullModule::RebuildInstanceMembership() -> void {
+        MKT_PROFILE_NAMED( "GeometryMembershipRebuild" );
         auto &registry{ mScene->GetRegistry() };
         const auto renderables{ registry.view<scene::TagComponent, scene::TransformComponent, scene::MaterialComponent, scene::MeshComponent>() };
+        mDynamicInstances.clear();
+        for ( auto &material: mMaterialStates ) {
+            material.mLastSeen = 0;
+        }
+
         // Reclaim removed/reassigned records before allocation when the table
         // is full. Replacing an entity must not require a spare GPU slot.
         if ( mInstanceStates.size() >= kMaxRenderableEntities || mMaterialStates.size() >= kMaxRenderableEntities ) {
@@ -2078,12 +2194,16 @@ namespace mikoto::renderer {
                   transformComponent,
                   materialComponent,
                   meshComponent]: renderables.each() ) {
-
-            if ( !tagComponent.IsActive() ) {
+            if ( !meshComponent.HasMesh() ) {
+                const auto index{ entt::to_entity( entity ) };
+                if ( index < mSharedCache->mEntries.size() && mSharedCache->mEntries[index].mEntity == entity ) {
+                    // Residency can release a mesh without removing its component.
+                    // Drop the corresponding shared CPU pin once, not in a full-cache sweep.
+                    mSharedCache->InvalidateMembership( entity );
+                }
                 continue;
             }
-
-            if ( !meshComponent.HasMesh() || !materialComponent.HasMaterial() ) {
+            if ( !tagComponent.IsActive() || !materialComponent.HasMaterial() ) {
                 continue;
             }
 
@@ -2094,71 +2214,7 @@ namespace mikoto::renderer {
 
             ++acceptedInstances;
 
-            const asset::MeshNode *pMeshNode{ meshComponent.GetMesh() };
-
-            const auto *deformed{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
-            const MeshRenderDataHandle renderData{ deformed && deformed->mMesh ? MeshRenderDataHandle{ deformed->mMesh } : pMeshNode->GetRenderData() };
-
-            if ( !renderData ) {
-                MKT_THROW_RUNTIME_ERROR( "Mesh is missing packed render attributes. Create it through MeshFactory." );
-            }
-
-            const auto instanceSlot{ ResolveInstance( entity ) };
-            ResolveMesh( instanceSlot, renderData );
-            auto &instance{ mInstanceStates[instanceSlot] };
-            auto &meshBatchDrawInfo{ mMeshBatchInfos[instance.mGeometryIndex] };
-            const auto batchIndex{ meshBatchDrawInfo.mInstanceCount };
-
-            if ( batchIndex == meshBatchDrawInfo.mSlots.size() ) {
-                meshBatchDrawInfo.mSlots.push_back( instanceSlot );
-                mCommandsDirty = true;
-            }
-            else if ( meshBatchDrawInfo.mSlots[batchIndex] != instanceSlot ) {
-                meshBatchDrawInfo.mSlots[batchIndex] = instanceSlot;
-                mCommandsDirty = true;
-            }
-
-            core::i32 skinningPalette{ -1 };
-
-            if ( const auto *sm{ registry.try_get<scene::SkinnedMeshRenderer>( entity ) }; sm && meshComponent.HasMesh() ) {
-                skinningPalette = ResolveSkinningPalette( sm->GetAnimatorID(), *pMeshNode, meshComponent.GetModel() );
-            }
-
-            auto &derived{ mSharedCache->Resolve( entity ) };
-            const bool posed{ skinningPalette > 0 };
-
-            if ( derived.mRevision == 0 || derived.mWorldRevision != transformComponent.GetWorldRevision() ||
-                 derived.mMesh != renderData || derived.mMeshRevision != renderData->GetRevision() || derived.mNode != pMeshNode || derived.mPosed != posed ) {
-                ++derived.mRevision;
-                derived.mWorldRevision = transformComponent.GetWorldRevision();
-                derived.mMesh = renderData;
-                derived.mMeshRevision = renderData->GetRevision();
-                derived.mModel = meshComponent.GetModel();
-                derived.mNode = pMeshNode;
-                derived.mPosed = posed;
-                const core::float4x4 bindPose{ posed ? core::float4x4{ 1.0f } : pMeshNode->GetSkinBinding().mBindPoseTransform };
-                derived.mTransform = transformComponent.GetWorldTransform() * bindPose;
-                derived.mMirrored = glm::determinant( glm::mat3{ derived.mTransform } ) < 0.0f ? 2u : 0u;
-                derived.mCenter = core::float3{ derived.mTransform * core::float4{ renderData->GetSortCenter(), 1.0f } };
-                const auto extent{ renderData->GetBoundsExtent() };
-                derived.mExtent = glm::abs( core::float3{ derived.mTransform[0] } ) * extent.x +
-                                  glm::abs( core::float3{ derived.mTransform[1] } ) * extent.y + glm::abs( core::float3{ derived.mTransform[2] } ) * extent.z;
-            }
-
-            // Dynamic presentations override rendering while leaving authored material bindings intact.
-            const auto *videoComponent{ registry.try_get<scene::VideoComponent>( entity ) };
-            const auto videoData{ videoComponent ? videoComponent->GetRenderData() : VideoRenderDataHandle{} };
-            const auto videoMaterial{ videoData ? videoData->GetMaterial() : material::MaterialHandle{} };
-            const auto *capture{ registry.try_get<scene::TextureRenderComponent>( entity ) };
-            const auto capturedMaterial{ capture ? capture->GetMaterial() : material::MaterialHandle{} };
-            const auto renderMaterial{ capturedMaterial ? capturedMaterial : videoMaterial ? videoMaterial
-                                                                                           : materialComponent.GetMaterialReference() };
-            instance.mMaterialSlot = ResolveMaterial( renderMaterial, instance.mMaterialSlot );
-            const auto *highlight{ registry.try_get<HighlightComponent>( entity ) };
-            UpdateInstance( instanceSlot, derived, tagComponent.GetGuid(), highlight && highlight->IsHighlighted(),
-                skinningPalette );
-
-            meshBatchDrawInfo.mInstanceCount += 1;
+            ProcessInstance( entity, true );
         }
 
         for ( auto &batch: mMeshBatchInfos ) {
@@ -2167,6 +2223,120 @@ namespace mikoto::renderer {
                 mCommandsDirty = true;
             }
         }
+
+        RetireUnusedSlots();
+        mRefreshMembership = false;
+    }
+
+    auto GeometryCullModule::InitGeometryData( CommandContext &ctx, core::Blackboard &b ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        mFoliageWindField = mScene && mFoliageWindEnabled ? mScene->GetWindField() : scene::WindField{};
+        ++mFrame;
+        mSkinningJobs.clear();
+        mSkinningJobIndices.clear();
+        mSkinningCacheBytes = 0;
+        mSkinningCacheAddress = ctx.GetDeviceBufferAddress( b.Get<GeometryCullModuleInfo>().mSkinningCacheBuffer );
+
+        if ( mScene ) {
+            const auto skinnedView{ mScene->GetRegistry().view<scene::SkinnedMeshRenderer, scene::MeshComponent, scene::TagComponent, scene::MaterialComponent, scene::TransformComponent>() };
+            const auto availableSkinningSlots{ mFreeSkinningSlots.size() + kMaxRenderableEntities - mSkinningStates.size() };
+
+            if ( !mSkinningSlots.empty() && skinnedView.size_hint() > availableSkinningSlots ) {
+                // Normally the main traversal marks palettes and retirement follows it.
+                // Only near capacity, reclaim departed bindings first so replacements
+                // can reuse slots without evicting live meshes we have not visited yet.
+                // size_hint is an upper bound, so it cannot underestimate new demand.
+                for ( const auto &[entity, skinned, mesh, tag, material, transform]:
+                    skinnedView.each() ) {
+                    if ( tag.IsActive() && mesh.HasMesh() && material.HasMaterial() && animation::AnimationSystem::Get()->GetAnimator( skinned.GetAnimatorID() ) ) {
+                        const auto found{ mSkinningSlots.find( std::make_pair( skinned.GetAnimatorID(), mesh.GetMesh() ) ) };
+
+                        if ( found != mSkinningSlots.end() ) {
+                            mSkinningStates[found->second].mLastSeen = mFrame;
+                        }
+                    }
+                }
+
+                RetireSkinningSlots();
+            }
+        }
+
+        if ( !mScene || !mCamera ) {
+            mIndirectCmds.clear();
+            mTransparentDraws.clear();
+            mOpaqueDrawCount = 0;
+            mCommandsDirty = true;
+            return;
+        }
+
+        const auto &changes{ mScene->GetGeometryChanges() };
+        bool reset{};
+        const auto pending{ changes->GetChangesSince( mChangesRevision, reset ) };
+        mRefreshMembership |= reset || mPreparedSettingsRevision != GetRevision();
+        for ( const auto &change: pending ) {
+            mRefreshMembership |= change.mMembership;
+            QueueInstanceChange( change.mEntity );
+        }
+        mChangesRevision = changes->GetRevision();
+        mPreparedSettingsRevision = GetRevision();
+
+        for ( const auto &[source, slot]: mMaterialSlots ) {
+            const auto &material{ mMaterialStates[slot] };
+            const auto alpha{ material.mAlphaMode };
+            const auto faces{ material.mFaceFlags };
+            const bool wind{ material.mUsesFoliageWind };
+            const bool displacement{ material.mUsesDisplacement };
+            UpdateMaterialClassification( slot );
+            // Reclassify membership only when geometry behavior changes.
+            // Ordinary roughness/color/texture edits update the shared material
+            // buffer without waking all instances bound to that source.
+            mRefreshMembership |= alpha != material.mAlphaMode || faces != material.mFaceFlags ||
+                                 wind != material.mUsesFoliageWind || displacement != material.mUsesDisplacement;
+        }
+        for ( auto &batch: mMeshBatchInfos ) {
+            if ( !batch.mSlots.empty() ) {
+                const auto *mesh{ mInstanceStates[batch.mSlots.front()].mMesh };
+                if ( batch.mMeshRevision != mesh->GetRevision() ) {
+                    // Mutable vertex streams affect this mesh's instances only.
+                    // Other static batches keep sleeping beside cloth/soft bodies.
+                    for ( const auto slot: batch.mSlots ) {
+                        QueueInstanceChange( mInstanceStates[slot].mEntity );
+                    }
+                    batch.mMeshRevision = mesh->GetRevision();
+                }
+                // Residency belongs to the active batch, not to how many of
+                // its instances happened to receive a changed GPU record today.
+                mGeometryAllocator.Touch( batch.mGeometryIndex, mFrame );
+            }
+        }
+
+        if ( !mRefreshMembership ) {
+            MKT_PROFILE_NAMED( "GeometryChangedInstances" );
+            for ( const auto entity: mDynamicInstances ) {
+                QueueInstanceChange( entity );
+            }
+            for ( const auto &[source, slot]: mMaterialSlots ) {
+                mMaterialStates[slot].mLastSeen = mFrame;
+            }
+            for ( const auto entity: mChangedInstances ) {
+                ProcessInstance( entity, false );
+            }
+        }
+        if ( mRefreshMembership ) {
+            // Initial population and structural/layout edits still enumerate
+            // the scene. The steady static/camera-only path has no instance walk.
+            RebuildInstanceMembership();
+            for ( auto &batch: mMeshBatchInfos ) {
+                if ( !batch.mSlots.empty() ) {
+                    batch.mMeshRevision = mInstanceStates[batch.mSlots.front()].mMesh->GetRevision();
+                }
+            }
+        }
+        for ( const auto entity: mChangedInstances ) {
+            mQueuedEntities[entt::to_entity( entity )] = entt::null;
+        }
+        mChangedInstances.clear();
 
         // Discover all meshes before recording the upload. Flushing inside Get()
         // repeatedly overwrote the same buffer range within this pass, where the
@@ -2177,7 +2347,7 @@ namespace mikoto::renderer {
             // Refresh embedded offsets and firstIndex together, before either is
             // uploaded; otherwise shaders/indirect draws could address retired data.
             for ( core::u32 slot{}; slot < mInstanceStates.size(); ++slot ) {
-                if ( mInstanceStates[slot].mLastSeen == mFrame ) {
+                if ( mInstanceStates[slot].mEntity != entt::null ) {
                     UpdateStreamOffsets( slot );
                 }
             }
@@ -2186,7 +2356,6 @@ namespace mikoto::renderer {
         PrepareSkinningData( ctx, b );
         UpdateMaterials( ctx );
         PrepareIndirectDraw( ctx, b );
-        RetireUnusedSlots();
     }
 
     auto GeometryCullModule::BuildDrawCommands() -> void {
@@ -2300,8 +2469,10 @@ namespace mikoto::renderer {
         // Camera culling tests one union per draw; shadows use the instance bounds.
         mDirtyDrawBounds.clear();
         mDrawBounds.resize( mIndirectCmds.size() );
+        mQueuedBounds.resize( mIndirectCmds.size(), 0 );
 
         if ( mDrawBounds.empty() ) {
+            mChangedBounds.clear();
             return;
         }
 
@@ -2309,14 +2480,12 @@ namespace mikoto::renderer {
             firstReordered = 0;
         }
 
-        for ( core::usize draw{}; draw < mIndirectCmds.size(); ++draw ) {
+        const auto update = [&]( core::u32 draw ) {
             const auto &command{ mIndirectCmds[draw] };
-            const auto slot{ mDrawInstances[command.mFirstInstance].mSlot };
 
-            if ( draw < firstReordered && !mMeshBatchInfos[mInstanceStates[slot].mGeometryIndex].mBoundsDirty ) {
-                continue;
+            for ( core::u32 index{}; index < command.mInstanceCount; ++index ) {
+                mInstanceStates[mDrawInstances[command.mFirstInstance + index].mSlot].mDrawIndex = core::as<core::u32>( draw );
             }
-
             const auto &first{ GetInstanceBounds( command.mFirstInstance ) };
             auto minimum{ first.mCenter - first.mExtent };
             auto maximum{ first.mCenter + first.mExtent };
@@ -2331,8 +2500,32 @@ namespace mikoto::renderer {
 
             mDrawBounds[draw] = { core::float4{ ( minimum + maximum ) * 0.5f, 0.0f },
                 core::float4{ ( maximum - minimum ) * 0.5f, cullable ? 1.0f : 0.0f } };
-            mDirtyDrawBounds.push_back( core::as<core::u32>( draw ) );
+            mDirtyDrawBounds.push_back( draw );
+        };
+
+        if ( firstReordered < mIndirectCmds.size() ) {
+            // Membership/order changes rebuild command correspondence as well.
+            for ( core::u32 draw{}; draw < mIndirectCmds.size(); ++draw ) {
+                update( draw );
+            }
         }
+        else {
+            // Most Hi-Z commands contain one instance. A moved cube then updates
+            // one bounds record instead of revisiting its entire shared-mesh batch.
+            // Merged commands still recompute their union when a member moves.
+            for ( const auto slot: mChangedBounds ) {
+                const auto draw{ mInstanceStates[slot].mDrawIndex };
+                if ( draw < mIndirectCmds.size() && !mQueuedBounds[draw] ) {
+                    mQueuedBounds[draw] = 1;
+                    update( draw );
+                }
+            }
+            for ( const auto draw: mDirtyDrawBounds ) {
+                mQueuedBounds[draw] = 0;
+            }
+            eastl::sort( mDirtyDrawBounds.begin(), mDirtyDrawBounds.end() );
+        }
+        mChangedBounds.clear();
     }
 
     auto GeometryCullModule::UpdateDrawDebugFlags() -> void {

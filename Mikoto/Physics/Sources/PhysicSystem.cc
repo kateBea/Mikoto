@@ -144,12 +144,10 @@ namespace mikoto::physics {
     }
 
     auto PhysicSystem::GetDebugRenderer() const -> renderer::PhysicsDebugRenderer * {
-        MKT_BEGIN_PROFILER();
         return mPhysicsDebugRenderer.get();
     }
 
     auto PhysicSystem::RemovePhysicsWorld( scene::Scene *scene ) -> void {
-        MKT_BEGIN_PROFILER();
         const auto it = mWorlds.find( scene );
 
         if ( it == mWorlds.end() ) {
@@ -166,7 +164,6 @@ namespace mikoto::physics {
     }
 
     auto PhysicSystem::GetDebugRendererSimple() const -> renderer::PhysicsDebugRendererSimple * {
-        MKT_BEGIN_PROFILER();
         return mPhysicsDebugRendererSimple.get();
     }
 
@@ -179,7 +176,6 @@ namespace mikoto::physics {
     }
 
     auto PhysicSystem::CreatePhysicsWorld( const PhysicsWorldCreateInfo &spec ) -> PhysicsWorld * {
-        MKT_BEGIN_PROFILER();
         const auto [it, success]{
             mWorlds.try_emplace( spec.mScene, PhysicsWorld::Create( spec ) )
         };

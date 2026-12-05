@@ -105,16 +105,17 @@ namespace mikoto::physics {
     // on the engine thread, after the solver and transform synchronization finish.
     class ContactEventListener final : public JPH::ContactListener {
     public:
-        auto OnContactValidate( const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg, const JPH::CollideShapeResult & ) -> JPH::ValidateResult override;
-        auto SetDisabledPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool;
         auto OnContactRemoved( const JPH::SubShapeIDPair &pair ) -> void override;
+        auto SetDisabledPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool;
+        auto OnContactValidate( const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg, const JPH::CollideShapeResult & ) -> JPH::ValidateResult override;
         auto OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void override;
 
         auto UpdateCharacterContacts( const eastl::vector<ContactEvent> &previous, const eastl::vector<ContactEvent> &current ) -> void;
+
         auto FinishStep() -> void;
         auto RestartNotifications() -> void;
+        
         MKT_NODISCARD auto GetEvents() -> eastl::vector<ContactEvent>;
-
         MKT_NODISCARD auto GetDroppedEventCount() const -> core::usize;
 
         auto Clear() -> void;
@@ -124,9 +125,10 @@ namespace mikoto::physics {
 
         ContactEventBuffer mBuffer{};
 
-        ankerl::unordered_dense::map<JPH::SubShapeIDPair, ContactEvent> mContacts{};
         std::set<std::pair<core::u64, core::u64>> mDisabledPairs{};
+        ankerl::unordered_dense::map<JPH::SubShapeIDPair, ContactEvent> mContacts{};
     };
+
     /// Class that determines if two object layers can collide
     class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter {
     public:
@@ -146,7 +148,6 @@ namespace mikoto::physics {
         BPLayerInterfaceImpl();
 
         MKT_NODISCARD auto GetNumBroadPhaseLayers() const -> core::u32 override;
-
         MKT_NODISCARD auto GetBroadPhaseLayer( JPH::ObjectLayer inLayer ) const -> JPH::BroadPhaseLayer override;
 
 #if defined( JPH_EXTERNAL_PROFILE ) || defined( JPH_PROFILE_ENABLED )
@@ -161,7 +162,6 @@ namespace mikoto::physics {
     class DebugBodyActivationListener final : public JPH::BodyActivationListener {
     public:
         auto OnBodyActivated( const JPH::BodyID &inBodyID, JPH::uint64 inBodyUserData ) -> void override;
-
         auto OnBodyDeactivated( const JPH::BodyID &inBodyID, JPH::uint64 inBodyUserData ) -> void override;
     };
 
@@ -178,11 +178,11 @@ namespace mikoto::physics {
         JPH::BodyInterface *mBodyInterface{};
     };
 
-    static auto Vec( const core::float3 &v ) -> JPH::Vec3 {
+    MKT_NODISCARD static auto Vec( const core::float3 &v ) -> JPH::Vec3 {
         return { v.x, v.y, v.z };
     }
 
-    static auto Quat( const core::quat &q ) -> JPH::Quat {
+    MKT_NODISCARD static auto Quat( const core::quat &q ) -> JPH::Quat {
         if ( glm::dot( q, q ) < .0001f ) {
             MKT_THROW_RUNTIME_ERROR( "Joint rotation must be nonzero." );
         }
@@ -190,7 +190,7 @@ namespace mikoto::physics {
         return JPH::Quat{ q.x, q.y, q.z, q.w }.Normalized();
     }
 
-    static auto Spring( const JointSpringSettings &source ) -> JPH::SpringSettings {
+    MKT_NODISCARD static auto Spring( const JointSpringSettings &source ) -> JPH::SpringSettings {
         if ( source.mFrequency < 0 || source.mDamping < 0 ) {
             MKT_THROW_RUNTIME_ERROR( "Joint spring frequency and damping must be nonnegative." );
         }
@@ -198,7 +198,7 @@ namespace mikoto::physics {
         return { JPH::ESpringMode::FrequencyAndDamping, source.mFrequency, source.mDamping };
     }
 
-    static auto Motor( const JointMotorSettings &source, bool angular = false ) -> JPH::MotorSettings {
+    MKT_NODISCARD static auto Motor( const JointMotorSettings &source, bool angular = false ) -> JPH::MotorSettings {
         JPH::MotorSettings motor{};
         motor.mSpringSettings = Spring( source.mSpring );
 
@@ -216,7 +216,7 @@ namespace mikoto::physics {
         return motor;
     }
 
-    static auto MotorState( JointMotorMode mode ) -> JPH::EMotorState {
+    MKT_NODISCARD static auto MotorState( JointMotorMode mode ) -> JPH::EMotorState {
         switch ( mode ) {
             case JointMotorMode::eOff:
                 return JPH::EMotorState::Off;
@@ -237,7 +237,7 @@ namespace mikoto::physics {
 
     class SoftBodyPickFilter final : public JPH::BodyFilter {
     public:
-        auto ShouldCollideLocked( const JPH::Body &body ) const -> bool override {
+        MKT_NODISCARD auto ShouldCollideLocked( const JPH::Body &body ) const -> bool override {
             return !body.IsSensor();
         }
     };
@@ -245,8 +245,8 @@ namespace mikoto::physics {
 #ifdef JPH_DEBUG_RENDERER
     class PhysicsDebugSelectionFilter final : public JPH::BodyDrawFilter {
     public:
-        explicit PhysicsDebugSelectionFilter( core::u64 entity ) : mEntity{ entity } {
-        }
+        explicit PhysicsDebugSelectionFilter( core::u64 entity ) 
+            : mEntity{ entity } {}
 
         MKT_NODISCARD auto ShouldDraw( const JPH::Body &body ) const -> bool override {
             return mEntity != 0 && body.GetUserData() == mEntity;
@@ -597,25 +597,20 @@ namespace mikoto::physics {
     }
 
     auto BPLayerInterfaceImpl::GetNumBroadPhaseLayers() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
-
         return BroadPhaseLayers::NUM_LAYERS;
     }
 
     auto BPLayerInterfaceImpl::GetBroadPhaseLayer( JPH::ObjectLayer inLayer ) const -> JPH::BroadPhaseLayer {
-        MKT_BEGIN_PROFILER();
         JPH_ASSERT( inLayer < Layers::NUM_LAYERS );
 
         return mObjectToBroadPhase[inLayer];
     }
 
     auto DebugBodyActivationListener::OnBodyActivated( const JPH::BodyID &inBodyID, JPH::uint64 inBodyUserData ) -> void {
-        MKT_BEGIN_PROFILER();
         MKT_CORE_LOGGER_DEBUG( "A body got activated" );
     }
 
     auto DebugBodyActivationListener::OnBodyDeactivated( const JPH::BodyID &inBodyID, JPH::uint64 inBodyUserData ) -> void {
-        MKT_BEGIN_PROFILER();
         MKT_CORE_LOGGER_DEBUG( "A body got deactivated" );
     }
 
@@ -781,7 +776,6 @@ namespace mikoto::physics {
         // Note that this is called from a job so whatever you do here needs to be thread safe.
         // Registering one is entirely optional.
         mSimulationInfo->mPhysicsSystem.SetContactListener( MKT_ADDRESSOF( mSimulationInfo->mContactListener ) );
-
         mSimulationInfo->mPhysicsSystem.OptimizeBroadPhase();
 
         mIsInitialized = true;
@@ -818,12 +812,14 @@ namespace mikoto::physics {
         const bool hasCloth{ eastl::any_of( mSoftBodies.begin(), mSoftBodies.end(), []( const auto &entry ) {
             return entry.second.mCloth && entry.second.mBody;
         } ) };
+
         // Retain the existing 1/15 s hitch budget. Light cloth needs smaller
         // collision steps, while scenes without cloth keep their current rate.
         const core::i32 maxSteps{ hasCloth ? 8 : 4 };
         const core::f32 stepLength{ hasCloth ? 1.0f / 120.0f : 1.0f / 60.0f };
         const core::f32 simulationTime{ eastl::min( dt, maxSteps * stepLength ) };
         const core::i32 collisionSteps{ eastl::clamp( static_cast<core::i32>( glm::ceil( simulationTime / stepLength ) ), 1, maxSteps ) };
+
         UpdateCharacters( simulationTime );
         ApplyBuoyancy( simulationTime );
         UpdateSoftBodyGrab( simulationTime );
@@ -860,6 +856,7 @@ namespace mikoto::physics {
         private:
             PhysicsWorld *mWorld{};
             JPH::PhysicsSystem *mSystem{};
+
             bool mEnabled{};
         };
 
@@ -879,6 +876,7 @@ namespace mikoto::physics {
         PostUpdateCharacters();
         PostUpdateSoftBodies();
         UpdateRagdollPoses();
+
         mSimulationInfo->mContactListener.FinishStep();
     }
 
@@ -939,9 +937,11 @@ namespace mikoto::physics {
                 MKT_CORE_LOGGER_ERROR( "Physics collisions dropped: {}", message );
             }
         };
+
         report( Error::BodyPairCacheFull, "body-pair cache exhausted; increase kMaxBodyPairs." );
         report( Error::ManifoldCacheFull, "manifold cache exhausted; increase kMaxContactConstraints." );
         report( Error::ContactConstraintsFull, "contact constraint buffer exhausted; increase kMaxContactConstraints." );
+        
         mReportedUpdateErrors |= errors;
     }
 
@@ -3029,10 +3029,10 @@ namespace mikoto::physics {
         }
 
         const auto synchronize = [&]<typename T>() {
-            constexpr bool cloth{ std::is_same_v<T, scene::ClothComponent> };
+            constexpr bool hasClothComponent{ std::is_same_v<T, scene::ClothComponent> };
 
             for ( auto [entity, component, transform, tag]: registry.view<T, scene::TransformComponent, scene::TagComponent>().each() ) {
-                if constexpr ( !cloth ) {
+                if constexpr ( !hasClothComponent ) {
                     if ( registry.all_of<scene::ClothComponent>( entity ) ) {
                         continue;
                     }
@@ -3043,15 +3043,19 @@ namespace mikoto::physics {
                     continue;
                 }
 
-                core::float3 scale{}, position{}, skew{};
-                core::quat rotation{};
+                core::float3 skew{};
+                core::float3 scale{};
+                core::float3 position{};
                 core::float4 perspective{};
+                
+                core::quat rotation{};
+
                 const bool decomposed{ glm::decompose( transform.GetWorldTransform(), scale, rotation, position, skew, perspective ) };
                 auto *mesh{ registry.try_get<scene::MeshComponent>( entity ) };
                 auto it{ mSoftBodies.find( entity ) };
                 const bool sourceChanged{ mesh && mesh->GetMesh() && it != mSoftBodies.end() && mesh->GetMesh()->GetRenderData() != it->second.mSource };
 
-                if ( it != mSoftBodies.end() && ( it->second.mRevision != component.GetRevision() || it->second.mCloth != cloth || sourceChanged || glm::any( glm::greaterThan( glm::abs( it->second.mScale - scale ), core::float3{ .0001f } ) ) ) ) {
+                if ( it != mSoftBodies.end() && ( it->second.mRevision != component.GetRevision() || it->second.mCloth != hasClothComponent || sourceChanged || glm::any( glm::greaterThan( glm::abs( it->second.mScale - scale ), core::float3{ .0001f } ) ) ) ) {
                     RemoveSoftBody( entity );
                     it = mSoftBodies.end();
                 }
@@ -3059,7 +3063,7 @@ namespace mikoto::physics {
                 if ( it == mSoftBodies.end() ) {
                     SoftBodyState state{};
                     state.mRevision = component.GetRevision();
-                    state.mCloth = cloth;
+                    state.mCloth = hasClothComponent;
                     state.mPosition = position;
                     state.mRotation = rotation;
                     state.mScale = scale;
@@ -3147,7 +3151,7 @@ namespace mikoto::physics {
                         JPH::SoftBodySharedSettings::VertexAttributes attributes{};
                         attributes.mCompliance = attributes.mShearCompliance = component.GetEdgeCompliance();
 
-                        if constexpr ( cloth ) {
+                        if constexpr ( hasClothComponent ) {
                             attributes.mBendCompliance = component.GetBendCompliance();
                         }
 
@@ -3155,7 +3159,7 @@ namespace mikoto::physics {
                         // fabric. Closed soft bodies retain their angle constraints.
                         // Jolt's cloth helper exposes selectable bend-constraint modes:
                         // https://github.com/jrouwe/JoltPhysics/blob/master/Samples/Utils/SoftBodyCreator.cpp
-                        settings.CreateConstraints( &attributes, 1, cloth ? JPH::SoftBodySharedSettings::EBendType::Distance : JPH::SoftBodySharedSettings::EBendType::Dihedral );
+                        settings.CreateConstraints( &attributes, 1, hasClothComponent ? JPH::SoftBodySharedSettings::EBendType::Distance : JPH::SoftBodySharedSettings::EBendType::Dihedral );
                         settings.Optimize();
 
                         // The native body owns simulation; the private mesh publishes deformation to rendering.
@@ -3166,20 +3170,22 @@ namespace mikoto::physics {
                         bodySettings.mMakeRotationIdentity = false;
                         bodySettings.mUpdatePosition = component.GetPinnedVertices().empty();
                         bodySettings.mUserData = tag.GetGuid();
-                        bodySettings.mFacesDoubleSided = cloth;
-                        if constexpr ( cloth ) {
+                        bodySettings.mFacesDoubleSided = hasClothComponent;
+
+                        if constexpr ( hasClothComponent ) {
                             // Fine fabric grids need enough constraint iterations to
                             // drape without stretching around collision edges.
                             bodySettings.mNumIterations = 20;
                             bodySettings.mVertexRadius = .008f;
                         }
-                        state.mBody = mSimulationInfo->mBodyInterface->CreateSoftBody( bodySettings );
 
+                        state.mBody = mSimulationInfo->mBodyInterface->CreateSoftBody( bodySettings );
                         if ( !state.mBody ) {
                             MKT_THROW_RUNTIME_ERROR( "Soft-body capacity exceeded." );
                         }
 
                         mSimulationInfo->mBodyInterface->AddBody( state.mBody->GetID(), JPH::EActivation::Activate );
+
                         state.mDeformed = core::Ref<renderer::MeshRenderData>::New( *state.mSource );
                         state.mPositions.resize( vertices.size() );
                         registry.emplace_or_replace<scene::DeformedMeshComponent>( entity, state.mDeformed );
@@ -3206,6 +3212,7 @@ namespace mikoto::physics {
                 }
             }
         };
+
         synchronize.template operator()<scene::SoftBodyComponent>();
         synchronize.template operator()<scene::ClothComponent>();
     }
@@ -3215,8 +3222,10 @@ namespace mikoto::physics {
         core::f32 drag, core::f32 lift, core::f32 gust, core::f32 dt ) -> void {
         auto &vertices{ motion.GetVertices() };
         forces.assign( vertices.size(), core::float4{ 0 } );
+        
         const auto worldToLocal{ glm::inverse( glm::mat3{ localToWorld } ) };
         constexpr float airDensity{ 1.225f };// kg/m^3 at sea level; engine lengths are metres.
+
         drag = glm::clamp( drag, 0.0f, 4.0f );
         lift = glm::clamp( lift, 0.0f, 4.0f );
         gust = glm::clamp( gust, 0.0f, 1.0f );
@@ -3227,14 +3236,18 @@ namespace mikoto::physics {
             const auto &a{ vertices[face.mVertex[0]] };
             const auto &b{ vertices[face.mVertex[1]] };
             const auto &c{ vertices[face.mVertex[2]] };
+
             const auto point{ []( JPH::Vec3Arg value ) {
                 return core::float3{ value.GetX(), value.GetY(), value.GetZ() };
             } };
+
             const auto cross{ glm::cross( point( b.mPosition - a.mPosition ), point( c.mPosition - a.mPosition ) ) };
             const float twiceArea{ glm::length( cross ) };
+            
             if ( twiceArea < 1e-8f ) {
                 continue;
             }
+
             const auto normal{ cross / twiceArea };
             const auto localCenter{ point( ( a.mPosition + b.mPosition + c.mPosition ) / 3.0f ) };
             const core::float3 worldCenter{ localToWorld * core::float4{ localCenter, 1.0f } };
@@ -3242,9 +3255,11 @@ namespace mikoto::physics {
             const auto air{ worldToLocal * ( scene::SampleWind( field, worldCenter ) + authoredWind * localGust ) };
             const auto relative{ air - point( ( a.mVelocity + b.mVelocity + c.mVelocity ) / 3.0f ) };
             const float speed{ glm::length( relative ) };
+
             if ( speed < 1e-5f || !std::isfinite( speed ) ) {
                 continue;
             }
+
             const float normalSpeed{ glm::dot( relative, normal ) };
             const float pressure{ .5f * airDensity * twiceArea * .5f };
             // Two-sided pressure is invariant to triangle winding. A small skin
@@ -3253,16 +3268,20 @@ namespace mikoto::physics {
             const auto liftForce{ lift * normalSpeed * glm::cross( glm::cross( relative, normal ), relative ) / speed };
             const auto force{ pressure * ( dragForce + liftForce ) / 3.0f };
             const float resistance{ pressure * ( drag * ( glm::abs( normalSpeed ) + speed * .04f ) + lift * glm::abs( normalSpeed ) ) / 3.0f };
+            
             for ( const auto index: face.mVertex ) {
                 forces[index] += core::float4{ force, resistance };
             }
         }
         for ( core::usize index{}; index < vertices.size(); ++index ) {
             auto &vertex{ vertices[index] };
+
             if ( vertex.mInvMass == 0.0f ) {
                 continue;
             }
+
             const auto &force{ forces[index] };
+
             // Semi-implicit drag avoids reversing velocity during a short hitch
             // or on a very light vertex. Pinned particles remain untouched.
             const float factor{ dt * vertex.mInvMass / ( 1.0f + dt * vertex.mInvMass * force.w ) };
@@ -3279,17 +3298,16 @@ namespace mikoto::physics {
             if ( !state.mCloth || !state.mBody || !state.mBody->IsActive() || !registry.valid( entity ) || !registry.all_of<scene::ClothComponent>( entity ) ) {
                 continue;
             }
+
             const auto &cloth{ registry.get<scene::ClothComponent>( entity ) };
             const auto wind{ cloth.GetWindVelocity() };
-            if ( !std::isfinite( wind.x ) || !std::isfinite( wind.y ) || !std::isfinite( wind.z ) ||
-                 !std::isfinite( cloth.GetDrag() ) || !std::isfinite( cloth.GetLift() ) || !std::isfinite( cloth.GetWindGustStrength() ) ) {
-                continue;
-            }
+            
             auto &body{ *state.mBody };
             auto &motion{ *static_cast<JPH::SoftBodyMotionProperties *>( body.GetMotionProperties() ) };
-            ApplyClothWind( motion, state.mWindForces, mClothWindField, GetFloat4x4F( body.GetCenterOfMassTransform() ), wind,
-                cloth.GetDrag(), cloth.GetLift(), cloth.GetWindGustStrength(), dt );
+
+            ApplyClothWind( motion, state.mWindForces, mClothWindField, GetFloat4x4F( body.GetCenterOfMassTransform() ), wind, cloth.GetDrag(), cloth.GetLift(), cloth.GetWindGustStrength(), dt );
         }
+
         mClothWindField.mTime += dt;
     }
 
@@ -3299,9 +3317,9 @@ namespace mikoto::physics {
                 continue;
             }
 
-            const auto *motion{ static_cast<const JPH::SoftBodyMotionProperties *>( state.mBody->GetMotionProperties() ) };
-            const auto &vertices{ motion->GetVertices() };
             bool changed{};
+            const auto* motion{ static_cast<const JPH::SoftBodyMotionProperties *>( state.mBody->GetMotionProperties() ) };
+            const auto& vertices{ motion->GetVertices() };
 
             for ( core::usize i{}; i < state.mVertexMap.size(); ++i ) {
                 const auto position{ GetFloat3F( vertices[state.mVertexMap[i]].mPosition ) / state.mScale };
@@ -3313,9 +3331,10 @@ namespace mikoto::physics {
             if ( changed ) {
                 state.mDeformed->UpdatePositions( state.mPositions );
             }
-
-            state.mPosition = GetFloat3F( state.mBody->GetPosition() );
+            
             state.mRotation = GetQuatF( state.mBody->GetRotation() );
+            state.mPosition = GetFloat3F( state.mBody->GetPosition() );
+
             SetEntityWorldPose( entity, state.mPosition, state.mRotation, state.mScale );
         }
 

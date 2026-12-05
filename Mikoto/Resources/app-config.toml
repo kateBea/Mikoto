@@ -33,6 +33,7 @@ device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer
 device_feature_raytracing_pipelines = true
 device_feature_ray_queries = false
 device_feature_draw_indirect_count = true
+
 # Optional GPU crash diagnostics; ignored when the device/backend does not support it.
 device_feature_device_fault_reporting = true
 device_feature_texture_compression = true

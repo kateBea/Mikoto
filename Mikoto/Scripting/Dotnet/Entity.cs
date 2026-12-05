@@ -11,6 +11,7 @@ public sealed class Entity
     private LightComponent? _light;
     private CanvasComponent? _canvas;
     private VehicleComponent? _vehicle;
+    private AudioSourceComponent? _audioSource;
     private CharacterControllerComponent? _character;
     private AnimatorComponent? _animator;
     private bool _bound = true;
@@ -25,7 +26,7 @@ public sealed class Entity
     }
 
     /// <summary>Gets a live component wrapper. Property writes modify the native component.</summary>
-    /// <typeparam name="T">TransformComponent, LightComponent, CanvasComponent, or VehicleComponent.</typeparam>
+    /// <typeparam name="T">A supported component wrapper, including vehicle, canvas and audio.</typeparam>
     /// <returns>A cached wrapper for this entity's component.</returns>
     /// <exception cref="NotSupportedException">The component type has no managed binding.</exception>
     /// <exception cref="InvalidOperationException">The component is unavailable or access is outside a scene callback.</exception>
@@ -36,6 +37,7 @@ public sealed class Entity
             : typeof(T) == typeof(LightComponent) ? ComponentType.Light
             : typeof(T) == typeof(CanvasComponent) ? ComponentType.Canvas
             : typeof(T) == typeof(VehicleComponent) ? ComponentType.Vehicle
+            : typeof(T) == typeof(AudioSourceComponent) ? ComponentType.AudioSource
             : typeof(T) == typeof(AnimatorComponent) ? ComponentType.Animator
             : typeof(T) == typeof(CharacterControllerComponent) ? ComponentType.Character
             : throw new NotSupportedException($"No C# component binding exists for {typeof(T).FullName}.");
@@ -48,6 +50,7 @@ public sealed class Entity
             ComponentType.Transform => _transform ??= new TransformComponent(this),
             ComponentType.Light => _light ??= new LightComponent(this),
             ComponentType.Canvas => _canvas ??= new CanvasComponent(this),
+            ComponentType.AudioSource => _audioSource ??= new AudioSourceComponent(this),
             ComponentType.Vehicle => _vehicle ??= new VehicleComponent(this),
             ComponentType.Animator => _animator ??= new AnimatorComponent(this),
             ComponentType.Character => _character ??= new CharacterControllerComponent(this),
@@ -102,6 +105,30 @@ public sealed class Entity
     {
         EnsureBound();
         return NativeBridge.GetVehicleSpeed(_sceneId, Id);
+    }
+
+    internal void SetCanvasRotation(ulong element, float degrees)
+    {
+        EnsureBound();
+        NativeBridge.SetCanvasRotation(_sceneId, Id, element, degrees);
+    }
+
+    internal void SetAudioPlayback(float volume, float pitch, bool playing)
+    {
+        EnsureBound();
+        NativeBridge.SetAudioPlayback(_sceneId, Id, volume, pitch, playing);
+    }
+
+    internal Vector3 GetVehicleVelocity()
+    {
+        EnsureBound();
+        return NativeBridge.GetVehicleVelocity(_sceneId, Id);
+    }
+
+    internal void ResetVehiclePose(Vector3 position, Vector3 rotation)
+    {
+        EnsureBound();
+        NativeBridge.ResetVehiclePose(_sceneId, Id, position, rotation);
     }
 
     internal void SetCanvasText(ulong element, string text)

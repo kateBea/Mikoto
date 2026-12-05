@@ -13,7 +13,7 @@ namespace Mikoto.Hosting;
 /// </remarks>
 public static unsafe class NativeBridge
 {
-    private const uint ApiVersion = 11;
+    private const uint ApiVersion = 12;
 
     // Native callbacks and scene sessions are shared across gameplay/compiler services.
     private static readonly object _gate = new();
@@ -83,6 +83,10 @@ public static unsafe class NativeBridge
         public delegate* unmanaged[Cdecl]<float*, float*, int> GetMouseScrollDelta;
         public delegate* unmanaged[Cdecl]<ulong, ulong, AnimatorOperation, byte*, AnimatorRequest*, int> AnimatorCommand;
         public delegate* unmanaged[Cdecl]<ulong, ulong, Vector3*, Vector3*, Vector3*, Vector3*, int> RaycastStatic;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, ulong, float, int> SetCanvasRotation;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, float, float, int, int> SetAudioPlayback;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, Vector3*, int> GetVehicleVelocity;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, Vector3*, Vector3*, int> ResetVehiclePose;
     }
 
     /// <summary>Matches the C++ ManagedMathApi function table.</summary>
@@ -445,6 +449,8 @@ public static unsafe class NativeBridge
             api->IsMouseButtonPressed == null || api->GetMousePosition == null ||
             api->IsInputFocused == null || api->IsPointerOverInput == null || api->GetMouseScrollDelta == null ||
             api->AnimatorCommand == null || api->RaycastStatic == null ||
+            api->SetCanvasRotation == null || api->SetAudioPlayback == null ||
+            api->GetVehicleVelocity == null || api->ResetVehiclePose == null ||
             sizeof(Vector2) != 8 || sizeof(Vector3) != 12 || sizeof(Vector4) != 16 ||
             sizeof(Matrix2) != 16 || sizeof(Matrix3) != 36 || sizeof(Matrix4) != 64)
         {
@@ -724,6 +730,40 @@ public static unsafe class NativeBridge
         if (_api.GetVehicleSpeed == null || _api.GetVehicleSpeed(scene, entity, &result) == 0)
             throw new InvalidOperationException("Vehicle speed requires a vehicle and rigid body during its scene's script callback.");
         return result;
+    }
+
+    internal static void SetCanvasRotation(ulong scene, ulong entity, ulong element, float degrees)
+    {
+        if (_api.SetCanvasRotation == null || _api.SetCanvasRotation(scene, entity, element, degrees) == 0)
+        {
+            throw new InvalidOperationException("Canvas rotation requires a live control and finite angle during its scene callback.");
+        }
+    }
+
+    internal static void SetAudioPlayback(ulong scene, ulong entity, float volume, float pitch, bool playing)
+    {
+        if (_api.SetAudioPlayback == null || _api.SetAudioPlayback(scene, entity, volume, pitch, playing ? 1 : 0) == 0)
+        {
+            throw new InvalidOperationException("Audio playback requires a loaded AudioSourceComponent during its scene callback.");
+        }
+    }
+
+    internal static Vector3 GetVehicleVelocity(ulong scene, ulong entity)
+    {
+        Vector3 velocity = default;
+        if (_api.GetVehicleVelocity == null || _api.GetVehicleVelocity(scene, entity, &velocity) == 0)
+        {
+            throw new InvalidOperationException("Vehicle velocity requires a live vehicle and rigid body during its scene callback.");
+        }
+        return velocity;
+    }
+
+    internal static void ResetVehiclePose(ulong scene, ulong entity, Vector3 position, Vector3 rotation)
+    {
+        if (_api.ResetVehiclePose == null || _api.ResetVehiclePose(scene, entity, &position, &rotation) == 0)
+        {
+            throw new InvalidOperationException("Reset requires a live vehicle and a finite local pose during its scene callback.");
+        }
     }
 
     internal static void SetCanvasText(ulong scene, ulong entity, ulong element, string text)

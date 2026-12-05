@@ -1,0 +1,65 @@
+{
+  "Version": 1,
+  "Project": "Vehicle_Proving_Ground",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Vehicle_Proving_Ground.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 2,
+    "Samples": 1,
+    "PathTracing": true,
+    "RayTracedShadows": true,
+    "RayTracedReflections": true,
+    "RayTracedGlobalIllumination": true,
+    "RayTracedAmbientOcclusion": false,
+    "ShadowSamplesPerFrame": 2,
+    "ReflectionMaxBounces": 2,
+    "RayGiSamplesPerFrame": 1,
+    "RayGiMaxBounces": 1,
+    "Denoiser": {
+      "Enabled": true,
+      "Backend": 2,
+      "Type": 0,
+      "AdaptiveSampling": true
+    },
+    "SsaoEnabled": false,
+    "BloomEnabled": false,
+    "ShadowDistance": 600,
+    "InfiniteGrid": {
+      "Opacity": 0,
+      "ShowXAxis": false,
+      "ShowYAxis": false,
+      "ShowZAxis": false
+    },
+    "Clouds": {
+      "Enabled": false
+    },
+    "PathSamplesPerFrame": 1,
+    "PathMaxBounces": 4
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      2.19,
+      -65.96
+    ],
+    "Direction": [
+      0,
+      -0.1045284633,
+      0.9945218954
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 60,
+    "NearPlane": 0.1,
+    "FarPlane": 6500,
+    "MovementSpeed": 80,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

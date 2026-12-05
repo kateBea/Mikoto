@@ -1,0 +1,104 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Mikoto dense vehicle park; smooth indexed surfaces"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Progressive rhythm straight",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Progressive rhythm straight",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "mesh.bin",
+      "byteLength": 3279552
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 747720,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 747720,
+      "byteLength": 747720,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1495440,
+      "byteLength": 498480,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1993920,
+      "byteLength": 1285632,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 62310,
+      "type": "VEC3",
+      "min": [
+        205.0,
+        -0.06,
+        360.0
+      ],
+      "max": [
+        233.0,
+        4.785,
+        588.0
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 62310,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 62310,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5125,
+      "count": 321408,
+      "type": "SCALAR"
+    }
+  ]
+}

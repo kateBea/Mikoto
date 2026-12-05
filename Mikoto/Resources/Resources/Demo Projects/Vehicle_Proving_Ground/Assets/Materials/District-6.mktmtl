@@ -1,0 +1,26 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "SPIRAL CLIMB",
+  "Material": {
+    "ShadingModel": 8,
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "MetallicFactor": 0,
+    "RoughnessFactor": 1,
+    "DoubleSided": 0,
+    "AlphaMask": 0,
+    "Textures": [
+      {
+        "Map": 1,
+        "Present": true,
+        "Used": true,
+        "TexturePath": "../UI/District-6.png"
+      }
+    ]
+  }
+}

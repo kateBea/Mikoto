@@ -1,0 +1,104 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Mikoto dense vehicle park; smooth indexed surfaces"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Raised table and curved approaches",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Raised table and curved approaches",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "mesh.bin",
+      "byteLength": 508624
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 119400,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 119400,
+      "byteLength": 119400,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 238800,
+      "byteLength": 79600,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 318400,
+      "byteLength": 190224,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 9950,
+      "type": "VEC3",
+      "min": [
+        -9.0,
+        -0.06,
+        -24.0
+      ],
+      "max": [
+        9.0,
+        6.025,
+        72.0
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 9950,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 9950,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5125,
+      "count": 47556,
+      "type": "SCALAR"
+    }
+  ]
+}

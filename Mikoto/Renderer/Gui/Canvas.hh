@@ -182,6 +182,10 @@ namespace mikoto::renderer {
         core::f32 mThickness{};
         core::f32 mRounding{};
         core::f32 mFontSize{ 24.0f };
+
+        // Outside MSDF stroke in render-target pixels; zero preserves plain text.
+        core::f32 mOutlineWidth{};
+        core::float4 mOutlineColor{ 0.0f, 0.0f, 0.0f, 1.0f };
         core::f32 mValue{};
         bool mEnabled{ true };
         bool mVisible{ true };

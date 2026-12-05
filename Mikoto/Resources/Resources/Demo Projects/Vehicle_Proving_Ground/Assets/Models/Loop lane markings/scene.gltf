@@ -1,0 +1,91 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Mikoto vehicle proving-ground generator"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Loop lane markings",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Loop lane markings",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1
+          },
+          "indices": 2,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "mesh.bin",
+      "byteLength": 216000
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 86400,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 86400,
+      "byteLength": 86400,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 172800,
+      "byteLength": 43200,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 7200,
+      "type": "VEC3",
+      "min": [
+        -1065.12,
+        0.045,
+        -1215.12
+      ],
+      "max": [
+        1065.12,
+        0.045,
+        1215.12
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 7200,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5125,
+      "count": 10800,
+      "type": "SCALAR"
+    }
+  ]
+}

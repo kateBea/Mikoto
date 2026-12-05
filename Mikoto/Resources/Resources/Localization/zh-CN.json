@@ -2425,6 +2425,8 @@
   "world_selector_button": "世界选择器",
   "world_demo_Car_Demo": "车辆演示",
   "world_demo_Car_Demo_description": "在赛道上驾驶车辆，体验跟随相机和使用 Canvas 制作的 HUD。",
+  "world_demo_Vehicle_Proving_Ground": "车辆试验场",
+  "world_demo_Vehicle_Proving_Ground_description": "驾驶Rimac探索紧凑的特技试验场，包含起伏路面、坡道、垂直环道和模拟速度表。1440p路径追踪、DLSS Ray Reconstruction、天空光和程序化棋盘格地面。",
   "world_demo_Cloth_Playground": "布料与软体实验场",
   "world_demo_Cloth_Playground_description": "模拟悬挂的旗帜、披在球体上的布料和可变形物体。模拟时可用手形工具抓取并移动粒子。",
   "world_demo_Clustered_Lighting": "Sponza：15,000 盏动态灯光",

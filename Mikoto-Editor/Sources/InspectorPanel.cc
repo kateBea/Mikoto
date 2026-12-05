@@ -6463,6 +6463,10 @@ namespace mikoto::editor {
             }
 
             DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_font_size", "Font size" ).c_str(), &c.mFontSize, { 1, 2048 }, "%.1f", true );
+            DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_outline_width", "Outline width" ).c_str(), &c.mOutlineWidth, { 0, 8 }, "%.1f px", false );
+            ImGui::TextUnformatted( imgui::widget::LocalizedLabel( "inspector_outline_colour", "Outline colour" ).c_str() );
+            ImGui::SetNextItemWidth( -1.0f );
+            ImGui::ColorEdit4( "##CanvasOutlineColor", glm::value_ptr( c.mOutlineColor ), ImGuiColorEditFlags_AlphaBar );
 
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_choose_font", "Choose font..." ).c_str() ) ) {
                 std::initializer_list<filesystem::FileDialogPair> filters{ { MKT_LOC( "inspector_font" ).c_str(), "ttf,otf" } };

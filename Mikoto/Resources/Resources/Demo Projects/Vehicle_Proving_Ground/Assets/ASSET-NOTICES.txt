@@ -1,0 +1,30 @@
+Vehicle Proving Ground asset notices
+
+Rimac Nevera R 2025 | www.vecarz.com by vecarz / heynic.
+https://sketchfab.com/3d-models/rimac-nevera-r-2025-wwwvecarzcom-d408d2db07f7432c9e7538406298e712
+CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.0/
+Original model/textures are unmodified. Scene scale and rigid wheel/chassis bindings are authored for Mikoto.
+This car asset restricts distribution/use to noncommercial terms; it is not covered by the engine's Apache license.
+The original model license.txt is retained in Assets/Models/RimacNeveraR.
+
+Motor.wav: Generator (loop), YCbCr, CC0.
+https://opengameart.org/content/generator-loop
+https://creativecommons.org/publicdomain/zero/1.0/
+Used as an approximate electric motor sound-design layer, not a Rimac recording.
+Changes: decoded to 48 kHz mono PCM16 and crossfaded by 250 ms to make the loop seamless.
+
+Tires.wav: Car tire squeal skid loop, audible-edge (Tom Haigh), loop edit by qubodup, CC BY 3.0.
+https://opengameart.org/content/car-tire-squeal-skid-loop
+https://creativecommons.org/licenses/by/3.0/
+Original 3-second loop unmodified; gain and pitch vary during playback.
+
+Rajdhani by Indian Type Foundry, SIL Open Font License 1.1; see Assets/Fonts/OFL.txt.
+Test meshes, procedural material settings, dial texture and demo script are authored for this Mikoto demo.
+Visual inspiration: Lewa, custom vehicle physics + raytracing (C++/Vulkan), https://www.youtube.com/watch?v=QNQDtLFVQMY
+No assets were extracted from the video.
+
+Wheel material adaptation: Assets/Models/RimacWheelParts separates the source Rimac wheel
+index triangles into tread, sidewall and rim components. Original positions, normals,
+UVs and texture files are unchanged. Derived wheel indices retain the source model
+CC BY-NC-SA 4.0 license and attribution above. TireTread/TireSidewall author dry
+dielectric rubber separately from the original rim materials.

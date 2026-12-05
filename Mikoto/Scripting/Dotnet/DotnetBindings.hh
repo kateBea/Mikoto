@@ -76,6 +76,10 @@ namespace mikoto::scripting {
         static auto SetVehicleInputs( core::u64 session, core::u64 entity, core::f32 throttle, core::f32 steer,
                                       core::f32 brake, core::f32 handBrake ) -> core::i32;
         static auto GetVehicleSpeed( core::u64 session, core::u64 entity, core::f32* output ) -> core::i32;
+        static auto SetCanvasRotation( core::u64 session, core::u64 entity, core::u64 element, core::f32 degrees ) -> core::i32;
+        static auto SetAudioPlayback( core::u64 session, core::u64 entity, core::f32 volume, core::f32 pitch, core::i32 playing ) -> core::i32;
+        static auto GetVehicleVelocity( core::u64 session, core::u64 entity, ManagedVector3* output ) -> core::i32;
+        static auto ResetVehiclePose( core::u64 session, core::u64 entity, const ManagedVector3* position, const ManagedVector3* rotation ) -> core::i32;
         static auto SetCanvasText( core::u64 session, core::u64 entity, core::u64 element, core::cstr text ) -> core::i32;
         static auto HasComponent( core::u64 session, core::u64 entity, ManagedComponentType type ) -> core::i32;
         static auto GetLightIntensity( core::u64 session, core::u64 entity, core::f32* output ) -> core::i32;

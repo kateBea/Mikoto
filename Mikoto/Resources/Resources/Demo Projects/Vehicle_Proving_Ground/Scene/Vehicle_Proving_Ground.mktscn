@@ -1,0 +1,6401 @@
+{
+  "Version": 5,
+  "Scene": "Vehicle Proving Ground",
+  "RelativeAssetPaths": true,
+  "EnvironmentLightingSource": 2,
+  "Atmosphere": {
+    "PlanetRadius": 6360,
+    "AtmosphereHeight": 100,
+    "WorldUnitsPerKilometer": 1000,
+    "GroundHeight": 0,
+    "RayleighScale": 1,
+    "MieScale": 1,
+    "OzoneScale": 1,
+    "MieAnisotropy": 0.8,
+    "GroundAlbedo": 0.1,
+    "SunElevation": 48,
+    "SunAzimuth": 135,
+    "SunIlluminance": 3,
+    "SunAngularRadius": 0.266,
+    "AerialDistance": 128,
+    "UseDirectionalLight": true,
+    "AerialPerspective": true,
+    "AerialEnabled": true
+  },
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 1998480417,
+      "TagComponent": {
+        "Name": "Rimac Nevera R",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.1,
+          -58
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "ScriptComponent": {
+        "ScriptPath": "../Assets/Scripts/CSharp/ProvingGround.cs",
+        "Language": "CSharp",
+        "ClassName": "ProvingGround",
+        "Properties": "{}"
+      },
+      "VehicleComponent": {
+        "HalfTrack": 0.31551596139569416,
+        "HalfWheelbase": 0.5011135857461025,
+        "WheelRadius": 0.12991833704528583,
+        "WheelWidth": 0.08166295471417967,
+        "SuspensionMin": 0.0556792873051225,
+        "SuspensionMax": 0.1670378619153675,
+        "MaxSteerDegrees": 38,
+        "EngineTorque": 2200,
+        "WheelAnchorHeight": 0.0,
+        "CenterOfMassOffsetY": -0.25,
+        "SuspensionFrequency": 2,
+        "SuspensionDamping": 0.7,
+        "MaxPitchRollDegrees": 180,
+        "LongitudinalImpulseScale": 4,
+        "FourWheelDrive": true,
+        "CylinderWheelCast": true,
+        "VehicleType": 0,
+        "Wheels": [
+          {
+            "Position": [
+              0.8590992947290276,
+              -0.13723496659242762,
+              1.371499443207127
+            ],
+            "SuspensionDirection": [
+              0,
+              -1,
+              0
+            ],
+            "Radius": 0.35025399406087604,
+            "Width": 0.2900509799554566,
+            "SuspensionMin": 0.08,
+            "SuspensionMax": 0.22,
+            "SuspensionFrequency": 2,
+            "SuspensionDamping": 0.7,
+            "MaxSteerAngle": 0.6632251157578453,
+            "MaxBrakeTorque": 1800,
+            "MaxHandBrakeTorque": 0,
+            "Driven": true,
+            "Steered": true
+          },
+          {
+            "Position": [
+              -0.8590992947290276,
+              -0.13723495916852266,
+              1.371499443207127
+            ],
+            "SuspensionDirection": [
+              0,
+              -1,
+              0
+            ],
+            "Radius": 0.35025399406087604,
+            "Width": 0.2900509799554566,
+            "SuspensionMin": 0.08,
+            "SuspensionMax": 0.22,
+            "SuspensionFrequency": 2,
+            "SuspensionDamping": 0.7,
+            "MaxSteerAngle": 0.6632251157578453,
+            "MaxBrakeTorque": 1800,
+            "MaxHandBrakeTorque": 0,
+            "Driven": true,
+            "Steered": true
+          },
+          {
+            "Position": [
+              0.855650556792873,
+              -0.12404026354862659,
+              -1.371499443207127
+            ],
+            "SuspensionDirection": [
+              0,
+              -1,
+              0
+            ],
+            "Radius": 0.367145007423905,
+            "Width": 0.33986102449888644,
+            "SuspensionMin": 0.08,
+            "SuspensionMax": 0.22,
+            "SuspensionFrequency": 2,
+            "SuspensionDamping": 0.7,
+            "MaxSteerAngle": 0,
+            "MaxBrakeTorque": 1800,
+            "MaxHandBrakeTorque": 3000,
+            "Driven": true,
+            "Steered": false
+          },
+          {
+            "Position": [
+              -0.855650556792873,
+              -0.12404025241276913,
+              -1.371499443207127
+            ],
+            "SuspensionDirection": [
+              0,
+              -1,
+              0
+            ],
+            "Radius": 0.367145007423905,
+            "Width": 0.33986102449888644,
+            "SuspensionMin": 0.08,
+            "SuspensionMax": 0.22,
+            "SuspensionFrequency": 2,
+            "SuspensionDamping": 0.7,
+            "MaxSteerAngle": 0,
+            "MaxBrakeTorque": 1800,
+            "MaxHandBrakeTorque": 3000,
+            "Driven": true,
+            "Steered": false
+          }
+        ]
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 2000,
+        "Friction": 0.7,
+        "Restitution": 0,
+        "UseGravity": true,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "BoxColliderComponent": {
+        "Offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Trigger": false,
+        "HalfExtents": [
+          0.9500000000000001,
+          0.5,
+          2.3000000000000003
+        ]
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 3875815245,
+          "TagComponent": {
+            "Name": "Body visuals",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -0.6500000000000001,
+              0.17549992576095028
+            ],
+            "Rotation": [
+              0,
+              6.973174e-16,
+              0
+            ],
+            "Scale": [
+              99.99996288047514,
+              100.0,
+              99.99996288047514
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                99.99996288047514,
+                0.0,
+                -1.2170479955456572e-15,
+                0
+              ],
+              [
+                0.0,
+                100.0,
+                0.0,
+                0
+              ],
+              [
+                5.790078322197476e-15,
+                0.0,
+                99.99996288047514,
+                0
+              ],
+              [
+                0.0,
+                -0.6500000000000001,
+                0.17549992576095028,
+                1
+              ]
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 467790263,
+              "TagComponent": {
+                "Name": "Object_12",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 12,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 297480019,
+              "TagComponent": {
+                "Name": "Object_13",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 13,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1271160600,
+              "TagComponent": {
+                "Name": "Object_14",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 14,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1632186901,
+              "TagComponent": {
+                "Name": "Object_15",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 15,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 9
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 3669135009,
+              "TagComponent": {
+                "Name": "Object_16",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 16,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 10
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1625742757,
+              "TagComponent": {
+                "Name": "Object_17",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 17,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 11
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1817436918,
+              "TagComponent": {
+                "Name": "Object_18",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 18,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 12
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 835830180,
+              "TagComponent": {
+                "Name": "Object_19",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 19,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 13
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1953523083,
+              "TagComponent": {
+                "Name": "Object_20",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 20,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 14
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2961672813,
+              "TagComponent": {
+                "Name": "Object_21",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 21,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 15
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2221605179,
+              "TagComponent": {
+                "Name": "Object_22",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 22,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 16
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2972458710,
+              "TagComponent": {
+                "Name": "Object_23",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 23,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 17
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 320804659,
+              "TagComponent": {
+                "Name": "Object_24",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 24,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 18
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 128240124,
+              "TagComponent": {
+                "Name": "Object_25",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 25,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 19
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 599031723,
+              "TagComponent": {
+                "Name": "Object_26",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 26,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 20
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1640574388,
+              "TagComponent": {
+                "Name": "Object_27",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 27,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 21
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 927069289,
+              "TagComponent": {
+                "Name": "Object_28",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 28,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 22
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2181429888,
+              "TagComponent": {
+                "Name": "Object_29",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 29,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 23
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2872068021,
+              "TagComponent": {
+                "Name": "Object_30",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 30,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 24
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2392869364,
+              "TagComponent": {
+                "Name": "Object_31",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 31,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 25
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1657632317,
+              "TagComponent": {
+                "Name": "Object_32",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 32,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 26
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 760542322,
+              "TagComponent": {
+                "Name": "Object_33",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 33,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 27
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2771939265,
+              "TagComponent": {
+                "Name": "Object_34",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 34,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 28
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 3847910955,
+              "TagComponent": {
+                "Name": "Object_35",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.0012737104,
+                  2.8282052e-19
+                ],
+                "Rotation": [
+                  1.2722219e-14,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  0.01,
+                  0.01,
+                  0.01
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    0.01,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01,
+                    2.220446e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.220446e-18,
+                    0.01,
+                    0
+                  ],
+                  [
+                    0,
+                    0.0012737104,
+                    2.8282052e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 35,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 29
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 626190006,
+          "TagComponent": {
+            "Name": "Front left wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.8590992947290276,
+              -0.2972349777282851,
+              1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                0.8590992947290276,
+                -0.2972349777282851,
+                1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 0,
+            "FollowSpin": true,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 3221539436,
+              "TagComponent": {
+                "Name": "Front left tire and rim",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  -0.10265618,
+                  -5.755545e-11,
+                  -3.518795e-19
+                ],
+                "Rotation": [
+                  6.8259687e-31,
+                  -1.2010959e-31,
+                  -6.739112e-17
+                ],
+                "Scale": [
+                  2.693999,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    2.693999,
+                    -3.1686731e-18,
+                    5.6474507e-33,
+                    0
+                  ],
+                  [
+                    3.928003e-18,
+                    2.694,
+                    3.209514e-32,
+                    0
+                  ],
+                  [
+                    4.4461587e-32,
+                    3.2598034e-32,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    -0.10265618,
+                    -5.755545e-11,
+                    -3.518795e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 2,
+                "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 30
+              },
+              "Children": [
+                {
+                  "Type": 0,
+                  "ID": 4155627835,
+                  "TagComponent": {
+                    "Name": "Front left tread",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 0,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 51
+                  }
+                },
+                {
+                  "Type": 0,
+                  "ID": 4155627836,
+                  "TagComponent": {
+                    "Name": "Front left sidewall",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 1,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 52
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 578845475,
+          "TagComponent": {
+            "Name": "Front left brake caliper",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.8590992947290276,
+              -0.2972349777282851,
+              1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                0.8590992947290276,
+                -0.2972349777282851,
+                1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 0,
+            "FollowSpin": false,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 3276165087,
+              "TagComponent": {
+                "Name": "Object_0",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  -0.10265618,
+                  -5.755545e-11,
+                  -3.518795e-19
+                ],
+                "Rotation": [
+                  6.8259687e-31,
+                  -1.2010959e-31,
+                  -6.739112e-17
+                ],
+                "Scale": [
+                  2.693999,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    2.693999,
+                    -3.1686731e-18,
+                    5.6474507e-33,
+                    0
+                  ],
+                  [
+                    3.928003e-18,
+                    2.694,
+                    3.209514e-32,
+                    0
+                  ],
+                  [
+                    4.4461587e-32,
+                    3.2598034e-32,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    -0.10265618,
+                    -5.755545e-11,
+                    -3.518795e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 31
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 3359983254,
+              "TagComponent": {
+                "Name": "Object_1",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  -0.10265618,
+                  -5.755545e-11,
+                  -3.518795e-19
+                ],
+                "Rotation": [
+                  6.8259687e-31,
+                  -1.2010959e-31,
+                  -6.739112e-17
+                ],
+                "Scale": [
+                  2.693999,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    2.693999,
+                    -3.1686731e-18,
+                    5.6474507e-33,
+                    0
+                  ],
+                  [
+                    3.928003e-18,
+                    2.694,
+                    3.209514e-32,
+                    0
+                  ],
+                  [
+                    4.4461587e-32,
+                    3.2598034e-32,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    -0.10265618,
+                    -5.755545e-11,
+                    -3.518795e-19,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 32
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1041088176,
+          "TagComponent": {
+            "Name": "Front right wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.8590992947290276,
+              -0.29723496659242765,
+              1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                -0.8590992947290276,
+                -0.29723496659242765,
+                1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 1,
+            "FollowSpin": true,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 62202681,
+              "TagComponent": {
+                "Name": "Front right tire and rim",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.10265618,
+                  -2.71953e-11,
+                  1.2232042e-16
+                ],
+                "Rotation": [
+                  -1.0617568e-24,
+                  -180,
+                  4.503131e-17
+                ],
+                "Scale": [
+                  2.693999,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    -2.693999,
+                    2.117334e-18,
+                    4.1850907e-23,
+                    0
+                  ],
+                  [
+                    -2.0624898e-19,
+                    2.694,
+                    4.992292e-26,
+                    0
+                  ],
+                  [
+                    3.166885e-23,
+                    3.118945e-27,
+                    -2.6939988,
+                    0
+                  ],
+                  [
+                    0.10265618,
+                    -2.71953e-11,
+                    1.2232042e-16,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 5,
+                "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 33
+              },
+              "Children": [
+                {
+                  "Type": 0,
+                  "ID": 4155627837,
+                  "TagComponent": {
+                    "Name": "Front right tread",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 3,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 51
+                  }
+                },
+                {
+                  "Type": 0,
+                  "ID": 4155627838,
+                  "TagComponent": {
+                    "Name": "Front right sidewall",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 4,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 52
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 251612123,
+          "TagComponent": {
+            "Name": "Front right brake caliper",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.8590992947290276,
+              -0.29723496659242765,
+              1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                -0.8590992947290276,
+                -0.29723496659242765,
+                1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 1,
+            "FollowSpin": false,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 2380785842,
+              "TagComponent": {
+                "Name": "Object_2",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.10265618,
+                  -2.71953e-11,
+                  1.2232042e-16
+                ],
+                "Rotation": [
+                  1.6795843e-15,
+                  -180,
+                  -180
+                ],
+                "Scale": [
+                  -2.693999,
+                  -2.694,
+                  -2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    -2.693999,
+                    2.117334e-18,
+                    4.1850907e-23,
+                    0
+                  ],
+                  [
+                    -2.0625588e-19,
+                    2.694,
+                    -7.897266e-17,
+                    0
+                  ],
+                  [
+                    -3.166885e-23,
+                    -3.118945e-27,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    0.10265618,
+                    -2.71953e-11,
+                    1.2232042e-16,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 2,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 34
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 68895425,
+              "TagComponent": {
+                "Name": "Object_7",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.10265618,
+                  -2.71953e-11,
+                  1.2232042e-16
+                ],
+                "Rotation": [
+                  -1.0617568e-24,
+                  -180,
+                  4.503131e-17
+                ],
+                "Scale": [
+                  2.693999,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    -2.693999,
+                    2.117334e-18,
+                    4.1850907e-23,
+                    0
+                  ],
+                  [
+                    -2.0624898e-19,
+                    2.694,
+                    4.992292e-26,
+                    0
+                  ],
+                  [
+                    3.166885e-23,
+                    3.118945e-27,
+                    -2.6939988,
+                    0
+                  ],
+                  [
+                    0.10265618,
+                    -2.71953e-11,
+                    1.2232042e-16,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 7,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 35
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1860835553,
+          "TagComponent": {
+            "Name": "Rear left wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.855650556792873,
+              -0.28404027468448406,
+              -1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                0.855650556792873,
+                -0.28404027468448406,
+                -1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 2,
+            "FollowSpin": true,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 3644906180,
+              "TagComponent": {
+                "Name": "Rear left tire and rim",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  -0.09877144,
+                  -1.276827e-10,
+                  5.9145933e-18
+                ],
+                "Rotation": [
+                  6.6759014e-31,
+                  -1.4338146e-31,
+                  7.7415344e-17
+                ],
+                "Scale": [
+                  2.6939988,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    2.6939988,
+                    3.6400037e-18,
+                    6.7416746e-33,
+                    0
+                  ],
+                  [
+                    -1.562895e-17,
+                    2.694,
+                    3.1389537e-32,
+                    0
+                  ],
+                  [
+                    1.3303675e-32,
+                    -2.0414446e-31,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    -0.09877144,
+                    -1.276827e-10,
+                    5.9145933e-18,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 8,
+                "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 36
+              },
+              "Children": [
+                {
+                  "Type": 0,
+                  "ID": 4155627839,
+                  "TagComponent": {
+                    "Name": "Rear left tread",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 6,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 51
+                  }
+                },
+                {
+                  "Type": 0,
+                  "ID": 4155627840,
+                  "TagComponent": {
+                    "Name": "Rear left sidewall",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 7,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 52
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 4127900638,
+          "TagComponent": {
+            "Name": "Rear left brake caliper",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.855650556792873,
+              -0.28404027468448406,
+              -1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                0.855650556792873,
+                -0.28404027468448406,
+                -1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 2,
+            "FollowSpin": false,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 2626812409,
+              "TagComponent": {
+                "Name": "Object_3",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  -0.09877144,
+                  -1.276827e-10,
+                  5.9145933e-18
+                ],
+                "Rotation": [
+                  6.6759014e-31,
+                  -1.4338146e-31,
+                  7.7415344e-17
+                ],
+                "Scale": [
+                  2.6939988,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    2.6939988,
+                    3.6400037e-18,
+                    6.7416746e-33,
+                    0
+                  ],
+                  [
+                    -1.562895e-17,
+                    2.694,
+                    3.1389537e-32,
+                    0
+                  ],
+                  [
+                    1.3303675e-32,
+                    -2.0414446e-31,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    -0.09877144,
+                    -1.276827e-10,
+                    5.9145933e-18,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 3,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 37
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 1479576196,
+              "TagComponent": {
+                "Name": "Object_4",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  -0.09877144,
+                  -1.276827e-10,
+                  5.9145933e-18
+                ],
+                "Rotation": [
+                  6.6759014e-31,
+                  -1.4338146e-31,
+                  7.7415344e-17
+                ],
+                "Scale": [
+                  2.6939988,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    2.6939988,
+                    3.6400037e-18,
+                    6.7416746e-33,
+                    0
+                  ],
+                  [
+                    -1.562895e-17,
+                    2.694,
+                    3.1389537e-32,
+                    0
+                  ],
+                  [
+                    1.3303675e-32,
+                    -2.0414446e-31,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    -0.09877144,
+                    -1.276827e-10,
+                    5.9145933e-18,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 4,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 38
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1641018304,
+          "TagComponent": {
+            "Name": "Rear right wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.855650556792873,
+              -0.2840402375649592,
+              -1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                -0.855650556792873,
+                -0.2840402375649592,
+                -1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 3,
+            "FollowSpin": true,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 3653580479,
+              "TagComponent": {
+                "Name": "Rear right tire and rim",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.09877144,
+                  9.974349e-11,
+                  6.5478214e-16
+                ],
+                "Rotation": [
+                  -6.3448485e-24,
+                  -180,
+                  -1.4281767e-16
+                ],
+                "Scale": [
+                  2.6939988,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    -2.6939988,
+                    -6.715165e-18,
+                    1.5211755e-23,
+                    0
+                  ],
+                  [
+                    1.4801854e-18,
+                    2.694,
+                    2.9832952e-25,
+                    0
+                  ],
+                  [
+                    -3.603068e-23,
+                    8.640068e-25,
+                    -2.6939988,
+                    0
+                  ],
+                  [
+                    0.09877144,
+                    9.974349e-11,
+                    6.5478214e-16,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 11,
+                "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 39
+              },
+              "Children": [
+                {
+                  "Type": 0,
+                  "ID": 4155627841,
+                  "TagComponent": {
+                    "Name": "Rear right tread",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 9,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 51
+                  }
+                },
+                {
+                  "Type": 0,
+                  "ID": 4155627842,
+                  "TagComponent": {
+                    "Name": "Rear right sidewall",
+                    "Visibility": true
+                  },
+                  "TransformComponent": {
+                    "Position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Rotation": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "Scale": [
+                      1,
+                      1,
+                      1
+                    ],
+                    "Uniform Scale": false
+                  },
+                  "Children": [],
+                  "MeshComponent": {
+                    "MeshIndex": 10,
+                    "ModelPath": "../Assets/Models/RimacWheelParts/scene.gltf"
+                  },
+                  "MaterialComponent": {
+                    "Reference": 52
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 4155627811,
+          "TagComponent": {
+            "Name": "Rear right brake caliper",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.855650556792873,
+              -0.2840402375649592,
+              -1.371499443207127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.37119524870081666,
+              0.37119524870081666,
+              0.37119524870081666
+            ],
+            "Uniform Scale": false,
+            "Local Transform": [
+              [
+                0.37119524870081666,
+                0.0,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.37119524870081666,
+                0.0,
+                0
+              ],
+              [
+                0.0,
+                0.0,
+                0.37119524870081666,
+                0
+              ],
+              [
+                -0.855650556792873,
+                -0.2840402375649592,
+                -1.371499443207127,
+                1
+              ]
+            ]
+          },
+          "VehicleWheelComponent": {
+            "Index": 3,
+            "FollowSpin": false,
+            "VisualCorrection": [
+              -0.37119524870081666,
+              0.0,
+              0.0,
+              0,
+              0.0,
+              0.37119524870081666,
+              0.0,
+              0,
+              0.0,
+              0.0,
+              -0.37119524870081666,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 4090236576,
+              "TagComponent": {
+                "Name": "Object_5",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.09877144,
+                  9.974349e-11,
+                  6.5478214e-16
+                ],
+                "Rotation": [
+                  2.1410596e-15,
+                  -180,
+                  -1.4281785e-16
+                ],
+                "Scale": [
+                  2.6939988,
+                  2.694,
+                  2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    -2.6939988,
+                    -6.715165e-18,
+                    1.5211755e-23,
+                    0
+                  ],
+                  [
+                    1.4801765e-18,
+                    2.694,
+                    -1.0067083e-16,
+                    0
+                  ],
+                  [
+                    2.998972e-14,
+                    7.8531675e-16,
+                    -2.6939988,
+                    0
+                  ],
+                  [
+                    0.09877144,
+                    9.974349e-11,
+                    6.5478214e-16,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 5,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 40
+              },
+              "Children": []
+            },
+            {
+              "Type": 0,
+              "ID": 2273213642,
+              "TagComponent": {
+                "Name": "Object_6",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.09877144,
+                  9.974349e-11,
+                  6.5478214e-16
+                ],
+                "Rotation": [
+                  2.1410596e-15,
+                  -180,
+                  180
+                ],
+                "Scale": [
+                  -2.6939988,
+                  -2.694,
+                  -2.6939988
+                ],
+                "Uniform Scale": false,
+                "Local Transform": [
+                  [
+                    -2.6939988,
+                    -6.715165e-18,
+                    1.5211755e-23,
+                    0
+                  ],
+                  [
+                    1.4801765e-18,
+                    2.694,
+                    -1.0067083e-16,
+                    0
+                  ],
+                  [
+                    -2.998972e-14,
+                    -7.8531675e-16,
+                    2.6939988,
+                    0
+                  ],
+                  [
+                    0.09877144,
+                    9.974349e-11,
+                    6.5478214e-16,
+                    1
+                  ]
+                ]
+              },
+              "MeshComponent": {
+                "MeshIndex": 6,
+                "ModelPath": "../Assets/Models/RimacNeveraR/scene.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 41
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 700000025,
+          "TagComponent": {
+            "Name": "Motor audio",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "AudioSourceComponent": {
+            "ClipPath": "../Assets/Audio/Motor.wav",
+            "Volume": 0,
+            "Pitch": 1,
+            "Looping": true,
+            "Spatialized": false,
+            "Muted": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 700000026,
+          "TagComponent": {
+            "Name": "Tire audio",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "AudioSourceComponent": {
+            "ClipPath": "../Assets/Audio/Tires.wav",
+            "Volume": 0,
+            "Pitch": 1,
+            "Looping": true,
+            "Spatialized": false,
+            "Muted": false
+          }
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 700000001,
+      "TagComponent": {
+        "Name": "Checkerboard ground",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Checkerboard ground/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1581,
+          0.5,
+          1581
+        ],
+        "Offset": [
+          0,
+          -0.5,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000002,
+      "TagComponent": {
+        "Name": "High-speed loop",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/High-speed loop/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000003,
+      "TagComponent": {
+        "Name": "Loop lane markings",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Loop lane markings/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000004,
+      "TagComponent": {
+        "Name": "Rolling hills",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Rolling hills/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000005,
+      "TagComponent": {
+        "Name": "Jump ramps and landings",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -40,
+          0,
+          170
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Jump ramps and landings/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000006,
+      "TagComponent": {
+        "Name": "Banked half-circle",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          350,
+          0,
+          145
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Banked half-circle/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000007,
+      "TagComponent": {
+        "Name": "Quarter pipe",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Quarter pipe/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000008,
+      "TagComponent": {
+        "Name": "Slalom and brake markers",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Slalom and brake markers/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000009,
+      "TagComponent": {
+        "Name": "Skidpad circles",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Skidpad circles/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000010,
+      "TagComponent": {
+        "Name": "Park perimeter barriers",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Park perimeter barriers/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 700000021,
+      "TagComponent": {
+        "Name": "District signs",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District signs/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 700000022,
+      "TagComponent": {
+        "Name": "Driving Camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          2.19,
+          -65.96
+        ],
+        "Rotation": [
+          -6,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 65,
+        "Near": 0.1,
+        "Far": 6500,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          2560,
+          1440,
+          0
+        ],
+        "ClearFlags": 2,
+        "ClearColor": [
+          0.17,
+          0.23,
+          0.3,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "SkyboxBlur": 0,
+        "DepthOfField": {
+          "Enabled": false
+        },
+        "FilmGrain": {
+          "Amount": 0
+        }
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 700000023,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Intensity": 3,
+          "CastShadows": true,
+          "AngularRadius": 0.5,
+          "Direction": [
+            -0.45,
+            -0.8,
+            -0.4
+          ]
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 700000024,
+      "TagComponent": {
+        "Name": "Sky Light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 1,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 25,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 700000027,
+      "TagComponent": {
+        "Name": "Driving HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Speedometer",
+            "Type": 0,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              1,
+              1
+            ],
+            "AnchorMax": [
+              1,
+              1
+            ],
+            "Pivot": [
+              1,
+              1
+            ],
+            "Position": [
+              -24,
+              -24
+            ],
+            "Size": [
+              360,
+              360
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0
+          },
+          {
+            "Id": 2,
+            "Parent": 1,
+            "Name": "Dial face",
+            "Type": 2,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              0,
+              0
+            ],
+            "Size": [
+              360,
+              360
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "TexturePath": "../Assets/UI/Speedometer.png"
+          },
+          {
+            "Id": 3,
+            "Parent": 1,
+            "Name": "Speedometer needle",
+            "Type": 0,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0.5
+            ],
+            "Position": [
+              180,
+              180
+            ],
+            "Size": [
+              139,
+              4
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 135,
+            "Color": [
+              1,
+              0.31,
+              0.12,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 2,
+            "Value": 0
+          },
+          {
+            "Id": 4,
+            "Parent": 1,
+            "Name": "Needle hub",
+            "Type": 0,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "Position": [
+              180,
+              180
+            ],
+            "Size": [
+              20,
+              20
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.08,
+              0.14,
+              0.18,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 10,
+            "Value": 0
+          },
+          {
+            "Id": 5,
+            "Parent": 1,
+            "Name": "Speed readout",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              128,
+              210
+            ],
+            "Size": [
+              125,
+              65
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.9,
+              0.95,
+              0.97,
+              1
+            ],
+            "Text": "000",
+            "FontSize": 58,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 6,
+            "Parent": 1,
+            "Name": "Speed units",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              154,
+              273
+            ],
+            "Size": [
+              60,
+              24
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.48,
+              0.65,
+              0.71,
+              1
+            ],
+            "Text": "km/h",
+            "FontSize": 19,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 7,
+            "Parent": 1,
+            "Name": "Direction readout",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              175,
+              302
+            ],
+            "Size": [
+              30,
+              28
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.36,
+              0.86,
+              0.81,
+              1
+            ],
+            "Text": "N",
+            "FontSize": 24,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 8,
+            "Parent": 0,
+            "Name": "Drive settings",
+            "Type": 0,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              80,
+              28
+            ],
+            "Size": [
+              392,
+              274
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 10,
+            "Value": 0
+          },
+          {
+            "Id": 9,
+            "Parent": 8,
+            "Name": "Demo title",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              14
+            ],
+            "Size": [
+              352,
+              33
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.9,
+              0.95,
+              0.97,
+              1
+            ],
+            "Text": "MIKOTO / PROVING GROUND",
+            "FontSize": 29,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 10,
+            "Parent": 8,
+            "Name": "Drive power label",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              68
+            ],
+            "Size": [
+              352,
+              24
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.9,
+              0.95,
+              0.97,
+              1
+            ],
+            "Text": "DRIVE POWER  100%",
+            "FontSize": 26,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 11,
+            "Parent": 8,
+            "Name": "Drive power",
+            "Type": 7,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              104
+            ],
+            "Size": [
+              352,
+              18
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.5,
+              0.5,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 1
+          },
+          {
+            "Id": 12,
+            "Parent": 8,
+            "Name": "Camera distance label",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              143
+            ],
+            "Size": [
+              352,
+              24
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.9,
+              0.95,
+              0.97,
+              1
+            ],
+            "Text": "CAMERA DISTANCE  8.0 m",
+            "FontSize": 26,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 13,
+            "Parent": 8,
+            "Name": "Camera distance",
+            "Type": 7,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              180
+            ],
+            "Size": [
+              352,
+              18
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.5,
+              0.5,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0.3333333333333333
+          },
+          {
+            "Id": 14,
+            "Parent": 8,
+            "Name": "Render mode",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              225
+            ],
+            "Size": [
+              352,
+              24
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.56,
+              0.68,
+              0.73,
+              1
+            ],
+            "Text": "1440p / DLSS RR / MAX 300 km/h",
+            "FontSize": 22,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 15,
+            "Parent": 22,
+            "Name": "Zone",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              14
+            ],
+            "Size": [
+              1136,
+              36
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.95,
+              0.98,
+              1,
+              1
+            ],
+            "Text": "CENTRAL STRUCTURES / RAISED DECKS",
+            "FontSize": 31,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 16,
+            "Parent": 22,
+            "Name": "Telemetry",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              58
+            ],
+            "Size": [
+              1136,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.95,
+              0.98,
+              1,
+              1
+            ],
+            "Text": "TRIP 0.00 km   PEAK 0 km/h   0.00 g",
+            "FontSize": 25,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 17,
+            "Parent": 22,
+            "Name": "Controls",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              100
+            ],
+            "Size": [
+              1136,
+              28
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.95,
+              0.98,
+              1,
+              1
+            ],
+            "Text": "WASD DRIVE   SPACE BRAKE   SHIFT HANDBRAKE",
+            "FontSize": 24,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 18,
+            "Parent": 24,
+            "Name": "Throttle meter",
+            "Type": 7,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              18,
+              48
+            ],
+            "Size": [
+              150,
+              13
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.04,
+              0.64,
+              0.48,
+              1
+            ],
+            "Text": "",
+            "FontSize": 24,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0
+          },
+          {
+            "Id": 19,
+            "Parent": 24,
+            "Name": "Brake meter",
+            "Type": 7,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              190,
+              48
+            ],
+            "Size": [
+              150,
+              13
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.94,
+              0.27,
+              0.12,
+              1
+            ],
+            "Text": "",
+            "FontSize": 24,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0
+          },
+          {
+            "Id": 20,
+            "Parent": 24,
+            "Name": "Throttle label",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              18,
+              10
+            ],
+            "Size": [
+              150,
+              26
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.95,
+              0.98,
+              1,
+              1
+            ],
+            "Text": "THROTTLE",
+            "FontSize": 24,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 21,
+            "Parent": 24,
+            "Name": "Brake label",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              190,
+              10
+            ],
+            "Size": [
+              150,
+              26
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.95,
+              0.98,
+              1,
+              1
+            ],
+            "Text": "BRAKE",
+            "FontSize": 24,
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 22,
+            "Parent": 0,
+            "Name": "Readable driving footer",
+            "Type": 0,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              1
+            ],
+            "AnchorMax": [
+              0,
+              1
+            ],
+            "Pivot": [
+              0,
+              1
+            ],
+            "Position": [
+              80,
+              -24
+            ],
+            "Size": [
+              1180,
+              184
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "Text": "",
+            "FontSize": 24,
+            "Rounding": 10,
+            "Thickness": 1,
+            "Value": 0
+          },
+          {
+            "Id": 23,
+            "Parent": 22,
+            "Name": "Camera controls",
+            "Type": 3,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              20,
+              140
+            ],
+            "Size": [
+              1136,
+              28
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.78,
+              0.9,
+              0.93,
+              1
+            ],
+            "Text": "RMB ORBIT   WHEEL ZOOM   R RESET   1-9 ZONES   H HUD",
+            "FontSize": 23,
+            "Rounding": 0,
+            "Thickness": 1,
+            "Value": 0,
+            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
+            "OutlineWidth": 1.5,
+            "OutlineColor": [
+              0.008,
+              0.012,
+              0.016,
+              1
+            ]
+          },
+          {
+            "Id": 24,
+            "Parent": 0,
+            "Name": "Readable pedal panel",
+            "Type": 0,
+            "Visible": true,
+            "Enabled": true,
+            "Interactable": false,
+            "Layout": 1,
+            "AnchorMin": [
+              1,
+              1
+            ],
+            "AnchorMax": [
+              1,
+              1
+            ],
+            "Pivot": [
+              1,
+              1
+            ],
+            "Position": [
+              -24,
+              -400
+            ],
+            "Size": [
+              360,
+              80
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "Text": "",
+            "FontSize": 24,
+            "Rounding": 10,
+            "Thickness": 1,
+            "Value": 0
+          }
+        ]
+      },
+      "ScriptComponent": {
+        "ScriptPath": "../Assets/Scripts/Lua/HudVisibility.lua",
+        "Language": "Lua",
+        "ClassName": "",
+        "Properties": "{}"
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627812,
+      "TagComponent": {
+        "Name": "Vertical stunt loop",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Vertical stunt loop/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627813,
+      "TagComponent": {
+        "Name": "Loop approach lane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Loop approach lane/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627814,
+      "TagComponent": {
+        "Name": "Raised table and curved approaches",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Raised table and curved approaches/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627815,
+      "TagComponent": {
+        "Name": "Elevated cross-park bridge",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          170
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Elevated cross-park bridge/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627816,
+      "TagComponent": {
+        "Name": "Overhang driving tables",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Overhang driving tables/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627817,
+      "TagComponent": {
+        "Name": "Suspension washboard lane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Suspension washboard lane/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627818,
+      "TagComponent": {
+        "Name": "Incline wall blocks",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Incline wall blocks/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627819,
+      "TagComponent": {
+        "Name": "Hub and circuit route markings",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Hub and circuit route markings/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627820,
+      "TagComponent": {
+        "Name": "District 1 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 1 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 42
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627821,
+      "TagComponent": {
+        "Name": "District 2 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 2 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 43
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627822,
+      "TagComponent": {
+        "Name": "District 3 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 3 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 44
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627823,
+      "TagComponent": {
+        "Name": "District 4 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 4 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 45
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627824,
+      "TagComponent": {
+        "Name": "District 5 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 5 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 46
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627825,
+      "TagComponent": {
+        "Name": "Spiral climb and descent",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Spiral climb and descent/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627826,
+      "TagComponent": {
+        "Name": "Tunnel chicane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Tunnel chicane/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627827,
+      "TagComponent": {
+        "Name": "Progressive rhythm straight",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Progressive rhythm straight/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627828,
+      "TagComponent": {
+        "Name": "Long flyover",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Long flyover/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627829,
+      "TagComponent": {
+        "Name": "Expanded park connecting routes",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Expanded park connecting routes/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627830,
+      "TagComponent": {
+        "Name": "District 6 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 6 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 47
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627831,
+      "TagComponent": {
+        "Name": "District 7 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 7 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 48
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627832,
+      "TagComponent": {
+        "Name": "District 8 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 8 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 49
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627833,
+      "TagComponent": {
+        "Name": "District 9 sign faces",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/District 9 sign faces/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 50
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4155627834,
+      "TagComponent": {
+        "Name": "Expanded district signs",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Expanded district signs/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "MeshColliderComponent": {
+        "Convex": false,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "Friction": 0.95,
+        "Restitution": 0,
+        "UseGravity": false
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Procedural checker ground.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Orange test surfaces.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/High-speed asphalt.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Road markings.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Teal barriers.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Tire barriers.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/2.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/3.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/4.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/5.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/6.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/7.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/8.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/9.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/10.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/11.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/12.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/13.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/14.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/15.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/16.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/17.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/18.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/19.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/20.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/21.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/22.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/23.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/24.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/25.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/26.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/27.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/28.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/29.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/30.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/31.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/32.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/33.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/34.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/35.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Car/36.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-2.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-3.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-4.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-5.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-6.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-7.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-8.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/District-9.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/TireTread.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/TireSidewall.mktmtl"
+    }
+  ]
+}

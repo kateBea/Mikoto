@@ -2454,6 +2454,8 @@
   "world_selector_button": "World selector",
   "world_demo_Car_Demo": "Car Demo",
   "world_demo_Car_Demo_description": "Drive a vehicle through a course with a follow camera and a HUD built with Canvas.",
+  "world_demo_Vehicle_Proving_Ground": "Vehicle Proving Ground",
+  "world_demo_Vehicle_Proving_Ground_description": "Drive the Rimac through a dense stunt park with hills, ramps, a vertical loop and an analogue speedometer. 1440p path tracing with DLSS Ray Reconstruction, Sky Light and procedural chequerboard ground.",
   "world_demo_Cloth_Playground": "Cloth and Soft Bodies Playground",
   "world_demo_Cloth_Playground_description": "Simulate hanging flags, cloth draped over spheres, and deformable bodies. Use the hand tool to grab and move particles while simulating.",
   "world_demo_Clustered_Lighting": "Sponza – 15,000 Animated Lights",

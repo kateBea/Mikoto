@@ -1,0 +1,104 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Mikoto dense vehicle park; smooth indexed surfaces"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Long flyover",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Long flyover",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "mesh.bin",
+      "byteLength": 947920
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 220416,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 220416,
+      "byteLength": 220416,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 440832,
+      "byteLength": 146944,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 587776,
+      "byteLength": 360144,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 18368,
+      "type": "VEC3",
+      "min": [
+        -240.0,
+        -0.06,
+        350.0
+      ],
+      "max": [
+        -222.0,
+        12.035,
+        550.0
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 18368,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 18368,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5125,
+      "count": 90036,
+      "type": "SCALAR"
+    }
+  ]
+}

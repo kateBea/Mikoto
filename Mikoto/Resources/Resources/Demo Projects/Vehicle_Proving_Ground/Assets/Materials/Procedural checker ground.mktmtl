@@ -1,0 +1,36 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Procedural checker ground",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "MetallicFactor": 0,
+    "RoughnessFactor": 0.8,
+    "AlphaMask": 0,
+    "DoubleSided": 0,
+    "Checkerboard": {
+      "Enabled": true,
+      "CellSize": 4,
+      "ColorA": [
+        0.23,
+        0.26,
+        0.29
+      ],
+      "ColorB": [
+        0.39050000000000007,
+        0.43100000000000005,
+        0.47150000000000003
+      ],
+      "Offset": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

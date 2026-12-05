@@ -642,6 +642,12 @@ namespace mikoto::scene {
             c["End"] = CanvasVector( command.mEnd );
             c["Text"] = command.mText.c_str();
             c["FontSize"] = command.mFontSize;
+            c["OutlineWidth"] = command.mOutlineWidth;
+
+            for ( core::u32 channel{}; channel < 4; ++channel ) {
+                c["OutlineColor"].push_back( command.mOutlineColor[channel] );
+            }
+
             c["Thickness"] = command.mThickness;
             c["Rounding"] = command.mRounding;
             c["Value"] = command.mValue;
@@ -746,6 +752,20 @@ namespace mikoto::scene {
 
             command.mText = c["Text"].as<std::string>( "" ).c_str();
             command.mFontSize = glm::clamp( CanvasScalar( c["FontSize"], 24 ), 1.0f, 2048.0f );
+
+            // Older canvases retain a disabled outline; width is in target pixels.
+            command.mOutlineWidth = glm::clamp( CanvasScalar( c["OutlineWidth"] ), 0.0f, 8.0f );
+
+            if ( const auto outline = c["OutlineColor"] ) {
+                if ( !outline.IsSequence() || outline.size() != 4 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Canvas outline color requires four numbers." );
+                }
+
+                for ( core::u32 channel{}; channel < 4; ++channel ) {
+                    command.mOutlineColor[channel] = glm::clamp( CanvasScalar( outline[channel] ), 0.0f, 1.0f );
+                }
+            }
+
             command.mThickness = glm::max( 0.0f, CanvasScalar( c["Thickness"] ) );
             command.mRounding = glm::max( 0.0f, CanvasScalar( c["Rounding"] ) );
             command.mValue = glm::clamp( CanvasScalar( c["Value"] ), 0.0f, 1.0f );

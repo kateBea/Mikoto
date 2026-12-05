@@ -2432,6 +2432,8 @@
   "world_selector_button": "Selector de mundos",
   "world_demo_Car_Demo": "Demo de conducción",
   "world_demo_Car_Demo_description": "Conduce un vehículo por un circuito con cámara de seguimiento y una interfaz creada con Canvas.",
+  "world_demo_Vehicle_Proving_Ground": "Pista de pruebas de vehículos",
+  "world_demo_Vehicle_Proving_Ground_description": "Conduce el Rimac por un recinto compacto con colinas, rampas, un bucle vertical y velocímetro analógico. Trazado de caminos a 1440p con DLSS Ray Reconstruction, luz del cielo y suelo ajedrezado procedural.",
   "world_demo_Cloth_Playground": "Laboratorio de tela y cuerpos blandos",
   "world_demo_Cloth_Playground_description": "Simula banderas colgadas, telas sobre esferas y cuerpos deformables. Usa la herramienta de mano para agarrar y mover partículas durante la simulación.",
   "world_demo_Clustered_Lighting": "Sponza – 15 000 luces animadas",

@@ -404,10 +404,13 @@ namespace mikoto::renderer {
                 const std::span<const core::u32> codepoints{ points.data(), points.size() };
                 asset::FontFactory::Get()->EnsureGlyphs( *font, { codepoints.data(), codepoints.size() } );
 
+                // Reserve an underlay and fill together so capacity cannot
+                // leave the final outlined glyph as a dark silhouette only.
+                const core::usize quadsPerGlyph{ command.mOutlineWidth > 0.0f ? 2u : 1u };
                 const auto layout = text::LayoutText(
                     *font, codepoints,
                     { command.mFontSize, 0, 1, text::Alignment::eLeft, true },
-                    kMaxQuads - mQuads.size() );
+                    ( kMaxQuads - mQuads.size() ) / quadsPerGlyph );
                 truncated |= layout.mTruncated;
 
                 const auto origin = command.mType == CanvasCommandType::eText
@@ -427,6 +430,16 @@ namespace mikoto::renderer {
                         bounds.x / atlas->GetWidth(), bounds.w / atlas->GetHeight(),
                         bounds.z / atlas->GetWidth(), bounds.y / atlas->GetHeight()
                     };
+
+                    if ( glyph.mImageType == GlyphImageType::eOutline && command.mOutlineWidth > 0.0f ) {
+                        // The existing MSDF shader expands coverage in screen pixels.
+                        // Draw the dark silhouette first, then the unchanged fill;
+                        // color emoji keep their intrinsic bitmap coverage.
+                        auto outlineColor{ command.mOutlineColor };
+                        outlineColor.a *= color.a;
+                        emit( { origin + glyphQuad.mPosition, glyphQuad.mSize }, outlineColor,
+                            2, atlas, uv, font->GetDistanceRange(), 0, command.mOutlineWidth );
+                    }
 
                     emit( { origin + glyphQuad.mPosition, glyphQuad.mSize },
                         command.mType == CanvasCommandType::eText ? color : core::float4{ 1, 1, 1, color.a },

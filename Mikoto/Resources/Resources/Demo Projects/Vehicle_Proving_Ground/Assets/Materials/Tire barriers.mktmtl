@@ -1,0 +1,17 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Tire barriers",
+  "Material": {
+    "BaseColorFactor": [
+      0.025,
+      0.03,
+      0.035,
+      1
+    ],
+    "MetallicFactor": 0,
+    "RoughnessFactor": 0.97,
+    "AlphaMask": 0,
+    "DoubleSided": 0
+  }
+}

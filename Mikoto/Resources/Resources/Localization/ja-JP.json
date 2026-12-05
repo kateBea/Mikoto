@@ -2425,6 +2425,8 @@
   "world_selector_button": "ワールド選択",
   "world_demo_Car_Demo": "車両デモ",
   "world_demo_Car_Demo_description": "追従カメラと Canvas で作った HUD を使い、コースで車両を運転できます。",
+  "world_demo_Vehicle_Proving_Ground": "車両テストコース",
+  "world_demo_Vehicle_Proving_Ground_description": "Rimacで丘、ランプ、垂直ループ、アナログ速度計を備えたコンパクトなテストコースを走行。1440pパストレーシング、DLSS Ray Reconstruction、スカイライト、手続き型チェッカー地面。",
   "world_demo_Cloth_Playground": "布とソフトボディの実験場",
   "world_demo_Cloth_Playground_description": "旗、球にかけた布、変形する物体をシミュレートします。実行中はハンドツールで粒子をつかんで動かせます。",
   "world_demo_Clustered_Lighting": "Sponza – 15,000 個の動くライト",

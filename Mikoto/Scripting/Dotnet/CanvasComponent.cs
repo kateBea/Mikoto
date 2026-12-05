@@ -37,6 +37,13 @@ public sealed class CanvasElement
         set => _entity.SetCanvasValue(Id, value);
     }
 
+    /// <summary>Clockwise rotation in degrees about the authored widget pivot.</summary>
+    /// <remarks>Updates the same transform used by layout, rendering and hit testing.</remarks>
+    public float Rotation
+    {
+        set => _entity.SetCanvasRotation(Id, value);
+    }
+
     /// <summary>Updates this control's displayed label during a live scene callback.</summary>
     public string Text
     {

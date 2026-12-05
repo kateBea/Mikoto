@@ -121,6 +121,10 @@ namespace mikoto::scripting {
         api.mGetCharacterGrounded = &GetCharacterGrounded;
         api.mAnimatorCommand = &AnimatorCommand;
         api.mRaycastStatic = &RaycastStatic;
+        api.mSetCanvasRotation = &SetCanvasRotation;
+        api.mSetAudioPlayback = &SetAudioPlayback;
+        api.mGetVehicleVelocity = &GetVehicleVelocity;
+        api.mResetVehiclePose = &ResetVehiclePose;
     }
 
     auto DotnetInputBinding::Init( ManagedNativeApi& api ) -> void {
@@ -288,6 +292,8 @@ namespace mikoto::scripting {
                     return entity->HasComponent<scene::CanvasComponent>() ? 1 : 0;
                 case ManagedComponentType::eVehicle:
                     return entity->HasComponent<scene::VehicleComponent>() ? 1 : 0;
+                case ManagedComponentType::eAudioSource:
+                    return entity->HasComponent<scene::AudioSourceComponent>() ? 1 : 0;
                 case ManagedComponentType::eAnimator:
                     return entity->HasComponent<scene::AnimatorComponent>() ? 1 : 0;
                 case ManagedComponentType::eCharacter:
@@ -394,6 +400,109 @@ namespace mikoto::scripting {
 
             *output = glm::dot( entity->GetComponent<scene::RigidBodyComponent>().GetLinearVelocity(), forward / length );
             return 1;
+        } catch ( ... ) {
+            return 0;
+        }
+    }
+
+    auto DotnetSceneBinding::SetCanvasRotation( u64 session, u64 id, u64 element, f32 degrees ) -> i32 {
+        try {
+            auto* entity{ GetCallbackEntity( session, id ) };
+
+            if ( !entity || !std::isfinite( degrees ) || !entity->HasComponent<scene::CanvasComponent>() ) {
+                return 0;
+            }
+
+            auto* command{ entity->GetComponent<scene::CanvasComponent>().GetCanvas().FindElement( element ) };
+
+            if ( !command ) {
+                return 0;
+            }
+
+            // Rotate the authored widget about its pivot. Rendering and hit testing
+            // continue to consume Canvas's shared transform, including anchored layouts.
+            command->mTransform.mRotation = std::remainder( degrees, 360.0f );
+            return 1;
+        } catch ( ... ) {
+            return 0;
+        }
+    }
+
+    auto DotnetSceneBinding::SetAudioPlayback( u64 session, u64 id, f32 volume, f32 pitch, i32 playing ) -> i32 {
+        try {
+            auto* entity{ GetCallbackEntity( session, id ) };
+
+            if ( !entity || !std::isfinite( volume ) || !std::isfinite( pitch ) || !entity->HasComponent<scene::AudioSourceComponent>() ) {
+                return 0;
+            }
+
+            auto& component{ entity->GetComponent<scene::AudioSourceComponent>() };
+            auto settings{ component.GetSettings() };
+            settings.mVolume = volume;
+            settings.mPitch = pitch;
+            component.SetSettings( settings );
+
+            if ( auto source{ component.GetSource() } ) {
+                // Gain/pitch updates must preserve the loop cursor; restarting it
+                // every control update would produce clicks instead of acceleration.
+                if ( playing && !source->IsPlaying() ) {
+                    source->Play();
+                } else if ( !playing && source->IsPlaying() ) {
+                    source->Stop();
+                }
+
+                return 1;
+            }
+        } catch ( ... ) {
+            return 0;
+        }
+
+        return 0;
+    }
+
+    auto DotnetSceneBinding::GetVehicleVelocity( u64 session, u64 id, ManagedVector3* output ) -> i32 {
+        try {
+            auto* entity{ GetCallbackEntity( session, id ) };
+
+            if ( !entity || !output || !entity->HasComponent<scene::VehicleComponent>() || !entity->HasComponent<scene::RigidBodyComponent>() ) {
+                return 0;
+            }
+
+            const auto velocity{ entity->GetComponent<scene::RigidBodyComponent>().GetLinearVelocity() };
+            *output = { velocity.x, velocity.y, velocity.z };
+            return 1;
+        } catch ( ... ) {
+            return 0;
+        }
+    }
+
+    auto DotnetSceneBinding::ResetVehiclePose( u64 session, u64 id, const ManagedVector3* position, const ManagedVector3* rotation ) -> i32 {
+        try {
+            auto* entity{ GetCallbackEntity( session, id ) };
+
+            if ( !entity || !position || !rotation || !entity->HasComponent<scene::VehicleComponent>() || !entity->HasComponent<scene::RigidBodyComponent>() ) {
+                return 0;
+            }
+
+            const float3 translation{ position->mX, position->mY, position->mZ };
+            const float3 eulerAngles{ rotation->mX, rotation->mY, rotation->mZ };
+
+            for ( i32 axis{}; axis < 3; ++axis ) {
+                if ( !std::isfinite( translation[axis] ) || !std::isfinite( eulerAngles[axis] ) ) {
+                    return 0;
+                }
+            }
+
+            // Publish a teleport and cleared momentum through the ECS. The normal
+            // pre-simulation synchronization applies both to Jolt without rebuilding
+            // wheel constraints or retaining physics pointers in a managed script.
+            auto& transform{ entity->GetComponent<scene::TransformComponent>() };
+            transform.SetTranslation( translation );
+            transform.SetRotation( eulerAngles );
+            auto& body{ entity->GetComponent<scene::RigidBodyComponent>() };
+            body.SetLinearVelocity( float3{} );
+            body.SetAngularVelocity( float3{} );
+            return SetVehicleInputs( session, id, 0.0f, 0.0f, 0.0f, 0.0f );
         } catch ( ... ) {
             return 0;
         }

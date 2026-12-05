@@ -1,0 +1,104 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Mikoto dense vehicle park; smooth indexed surfaces"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Rolling hills",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Rolling hills",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "mesh.bin",
+      "byteLength": 34944032
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 7545612,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 7545612,
+      "byteLength": 7545612,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 15091224,
+      "byteLength": 5030408,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 20121632,
+      "byteLength": 14822400,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 628801,
+      "type": "VEC3",
+      "min": [
+        35.0,
+        -0.06,
+        -35.0
+      ],
+      "max": [
+        195.0,
+        14.025,
+        205.0
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 628801,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 628801,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5125,
+      "count": 3705600,
+      "type": "SCALAR"
+    }
+  ]
+}

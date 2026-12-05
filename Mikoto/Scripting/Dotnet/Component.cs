@@ -8,7 +8,8 @@ internal enum ComponentType : uint
     Canvas = 2,
     Vehicle = 3,
     Character = 4,
-    Animator = 5
+    Animator = 5,
+    AudioSource = 6
 }
 
 /// <summary>A managed reference to a native component, rather than a copy of its data.</summary>

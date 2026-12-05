@@ -103,6 +103,7 @@ namespace mikoto::scripting {
         eVehicle = 3,
         eCharacter = 4,
         eAnimator = 5,
+        eAudioSource = 6,
     };
 
     // Keep these operations and fields synchronized with Animation.cs.
@@ -131,7 +132,7 @@ namespace mikoto::scripting {
 
     struct ManagedNativeApi {
         core::u32 mSize{};
-        core::u32 mVersion{ 11 };
+        core::u32 mVersion{ 12 };
         core::i32 ( *mGetTransform )( core::u64, core::u64, core::i32, ManagedVector3* ){};
         core::i32 ( *mSetTransform )( core::u64, core::u64, core::i32, const ManagedVector3* ){};
         core::i32 ( *mIsKeyPressed )( core::i32 ){};
@@ -163,6 +164,11 @@ namespace mikoto::scripting {
         core::i32 ( *mGetMouseScrollDelta )( core::f32*, core::f32* ){};
         core::i32 ( *mAnimatorCommand )( core::u64, core::u64, ManagedAnimatorOperation, core::cstr, ManagedAnimatorRequest* ){};
         core::i32 ( *mRaycastStatic )( core::u64, core::u64, const ManagedVector3*, const ManagedVector3*, ManagedVector3*, ManagedVector3* ){};
+        // Append callbacks and bump the ABI version in NativeBridge.cs together.
+        core::i32 ( *mSetCanvasRotation )( core::u64, core::u64, core::u64, core::f32 ){};
+        core::i32 ( *mSetAudioPlayback )( core::u64, core::u64, core::f32, core::f32, core::i32 ){};
+        core::i32 ( *mGetVehicleVelocity )( core::u64, core::u64, ManagedVector3* ){};
+        core::i32 ( *mResetVehiclePose )( core::u64, core::u64, const ManagedVector3*, const ManagedVector3* ){};
     };
 
     enum class ManagedOperation : core::u32 {

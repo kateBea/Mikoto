@@ -1,0 +1,275 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "neveraRimac_NeveraR_2025GrilleAlpha5A_Material1",
+  "Material": {
+    "Name": "neveraRimac_NeveraR_2025GrilleAlpha5A_Material1",
+    "AoFactor": 1,
+    "MetallicFactor": 0.906669,
+    "RoughnessFactor": 0.498287,
+    "GlossinessFactor": 1,
+    "UvTransform": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "Checkerboard": {
+      "Enabled": false,
+      "CellSize": 1,
+      "ColorA": [
+        0.039215688,
+        0.043137256,
+        0.043137256
+      ],
+      "ColorB": [
+        0.4117647,
+        0.45882353,
+        0.49019608
+      ],
+      "Offset": [
+        0,
+        0,
+        0
+      ]
+    },
+    "FoliageWind": {
+      "Enabled": false,
+      "Height": 10,
+      "RootHeight": 0,
+      "TrunkBend": 0.035,
+      "BranchMotion": 0.12,
+      "LeafFlutter": 0.025,
+      "Frequency": 1
+    },
+    "HeightMapping": {
+      "Mode": 0,
+      "Scale": 0.05,
+      "Midlevel": 0.5,
+      "UVSet": 0,
+      "Steps": 32
+    },
+    "NormalScale": 1,
+    "ClearCoatNormalScale": 1,
+    "ClearCoatNormalTextureSet": 0,
+    "OcclusionStrength": 1,
+    "EmissiveStrength": 1,
+    "AlphaMaskCutoff": 0.5,
+    "BaseColorTextureSet": 0,
+    "MetallicRoughnessTextureSet": 0,
+    "SpecularGlossinessSet": 0,
+    "NormalTextureSet": 0,
+    "OcclusionTextureSet": 0,
+    "EmissiveTextureSet": 0,
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "DiffuseFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "SpecularFactor": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "EmissiveFactor": [
+      0,
+      0,
+      0
+    ],
+    "AlphaMask": 0,
+    "Workflow": 0,
+    "ShadingModel": 0,
+    "Dielectric": {
+      "AttenuationColor": [
+        1,
+        1,
+        1
+      ],
+      "IndexOfRefraction": 1.5,
+      "Transmission": 1,
+      "Thickness": 1,
+      "AttenuationDistance": 10,
+      "ThinWalled": false,
+      "Scattering": [
+        0,
+        0,
+        0
+      ],
+      "PhaseAnisotropy": 0
+    },
+    "Conductor": {
+      "Eta": [
+        0.15,
+        0.15,
+        0.15
+      ],
+      "K": [
+        3.5,
+        3.5,
+        3.5
+      ]
+    },
+    "Specular": {
+      "Enabled": false,
+      "Factor": 1,
+      "FactorTextureSet": 0,
+      "ColorTextureSet": 0,
+      "ColorFactor": [
+        1,
+        1,
+        1
+      ]
+    },
+    "Sheen": {
+      "ColorFactor": [
+        0,
+        0,
+        0
+      ],
+      "RoughnessFactor": 0,
+      "ColorTextureSet": 0,
+      "RoughnessTextureSet": 0,
+      "UseSimplerVisibilityTerm": false
+    },
+    "SurfaceShading": {
+      "CoatWeight": 1,
+      "CoatRoughness": 0.1,
+      "ToonThreshold": 0.5,
+      "ToonSoftness": 0.05,
+      "CellBands": 4,
+      "ContourColor": [
+        0.015,
+        0.015,
+        0.015
+      ],
+      "ContourWidth": 2
+    },
+    "Subsurface": {
+      "ModelVersion": 2,
+      "ScatterScale": 2,
+      "Strength": 1,
+      "Absorption": [
+        0.032,
+        0.17,
+        0.48
+      ],
+      "Scattering": [
+        0.74,
+        0.88,
+        1.01
+      ],
+      "IndexOfRefraction": 1.3,
+      "Anisotropy": 0,
+      "UnitsPerMillimeter": 0.001,
+      "Color": [
+        1,
+        1,
+        1
+      ],
+      "Opacity": 0,
+      "Near": [
+        0.35,
+        0.07,
+        0.035
+      ],
+      "Far": [
+        1,
+        0.12,
+        0.1
+      ],
+      "NearWeight": 0.5,
+      "DepthRejection": 0.02,
+      "Thickness": 1,
+      "Translucency": 0,
+      "Samples": 65
+    },
+    "DoubleSided": 1,
+    "Bloom": 0,
+    "Textures": [
+      {
+        "Map": 0,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 1,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 2,
+        "Present": true,
+        "Used": true,
+        "TexturePath": "../../Models/RimacNeveraR/textures/neveraRimac_NeveraR_2025GrilleAlpha5A_Material1_normal.png"
+      },
+      {
+        "Map": 3,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 4,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 5,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 6,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 7,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 8,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 9,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 10,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 11,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 12,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 13,
+        "Present": false,
+        "Used": true
+      },
+      {
+        "Map": 14,
+        "Present": false,
+        "Used": true
+      }
+    ]
+  }
+}

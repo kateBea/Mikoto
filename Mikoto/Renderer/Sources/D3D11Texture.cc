@@ -189,12 +189,10 @@ namespace mikoto::renderer::d3d11 {
     }
 
     Texture::operator ID3D11Resource *() const {
-        MKT_BEGIN_PROFILER();
         return mTexture.Get();
     }
 
     Texture::operator ID3D11RenderTargetView *() const {
-        MKT_BEGIN_PROFILER();
         return mRenderTargetView.Get();
     }
 
@@ -208,6 +206,7 @@ namespace mikoto::renderer::d3d11 {
 
     auto Texture::Initialize() -> void {
         MKT_BEGIN_PROFILER();
+
         // Assumes everything went right
         // unless otherwise specified, some checks are done on the fly
         mIsAllocated = true;
@@ -239,25 +238,32 @@ namespace mikoto::renderer::d3d11 {
         // Populate initial data. Of the sources needs to be empty
         MKT_ASSERT( mImageData.IsEmpty() || mBufferSpan.IsEmpty(), "Cannot provide buffer data and image at the same time" );
 
-        const auto bytes{ mImageData ? mImageData->mBufferSpan : mBufferSpan };
         eastl::vector<D3D11_SUBRESOURCE_DATA> initialData{};
+        const auto bytes{ mImageData ? mImageData->mBufferSpan : mBufferSpan };
+
         if ( bytes ) {
             const auto regions{ rhi::GetTextureUploadRegions( *this, bytes->GetSize() ) };
             initialData.resize( mMipCount * textureDesc.ArraySize );
+
             // D3D11 expects an initializer for every mip and array layer.
             if ( regions.size() == initialData.size() ) {
                 for ( const auto &r: regions ) {
-                    initialData[r.mLayer * mMipCount + r.mMip] = { static_cast<const core::u8 *>( bytes->GetData() ) + r.mOffset,
-                        static_cast<UINT>( r.mRowPitch ), static_cast<UINT>( r.mSlicePitch ) };
+                    initialData[r.mLayer * mMipCount + r.mMip] = { 
+                        static_cast<const core::u8 *>( bytes->GetData() ) + r.mOffset,
+                        static_cast<UINT>( r.mRowPitch ), 
+                        static_cast<UINT>( r.mSlicePitch ) 
+                    };
                 }
             }
             else {
                 MKT_THROW_RUNTIME_ERROR( "D3D11 texture initializer must contain every mip and layer; use a command upload for mip zero only." );
             }
         }
-        HRESULT result{ core::checked_cast<Device *>( mDevice )->GetDevice()->CreateTexture2D( &textureDesc,
-            initialData.empty() ? nullptr : initialData.data(), mTexture.GetAddressOf() ) };
 
+        Device *device{ core::checked_cast<Device*>( mDevice ) };
+        ID3D11Device *d3dDevice{ device->GetDevice() };
+
+        HRESULT result{ d3dDevice->CreateTexture2D( &textureDesc, initialData.empty() ? nullptr : initialData.data(), mTexture.GetAddressOf() ) };
         if ( FAILED( result ) ) {
             MKT_CORE_LOGGER_ERROR( "D3D11Texture::Initialize CreateTexture2D failed" );
             mIsAllocated = false;
@@ -275,7 +281,6 @@ namespace mikoto::renderer::d3d11 {
             if ( FAILED( result ) ) {
                 MKT_CORE_LOGGER_ERROR( "D3D11Texture::Initialize CreateRenderTargetView failed" );
                 mIsAllocated = false;
-                ;
             }
         }
 
@@ -287,8 +292,7 @@ namespace mikoto::renderer::d3d11 {
             dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
             dsvDesc.Texture2D.MipSlice = 0;
 
-            result = core::checked_cast<Device *>( mDevice )->GetDevice()->CreateDepthStencilView( mTexture.Get(),
-                MKT_ADDRESSOF( dsvDesc ), mDepthStencilTargetView.GetAddressOf() );
+            result = d3dDevice->CreateDepthStencilView( mTexture.Get(), MKT_ADDRESSOF( dsvDesc ), mDepthStencilTargetView.GetAddressOf() );
 
             if ( FAILED( result ) ) {
                 MKT_CORE_LOGGER_ERROR( "D3D11Texture::Initialize CreateRenderTargetView failed" );
@@ -299,9 +303,7 @@ namespace mikoto::renderer::d3d11 {
 
         if ( mTextureUsage.Has( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) {
             // Create the shader target view.
-            result = core::checked_cast<Device *>( mDevice )->GetDevice()->CreateShaderResourceView( mTexture.Get(),
-                nullptr, mShaderResourceView.GetAddressOf() );
-
+            result = d3dDevice->CreateShaderResourceView( mTexture.Get(), nullptr, mShaderResourceView.GetAddressOf() );
             if ( FAILED( result ) ) {
                 MKT_CORE_LOGGER_ERROR( "D3D11Texture::Initialize CreateShaderResourceView failed" );
                 mIsAllocated = false;
@@ -315,7 +317,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Texture::Destroy() -> void {
-        MKT_BEGIN_PROFILER();
         mIsAllocated = false;
     }
 

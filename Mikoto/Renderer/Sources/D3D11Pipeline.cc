@@ -79,26 +79,20 @@ namespace mikoto::renderer::d3d11 {
 
     auto GraphicsPipeline::Initialize() -> void {
         MKT_BEGIN_PROFILER();
+
         // Rasterization
         auto desc{ D3D11_RASTERIZER_DESC{
             .FillMode = ( mDesc.mPolygonMode == renderer::rhi::PolygonMode::eLines )
-                            ? D3D11_FILL_WIREFRAME
-                            : D3D11_FILL_SOLID,
-
+                ? D3D11_FILL_WIREFRAME
+                : D3D11_FILL_SOLID,
             .CullMode = GetCullMode( mDesc.mCullMode ),
-
             .FrontCounterClockwise = ( mDesc.mWindingOrder == renderer::rhi::WindingOrder::eCounterClockwise ),
-
             .DepthBias = 0,
             .DepthBiasClamp = 0.0f,
             .SlopeScaledDepthBias = 0.0f,
-
             .DepthClipEnable = TRUE,
-
             .ScissorEnable = FALSE,// can expose later
-
             .MultisampleEnable = ( mDesc.mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ),
-
             .AntialiasedLineEnable = FALSE } };
 
         if ( FAILED( core::checked_cast<Device *>( mDevice )->GetDevice()->CreateRasterizerState( &desc, &mRasterizerState ) ) ) {
@@ -159,7 +153,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto GraphicsPipeline::Destroy() -> void {
-        MKT_BEGIN_PROFILER();
         mIsAllocated = false;
     }
 
@@ -176,12 +169,10 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto ComputePipeline::Initialize() -> void {
-        MKT_BEGIN_PROFILER();
         mIsAllocated = true;
     }
 
     auto ComputePipeline::Destroy() -> void {
-        MKT_BEGIN_PROFILER();
         mIsAllocated = false;
     }
 }// namespace mikoto::renderer::d3d11

@@ -23,33 +23,43 @@
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 
 namespace mikoto::renderer::d3d12 {
-    
-    
 
     class AccelerationStructure final : public rhi::IAccelerationStructure {
-        friend class CommandList;
-
     public:
         explicit AccelerationStructure( const rhi::AccelStructureCreateDescription& description );
+
+        // Tracks build-command recording for dependency builds, not GPU completion.
+        auto SetBuildRecorded( bool isBuildRecorded ) -> void;
+
+        MKT_NODISCARD auto GetAddress() const -> rhi::DeviceAddress override;
+        MKT_NODISCARD auto GetType() const -> rhi::AccelStructureType override;
+
+        MKT_NODISCARD auto GetInstanceDescriptions() const -> const eastl::vector<rhi::RayTracingInstance>&;
+        MKT_NODISCARD auto GetVertexBuffer() const -> rhi::BufferHandle;
+        MKT_NODISCARD auto GetIndexBuffer() const -> rhi::BufferHandle;
+
+        MKT_NODISCARD auto GetAccelerationStructureBuffer() const -> rhi::BufferHandle;
+        MKT_NODISCARD auto GetBuildDescription() const -> const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC&;
+
+        MKT_NODISCARD auto IsBuildRecorded() const -> bool;
+
         ~AccelerationStructure() override;
-
-        DISABLE_COPY_AND_MOVE_FOR( AccelerationStructure );
-
-        auto GetAddress() const -> rhi::DeviceAddress override;
-        auto GetType() const -> rhi::AccelStructureType override;
-        auto IsBuilt() const -> bool;
 
     private:
         auto Initialize() -> void override;
         auto Destroy() -> void override;
 
-        renderer::rhi::AccelStructureCreateDescription mDescription{};
-        rhi::BufferHandle mResult{};
-        rhi::BufferHandle mScratch{};
-        rhi::BufferHandle mInstances{};
-        D3D12_RAYTRACING_GEOMETRY_DESC mGeometry{};
-        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC mBuild{};
-        bool mBuilt{};
+    private:
+        rhi::BufferHandle mBuildScratchBuffer{};
+        rhi::BufferHandle mInstanceDescriptionBuffer{};
+        rhi::BufferHandle mAccelerationStructureBuffer{};
+
+        D3D12_RAYTRACING_GEOMETRY_DESC mGeometryDescription{};
+        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC mBuildDescription{};
+
+        renderer::rhi::AccelStructureCreateDescription mCreationDescription{};
+
+        bool mIsBuildRecorded{};
     };
 }
 

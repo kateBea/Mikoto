@@ -24,14 +24,14 @@ namespace mikoto::renderer::vulkan {
     using namespace rhi;
 
 
-    static auto CheckRT( VkResult result ) -> void {
-        if ( result != VK_SUCCESS ) {
+    static auto CheckRayTracingResult( VkResult operationResult ) -> void {
+        if ( operationResult != VK_SUCCESS ) {
             MKT_THROW_RUNTIME_ERROR( "Vulkan ray-tracing operation failed." );
         }
     }
 
     AccelerationStructure::AccelerationStructure( const renderer::rhi::AccelStructureCreateDescription &description )
-        : mDescription{ description } {
+        : mCreationDescription{ description } {
         mResourceType = renderer::rhi::ResourceType::eRayTracingAccelStruct;
     }
 
@@ -39,20 +39,52 @@ namespace mikoto::renderer::vulkan {
         Destroy();
     }
 
+    auto AccelerationStructure::SetBuildRecorded( bool isBuildRecorded ) -> void {
+        mIsBuildRecorded = isBuildRecorded;
+    }
+
     auto AccelerationStructure::GetAddress() const -> renderer::rhi::DeviceAddress {
-        return mAddress;
+        return mDeviceAddress;
     }
 
     auto AccelerationStructure::GetType() const -> renderer::rhi::AccelStructureType {
-        return mDescription.mType;
+        return mCreationDescription.mType;
     }
 
-    auto AccelerationStructure::Handle() const -> VkAccelerationStructureKHR {
-        return mStructure;
+    auto AccelerationStructure::GetHandle() const -> VkAccelerationStructureKHR {
+        return mAccelerationStructure;
     }
 
-    auto AccelerationStructure::IsBuilt() const -> bool {
-        return mBuilt;
+    auto AccelerationStructure::GetInstanceDescriptions() const -> const eastl::vector<rhi::RayTracingInstance>& {
+        return mCreationDescription.mInstances;
+    }
+
+    auto AccelerationStructure::GetVertexBuffer() const -> rhi::BufferHandle {
+        return mCreationDescription.mVertices;
+    }
+
+    auto AccelerationStructure::GetIndexBuffer() const -> rhi::BufferHandle {
+        return mCreationDescription.mIndices;
+    }
+
+    auto AccelerationStructure::GetBuildGeometryInfo() const -> const VkAccelerationStructureBuildGeometryInfoKHR& {
+        return mBuildGeometryInfo;
+    }
+
+    auto AccelerationStructure::GetBuildRangeInfo() const -> const VkAccelerationStructureBuildRangeInfoKHR& {
+        return mBuildRangeInfo;
+    }
+
+    auto AccelerationStructure::GetBuildScratchSize() const -> VkDeviceSize {
+        return mBuildScratchSize;
+    }
+
+    auto AccelerationStructure::GetBuildScratchAlignment() const -> VkDeviceSize {
+        return mBuildScratchAlignment;
+    }
+
+    auto AccelerationStructure::IsBuildRecorded() const -> bool {
+        return mIsBuildRecorded;
     }
 
     auto AccelerationStructure::Initialize() -> void {
@@ -63,114 +95,114 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto AccelerationStructure::PrepareGeometry() -> void {
-        const bool top{ GetType() == renderer::rhi::AccelStructureType::eTopLevel };
-        mGeometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
-        mGeometry.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
-        mGeometry.geometryType = top ? VK_GEOMETRY_TYPE_INSTANCES_KHR : VK_GEOMETRY_TYPE_TRIANGLES_KHR;
+        const bool isTopLevel{ GetType() == renderer::rhi::AccelStructureType::eTopLevel };
+        mGeometryDescription.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
+        mGeometryDescription.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
+        mGeometryDescription.geometryType = isTopLevel ? VK_GEOMETRY_TYPE_INSTANCES_KHR : VK_GEOMETRY_TYPE_TRIANGLES_KHR;
 
-        if ( top ) {
-            eastl::vector<VkAccelerationStructureInstanceKHR> instances{};
+        if ( isTopLevel ) {
+            eastl::vector<VkAccelerationStructureInstanceKHR> instanceDescriptions{};
 
-            for ( const auto &source: mDescription.mInstances ) {
-                auto &instance{ instances.emplace_back() };
-                std::memcpy( &instance.transform, source.mTransform.data(), sizeof( instance.transform ) );
-                instance.instanceCustomIndex = source.mInstanceID;
-                instance.mask = source.mMask;
-                instance.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
-                instance.accelerationStructureReference = source.mBottomLevel->GetAddress();
+            for ( const auto &sourceInstance: mCreationDescription.mInstances ) {
+                auto &instanceDescription{ instanceDescriptions.emplace_back() };
+                std::memcpy( &instanceDescription.transform, sourceInstance.mTransform.data(), sizeof( instanceDescription.transform ) );
+                instanceDescription.instanceCustomIndex = sourceInstance.mInstanceID;
+                instanceDescription.mask = sourceInstance.mMask;
+                instanceDescription.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
+                instanceDescription.accelerationStructureReference = sourceInstance.mBottomLevel->GetAddress();
             }
 
-            const auto bytes{ instances.size() * sizeof( instances[0] ) };
-            mInstances = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+            const auto instanceBufferSize{ instanceDescriptions.size() * sizeof( instanceDescriptions[0] ) };
+            mInstanceDescriptionBuffer = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
                 .SetName( "TLAS Instances" )
-                .SetByteSize( bytes )
+                .SetByteSize( instanceBufferSize )
                 .SetHeapType( rhi::HeapType::eUpload )
                 .SetResourceType( rhi::ResourceType::eRawBuffer_SRV )
                 .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureBuildInput ) );
 
-            auto commands{ mDevice->CreateCommandList( rhi::QueueType::eTransfer ) };
-            commands->Write( mInstances.GetPtr(), instances.data(), bytes );
+            auto uploadCommands{ mDevice->CreateCommandList( rhi::QueueType::eTransfer ) };
+            uploadCommands->Write( mInstanceDescriptionBuffer.GetPtr(), instanceDescriptions.data(), instanceBufferSize );
 
-            mGeometry.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
-            mGeometry.geometry.instances.data.deviceAddress = mInstances->GetGpuDeviceAddress();
+            mGeometryDescription.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
+            mGeometryDescription.geometry.instances.data.deviceAddress = mInstanceDescriptionBuffer->GetGpuDeviceAddress();
 
-            mRange.primitiveCount = static_cast<core::u32>( instances.size() );
+            mBuildRangeInfo.primitiveCount = static_cast<core::u32>( instanceDescriptions.size() );
         }
         else {
-            auto &triangles{ mGeometry.geometry.triangles };
+            auto &triangleGeometry{ mGeometryDescription.geometry.triangles };
 
-            triangles.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
-            triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+            triangleGeometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
+            triangleGeometry.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
 
-            triangles.vertexData.deviceAddress = mDescription.mVertices->GetGpuDeviceAddress();
-            triangles.vertexStride = mDescription.mVertexStride;
-            triangles.maxVertex = mDescription.mVertexCount - 1;
+            triangleGeometry.vertexData.deviceAddress = mCreationDescription.mVertices->GetGpuDeviceAddress();
+            triangleGeometry.vertexStride = mCreationDescription.mVertexStride;
+            triangleGeometry.maxVertex = mCreationDescription.mVertexCount - 1;
 
-            triangles.indexType = VK_INDEX_TYPE_UINT32;
+            triangleGeometry.indexType = VK_INDEX_TYPE_UINT32;
 
-            triangles.indexData.deviceAddress = mDescription.mIndices->GetGpuDeviceAddress() + mDescription.mIndexOffset;
-            mRange.primitiveCount = mDescription.mIndexCount / 3;
+            triangleGeometry.indexData.deviceAddress = mCreationDescription.mIndices->GetGpuDeviceAddress() + mCreationDescription.mIndexOffset;
+            mBuildRangeInfo.primitiveCount = mCreationDescription.mIndexCount / 3;
         }
     }
 
     auto AccelerationStructure::CreateStorage() -> void {
         auto &device{ *static_cast<Device *>( mDevice ) };
 
-        const bool top{ GetType() == renderer::rhi::AccelStructureType::eTopLevel };
-        mBuild.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
-        mBuild.type = top ? VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR : VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
-        mBuild.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
-        mBuild.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
-        mBuild.geometryCount = 1;
-        mBuild.pGeometries = &mGeometry;
+        const bool isTopLevel{ GetType() == renderer::rhi::AccelStructureType::eTopLevel };
+        mBuildGeometryInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
+        mBuildGeometryInfo.type = isTopLevel ? VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR : VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+        mBuildGeometryInfo.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+        mBuildGeometryInfo.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+        mBuildGeometryInfo.geometryCount = 1;
+        mBuildGeometryInfo.pGeometries = &mGeometryDescription;
 
         // Query the sizes for this geometry before allocating GPU storage.
-        VkAccelerationStructureBuildSizesInfoKHR sizes{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
-        vkGetAccelerationStructureBuildSizesKHR( device.GetDevice(), VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &mBuild, &mRange.primitiveCount, &sizes );
+        VkAccelerationStructureBuildSizesInfoKHR buildSizes{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
+        vkGetAccelerationStructureBuildSizesKHR( device.GetDevice(), VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &mBuildGeometryInfo, &mBuildRangeInfo.primitiveCount, &buildSizes );
 
         // Scratch addresses must satisfy the device-specific build alignment.
-        VkPhysicalDeviceAccelerationStructurePropertiesKHR properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
-        VkPhysicalDeviceProperties2 physical{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &properties };
-        vkGetPhysicalDeviceProperties2( device.GetPhysicalDevice()->mPhysicalDevice, &physical );
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationStructureProperties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
+        VkPhysicalDeviceProperties2 physicalDeviceProperties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &accelerationStructureProperties };
+        vkGetPhysicalDeviceProperties2( device.GetPhysicalDevice()->mPhysicalDevice, &physicalDeviceProperties );
 
         // Scratch is needed only while building, not when tracing the completed structure.
-        mScratchSize = sizes.buildScratchSize;
-        mScratchAlignment = properties.minAccelerationStructureScratchOffsetAlignment;
+        mBuildScratchSize = buildSizes.buildScratchSize;
+        mBuildScratchAlignment = accelerationStructureProperties.minAccelerationStructureScratchOffsetAlignment;
 
-        // Keep only the traversal result resident with the acceleration structure.
-        mResult = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+        // Traversal storage remains resident after transient build scratch is released.
+        mAccelerationStructureBuffer = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
             .SetName( "Acceleration Structure" )
-            .SetByteSize( sizes.accelerationStructureSize )
+            .SetByteSize( buildSizes.accelerationStructureSize )
             .SetResourceType( rhi::ResourceType::eRawBuffer_SRV )
             .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureStorage ) );
 
-        // Create the KHR object backed by the result buffer.
-        VkAccelerationStructureCreateInfoKHR create{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR };
-        create.buffer = mResult->GetNativeHandle( rhi::ObjectType::Vk_Buffer );
-        create.size = sizes.accelerationStructureSize;
-        create.type = mBuild.type;
-        CheckRT( vkCreateAccelerationStructureKHR( device.GetDevice(), &create, nullptr, &mStructure ) );
-        mBuild.dstAccelerationStructure = mStructure;
+        // Create the KHR object backed by the acceleration-structure buffer.
+        VkAccelerationStructureCreateInfoKHR createInfo{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR };
+        createInfo.buffer = mAccelerationStructureBuffer->GetNativeHandle( rhi::ObjectType::Vk_Buffer );
+        createInfo.size = buildSizes.accelerationStructureSize;
+        createInfo.type = mBuildGeometryInfo.type;
+        CheckRayTracingResult( vkCreateAccelerationStructureKHR( device.GetDevice(), &createInfo, nullptr, &mAccelerationStructure ) );
+        mBuildGeometryInfo.dstAccelerationStructure = mAccelerationStructure;
 
         // TLAS instances refer to BLAS objects through this device address.
-        VkAccelerationStructureDeviceAddressInfoKHR address{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR };
-        address.accelerationStructure = mStructure;
-        mAddress = vkGetAccelerationStructureDeviceAddressKHR( device.GetDevice(), &address );
+        VkAccelerationStructureDeviceAddressInfoKHR deviceAddressInfo{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR };
+        deviceAddressInfo.accelerationStructure = mAccelerationStructure;
+        mDeviceAddress = vkGetAccelerationStructureDeviceAddressKHR( device.GetDevice(), &deviceAddressInfo );
     }
 
     auto AccelerationStructure::Destroy() -> void {
 
-        if ( mStructure ) {
-            vkDestroyAccelerationStructureKHR( static_cast<Device *>( mDevice )->GetDevice(), mStructure, nullptr );
-            mStructure = VK_NULL_HANDLE;
+        if ( mAccelerationStructure ) {
+            vkDestroyAccelerationStructureKHR( static_cast<Device *>( mDevice )->GetDevice(), mAccelerationStructure, nullptr );
+            mAccelerationStructure = VK_NULL_HANDLE;
         }
 
-        mInstances.Reset();
-        mResult.Reset();
-        mScratchSize = 0;
-        mScratchAlignment = 1;
-        mAddress = 0;
-        mBuilt = false;
+        mInstanceDescriptionBuffer.Reset();
+        mAccelerationStructureBuffer.Reset();
+        mBuildScratchSize = 0;
+        mBuildScratchAlignment = 1;
+        mDeviceAddress = 0;
+        mIsBuildRecorded = false;
         mIsAllocated = false;
     }
 }// namespace mikoto::renderer::vulkan

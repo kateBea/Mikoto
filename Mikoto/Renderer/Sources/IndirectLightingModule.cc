@@ -459,15 +459,23 @@ namespace mikoto::renderer {
                 }
                 // Copy back to the existing HDR handle so later glass, water and
                 // post-process passes keep their established render-target bindings.
-                const rhi::TextureSlice slice{ .mWidth = width, .mHeight = height, .mDepth = 1 };
+                const rhi::TextureSlice slice{ 
+                    .mWidth = width, 
+                    .mHeight = height, 
+                    .mDepth = 1 
+                };
+                
                 ctx.Copy( composite, slice, sceneColor, slice );
                 ctx.Copy( filtered, slice, history, slice );
                 ctx.Copy( metadata, slice, historyMetadata, slice );
+
                 mPreviousView = mCamera->GetViewMatrix();
                 mPreviousProjection = mCamera->GetProjection();
-                mPreviousViewProjection = mPreviousProjection * mPreviousView;
                 mPreviousCameraPosition = mCamera->GetPosition();
+                mPreviousViewProjection = mPreviousProjection * mPreviousView;
+
                 mReflectionHistoryValid = true;
+                
                 ++mFrameIndex;
             } );
     }

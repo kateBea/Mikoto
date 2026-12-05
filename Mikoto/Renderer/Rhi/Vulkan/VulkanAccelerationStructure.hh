@@ -26,18 +26,29 @@ namespace mikoto::renderer::vulkan {
 
 
     class AccelerationStructure final : public rhi::IAccelerationStructure {
-        friend class CommandList;
-
     public:
         explicit AccelerationStructure( const rhi::AccelStructureCreateDescription &description );
         ~AccelerationStructure() override;
 
         DISABLE_COPY_AND_MOVE_FOR( AccelerationStructure );
 
-        auto GetAddress() const -> rhi::DeviceAddress override;
-        auto GetType() const -> rhi::AccelStructureType override;
-        auto Handle() const -> VkAccelerationStructureKHR;
-        auto IsBuilt() const -> bool;
+        // Tracks build-command recording for dependency builds, not GPU completion.
+        auto SetBuildRecorded( bool isBuildRecorded ) -> void;
+
+        MKT_NODISCARD auto GetAddress() const -> rhi::DeviceAddress override;
+        MKT_NODISCARD auto GetType() const -> rhi::AccelStructureType override;
+        MKT_NODISCARD auto GetHandle() const -> VkAccelerationStructureKHR;
+
+        MKT_NODISCARD auto GetInstanceDescriptions() const -> const eastl::vector<rhi::RayTracingInstance>&;
+        MKT_NODISCARD auto GetVertexBuffer() const -> rhi::BufferHandle;
+        MKT_NODISCARD auto GetIndexBuffer() const -> rhi::BufferHandle;
+
+        MKT_NODISCARD auto GetBuildGeometryInfo() const -> const VkAccelerationStructureBuildGeometryInfoKHR&;
+        MKT_NODISCARD auto GetBuildRangeInfo() const -> const VkAccelerationStructureBuildRangeInfoKHR&;
+        MKT_NODISCARD auto GetBuildScratchSize() const -> VkDeviceSize;
+        MKT_NODISCARD auto GetBuildScratchAlignment() const -> VkDeviceSize;
+
+        MKT_NODISCARD auto IsBuildRecorded() const -> bool;
 
     private:
         auto Initialize() -> void override;
@@ -46,27 +57,27 @@ namespace mikoto::renderer::vulkan {
         // Describe BLAS triangles or TLAS instances before querying build sizes.
         auto PrepareGeometry() -> void;
 
-        // Query build storage requirements, allocate the result and create the KHR object.
+        // Query build storage requirements, allocate AS storage and create the KHR object.
         auto CreateStorage() -> void;
 
-        renderer::rhi::AccelStructureCreateDescription mDescription{};
+        renderer::rhi::AccelStructureCreateDescription mCreationDescription{};
 
-        // Result and instance storage belong to the structure; build scratch belongs to the recording.
-        rhi::BufferHandle mResult{};
-        rhi::BufferHandle mInstances{};
-        VkDeviceSize mScratchSize{};
-        VkDeviceSize mScratchAlignment{ 1 };
+        // Acceleration-structure and instance storage belong to the structure; build scratch belongs to the recording.
+        rhi::BufferHandle mAccelerationStructureBuffer{};
+        rhi::BufferHandle mInstanceDescriptionBuffer{};
+        VkDeviceSize mBuildScratchSize{};
+        VkDeviceSize mBuildScratchAlignment{ 1 };
 
         // Native object and address used by TLAS instances.
-        VkAccelerationStructureKHR mStructure{};
-        VkDeviceAddress mAddress{};
+        VkAccelerationStructureKHR mAccelerationStructure{};
+        VkDeviceAddress mDeviceAddress{};
 
         // Build description consumed when the command list records Build().
-        VkAccelerationStructureGeometryKHR mGeometry{};
-        VkAccelerationStructureBuildGeometryInfoKHR mBuild{};
-        VkAccelerationStructureBuildRangeInfoKHR mRange{};
+        VkAccelerationStructureGeometryKHR mGeometryDescription{};
+        VkAccelerationStructureBuildGeometryInfoKHR mBuildGeometryInfo{};
+        VkAccelerationStructureBuildRangeInfoKHR mBuildRangeInfo{};
 
-        bool mBuilt{};
+        bool mIsBuildRecorded{};
     };
 }// namespace mikoto::renderer::vulkan
 

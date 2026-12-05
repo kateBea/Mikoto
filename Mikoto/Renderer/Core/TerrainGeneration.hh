@@ -24,6 +24,7 @@
 #include <Assets/Image.hh>
 
 #include <Core/Core.hh>
+#include <Core/ReferenceCounted.hh>
 #include <Core/Types.hh>
 
 #include <Renderer/Grass/Grass.hh>
@@ -31,6 +32,8 @@
 namespace mikoto::renderer {
 
     using TerrainSector = core::float2;
+
+    inline constexpr core::u32 kTerrainSurfaceLayerCount{ 4 };
 
     struct FBMSettings {
         core::f32 mFrequency{ 1.0f };
@@ -74,14 +77,14 @@ namespace mikoto::renderer {
 
     using TerrainLayerHandle = core::Ref<TerrainLayerDescription>;
 
-    inline constexpr core::u32 kTerrainSurfaceLayerCount{ 4 };
-
     /** A weight-blended landscape layer. UV scale is repeats per world metre. */
     struct TerrainSurfaceLayer {
         eastl::string mName{ "Layer" };
+        
         asset::AssetRef<asset::Texture> mAlbedo{};
         asset::AssetRef<asset::Texture> mNormal{};
         asset::AssetRef<asset::Texture> mHeight{};
+        
         core::float3 mTint{ 1.0f };
         core::float2 mUVScale{ .1f };
         core::float2 mHeightRange{ 0.0f, 1.0f };
@@ -92,10 +95,13 @@ namespace mikoto::renderer {
 
     struct TerrainSurfaceSettings {
         TerrainSurfaceSettings();
+
         GrassSettings mGrass{};
         eastl::array<TerrainSurfaceLayer, kTerrainSurfaceLayerCount> mLayers{};
+        
         core::f32 mBlendWidth{ .1f };
         core::f32 mHeightBlendWidth{ .2f };
+        
         bool mHeightBlendEnabled{ true };
         bool mShowElevationColors{};
     };
@@ -153,19 +159,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Sample( core::float2 uv ) const -> core::f32;
     };
 
-    /** Builds an owned float height image; no source asset is modified. */
-    MKT_NODISCARD auto CreateTerrainHeightmap( core::u32 width, core::u32 height,
-        const eastl::vector<core::f32> &heights ) -> eastl::shared_ptr<const TerrainHeightmap>;
-
-    MKT_NODISCARD auto TerrainAutomaticWeights( core::f32 height, core::f32 normalY,
-        const TerrainSurfaceSettings &surface ) -> core::float4;
-
-    /** Intersects the same two triangles per cell as the GPU terrain generator.
-     * Direction is a finite segment in terrain local space; returns its fraction.
-     */
-    MKT_NODISCARD auto IntersectTerrain( const WorldDescription &world,
-        const eastl::shared_ptr<const TerrainHeightmap> &heights, core::float3 origin,
-        core::float3 direction, core::float3 &position ) -> bool;
+    MKT_NODISCARD auto TerrainAutomaticWeights( core::f32 height, core::f32 normalY, const TerrainSurfaceSettings &surface ) -> core::float4;
+    MKT_NODISCARD auto CreateTerrainHeightmap( core::u32 width, core::u32 height, const eastl::vector<core::f32> &heights ) -> eastl::shared_ptr<const TerrainHeightmap>;
+    MKT_NODISCARD auto IntersectTerrain( const WorldDescription &world, const eastl::shared_ptr<const TerrainHeightmap> &heights, core::float3 origin, core::float3 direction, core::float3 &position ) -> bool;
 
     /** A generation request owns its immutable settings and eventual image.
      * Readback completes on the render thread. Holding this request in the callback
@@ -183,9 +179,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetHeightmap() const -> eastl::shared_ptr<const TerrainHeightmap>;
 
     private:
+        eastl::string mError{};
         TerrainNoiseSettings mSettings{};
         eastl::shared_ptr<const TerrainHeightmap> mHeightmap{};
-        eastl::string mError{};
     };
 
 }// namespace mikoto::renderer

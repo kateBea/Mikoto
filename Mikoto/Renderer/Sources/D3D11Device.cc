@@ -1026,15 +1026,15 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void {
-        ++mStatistics.mDrawCallCount;
         MKT_BEGIN_PROFILER();
+        ++mStatistics.mDrawCallCount;
         ID3D11Buffer *d3dBuffer{ mCurrentIndirectBuffer->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
         mDeviceContextDeferred->DrawInstancedIndirect( d3dBuffer, 0 );
     }
 
     auto CommandList::DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void {
-        ++mStatistics.mDrawCallCount;
         MKT_BEGIN_PROFILER();
+        ++mStatistics.mDrawCallCount;
         ID3D11Buffer *d3dBuffer{ mCurrentIndirectBuffer->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
         mDeviceContextDeferred->DrawIndexedInstancedIndirect( d3dBuffer, 0 );
     }
@@ -1083,9 +1083,11 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::BeginDebugLabel( eastl::string_view name, renderer::rhi::Color color ) -> void {
+
     }
 
     auto CommandList::EndDebugLabel() -> void {
+    
     }
 
     CommandList::~CommandList() {
@@ -1098,6 +1100,7 @@ namespace mikoto::renderer::d3d11 {
 
     auto CommandList::Destroy() -> void {
         MKT_BEGIN_PROFILER();
+
         // The caller must wait for submitted work before releasing this list.
         // Lifetime errors must not be hidden by a blocking destructor.
         mCurrentRecordingContext.reset();
@@ -1113,7 +1116,7 @@ namespace mikoto::renderer::d3d11 {
             MKT_THROW_RUNTIME_ERROR( "Failed to create deferred context" );
         }
 
-        mQueue = core::checked_cast<Queue *>( mDevice->GetQueue( mQueueType ) );
+        mQueue = core::checked_cast<Queue*>( mDevice->GetQueue( mQueueType ) );
         mRecordingContexts.reserve( mSelfManagedCommandListCount );
         mIsAllocated = true;
     }
@@ -1128,7 +1131,6 @@ namespace mikoto::renderer::d3d11 {
         switch ( type ) {
             case renderer::rhi::ObjectType::D3D11_InputLayout:
                 return renderer::rhi::Object( mInputLayout.Get() );
-
             default:
                 return renderer::rhi::Object( nullptr );
         }
@@ -1140,7 +1142,6 @@ namespace mikoto::renderer::d3d11 {
         switch ( type ) {
             case renderer::rhi::ObjectType::D3D11_InputLayout:
                 return renderer::rhi::Object( mInputLayout.Get() );
-
             default:
                 return renderer::rhi::Object( nullptr );
         }
@@ -1152,7 +1153,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto InputLayout::GetAttributeDescription( core::u32 index ) const -> const renderer::rhi::VertexAttributeDescription & {
-        MKT_BEGIN_PROFILER();
         MKT_ASSERT( index < mDesc.mVertexAttributeDescriptions.size(), "Index out of range" );
         return mDesc.mVertexAttributeDescriptions[index];
     }
@@ -1218,7 +1218,6 @@ namespace mikoto::renderer::d3d11 {
         ankerl::unordered_dense::map<eastl::string, core::u32> semantics{};
 
         for ( auto &attr: mDesc.mVertexAttributeDescriptions ) {
-
             const auto &binding{ mDesc.mVertexBindingDescriptions[attr.mBinding] };
 
             // Properly format semantics
@@ -1232,7 +1231,6 @@ namespace mikoto::renderer::d3d11 {
         }
 
         ID3DBlob *byteCode{ mDesc.mShaderModule->GetNativeHandle( renderer::rhi::ObjectType::D3D11_D3DBlob ) };
-
         if ( FAILED( core::checked_cast<Device *>( mDevice )->GetDevice()->CreateInputLayout(
                  mInputDescriptions.data(),
                  mInputDescriptions.size(),
@@ -1247,7 +1245,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto InputLayout::Destroy() -> void {
-        MKT_BEGIN_PROFILER();
         mIsAllocated = false;
     }
 
@@ -1256,32 +1253,26 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::GetGraphicsApi() const -> renderer::rhi::GraphicsAPI {
-        MKT_BEGIN_PROFILER();
         return mApi;
     }
 
     auto Device::IsInitialized() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mIsInitialized;
     }
 
     auto Device::IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool {
-        MKT_BEGIN_PROFILER();
         return mApi == api;
     }
 
     auto Device::GetDeviceName() const -> eastl::string_view {
-        MKT_BEGIN_PROFILER();
         return mDeviceName;
     }
 
     auto Device::GetVendorID() const -> eastl::string_view {
-        MKT_BEGIN_PROFILER();
         return mVendorID;
     }
 
     auto Device::GetDriverVersion() const -> eastl::string_view {
-        MKT_BEGIN_PROFILER();
         return mDriverVersion;
     }
 
@@ -1373,6 +1364,7 @@ namespace mikoto::renderer::d3d11 {
                 renderer::rhi::QueueOpSupportFlagsBits::Compute |
                 renderer::rhi::QueueOpSupportFlagsBits::Transfer |
                 renderer::rhi::QueueOpSupportFlagsBits::Presentation );
+
         mQueue->Initialize( this );
     }
 
@@ -1411,7 +1403,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::CreateTextureNative( renderer::rhi::ObjectType type, renderer::rhi::Object object, const renderer::rhi::TextureCreateDescription &description ) -> renderer::rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
         return renderer::rhi::TextureHandle::CreateEmpty();
     }
 
@@ -1430,7 +1421,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription &description ) -> renderer::rhi::AccelStructureHandle {
-        MKT_BEGIN_PROFILER();
         return renderer::rhi::AccelStructureHandle::CreateEmpty();
     }
 
@@ -1534,10 +1524,10 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::UpdateBindingTable( const rhi::BindingTableDescription &desc, rhi::BindingTableHandle table ) -> void {
+
     }
 
     auto Device::CreateSwapChain( const renderer::rhi::SwapChainDescription &description ) -> rhi::SwapChainHandle {
-        MKT_BEGIN_PROFILER();
         return rhi::SwapChainHandle::CreateEmpty();
     }
 
@@ -1572,10 +1562,10 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::UnMap( renderer::rhi::IBuffer *buffer ) -> void {
+
     }
 
     auto Device::Map( renderer::rhi::IBuffer *buffer ) -> void * {
-        MKT_BEGIN_PROFILER();
         return nullptr;
     }
 
@@ -1604,6 +1594,7 @@ namespace mikoto::renderer::d3d11 {
             .Usage = D3D11_USAGE_STAGING,
             .CPUAccessFlags = D3D11_CPU_ACCESS_READ
         };
+
         Microsoft::WRL::ComPtr<ID3D11Texture2D> staging{};
         if ( FAILED( mDevice->CreateTexture2D( &description, nullptr, &staging ) ) ) {
             return false;
@@ -1637,32 +1628,26 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::CreateDescriptorTableLayout( const renderer::rhi::DescriptorTableLayoutDescription &desc ) -> renderer::rhi::BindingLayoutHandle {
-        MKT_BEGIN_PROFILER();
         return renderer::rhi::BindingLayoutHandle::CreateEmpty();
     }
 
     auto Device::CreateDescriptorTable( renderer::rhi::BindingLayoutHandle layout ) -> renderer::rhi::DescriptorTableHandle {
-        MKT_BEGIN_PROFILER();
         return renderer::rhi::DescriptorTableHandle::CreateEmpty();
     }
 
     auto Device::ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool {
-        MKT_BEGIN_PROFILER();
         return false;
     }
 
     auto Device::ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle, core::u32, rhi::DescriptorTableIndex ) -> void {
-        MKT_BEGIN_PROFILER();
         // This backend does not allocate bindless descriptor table indices.
     }
 
     auto Device::WriteDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, const renderer::rhi::BindingTableItem &item ) -> rhi::DescriptorTableIndex {
-        MKT_BEGIN_PROFILER();
         return rhi::kInvalidBindingItemIndex;
     }
 
     auto Device::GetQueue( renderer::rhi::QueueType type ) -> renderer::rhi::IQueue * {
-        MKT_BEGIN_PROFILER();
         return mQueue.GetPtr();
     }
 
@@ -1744,7 +1729,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::IsFeatureRequested( rhi::GpuFeatureSupportFlags requestFlags ) const -> bool {
-        MKT_BEGIN_PROFILER();
         return ( mFeatureSupportFlags & requestFlags ) == requestFlags;
     }
 
@@ -1793,22 +1777,18 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::GetDevice() const -> ID3D11Device * {
-        MKT_BEGIN_PROFILER();
         return mDevice.Get();
     }
 
     auto Device::GetDevice3() const -> ID3D11Device3 * {
-        MKT_BEGIN_PROFILER();
         return mDevice3.Get();
     }
 
     auto Device::GetDeviceContext() -> ID3D11DeviceContext * {
-        MKT_BEGIN_PROFILER();
         return mDeviceContext.Get();
     }
 
     auto Device::GetDeviceContext3() -> ID3D11DeviceContext3 * {
-        MKT_BEGIN_PROFILER();
         return mDeviceContext3.Get();
     }
 

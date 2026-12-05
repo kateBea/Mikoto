@@ -383,8 +383,11 @@ namespace mikoto::asset {
                     .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
                 } );
 
+                // Index fetch is a separate stage from vertex attribute/shader work.
+                // D3D12 rejects INDEX_BUFFER access with VERTEX_SHADING sync at Close().
+                // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#access-bits-barrier-sync-compatibility
                 uploads.Write( resources.mIndices, sourceMesh.mIndices.data(), indicesDesc.mElementSize, renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::VertexInput,
+                    .mStages = renderer::rhi::PipelineStageFlagsBits::IndexInput,
                     .mAccess = renderer::rhi::BarrierAccessFlagsBits::IndexRead,
                     .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
                 } );

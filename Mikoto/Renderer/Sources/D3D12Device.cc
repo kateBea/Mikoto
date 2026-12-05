@@ -1787,6 +1787,7 @@ namespace mikoto::renderer::d3d12 {
         barrier.AccessBefore = GetBarrierAccess( desc.mAccessBefore );
         barrier.AccessAfter = GetBarrierAccess( desc.mAccessAfter );
         barrier.pResource = *buffer;
+
         // The current D3D12 enhanced API requires whole-buffer ranges.
         // Vulkan preserves the caller's byte range; this backend widens it.
         // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#d3d12_buffer_barrier
@@ -1798,37 +1799,40 @@ namespace mikoto::renderer::d3d12 {
     auto CommandList::Build( rhi::IAccelerationStructure *resource ) -> void {
         MKT_BEGIN_PROFILER();
 
-        AccelerationStructure *pAccelStructure{ checked_cast<AccelerationStructure *>( resource ) };
+        AccelerationStructure *accelerationStructure{ checked_cast<AccelerationStructure *>( resource ) };
 
-        if ( !pAccelStructure ) {
+        if ( !accelerationStructure ) {
             MKT_THROW_RUNTIME_ERROR( "Acceleration structure belongs to a different backend or is null." );
         }
 
-        auto *command{ PrepareRayTracing( *pAccelStructure ) };
+        auto *rayTracingCommands{ PrepareRayTracing( *accelerationStructure ) };
 
-        if ( pAccelStructure->GetType() == renderer::rhi::AccelStructureType::eTopLevel ) {
-            for ( auto &instance: pAccelStructure->mDescription.mInstances ) {
-                auto &bottom{ static_cast<AccelerationStructure &>( *instance.mBottomLevel ) };
+        if ( accelerationStructure->GetType() == renderer::rhi::AccelStructureType::eTopLevel ) {
+            for ( const auto &instance: accelerationStructure->GetInstanceDescriptions() ) {
+                auto bottomLevelHandle{ instance.mBottomLevel };
+                auto* bottomLevelStructure{ checked_cast<AccelerationStructure*>( bottomLevelHandle.GetPtr() ) };
 
-                if ( !bottom.IsBuilt() ) {
-                    Build( &bottom );
+                if ( !bottomLevelStructure->IsBuildRecorded() ) {
+                    Build( bottomLevelStructure );
                 }
             }
         }
         else {
             SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( pAccelStructure->mDescription.mVertices.GetPtr() )
+                .SetBuffer( accelerationStructure->GetVertexBuffer().GetPtr() )
                 .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
                 .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
                 .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
                 .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
+
             SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( pAccelStructure->mDescription.mIndices.GetPtr() )
+                .SetBuffer( accelerationStructure->GetIndexBuffer().GetPtr() )
                 .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
                 .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
                 .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
                 .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
-            PrepareRayTracing( *pAccelStructure );
+
+            PrepareRayTracing( *accelerationStructure );
         }
 
         // A build can consume a preceding BLAS and reuse scratch storage.
@@ -1840,15 +1844,19 @@ namespace mikoto::renderer::d3d12 {
             .mStageAfter = rhi::PipelineStageFlagsBits::AccelerationStructureBuild,
             .mAccessAfter = rhi::BarrierAccessFlagsBits::AccelerationStructureRead | rhi::BarrierAccessFlagsBits::AccelerationStructureWrite,
         } );
+
         SetBarrier( before );
-        command->BuildRaytracingAccelerationStructure( &pAccelStructure->mBuild, 0, nullptr );
+
+        rayTracingCommands->BuildRaytracingAccelerationStructure( &accelerationStructure->GetBuildDescription(), 0, nullptr );
+
         SetBarrier( rhi::BufferBarrierDescription{}
-            .SetBuffer( pAccelStructure->mResult.GetPtr() )
+            .SetBuffer( accelerationStructure->GetAccelerationStructureBuffer().GetPtr() )
             .SetBeforeStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
             .SetBeforeAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureWrite )
             .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild | rhi::PipelineStageFlagsBits::RayTracingShader )
             .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureRead ) );
-        pAccelStructure->mBuilt = true;
+
+        accelerationStructure->SetBuildRecorded( true );
     }
 
     auto CommandList::RecordBarrier( const renderer::rhi::TextureBarrierDescription& desc ) -> void {

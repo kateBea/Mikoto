@@ -217,7 +217,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Shader::Destroy() -> void {
-        MKT_BEGIN_PROFILER();
         mIsAllocated = false;
     }
 

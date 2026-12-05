@@ -89,28 +89,22 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto SwapChain::SetRefreshRate( renderer::rhi::RefreshRate type ) -> void {
-        MKT_BEGIN_PROFILER();
         mRefreshRate = type;
     }
 
     auto SwapChain::GetWidth() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return mWidth;
     }
 
     auto SwapChain::GetHeight() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return mHeight;
     }
 
     auto SwapChain::GetFormat() const -> renderer::rhi::Format {
-        MKT_BEGIN_PROFILER();
         return mFormat;
     }
 
     auto SwapChain::GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object {
-        MKT_BEGIN_PROFILER();
-
         switch ( type ) {
             case renderer::rhi::ObjectType::D3D11_Texture2D:
                 return renderer::rhi::Object( mBackBuffer.Get() );
@@ -128,8 +122,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto SwapChain::GetNativeHandle( renderer::rhi::ObjectType type ) const -> renderer::rhi::Object {
-        MKT_BEGIN_PROFILER();
-
         switch ( type ) {
             case renderer::rhi::ObjectType::D3D11_Texture2D:
                 return renderer::rhi::Object( mBackBuffer.Get() );
@@ -148,6 +140,7 @@ namespace mikoto::renderer::d3d11 {
 
     auto SwapChain::Initialize() -> void {
         MKT_BEGIN_PROFILER();
+
         DXGI_SWAP_CHAIN_DESC1 swapChainDescriptor{};
         swapChainDescriptor.Width = mWidth;
         swapChainDescriptor.Height = mHeight;
@@ -187,7 +180,6 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto SwapChain::Destroy() -> void {
-        MKT_BEGIN_PROFILER();
         mIsAllocated = false;
     }
 

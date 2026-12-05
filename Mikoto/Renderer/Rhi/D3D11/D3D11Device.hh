@@ -404,22 +404,21 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto CreateBindingLayout( const renderer::rhi::BindingLayoutDescription& desc ) -> renderer::rhi::BindingLayoutHandle override;
         MKT_NODISCARD auto CreatePipelineLayout( const renderer::rhi::PipelineLayoutCreateDescription& desc ) -> renderer::rhi::PipelineLayoutHandle override;
         MKT_NODISCARD auto CreateBindingTable( const renderer::rhi::BindingTableDescription& desc, renderer::rhi::BindingLayoutHandle layout ) -> renderer::rhi::BindingTableHandle override;
-        auto UpdateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingTableHandle table ) -> void override;
 
         MKT_NODISCARD auto CreateFence( core::u64 fenceInitialValue ) -> renderer::rhi::FenceHandle override;
 
         auto UnMap( renderer::rhi::IBuffer* buffer ) -> void override;
-        MKT_NODISCARD auto Map(renderer::rhi::IBuffer* buffer ) -> void* override;
-        MKT_NODISCARD auto ReadTextureRegion(
-            const rhi::ITexture* texture, const rhi::Rect& region,
-            eastl::span<core::u8> destination ) -> bool override;
+        auto UpdateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingTableHandle table ) -> void override;
 
-        // To support bindless techniques in modern graphics APIs
+        MKT_NODISCARD auto Map(renderer::rhi::IBuffer* buffer ) -> void* override;
+        MKT_NODISCARD auto ReadTextureRegion( const rhi::ITexture* texture, const rhi::Rect& region, eastl::span<core::u8> destination ) -> bool override;
+
         MKT_NODISCARD auto CreateDescriptorTableLayout( const renderer::rhi::DescriptorTableLayoutDescription& desc ) -> renderer::rhi::BindingLayoutHandle override;
 
         MKT_NODISCARD auto CreateDescriptorTable( renderer::rhi::BindingLayoutHandle layout ) -> renderer::rhi::DescriptorTableHandle override;
         MKT_NODISCARD auto ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool override;
         MKT_NODISCARD auto WriteDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, const renderer::rhi::BindingTableItem& item ) -> rhi::DescriptorTableIndex override;
+        
         auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
         MKT_NODISCARD auto CreateSwapChain( const renderer::rhi::SwapChainDescription& description ) -> rhi::SwapChainHandle override;
@@ -500,15 +499,14 @@ namespace mikoto::renderer::d3d11 {
         rhi::QueueHandle mQueue{};
     };
 
-#define MKT_D3D11_DEVICE_CHECK( expr, message )                                            \
-    do {                                                                                   \
-        HRESULT hr__{ ( expr ) };                                                          \
-        core::checked_cast<Device*>( RenderSystem::Get()->GetGpuDevice() )                       \
-                ->DumpErrorMessages();                                                     \
-                                                                                           \
-        if ( FAILED( hr__ ) ) {                                                            \
-            MKT_ASSERT( false, string::Format( "{} (HRESULT=0x{:08X})", message, hr__ ) ); \
-        }                                                                                  \
+#define MKT_D3D11_DEVICE_CHECK( expr, message )                                                     \
+    do {                                                                                            \
+        HRESULT hr__{ ( expr ) };                                                                   \
+        core::checked_cast<Device*>( RenderSystem::Get()->GetGpuDevice() )  ->DumpErrorMessages();  \
+                                                                                                    \
+        if ( FAILED( hr__ ) ) {                                                                     \
+            MKT_ASSERT( false, string::Format( "{} (HRESULT=0x{:08X})", message, hr__ ) );          \
+        }                                                                                           \
     } while ( 0 )
 }// namespace mikoto::renderer::d3d11
 

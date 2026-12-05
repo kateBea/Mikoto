@@ -560,7 +560,7 @@ namespace mikoto::renderer::vulkan {
         switch ( item.mResourceType ) {
             case renderer::rhi::ResourceType::eRayTracingAccelStruct:
                 writer.WriteAccelerationStructure( item.mBindingIndex,
-                    core::checked_cast<AccelerationStructure *>( item.mResource )->Handle(), resourceIndex );
+                    core::checked_cast<AccelerationStructure *>( item.mResource )->GetHandle(), resourceIndex );
                 break;
             case renderer::rhi::ResourceType::eTexture_SRV:
                 // A descriptor declares the layout at shader access, not the
@@ -2433,32 +2433,33 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::Build( rhi::IAccelerationStructure *resource ) -> void {
         MKT_BEGIN_PROFILER();
 
-        AccelerationStructure *pAccelStructure{ core::checked_cast<AccelerationStructure *>( resource ) };
+        AccelerationStructure *accelerationStructure{ core::checked_cast<AccelerationStructure *>( resource ) };
 
-        if ( !pAccelStructure ) {
+        if ( !accelerationStructure ) {
             MKT_THROW_RUNTIME_ERROR( "Acceleration structure belongs to a different backend or is null." );
         }
 
         RetainResource( resource );
 
-        if ( pAccelStructure->GetType() == renderer::rhi::AccelStructureType::eTopLevel ) {
-            for ( auto &instance: pAccelStructure->mDescription.mInstances ) {
-                AccelerationStructure *bottom{ core::checked_cast<AccelerationStructure *>( instance.mBottomLevel.GetPtr() ) };
+        if ( accelerationStructure->GetType() == renderer::rhi::AccelStructureType::eTopLevel ) {
+            for ( const auto &instance: accelerationStructure->GetInstanceDescriptions() ) {
+                auto bottomLevelHandle{ instance.mBottomLevel };
+                auto* bottomLevelStructure{ core::checked_cast<AccelerationStructure*>( bottomLevelHandle.GetPtr() ) };
 
-                if ( !bottom->IsBuilt() ) {
-                    Build( bottom );
+                if ( !bottomLevelStructure->IsBuildRecorded() ) {
+                    Build( bottomLevelStructure );
                 }
             }
         }
         else {
             SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( pAccelStructure->mDescription.mVertices.GetPtr() )
+                .SetBuffer( accelerationStructure->GetVertexBuffer().GetPtr() )
                 .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
                 .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
                 .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
                 .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
             SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( pAccelStructure->mDescription.mIndices.GetPtr() )
+                .SetBuffer( accelerationStructure->GetIndexBuffer().GetPtr() )
                 .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
                 .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
                 .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
@@ -2469,17 +2470,17 @@ namespace mikoto::renderer::vulkan {
         // Build scratch is temporary. The recording retains it until queue completion,
         // so cached BLASes do not keep build scratch resident after the build finishes.
         // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildAccelerationStructuresKHR.html
-        auto build{ pAccelStructure->mBuild };
+        auto buildGeometryInfo{ accelerationStructure->GetBuildGeometryInfo() };
 
-        if ( pAccelStructure->mScratchSize ) {
-            auto scratch{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+        if ( accelerationStructure->GetBuildScratchSize() ) {
+            auto scratchBuffer{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
                 .SetName( "Acceleration Structure Scratch" )
-                .SetByteSize( pAccelStructure->mScratchSize + pAccelStructure->mScratchAlignment - 1 )
+                .SetByteSize( accelerationStructure->GetBuildScratchSize() + accelerationStructure->GetBuildScratchAlignment() - 1 )
                 .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
                 .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) };
 
-            RetainResource( scratch.GetPtr() );
-            build.scratchData.deviceAddress = memory::AlignUp( scratch->GetGpuDeviceAddress(), pAccelStructure->mScratchAlignment );
+            RetainResource( scratchBuffer.GetPtr() );
+            buildGeometryInfo.scratchData.deviceAddress = memory::AlignUp( scratchBuffer->GetGpuDeviceAddress(), accelerationStructure->GetBuildScratchAlignment() );
         }
 
         // Publish uploaded geometry and completed BLAS before consuming them.
@@ -2498,8 +2499,8 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
 
-        const VkAccelerationStructureBuildRangeInfoKHR *range{ &pAccelStructure->mRange };
-        vkCmdBuildAccelerationStructuresKHR( mCurrentCommandBuffer, 1, &build, &range );
+        const VkAccelerationStructureBuildRangeInfoKHR *buildRangeInfo{ &accelerationStructure->GetBuildRangeInfo() };
+        vkCmdBuildAccelerationStructuresKHR( mCurrentCommandBuffer, 1, &buildGeometryInfo, &buildRangeInfo );
 
         // A following TLAS build or ray dispatch must observe these AS writes.
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mCallCount;
@@ -2509,7 +2510,7 @@ namespace mikoto::renderer::vulkan {
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
 
-        pAccelStructure->mBuilt = true;
+        accelerationStructure->SetBuildRecorded( true );
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize dstOffset ) -> void {

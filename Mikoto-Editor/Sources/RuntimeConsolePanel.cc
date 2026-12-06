@@ -41,7 +41,7 @@ namespace mikoto::editor {
     };
 
     static constexpr core::usize kCommandHistoryCapacity{ 100 };
-    static constexpr float kLogRowPadding{ 4.0f };
+    static constexpr float kLogRowPadding{ 8.0f };
     static constexpr float kCompactMetadataWidth{ 400.0f };
     static constexpr float kMinimalMetadataWidth{ 280.0f };
     static constexpr float kMessageDetailsWidth{ 680.0f };
@@ -118,14 +118,14 @@ namespace mikoto::editor {
             case core::ConsoleLogLevel::eDebug:
                 return LogAppearance{
                     .mIcon = ICON_MD_BUG_REPORT,
-                    .mColor = { 0.5f, 0.8f, 1.0f, 1.0f },
+                    .mColor = { 0.45f, 0.85f, 0.5f, 1.0f },
                     .mLevelKey = "runtime_console_debug",
                     .mLevelName = "DEBUG",
                 };
             case core::ConsoleLogLevel::eInfo:
                 return LogAppearance{
                     .mIcon = ICON_MD_INFO,
-                    .mColor = { 0.6f, 0.78f, 0.88f, 1.0f },
+                    .mColor = { 0.72f, 0.72f, 0.72f, 1.0f },
                     .mLevelKey = "runtime_console_info",
                     .mLevelName = "INFO",
                 };

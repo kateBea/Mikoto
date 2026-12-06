@@ -1,4 +1,7 @@
 {
+  "renderer_output_meshlets": "Meshlets (mesh shader)",
+  "renderer_output_meshlets_indexed": "Meshlets (indexed reference)",
+  "renderer_output_meshlets_help": "Color each meshlet. Uses existing mesh deformation, alpha coverage, depth and instance culling. Excludes procedural terrain, grass, particles and volumes. Mesh shaders require a supported GPU and the device feature request.",
   "renderer_gtao": "GTAO (Ground-truth ambient occlusion)",
   "renderer_gtao_radius": "Radius [m]",
   "renderer_gtao_falloff": "Falloff range",

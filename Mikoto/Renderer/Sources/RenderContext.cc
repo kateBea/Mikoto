@@ -82,6 +82,7 @@ namespace mikoto::renderer {
         constexpr eastl::pair<eastl::string_view, GpuFeatureSupportFlags> features[]{
             { "device_feature_raytracing_pipelines", GpuFeatureSupportFlagsBits::RayTracingPipelines },
             { "device_feature_ray_queries", GpuFeatureSupportFlagsBits::RayQueries },
+            { "device_feature_mesh_shaders", GpuFeatureSupportFlagsBits::MeshShaders },
             { "device_feature_draw_indirect_count", GpuFeatureSupportFlagsBits::DrawIndirectCount },
             { "device_feature_device_fault_reporting", GpuFeatureSupportFlagsBits::DeviceFaultReporting },
             { "device_feature_texture_compression", GpuFeatureSupportFlagsBits::BCTextureCompression },

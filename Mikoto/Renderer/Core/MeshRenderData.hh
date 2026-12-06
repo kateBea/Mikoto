@@ -44,6 +44,31 @@ namespace mikoto::renderer {
     };
     inline constexpr core::usize kMeshStreamCount{ static_cast<core::usize>( MeshStream::Count ) };
 
+    // Shared with MeshletDebug_Helpers.slang. Byte-sized local triangle indices
+    // address at most 64 vertices; 124 triangles fit both Vulkan and D3D12 limits.
+    inline constexpr core::u32 kMeshletMaxVertices{ 64 };
+    inline constexpr core::u32 kMeshletMaxTriangles{ 124 };
+
+    struct MeshletDescription {
+        core::u32 mVertexOffset{};
+        core::u32 mTriangleOffset{};
+        core::u32 mVertexCount{};
+        core::u32 mTriangleCount{};
+    };
+
+    struct MeshletTriangle {
+        core::u32 mVertexIndices{};
+        core::u32 mOriginalTriangle{};
+    };
+
+    struct MeshletStreams {
+        core::u64 mDescriptions{};
+        core::u64 mVertices{};
+        core::u64 mTriangles{};
+        core::u64 mTriangleMeshletIds{};
+        core::u32 mCount{};
+    };
+
     // Immutable upload source shared by instances and renderers. Attribute arrays
     // are packed once at import, rather than deinterleaved on the render thread.
     // Retaining CPU data allows a renderer/device to rebuild its arena without
@@ -58,6 +83,8 @@ namespace mikoto::renderer {
         auto UpdatePositions( eastl::span<const core::float3> positions ) -> void;
         ~MeshRenderData() override = default;
 
+        MKT_NODISCARD auto GetMeshletStreams() const -> const MeshletStreams &;
+        MKT_NODISCARD auto GetMeshletData() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetAttributes() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetIndices() const -> eastl::span<const core::u32>;
         MKT_NODISCARD auto GetVertexCount() const -> core::u32;
@@ -69,6 +96,11 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsSkinned() const -> bool;
 
     private:
+        auto BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+
+    private:
+        MeshletStreams mMeshlets{};
+        eastl::vector<core::ubyte> mMeshletData{};
         eastl::vector<core::u32> mIndices{};
         eastl::vector<core::ubyte> mAttributes{};
         eastl::array<core::u64, kMeshStreamCount> mOffsets{};

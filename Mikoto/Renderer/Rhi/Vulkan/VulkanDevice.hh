@@ -267,6 +267,8 @@ namespace mikoto::renderer::vulkan {
         auto DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset,
             core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
+        auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
         auto DispatchRays( const rhi::RayTracingDispatchDescription& desc ) -> void override;

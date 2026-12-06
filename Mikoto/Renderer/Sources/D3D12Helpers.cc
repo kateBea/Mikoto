@@ -271,6 +271,14 @@ namespace mikoto::renderer::d3d12 {
             bitCount++;
         }
 
+        if ( stage & rhi::ShaderFlagsBits::Task ) {
+            bitCount++;
+        }
+
+        if ( stage & rhi::ShaderFlagsBits::Mesh ) {
+            bitCount++;
+        }
+
         if ( bitCount > 1 ) {
             return D3D12_SHADER_VISIBILITY_ALL;
         }
@@ -294,6 +302,14 @@ namespace mikoto::renderer::d3d12 {
 
         if ( stage & rhi::ShaderFlagsBits::Domain ) {
             return D3D12_SHADER_VISIBILITY_DOMAIN;
+        }
+
+        if ( stage & rhi::ShaderFlagsBits::Task ) {
+            return D3D12_SHADER_VISIBILITY_AMPLIFICATION;
+        }
+
+        if ( stage & rhi::ShaderFlagsBits::Mesh ) {
+            return D3D12_SHADER_VISIBILITY_MESH;
         }
 
         // Note: Compute and Ray Tracing stages don't have separate explicit enum visibility values.

@@ -757,6 +757,7 @@ namespace mikoto::asset {
 
                 if ( needsSkeleton ) {
                     auto& binding{ mesh.mSkinBinding };
+                    binding.mIsRigidAttachment = !source.HasBones();
                     InitializeSkinningSpace( mesh.mTransform, binding );
 
                     if ( source.HasBones() ) {

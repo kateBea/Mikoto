@@ -52,6 +52,9 @@ namespace mikoto::renderer::rhi {
         eClosestHit,
         eMiss,
 
+        eTask,
+        eMesh,
+
         eCount
     };
 
@@ -569,6 +572,9 @@ namespace mikoto::renderer::rhi {
         static constexpr ShaderFlags AnyHit{ BIT_SET( 8 ) };
         static constexpr ShaderFlags ClosestHit{ BIT_SET( 9 ) };
         static constexpr ShaderFlags Miss{ BIT_SET( 10 ) };
+
+        static constexpr ShaderFlags Task{ BIT_SET( 11 ) };
+        static constexpr ShaderFlags Mesh{ BIT_SET( 12 ) };
 
         static constexpr ShaderFlags All{ ~0U };
     };

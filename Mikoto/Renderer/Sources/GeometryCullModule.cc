@@ -148,15 +148,21 @@ namespace mikoto::renderer {
         const auto attributes{ mesh->GetAttributes() };
 
         const auto attributeStart{ GetAlignedGeometryOffset( mAttributeBytes ) };
+        constexpr core::usize meshletAlignment{ 16 };
+        const auto meshletStart{ ( mMeshletBytes + meshletAlignment - 1 ) & ~( meshletAlignment - 1 ) };
+        const auto meshletData{ mesh->GetMeshletData() };
         constexpr core::usize attributeCapacity{ core::usize{ kVertexBufferSizeMB } * 1024 * 1024 };
         constexpr core::usize indexCapacity{ core::usize{ kIndexBufferSizeMB } * 1024 * 1024 / sizeof( core::u32 ) };
 
         if ( ( mFreeSlots.empty() && mAllocations.size() >= kMaxUniqueModels ) || attributeStart > attributeCapacity || attributes.size() > attributeCapacity - attributeStart ||
-             indices.size() > indexCapacity - mIndexCount ) {
+             indices.size() > indexCapacity - mIndexCount ||
+             meshletStart > attributeCapacity || meshletData.size() > attributeCapacity - meshletStart ) {
             MKT_THROW_RUNTIME_ERROR( "Scene geometry arena capacity exceeded. Increase the geometry buffer budgets." );
         }
 
         MeshAllocation allocation{};
+        allocation.mMeshlets = mesh->GetMeshletStreams();
+        allocation.mMeshletOffset = core::as<core::u32>( meshletStart );
         allocation.mFirstIndex = core::as<core::u32>( mIndexCount );
         allocation.mIndexCount = core::as<core::u32>( indices.size() );
         allocation.mAllocationIndex = mFreeSlots.empty() ? core::as<core::u32>( mAllocations.size() ) : mFreeSlots.back();
@@ -183,6 +189,7 @@ namespace mikoto::renderer {
 
         mAllocationIndices.emplace( mesh.GetPtr(), allocation.mAllocationIndex );
         mAttributeBytes = attributeStart + attributes.size();
+        mMeshletBytes = meshletStart + meshletData.size();
         mIndexCount += indices.size();
         return mAllocations[allocation.mAllocationIndex];
     }
@@ -197,6 +204,7 @@ namespace mikoto::renderer {
         mRepack = true;
         mUploadedCount = 0;
         mAttributeBytes = 0;
+        mMeshletBytes = 0;
         mIndexCount = 0;
     }
 
@@ -234,6 +242,7 @@ namespace mikoto::renderer {
         const auto &info{ blackboard.Get<GeometryCullModuleInfo>() };
         const auto repack{ [&] {
             mAttributeBytes = 0;
+            mMeshletBytes = 0;
             mIndexCount = 0;
 
             for ( core::usize index{}; index < mSources.size(); ++index ) {
@@ -246,6 +255,10 @@ namespace mikoto::renderer {
 
                 auto &allocation{ mAllocations[index] };
                 allocation.mFirstIndex = core::as<core::u32>( mIndexCount );
+                constexpr core::usize meshletAlignment{ 16 };
+                mMeshletBytes = ( mMeshletBytes + meshletAlignment - 1 ) & ~( meshletAlignment - 1 );
+                allocation.mMeshletOffset = core::as<core::u32>( mMeshletBytes );
+                mMeshletBytes += source->GetMeshletData().size();
                 const core::usize streams{ source->IsSkinned() ? kMeshStreamCount : core::as<core::usize>( MeshStream::Joints0 ) };
 
                 for ( core::usize stream{}; stream < streams; ++stream ) {
@@ -263,14 +276,19 @@ namespace mikoto::renderer {
             repack();
             ctx.ReplaceBufferStorage( info.mAttributeBuffer, mAttributeBytes );
             ctx.ReplaceBufferStorage( info.mIndexBuffer, mIndexCount * sizeof( core::u32 ) );
+
+            if ( info.mMeshletBuffer.mHandle ) {
+                ctx.ReplaceBufferStorage( info.mMeshletBuffer, mMeshletBytes );
+            }
         }
 
         const bool attributesMoved{ ctx.EnsureBufferCapacity( info.mAttributeBuffer, mAttributeBytes ) };
         const bool indicesMoved{ ctx.EnsureBufferCapacity( info.mIndexBuffer, mIndexCount * sizeof( core::u32 ) ) };
+        const bool meshletsMoved{ info.mMeshletBuffer.mHandle && ctx.EnsureBufferCapacity( info.mMeshletBuffer, mMeshletBytes ) };
 
         // Fresh allocations are filled from the retained mesh sources in the
         // following upload pass. No prefix copy or transition is hidden here.
-        if ( attributesMoved || indicesMoved ) {
+        if ( attributesMoved || indicesMoved || meshletsMoved ) {
             repack();
         }
 
@@ -297,6 +315,7 @@ namespace mikoto::renderer {
             const auto positionStream{ core::as<core::usize>( MeshStream::Position ) };
             const auto offset{ mAllocations[index].mStreamOffsets[positionStream] - source->GetOffsets()[positionStream] };
 
+            // Deformation leaves meshlet topology in its separate arena untouched.
             ctx.Copy( info.mAttributeBuffer, offset, attributes.data(), attributes.size() );
 
             mUploadedRevisions[index] = source->GetRevision();
@@ -320,6 +339,13 @@ namespace mikoto::renderer {
 
             ctx.Copy( info.mAttributeBuffer, attributeOffset, attributes.data(), attributes.size() );
             ctx.Copy( info.mIndexBuffer, core::usize{ allocation.mFirstIndex } * sizeof( core::u32 ), indices.data(), indices.size() * sizeof( core::u32 ) );
+
+            if ( info.mMeshletBuffer.mHandle ) {
+                const auto meshlets{ source->GetMeshletData() };
+                if ( !meshlets.empty() ) {
+                    ctx.Copy( info.mMeshletBuffer, allocation.mMeshletOffset, meshlets.data(), meshlets.size() );
+                }
+            }
 
             mUploadedRevisions[index] = source->GetRevision();
         }
@@ -482,6 +508,15 @@ namespace mikoto::renderer {
         // Create the resources
         auto &geometryFilterInfo{ graph.GetOrCreate<GeometryCullModuleInfo>() };
 
+        // Keep meshlet storage optional and under the same allocation/retirement
+        // policy as vertex/index data. Register it before pass setup runs.
+        if ( mMeshletViewEnabled ) {
+            geometryFilterInfo.mMeshletBuffer = graph.Create( FGBufferDescription{}
+                .SetName( "GeometryMeshletArena" )
+                .SetSizeBytes( 65'536 )
+                .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
+        }
+
         auto indirectCommandsDesc{ FGBufferDescription{}
             .SetName( "GeometryUnculledCommands_Buffer" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured |
@@ -611,6 +646,10 @@ namespace mikoto::renderer {
         const auto declareWrites{ [this]( FGNodeBuilder &builder, GeometryCullModuleInfo &data ) -> void {
             builder.UseResource( data.mAttributeBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
             builder.UseResource( data.mIndexBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+
+            if ( data.mMeshletBuffer.mHandle ) {
+                builder.UseResource( data.mMeshletBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            }
 
             for ( auto handle: { data.mInstanceBuffer, data.mDrawInstanceBuffer, mInstanceScratch, mMaterialScratch, mDrawInstanceScratch, mSubsurfaceScratch } ) {
                 builder.UseResource( handle, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
@@ -2864,6 +2903,42 @@ namespace mikoto::renderer {
                 .SetDrawCount( count )
                 .SetBuffer( cameraCulled ? mIndirectBuffer : mUnculledIndirectBuffer ) );
         }
+    }
+
+    auto GeometryCullModule::SetMeshletViewEnabled( bool enabled ) -> void {
+        mMeshletViewEnabled = enabled;
+    }
+
+    auto GeometryCullModule::GetMeshletDebugDraws() const -> eastl::vector<MeshletDebugDraw> {
+        eastl::vector<MeshletDebugDraw> draws{};
+
+        if ( !mMeshesVisible ) {
+            return draws;
+        }
+
+        draws.reserve( mIndirectCmds.size() );
+
+        for ( core::u32 index{}; index < mIndirectCmds.size(); ++index ) {
+            const auto &command{ mIndirectCmds[index] };
+            const auto slot{ mDrawInstances[command.mFirstInstance].mSlot };
+            const auto &state{ mInstanceStates[slot] };
+            const auto &allocation{ mGeometryAllocator.Get( state.mGeometryIndex ) };
+
+            if ( allocation.mMeshlets.mCount == 0 ) {
+                continue;
+            }
+
+            draws.push_back( MeshletDebugDraw{
+                .mDrawIndex = index,
+                .mFirstInstance = command.mFirstInstance,
+                .mInstanceCount = command.mInstanceCount,
+                .mMeshletOffset = allocation.mMeshletOffset,
+                .mColorSeed = allocation.mAllocationIndex,
+                .mMeshlets = allocation.mMeshlets,
+            } );
+        }
+
+        return draws;
     }
 
     auto GeometryCullModule::HasStylizedContours() const -> bool {

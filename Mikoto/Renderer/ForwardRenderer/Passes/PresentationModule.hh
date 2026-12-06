@@ -48,6 +48,8 @@ namespace mikoto::renderer {
         eDlssRoughness,
         eOverdraw,
         eClusterGrid,
+        eMeshlets,
+        eMeshletsIndexed,
         eCount,
     };
 

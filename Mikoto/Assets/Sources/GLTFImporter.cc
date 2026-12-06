@@ -1670,6 +1670,7 @@ namespace mikoto::asset {
 
                 return found->second;
             } };
+            binding.mIsRigidAttachment = !node.skinIndex.has_value();
             InitializeSkinningSpace( mesh.mTransform, binding );
 
             if ( node.skinIndex ) {

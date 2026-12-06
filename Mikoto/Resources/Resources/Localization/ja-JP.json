@@ -1,4 +1,7 @@
 {
+  "renderer_output_meshlets": "メッシュレット（メッシュシェーダー）",
+  "renderer_output_meshlets_indexed": "メッシュレット（インデックス参照）",
+  "renderer_output_meshlets_help": "メッシュレットごとに色分けします。既存の変形、アルファ、深度、インスタンスカリングを使用します。地形、草、パーティクル、ボリュームは対象外です。メッシュシェーダーには対応GPUとデバイス機能の有効化が必要です。",
   "renderer_gtao": "GTAO（環境遮蔽）",
   "renderer_gtao_radius": "半径 [m]",
   "renderer_gtao_falloff": "減衰範囲",

@@ -2938,6 +2938,12 @@ namespace mikoto::renderer::d3d12 {
             mDrawIndexedSignature.Get(), drawCount, arguments, offset, nullptr, 0 );
     }
 
+    auto CommandList::DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
+        MKT_BEGIN_PROFILER();
+        ++mCurrentRecordingContext->mStatistics.mDrawCallCount;
+        mCurrentRecordingContext->mCommandList->DispatchMesh( groupsX, groupsY, groupsZ );
+    }
+
     auto CommandList::Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
         MKT_BEGIN_PROFILER();
         ++mCurrentRecordingContext->mStatistics.mDispatchCallCount;

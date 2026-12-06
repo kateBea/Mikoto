@@ -15,9 +15,11 @@
 #include <cstring>
 
 #include <EASTL/numeric_limits.h>
+#include <ankerl/unordered_dense.h>
+#include <meshoptimizer.h>
 
-#include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/Profiler.hh>
 
 #include <Assets/Importer.hh>
 
@@ -28,7 +30,9 @@ namespace mikoto::renderer {
     static constexpr core::u64 kMeshTopologyHashPrime{ 1099511628211ull };
 
     MeshRenderData::MeshRenderData( const MeshRenderData& source )
-        : mIndices{ source.mIndices },
+        : mMeshlets{ source.mMeshlets },
+          mMeshletData{ source.mMeshletData },
+          mIndices{ source.mIndices },
           mAttributes{ source.mAttributes },
           mOffsets{ source.mOffsets },
           mSortCenter{ source.mSortCenter },
@@ -133,8 +137,128 @@ namespace mikoto::renderer {
             maximum = glm::max( maximum, vertex.mPosition );
         }
 
+        BuildMeshlets( vertices );
+
         mSortCenter = minimum * 0.5f + maximum * 0.5f;
         mBoundsExtent = maximum * 0.5f - minimum * 0.5f;
+    }
+
+    struct MeshletTriangleHash {
+        MKT_NODISCARD auto operator()( const eastl::array<core::u32, 3> &indices ) const -> core::usize;
+    };
+
+    auto MeshletTriangleHash::operator()( const eastl::array<core::u32, 3> &indices ) const -> core::usize {
+        core::u64 hash{ kMeshTopologyHashSeed };
+
+        for ( const auto index: indices ) {
+            hash = ( hash ^ index ) * kMeshTopologyHashPrime;
+        }
+
+        return static_cast<core::usize>( hash );
+    }
+
+    MKT_NODISCARD static auto GetMeshletTriangleKey( core::u32 first, core::u32 second, core::u32 third ) -> eastl::array<core::u32, 3> {
+        const eastl::array<core::u32, 3> indices{ first, second, third };
+        const eastl::array<core::u32, 3> rotatedOnce{ second, third, first };
+        const eastl::array<core::u32, 3> rotatedTwice{ third, first, second };
+        return eastl::min( indices, eastl::min( rotatedOnce, rotatedTwice ) );
+    }
+
+    template<typename Element>
+    static auto AppendMeshletStream( eastl::vector<core::ubyte> &attributes, const eastl::vector<Element> &elements ) -> core::u64 {
+        constexpr core::usize alignment{ 16 };
+        const auto offset{ ( attributes.size() + alignment - 1 ) & ~( alignment - 1 ) };
+        attributes.resize( offset + elements.size() * sizeof( Element ) );
+        std::memcpy( attributes.data() + offset, elements.data(), elements.size() * sizeof( Element ) );
+        return offset;
+    }
+
+    auto MeshRenderData::BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mIndices.size() % 3 != 0 ) {
+            // This optional triangle diagnostic must not reject an asset whose
+            // index stream was imported for another primitive topology.
+            return;
+        }
+
+        // Foundation builds local vertex remaps and micro-indices once during import.
+        // Keep that arrangement, without its virtual-geometry LOD/visibility-buffer policy.
+        // https://github.com/lukasino1214/foundation/blob/master/src/shader_library/meshlet.slang
+        // https://github.com/zeux/meshoptimizer#mesh-shading
+        const auto capacity{ meshopt_buildMeshletsBound( mIndices.size(), kMeshletMaxVertices, kMeshletMaxTriangles ) };
+        eastl::vector<meshopt_Meshlet> meshlets( capacity );
+        eastl::vector<core::u32> vertexIndices( capacity * kMeshletMaxVertices );
+        eastl::vector<unsigned char> localTriangles( capacity * kMeshletMaxTriangles * 3 );
+        const auto count{ meshopt_buildMeshlets( meshlets.data(), vertexIndices.data(), localTriangles.data(),
+            mIndices.data(), mIndices.size(), &vertices.front().mPosition.x, vertices.size(),
+            sizeof( asset::VertexDescription_Std430Alignment ), kMeshletMaxVertices, kMeshletMaxTriangles, 0.0f ) };
+        eastl::vector<MeshletDescription> descriptions{};
+        eastl::vector<MeshletTriangle> packedTriangles{};
+        eastl::vector<core::u32> triangleMeshletIds( mIndices.size() / 3 );
+        constexpr core::u32 invalidTriangle{ ~core::u32{} };
+        ankerl::unordered_dense::map<eastl::array<core::u32, 3>, core::u32, MeshletTriangleHash> sourceTriangles{};
+        eastl::vector<core::u32> nextDuplicate( triangleMeshletIds.size(), invalidTriangle );
+        sourceTriangles.reserve( triangleMeshletIds.size() );
+
+        // Preserve the original indexed order. This map is import-only and lets
+        // the indexed reference show the same meshlet colors, including duplicate faces.
+        for ( core::u32 triangle{}; triangle < triangleMeshletIds.size(); ++triangle ) {
+            const auto offset{ triangle * 3 };
+            const auto key{ GetMeshletTriangleKey( mIndices[offset], mIndices[offset + 1], mIndices[offset + 2] ) };
+            const auto [entry, inserted]{ sourceTriangles.try_emplace( key, invalidTriangle ) };
+            nextDuplicate[triangle] = entry->second;
+            entry->second = triangle;
+        }
+
+        descriptions.reserve( count );
+        packedTriangles.reserve( triangleMeshletIds.size() );
+        core::usize usedVertices{};
+
+        for ( core::u32 index{}; index < count; ++index ) {
+            const auto &meshlet{ meshlets[index] };
+            descriptions.push_back( MeshletDescription{
+                .mVertexOffset = meshlet.vertex_offset,
+                .mTriangleOffset = static_cast<core::u32>( packedTriangles.size() ),
+                .mVertexCount = meshlet.vertex_count,
+                .mTriangleCount = meshlet.triangle_count,
+            } );
+            usedVertices = eastl::max( usedVertices, core::usize{ meshlet.vertex_offset } + meshlet.vertex_count );
+
+            for ( core::u32 triangle{}; triangle < meshlet.triangle_count; ++triangle ) {
+                const auto offset{ meshlet.triangle_offset + triangle * 3 };
+                const core::u32 first{ localTriangles[offset] };
+                const core::u32 second{ localTriangles[offset + 1] };
+                const core::u32 third{ localTriangles[offset + 2] };
+                const auto base{ meshlet.vertex_offset };
+                auto &originalTriangle{ sourceTriangles.at( GetMeshletTriangleKey( vertexIndices[base + first],
+                    vertexIndices[base + second], vertexIndices[base + third] ) ) };
+                // Three local 8-bit indices share one uint. Keep the original
+                // primitive ID alongside it so both raster paths use identical
+                // fragment work and retain triangle identity after clustering.
+                packedTriangles.push_back( MeshletTriangle{
+                    .mVertexIndices = first | ( second << 8 ) | ( third << 16 ),
+                    .mOriginalTriangle = originalTriangle,
+                } );
+                triangleMeshletIds[originalTriangle] = index;
+                originalTriangle = nextDuplicate[originalTriangle];
+            }
+        }
+
+        vertexIndices.resize( usedVertices );
+        mMeshlets.mDescriptions = AppendMeshletStream( mMeshletData, descriptions );
+        mMeshlets.mVertices = AppendMeshletStream( mMeshletData, vertexIndices );
+        mMeshlets.mTriangles = AppendMeshletStream( mMeshletData, packedTriangles );
+        mMeshlets.mTriangleMeshletIds = AppendMeshletStream( mMeshletData, triangleMeshletIds );
+        mMeshlets.mCount = static_cast<core::u32>( count );
+    }
+
+    auto MeshRenderData::GetMeshletData() const -> eastl::span<const core::ubyte> {
+        return { mMeshletData.data(), mMeshletData.size() };
+    }
+
+    auto MeshRenderData::GetMeshletStreams() const -> const MeshletStreams & {
+        return mMeshlets;
     }
 
     auto MeshRenderData::GetAttributes() const -> eastl::span<const core::ubyte> {

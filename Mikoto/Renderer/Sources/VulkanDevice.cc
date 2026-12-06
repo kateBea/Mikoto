@@ -3128,6 +3128,13 @@ namespace mikoto::renderer::vulkan {
         vkCmdResolveImage2( mCurrentCommandBuffer, &info );
     }
 
+    auto CommandList::DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
+        MKT_BEGIN_PROFILER();
+        MKT_ASSERT( mIsRenderScopeActive, "Mesh dispatch requires an active rendering scope." );
+        ++mRecordingContext[mRecordingContextIndex].mStatistics.mDrawCallCount;
+        vkCmdDrawMeshTasksEXT( mCurrentCommandBuffer, groupsX, groupsY, groupsZ );
+    }
+
     auto CommandList::Dispatch( core::u32 x, core::u32 y, core::u32 z ) -> void {
         MKT_BEGIN_PROFILER();
 

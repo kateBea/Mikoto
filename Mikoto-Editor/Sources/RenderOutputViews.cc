@@ -48,6 +48,8 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eGBuffer_Normals, "editor_layer_normals", "Normals", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eGBuffer_Position, "editor_layer_positions", "Positions", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eWireframe, "editor_layer_wireframe", "Wireframe", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eMeshlets, "renderer_output_meshlets", "Meshlets (mesh shader)", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eMeshletsIndexed, "renderer_output_meshlets_indexed", "Meshlets (indexed reference)", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eOverdraw, "editor_layer_overdraw", "Mesh overdraw", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eDepthPrepass, "editor_layer_depth", "Depth", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::ePBRadiance_Output, "editor_layer_radiance", "Radiance", RenderOutputGroup::eGeneral },
@@ -86,6 +88,8 @@ namespace mikoto::editor {
         const auto *device{ renderer::RenderSystem::Get()->GetGpuDevice() };
         const bool rayTracing{ device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
                                device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) };
+        const bool meshShaders{ device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
+            device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders ) };
         const bool dlssInputs{ MIKOTO_ENABLE_DLSS && settings.mRayTracing.mPathTracingEnabled };
         const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.mBackend == renderer::DenoiserBackend::eNrd && renderer.IsDenoiserActive() };
         RenderOutputGroup group{};
@@ -105,6 +109,7 @@ namespace mikoto::editor {
 
             const bool available{ ( choice.mGroup != RenderOutputGroup::eDlssInputs || dlssInputs ) &&
                                   ( choice.mGroup != RenderOutputGroup::eNrdPreview || nrdPreview ) &&
+                                  ( choice.mType != renderer::FinalImageType::eMeshlets || meshShaders ) &&
                                   ( choice.mType != renderer::FinalImageType::eRayTracedAmbientOcclusion || rayTracing ) };
             // Normals/Depth occur both in the GBuffer and RR guide sections. Use
             // the output enum as the ID in every popup, independently of its label.
@@ -114,7 +119,10 @@ namespace mikoto::editor {
                      renderer.GetFinalImageType() == choice.mType ) ) {
                 composition = renderer.GetFinalImage( choice.mType );
             }
-            if ( choice.mType == renderer::FinalImageType::eOverdraw ) {
+            if ( choice.mType == renderer::FinalImageType::eMeshlets || choice.mType == renderer::FinalImageType::eMeshletsIndexed ) {
+                imgui::widget::ItemTooltip( MKT_LOC( "renderer_output_meshlets_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eOverdraw ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_overdraw_help" ).c_str() );
             }
             else if ( choice.mType == renderer::FinalImageType::eClusterHeatmap ) {

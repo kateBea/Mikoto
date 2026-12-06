@@ -180,7 +180,7 @@ namespace mikoto::asset {
             const auto& render{ mesh.GetRenderData() };
 
             if ( render && counted.insert( render.GetPtr() ).second ) {
-                mMemoryUsage.mCpuBytes += render->GetAttributes().size() + render->GetIndices().size_bytes();
+                mMemoryUsage.mCpuBytes += render->GetAttributes().size() + render->GetIndices().size_bytes() + render->GetMeshletData().size();
             }
 
             mMemoryUsage.mCpuBytes += mesh.GetCollisionVertices().capacity() * sizeof( core::float3 );

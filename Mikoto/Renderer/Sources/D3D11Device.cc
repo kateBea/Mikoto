@@ -1051,6 +1051,11 @@ namespace mikoto::renderer::d3d11 {
         MKT_THROW_RUNTIME_ERROR( "This backend does not support GPU indirect draw counts." );
     }
 
+    auto CommandList::DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
+        MKT_BEGIN_PROFILER();
+        MKT_THROW_RUNTIME_ERROR( "Mesh shaders are not supported by this backend." );
+    }
+
     auto CommandList::Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
         ++mStatistics.mDispatchCallCount;
         MKT_BEGIN_PROFILER();

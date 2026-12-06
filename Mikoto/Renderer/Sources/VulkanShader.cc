@@ -89,6 +89,12 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::ShaderType::eMiss:
                 kind = shaderc_miss_shader;
                 return true;
+            case renderer::rhi::ShaderType::eTask:
+                kind = shaderc_task_shader;
+                return true;
+            case renderer::rhi::ShaderType::eMesh:
+                kind = shaderc_mesh_shader;
+                return true;
             case renderer::rhi::ShaderType::eInvalid:
             case renderer::rhi::ShaderType::eCount:
                 return false;

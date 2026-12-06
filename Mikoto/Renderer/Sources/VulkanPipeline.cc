@@ -286,8 +286,11 @@ namespace mikoto::renderer::vulkan {
         pipelineInfo.pDynamicState = MKT_ADDRESSOF( mDynamicStateInfo );
 
         pipelineInfo.pNext = MKT_ADDRESSOF( renderingInfo );
-        pipelineInfo.pVertexInputState = MKT_ADDRESSOF( vertexInputInfo );
-        pipelineInfo.pInputAssemblyState = MKT_ADDRESSOF( mInputAssemblyInfo );
+        // VK_EXT_mesh_shader replaces vertex input and input assembly.
+        // https://docs.vulkan.org/samples/latest/samples/extensions/mesh_shader_culling/README.html
+        const bool usesMeshShader{ mDesc.mShaders.contains( rhi::ShaderType::eMesh ) };
+        pipelineInfo.pVertexInputState = usesMeshShader ? nullptr : MKT_ADDRESSOF( vertexInputInfo );
+        pipelineInfo.pInputAssemblyState = usesMeshShader ? nullptr : MKT_ADDRESSOF( mInputAssemblyInfo );
         pipelineInfo.pViewportState = MKT_ADDRESSOF( mViewportInfo );
         pipelineInfo.pRasterizationState = MKT_ADDRESSOF( mRasterizationInfo );
         pipelineInfo.pMultisampleState = MKT_ADDRESSOF( mMultisampleInfo );

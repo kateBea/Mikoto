@@ -185,6 +185,8 @@ namespace mikoto::renderer {
         auto Draw( core::u32 vertexCount, core::u32 instanceCount = 1 ) -> void;
         auto DrawIndirect( const DrawIndirectState &state ) -> void;
         auto DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void;
+        // Graphics work: requires a mesh pipeline and an active render scope.
+        auto DispatchMesh( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void;
         auto Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void;
 
         auto DispatchRays( core::u32 width, core::u32 height ) -> void;

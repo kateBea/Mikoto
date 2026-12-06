@@ -1,4 +1,7 @@
 {
+  "renderer_output_meshlets": "网格簇（网格着色器）",
+  "renderer_output_meshlets_indexed": "网格簇（索引参考）",
+  "renderer_output_meshlets_help": "按网格簇着色，保留现有变形、透明度覆盖、深度和实例剔除。不包含程序地形、草、粒子和体积。网格着色器需要兼容 GPU 并启用设备功能。",
   "renderer_gtao": "GTAO（环境光遮蔽）",
   "renderer_gtao_radius": "半径 [m]",
   "renderer_gtao_falloff": "衰减范围",

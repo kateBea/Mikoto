@@ -20,6 +20,8 @@ namespace mikoto::renderer {
         switch ( state ) {
             case FGPipelineStage::eUnknown:
                 return renderer::rhi::TextureLayoutBits::Unknown;
+            case FGPipelineStage::eTaskShader:
+            case FGPipelineStage::eMeshShader:
             case FGPipelineStage::eVertexShader:
             case FGPipelineStage::eHullShader:
             case FGPipelineStage::eDomainShader:

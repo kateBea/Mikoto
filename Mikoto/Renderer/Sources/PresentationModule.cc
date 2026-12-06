@@ -127,6 +127,11 @@ namespace mikoto::renderer {
                 return b.Get<PrepassModuleInfo>().mGBufferEmissiveTarget;
             case FinalImageType::eWireframe:
                 return b.Get<WireframeData>().mColorImage;
+            case FinalImageType::eMeshlets:
+            case FinalImageType::eMeshletsIndexed: {
+                const auto image{ b.Get<MeshletDebugViewData>().mColorImage };
+                return image.mHandle ? image : b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
+            }
             case FinalImageType::eOverdraw:
                 return b.Get<OverdrawDebugViewData>().mColorImage;
             case FinalImageType::eDepthPrepass:
@@ -276,6 +281,11 @@ namespace mikoto::renderer {
 
                 AddPresentImage( wireframeData.mColorImage );
                 AddPresentImage( blackboard.Get<OverdrawDebugViewData>().mColorImage );
+                const auto meshletImage{ blackboard.Get<MeshletDebugViewData>().mColorImage };
+
+                if ( meshletImage.mHandle ) {
+                    AddPresentImage( meshletImage );
+                }
 
                 AddPresentImage( shadingPassData.mTonemapColor );
                 AddPresentImage( shadingPassData.mColorImage );

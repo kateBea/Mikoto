@@ -658,6 +658,10 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::ShaderType::ePixel:
                 return VK_SHADER_STAGE_FRAGMENT_BIT;
 
+            case renderer::rhi::ShaderType::eTask:
+                return VK_SHADER_STAGE_TASK_BIT_EXT;
+            case renderer::rhi::ShaderType::eMesh:
+                return VK_SHADER_STAGE_MESH_BIT_EXT;
             case renderer::rhi::ShaderType::eCompute:
                 return VK_SHADER_STAGE_COMPUTE_BIT;
 
@@ -694,6 +698,10 @@ namespace mikoto::renderer::vulkan {
             case VK_SHADER_STAGE_FRAGMENT_BIT:
                 return renderer::rhi::ShaderType::ePixel;
 
+            case VK_SHADER_STAGE_TASK_BIT_EXT:
+                return rhi::ShaderType::eTask;
+            case VK_SHADER_STAGE_MESH_BIT_EXT:
+                return rhi::ShaderType::eMesh;
             case VK_SHADER_STAGE_COMPUTE_BIT:
                 return renderer::rhi::ShaderType::eCompute;
 
@@ -1124,6 +1132,14 @@ namespace mikoto::renderer::vulkan {
 
         if ( visibility & renderer::rhi::ShaderFlagsBits::Compute ) {
             flags |= VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+
+        if ( visibility & rhi::ShaderFlagsBits::Task ) {
+            flags |= VK_SHADER_STAGE_TASK_BIT_EXT;
+        }
+
+        if ( visibility & rhi::ShaderFlagsBits::Mesh ) {
+            flags |= VK_SHADER_STAGE_MESH_BIT_EXT;
         }
 
         if ( visibility & renderer::rhi::ShaderFlagsBits::Geometry ) {

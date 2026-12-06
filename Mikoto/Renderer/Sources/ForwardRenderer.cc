@@ -100,6 +100,11 @@ namespace mikoto::renderer {
         };
 
         ConfigureRenderState();
+        mState->mDebugPasses.SetMeshletDebugViewEnabled(
+            mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed,
+            mFinalImageType == FinalImageType::eMeshlets );
+        mState->mGeometryManagement.SetMeshletViewEnabled(
+            mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed );
         mState->mVolumeModule.RegisterUpload( *mState->mFrameGraph );
 
         // Static procedural textures: generate and export once per graph lifetime.
@@ -124,6 +129,9 @@ namespace mikoto::renderer {
         ConfigureSharedExecutionPolicies();
         mState->mPresentationModule.SetFinalImageTarget( mFinalImageType );
         mState->mDebugPasses.SetOverdrawDebugViewEnabled( mFinalImageType == FinalImageType::eOverdraw );
+        mState->mDebugPasses.SetMeshletDebugViewEnabled(
+            mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed,
+            mFinalImageType == FinalImageType::eMeshlets );
         SetEnablePolygonComplexity( mPolygonComplexity );
     }
 
@@ -269,6 +277,7 @@ namespace mikoto::renderer {
         // replace the beauty image just as in raster. Screen text and GUI remain
         // overlays on whichever attachment the user selects.
         mState->mDebugPasses.RegisterOverdrawDebugView( *mState->mFrameGraph );
+        mState->mDebugPasses.RegisterMeshletDebugView( *mState->mFrameGraph );
         mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
         mState->mGuiModule.RegisterUploadPass( *mState->mFrameGraph );
@@ -459,6 +468,7 @@ namespace mikoto::renderer {
 
         // Final output, editor overlays, screen text, and presentation.
         mState->mDebugPasses.RegisterOverdrawDebugView( *mState->mFrameGraph );
+        mState->mDebugPasses.RegisterMeshletDebugView( *mState->mFrameGraph );
         mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
         mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
         mState->mDebugOverlayModule.RegisterPhysicsDebugger( *mState->mFrameGraph );
@@ -718,7 +728,9 @@ namespace mikoto::renderer {
             }
 
             auto pending{ eastl::move( mPendingRenderState ) };
-            const bool current{ SameRenderGraphSettings( pending->mSettings, mSettings ) &&
+            const bool meshletView{ mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed };
+            const bool pendingMeshletView{ pending->mState->mFrameGraph->GetData<MeshletDebugViewData>().mColorImage.mHandle != 0 };
+            const bool current{ meshletView == pendingMeshletView && SameRenderGraphSettings( pending->mSettings, mSettings ) &&
                                 pending->mState->mTargetResolution == mTargetResolution &&
                                 pending->mEnvironmentAllocated == mEnvironmentAllocated &&
                                 pending->mSubsurfaceAllocated == mSubsurfaceAllocated && pending->mFogAllocated == mFogAllocated &&
@@ -1086,7 +1098,13 @@ namespace mikoto::renderer {
             mSettings.mDenoiser.mReconstructionGuides = reconstruction;
             mRebuildPending |= !SameRenderGraphSettings( previous, mSettings );
         }
+        // Meshlet resources are lazy. Entering/leaving rebuilds off-thread;
+        // switching between the two comparisons only selects another pipeline.
+        const bool previousMeshletView{ mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed };
+        const bool meshletView{ type == FinalImageType::eMeshlets || type == FinalImageType::eMeshletsIndexed };
+        mRebuildPending |= previousMeshletView != meshletView;
         mFinalImageType = type;
+        mState->mDebugPasses.SetMeshletDebugViewEnabled( meshletView, type == FinalImageType::eMeshlets );
         mState->mDebugPasses.SetOverdrawDebugViewEnabled( type == FinalImageType::eOverdraw );
         mState->mPresentationModule.SetFinalImageTarget( type );
 

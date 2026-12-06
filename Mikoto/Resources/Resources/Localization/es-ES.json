@@ -1,4 +1,7 @@
 {
+  "renderer_output_meshlets": "Meshlets (sombreador de malla)",
+  "renderer_output_meshlets_indexed": "Meshlets (referencia indexada)",
+  "renderer_output_meshlets_help": "Colorea cada meshlet. Conserva deformación, cobertura alfa, profundidad y descarte de instancias. No incluye terreno procedural, hierba, partículas ni volúmenes. Requiere una GPU compatible y la función del dispositivo activada.",
   "renderer_gtao": "GTAO (Oclusión ambiental)",
   "renderer_gtao_radius": "Radio [m]",
   "renderer_gtao_falloff": "Rango de atenuación",

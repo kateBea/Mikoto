@@ -17,6 +17,10 @@
 
 #include <EASTL/vector.h>
 
+#include <ankerl/unordered_dense.h>
+
+#include <Assets/AssetModel.hh>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -87,6 +91,13 @@ namespace mikoto::renderer {
         FGPipelineHandle mResolvePipeline{};
     };
 
+    struct MeshletDebugViewData {
+        FGTextureHandle mColorImage{};
+        FGTextureHandle mDepthImage{};
+        FGPipelineHandle mIndexedPipeline{};
+        FGPipelineHandle mMeshPipeline{};
+    };
+
     class GeometryCullModule;
 
     class DebugModule {
@@ -97,6 +108,8 @@ namespace mikoto::renderer {
 
         auto SetGeometryManager( GeometryCullModule& geometry ) -> void;
         auto SetOverdrawDebugViewEnabled( bool enabled ) -> void;
+        auto SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void;
+        auto RegisterMeshletDebugView( FrameGraph &graph ) -> void;
 
         // Camera-space mesh coverage: hidden surfaces contribute because depth testing is off.
         auto RegisterOverdrawDebugView( FrameGraph& graph ) -> void;
@@ -113,6 +126,15 @@ namespace mikoto::renderer {
         auto RegisterInfoOverlayPass( FrameGraph& graph ) -> void;
 
     private:
+        struct ArmatureModel {
+            asset::ModelHandle mModel{};
+            eastl::vector<eastl::vector<core::i32>> mBoneParents{};
+            bool mUsedThisFrame{};
+        };
+
+        // Builds topology on first use and retains its immutable model until the
+        // diagnostic is disabled, the scene changes, or the model leaves the view.
+        MKT_NODISCARD auto GetArmatureBoneParents( const asset::ModelHandle &model ) -> const eastl::vector<eastl::vector<core::i32>> &;
         auto GatherArmatures() -> void;
         auto GatherInfoOverlay( CommandContext& ctx, FrameGraph& graph ) -> void;
 
@@ -121,6 +143,8 @@ namespace mikoto::renderer {
 
         GeometryCullModule* mGeometry{};
         bool mOverdrawDebugViewEnabled{};
+        bool mMeshletDebugViewEnabled{};
+        bool mUseMeshShaderDebugView{};
 
         bool mInfoOverlayEnabled{};
         FontHandle mInfoFont{};
@@ -132,6 +156,7 @@ namespace mikoto::renderer {
         const scene::Scene* mScene{};
         
         eastl::vector<ArmatureBone> mArmatureBones{};
+        ankerl::unordered_dense::map<const asset::Model *, ArmatureModel> mArmatureModels{};
         ArmatureDebugMode mArmatureMode{ ArmatureDebugMode::eDisabled };
         
         renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };

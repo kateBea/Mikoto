@@ -41,6 +41,7 @@
 #include <Animation/AnimationSystem.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
@@ -268,12 +269,304 @@ namespace mikoto::renderer {
             } );
     }
 
+    auto DebugModule::SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void {
+        mMeshletDebugViewEnabled = enabled;
+        mUseMeshShaderDebugView = useMeshShader;
+    }
+
+    auto DebugModule::RegisterMeshletDebugView( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<MeshletDebugViewData>() };
+
+        // Selecting/leaving this diagnostic rebuilds the graph. Normal rendering
+        // keeps neither these attachments nor the two diagnostic pipelines alive.
+        if ( !mMeshletDebugViewEnabled ) {
+            return;
+        }
+
+        const auto dimensions{ rhi::InferDimensions( mResolution ) };
+        info.mColorImage = graph.Create( FGTextureDescription{}
+            .SetName( "Meshlets_Color" )
+            .SetWidth( dimensions.first )
+            .SetHeight( dimensions.second )
+            .SetFormat( rhi::Format::eRGBA8_UNORM )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+        info.mDepthImage = graph.Create( FGTextureDescription{}
+            .SetName( "Meshlets_Depth" )
+            .SetWidth( dimensions.first )
+            .SetHeight( dimensions.second )
+            .SetFormat( rhi::Format::eD32 )
+            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget ) );
+
+        auto pipeline{ FGPipelineDescription{}
+            .SetName( "Meshlets_Indexed_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( true )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eRGBA8_UNORM )
+            .PushShader( "MeshletDebug_Vert.slang", FGStageType::eVertex )
+            .PushShader( "MeshletDebug_Frag.slang", FGStageType::ePixel ) };
+        info.mIndexedPipeline = graph.Create( pipeline );
+        const auto *device{ RenderSystem::Get()->GetGpuDevice() };
+        const bool meshShadersAvailable{ device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
+            device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) };
+
+        if ( meshShadersAvailable ) {
+            pipeline.mShaders.erase( FGStageType::eVertex );
+            pipeline.SetName( "Meshlets_MeshShader_Pipeline" );
+            pipeline.PushShader( "MeshletDebug_Mesh.slang", FGStageType::eMesh );
+            info.mMeshPipeline = graph.Create( pipeline );
+        }
+
+        graph.RegisterPass(
+            "Meshlets_Debug",
+            FGPassType::eGraphics,
+            [meshShadersAvailable]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
+                const auto &data{ blackboard.Get<MeshletDebugViewData>() };
+                const auto declareGeometry{ [&]( FGPipelineStage stage ) {
+                    for ( auto buffer: { geometry.mGeometryBuffer, geometry.mAttributeBuffer,
+                              geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer } ) {
+                        builder.UseResource( buffer, stage, FGResourceAccess::eRead );
+                    }
+
+                    builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, stage, FGResourceAccess::eRead );
+                } };
+                declareGeometry( FGPipelineStage::eVertexShader );
+
+                if ( meshShadersAvailable ) {
+                    declareGeometry( FGPipelineStage::eMeshShader );
+                    builder.UseResource( geometry.mMeshletBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
+                    builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
+                }
+
+                builder.UseResource( geometry.mMeshletBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+                builder.UseResource( data.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+                builder.UseResource( data.mDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
+            },
+            [this, meshShadersAvailable]( CommandContext &context, core::Blackboard &blackboard ) {
+                if ( !mMeshletDebugViewEnabled || !mGeometry ) {
+                    return;
+                }
+
+                const auto &data{ blackboard.Get<MeshletDebugViewData>() };
+                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
+                const bool useMeshShader{ meshShadersAvailable && mUseMeshShaderDebugView };
+                // Shared with MeshletDebug_Helpers.slang; arena-relative metadata
+                // is resolved against the current storage after any growth/repack.
+                struct Parameters {
+                    core::u64 mGeometry{};
+                    core::u64 mSkinning{};
+                    core::u64 mAttributes{};
+                    core::u64 mCamera{};
+                    core::u64 mMaterials{};
+                    core::u64 mMeshlets{};
+                    core::u64 mMeshletVertices{};
+                    core::u64 mMeshletTriangles{};
+                    core::u64 mTriangleMeshletIds{};
+                    core::u64 mDrawCommands{};
+                    core::u32 mDrawIndex{};
+                    core::u32 mFirstInstance{};
+                    core::u32 mMeshletOffset{};
+                    core::u32 mInstanceOffset{};
+                    core::u32 mColorSeed{};
+                    core::u32 mSampler{};
+                } parameters{
+                    .mGeometry = context.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
+                    .mSkinning = context.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
+                    .mAttributes = context.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
+                    .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mMaterials = context.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
+                    .mDrawCommands = context.GetDeviceBufferAddress( geometry.mIndirectBuffer ),
+                    .mSampler = context.PushSampler( geometry.mMaterialSampler ),
+                };
+
+                const auto dimensions{ rhi::InferDimensions( mResolution ) };
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                    .AddRenderTarget( data.mColorImage, rhi::Color{ 0.02f, 0.02f, 0.025f, 1.0f }, rhi::LoadOp::eClear )
+                    .AddDepthTarget( data.mDepthImage, rhi::LoadOp::eClear ) );
+                context.SetViewportState( rhi::ViewportState{}
+                    .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+                context.BindPipeline( useMeshShader ? data.mMeshPipeline : data.mIndexedPipeline );
+
+                const auto meshletArena{ context.GetDeviceBufferAddress( geometry.mMeshletBuffer ) };
+
+                for ( const auto &draw: mGeometry->GetMeshletDebugDraws() ) {
+                    const auto meshBase{ meshletArena + draw.mMeshletOffset };
+                    parameters.mMeshlets = meshBase + draw.mMeshlets.mDescriptions;
+                    parameters.mMeshletVertices = meshBase + draw.mMeshlets.mVertices;
+                    parameters.mMeshletTriangles = meshBase + draw.mMeshlets.mTriangles;
+                    parameters.mTriangleMeshletIds = meshBase + draw.mMeshlets.mTriangleMeshletIds;
+                    parameters.mDrawIndex = draw.mDrawIndex;
+                    parameters.mFirstInstance = draw.mFirstInstance;
+                    parameters.mColorSeed = draw.mColorSeed;
+
+                    if ( !useMeshShader ) {
+                        context.PushConstants( parameters );
+                        context.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                            .SetIndexBuffer( geometry.mIndexBuffer )
+                            .SetBuffer( geometry.mIndirectBuffer )
+                            .SetFirstDraw( draw.mDrawIndex )
+                            .SetDrawCount( 1 ) );
+                        continue;
+                    }
+
+                    // Bound each axis and the total workgroups conservatively for
+                    // both APIs. The shader rejects batches culled by the existing
+                    // frustum/Hi-Z passes; there is no CPU visibility readback.
+                    // This first path deliberately has no task-stage meshlet compaction.
+                    constexpr core::u32 maxDispatchGroups{ 65'535 };
+
+                    for ( core::u32 meshlet{}; meshlet < draw.mMeshlets.mCount; ) {
+                        const auto meshletCount{ eastl::min( maxDispatchGroups, draw.mMeshlets.mCount - meshlet ) };
+                        const auto instanceLimit{ maxDispatchGroups / meshletCount };
+                        parameters.mMeshletOffset = meshlet;
+
+                        for ( core::u32 instance{}; instance < draw.mInstanceCount; ) {
+                            const auto instanceCount{ eastl::min( instanceLimit, draw.mInstanceCount - instance ) };
+                            parameters.mInstanceOffset = instance;
+                            context.PushConstants( parameters );
+                            context.DispatchMesh( meshletCount, instanceCount, 1 );
+                            instance += instanceCount;
+                        }
+
+                        meshlet += meshletCount;
+                    }
+                }
+
+                context.EndRender();
+            } );
+    }
+
     auto DebugModule::SetScene( const scene::Scene* scene ) -> void {
+        if ( mScene != scene ) {
+            mArmatureModels.clear();
+            mArmatureBones.clear();
+        }
+
         mScene = scene;
     }
 
     auto DebugModule::SetArmatureMode( ArmatureDebugMode mode ) -> void {
+        if ( mArmatureMode == mode ) {
+            return;
+        }
+
         mArmatureMode = mode;
+
+        if ( mode == ArmatureDebugMode::eDisabled ) {
+            mArmatureModels.clear();
+            mArmatureBones.clear();
+        }
+    }
+
+    MKT_NODISCARD static auto GetDeformBoneParents( eastl::span<const core::i16> parents,
+        eastl::span<const core::u8> deformJoints ) -> eastl::vector<core::i32> {
+        eastl::vector<core::i32> boneParents( parents.size(), -1 );
+
+        for ( core::usize joint{}; joint < parents.size(); ++joint ) {
+            if ( !deformJoints[joint] ) {
+                continue;
+            }
+
+            core::i32 ancestor{ parents[joint] };
+
+            while ( ancestor >= 0 && !deformJoints[ancestor] ) {
+                ancestor = parents[ancestor];
+            }
+
+            if ( ancestor < 0 ) {
+                continue;
+            }
+
+            // Preserve intermediate joints between deforming bones. Scene/unit
+            // ancestors above the deforming root remain in pose evaluation only.
+            for ( auto child{ core::as<core::i32>( joint ) }; child != ancestor; child = parents[child] ) {
+                boneParents[child] = parents[child];
+            }
+        }
+
+        return boneParents;
+    }
+
+    auto DebugModule::GetArmatureBoneParents( const asset::ModelHandle &model ) -> const eastl::vector<eastl::vector<core::i32>> & {
+        const auto [entry, inserted]{ mArmatureModels.try_emplace( model.GetPtr() ) };
+        auto &cached{ entry->second };
+        cached.mUsedThisFrame = true;
+
+        if ( !inserted ) {
+            return cached.mBoneParents;
+        }
+
+        cached.mModel = model;
+        cached.mBoneParents.resize( model->GetRigs().size() );
+        eastl::vector<eastl::vector<core::u8>> deformJoints( model->GetRigs().size() );
+
+        for ( core::u32 rig{}; rig < deformJoints.size(); ++rig ) {
+            const auto *skeleton{ model->GetSkeleton( rig ) };
+            const auto *ozz{ skeleton ? skeleton->GetOzzSkeleton() : nullptr };
+
+            if ( ozz ) {
+                deformJoints[rig].resize( ozz->num_joints() );
+            }
+        }
+
+        // Ozz also evaluates imported mesh nodes and control roots. Draw the
+        // hierarchy connecting joints that actually influence the skin, excluding
+        // synthetic rigid-attachment bindings. The palette index must first map
+        // through this mesh's binding into its rig-local Ozz joint index.
+        // https://github.khronos.org/glTF-Tutorials/gltfTutorial/gltfTutorial_020_Skins.html#the-skinning-joints-and-weights
+        // This vertex scan is debug-only, once per immutable model and view cache.
+        constexpr core::u32 influencesPerVector{ 4 };
+        constexpr core::u32 influenceCount{ influencesPerVector * 2 };
+
+        for ( core::usize meshIndex{}; meshIndex < model->GetMeshNodeCount(); ++meshIndex ) {
+            const auto &mesh{ model->GetMeshNode( meshIndex ) };
+            const auto &binding{ mesh.GetSkinBinding() };
+
+            if ( binding.mIsRigidAttachment || binding.mRigIndex >= deformJoints.size() ) {
+                continue;
+            }
+
+            auto &used{ deformJoints[binding.mRigIndex] };
+
+            for ( const auto &vertex: mesh.GetSkinningVertices() ) {
+                for ( core::u32 influence{}; influence < influenceCount; ++influence ) {
+                    const auto component{ influence % influencesPerVector };
+                    const auto paletteJoint{ influence < influencesPerVector ? vertex.mJoints0[component] : vertex.mJoints1[component] };
+                    const auto weight{ influence < influencesPerVector ? vertex.mWeights0[component] : vertex.mWeights1[component] };
+
+                    if ( weight <= 0.0f || paletteJoint >= binding.mJoints.size() ) {
+                        continue;
+                    }
+
+                    const auto joint{ binding.mJoints[paletteJoint].mSkeletonJoint };
+
+                    if ( joint < used.size() ) {
+                        used[joint] = 1;
+                    }
+                }
+            }
+        }
+
+        for ( core::u32 rig{}; rig < deformJoints.size(); ++rig ) {
+            const auto *skeleton{ model->GetSkeleton( rig ) };
+            const auto *ozz{ skeleton ? skeleton->GetOzzSkeleton() : nullptr };
+
+            if ( ozz ) {
+                const auto parents{ ozz->joint_parents() };
+                cached.mBoneParents[rig] = GetDeformBoneParents( { parents.data(), parents.size() }, deformJoints[rig] );
+            }
+        }
+
+        return cached.mBoneParents;
     }
 
     auto DebugModule::GatherArmatures() -> void {
@@ -282,6 +575,10 @@ namespace mikoto::renderer {
 
         if ( !mScene || !animations || mArmatureMode == ArmatureDebugMode::eDisabled ) {
             return;
+        }
+
+        for ( auto &[model, cached]: mArmatureModels ) {
+            cached.mUsedThisFrame = false;
         }
 
         // Draw each animator's rigs once. Submeshes already share these model-space poses.
@@ -293,18 +590,20 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            if ( mArmatureBones.size() == kMaxArmatureBones ) {
+                break;
+            }
+
             const auto model{ animator->GetModel() };
+            const auto &rigParents{ GetArmatureBoneParents( model ) };
             const float4 color{ 0.78f, 0.86f, 0.94f, 1 };
 
             for ( u32 rig{}; rig < model->GetRigs().size(); ++rig ) {
-                const auto* skeleton{ model->GetSkeleton( rig ) };
-                const auto* ozz{ skeleton ? skeleton->GetOzzSkeleton() : nullptr };
-
-                if ( !ozz ) {
-                    continue;
+                if ( mArmatureBones.size() == kMaxArmatureBones ) {
+                    break;
                 }
 
-                const auto parents{ ozz->joint_parents() };
+                const auto &parents{ rigParents[rig] };
                 const auto& pose{ animator->GetJointModelMatrices( rig ) };
 
                 for ( usize joint{}; joint < parents.size() && joint < pose.size(); ++joint ) {
@@ -318,12 +617,21 @@ namespace mikoto::renderer {
 
                     if ( BuildArmatureBone( pose[parent], pose[joint], transform.GetWorldTransform(), color, bone ) ) {
                         if ( mArmatureBones.size() == kMaxArmatureBones ) {
-                            return;
+                            break;
                         }
 
                         mArmatureBones.push_back( bone );
                     }
                 }
+            }
+        }
+
+        for ( auto entry{ mArmatureModels.begin() }; entry != mArmatureModels.end(); ) {
+            if ( !entry->second.mUsedThisFrame ) {
+                entry = mArmatureModels.erase( entry );
+            }
+            else {
+                ++entry;
             }
         }
     }

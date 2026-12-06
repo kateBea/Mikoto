@@ -83,15 +83,12 @@ namespace mikoto::renderer::d3d12 {
             mD3D12PipelineDesc.InputLayout.pInputElementDescs = inputLayout->GetInputElements();
         }
 
-        // Vertex Shader
-        MKT_ASSERT( mDesc.mShaders.contains( renderer::rhi::ShaderType::eVertex ),
-            "Vertex shader stage is required to construct the graphics pipeline." );
-
-        Shader* vertexShader{ core::checked_cast<Shader*>( mDesc.mShaders.at( renderer::rhi::ShaderType::eVertex ).GetPtr() ) };
-        D3D12_SHADER_BYTECODE vsBytecode{};
-        vsBytecode.pShaderBytecode = vertexShader->GetContents();
-        vsBytecode.BytecodeLength = vertexShader->GetContentsByteSize();
-        mD3D12PipelineDesc.VS = vsBytecode;// NOTE: this is safe because the struct gets copied
+        if ( !mDesc.mShaders.contains( rhi::ShaderType::eMesh ) ) {
+            MKT_ASSERT( mDesc.mShaders.contains( rhi::ShaderType::eVertex ),
+                "A graphics pipeline requires a vertex or mesh shader." );
+            const auto* vertexShader{ core::checked_cast<const Shader*>( mDesc.mShaders.at( rhi::ShaderType::eVertex ).GetPtr() ) };
+            mD3D12PipelineDesc.VS = { vertexShader->GetContents(), vertexShader->GetContentsByteSize() };
+        }
 
         // Pixel Shader
         if ( mDesc.mShaders.contains( renderer::rhi::ShaderType::ePixel ) ) {
@@ -249,9 +246,42 @@ namespace mikoto::renderer::d3d12 {
             mD3D12PipelineDesc.pRootSignature = device->GetEmptyRootSignature();
         }
 
-        const auto result{ d3d12Device->CreateGraphicsPipelineState(
-            &mD3D12PipelineDesc,
-            IID_PPV_ARGS( &mPipelineState ) ) };
+        HRESULT result{};
+
+        if ( mDesc.mShaders.contains( rhi::ShaderType::eMesh ) ) {
+            // MS/AS require a pipeline stream rather than the legacy VS descriptor.
+            // The common root signature and translated raster/depth/blend state stay shared.
+            // https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html#pipeline-state-objects
+            D3DX12_MESH_SHADER_PIPELINE_STATE_DESC meshDescription{};
+            meshDescription.pRootSignature = mD3D12PipelineDesc.pRootSignature;
+            const auto* meshShader{ core::checked_cast<const Shader*>( mDesc.mShaders.at( rhi::ShaderType::eMesh ).GetPtr() ) };
+            meshDescription.MS = { meshShader->GetContents(), meshShader->GetContentsByteSize() };
+
+            if ( mDesc.mShaders.contains( rhi::ShaderType::eTask ) ) {
+                const auto* taskShader{ core::checked_cast<const Shader*>( mDesc.mShaders.at( rhi::ShaderType::eTask ).GetPtr() ) };
+                meshDescription.AS = { taskShader->GetContents(), taskShader->GetContentsByteSize() };
+            }
+
+            meshDescription.PS = mD3D12PipelineDesc.PS;
+            meshDescription.BlendState = mD3D12PipelineDesc.BlendState;
+            meshDescription.SampleMask = mD3D12PipelineDesc.SampleMask;
+            meshDescription.RasterizerState = mD3D12PipelineDesc.RasterizerState;
+            meshDescription.DepthStencilState = mD3D12PipelineDesc.DepthStencilState;
+            meshDescription.PrimitiveTopologyType = mD3D12PipelineDesc.PrimitiveTopologyType;
+            meshDescription.NumRenderTargets = mD3D12PipelineDesc.NumRenderTargets;
+            std::memcpy( meshDescription.RTVFormats, mD3D12PipelineDesc.RTVFormats, sizeof( meshDescription.RTVFormats ) );
+            meshDescription.DSVFormat = mD3D12PipelineDesc.DSVFormat;
+            meshDescription.SampleDesc = mD3D12PipelineDesc.SampleDesc;
+            CD3DX12_PIPELINE_MESH_STATE_STREAM meshStream{ meshDescription };
+            const D3D12_PIPELINE_STATE_STREAM_DESC streamDescription{
+                .SizeInBytes = sizeof( meshStream ),
+                .pPipelineStateSubobjectStream = &meshStream,
+            };
+            result = d3d12Device->CreatePipelineState( &streamDescription, IID_PPV_ARGS( &mPipelineState ) );
+        }
+        else {
+            result = d3d12Device->CreateGraphicsPipelineState( &mD3D12PipelineDesc, IID_PPV_ARGS( &mPipelineState ) );
+        }
 
         if ( FAILED( result ) ) {
             for ( const auto& [stage, handle]: mDesc.mShaders ) {

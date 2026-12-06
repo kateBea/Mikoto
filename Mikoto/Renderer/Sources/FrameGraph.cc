@@ -68,6 +68,10 @@ namespace mikoto::renderer {
                 return renderer::rhi::ShaderType::eVertex;
             case FGStageType::ePixel:
                 return renderer::rhi::ShaderType::ePixel;
+            case FGStageType::eTask:
+                return rhi::ShaderType::eTask;
+            case FGStageType::eMesh:
+                return rhi::ShaderType::eMesh;
             case FGStageType::eCompute:
                 return renderer::rhi::ShaderType::eCompute;
             default:;

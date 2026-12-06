@@ -120,6 +120,8 @@ namespace mikoto::renderer {
         eIndirectArgument,
 
         eVertexShader,
+        eTaskShader,
+        eMeshShader,
         ePixelShader,
         eHullShader,
         eDomainShader,

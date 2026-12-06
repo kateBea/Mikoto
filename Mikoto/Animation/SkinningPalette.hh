@@ -47,6 +47,8 @@ namespace mikoto::animation {
         // Selects the pose within the model instance's animator. Joint indices
         // below are local to this rig, never a merged scene-wide skeleton.
         core::u32 mRigIndex{};
+        // Synthetic one-joint bindings let rigid scene/mesh nodes follow animation.
+        bool mIsRigidAttachment{};
         core::float4x4 mInverseMeshBind{ 1.0f };
         eastl::vector<SkinJointBinding> mJoints{};
 

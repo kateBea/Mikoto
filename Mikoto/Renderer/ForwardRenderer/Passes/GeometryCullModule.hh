@@ -214,6 +214,17 @@ namespace mikoto::renderer {
         core::u32 mAllocationIndex{};
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
+        MeshletStreams mMeshlets{};
+        core::u32 mMeshletOffset{};
+    };
+
+    struct MeshletDebugDraw {
+        core::u32 mDrawIndex{};
+        core::u32 mFirstInstance{};
+        core::u32 mInstanceCount{};
+        core::u32 mMeshletOffset{};
+        core::u32 mColorSeed{};
+        MeshletStreams mMeshlets{};
     };
 
     class GeometryAllocator {
@@ -248,6 +259,7 @@ namespace mikoto::renderer {
         core::usize mIndexCount{};
         core::usize mUploadedCount{};
         core::usize mAttributeBytes{};
+        core::usize mMeshletBytes{};
     };
 
     // CPU world-space results shared by every view of one scene. No component
@@ -285,6 +297,7 @@ namespace mikoto::renderer {
         FGBufferHandle mSkinningBuffer{};
         FGBufferHandle mSkinningCacheBuffer{};
         FGBufferHandle mAttributeBuffer{};
+        FGBufferHandle mMeshletBuffer{};// Allocated only for the optional meshlet view.
         FGBufferHandle mIndexBuffer{};
 
         FGSamplerHandle mBasicSampler{};
@@ -318,11 +331,15 @@ namespace mikoto::renderer {
         auto SetFoliageWindEnabled( bool enabled ) -> void;
 
         auto SetCamera( const scene::Camera *camera ) -> void;
+        auto SetMeshletViewEnabled( bool enabled ) -> void;
         auto SetFrustumCullingEnabled( bool enabled ) -> void;
         auto SetOcclusionCullingEnabled( bool enabled ) -> void;
         auto SetMeshesVisible( bool visible ) -> void;
 
         auto SetCullingDebugCamera( const scene::Camera *camera ) -> void;
+
+        // Draw-level metadata, not an instance traversal. Valid until the next geometry preparation.
+        MKT_NODISCARD auto GetMeshletDebugDraws() const -> eastl::vector<MeshletDebugDraw>;
 
         MKT_NODISCARD auto HasStylizedContours() const -> bool;
 
@@ -346,7 +363,7 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetSharedMaterialCount() const -> core::usize;
         MKT_NODISCARD auto GetShadowCasterBatchCount() const -> core::u32;
-        /** Changes when a caster pose, transform, material, membership or visibility changes. */
+
         MKT_NODISCARD auto GetShadowCasterRevision() const -> core::u64;
         MKT_NODISCARD auto GetInstanceUploadStatistics() const -> const SceneUploadStatistics &;
         MKT_NODISCARD auto GetMaterialUploadStatistics() const -> const SceneUploadStatistics &;
@@ -550,6 +567,7 @@ namespace mikoto::renderer {
         eastl::vector<TransparentDraw> mTransparentDraws{};
 
         bool mMeshesVisible{ true };
+        bool mMeshletViewEnabled{};
         bool mFrustumCullingEnabled{ true };
         const scene::Camera *mCullingDebugCamera{};
 

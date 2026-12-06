@@ -133,6 +133,8 @@ namespace mikoto::renderer::d3d12 {
 
         // Shader model 6.6 used for bindless
         mProfiles = {
+            { renderer::rhi::ShaderType::eTask, L"as_6_8" },
+            { renderer::rhi::ShaderType::eMesh, L"ms_6_8" },
             { renderer::rhi::ShaderType::eVertex, L"vs_6_8" },
             { renderer::rhi::ShaderType::ePixel, L"ps_6_8" },
             { renderer::rhi::ShaderType::eGeometry, L"gs_6_8" },

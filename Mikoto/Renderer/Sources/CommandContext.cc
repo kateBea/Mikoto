@@ -58,6 +58,10 @@ namespace mikoto::renderer {
             case FGPipelineStage::eIndirectArgument:
                 return renderer::rhi::PipelineStageFlagsBits::DrawIndirect;
 
+            case FGPipelineStage::eTaskShader:
+                return rhi::PipelineStageFlagsBits::TaskShader;
+            case FGPipelineStage::eMeshShader:
+                return rhi::PipelineStageFlagsBits::MeshShader;
             case FGPipelineStage::eVertexShader:
                 return renderer::rhi::PipelineStageFlagsBits::VertexShader;
             case FGPipelineStage::eHullShader:
@@ -684,6 +688,13 @@ namespace mikoto::renderer {
     auto DrawIndexedIndirectState::SetFirstDraw( core::u32 first ) -> DrawIndexedIndirectState & {
         mFirstDraw = first;
         return *this;
+    }
+
+    auto CommandContext::DispatchMesh( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void {
+        MKT_BEGIN_PROFILER();
+        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(),
+            kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
+        mCommands->DispatchMesh( groupX, groupY, groupZ );
     }
 
     auto CommandContext::Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void {

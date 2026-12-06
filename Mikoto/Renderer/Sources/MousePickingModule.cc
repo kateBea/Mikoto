@@ -176,15 +176,6 @@ namespace mikoto::renderer {
         // An outstanding GPU copy must finish before this staging buffer is reused.
     }
 
-    auto MousePickingModule::SetGeometryManager( GeometryCullModule &geom ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mGeometryCullModule != MKT_ADDRESSOF( geom ) ) {
-            Invalidate();
-            mGeometryCullModule = MKT_ADDRESSOF( geom );
-        }
-    }
-
     auto MousePickingModule::RegisterSelectionBuffer( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -313,7 +304,12 @@ namespace mikoto::renderer {
 
                 ctx.BindPipeline( mousePickingData.mPipeline );
 
-                mGeometryCullModule->DrawInstancesIndirect( ctx );
+                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometryData.mIndexBuffer )
+                    .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                    .SetCountBuffer( geometryData.mIndirectCountBuffer )
+                    .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
+                    .SetDrawCount( geometryData.mDrawCount ) );
 
                 ctx.EndRender();
             } );

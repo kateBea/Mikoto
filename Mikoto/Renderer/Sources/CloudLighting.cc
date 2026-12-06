@@ -298,7 +298,10 @@ namespace mikoto::renderer {
                     ctx.BindPipeline( pipeline );
                     ctx.PushConstants( parameters );
                     if ( view.mUseUnculled ) {
-                        mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, false );
+                        ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                            .SetIndexBuffer( geometry.mIndexBuffer )
+                            .SetBuffer( geometry.mUnculledIndirectBuffer )
+                            .SetDrawCount( geometry.mDrawCount ) );
                     }
                     else if ( view.mDrawCount ) {
                         ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}

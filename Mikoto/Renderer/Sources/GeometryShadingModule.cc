@@ -1025,7 +1025,12 @@ namespace mikoto::renderer {
                 context.SetViewportState( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
                 context.BindPipeline( pipeline );
-                mGeometryManagement->DrawInstancesIndirect( context, GeometryDrawGroup::eAll );
+                context.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometry.mIndexBuffer )
+                    .SetBuffer( geometry.mIndirectCountBuffer.mHandle ? geometry.mCompactedIndirectBuffer : geometry.mIndirectBuffer )
+                    .SetCountBuffer( geometry.mIndirectCountBuffer )
+                    .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
+                    .SetDrawCount( geometry.mDrawCount ) );
                 context.EndRender();
             } );
     }
@@ -1438,7 +1443,17 @@ namespace mikoto::renderer {
 
                 ctx.BindPipeline( pipeline );
 
-                mGeometryManagement->DrawInstancesIndirect( ctx, transparent ? GeometryDrawGroup::eTransparent : GeometryDrawGroup::eAll );
+                const auto firstDraw{ transparent ? geometryData.mOpaqueDrawCount : 0u };
+                const auto countIndex{ transparent ? kGeometryTransparentCount : kGeometryAllCount };
+                // Compaction keeps a separate transparent stream at the original
+                // total draw count, independent of the GPU-visible opaque count.
+                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometryData.mIndexBuffer )
+                    .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                    .SetCountBuffer( geometryData.mIndirectCountBuffer )
+                    .SetCountOffset( countIndex * sizeof( core::u32 ) )
+                    .SetFirstDraw( transparent && geometryData.mIndirectCountBuffer.mHandle ? geometryData.mDrawCount : firstDraw )
+                    .SetDrawCount( geometryData.mDrawCount - firstDraw ) );
 
                 ctx.EndRender();
             } );
@@ -1581,7 +1596,12 @@ namespace mikoto::renderer {
                     ctx.SetPolygonLineWidth( 1.0f );
                     ctx.BindPipeline( pipeline );
 
-                    mGeometryManagement->DrawInstancesIndirect( ctx );
+                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometryData.mIndexBuffer )
+                        .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                        .SetCountBuffer( geometryData.mIndirectCountBuffer )
+                        .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
+                        .SetDrawCount( geometryData.mDrawCount ) );
 
                     ctx.EndRender();
                 } };

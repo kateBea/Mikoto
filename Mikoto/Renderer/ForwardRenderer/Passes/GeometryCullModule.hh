@@ -59,18 +59,6 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kVertexBufferSizeMB{ 1024 };
     inline constexpr core::u32 kIndexBufferSizeMB{ 1024 };
 
-    enum class GeometryDrawGroup {
-        eAll,
-        eOpaqueAndMasked,
-        eTransparent
-    };
-
-    enum class GeometryDrawPhase {
-        eFinal,
-        eOcclusionSeed,
-        eOcclusionRecovery
-    };
-
     // Mirrored by GeometryOcclusion_Helpers.slang and GeometryHiZBuild_Comp.slang.
     inline constexpr core::u32 kGeometryHiZMaxLevels{ 16 };
     inline constexpr core::u32 kGeometryHiZBuildGroupSize{ 8 };
@@ -316,6 +304,12 @@ namespace mikoto::renderer {
         FGBufferHandle mOcclusionFrameBuffer{};
         eastl::array<FGTextureHandle, kGeometryHiZMaxLevels> mHiZLevels{};
         core::u32 mHiZLevelCount{};
+
+        // CPU command counts refreshed by GeometryPrepare, including unchanged frames.
+        // Hidden meshes publish zero counts without retiring their GPU allocations.
+        // These are maximum command counts; visible counts remain GPU-owned.
+        core::u32 mDrawCount{};
+        core::u32 mOpaqueDrawCount{};
     };
 
     class GeometryCullModule final : public core::RevisionTracked {
@@ -342,12 +336,6 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetMeshletDebugDraws() const -> eastl::vector<MeshletDebugDraw>;
 
         MKT_NODISCARD auto HasStylizedContours() const -> bool;
-
-        auto DrawInstancesIndirect(
-            CommandContext &context,
-            GeometryDrawGroup group = GeometryDrawGroup::eAll,
-            bool cameraCulled = true,
-            GeometryDrawPhase phase = GeometryDrawPhase::eFinal ) -> void;
 
         // Appends visible instance runs while preserving the original packed instance IDs.
         // On capacity exhaustion, discards this view's suffix and returns false for an unculled fallback.
@@ -548,17 +536,7 @@ namespace mikoto::renderer {
 
         // Indirect draw
         core::u32 mOpaqueDrawCount{};
-        FGBufferHandle mIndirectBuffer{};
-        FGBufferHandle mUnculledIndirectBuffer{};
-        FGBufferHandle mIndexBuffer{};
-        FGBufferHandle mCompactedIndirectBuffer{};
-        FGBufferHandle mIndirectCountBuffer{};
-        FGBufferHandle mDrawGroupOffsets{};
         bool mUseIndirectCount{};
-        FGBufferHandle mFrustumIndirectBuffer{};
-        FGBufferHandle mOcclusionSeedIndirectBuffer{};
-        FGBufferHandle mOcclusionRecoveryIndirectBuffer{};
-        FGBufferHandle mOcclusionVisibilityBuffer{};
         bool mOcclusionCullingEnabled{};
         bool mOcclusionHistoryReady{};
         // Rebuild prepared records after metadata/mapping edits or storage replacement.

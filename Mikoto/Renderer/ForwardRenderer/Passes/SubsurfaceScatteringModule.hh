@@ -21,7 +21,6 @@
 namespace mikoto::renderer {
 
     class GeometryShadingModule;
-    class GeometryCullModule;
 
     struct SubsurfaceScatteringInfo {
         FGTextureHandle mDiffuse{};
@@ -47,7 +46,7 @@ namespace mikoto::renderer {
     public:
         // Register lighting first, then axis 0 (horizontal), axis 1 (vertical), and composition.
         auto RegisterBlurPass( FrameGraph& graph, core::u32 axis, rhi::RenderResolution resolution ) -> void;
-        auto RegisterCompositePass( FrameGraph& graph, GeometryCullModule& geometry,
+        auto RegisterCompositePass( FrameGraph& graph,
             rhi::RenderResolution resolution, rhi::Multisampling multisampling ) -> void;
         auto RegisterStorePass( FrameGraph& graph, rhi::RenderResolution resolution,
             rhi::Multisampling multisampling ) -> void;

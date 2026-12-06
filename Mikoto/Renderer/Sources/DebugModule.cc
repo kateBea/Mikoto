@@ -229,7 +229,12 @@ namespace mikoto::renderer {
                 ctx.BindPipeline( data.mCountPipeline );
                 ctx.PushConstants( parameters );
                 
-                mGeometry->DrawInstancesIndirect( ctx );
+                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometry.mIndexBuffer )
+                    .SetBuffer( geometry.mIndirectCountBuffer.mHandle ? geometry.mCompactedIndirectBuffer : geometry.mIndirectBuffer )
+                    .SetCountBuffer( geometry.mIndirectCountBuffer )
+                    .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
+                    .SetDrawCount( geometry.mDrawCount ) );
                 
                 ctx.EndRender();
             } );

@@ -525,8 +525,7 @@ namespace mikoto::renderer {
                            renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetSizeBytes( 65536 )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
-        mUnculledIndirectBuffer = graph.Create( indirectCommandsDesc );
-        geometryFilterInfo.mUnculledIndirectBuffer = mUnculledIndirectBuffer;
+        geometryFilterInfo.mUnculledIndirectBuffer = graph.Create( indirectCommandsDesc );
 
         geometryFilterInfo.mDrawBoundsBuffer = graph.Create( FGBufferDescription{}
             .SetName( "GeometryDrawBounds" )
@@ -567,7 +566,7 @@ namespace mikoto::renderer {
             .SetSizeBytes( 1024 * 1024 ) );
         // One module-owned index arena serves all mesh passes. Growing it
         // preserves mesh-local indices and the allocation's global firstIndex.
-        mIndexBuffer = graph.Create( FGBufferDescription{}
+        geometryFilterInfo.mIndexBuffer = graph.Create( FGBufferDescription{}
             .SetName( "GeometryIndexArena" )
             .SetFormat( rhi::Format::eR32_UINT )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Index |
@@ -575,7 +574,6 @@ namespace mikoto::renderer {
                            renderer::rhi::BufferUsageFlagsBits::CopySource |
                            renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetSizeBytes( 1024 * 1024 ) );
-        geometryFilterInfo.mIndexBuffer = mIndexBuffer;
 
         ResetGeometryData();
 
@@ -1101,8 +1099,7 @@ namespace mikoto::renderer {
                            renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetSizeBytes( 65536 )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
-        mIndirectBuffer = graph.Create( indirectCommandsDesc );
-        info.mIndirectBuffer = mIndirectBuffer;
+        info.mIndirectBuffer = graph.Create( indirectCommandsDesc );
 
         // Capability discovery reports hardware support even when the device request
         // disables the feature. Match enablement before producing GPU-counted draws.
@@ -1113,38 +1110,31 @@ namespace mikoto::renderer {
         if ( mUseIndirectCount ) {
             auto compactDescription{ indirectCommandsDesc };
             compactDescription.SetName( "GeometryVisibleCommands" );
-            mCompactedIndirectBuffer = graph.Create( compactDescription );
-            info.mCompactedIndirectBuffer = mCompactedIndirectBuffer;
-            mIndirectCountBuffer = graph.Create( FGBufferDescription{}
+            info.mCompactedIndirectBuffer = graph.Create( compactDescription );
+            info.mIndirectCountBuffer = graph.Create( FGBufferDescription{}
                 .SetName( "GeometryVisibleCounts" )
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::IndirectDraw )
                 .SetSizeBytes( kGeometryDrawCountEntries * sizeof( core::u32 ) ) );
-            info.mIndirectCountBuffer = mIndirectCountBuffer;
-            mDrawGroupOffsets = graph.Create( FGBufferDescription{}
+            info.mDrawGroupOffsets = graph.Create( FGBufferDescription{}
                 .SetName( "GeometryDrawGroupOffsets" )
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured )
                 .SetSizeBytes( 65536 ) );
-            info.mDrawGroupOffsets = mDrawGroupOffsets;
         }
 
         if ( mOcclusionCullingEnabled ) {
             indirectCommandsDesc.SetName( "GeometryFrustumCommands" );
-            mFrustumIndirectBuffer = graph.Create( indirectCommandsDesc );
-            info.mFrustumIndirectBuffer = mFrustumIndirectBuffer;
+            info.mFrustumIndirectBuffer = graph.Create( indirectCommandsDesc );
 
             indirectCommandsDesc.SetName( "GeometryOcclusionSeedCommands" );
-            mOcclusionSeedIndirectBuffer = graph.Create( indirectCommandsDesc );
-            info.mOcclusionSeedIndirectBuffer = mOcclusionSeedIndirectBuffer;
+            info.mOcclusionSeedIndirectBuffer = graph.Create( indirectCommandsDesc );
 
             indirectCommandsDesc.SetName( "GeometryOcclusionRecoveryCommands" );
-            mOcclusionRecoveryIndirectBuffer = graph.Create( indirectCommandsDesc );
-            info.mOcclusionRecoveryIndirectBuffer = mOcclusionRecoveryIndirectBuffer;
+            info.mOcclusionRecoveryIndirectBuffer = graph.Create( indirectCommandsDesc );
 
-            mOcclusionVisibilityBuffer = graph.Create( FGBufferDescription{}
+            info.mOcclusionVisibilityBuffer = graph.Create( FGBufferDescription{}
                 .SetName( "GeometryOcclusionVisibility" )
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured )
                 .SetSizeBytes( 65536 ) );
-            info.mOcclusionVisibilityBuffer = mOcclusionVisibilityBuffer;
         }
 
         const auto pipeline{ graph.Create( FGPipelineDescription{}
@@ -1556,7 +1546,12 @@ namespace mikoto::renderer {
 
                 ctx.BindPipeline( depth.mDepthPrepassPipeline );
 
-                DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, true, GeometryDrawPhase::eOcclusionRecovery );
+                // Recovery retains the original command/instance IDs and must not
+                // use the final compacted stream that follows current-frame visibility.
+                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometry.mIndexBuffer )
+                    .SetBuffer( geometry.mOcclusionRecoveryIndirectBuffer )
+                    .SetDrawCount( geometry.mDrawCount ) );
 
                 ctx.EndRender();
             } );
@@ -2270,6 +2265,10 @@ namespace mikoto::renderer {
     auto GeometryCullModule::InitGeometryData( CommandContext &ctx, core::Blackboard &b ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
+        auto &info{ b.Get<GeometryCullModuleInfo>() };
+        info.mDrawCount = 0;
+        info.mOpaqueDrawCount = 0;
+
         mFoliageWindField = mScene && mFoliageWindEnabled ? mScene->GetWindField() : scene::WindField{};
         ++mFrame;
         mSkinningJobs.clear();
@@ -2395,6 +2394,11 @@ namespace mikoto::renderer {
         PrepareSkinningData( ctx, b );
         UpdateMaterials( ctx );
         PrepareIndirectDraw( ctx, b );
+
+        // Publish every frame: visibility can change without rebuilding commands.
+        // An absent scene/camera leaves the zero counts initialized above.
+        info.mDrawCount = mMeshesVisible ? core::as<core::u32>( mIndirectCmds.size() ) : 0u;
+        info.mOpaqueDrawCount = mMeshesVisible ? mOpaqueDrawCount : 0u;
     }
 
     auto GeometryCullModule::BuildDrawCommands() -> void {
@@ -2634,13 +2638,13 @@ namespace mikoto::renderer {
             // Fixed records occupy the prefix. Count-enabled culling appends one
             // uint2 (visible/opaque totals) per group at an aligned scratch tail.
             const auto culledBytes{ mUseIndirectCount ? GetGeometryGroupCountOffset( count ) + groups * sizeof( core::uint2 ) : bytes };
-            context.EnsureBufferCapacity( mIndirectBuffer, culledBytes );
+            context.EnsureBufferCapacity( info.mIndirectBuffer, culledBytes );
 
             if ( mOcclusionCullingEnabled ) {
-                context.EnsureBufferCapacity( mFrustumIndirectBuffer, bytes );
-                context.EnsureBufferCapacity( mOcclusionSeedIndirectBuffer, bytes );
-                context.EnsureBufferCapacity( mOcclusionRecoveryIndirectBuffer, bytes );
-                if ( context.EnsureBufferCapacity( mOcclusionVisibilityBuffer, count * sizeof( core::u32 ) ) ) {
+                context.EnsureBufferCapacity( info.mFrustumIndirectBuffer, bytes );
+                context.EnsureBufferCapacity( info.mOcclusionSeedIndirectBuffer, bytes );
+                context.EnsureBufferCapacity( info.mOcclusionRecoveryIndirectBuffer, bytes );
+                if ( context.EnsureBufferCapacity( info.mOcclusionVisibilityBuffer, count * sizeof( core::u32 ) ) ) {
                     mOcclusionHistoryReady = false;
                 }
             }
@@ -2649,12 +2653,12 @@ namespace mikoto::renderer {
                 // All/Opaque share the compacted prefix. A second transparent-only
                 // range has a CPU-known start, despite the GPU-owned opaque count.
                 const auto transparentCount{ count - mOpaqueDrawCount };
-                context.EnsureBufferCapacity( mCompactedIndirectBuffer,
+                context.EnsureBufferCapacity( info.mCompactedIndirectBuffer,
                     ( count + transparentCount ) * sizeof( DrawIndexedIndirectCommand ) );
-                context.EnsureBufferCapacity( mDrawGroupOffsets, groups * sizeof( core::u32 ) );
+                context.EnsureBufferCapacity( info.mDrawGroupOffsets, groups * sizeof( core::u32 ) );
             }
 
-            if ( context.EnsureBufferCapacity( mUnculledIndirectBuffer, bytes ) ) {
+            if ( context.EnsureBufferCapacity( info.mUnculledIndirectBuffer, bytes ) ) {
                 mFirstChangedDraw = 0;
             }
         }
@@ -2674,12 +2678,14 @@ namespace mikoto::renderer {
     }
 
     auto GeometryCullModule::UploadIndirectDraw( CommandContext &context, core::Blackboard &b ) -> void {
+        const auto &info{ b.Get<GeometryCullModuleInfo>() };
+
         if ( mFirstChangedDraw < mIndirectCmds.size() ) {
-            context.Copy( mUnculledIndirectBuffer, core::usize{ mFirstChangedDraw } * sizeof( DrawIndexedIndirectCommand ),
+            context.Copy( info.mUnculledIndirectBuffer, core::usize{ mFirstChangedDraw } * sizeof( DrawIndexedIndirectCommand ),
                 mIndirectCmds.data() + mFirstChangedDraw, ( mIndirectCmds.size() - mFirstChangedDraw ) * sizeof( DrawIndexedIndirectCommand ) );
         }
 
-        const auto target{ b.Get<GeometryCullModuleInfo>().mDrawBoundsBuffer };
+        const auto target{ info.mDrawBoundsBuffer };
 
         for ( core::usize i{}; i < mDirtyDrawBounds.size(); ) {
             const auto first{ mDirtyDrawBounds[i] };
@@ -2860,49 +2866,6 @@ namespace mikoto::renderer {
 
         const auto texture{ ctx.ImportSampledTexture( eastl::move( handle ) ) };
         return core::as<core::i32>( ctx.UseImportedTexture( texture ) );
-    }
-
-    auto GeometryCullModule::DrawInstancesIndirect( CommandContext &context, GeometryDrawGroup group,
-        bool cameraCulled, GeometryDrawPhase phase ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        if ( !mMeshesVisible ) {
-            return;
-        }
-
-        const auto first{ group == GeometryDrawGroup::eTransparent ? mOpaqueDrawCount : 0 };
-        const auto count{ group == GeometryDrawGroup::eOpaqueAndMasked ? mOpaqueDrawCount : core::as<core::u32>( mIndirectCmds.size() ) - first };
-
-        if ( phase != GeometryDrawPhase::eFinal ) {
-            // Phase streams retain the same command/instance IDs. Only instanceCount
-            // changes; final compaction runs after current-frame visibility is known.
-            context.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                .SetIndexBuffer( mIndexBuffer )
-                .SetBuffer( phase == GeometryDrawPhase::eOcclusionSeed ? mOcclusionSeedIndirectBuffer : mOcclusionRecoveryIndirectBuffer )
-                .SetFirstDraw( first )
-                .SetDrawCount( count ) );
-        }
-        else if ( cameraCulled && mUseIndirectCount ) {
-            // Preserve firstInstance/draw identity while selecting compacted ranges.
-            // Counts are GPU-written; no CPU readback or per-frame wait is needed.
-            const core::u32 countIndex{ group == GeometryDrawGroup::eAll ? kGeometryAllCount :
-                group == GeometryDrawGroup::eOpaqueAndMasked ? kGeometryOpaqueCount : kGeometryTransparentCount };
-            const auto firstDraw{ group == GeometryDrawGroup::eTransparent ? core::as<core::u32>( mIndirectCmds.size() ) : 0u };
-
-            context.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                .SetIndexBuffer( mIndexBuffer )
-                .SetBuffer( mCompactedIndirectBuffer )
-                .SetCountBuffer( mIndirectCountBuffer )
-                .SetCountOffset( countIndex * sizeof( core::u32 ) )
-                .SetFirstDraw( firstDraw )
-                .SetDrawCount( count ) );
-        } else {
-            context.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                .SetIndexBuffer( mIndexBuffer )
-                .SetFirstDraw( first )
-                .SetDrawCount( count )
-                .SetBuffer( cameraCulled ? mIndirectBuffer : mUnculledIndirectBuffer ) );
-        }
     }
 
     auto GeometryCullModule::SetMeshletViewEnabled( bool enabled ) -> void {

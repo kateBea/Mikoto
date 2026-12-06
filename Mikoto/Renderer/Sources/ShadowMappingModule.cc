@@ -615,7 +615,10 @@ namespace mikoto::renderer {
                 ctx.BindPipeline( shadows.mPipeline );
                 ctx.PushConstants( params );
                 // Capacity is a performance limit, never a reason to drop shadows.
-                mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, false );
+                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometry.mIndexBuffer )
+                    .SetBuffer( geometry.mUnculledIndirectBuffer )
+                    .SetDrawCount( geometry.mDrawCount ) );
                 mDiagnostics.mSubmittedBatches += mDiagnostics.mCasterBatches;
             }
             else {

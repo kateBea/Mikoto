@@ -391,7 +391,7 @@ namespace mikoto::renderer {
             mState->mSubsurfaceScattering.RegisterBlurPass( *mState->mFrameGraph, 0, mTargetResolution );
             mState->mSubsurfaceScattering.RegisterBlurPass( *mState->mFrameGraph, 1, mTargetResolution );
             mState->mSubsurfaceScattering.RegisterCompositePass( *mState->mFrameGraph,
-                mState->mGeometryManagement, mTargetResolution, mSettings.mMultisampling );
+                mTargetResolution, mSettings.mMultisampling );
             mState->mSubsurfaceScattering.RegisterStorePass( *mState->mFrameGraph, mTargetResolution, mSettings.mMultisampling );
         }
 
@@ -480,9 +480,8 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::BindGeometryManagers() -> void {
-        // Both paths use geometry for depth, picking, and editor overlays.
+        // Bind consumers that need CPU geometry metadata in addition to graph resources.
         mState->mRenderPrepass.SetGeometryManager( mState->mGeometryManagement );
-        mState->mMousePickingModule.SetGeometryManager( mState->mGeometryManagement );
         mState->mOutlineModule.SetGeometryManager( mState->mGeometryManagement );
         mState->mDebugPasses.SetGeometryManager( mState->mGeometryManagement );
         mState->mDebugOverlayModule.SetGeometryManager( mState->mGeometryManagement );

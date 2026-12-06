@@ -107,7 +107,7 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto SubsurfaceScatteringModule::RegisterCompositePass( FrameGraph& graph, GeometryCullModule& geometry,
+    auto SubsurfaceScatteringModule::RegisterCompositePass( FrameGraph& graph,
         rhi::RenderResolution resolution, rhi::Multisampling multisampling ) -> void {
 
         const auto dimensions{ InferDimensions( resolution ) };
@@ -171,7 +171,9 @@ namespace mikoto::renderer {
                     builder.UseResource( depth, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
                     builder.UseResource( raster, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
                 },
-                [=, &geometry]( CommandContext& ctx, core::Blackboard& ) {
+                [=]( CommandContext& ctx, core::Blackboard& blackboard ) {
+                    const auto &geometryData{ blackboard.Get<GeometryCullModuleInfo>() };
+
                     struct Parameters {
                         SPointer mGeometry;
                         SPointer mSkinning;
@@ -201,7 +203,12 @@ namespace mikoto::renderer {
                     ctx.BeginRender( RenderBeginDescription{}.SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } ).AddRenderTarget( raster, renderer::rhi::Color{ 0, 0, 0, 0 }, renderer::rhi::LoadOp::eLoad ).AddDepthTarget( depth, renderer::rhi::LoadOp::eLoad ) );
                     ctx.SetViewportState( renderer::rhi::ViewportState{}.AddViewportAndScissorRect( renderer::rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
                     ctx.BindPipeline( pipeline );
-                    geometry.DrawInstancesIndirect( ctx, GeometryDrawGroup::eOpaqueAndMasked );
+                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometryData.mIndexBuffer )
+                        .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                        .SetCountBuffer( geometryData.mIndirectCountBuffer )
+                        .SetCountOffset( kGeometryOpaqueCount * sizeof( core::u32 ) )
+                        .SetDrawCount( geometryData.mOpaqueDrawCount ) );
                     ctx.EndRender();
                 } );
             return;

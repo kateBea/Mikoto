@@ -21,7 +21,6 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
@@ -58,7 +57,6 @@ namespace mikoto::renderer {
 
         auto Invalidate() -> void;
         auto CancelPendingPick() -> void;
-        auto SetGeometryManager( GeometryCullModule &geom ) -> void;
         auto RequestPixel( const ReadPixelViewportInfo &viewport ) -> bool;
 
         /** Returns the completed pick result and clears it. */
@@ -81,7 +79,6 @@ namespace mikoto::renderer {
             core::u32 width, core::u32 height ) -> eastl::optional<PickingPixel>;
 
     private:
-        GeometryCullModule *mGeometryCullModule{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
         ReadRegion mReadRegion{};

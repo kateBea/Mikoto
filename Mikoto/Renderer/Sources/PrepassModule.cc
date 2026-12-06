@@ -688,7 +688,12 @@ namespace mikoto::renderer {
                 // Always clear them: particle emission can subsequently load its
                 // attachment even when no material-preview geometry is requested.
                 if ( mGBufferGeometryEnabled || mGeometryManagement->HasStylizedContours() ) {
-                    mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll );
+                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometryData.mIndexBuffer )
+                        .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                        .SetCountBuffer( geometryData.mIndirectCountBuffer )
+                        .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
+                        .SetDrawCount( geometryData.mDrawCount ) );
                 }
 
                 ctx.EndRender();
@@ -810,9 +815,21 @@ namespace mikoto::renderer {
 
                 // Let the shader separate opaque coverage from fractional
                 // opacity, rather than discarding whole BLEND meshes here.
-                const auto phase{ geometryData.mOcclusionSeedIndirectBuffer.mHandle ?
-                    GeometryDrawPhase::eOcclusionSeed : GeometryDrawPhase::eFinal };
-                mGeometryManagement->DrawInstancesIndirect( ctx, GeometryDrawGroup::eAll, true, phase );
+                auto draw{ DrawIndexedIndirectState{}
+                    .SetIndexBuffer( geometryData.mIndexBuffer )
+                    .SetDrawCount( geometryData.mDrawCount ) };
+
+                if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
+                    // Seed depth preserves command IDs before current-frame visibility
+                    // is resolved; count-buffer compaction belongs to final consumers.
+                    draw.SetBuffer( geometryData.mOcclusionSeedIndirectBuffer );
+                }
+                else {
+                    draw.SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                        .SetCountBuffer( geometryData.mIndirectCountBuffer );
+                }
+
+                ctx.DrawIndexedIndirect( draw );
 
                 ctx.EndRender();
             } );

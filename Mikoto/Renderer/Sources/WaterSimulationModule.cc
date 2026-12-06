@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <bit>
 #include <cmath>
 #include <random>
 
@@ -52,6 +53,9 @@ namespace mikoto::renderer {
     static constexpr u32 kFftResolution{ 256 };// Keep in sync with WaterFFT_Helpers.slang.
     static constexpr u32 kFftTileSize{ 8 };
     static constexpr u32 kFftSampleCount{ kFftResolution * kFftResolution };
+    static constexpr u32 kFftGradientComponents{ 2 };
+    static constexpr u32 kFftGradientMipCount{ std::bit_width( kFftResolution ) };
+    static constexpr u32 kFftGradientSampleCount{ ( kFftSampleCount * 4 - 1 ) / 3 };
     static constexpr f32 kWaterGravity{ 9.81f };
     // Keep the appearance flags in sync with WaterScreenSpace_Helpers.slang.
     static constexpr u32 kWaterScreenReflections{ 128u };
@@ -346,6 +350,7 @@ namespace mikoto::renderer {
         RegisterFftRowsPass( graph );
         RegisterFftColumnsPass( graph );
         RegisterFftGradientsPass( graph );
+        RegisterFftGradientMipPasses( graph );
         RegisterCoastPass( graph );
 
         graph.RegisterPass(
@@ -768,6 +773,61 @@ namespace mikoto::renderer {
             } );
     }
 
+    auto WaterSimulationModule::RegisterFftGradientMipPasses( FrameGraph &graph ) -> void {
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Water_FftGradientMipPipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "WaterFFT_GradientMip_Comp.slang", FGStageType::eCompute ) ) };
+
+        for ( u32 level{ 1 }; level < kFftGradientMipCount; ++level ) {
+            const auto targetResolution{ kFftResolution >> level };
+            const auto sourceResolution{ targetResolution * 2 };
+            // Sum of all larger square levels. Offsets count tangent samples;
+            // every sample consists of the X and Z float4 derivative records.
+            const auto sourceOffset{ ( kFftSampleCount - sourceResolution * sourceResolution ) * 4 / 3 };
+            const auto targetOffset{ ( kFftSampleCount - targetResolution * targetResolution ) * 4 / 3 };
+            graph.RegisterPass(
+                string::Format( "WaterSimulation_FftGradientMip_{}", level ),
+                FGPassType::eCompute,
+                []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+                    // A storage write includes read-modify-write access. Each
+                    // dependent level is a separate graph pass, so graph barriers
+                    // expose the previous level before this pass reads it.
+                    builder.UseResource( blackboard.Get<WaterSimulationModuleInfo>().mFftGradients,
+                        FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                },
+                [this, pipeline, sourceResolution, targetResolution, sourceOffset, targetOffset]( CommandContext &ctx, core::Blackboard &blackboard ) {
+                    if ( mFftPatches.empty() ) {
+                        return;
+                    }
+
+                    const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
+                    ctx.BindPipeline( pipeline );
+
+                    for ( u32 patch{}; patch < mFftPatches.size(); ++patch ) {
+                        const auto patchOffset{ patch * kFftGradientSampleCount };
+                        struct Parameters {
+                            core::u64 mGradients{};
+                            core::u32 mSourceOffset{};
+                            core::u32 mTargetOffset{};
+                            core::u32 mSourceResolution{};
+                            core::u32 mTargetResolution{};
+                        } parameters{
+                            .mGradients = ctx.GetDeviceBufferAddress( info.mFftGradients ),
+                            .mSourceOffset = ( patchOffset + sourceOffset ) * kFftGradientComponents,
+                            .mTargetOffset = ( patchOffset + targetOffset ) * kFftGradientComponents,
+                            .mSourceResolution = sourceResolution,
+                            .mTargetResolution = targetResolution,
+                        };
+
+                        ctx.PushConstants( parameters );
+                        ctx.Dispatch( ( targetResolution + kFftTileSize - 1 ) / kFftTileSize,
+                            ( targetResolution + kFftTileSize - 1 ) / kFftTileSize, 1 );
+                    }
+                } );
+        }
+    }
+
     auto WaterSimulationModule::PrepareFftInputs( CommandContext &ctx, const WaterSimulationModuleInfo &info ) -> void {
         const auto samples{ mFftPatches.size() * kFftSampleCount };
 
@@ -780,7 +840,10 @@ namespace mikoto::renderer {
         ctx.EnsureBufferCapacity( info.mFftSpectrum, samples * sizeof( core::float4 ) );
         ctx.EnsureBufferCapacity( info.mFftRows, samples * sizeof( core::float4 ) );
         ctx.EnsureBufferCapacity( info.mFftDisplacement, samples * sizeof( core::float4 ) );
-        ctx.EnsureBufferCapacity( info.mFftGradients, samples * 2 * sizeof( core::float4 ) );
+        // Each patch stores base tangents followed by their complete filtered pyramid.
+        // The extra levels add one third of the original gradient payload.
+        ctx.EnsureBufferCapacity( info.mFftGradients,
+            mFftPatches.size() * kFftGradientSampleCount * kFftGradientComponents * sizeof( core::float4 ) );
 
         const auto cachedCount{ spectrumReplaced ? 0 : mUploadedSpectra.size() };
         mUploadedSpectra.resize( mFftPatches.size() );

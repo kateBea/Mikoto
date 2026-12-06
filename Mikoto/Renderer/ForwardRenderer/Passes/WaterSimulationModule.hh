@@ -73,6 +73,7 @@ namespace mikoto::renderer {
         auto RegisterFftTransformPass( FrameGraph &graph, core::cstr name, FGPipelineHandle pipeline,
             FGBufferHandle input, FGBufferHandle output, bool columns ) -> void;
         auto RegisterFftGradientsPass( FrameGraph &graph ) -> void;
+        auto RegisterFftGradientMipPasses( FrameGraph &graph ) -> void;
         auto PrepareFftInputs( CommandContext &ctx, const WaterSimulationModuleInfo &info ) -> void;
 
     private:

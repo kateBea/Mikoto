@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <exception>
@@ -3886,8 +3887,11 @@ namespace mikoto::editor {
             return;
         }
 
+        const auto popupTitle{ imgui::widget::LocalizedLabel( "asset_import_title", "AssetImport" ) };
+
         if ( !upload.mPopupOpened ) {
             upload.mSettings = {};
+            upload.mSelectedPath = 0;
             upload.mError.clear();
 
             if ( upload.mDroppedPaths.size() == 1 && asset::IsFileModel( upload.mDroppedPaths.front() ) ) {
@@ -3898,79 +3902,49 @@ namespace mikoto::editor {
                 }
             }
 
-            ImGui::OpenPopup( "Import settings" );
+            ImGui::OpenPopup( popupTitle.c_str() );
             upload.mPopupOpened = true;
         }
 
-        ImGui::SetNextWindowSize( { 480, 0 }, ImGuiCond_Appearing );
+        const auto *viewport{ ImGui::GetMainViewport() };
+        const float unit{ ImGui::GetFontSize() };
+        const float maximumWidth{ std::max( 1.0f, viewport->WorkSize.x - unit * 2.0f ) };
+        const float maximumHeight{ std::max( 1.0f, viewport->WorkSize.y - unit * 2.0f ) };
+        ImGui::SetNextWindowViewport( viewport->ID );
+        ImGui::SetNextWindowPos( viewport->GetWorkCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f } );
+        ImGui::SetNextWindowSize( { std::min( unit * 40.0f, maximumWidth ), std::min( unit * 34.0f, maximumHeight ) }, ImGuiCond_Appearing );
+        ImGui::SetNextWindowSizeConstraints( { std::min( unit * 36.0f, maximumWidth ), std::min( unit * 26.0f, maximumHeight ) },
+            { maximumWidth, maximumHeight } );
+        const PopupStyle popupStyle{};
+        bool open{ true };
 
-        if ( !ImGui::BeginPopupModal( "Import settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
-            return;
-        }
+        if ( ImGui::BeginPopupModal( popupTitle.c_str(), &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+            const auto action{ DrawAssetImportContents( upload, mEditorState->mActiveScene != nullptr ) };
 
-        bool models{};
-
-        for ( const auto &path: upload.mDroppedPaths ) {
-            ImGui::TextUnformatted( path.GetC_Str() );
-            models |= asset::IsFileModel( path );
-        }
-
-        auto &settings{ upload.mSettings };
-
-        if ( models ) {
-            ImGui::SeparatorText( "Model contents" );
-            imgui::CheckBox( "Meshes", settings.mImportMesh );
-            imgui::CheckBox( "Skeletons", settings.mImportSkeletons );
-            ImGui::BeginDisabled( !settings.mImportSkeletons );
-            imgui::CheckBox( "Animations", settings.mImportAnimations );
-            ImGui::EndDisabled();
-            imgui::CheckBox( "Materials", settings.mImportMaterials );
-            ImGui::BeginDisabled( !settings.mImportMaterials );
-            imgui::CheckBox( "Textures", settings.mImportTextures );
-            ImGui::EndDisabled();
-            ImGui::SeparatorText( "Transforms" );
-
-            if ( settings.mImportSkeletons ) {
-                settings.mImportTranslation = settings.mImportRotation = settings.mImportScale = true;
-                ImGui::TextDisabled( "Skeletons retain authored transforms for skinning." );
+            if ( action == AssetImportDialogAction::eImport ) {
+                try {
+                    ImportDroppedAssets();
+                    upload.mUploadOnGoing = false;
+                    ImGui::CloseCurrentPopup();
+                } catch ( const std::exception &error ) {
+                    upload.mError = error.what();
+                }
             }
 
-            ImGui::BeginDisabled( settings.mImportSkeletons );
-            imgui::CheckBox( "Translation", settings.mImportTranslation );
-            imgui::CheckBox( "Rotation", settings.mImportRotation );
-            imgui::CheckBox( "Scale", settings.mImportScale );
-            ImGui::EndDisabled();
-        }
-
-        if ( !upload.mError.empty() ) {
-            ImGui::TextWrapped( "%s", upload.mError.c_str() );
-        }
-
-        ImGui::BeginDisabled( !mEditorState->mActiveScene || ( models && !settings.mImportMesh && !settings.mImportSkeletons ) );
-
-        if ( imgui::widget::AccentButton( "Import" ) ) {
-            try {
-                ImportDroppedAssets();
-
+            if ( action == AssetImportDialogAction::eCancel || !open ) {
                 upload.mUploadOnGoing = false;
                 ImGui::CloseCurrentPopup();
-            } catch ( const std::exception &error ) {
-                upload.mError = error.what();
             }
+
+            ImGui::EndPopup();
         }
-
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-
-        if ( ImGui::Button( "Cancel" ) ) {
+        else if ( !open ) {
             upload.mUploadOnGoing = false;
-            ImGui::CloseCurrentPopup();
         }
-
-        ImGui::EndPopup();
 
         if ( !upload.mUploadOnGoing ) {
             upload.mDroppedPaths.clear();
+            upload.mSelectedPath = 0;
             upload.mPopupOpened = false;
         }
     }

@@ -48,7 +48,11 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float3 tangentZ = float3( 0, 0, 1 ) + parameters.mInverseDoubleSpacing *
         (LoadWaterDisplacement( coordinate + stepZ ) - LoadWaterDisplacement( coordinate - stepZ ));
 
-    uint index = (parameters.mSampleOffset + WaterFftIndex( coordinate )) * 2;
-    parameters.mGradients[index] = float4( tangentX, 0 );
-    parameters.mGradients[index + 1] = float4( tangentZ, 0 );
+    uint index = GetWaterFftGradientPatchOffset( parameters.mSampleOffset ) +
+        WaterFftIndex( coordinate ) * kWaterFftGradientComponents;
+    // Mips retain both the mean tangent and its vertical second moment. The
+    // variance of filtered slopes can then broaden the BRDF instead of creating
+    // a perfectly flat mirror when small waves leave the normal representation.
+    parameters.mGradients[index] = float4( tangentX, tangentX.y * tangentX.y );
+    parameters.mGradients[index + 1] = float4( tangentZ, tangentZ.y * tangentZ.y );
 }

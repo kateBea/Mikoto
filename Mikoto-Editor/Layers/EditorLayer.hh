@@ -26,6 +26,7 @@
 
 #include <Theme/Theme.hh>
 
+#include <Application/AssetImportDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/WorkspaceOperation.hh>
 
@@ -86,15 +87,6 @@ namespace mikoto::editor {
         ePanels,
         eScene,
         eGame
-    };
-
-    struct EditorUploadContext {
-        bool mUploadOnGoing{ false };
-        bool mPopupOpened{};
-        asset::ImportConfiguration mSettings{};
-        eastl::string mError{};
-
-        eastl::vector<filesystem::Path> mDroppedPaths{};
     };
 
     // The inherited revision tracks selection identity for picking and gizmo consumers.

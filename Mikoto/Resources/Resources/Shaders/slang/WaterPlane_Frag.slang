@@ -24,6 +24,7 @@
 #include "base/LightInfo.slang"
 #include "base/Tonemap_Helpers.slang"
 #include "base/Water_Helpers.slang"
+#include "base/WaterNormal_Helpers.slang"
 #include "base/WaterScreenSpace_Helpers.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( WaterParameters, parameters );
@@ -38,13 +39,8 @@ MKT_DECLARE_SAMPLERS samplers;
 
 // Copied/adapted from the engine's PBR equations. Water and glass have no metallic
 // lobe: F0 comes from the air/material IOR ratio, not hardcoded 4% reflectance.
-// Refraction validates four footprint corners; gradient samples use a symmetric subpixel
-// offset.
+// Refraction validates all four footprint corners independently of wave-normal filtering.
 static const uint kWaterRefractionTapCount = 4;
-static const float kWaterGradientSampleOffset = .35;
-// Rest-plane units covered by one pixel; these filter wave detail, not the material BRDF.
-static const float kWaterNormalFadeStartFootprint = .5;
-static const float kWaterNormalFadeEndFootprint = 6.0;
 
 float WaterFresnel( float cosine, float f0 ) {
     return f0 + ( 1 - f0 ) * pow( 1 - saturate( cosine ), 5.0 );
@@ -279,23 +275,16 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     // Per-pixel tangents follow the displaced surface, independent of mesh density.
     float3 tangentX;
     float3 tangentZ;
+    float2 restDx = ddx( input.mRestPosition );
+    float2 restDy = ddy( input.mRestPosition );
+    float2 slopeVariance;
     if ( surface.mSimulation.z == kWaterSimulationFft ) {
-        WaterFftSample sample = GetWaterFftSample( input.mRestPosition, surface.mFft.x );
-        uint firstPair = surface.mSimulation.w * 2;
-        tangentX = 0;
-        tangentZ = 0;
-        float2 footprint = min( fwidth( input.mRestPosition ), float2( .25 / surface.mFft.x ) );
-        for ( uint tap = 0; tap < kBilinearTapCount; ++tap ) {
-            float2 offset = float2( ( tap & 1 ) != 0 ? kWaterGradientSampleOffset : -kWaterGradientSampleOffset, ( tap & 2 ) != 0 ? kWaterGradientSampleOffset : -kWaterGradientSampleOffset ) * footprint;
-            WaterFftSample filtered = GetWaterFftSample( input.mRestPosition + offset, surface.mFft.x );
-            tangentX += SampleWaterFft( parameters.mFftGradients, firstPair, filtered, 2 ).xyz * .25;
-            tangentZ += SampleWaterFft( parameters.mFftGradients, firstPair + 1, filtered, 2 ).xyz * .25;
-        }
+        GetWaterFftNormalTangents( surface, parameters.mFftGradients, input.mRestPosition,
+            restDx, restDy, tangentX, tangentZ, slopeVariance );
     }
     else {
-        float3 position;
-        EvaluateWater( float3( input.mRestPosition.x, 0, input.mRestPosition.y ),
-            surface, parameters.mWaves, position, tangentX, tangentZ );
+        GetWaterWaveNormalTangents( surface, parameters.mWaves, input.mRestPosition,
+            restDx, restDy, tangentX, tangentZ, slopeVariance );
     }
     // Suppress water over exposed terrain and attenuate waves toward shallow water. Coast-field
     // gradients also modify the displaced tangents near shore.
@@ -326,17 +315,16 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float3 worldZ = mul( ( float3x3 )surface.mWorld, tangentZ );
     float3 n = cross( worldZ, worldX );
     n *= rsqrt( max( dot( n, n ), 1e-20 ) );
-    // Filter the outward wave normal before deciding which side is visible.
-    // At the horizon an unresolved crest could previously flip the side test,
-    // then force the filtered normal downward and select the wrong IOR ratio.
-    float footprint = max( length( ddx( input.mRestPosition ) ), length( ddy( input.mRestPosition ) ) );
-    float unresolved = smoothstep( kWaterNormalFadeStartFootprint, kWaterNormalFadeEndFootprint, footprint );
-    n = normalize( lerp( n, WaterUp( surface ), unresolved ) );
+    // Wave-scale filtering above removes only unresolved frequencies. The old
+    // fixed 0.5..6 local-unit fade erased long waves and made a visible flat band
+    // across large water planes, regardless of FFT patch length or entity scale.
+    float footprint = max( length( restDx ), length( restDy ) );
 
-    bool underside = dot( n, v ) < 0;
-    if ( underside ) {
-        n = -n;
-    }
+    // The displaced mesh determines the air/water interface side. Bump detail
+    // may tilt away at grazing angles, but must not switch the IOR ratio or
+    // manufacture total internal reflection as its filtering level changes.
+    bool underside = IsWaterUnderside( ddx( input.mWorldPosition ), ddy( input.mWorldPosition ), WaterUp( surface ), v );
+    n = GetWaterFacingNormal( n, v, underside );
 
     // The determinant measures horizontal area compression: 1 is flat water,
     // smaller values mark compressed crests. This is instant whitecap coverage,
@@ -349,10 +337,19 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float ior = surface.mOptics.x;
     float transmission = surface.mOptics.y;
     float thickness = surface.mOptics.z;
-    // Preserve the authored interface roughness. The old distance-driven 0.35
-    // floor broadened even flat water's reflection and darkened its grazing-angle
-    // BRDF into a horizon band. Roughness filtering needs actual slope variance.
+    // Account only for slope variation actually removed by normal filtering;
+    // a flat field keeps its authored roughness at every distance. Convert local
+    // vertical slopes to world slope units before adapting variance to isotropic
+    // GGX alpha^2 (perceptual roughness^4), rather than using a distance floor.
+    float3 verticalAxis = mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) );
+    float3 horizontalX = mul( ( float3x3 )surface.mWorld, float3( 1, 0, 0 ) );
+    float3 horizontalZ = mul( ( float3x3 )surface.mWorld, float3( 0, 0, 1 ) );
+    float verticalScaleSquared = dot( verticalAxis, verticalAxis );
+    float2 horizontalScaleSquared = float2( dot( horizontalX, horizontalX ), dot( horizontalZ, horizontalZ ) );
+    float filteredVariance = dot( slopeVariance, verticalScaleSquared / max( horizontalScaleSquared, 1e-8 ) ) * weight * weight;
     float roughness = surface.mColorRoughness.a;
+    float alphaSquared = roughness * roughness * roughness * roughness;
+    roughness = sqrt( sqrt( saturate( alphaSquared + .5 * filteredVariance ) ) );
     float3 tint = surface.mColorRoughness.rgb;
     float ratio = ( ior - 1 ) / ( ior + 1 );
     float f0 = ratio * ratio;

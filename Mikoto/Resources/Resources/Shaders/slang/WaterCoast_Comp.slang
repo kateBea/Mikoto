@@ -43,8 +43,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     if ( surface.mSimulation.z == kWaterSimulationFft ) {
         WaterFftSample sample = GetWaterFftSample( rest, surface.mFft.x );
         displacement = SampleWaterFft( parameters.mDisplacement, surface.mSimulation.w, sample, 1 ).xyz;
-        tx = SampleWaterFft( parameters.mGradients, surface.mSimulation.w * 2, sample, 2 ).xyz;
-        tz = SampleWaterFft( parameters.mGradients, surface.mSimulation.w * 2 + 1, sample, 2 ).xyz;
+        uint gradientOffset = GetWaterFftGradientPatchOffset( surface.mSimulation.w );
+        tx = SampleWaterFft( parameters.mGradients, gradientOffset, sample, kWaterFftGradientComponents ).xyz;
+        tz = SampleWaterFft( parameters.mGradients, gradientOffset + 1, sample, kWaterFftGradientComponents ).xyz;
     }
     else {
         float3 position;

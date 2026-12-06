@@ -12,10 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <bit>
 #include <cstdint>
+#include <cstring>
 
-#include <EASTL/array.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
 
 #include <ankerl/unordered_dense.h>
@@ -50,34 +52,46 @@ namespace mikoto::renderer {
     using namespace mikoto::scene;
     using namespace mikoto::renderer::rhi;
 
-    static auto GetMaterialStage( 
+    MKT_NODISCARD static auto GetMaterialStage(
         PostProcessModuleInfo& info, 
         material::PostProcessStage stage ) -> PostProcessMaterialStageInfo& {
         return stage == material::PostProcessStage::eBeforeToneMapping
             ? info.mBeforeToneMapping : info.mAfterToneMapping;
     }
 
-    static auto GetFilmGrainAmount( 
-        const Scene& scene, 
-        const PostProcessMaterialComponent& component,
-        const material::PostProcessMaterial& material ) -> f32 
-    {
-        if ( !material.IsFilmGrainEnabled() ) {
-            return 0.0f;
-        }
-
-        const auto* entity{ scene.FindByID( component.GetCameraEntityID() ) };
-
-        // An unassigned, deleted, or incompatible camera leaves the material inert.
-        if ( !entity || !entity->HasComponent<CameraComponent>() ) {
-            return 0.0f;
-        }
-
-        const auto& camera{ entity->GetComponent<CameraComponent>() };
-        return camera.HasCamera() ? camera.GetCamera().GetFilmGrainSettings().mAmount : 0.0f;
+    MKT_NODISCARD static auto GetMaterialData( const material::PostProcessMaterial &material,
+        const scene::FilmGrainSettings *cameraGrain = nullptr ) -> PostProcessMaterialData {
+        const auto &correction{ material.GetColorCorrectionSettings() };
+        const auto &grading{ material.GetColorGradingSettings() };
+        const auto &grain{ cameraGrain ? *cameraGrain : material.GetFilmGrainSettings() };
+        const auto &lens{ material.GetLensDistortionSettings() };
+        return PostProcessMaterialData{
+            .mTintColor = material.GetTintColor(),
+            .mContrast = material.GetContrast(),
+            .mSaturation = material.GetSaturation(),
+            .mStage = core::as<core::u32>( material.GetStage() ),
+            .mGradient = material.GetColorGradient(),
+            .mWhiteBalance = core::float4{ correction.mTemperature, correction.mTint, correction.mExposure, correction.mEnabled ? 1.0f : 0.0f },
+            .mRed = core::float4{ correction.mRed, 0.0f },
+            .mGreen = core::float4{ correction.mGreen, 0.0f },
+            .mBlue = core::float4{ correction.mBlue, 0.0f },
+            .mSlope = core::float4{ grading.mSlope, 0.0f },
+            .mOffset = core::float4{ grading.mOffset, 0.0f },
+            .mPower = core::float4{ grading.mPower, 0.0f },
+            .mShadows = core::float4{ grading.mShadows, 0.0f },
+            .mMidtones = core::float4{ grading.mMidtones, 0.0f },
+            .mHighlights = core::float4{ grading.mHighlights, 0.0f },
+            .mRanges = grading.mRanges,
+            .mGradingControls = core::float4{ grading.mContrast, grading.mVibrance, grading.mSaturation, grading.mEnabled ? 1.0f : 0.0f },
+            .mGrainShape = core::float4{ material.IsFilmGrainEnabled() ? grain.mAmount : 0.0f, grain.mRadius, grain.mRadiusVariation, grain.mFilterSigma },
+            .mGrainSampling = core::float4{ grain.mChromaticity, grain.mFrameRate, core::as<core::f32>( grain.mSamples ), std::bit_cast<core::f32>( grain.mSeed ) },
+            .mLensRadial = core::float4{ lens.mRadial, lens.mEnabled ? 1.0f : 0.0f },
+            .mLensTangentialCenter = core::float4{ lens.mTangential, lens.mCenter },
+            .mLensFocalScale = core::float4{ lens.mFocalScale, lens.mScale, 0.0f },
+        };
     }
 
-    static auto FindMaterialBloom( const Scene* scene ) -> const BloomSettings* {
+    MKT_NODISCARD static auto GetSceneMaterialBloom( const Scene* scene ) -> const BloomSettings* {
         if ( !scene ) {
             return nullptr;
         }
@@ -104,7 +118,44 @@ namespace mikoto::renderer {
         return selected;
     }
 
-    static auto GetChromaticOffsetPixels( const material::PostProcessMaterial& material ) -> core::float2 {
+    MKT_NODISCARD static auto GetViewBloom( const Scene *scene, const Camera *camera, const BloomSettings &fallback,
+        eastl::vector<scene::PostProcessVolumeContribution> &volumes ) -> eastl::optional<BloomSettings> {
+        const auto *sceneBloom{ GetSceneMaterialBloom( scene ) };
+        auto base{ sceneBloom ? *sceneBloom : fallback };
+        BloomSettings blended{};
+        blended.mThreshold = 0.0f;
+        blended.mIntensity = 0.0f;
+        blended.mScatter = 0.0f;
+        blended.mRadius = 0.0f;
+        float coverage{};
+        bool hasVolumes{};
+        scene::CollectPostProcessVolumes( scene, camera, volumes );
+        for ( const auto &volume: volumes ) {
+            const auto *material{ dynamic_cast<const material::PostProcessMaterial *>( volume.mMaterial.GetPtr() ) };
+            if ( !material ) {
+                continue;
+            }
+            const auto &settings{ material->GetBloomSettings() };
+            blended.mThreshold += settings.mThreshold * volume.mWeight;
+            blended.mIntensity += ( material->IsBloomEnabled() ? settings.mIntensity : 0.0f ) * volume.mWeight;
+            blended.mScatter += settings.mScatter * volume.mWeight;
+            blended.mRadius += settings.mRadius * volume.mWeight;
+            coverage += volume.mWeight;
+            hasVolumes |= volume.mWeight > 0.0f;
+        }
+        if ( !hasVolumes ) {
+            return sceneBloom ? eastl::optional<BloomSettings>{ base } : eastl::nullopt;
+        }
+        const auto remaining{ glm::max( 1.0f - coverage, 0.0f ) };
+        blended.mThreshold += base.mThreshold * remaining;
+        blended.mIntensity += ( base.mEnabled ? base.mIntensity : 0.0f ) * remaining;
+        blended.mScatter += base.mScatter * remaining;
+        blended.mRadius += base.mRadius * remaining;
+        blended.mEnabled = blended.mIntensity > 0.0f;
+        return blended;
+    }
+
+    MKT_NODISCARD static auto GetChromaticOffsetPixels( const material::PostProcessMaterial& material ) -> core::float2 {
         if ( !material.IsChromaticAberrationEnabled() ) {
             return {};
         }
@@ -117,8 +168,10 @@ namespace mikoto::renderer {
 
     static auto CollectPostProcessMaterials( 
         const Scene* scene, 
+        const Camera *camera,
         material::PostProcessStage stage,
-        eastl::vector<PostProcessMaterialData>& materials, core::float2& chromaticOffsetPixels ) -> void
+        eastl::vector<PostProcessMaterialData> &materials, core::float2 &chromaticOffsetPixels,
+        eastl::vector<scene::PostProcessVolumeContribution> &volumes ) -> void
     {
         materials.clear();
         chromaticOffsetPixels = {};
@@ -130,10 +183,12 @@ namespace mikoto::renderer {
         struct Item {
             const material::PostProcessMaterial* mMaterial{};
             core::u64 mEntity{};
-            core::f32 mFilmGrainAmount{};
+            const scene::FilmGrainSettings *mGrain{};
         };
 
-        eastl::vector<Item> items{};
+        // Most views have a handful of scene effects. Keep their ordering
+        // scratch on the stack, with overflow available for larger stacks.
+        eastl::fixed_vector<Item, 16> items{};
 
         for ( const auto [entity, tag, component]:
             scene->GetRegistry().view<scene::TagComponent, scene::PostProcessMaterialComponent>().each() ) {
@@ -141,8 +196,16 @@ namespace mikoto::renderer {
             const auto* material{ dynamic_cast<const material::PostProcessMaterial*>( handle.GetPtr() ) };
 
             if ( tag.IsActive() && material && material->GetStage() == stage ) {
-                items.push_back( { material, tag.GetGuid(),
-                    GetFilmGrainAmount( *scene, component, *material ) } );
+                const auto *owner{ scene->FindByID( component.GetCameraEntityID() ) };
+                const scene::FilmGrainSettings *grain{};
+                if ( owner && owner->HasComponent<CameraComponent>() && owner->GetComponent<CameraComponent>().HasCamera() ) {
+                    grain = &owner->GetComponent<CameraComponent>().GetCamera().GetFilmGrainSettings();
+                }
+                items.push_back( Item{
+                    .mMaterial = material,
+                    .mEntity = tag.GetGuid(),
+                    .mGrain = grain,
+                } );
             }
         }
 
@@ -163,10 +226,30 @@ namespace mikoto::renderer {
                 chromaticOffsetPixels = GetChromaticOffsetPixels( *item.mMaterial );
             }
 
-            materials.push_back( { item.mMaterial->GetTintColor(), item.mMaterial->GetContrast(),
-                item.mMaterial->GetSaturation(), core::as<core::u32>( stage ),
-                item.mFilmGrainAmount } );
+            materials.push_back( GetMaterialData( *item.mMaterial, item.mGrain ) );
         }
+        // Volume contributions evaluate the ungraded input over the scene stack.
+        // Higher-priority coverage removes lower-priority coverage before upload,
+        // rather than applying the global grade and grading it again locally.
+        const auto sceneChromatic{ chromaticOffsetPixels };
+        chromaticOffsetPixels = {};
+        float coverage{};
+        scene::CollectPostProcessVolumes( scene, camera, volumes, stage );
+        for ( const auto &volume: volumes ) {
+            const auto *material{ dynamic_cast<const material::PostProcessMaterial *>( volume.mMaterial.GetPtr() ) };
+            if ( !material || material->GetStage() != stage || volume.mWeight == 0.0f ) {
+                continue;
+            }
+            if ( materials.size() == PostEffectsPass::kMaxPostProcessMaterials ) {
+                MKT_THROW_RUNTIME_ERROR( "Post-process volume material capacity exceeded." );
+            }
+            auto record{ GetMaterialData( *material ) };
+            record.mBlend = core::float4{ volume.mWeight, 1.0f, 0.0f, 0.0f };
+            materials.push_back( record );
+            chromaticOffsetPixels += GetChromaticOffsetPixels( *material ) * volume.mWeight;
+            coverage += volume.mWeight;
+        }
+        chromaticOffsetPixels += sceneChromatic * glm::max( 1.0f - coverage, 0.0f );
     }
 
     PostEffectsPass::PostEffectsPass( renderer::rhi::RenderResolution resolution )
@@ -175,22 +258,21 @@ namespace mikoto::renderer {
 
     auto PostEffectsPass::SetScene( const scene::Scene* scene ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        mResetExposure |= mScene != scene;
+        if ( mScene != scene ) {
+            mVolumeContributions.clear();
+        }
         mScene = scene;
     }
 
     auto PostEffectsPass::SetCamera( const scene::Camera* camera ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        mResetExposure |= mCamera != camera;
         mCamera = camera;
     }
 
     auto PostEffectsPass::SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void {
-        mPreviewMaterial = PostProcessMaterialData{
-            .mTintColor = material.GetTintColor(),
-            .mContrast = material.GetContrast(),
-            .mSaturation = material.GetSaturation(),
-            .mStage = core::as<core::u32>( material.GetStage() ),
-            .mFilmGrainAmount = material.IsFilmGrainEnabled() ? scene::FilmGrainSettings{}.mAmount : 0.0f
-        };
+        mPreviewMaterial = GetMaterialData( material );
 
         mPreviewChromaticOffsetPixels = GetChromaticOffsetPixels( material );
         mBloomSettings = material.GetBloomSettings();
@@ -798,7 +880,7 @@ namespace mikoto::renderer {
 
                     // Snapshot the settings and source together before running the filter chain.
                     if ( mip == 0 ) {
-                        const auto* materialBloom{ FindMaterialBloom( mScene ) };
+                        const auto materialBloom{ GetViewBloom( mScene, mCamera, mBloomSettings, mVolumeContributions ) };
                         post.mBloomSettings = materialBloom ? *materialBloom : mBloomSettings;
 
                         if ( materialBloom && materialSource.mHandle ) {
@@ -904,7 +986,8 @@ namespace mikoto::renderer {
             source = before ? effects.mDepthOfFieldColor : geometry.mTonemapColor;
         }
 
-        auto& info{ GetMaterialStage( graph.GetOrCreate<PostProcessModuleInfo>(), stage ) };
+        auto &post{ graph.GetOrCreate<PostProcessModuleInfo>() };
+        auto& info{ GetMaterialStage( post, stage ) };
         const auto dimensions{ InferDimensions( mResolution ) };
 
         info.mMaterials = graph.Create( FGBufferDescription{}
@@ -912,6 +995,8 @@ namespace mikoto::renderer {
             .SetSizeBytes( kMaxPostProcessMaterials * sizeof( PostProcessMaterialData ) )
             .SetHeapType( rhi::HeapType::eDeviceLocal )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
+        // Registering/replacing this stage's storage invalidates its CPU mirror.
+        info.mUploadedMaterials.clear();
 
         info.mColorImage = graph.Create( FGTextureDescription{}
             .SetName( before ? "PostProcessMaterial_ColorImage01" : "PostProcessMaterial_ColorImage02" )
@@ -959,6 +1044,13 @@ namespace mikoto::renderer {
             [stage, source, before, fixedSource]( FGNodeBuilder& builder, core::Blackboard& b ) {
                 const auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
                 builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                // Image-only material previews intentionally have no scene camera/depth.
+                const auto *camera{ b.TryGet<CameraModuleInfo>() };
+                const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
+                if ( camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle ) {
+                    builder.UseResource( camera->mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                    builder.UseResource( prepass->mPrepassDepthTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                }
                 builder.UseResource( info.mMaterials, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( info.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
 
@@ -985,6 +1077,10 @@ namespace mikoto::renderer {
                     }
                 }
 
+                const auto *camera{ b.TryGet<CameraModuleInfo>() };
+                const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
+                const bool hasDepth{ camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle };
+
                 struct DrawParams {
                     core::u64 mMaterials{};
                     core::u32 mSceneImage{};
@@ -994,6 +1090,9 @@ namespace mikoto::renderer {
                     core::f32 mElapsedSeconds{};
                     core::u32 mPadding{};
                     core::float2 mChromaticOffsetPixels{};
+                    core::u64 mCamera{};
+                    core::u32 mDepth{};
+                    core::u32 mHasDepth{};
                 } parameters{
                     .mMaterials = ctx.GetDeviceBufferAddress( info.mMaterials ),
                     .mSceneImage = ctx.PushSRV( input ),
@@ -1001,7 +1100,10 @@ namespace mikoto::renderer {
                     .mMaterialCount = effects.mVisualizeDepthOfField ? 0u : info.mMaterialCount,
                     .mStage = core::as<core::u32>( stage ),
                     .mElapsedSeconds = core::as<core::f32>( TimeService::Get()->GetTime() ),
-                    .mChromaticOffsetPixels = effects.mVisualizeDepthOfField ? core::float2{} : info.mChromaticOffsetPixels
+                    .mChromaticOffsetPixels = effects.mVisualizeDepthOfField ? core::float2{} : info.mChromaticOffsetPixels,
+                    .mCamera = hasDepth ? ctx.GetDeviceBufferAddress( camera->mCameraData ) : 0u,
+                    .mDepth = hasDepth ? ctx.PushSRV( prepass->mPrepassDepthTarget ) : 0u,
+                    .mHasDepth = hasDepth ? 1u : 0u
                 };
 
                 ctx.BeginRender( RenderBeginDescription{}
@@ -1034,39 +1136,143 @@ namespace mikoto::renderer {
             }
         }
         else {
-            CollectPostProcessMaterials( mScene, stage, mPostProcessMaterials, info.mChromaticOffsetPixels );
+            CollectPostProcessMaterials( mScene, mCamera, stage, mPostProcessMaterials,
+                info.mChromaticOffsetPixels, mVolumeContributions );
         }
 
         info.mMaterialCount = core::as<core::u32>( mPostProcessMaterials.size() );
 
-        if ( !mPostProcessMaterials.empty() ) {
-            ctx.Copy( info.mMaterials, 0, mPostProcessMaterials.data(), MKT_VECTOR_SIZE_BYTES( mPostProcessMaterials ) );
+        // The ABI record is fully initialized, including explicit padding. Keep
+        // unchanged grades resident rather than allocating/uploading staging data
+        // every frame; a new graph has an empty cache and uploads on first use.
+        const auto bytes{ MKT_VECTOR_SIZE_BYTES( mPostProcessMaterials ) };
+        const bool changed{ info.mUploadedMaterials.size() != mPostProcessMaterials.size() ||
+            ( bytes != 0 && std::memcmp( info.mUploadedMaterials.data(), mPostProcessMaterials.data(), bytes ) != 0 ) };
+        if ( changed ) {
+            if ( bytes != 0 ) {
+                ctx.Copy( info.mMaterials, 0, mPostProcessMaterials.data(), bytes );
+            }
+            info.mUploadedMaterials = mPostProcessMaterials;
         }
     }
 
-    auto PostEffectsPass::RegisterEyeAdaptationPass( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
+    auto PostEffectsPass::RegisterEyeAdaptationPass( FrameGraph &graph, FGTextureHandle hdrSource ) -> void {
+        auto &info{ graph.GetOrCreate<PostProcessModuleInfo>() };
+        constexpr core::u32 histogramBins{ 256 };
+        info.mExposureHistogram = graph.Create( FGBufferDescription{}
+            .SetName( "Exposure_Histogram" )
+            .SetSizeBytes( histogramBins * sizeof( core::u32 ) )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured ) );
+        // Persistent per-view history; no CPU luminance readback or frame wait.
+        info.mExposureHistory = graph.Create( FGBufferDescription{}
+            .SetName( "Exposure_History" )
+            .SetSizeBytes( sizeof( core::float4 ) )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured ) );
 
-        // https://alextardif.com/HistogramLuminance.html
-        graph.RegisterPass(
-            "EyeAdaptation_Luminance",
-            FGPassType::eCompute,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
-                // Nothing
-            } );
-
-        graph.RegisterPass(
-            "EyeAdaptation",
-            FGPassType::eCompute,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
-                // Nothing
-            } );
+        const eastl::array<core::cstr, 3> names{ "Exposure_ResetHistogram", "Exposure_BuildHistogram", "Exposure_Adaptation" };
+        const eastl::array<core::cstr, 3> shaders{ "ExposureHistogramReset_Comp.slang", "ExposureHistogram_Comp.slang", "ExposureAdaptation_Comp.slang" };
+        for ( core::u32 stage{}; stage < names.size(); ++stage ) {
+            const auto pipeline{ graph.Create( FGPipelineDescription{}
+                .SetName( string::Format( "{}_Pipeline", names[stage] ) )
+                .SetPipelineType( rhi::PipelineType::eCompute )
+                .PushShader( shaders[stage], FGStageType::eCompute ) ) };
+            graph.RegisterPass(
+                names[stage],
+                FGPassType::eCompute,
+                [stage, hdrSource]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+                    const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+                    builder.UseResource( data.mExposureHistogram, FGPipelineStage::eComputeShader,
+                        stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+                    if ( stage == 1 ) {
+                        builder.UseResource( hdrSource, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                    }
+                    if ( stage == 2 ) {
+                        builder.UseResource( data.mExposureHistory, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                    }
+                },
+                [this, stage, pipeline, hdrSource]( CommandContext &context, core::Blackboard &blackboard ) {
+                    auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+                    const auto dimensions{ InferDimensions( mResolution ) };
+                    if ( stage == 0 ) {
+                        const auto previousMetering{ data.mExposureSettings.mMetering };
+                        data.mExposureSettings = scene::GetViewAutoExposure( mScene, mCamera );
+                        const auto time{ TimeService::Get()->GetTime() };
+                        data.mExposureDeltaTime = core::as<core::f32>( glm::clamp( time - mLastExposureTime, 0.0, 0.25 ) );
+                        const auto revision{ mCamera ? mCamera->GetAutoExposureRevision() : 0 };
+                        const auto projection{ mCamera ? mCamera->GetProjection() : core::float4x4{ 1.0f } };
+                        data.mResetExposure = mResetExposure || !mExposureWasActive || revision != mExposureRevision ||
+                            previousMetering != data.mExposureSettings.mMetering ||
+                            projection != mExposureProjection || time - mLastExposureTime > 1.0;
+                        mExposureProjection = projection;
+                        mExposureRevision = revision;
+                        mLastExposureTime = time;
+                        mExposureWasActive = data.mExposureSettings.mEnabled;
+                        mResetExposure = false;
+                    }
+                    const auto &settings{ data.mExposureSettings };
+                    // Disabled metering uses manual exposure in tone mapping.
+                    // Physical metering only needs the adaptation/history write.
+                    if ( !settings.mEnabled ||
+                         ( stage < 2 && settings.mMetering == scene::ExposureMetering::ePhysicalCamera ) ) {
+                        return;
+                    }
+                    struct Parameters {
+                        core::u64 mHistogram{};
+                        core::u64 mHistory{};
+                        core::u32 mSource{};
+                        core::u32 mWidth{};
+                        core::u32 mHeight{};
+                        core::u32 mEnabled{};
+                        core::u32 mMetering{};
+                        core::u32 mReset{};
+                        core::f32 mMinimumLog{};
+                        core::f32 mLogRange{};
+                        core::f32 mLowPercentile{};
+                        core::f32 mHighPercentile{};
+                        core::f32 mMinimumEv{};
+                        core::f32 mMaximumEv{};
+                        core::f32 mCompensation{};
+                        core::f32 mMiddleGrey{};
+                        core::f32 mDeltaTime{};
+                        core::f32 mSpeedUp{};
+                        core::f32 mSpeedDown{};
+                        core::f32 mAperture{};
+                        core::f32 mShutterSeconds{};
+                        core::f32 mIso{};
+                        core::f32 mLensTransmission{};
+                        core::u32 mPadding{};
+                    } parameters{
+                        .mHistogram = context.GetDeviceBufferAddress( data.mExposureHistogram ),
+                        .mHistory = context.GetDeviceBufferAddress( data.mExposureHistory ),
+                        .mSource = stage == 1 ? context.PushSRV( hdrSource ) : 0u,
+                        .mWidth = core::as<core::u32>( dimensions.first ),
+                        .mHeight = core::as<core::u32>( dimensions.second ),
+                        .mEnabled = settings.mEnabled ? 1u : 0u,
+                        .mMetering = core::as<core::u32>( settings.mMetering ),
+                        .mReset = data.mResetExposure ? 1u : 0u,
+                        .mMinimumLog = settings.mHistogramMinimum,
+                        .mLogRange = settings.mHistogramMaximum - settings.mHistogramMinimum,
+                        .mLowPercentile = settings.mLowPercentile,
+                        .mHighPercentile = settings.mHighPercentile,
+                        .mMinimumEv = settings.mMinimumEv,
+                        .mMaximumEv = settings.mMaximumEv,
+                        .mCompensation = settings.mCompensation,
+                        .mMiddleGrey = settings.mMiddleGrey,
+                        .mDeltaTime = data.mExposureDeltaTime,
+                        .mSpeedUp = settings.mSpeedUp,
+                        .mSpeedDown = settings.mSpeedDown,
+                        .mAperture = mCamera ? mCamera->GetDepthOfFieldSettings().mAperture : 2.8f,
+                        .mShutterSeconds = settings.mShutterSeconds,
+                        .mIso = settings.mIso,
+                        .mLensTransmission = settings.mLensTransmission,
+                    };
+                    context.BindPipeline( pipeline );
+                    context.PushConstants( parameters );
+                    constexpr core::u32 groupSize{ 16 };
+                    context.Dispatch( stage == 1 ? ( dimensions.first + groupSize - 1 ) / groupSize : 1,
+                        stage == 1 ? ( dimensions.second + groupSize - 1 ) / groupSize : 1, 1 );
+                } );
+        }
     }
 
     auto PostEffectsPass::GetBloomSettings() -> BloomSettings& {

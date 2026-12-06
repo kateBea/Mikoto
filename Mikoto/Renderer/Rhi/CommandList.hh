@@ -1070,6 +1070,20 @@ namespace mikoto::renderer::rhi {
 
 
         /**
+         * Records one indirect mesh/task dispatch using GPU-written group counts.
+         *
+         * Requires the enabled MeshShaders feature, a mesh pipeline and an active
+         * render scope. The caller declares storage-write -> indirect-read
+         * synchronization and keeps this command list alive until completion.
+         * Recording retains the argument allocation.
+         *
+         * @param arguments Buffer containing three consecutive uint32 counts (X, Y, Z).
+         * @param offset Byte offset of X, aligned to uint32. All three counts must fit.
+         */
+        virtual auto DispatchMeshIndirect( IBuffer *arguments, core::u32 offset ) -> void = 0;
+
+
+        /**
          * Records a compute dispatch.
          *
          * @param groupsX Work-group count along X.

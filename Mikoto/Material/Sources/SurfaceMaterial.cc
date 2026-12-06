@@ -34,6 +34,16 @@
 
 namespace mikoto::material {
 
+    auto SurfaceMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
+        mColorGradient = settings;
+        SanitizeColorGradient( mColorGradient );
+        BumpRevision();
+    }
+
+    auto SurfaceMaterial::GetColorGradient() const -> const ColorGradientSettings & {
+        return mColorGradient;
+    }
+
     using namespace mikoto::core;
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
@@ -45,6 +55,7 @@ namespace mikoto::material {
 
     SurfaceMaterial::SurfaceMaterial( const SurfaceMaterial &other )
         : mName{ other.mName },
+          mColorGradient{ other.mColorGradient },
           mGraph{ other.mGraph },
           mShadingModel{ other.mShadingModel },
           mSubsurface{ other.mSubsurface },
@@ -112,6 +123,7 @@ namespace mikoto::material {
         SetIridescence( props.mIridescence );
         SetSheen( props.mSheen );
         SetSpecular( props.mSpecular );
+        SetColorGradient( props.mColorGradient );
         SetCheckerboard( props.mCheckerboard );
         SetFoliageWind( props.mFoliageWind );
         SetDielectric( props.mDielectric );
@@ -487,8 +499,6 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::SetNormalScale( float v ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mNormalScale == v ) {
             return;
         }
@@ -498,13 +508,10 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::GetOcclusionStrength() const -> float {
-        MKT_BEGIN_PROFILER();
         return mOcclusionStrength;
     }
 
     auto SurfaceMaterial::SetOcclusionStrength( float v ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mOcclusionStrength == v ) {
             return;
         }
@@ -514,13 +521,10 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::GetEmissiveStrength() const -> float {
-        MKT_BEGIN_PROFILER();
         return mEmissiveStrength;
     }
 
     auto SurfaceMaterial::SetEmissiveStrength( float v ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mEmissiveStrength == v ) {
             return;
         }
@@ -530,13 +534,10 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::GetAlphaMaskCutoff() const -> float {
-        MKT_BEGIN_PROFILER();
         return mAlphaMaskCutoff;
     }
 
     auto SurfaceMaterial::SetAlphaMaskCutoff( float v ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mAlphaMaskCutoff == v ) {
             return;
         }
@@ -546,8 +547,6 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::SetIsDoubleSided( bool v ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mIsDoubleSided == v ) {
             return;
         }
@@ -557,13 +556,10 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::GetBaseColorTextureSet() const -> core::i32 {
-        MKT_BEGIN_PROFILER();
         return mBaseColorTextureSet;
     }
 
     auto SurfaceMaterial::SetBaseColorTextureSet( core::i32 set ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mBaseColorTextureSet == set ) {
             return;
         }
@@ -573,18 +569,14 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::GetSpecularGlossinessSet() const -> core::i32 {
-        MKT_BEGIN_PROFILER();
         return mSpecularGlossinessTextureSet;
     }
 
     auto SurfaceMaterial::GetMetallicRoughnessTextureSet() const -> core::i32 {
-        MKT_BEGIN_PROFILER();
         return mMetallicRoughnessTextureSet;
     }
 
     auto SurfaceMaterial::SetMetallicRoughnessTextureSet( core::i32 set ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mMetallicRoughnessTextureSet == set ) {
             return;
         }
@@ -594,8 +586,6 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::SetSpecularGlossinessSet( core::i32 set ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mSpecularGlossinessTextureSet == set ) {
             return;
         }
@@ -610,8 +600,6 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::SetNormalTextureSet( core::i32 set ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mNormalTextureSet == set ) {
             return;
         }
@@ -621,13 +609,10 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::GetOcclusionTextureSet() const -> core::i32 {
-        MKT_BEGIN_PROFILER();
         return mOcclusionTextureSet;
     }
 
     auto SurfaceMaterial::SetOcclusionTextureSet( core::i32 set ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( mOcclusionTextureSet == set ) {
             return;
         }
@@ -637,17 +622,14 @@ namespace mikoto::material {
     }
 
     auto SurfaceMaterial::GetEmissiveTextureSet() const -> core::i32 {
-        MKT_BEGIN_PROFILER();
         return mEmissiveTextureSet;
     }
 
     auto SurfaceMaterial::IsDoubleSided() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mIsDoubleSided;
     }
 
     auto SurfaceMaterial::IsBloomy() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mIsBloomy;
     }
 
@@ -710,12 +692,10 @@ namespace mikoto::material {
 
 
     auto SurfaceMaterial::IsOpaque() const -> bool {
-        MKT_BEGIN_PROFILER();
         return !IsTransparent();
     }
 
     auto SurfaceMaterial::IsTransparent() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mAlphaMask == AlphaMode::eBlend;
     }
 
@@ -739,6 +719,7 @@ namespace mikoto::material {
         for ( u32 channel{}; channel < 3; ++channel ) {
             value.mScattering[channel] = glm::clamp( value.mScattering[channel], 0.f, 10000.f );
         }
+
         value.mPhaseAnisotropy = glm::clamp( value.mPhaseAnisotropy, -.99f, .99f );
         value.mAttenuationColor = glm::clamp( value.mAttenuationColor, core::float3{ 0.0001f }, core::float3{ 1 } );
         value.mIndexOfRefraction = glm::clamp( value.mIndexOfRefraction, 1.0f, 2.5f );
@@ -754,6 +735,7 @@ namespace mikoto::material {
         }
 
         mDielectric = value;
+
         BumpRevision();
     }
 
@@ -767,9 +749,11 @@ namespace mikoto::material {
             value.mEta[channel] = glm::clamp( value.mEta[channel], .0001f, 100.f );
             value.mK[channel] = glm::clamp( value.mK[channel], 0.f, 100.f );
         }
+        
         if ( value.mEta == mConductor.mEta && value.mK == mConductor.mK ) {
             return;
         }
+
         mConductor = value;
         BumpRevision();
     }
@@ -793,9 +777,11 @@ namespace mikoto::material {
             { { .1273912f, .1247768f, .1433831f }, { 3.8053639f, 3.3395997f, 2.5673807f } },
             { { 1.2475087f, .958569f, .6462719f }, { 7.3684559f, 6.6869677f, 5.5901485f } }
         };
+
         if ( preset >= eastl::size( presets ) ) {
             return;
         }
+
         SetConductor( presets[preset] );
         SetShadingModel( ShadingModel::eConductor );
         SetWorkflow( Workflow::eMetallicRoughness );
@@ -814,6 +800,7 @@ namespace mikoto::material {
 
         DielectricSettings settings{};
         settings.mIndexOfRefraction = indices[preset];
+
         SetDielectric( settings );
         SetShadingModel( ShadingModel::eDielectric );
         SetRoughnessFactor( preset == 1 ? .05f : 0.f );
@@ -834,6 +821,7 @@ namespace mikoto::material {
         settings.mScattering = scattering[preset];
         settings.mAbsorption = absorption[preset];
         settings.mAnisotropy = 0;
+
         SetSubsurface( settings );
         SetShadingModel( ShadingModel::eSubsurfaceScattering );
         SetMetallicFactor( 0 );
@@ -1134,6 +1122,7 @@ namespace mikoto::material {
         // Publish the validated identity and shading models as one material revision.
         mGraph = eastl::move( value->mGraph );
         mName = eastl::move( value->mName );
+        mColorGradient = value->mColorGradient;
         mShadingModel = eastl::move( value->mShadingModel );
         mSubsurface = value->mSubsurface;
         mSurfaceShading = value->mSurfaceShading;
@@ -1402,10 +1391,13 @@ namespace mikoto::material {
             node["Graph"] = GetGraph()->Serialize();
         }
 
+        node["ColorGradient"] = SerializeColorGradient( mColorGradient );
         return node;
     }
 
     auto SurfaceMaterial::RestoreProperties( const YAML::Node &node ) -> void {
+        SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
+
         MKT_BEGIN_PROFILER();
 
         if ( node["Graph"] ) {

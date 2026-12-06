@@ -100,11 +100,15 @@ namespace mikoto::renderer {
         };
 
         ConfigureRenderState();
+        // Mesh draw registration captures geometry references. Bind each new
+        // state's consumers before registration, including asynchronous rebuilds.
+        BindGeometryManagers();
         mState->mDebugPasses.SetMeshletDebugViewEnabled(
             mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed,
             mFinalImageType == FinalImageType::eMeshlets );
         mState->mGeometryManagement.SetMeshletViewEnabled(
             mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed );
+        mState->mVideoModule.RegisterPasses( *mState->mFrameGraph );
         mState->mVolumeModule.RegisterUpload( *mState->mFrameGraph );
 
         // Static procedural textures: generate and export once per graph lifetime.
@@ -118,17 +122,17 @@ namespace mikoto::renderer {
             RegisterRasterPasses();
         }
 
-        mState->mVideoModule.RegisterPasses( *mState->mFrameGraph );
+        mState->mVideoModule.RegisterMaterialConsumers( *mState->mFrameGraph );
         mState->mDebugPasses.RegisterInfoOverlayPass( *mState->mFrameGraph );
         mState->mPresentationModule.RegisterTransition( *mState->mFrameGraph, rayTracingPipelines );
     }
 
     auto ForwardRenderer::CompleteRenderState() -> void {
 
-        BindGeometryManagers();
         ConfigureSharedExecutionPolicies();
         mState->mPresentationModule.SetFinalImageTarget( mFinalImageType );
         mState->mDebugPasses.SetOverdrawDebugViewEnabled( mFinalImageType == FinalImageType::eOverdraw );
+        mState->mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( mFinalImageType == FinalImageType::ePostProcessVolumes );
         mState->mDebugPasses.SetMeshletDebugViewEnabled(
             mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed,
             mFinalImageType == FinalImageType::eMeshlets );
@@ -257,6 +261,8 @@ namespace mikoto::renderer {
             mState->mFrameGraph->GetData<PathTracingInfo>().mSceneColor );
         mState->mPostEffectsPasses.RegisterBloom( *mState->mFrameGraph,
             mState->mFrameGraph->GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
+        mState->mPostEffectsPasses.RegisterEyeAdaptationPass( *mState->mFrameGraph,
+            mState->mFrameGraph->GetData<PathTracingInfo>().mSceneColor );
         mState->mTonemapModule.RegisterTonemapPass( *mState->mFrameGraph );
         mState->mPostEffectsPasses.RegisterInfiniteGrid( *mState->mFrameGraph );
         mState->mDisplayEffectsModule.RegisterChromaticAberration( *mState->mFrameGraph );
@@ -434,7 +440,6 @@ namespace mikoto::renderer {
 
         mState->mTextRendering.RegisterTextRender( *mState->mFrameGraph );
         mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph, true );
-        mState->mPostEffectsPasses.RegisterEyeAdaptationPass( *mState->mFrameGraph );
 
         // Glass composites over opaque geometry and world text before tone mapping.
         if ( mSettings.mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) {
@@ -450,6 +455,8 @@ namespace mikoto::renderer {
         mState->mPostEffectsPasses.RegisterBloom( *mState->mFrameGraph,
             mState->mFrameGraph->GetData<PrepassModuleInfo>().mGBufferEmissiveTarget,
             mState->mFrameGraph->GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
+        mState->mPostEffectsPasses.RegisterEyeAdaptationPass( *mState->mFrameGraph,
+            mState->mFrameGraph->GetData<DisplayEffectsModuleInfo>().mDepthOfFieldColor );
         mState->mTonemapModule.RegisterTonemapPass( *mState->mFrameGraph );
 
         mState->mPostEffectsPasses.RegisterInfiniteGrid( *mState->mFrameGraph );
@@ -1105,6 +1112,7 @@ namespace mikoto::renderer {
         mFinalImageType = type;
         mState->mDebugPasses.SetMeshletDebugViewEnabled( meshletView, type == FinalImageType::eMeshlets );
         mState->mDebugPasses.SetOverdrawDebugViewEnabled( type == FinalImageType::eOverdraw );
+        mState->mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( type == FinalImageType::ePostProcessVolumes );
         mState->mPresentationModule.SetFinalImageTarget( type );
 
         if ( mState->mFrameGraph && mState->mPathMode && !mState->mPathTracing.IsReady() ) {

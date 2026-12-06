@@ -69,7 +69,7 @@ WaterGradientSample GetWaterFftGradientLevel( Pointer field, uint patchOffset, f
     return result;
 }
 
-void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest,
+void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, float2 rest,
     float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float2 slopeVariance ) {
     float dxLength = length( restDx );
     float dyLength = length( restDy );
@@ -87,8 +87,8 @@ void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest
 
     // Bruneton et al. separate resolved normal detail from unresolved slope
     // statistics. Here a small anisotropic trilinear filter uses the existing
-    // FFT tangent buffer and adapts those statistics to Mikoto's isotropic GGX.
-    // It is not the paper's full anisotropic ocean BRDF or multi-spectrum model.
+    // FFT tangent buffer and adapts those statistics to Mikoto's diagonal anisotropic GGX.
+    // The covariance rotation and paper-specific ocean BRDF are not reproduced.
     // https://anato-data.inrialpes.fr/Publications/2010/BNH10/article.pdf
     for ( uint tap = 0; tap < tapCount; ++tap ) {
         float offset = ( float( tap ) + .5 ) / tapCount - .5;
@@ -106,6 +106,27 @@ void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest
     tangentZ = filteredZ.xyz;
     float2 meanSlope = float2( filteredX.y, filteredZ.y );
     slopeVariance = max( float2( filteredX.w, filteredZ.w ) - meanSlope * meanSlope, 0.0 );
+}
+
+void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest,
+    float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float2 slopeVariance ) {
+    tangentX = float3( 1, 0, 0 );
+    tangentZ = float3( 0, 0, 1 );
+    slopeVariance = 0;
+    for ( uint cascade = 0; cascade < uint( surface.mFft.w ); ++cascade ) {
+        WaterSurface band = surface;
+        band.mFft.x = surface.mFft[cascade];
+        band.mSimulation.w += cascade * kWaterFftSampleCount;
+        float3 tx;
+        float3 tz;
+        float2 variance;
+        GetWaterFftCascadeNormalTangents( band, field, rest, restDx, restDy, tx, tz, variance );
+        tangentX += tx - float3( 1, 0, 0 );
+        tangentZ += tz - float3( 0, 0, 1 );
+        // Independent, disjoint frequency bands add their variances, not their
+        // second moments; doing the latter would introduce false cross terms.
+        slopeVariance += variance;
+    }
 }
 
 void GetWaterWaveNormalTangents( WaterSurface surface, Pointer waveAddress, float2 rest,

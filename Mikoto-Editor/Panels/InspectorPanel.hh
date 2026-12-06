@@ -94,6 +94,7 @@ namespace mikoto::editor {
         auto DrawTextureRenderComponentTab( scene::Entity &entity ) -> void;
         auto DrawSkyboxComponentTab( scene::Entity &entity ) -> void;
         auto DrawPostProcessComponentTab( scene::Entity &entity ) -> void;
+        auto DrawPostProcessVolumeComponentTab( scene::Entity &entity ) -> void;
         auto DrawMeshColliderComponentTab( scene::Entity &entity ) -> void;
         auto DrawBoxColliderComponentTab( scene::Entity &entity ) -> void;
         auto DrawSphereColliderComponentTab( scene::Entity &entity ) -> void;

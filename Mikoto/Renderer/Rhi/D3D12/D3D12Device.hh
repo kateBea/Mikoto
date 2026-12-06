@@ -18,8 +18,9 @@
 #include <mutex>
 
 #include <EASTL/optional.h>
-#include <EASTL/unique_ptr.h>
 #include <EASTL/shared_ptr.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
 
@@ -39,7 +40,6 @@
 #include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
-#include <Renderer/Rhi/CommandListResources.hh>
 
 #if defined(MIKOTO_PLATFORM_WINDOWS)
 
@@ -532,6 +532,36 @@ namespace mikoto::renderer::d3d12 {
         renderer::rhi::Color mSubmissionLabelColor{};
     };
 
+    struct RecordedTextureUsage {
+        rhi::TextureSubresourceSet mSubresources{};
+        rhi::ResourceUsage mUsage{};
+    };
+
+    struct RecordedResource {
+        rhi::DeviceObjectHandle mResource{};
+        eastl::optional<rhi::ResourceUsage> mUsage{};
+        eastl::vector<RecordedTextureUsage> mTextureUsages{};
+    };
+
+    /** References and fine-grained uses owned by one command-buffer recording. */
+    class CommandListResources {
+    public:
+        auto Reserve( core::usize count ) -> void;
+        auto Retain( const rhi::DeviceObject* resource ) -> void;
+        auto Record( const rhi::BarrierDescription& barriers ) -> void;
+        auto Clear() -> void;
+
+        /** Returns only usage recorded here; first imports need an explicit source scope. */
+        MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
+
+        /** Returns a covering texture use, or no value for unknown/mixed subresources. */
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage>;
+        MKT_NODISCARD auto GetSize() const -> core::usize;
+
+    private:
+        ankerl::unordered_dense::map<const rhi::DeviceObject*, RecordedResource> mResources{};
+    };
+
     struct RecordingContext {
         rhi::CommandListStatistics mStatistics{};
 
@@ -548,7 +578,7 @@ namespace mikoto::renderer::d3d12 {
         // Resources that I'm currently using,
         // I keep a strong reference to them to avoid
         // destroying them while this command buffer is still being executed
-        rhi::CommandListResources mResources{};
+        CommandListResources mResources{};
 
         // Suballocations that I'm currently using
         eastl::fixed_vector<GpuUploadAllocation*, 10> mInFlightSubAllocations{};
@@ -642,6 +672,7 @@ namespace mikoto::renderer::d3d12 {
             core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
         auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+        auto DispatchMeshIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
@@ -729,6 +760,7 @@ namespace mikoto::renderer::d3d12 {
         rhi::PipelineType mBoundPipelineType{ rhi::PipelineType::eGraphics };
         Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDrawSignature{};
         Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDrawIndexedSignature{};
+        Microsoft::WRL::ComPtr<ID3D12CommandSignature> mMeshDispatchSignature{};
 
         bool mRecording{};
         bool mReadyForSubmission{};

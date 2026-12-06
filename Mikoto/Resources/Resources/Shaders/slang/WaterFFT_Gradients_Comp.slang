@@ -28,7 +28,7 @@ struct WaterFftGradientParameters {
 MKT_DECLARE_PUSH_CONSTANT( WaterFftGradientParameters, parameters );
 
 float3 LoadWaterDisplacement( uint2 coordinate ) {
-    return parameters.mDisplacement[parameters.mSampleOffset + WaterFftIndex( coordinate & kWaterFftMask )].xyz;
+    return parameters.mDisplacement[GetWaterFftDisplacementPatchOffset( parameters.mSampleOffset ) + WaterFftIndex( coordinate & kWaterFftMask )].xyz;
 }
 
 [shader("compute")]

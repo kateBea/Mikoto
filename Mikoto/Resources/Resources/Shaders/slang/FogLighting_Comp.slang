@@ -67,11 +67,12 @@
     for ( uint index = 0; index < VolumeCount( parameters.mVolumes ); ++index ) {
         VolumeRecord medium = LoadVolume( parameters.mVolumes, index );
         float density = VolumeDensity( parameters.mVolumes, medium, position );
+        float3 scattering = GetVolumeScattering( medium, position, density );
         extinction += density * ( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz );
-        if ( density <= 0.0 || !any( medium.mScatteringPhase.xyz > 0.0 ) ) {
+        if ( density <= 0.0 || !any( scattering > 0.0 ) ) {
             continue;
         }
-        source += density * medium.mScatteringPhase.xyz * ambient;
+        source += density * scattering * ambient;
         for ( uint lightEntry = 0; lightEntry < lightCount; ++lightEntry ) {
             uint lightIndex = overflow ? lightEntry : LoadClusterLight( parameters.mClusters, clusterIndex, lightEntry );
             if ( lightIndex >= parameters.mLightCount ) {
@@ -123,7 +124,7 @@
             if ( directional ) {
                 visibility *= CloudSurfaceShadow( camera.mClouds, position, incoming );
             }
-            source += density * medium.mScatteringPhase.xyz * light.mDiffuse.rgb * emission * light.mIntensity * attenuation * visibility *
+            source += density * scattering * light.mDiffuse.rgb * emission * light.mIntensity * attenuation * visibility *
                       VolumePhaseHG( dot( -direction, incoming ), medium.mScatteringPhase.w );
         }
     }

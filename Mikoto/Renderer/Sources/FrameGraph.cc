@@ -181,10 +181,18 @@ namespace mikoto::renderer {
         mContexts->mValues.clear();
         mResources.clear();
         mNodes.clear();
+        mPassOrder.clear();
+        mFrameImports.clear();
+        mUsedFrameImports.clear();
+        mTextureStorage.clear();
     }
 
-    FGNodeBuilder::FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control )
-        : mGraphNode{ MKT_ADDRESSOF( node ) }, mNodeControl{ MKT_ADDRESSOF( control ) } {
+    FGNodeBuilder::FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control,
+        FGResourceManager *resources, bool frameResources )
+        : mGraphNode{ MKT_ADDRESSOF( node ) },
+          mNodeControl{ MKT_ADDRESSOF( control ) },
+          mResources{ resources },
+          mFrameResources{ frameResources } {
     }
 
     auto FGNodeBuilder::UseResource( FGTextureHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
@@ -203,22 +211,6 @@ namespace mikoto::renderer {
         UseResource( handle.mHandle, stage, access, FGResourceType::eBuffer );
     }
 
-    auto FGNodeBuilder::UseResource( FGVideoHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
-        UseResource( handle.mHandle, stage, access, FGResourceType::eVideo );
-    }
-
-    auto FGNodeBuilder::UseTextures( FGVideoHandle batch, FGPipelineStage stage, FGResourceAccess access,
-        const eastl::function<void( eastl::vector<rhi::TextureHandle> & )> &resolveTextures ) -> void {
-        if ( !resolveTextures ) {
-            MKT_THROW_INVALID_ARGUMENT( "A runtime texture declaration requires a resolver." );
-        }
-
-        UseResource( batch, stage, access );
-        mGraphNode->mRuntimeTextureUses.push_back( FGRuntimeTextureUse{
-            .mUsage = { .mStages = { stage }, .mAccess = access },
-            .mResolveTextures = resolveTextures } );
-    }
-
     auto FGNodeBuilder::UseResource( FGResourceHandle handle, FGPipelineStage stage, FGResourceAccess access, FGResourceType type ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -226,12 +218,26 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( "A graph resource use needs a pipeline stage and access." );
         }
 
+        if ( type == FGResourceType::eTexture ) {
+            if ( mFrameResources && mNodeControl->mFrameImports.contains( handle ) ) {
+                mNodeControl->mUsedFrameImports.insert( handle );
+            }
+            if ( const auto storage{ mNodeControl->mTextureStorage.find( handle ) }; storage != mNodeControl->mTextureStorage.end() ) {
+                handle = storage->second;
+            }
+        }
+
+        if ( mFrameResources && mNodeControl->mFrameImports.contains( handle ) ) {
+            mNodeControl->mUsedFrameImports.insert( handle );
+        }
+
         const auto resource{ mNodeControl->mResources.find( handle ) };
         if ( handle == 0 || resource == mNodeControl->mResources.end() || resource->second.mVersions.empty() ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' uses an unregistered resource (handle {}).", mGraphNode->mName.c_str(), handle ).c_str() );
         }
 
-        if ( const auto existing{ mGraphNode->mResourceUsages.find( handle ) }; existing != mGraphNode->mResourceUsages.end() ) {
+        auto &usages{ mFrameResources ? mGraphNode->mFrameResourceUsages : mGraphNode->mResourceUsages };
+        if ( const auto existing{ usages.find( handle ) }; existing != usages.end() ) {
             auto &usage{ existing->second };
             // A pass-boundary barrier cannot represent conflicting layouts or
             // order a read followed by a write inside the pass. Reject that case
@@ -250,14 +256,16 @@ namespace mikoto::renderer {
             return;
         }
 
-        if ( access == FGResourceAccess::eWrite ) {
-            TrackWrite( handle );
-        }
-        else {
-            TrackRead( handle );
+        if ( !mFrameResources ) {
+            if ( access == FGResourceAccess::eWrite ) {
+                TrackWrite( handle );
+            }
+            else {
+                TrackRead( handle );
+            }
         }
 
-        mGraphNode->mResourceUsages.emplace( handle, 
+        usages.emplace( handle,
             FGResourceTrack{
                 .mStages = { stage },
                 .mAccess = access 
@@ -367,9 +375,11 @@ namespace mikoto::renderer {
     }
 
     auto FrameGraph::Compile() -> void {
-
         MKT_BEGIN_PROFILER_NAMED();
+
         mExecutionPlan = mGraphCompiler->Compile( *this );
+        mFramePassOrder = mExecutionPlan->mSortedPasses;
+        mFrameOrderDirty = true;
 
         // The compiler owns the plan; recording contexts use this graph's runtime objects.
         for ( auto &[passName, node]: mNodeControl->mNodes ) {
@@ -378,8 +388,7 @@ namespace mikoto::renderer {
             }
 
             node.mCommandList = node.mType == FGPassType::eVideo ? mVideoCommands : mGraphicsCommands;
-            mNodeControl->RegisterContext( passName, node, *mResourceManager,
-                *mDescriptorAllocator, mPipelineLayout, *mStatisticsManager );
+            mNodeControl->RegisterContext( passName, node, *mResourceManager, *mDescriptorAllocator, mPipelineLayout, *mStatisticsManager );
             mNodeControl->GetContext( passName ).SetVideoRecording( mScheduler.get() );
         }
 
@@ -401,9 +410,7 @@ namespace mikoto::renderer {
         mGraphicsRecordedThisFrame = false;
         mVideoRecordedThisFrame = false;
 
-        for ( auto &[texture, entry]: mRuntimeTextures ) {
-            entry->mUsedThisFrame = false;
-        }
+        PrepareFrameResources();
 
         // Reset stats
         for ( const auto &[name, node]: mNodeControl->mNodes ) {
@@ -424,16 +431,6 @@ namespace mikoto::renderer {
         RecordGraphicsCommands();
         SubmitRecordedCommands();
 
-        // Keep history for live pictures without retaining every allocation from past seeks.
-        // Native recordings retain the images they reference until their submission completes.
-        for ( auto entry{ mRuntimeTextures.begin() }; entry != mRuntimeTextures.end(); ) {
-            if ( !entry->second->mUsedThisFrame ) {
-                entry = mRuntimeTextures.erase( entry );
-            }
-            else {
-                ++entry;
-            }
-        }
     }
 
     auto FrameGraph::RecordVideoCommands() -> void {
@@ -443,7 +440,7 @@ namespace mikoto::renderer {
             return;
         }
 
-        for ( const auto &name: mExecutionPlan->mSortedPasses ) {
+        for ( const auto &name: mFramePassOrder ) {
             auto &pass{ mNodeControl->mNodes.at( name ) };
 
             if ( pass.mType != FGPassType::eVideo || !pass.mIsAlive ) {
@@ -463,9 +460,7 @@ namespace mikoto::renderer {
             ++mExecutedPassCount;
 
             auto &statistics{ *mStatisticsManager->GetNode( pass.mName ) };
-            statistics.mCommands = mScheduler->HasVideoWork()
-                                       ? context.GetStatistics()
-                                       : rhi::CommandListStatistics{};
+            statistics.mCommands = mScheduler->HasVideoWork() ? context.GetStatistics() : rhi::CommandListStatistics{};
             statistics.mDrawCallCount = core::as<core::u32>( statistics.mCommands.mDrawCallCount );
             statistics.mDispatchCallCount = core::as<core::u32>( statistics.mCommands.mDispatchCallCount );
             statistics.mExecutedThisFrame = true;
@@ -491,9 +486,10 @@ namespace mikoto::renderer {
             mVideoCommands->Close();
             mScheduler->PushVideoCommandList( mVideoCommands );
         }
+
         BindResources( mGraphicsCommands );
 
-        for ( const auto &passName: mExecutionPlan->mSortedPasses ) {
+        for ( const auto &passName: mFramePassOrder ) {
             if ( !mNodeControl->mNodes[passName].mIsAlive ) {
                 continue;
             }
@@ -527,7 +523,7 @@ namespace mikoto::renderer {
             ctx.ResetCallCounts();
             ctx.SubmitBarriers( barriers );
             
-            SubmitRuntimeTextureBarriers( pass, ctx );
+            SubmitFrameResourceBarriers( pass, ctx );
 
             Timer timer{ false };
 
@@ -573,66 +569,9 @@ namespace mikoto::renderer {
         mGraphicsCommands->Close();
     }
 
-    auto FrameGraph::SubmitRuntimeTextureBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void {
-        if ( pass.mRuntimeTextureUses.empty() ) {
-            return;
-        }
-
-        ankerl::unordered_dense::map<const rhi::ITexture *, FGBarrier> uses{};
-        eastl::vector<rhi::TextureHandle> textures{};
-
-        for ( const auto &declaration: pass.mRuntimeTextureUses ) {
-            textures.clear();
-            declaration.mResolveTextures( textures );
-
-            for ( auto &texture: textures ) {
-                if ( !texture ) {
-                    continue;
-                }
-
-                auto [use, added]{ uses.try_emplace( texture.GetPtr(), FGBarrier{
-                                                                           .mNewStages = declaration.mUsage.mStages,
-                                                                           .mNewAccess = declaration.mUsage.mAccess } ) };
-
-                if ( !added ) {
-                    if ( use->second.mNewAccess != declaration.mUsage.mAccess ||
-                         GetTextureLayout( use->second.mNewStages.front(), use->second.mNewAccess ) !=
-                             GetTextureLayout( declaration.mUsage.mStages.front(), declaration.mUsage.mAccess ) ) {
-                        MKT_THROW_RUNTIME_ERROR( "Conflicting runtime texture uses; split the operations into separate passes." );
-                    }
-
-                    for ( const auto stage: declaration.mUsage.mStages ) {
-                        if ( eastl::find( use->second.mNewStages.begin(), use->second.mNewStages.end(), stage ) == use->second.mNewStages.end() ) {
-                            use->second.mNewStages.push_back( stage );
-                        }
-                    }
-                }
-
-                auto &entry{ mRuntimeTextures[texture.GetPtr()] };
-
-                if ( !entry ) {
-                    entry = eastl::make_unique<RuntimeTexture>();
-                    entry->mResource.mResource = texture;
-                    entry->mResource.mType = FGResourceType::eTexture;
-                    entry->mResource.mNeedsRebuild = false;
-                }
-
-                entry->mUsedThisFrame = true;
-            }
-        }
-
-        eastl::vector<eastl::pair<FGResource *, FGBarrier>> barriers{};
-        barriers.reserve( uses.size() );
-
-        for ( const auto &[texture, usage]: uses ) {
-            barriers.emplace_back( &mRuntimeTextures.at( texture )->mResource, usage );
-        }
-
-        context.SubmitBarriers( barriers );
-    }
-
     auto FrameGraph::SubmitRecordedCommands() -> void {
         const core::u64 submissionFenceValue{ mFenceValue++ };
+        RetireFrameImports();
         auto submitInfoGraphics{ renderer::rhi::SubmitInfo{}
                 .AddSignal( mFence, submissionFenceValue )
                 .AddCommandList( mGraphicsCommands ) };
@@ -970,16 +909,6 @@ namespace mikoto::renderer {
         return { resource.mResourceID };
     }
 
-    auto FrameGraph::Create( const FGVideoDescription &description ) -> FGVideoHandle {
-        auto &resource{ mResourceManager->Allocate( FGResourceType::eVideo ) };
-        resource.mNeedsRebuild = false;
-        mNodeControl->mResources[resource.mResourceID] = FGNodeResource{
-            .mName = description.mName,
-            .mVersions = { ResourceVersion{} }
-        };
-        return { resource.mResourceID };
-    }
-
     auto FrameGraph::Create( const FGBufferDescription &desc ) -> FGBufferHandle {
         MKT_BEGIN_PROFILER();
         auto &resource{ mResourceManager->Allocate( FGResourceType::eBuffer ) };
@@ -1049,14 +978,14 @@ namespace mikoto::renderer {
         auto &resource{ mResourceManager->Allocate( FGResourceType::eTexture, handle.GetPtr() ) };
         resource.mResource = handle;
 
-        mNodeControl->mResources[resource.mResourceID] = FGNodeResource{
+        mNodeControl->mResources.try_emplace( resource.mResourceID, FGNodeResource{
             .mName{ string::Format( "FG External Texture {}", handle->GetDebugName() ) },
             .mVersions{ ResourceVersion{
                 .mWriterPass{},  // No writers
                 .mReaderPasses{},// No readers
             } },
             .mIsImported = true
-        };
+        } );
 
         return FGTextureHandle{ .mHandle = resource.mResourceID };
     }

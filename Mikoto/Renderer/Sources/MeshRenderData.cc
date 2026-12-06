@@ -31,6 +31,7 @@ namespace mikoto::renderer {
 
     MeshRenderData::MeshRenderData( const MeshRenderData& source )
         : mMeshlets{ source.mMeshlets },
+          mOrderedMeshlets{ source.mOrderedMeshlets },
           mMeshletData{ source.mMeshletData },
           mIndices{ source.mIndices },
           mAttributes{ source.mAttributes },
@@ -71,6 +72,7 @@ namespace mikoto::renderer {
 
         mSortCenter = ( minimum + maximum ) * .5f;
         mBoundsExtent = ( maximum - minimum ) * .5f;
+        UpdateMeshletBounds( positions );
         BumpRevision();
     }
 
@@ -173,12 +175,36 @@ namespace mikoto::renderer {
         return offset;
     }
 
+    auto MeshRenderData::UpdateMeshletBounds( eastl::span<const core::float3> positions ) -> void {
+        for ( const auto &streams: { mMeshlets, mOrderedMeshlets } ) {
+            if ( streams.mCount == 0 ) {
+                continue;
+            }
+            auto *descriptions{ reinterpret_cast<MeshletDescription *>( mMeshletData.data() + streams.mDescriptions ) };
+            const auto *vertices{ reinterpret_cast<const core::u32 *>( mMeshletData.data() + streams.mVertices ) };
+            // CPU-deformed meshes preserve topology but not bind-pose bounds. Refresh
+            // these with the position revision, then upload them with the same revision.
+            for ( core::u32 index{}; index < streams.mCount; ++index ) {
+                auto &meshlet{ descriptions[index] };
+                core::float3 minimum{ positions[vertices[meshlet.mVertexOffset]] };
+                core::float3 maximum{ minimum };
+                for ( core::u32 vertex{}; vertex < meshlet.mVertexCount; ++vertex ) {
+                    const auto position{ positions[vertices[meshlet.mVertexOffset + vertex]] };
+                    minimum = glm::min( minimum, position );
+                    maximum = glm::max( maximum, position );
+                }
+                meshlet.mBoundsCenter = core::float4{ ( minimum + maximum ) * .5f, 1.0f };
+                meshlet.mBoundsExtent = core::float4{ ( maximum - minimum ) * .5f, 1.0f };
+            }
+        }
+    }
+
     auto MeshRenderData::BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mIndices.size() % 3 != 0 ) {
-            // This optional triangle diagnostic must not reject an asset whose
-            // index stream was imported for another primitive topology.
+            // Preserve the indexed/non-meshlet fallback for index streams which
+            // were imported for another primitive topology.
             return;
         }
 
@@ -217,11 +243,20 @@ namespace mikoto::renderer {
 
         for ( core::u32 index{}; index < count; ++index ) {
             const auto &meshlet{ meshlets[index] };
+            core::float3 minimum{ vertices[vertexIndices[meshlet.vertex_offset]].mPosition };
+            core::float3 maximum{ minimum };
+            for ( core::u32 vertex{}; vertex < meshlet.vertex_count; ++vertex ) {
+                const core::float3 position{ vertices[vertexIndices[meshlet.vertex_offset + vertex]].mPosition };
+                minimum = glm::min( minimum, position );
+                maximum = glm::max( maximum, position );
+            }
             descriptions.push_back( MeshletDescription{
                 .mVertexOffset = meshlet.vertex_offset,
                 .mTriangleOffset = static_cast<core::u32>( packedTriangles.size() ),
                 .mVertexCount = meshlet.vertex_count,
                 .mTriangleCount = meshlet.triangle_count,
+                .mBoundsCenter = core::float4{ ( minimum + maximum ) * .5f, 1.0f },
+                .mBoundsExtent = core::float4{ ( maximum - minimum ) * .5f, 1.0f },
             } );
             usedVertices = eastl::max( usedVertices, core::usize{ meshlet.vertex_offset } + meshlet.vertex_count );
 
@@ -251,10 +286,57 @@ namespace mikoto::renderer {
         mMeshlets.mTriangles = AppendMeshletStream( mMeshletData, packedTriangles );
         mMeshlets.mTriangleMeshletIds = AppendMeshletStream( mMeshletData, triangleMeshletIds );
         mMeshlets.mCount = static_cast<core::u32>( count );
+
+        // Both layouts are immutable mesh data shared by every instance/view.
+        // Scan builds consecutive triangle ranges without reordering primitives.
+        // Unlike the former 21-triangle path, vertices shared by neighboring
+        // triangles are transformed/skinned once per meshlet. Store only packed
+        // local indices here: ordered rendering needs no original-ID sidecar.
+        // https://github.com/zeux/meshoptimizer/blob/master/src/meshoptimizer.h (meshopt_buildMeshletsScan)
+        vertexIndices.resize( capacity * kMeshletMaxVertices );
+        const auto orderedCount{ meshopt_buildMeshletsScan( meshlets.data(), vertexIndices.data(), localTriangles.data(),
+            mIndices.data(), mIndices.size(), vertices.size(), kMeshletMaxVertices, kMeshletMaxTriangles ) };
+        descriptions.clear();
+        eastl::vector<core::u32> orderedTriangles{};
+        orderedTriangles.reserve( mIndices.size() / 3 );
+        usedVertices = 0;
+        for ( core::u32 index{}; index < orderedCount; ++index ) {
+            const auto &meshlet{ meshlets[index] };
+            core::float3 minimum{ vertices[vertexIndices[meshlet.vertex_offset]].mPosition };
+            core::float3 maximum{ minimum };
+            for ( core::u32 vertex{}; vertex < meshlet.vertex_count; ++vertex ) {
+                const auto position{ vertices[vertexIndices[meshlet.vertex_offset + vertex]].mPosition };
+                minimum = glm::min( minimum, position );
+                maximum = glm::max( maximum, position );
+            }
+            descriptions.push_back( MeshletDescription{
+                .mVertexOffset = meshlet.vertex_offset,
+                .mTriangleOffset = static_cast<core::u32>( orderedTriangles.size() ),
+                .mVertexCount = meshlet.vertex_count,
+                .mTriangleCount = meshlet.triangle_count,
+                .mBoundsCenter = core::float4{ ( minimum + maximum ) * .5f, 1.0f },
+                .mBoundsExtent = core::float4{ ( maximum - minimum ) * .5f, 1.0f },
+            } );
+            usedVertices = eastl::max( usedVertices, core::usize{ meshlet.vertex_offset } + meshlet.vertex_count );
+            for ( core::u32 triangle{}; triangle < meshlet.triangle_count; ++triangle ) {
+                const auto offset{ meshlet.triangle_offset + triangle * 3 };
+                orderedTriangles.push_back( core::u32{ localTriangles[offset] } |
+                    ( core::u32{ localTriangles[offset + 1] } << 8 ) | ( core::u32{ localTriangles[offset + 2] } << 16 ) );
+            }
+        }
+        vertexIndices.resize( usedVertices );
+        mOrderedMeshlets.mDescriptions = AppendMeshletStream( mMeshletData, descriptions );
+        mOrderedMeshlets.mVertices = AppendMeshletStream( mMeshletData, vertexIndices );
+        mOrderedMeshlets.mTriangles = AppendMeshletStream( mMeshletData, orderedTriangles );
+        mOrderedMeshlets.mCount = static_cast<core::u32>( orderedCount );
     }
 
     auto MeshRenderData::GetMeshletData() const -> eastl::span<const core::ubyte> {
         return { mMeshletData.data(), mMeshletData.size() };
+    }
+
+    auto MeshRenderData::GetOrderedMeshletStreams() const -> const MeshletStreams & {
+        return mOrderedMeshlets;
     }
 
     auto MeshRenderData::GetMeshletStreams() const -> const MeshletStreams & {

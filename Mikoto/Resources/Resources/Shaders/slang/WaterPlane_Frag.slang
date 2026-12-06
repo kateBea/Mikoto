@@ -49,18 +49,23 @@ float WaterFresnel( float cosine, float f0 ) {
 // Evaluate the water interface BRDF for one incident light direction. Fresnel splits reflected
 // energy from the body contribution while GGX controls the specular highlight.
 float3 WaterDirect( float3 n, float3 v, float3 l, float3 radiance,
-    float3 tint, float roughness, float f0, float transmission ) {
+    float3 tint, float2 alpha, float3 frameX, float3 frameZ, float f0, float transmission ) {
     float nl = saturate( dot( n, l ) );
     float nv = max( dot( n, v ), 0.001 );
     float3 halfVector = l + v;
     float3 h = halfVector * rsqrt( max( dot( halfVector, halfVector ), 1e-10 ) );
     float nh = saturate( dot( n, h ) );
-    float alpha = roughness * roughness;
-    float alphaSquared = alpha * alpha;
-    float denominator = ( nh * alphaSquared - nh ) * nh + 1;
-    float distribution = alphaSquared / max( 3.14159265 * denominator * denominator, 1e-10 );
-    float maskingL = 2 * nl / max( nl + sqrt( alphaSquared + ( 1 - alphaSquared ) * nl * nl ), 1e-6 );
-    float maskingV = 2 * nv / ( nv + sqrt( alphaSquared + ( 1 - alphaSquared ) * nv * nv ) );
+    // A diagonal anisotropic GGX lobe retains different unresolved X/Z slope
+    // energies. Isotropic prefiltered environment/LTC assets use the mean below.
+    // D and Smith G1 follow the Trowbridge-Reitz formulation in PBRT 4e, 9.6.
+    // https://www.pbr-book.org/4ed/Reflection_Models/Roughness_Using_Microfacet_Theory
+    float2 halfSlope = float2( dot( h, frameX ), dot( h, frameZ ) ) / alpha;
+    float denominator = dot( halfSlope, halfSlope ) + nh * nh;
+    float distribution = 1 / max( PI_Value * alpha.x * alpha.y * denominator * denominator, 1e-10 );
+    float2 lightSlope = alpha * float2( dot( l, frameX ), dot( l, frameZ ) );
+    float2 viewSlope = alpha * float2( dot( v, frameX ), dot( v, frameZ ) );
+    float maskingL = 2 * nl / max( nl + sqrt( nl * nl + dot( lightSlope, lightSlope ) ), 1e-6 );
+    float maskingV = 2 * nv / ( nv + sqrt( nv * nv + dot( viewSlope, viewSlope ) ) );
     float fresnel = WaterFresnel( dot( v, h ), f0 );
     float specular = fresnel * maskingL * maskingV * distribution / max( 4 * nl * nv, 1e-6 );
     float3 body = ( 1 - fresnel ) * ( 1 - transmission ) * tint / 3.14159265;
@@ -298,9 +303,8 @@ float4 main( WaterVaryings input ) : SV_Target0 {
                       ( 2 * step );
     float3 displacement;
     if ( surface.mSimulation.z == kWaterSimulationFft ) {
-        displacement = SampleWaterFft( parameters.mFftDisplacement, surface.mSimulation.w,
-            GetWaterFftSample( input.mRestPosition, surface.mFft.x ), 1 )
-                           .xyz;
+        displacement = GetWaterFftDisplacement( surface, parameters.mFftDisplacement,
+            input.mRestPosition, input.mMeshFootprint );
     }
     else {
         float3 unusedX;
@@ -339,17 +343,21 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float thickness = surface.mOptics.z;
     // Account only for slope variation actually removed by normal filtering;
     // a flat field keeps its authored roughness at every distance. Convert local
-    // vertical slopes to world slope units before adapting variance to isotropic
+    // vertical slopes to world slope units before adapting variance to diagonal anisotropic
     // GGX alpha^2 (perceptual roughness^4), rather than using a distance floor.
     float3 verticalAxis = mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) );
     float3 horizontalX = mul( ( float3x3 )surface.mWorld, float3( 1, 0, 0 ) );
     float3 horizontalZ = mul( ( float3x3 )surface.mWorld, float3( 0, 0, 1 ) );
     float verticalScaleSquared = dot( verticalAxis, verticalAxis );
     float2 horizontalScaleSquared = float2( dot( horizontalX, horizontalX ), dot( horizontalZ, horizontalZ ) );
-    float filteredVariance = dot( slopeVariance, verticalScaleSquared / max( horizontalScaleSquared, 1e-8 ) ) * weight * weight;
+    float2 filteredVariance = slopeVariance * verticalScaleSquared / max( horizontalScaleSquared, 1e-8 ) * weight * weight;
     float roughness = surface.mColorRoughness.a;
     float alphaSquared = roughness * roughness * roughness * roughness;
-    roughness = sqrt( sqrt( saturate( alphaSquared + .5 * filteredVariance ) ) );
+    float2 waterAlpha = sqrt( saturate( alphaSquared + filteredVariance ) );
+    roughness = sqrt( sqrt( .5 * dot( waterAlpha, waterAlpha ) ) );
+    float3 frameX = worldX - n * dot( n, worldX );
+    frameX *= rsqrt( max( dot( frameX, frameX ), 1e-10 ) );
+    float3 frameZ = cross( frameX, n );
     float3 tint = surface.mColorRoughness.rgb;
     float ratio = ( ior - 1 ) / ( ior + 1 );
     float f0 = ratio * ratio;
@@ -473,7 +481,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         }
         light.mDiffuse.rgb *= visibility;
         color += WaterDirect( n, v, l, light.mDiffuse.rgb * light.mIntensity * attenuation,
-            tint, roughness, f0, transmission );
+            tint, waterAlpha, frameX, frameZ, f0, transmission );
         foamLighting += light.mDiffuse.rgb * light.mIntensity * attenuation * saturate( dot( n, l ) ) / 3.14159265;
     }
 

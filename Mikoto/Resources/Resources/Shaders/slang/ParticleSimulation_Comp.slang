@@ -188,6 +188,7 @@ void Emit( ParticleEmitterParameters emitter, uint count ) {
             float fadeIn = p.mRotationFade.y > 0 ? smoothstep( 0.0, p.mRotationFade.y, age ) : 1.0;
             float fadeOut = p.mRotationFade.z > 0 ? 1.0 - smoothstep( 1.0 - p.mRotationFade.z, 1.0, age ) : 1.0;
             color.a *= fadeIn * fadeOut;
+            color = ApplyColorGradient( color, emitter.mColorGradient, age );
             float viewDepth = -mul( parameters.mView, float4( p.mPositionAge.xyz, 1 ) ).z;
             if ( viewDepth <= -size || size <= 0 || color.a <= 0 ) {
                 continue;

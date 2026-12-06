@@ -98,7 +98,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
                 continue;
             }
             sigmaT += cloud.mExtinction.rgb * density;
-            scatteringSource += cloud.mScatteringPhase.rgb * density * CloudReceiverLighting( frame, cloud, index, position, direction, field );
+            scatteringSource += GetCloudScattering( cloud, position, density ) * density * CloudReceiverLighting( frame, cloud, index, position, direction, field );
         }
         // Integrate one homogeneous segment analytically with Beer-Lambert extinction. Incoming
         // transmittance weights the scattering added by this segment before it is attenuated

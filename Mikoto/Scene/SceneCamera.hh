@@ -22,15 +22,13 @@
 
 #include <Platform/Window.hh>
 
+#include <Material/PostProcessSettings.hh>
 #include <Scene/Camera.hh>
 
 namespace mikoto::scene {
 
     /** Grain parameters supplied to a post-process material by its camera reference. */
-    struct FilmGrainSettings {
-        /** Additive RGB amplitude in [0, 1]; zero preserves the source image. */
-        core::f32 mAmount{ 0.01f };
-    };
+    using FilmGrainSettings = material::FilmGrainSettings;
 
     /**
      * Signed-distance shapes supported by the vignette mask pass.

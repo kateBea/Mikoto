@@ -239,6 +239,8 @@ namespace mikoto::scene {
     }
 
     auto SceneCamera::ResetSettings() -> void {
+        SetAutoExposureSettings( {} );
+        SetFilmGrainSettings( {} );
         SetMovementSpeed( 70.0f );
         SetRotationSpeed( 15.0f );
         SetSmoothTime( 2.0f / 27.0f );
@@ -305,7 +307,8 @@ namespace mikoto::scene {
     }
 
     auto SceneCamera::SetFilmGrainSettings( const FilmGrainSettings& settings ) -> void {
-        mFilmGrain.mAmount = glm::clamp( settings.mAmount, 0.0f, 1.0f );
+        mFilmGrain = settings;
+        material::SanitizeFilmGrain( mFilmGrain );
     }
 
     auto SceneCamera::SetVignetteSettings( const VignetteSettings& settings ) -> void {

@@ -183,6 +183,11 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
         base.rgb *= CheckerboardColor( surface.mPosition, abs( worldDx ) + abs( worldDy ), surface.mGeometricNormal, material.mCheckerboardColorA.rgb,
             material.mCheckerboardColorB, material.mCheckerboardOffset.xyz );
     }
+    if ( !isVisibilityQuery && material.mProperties.w != 0 ) {
+        ColorGradientSettings gradient = GetRayColorGradient( surface.mMaterial );
+        float coordinate = GetColorGradientCoordinate( gradient, uv.xy, surface.mPosition, 0.0, 0.0, 0.0, 0.0 );
+        base.rgb *= lerp( float3( 1.0 ), EvaluateColorGradient( gradient, coordinate ).rgb, gradient.mRange.z );
+    }
     surface.mAlpha = saturate( base.a );
     if ( isVisibilityQuery ) {
         return surface;

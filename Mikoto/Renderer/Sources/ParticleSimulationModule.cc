@@ -128,11 +128,16 @@ namespace mikoto::renderer {
             }
 
             for ( const auto &instance: simulator.GetInstances() ) {
+                const auto &material{ instance.GetEmitter()->GetMaterial() };
                 for ( const auto &p: instance.GetParticles() ) {
                     const auto viewPosition{ view * core::float4{ p.mPosition, 1 } };
                     const auto age{ glm::clamp( p.mAge / p.mLifetime, 0.0f, 1.0f ) };
                     const auto size{ glm::mix( p.mStartSize, p.mEndSize, age ) };
-                    const auto color{ p.GetColor() };
+                    auto color{ p.GetColor() };
+                    if ( material && material->GetColorGradient().mOptions.x != 0 ) {
+                        const auto &gradient{ material->GetColorGradient() };
+                        color *= glm::mix( core::float4{ 1.0f }, material::EvaluateColorGradient( gradient, age ), gradient.mRange.z );
+                    }
 
                     if ( viewPosition.z >= size || size <= 0 || color.a <= 0 ) {
                         continue;
@@ -448,7 +453,8 @@ namespace mikoto::renderer {
                     .mTextureIndex = textureIndex,
                     .mTextureOffset = textureOffset,
                     .mFadeIn = s.mFadeEnabled ? s.mFadeIn : 0.0f,
-                    .mFadeOut = s.mFadeEnabled ? s.mFadeOut : 0.0f
+                    .mFadeOut = s.mFadeEnabled ? s.mFadeOut : 0.0f,
+                    .mColorGradient = recipe->GetMaterial() ? recipe->GetMaterial()->GetColorGradient() : material::ColorGradientSettings{},
                 };
 
                 mParticleIndices.insert( mParticleIndices.end(), slot->mIndices.begin(), slot->mIndices.end() );

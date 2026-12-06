@@ -120,23 +120,17 @@ namespace mikoto::scene {
     }
 
     auto CloudInteractionComponent::SetDimensions( const float3 &dimensions ) -> void {
-        if ( glm::any( glm::isnan( dimensions ) ) || glm::any( glm::isinf( dimensions ) ) || glm::any( glm::lessThanEqual( dimensions, float3{} ) ) ) {
-            MKT_THROW_INVALID_ARGUMENT( "Cloud interaction dimensions must be finite and positive." );
+        if ( glm::any( glm::lessThanEqual( dimensions, float3{} ) ) ) {
+            MKT_THROW_INVALID_ARGUMENT( "Cloud interaction dimensions must be positive." );
         }
         mDimensions = glm::clamp( dimensions, float3{ .001f }, float3{ 100000 } );
     }
 
     auto CloudInteractionComponent::SetStrength( f32 strength ) -> void {
-        if ( !std::isfinite( strength ) ) {
-            MKT_THROW_INVALID_ARGUMENT( "Cloud interaction strength must be finite." );
-        }
         mStrength = glm::clamp( strength, 0.0f, 1.0f );
     }
 
     auto CloudInteractionComponent::SetFeather( f32 feather ) -> void {
-        if ( !std::isfinite( feather ) ) {
-            MKT_THROW_INVALID_ARGUMENT( "Cloud interaction feather must be finite." );
-        }
         mFeather = glm::clamp( feather, 0.0f, 1.0f );
     }
 
@@ -168,13 +162,6 @@ namespace mikoto::scene {
     }
 
     auto CloudComponent::SetLightning( const renderer::CloudLightningSettings &settings ) -> void {
-        const float3 values[]{ settings.mPosition, settings.mColor,
-            { settings.mIntensity, settings.mRadius, settings.mInterval }, { settings.mDuration, settings.mBoltLength, settings.mBoltWidth } };
-        for ( const auto &value: values ) {
-            if ( glm::any( glm::isnan( value ) ) || glm::any( glm::isinf( value ) ) ) {
-                MKT_THROW_INVALID_ARGUMENT( "Cloud lightning settings must be finite." );
-            }
-        }
         mLightning = settings;
         mLightning.mBoltLength = glm::clamp( settings.mBoltLength, 1.0f, 10000.0f );
         mLightning.mBoltWidth = glm::clamp( settings.mBoltWidth, .01f, 20.0f );
@@ -188,9 +175,7 @@ namespace mikoto::scene {
     }
 
     auto CloudComponent::TriggerLightning( f64 time ) -> void {
-        if ( std::isfinite( time ) ) {
-            mLightningTriggerTime = time;
-        }
+        mLightningTriggerTime = time;
     }
 
     auto CloudComponent::GetLightning() const -> const renderer::CloudLightningSettings & {
@@ -199,7 +184,7 @@ namespace mikoto::scene {
 
     auto CloudComponent::GetLightningState( f64 time, const float4x4 &transform ) const -> renderer::CloudLightningState {
         renderer::CloudLightningState result{};
-        if ( !mLightning.mEnabled || !std::isfinite( time ) || time < 0 ) {
+        if ( !mLightning.mEnabled || time < 0 ) {
             return result;
         }
         const auto hash{ []( u32 value ) -> u32 {
@@ -875,17 +860,22 @@ namespace mikoto::scene {
 
     auto WaterSimulationComponent::SetFftSettings( const FftSettings &settings ) -> void {
         constexpr FftSettings defaults{};
-        const auto clamp{ []( core::f32 value, core::f32 minimum, core::f32 maximum, core::f32 fallback ) {
-            return std::isfinite( value ) ? glm::clamp( value, minimum, maximum ) : fallback;
-        } };
-
         mFftSettings = {
-            .mPatchLength = clamp( settings.mPatchLength, FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength, defaults.mPatchLength ),
-            .mWindSpeed = clamp( settings.mWindSpeed, 0.0f, FftSettings::kMaxWindSpeed, defaults.mWindSpeed ),
-            .mWindDirection = std::isfinite( settings.mWindDirection ) ? std::remainder( settings.mWindDirection, 360.0f ) : defaults.mWindDirection,
-            .mAmplitude = clamp( settings.mAmplitude, 0.0f, FftSettings::kMaxAmplitude, defaults.mAmplitude ),
-            .mChoppiness = clamp( settings.mChoppiness, 0.0f, FftSettings::kMaxChoppiness, defaults.mChoppiness ),
-            .mSeed = settings.mSeed
+            .mPatchLength = glm::clamp( settings.mPatchLength, FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength ),
+            .mWindSpeed = glm::clamp( settings.mWindSpeed, 0.0f, FftSettings::kMaxWindSpeed ),
+            .mWindDirection = std::remainder( settings.mWindDirection, 360.0f ),
+            .mAmplitude = glm::clamp( settings.mAmplitude, 0.0f, FftSettings::kMaxAmplitude ),
+            .mChoppiness = glm::clamp( settings.mChoppiness, 0.0f, FftSettings::kMaxChoppiness ),
+            .mSeed = settings.mSeed,
+            .mSpectrum = static_cast<core::u32>( settings.mSpectrum ) <= static_cast<core::u32>( WaterSpectrumType::eTma ) ? settings.mSpectrum : defaults.mSpectrum,
+            .mCascadeCount = glm::clamp( settings.mCascadeCount, 1u, 3u ),
+            .mWindFetch = glm::clamp( settings.mWindFetch, 100.0f, 1000000.0f ),
+            .mPeakEnhancement = glm::clamp( settings.mPeakEnhancement, 1.0f, 7.0f ),
+            .mDirectionalSpread = glm::clamp( settings.mDirectionalSpread, 1.0f, 64.0f ),
+            .mWaterDepth = glm::clamp( settings.mWaterDepth, .5f, 10000.0f ),
+            .mSwellHeight = glm::clamp( settings.mSwellHeight, 0.0f, 10.0f ),
+            .mSwellPeriod = glm::clamp( settings.mSwellPeriod, 1.0f, 30.0f ),
+            .mSwellDirection = std::remainder( settings.mSwellDirection, 360.0f )
         };
     }
 
@@ -1337,7 +1327,7 @@ namespace mikoto::scene {
         auto &runtime{ *mRuntime };
         const core::f64 interval{ 1.0 / ( mRenderRate == TextureRenderRate::e120FPS ? 120.0 : mRenderRate == TextureRenderRate::e60FPS ? 60.0
                                                                                                                                        : 30.0 ) };
-        runtime.mElapsed += std::isfinite( timeStep ) ? glm::max( core::f64{ timeStep }, 0.0 ) : 0.0;
+        runtime.mElapsed += glm::max( core::f64{ timeStep }, 0.0 );
 
         // Like a SubViewport, a capture renders an additional view without ticking its world again.
         // Reference: https://docs.godotengine.org/en/stable/classes/class_subviewport.html
@@ -1369,6 +1359,7 @@ namespace mikoto::scene {
         static_cast<Camera &>( runtime.mCamera ) = camera.GetCamera();
         runtime.mCamera.SetVignetteSettings( camera.GetCamera().GetVignetteSettings() );
         runtime.mCamera.SetFilmGrainSettings( camera.GetCamera().GetFilmGrainSettings() );
+        runtime.mCamera.SetAutoExposureSettings( camera.GetCamera().GetAutoExposureSettings() );
 
         const auto dimensions{ rhi::InferDimensions( mResolution ) };
         runtime.mCamera.SetViewportSize( dimensions.first, dimensions.second );
@@ -2842,6 +2833,38 @@ namespace mikoto::scene {
 
     auto SkinnedMeshRenderer::GetAnimatorID() const -> core::u64 {
         return mAnimatorID;
+    }
+
+    PostProcessVolumeComponent::PostProcessVolumeComponent( material::MaterialHandle material ) {
+        SetMaterial( material ? eastl::move( material ) : core::Ref<material::PostProcessMaterial>::New().As<material::IMaterial>() );
+    }
+
+    auto PostProcessVolumeComponent::SetSettings( const PostProcessVolumeSettings &settings ) -> void {
+        mSettings = settings;
+        SanitizePostProcessVolume( mSettings );
+    }
+
+    auto PostProcessVolumeComponent::SetMaterial( material::MaterialHandle material ) -> void {
+        if ( material && !dynamic_cast<material::PostProcessMaterial *>( material.GetPtr() ) ) {
+            MKT_THROW_INVALID_ARGUMENT( "Post-process volumes require a post-process material." );
+        }
+        mMaterial = eastl::move( material );
+    }
+
+    auto PostProcessVolumeComponent::SetSceneMaterialEntityID( core::u64 entityID ) -> void {
+        mSceneMaterialEntityID = entityID;
+    }
+
+    auto PostProcessVolumeComponent::GetSettings() const -> const PostProcessVolumeSettings & {
+        return mSettings;
+    }
+
+    auto PostProcessVolumeComponent::GetMaterial() const -> material::MaterialHandle {
+        return mMaterial;
+    }
+
+    auto PostProcessVolumeComponent::GetSceneMaterialEntityID() const -> core::u64 {
+        return mSceneMaterialEntityID;
     }
 
     PostProcessMaterialComponent::PostProcessMaterialComponent( material::MaterialHandle material ) {

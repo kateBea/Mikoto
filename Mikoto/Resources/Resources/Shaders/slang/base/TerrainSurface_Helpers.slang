@@ -18,6 +18,7 @@
 #pragma once
 
 #include "Memory_Helpers.slang"
+#include "ColorGradient_Helpers.slang"
 
 // Matches the four authored material/paint channels in TerrainSurfaceData on the CPU.
 static const uint kTerrainMaterialLayerCount = 4;
@@ -40,6 +41,7 @@ struct TerrainSurfaceData {
     uint64_t mLightBuffer;
     uint64_t mShadowBuffer;
     uint64_t mReserved;
+    ColorGradientSettings mElevationGradient;
 };
 
 // Paint channels and procedural height/slope controls meet at this shared weight query. Grass

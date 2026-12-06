@@ -39,7 +39,7 @@ namespace mikoto::project {
         eastl::string mName{};
 
         filesystem::Path mAssetsRootDirectory{};
-        filesystem::Path mAssetsRegistryDirectory{};// Cache loaded assets
+        filesystem::Path mAssetsRegistryDirectory{};
 
         core::Ref<scene::Scene> mCurrentScene{};
     };
@@ -49,68 +49,38 @@ namespace mikoto::project {
         explicit Project( eastl::string_view name );
         explicit Project( const ProjectCreateDescription& desc );
 
+        auto SetCompressTextures( bool enabled ) -> void;
+
+        auto SetName( eastl::string_view name ) -> void;
+
+        auto SetEnableSaveInterval( bool enable ) -> void;
+        auto SetAutoSaveInterval( core::f32 milliseconds ) -> void;
+
+        auto SetLocation( const filesystem::Path &file ) -> void;
+        auto SetScenePath( const filesystem::Path &file ) -> void;
+
+        auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
+
+        auto SetMainCamera( const scene::Camera *camera, scene::Scene *scene = nullptr ) -> void;
+        auto RestoreMainCamera( scene::Camera &camera, const scene::Scene *scene = nullptr ) const -> void;
+
         auto Serialize( const filesystem::Path& filename ) const -> void override;
         auto Deserialize( const filesystem::Path& filename ) -> void override;
 
         auto Serialize( filesystem::FileHandle file ) const -> void override;
         auto Deserialize( filesystem::FileHandle file ) -> void override;
 
-        /** @brief Selects BC6H/BC7 imports or original decoded pixels for this project.
-         * @details Persisted as CompressTextures in the project YAML. Applied before loading assets.
-         */
-        auto SetCompressTextures( bool enabled ) -> void;
-
-        auto SetName( eastl::string_view name ) -> void;
-
-        auto SetAutoSaveInterval( core::f32 milliseconds ) -> void;
-        auto SetEnableSaveInterval( bool enable ) -> void;
-
-        auto SetLocation( const filesystem::Path& file ) -> void;
-        auto SetScenePath( const filesystem::Path& file ) -> void;
-
-        auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
-
-        /** @brief Associates the camera read during project saves.
-         * @param camera Non-owning reference; the camera must outlive saves, or be detached with nullptr.
-         * @details First attachment establishes the loaded camera baseline; call RestoreMainCamera first.
-         */
-        auto SetMainCamera( const scene::Camera* camera ) -> void;
-
-        /** @brief Restores the saved scene-view settings into the supplied camera.
-         * @param camera Mutable load target; unsupported camera types are left unchanged.
-         */
-        auto RestoreMainCamera( scene::Camera& camera ) const -> void;
-
-        /**
-         * @brief Reports project settings changed since the last successful load or save.
-         * @returns True for an unsaved project, edited persistent properties, or an edited attached camera.
-         * @details Renderer edits must be supplied through SetSceneRendererSettings before checking.
-         * Saving failures leave the project dirty; checking performs no disk I/O.
-         */
         MKT_NODISCARD auto HasUnsavedChanges() const -> bool;
-
         MKT_NODISCARD auto GetCompressTextures() const -> bool;
-
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
 
-        /** @brief Creates the game's C# project and Visual Studio solution if absent.
-         *
-         * Existing project and solution files remain user-owned. Refreshes only
-         * the generated engine-reference properties on each call.
-         * @param scriptCore Location of the engine's managed API assembly.
-         * @return Path to the solution, or an empty path when the API is unavailable.
-         */
         MKT_NODISCARD auto EnsureScriptProject( const filesystem::Path& scriptCore ) const -> filesystem::Path;
         MKT_NODISCARD auto GetScriptProjectPath() const -> filesystem::Path;
 
         MKT_NODISCARD auto GetLocation() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetAssetsDirectory() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetCacheDirectory() const -> const filesystem::Path&;
         MKT_NODISCARD auto GetScenePath() const -> const filesystem::Path&;
-        /**
-         * @brief Copies sanitized renderer settings and tracks changes to their persistent fields.
-         * @details Unchanged values and transient diagnostics do not advance the project revision.
-         */
+        MKT_NODISCARD auto GetCacheDirectory() const -> const filesystem::Path&;
+        MKT_NODISCARD auto GetAssetsDirectory() const -> const filesystem::Path&;
         MKT_NODISCARD auto GetSceneRendererSettings() const -> const renderer::SceneRenderSettings&;
 
     private:

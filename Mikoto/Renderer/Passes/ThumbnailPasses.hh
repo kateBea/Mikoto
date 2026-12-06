@@ -131,6 +131,7 @@ namespace mikoto::renderer {
             glm::ivec4 mIridescenceTextureInfo{ -1, -1, 0, 0 };
             // KHR_texture_transform: two affine UV rows per MapType.
             eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
+            material::ColorGradientSettings mColorGradient{};
         };
         struct Mesh {
             const asset::MeshNode* mMesh{};

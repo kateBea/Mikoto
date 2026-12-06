@@ -178,6 +178,7 @@ namespace mikoto::renderer {
             world[3] += float4{ velocity * time, 0 };
 
             CloudRecord record{};
+            record.mColorGradient = material->GetColorGradient();
             record.mWorldToLocal = glm::inverse( world );
             record.mLocalToWorld = world;
             const float3 extent{ glm::length( float3{ world[0] } ), glm::length( float3{ world[1] } ), glm::length( float3{ world[2] } ) };
@@ -215,7 +216,11 @@ namespace mikoto::renderer {
             // Flashes invalidate temporal radiance, but never rebuild density/SDF.
             historyHash ^= hashBytes( &flash, sizeof( flash ) );
 
+            // Color changes invalidate radiance history, but not density/SDF
+            // generation or optical-depth caches: total extinction is unchanged.
+            historyHash ^= hashBytes( &record.mColorGradient, sizeof( record.mColorGradient ) );
             auto modelKey{ record };
+            modelKey.mColorGradient = {};
             modelKey.mWorldToLocal = float4x4{ 1 };
             // Procedural density is authored at metric frequencies. Changing
             // scale rebuilds the field; rigid placement and wind do not.

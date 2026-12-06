@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <cmath>
-
 #include <glm/gtx/compatibility.hpp>
 
 #include <Assets/AssetRegistryService.hh>
@@ -27,6 +25,15 @@
 #include <Material/ParticleMaterial.hh>
 
 namespace mikoto::material {
+
+    auto ParticleMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
+        mColorGradient = settings;
+        SanitizeColorGradient( mColorGradient );
+    }
+
+    auto ParticleMaterial::GetColorGradient() const -> const ColorGradientSettings & {
+        return mColorGradient;
+    }
 
     using namespace mikoto::core;
 
@@ -68,6 +75,7 @@ namespace mikoto::material {
 
     ParticleMaterial::ParticleMaterial( const ParticleMaterial &other )
         : mName{ other.mName },
+          mColorGradient{ other.mColorGradient },
           mColor{ other.mColor },
           mBloomEnabled{ other.mBloomEnabled },
           mBloomIntensity{ other.mBloomIntensity },
@@ -80,7 +88,7 @@ namespace mikoto::material {
     }
 
     auto ParticleMaterial::SetBloomIntensity( core::f32 intensity ) -> void {
-        mBloomIntensity = std::isfinite( intensity ) ? glm::clamp( intensity, 0.0f, 1000.0f ) : 0.0f;
+        mBloomIntensity = glm::clamp( intensity, 0.0f, 1000.0f );
     }
 
     auto ParticleMaterial::IsBloomEnabled() const -> bool {
@@ -245,6 +253,7 @@ namespace mikoto::material {
 
         mSourcePath = file->GetPath();
         mName = eastl::move( value->mName );
+        mColorGradient = value->mColorGradient;
         mColor = value->mColor;
         mBloomEnabled = value->mBloomEnabled;
         mBloomIntensity = value->mBloomIntensity;
@@ -279,10 +288,13 @@ namespace mikoto::material {
             data["Graph"] = GetGraph()->Serialize();
         }
 
+        data["ColorGradient"] = SerializeColorGradient( mColorGradient );
         return data;
     }
 
     auto ParticleMaterial::RestoreProperties( const YAML::Node &node ) -> void {
+        SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
+
         MKT_BEGIN_PROFILER();
 
         SetColor( ReadColor( node["Color"] ) );

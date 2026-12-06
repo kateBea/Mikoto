@@ -67,6 +67,7 @@ struct PreviewDraw {
     int4 mIridescenceTextureInfo;
     // KHR_texture_transform: two affine UV rows per MapType.
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
+    ColorGradientSettings mColorGradient;
 };
 struct PreviewParameters {
     Pointer mScene;
@@ -113,7 +114,13 @@ float4 PreviewBaseColor( PreviewDraw draw, PreviewVertex vertex ) {
     // Model color textures are uploaded as UNORM; decode color only. Normal,
     // roughness and metallic channels remain linear data.
     texel.rgb = pow( max( texel.rgb, 0.0 ), float3( 2.2 ) );
-    return draw.mBaseColor * texel * vertex.mColor;
+    float4 color = draw.mBaseColor * texel * vertex.mColor;
+    if ( draw.mColorGradient.mOptions.x != 0 ) {
+        float2 uv = vertex.mUv0 * draw.mUvTransform.xy + draw.mUvTransform.zw;
+        float coordinate = GetColorGradientCoordinate( draw.mColorGradient, uv, vertex.mWorld, 0.0, 0.0, 0.0, 0.0 );
+        color.rgb *= lerp( float3( 1.0 ), EvaluateColorGradient( draw.mColorGradient, coordinate ).rgb, draw.mColorGradient.mRange.z );
+    }
+    return color;
 }
 
 float3 PreviewSkyColor( PreviewDraw draw, float3 direction ) {

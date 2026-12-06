@@ -1274,12 +1274,7 @@ namespace mikoto::editor {
                 changed = true;
             }
 
-            bool grainEnabled{ post->IsFilmGrainEnabled() };
-
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "post_process_film_grain", "Film grain" ).c_str(), grainEnabled ) ) {
-                post->SetFilmGrainEnabled( grainEnabled );
-                changed = true;
-            }
+            changed |= DrawPostProcessAdjustments( *post );
 
             auto contrast{ post->GetContrast() };
             auto saturation{ post->GetSaturation() };

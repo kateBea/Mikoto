@@ -20,25 +20,7 @@
 #include "Material_Helpers.slang"
 #include "Memory_Helpers.slang"
 
-// Matches MeshRenderData.hh and DebugModule's Parameters. Meshlet offsets are
-// resolved after arena growth; the mesh geometry record remains unchanged.
-static const uint kMeshletMaxVertices = 64;
-static const uint kMeshletMaxTriangles = 124;
-static const uint kMeshletGroupSize = 64;
-static const uint kMeshletIndexBits = 8;
-static const uint kMeshletIndexMask = 255;
-
-struct MeshletDescription {
-    uint mVertexOffset;
-    uint mTriangleOffset;
-    uint mVertexCount;
-    uint mTriangleCount;
-};
-
-struct MeshletTriangle {
-    uint mVertexIndices;
-    uint mOriginalTriangle;
-};
+#include "MeshletGeometry_Helpers.slang"
 
 struct MeshletDebugParameters {
     Pointer mGeometry;
@@ -54,9 +36,22 @@ struct MeshletDebugParameters {
     uint mDrawIndex;
     uint mFirstInstance;
     uint mMeshletOffset;
-    uint mInstanceOffset;
+    uint mJobCount;
     uint mColorSeed;
     uint mSampler;
+    Pointer mVisibleMeshlets;
+    Pointer mCullFrame;
+    uint mMeshletCount;
+    uint mCullMode;
+};
+
+static const uint kMeshletTaskGroupSize = 32;
+static const uint kMeshletDispatchHeaderWords = 4;// X,Y,Z indirect counts and alignment padding.
+static const uint kMeshletCullCompute = 1;
+static const uint kMeshletCullTask = 2;
+
+struct MeshletTaskPayload {
+    uint mJobs[kMeshletTaskGroupSize];
 };
 
 struct MeshletDebugVertex {

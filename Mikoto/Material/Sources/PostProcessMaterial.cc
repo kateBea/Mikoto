@@ -32,6 +32,15 @@
 
 namespace mikoto::material {
 
+    auto PostProcessMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
+        mColorGradient = settings;
+        SanitizeColorGradient( mColorGradient );
+    }
+
+    auto PostProcessMaterial::GetColorGradient() const -> const ColorGradientSettings & {
+        return mColorGradient;
+    }
+
     using namespace mikoto::core;
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
@@ -72,9 +81,14 @@ namespace mikoto::material {
 
     PostProcessMaterial::PostProcessMaterial( const PostProcessMaterial& other )
         : mName{ other.mName },
+          mColorGradient{ other.mColorGradient },
           mContrast{ other.mContrast },
           mSaturation{ other.mSaturation },
           mTintColor{ other.mTintColor },
+          mColorCorrection{ other.mColorCorrection },
+          mColorGrading{ other.mColorGrading },
+          mFilmGrain{ other.mFilmGrain },
+          mLensDistortion{ other.mLensDistortion },
           mFilmGrainEnabled{ other.mFilmGrainEnabled },
           mBloom{ other.mBloom },
           mChromaticAberration{ other.mChromaticAberration },
@@ -209,11 +223,16 @@ namespace mikoto::material {
         mSourcePath = file->GetPath();
         mGraph = eastl::move( value->mGraph );
         mName = eastl::move( value->mName );
+        mColorGradient = value->mColorGradient;
         mContrast = eastl::move( value->mContrast );
         mSaturation = eastl::move( value->mSaturation );
         mTintColor = eastl::move( value->mTintColor );
         mStage = value->mStage;
         mCategory = value->mCategory;
+        mColorCorrection = value->mColorCorrection;
+        mColorGrading = value->mColorGrading;
+        mFilmGrain = value->mFilmGrain;
+        mLensDistortion = value->mLensDistortion;
         mFilmGrainEnabled = value->mFilmGrainEnabled;
         mBloom = value->mBloom;
         mChromaticAberration = value->mChromaticAberration;
@@ -276,6 +295,42 @@ namespace mikoto::material {
         return mTintColor;
     }
 
+    auto PostProcessMaterial::SetColorCorrectionSettings( const ColorCorrectionSettings &settings ) -> void {
+        mColorCorrection = settings;
+        SanitizeColorCorrection( mColorCorrection );
+    }
+
+    auto PostProcessMaterial::GetColorCorrectionSettings() const -> const ColorCorrectionSettings & {
+        return mColorCorrection;
+    }
+
+    auto PostProcessMaterial::SetColorGradingSettings( const ColorGradingSettings &settings ) -> void {
+        mColorGrading = settings;
+        SanitizeColorGrading( mColorGrading );
+    }
+
+    auto PostProcessMaterial::GetColorGradingSettings() const -> const ColorGradingSettings & {
+        return mColorGrading;
+    }
+
+    auto PostProcessMaterial::SetFilmGrainSettings( const FilmGrainSettings &settings ) -> void {
+        mFilmGrain = settings;
+        SanitizeFilmGrain( mFilmGrain );
+    }
+
+    auto PostProcessMaterial::GetFilmGrainSettings() const -> const FilmGrainSettings & {
+        return mFilmGrain;
+    }
+
+    auto PostProcessMaterial::SetLensDistortionSettings( const LensDistortionSettings &settings ) -> void {
+        mLensDistortion = settings;
+        SanitizeLensDistortion( mLensDistortion );
+    }
+
+    auto PostProcessMaterial::GetLensDistortionSettings() const -> const LensDistortionSettings & {
+        return mLensDistortion;
+    }
+
     auto PostProcessMaterial::SetFilmGrainEnabled( bool enabled ) -> void {
         mFilmGrainEnabled = enabled;
     }
@@ -289,7 +344,7 @@ namespace mikoto::material {
     }
 
     auto PostProcessMaterial::IsBloomEnabled() const -> bool {
-        return mCategory == PostProcessMaterialCategory::eBuiltIn && mBloom.mEnabled;
+        return mBloom.mEnabled;
     }
 
     auto PostProcessMaterial::GetBloomSettings() const -> const renderer::BloomSettings& {
@@ -304,7 +359,7 @@ namespace mikoto::material {
     }
 
     auto PostProcessMaterial::IsChromaticAberrationEnabled() const -> bool {
-        return mCategory == PostProcessMaterialCategory::eBuiltIn && mChromaticAberration.mEnabled &&
+        return mChromaticAberration.mEnabled &&
                mChromaticAberration.mIntensity > 0.0f;
     }
 
@@ -347,6 +402,10 @@ namespace mikoto::material {
         data["TintColor"] = WriteColor( GetTintColor() );
         data["Stage"] = core::as<core::u32>( GetStage() );
         data["Category"] = core::as<core::u32>( GetCategory() );
+        data["ColorCorrection"] = SerializeColorCorrection( mColorCorrection );
+        data["ColorGrading"] = SerializeColorGrading( mColorGrading );
+        data["FilmGrain"] = SerializeFilmGrain( mFilmGrain );
+        data["LensDistortion"] = SerializeLensDistortion( mLensDistortion );
         data["FilmGrain"]["Enabled"] = IsFilmGrainEnabled();
 
         YAML::Node bloom{ YAML::NodeType::Map };
@@ -366,10 +425,17 @@ namespace mikoto::material {
             data["Graph"] = GetGraph()->Serialize();
         }
 
+        data["ColorGradient"] = SerializeColorGradient( mColorGradient );
         return data;
     }
 
     auto PostProcessMaterial::RestoreProperties( const YAML::Node& node ) -> void {
+        SetLensDistortionSettings( DeserializeLensDistortion( node["LensDistortion"] ) );
+        SetFilmGrainSettings( DeserializeFilmGrain( node["FilmGrain"] ) );
+        SetColorGradingSettings( DeserializeColorGrading( node["ColorGrading"] ) );
+        SetColorCorrectionSettings( DeserializeColorCorrection( node["ColorCorrection"] ) );
+        SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
+
         MKT_BEGIN_PROFILER();
 
         SetContrast( node["Contrast"].as<core::f32>( 1.0f ) );

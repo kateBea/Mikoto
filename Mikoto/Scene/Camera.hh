@@ -25,6 +25,7 @@
 
 #include <Math/Math.hh>
 #include <Math/Random.hh>
+#include <Scene/PostProcessVolume.hh>
 
 namespace mikoto::scene {
     /// Fly rotates at the eye; orbit rotates the eye around a retained look-at point.
@@ -54,6 +55,12 @@ namespace mikoto::scene {
 
     class Camera {
     public:
+        auto SetAutoExposureSettings( const AutoExposureSettings &settings ) -> void;
+        /** Explicit cut/reset; ordinary view motion preserves adaptation history. */
+        auto ResetAutoExposure() -> void;
+        MKT_NODISCARD auto GetAutoExposureSettings() const -> const AutoExposureSettings &;
+        MKT_NODISCARD auto GetAutoExposureRevision() const -> core::u64;
+
         Camera( const Camera& other ) = default;
         Camera( Camera&& other ) = default;
 
@@ -121,6 +128,9 @@ namespace mikoto::scene {
         auto UpdateProjection() -> void;
 
     protected:
+        AutoExposureSettings mAutoExposure{};
+        core::u64 mAutoExposureRevision{};
+
         core::f32 mViewportWidth{ 1920 };
         core::f32 mViewportHeight{ 1080 };
 

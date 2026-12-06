@@ -73,20 +73,11 @@ namespace mikoto::renderer {
         FGResourceHandle mHandle{};
     };
 
-    struct FGVideoHandle {
-        FGResourceHandle mHandle{};
-    };
-
     struct FGShaderTableHandle {
         FGResourceHandle mHandle{};
     };
     struct FGAccelerationStructureHandle {
         FGResourceHandle mHandle{};
-    };
-
-    // Runtime video batches have no fixed image until a picture is decoded.
-    struct FGVideoDescription {
-        eastl::string mName{};
     };
 
     enum class FGStageType {
@@ -135,6 +126,10 @@ namespace mikoto::renderer {
         eResolve,
         ePresent,
 
+        eVideoDecodeSource,
+        eVideoDecodeOutput,
+        eVideoDecodeReference,
+
         eAccelStructRead,
         eAccelStructWrite,
         eAccelStructBuildInput,
@@ -164,7 +159,6 @@ namespace mikoto::renderer {
         ePipeline,
         eAccelerationStructure,
         eShaderTable,
-        eVideo,
         eDenoiser,
     };
 

@@ -64,6 +64,7 @@ namespace mikoto::renderer {
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
 
         auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetPostProcessVolumeDebugEnabled( bool enabled ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         auto SetGeometryManager( GeometryCullModule &geom ) -> void;
@@ -82,6 +83,7 @@ namespace mikoto::renderer {
         auto GatherWindAreas() -> void;
 
     private:
+        bool mPostProcessVolumeDebugEnabled{};
         const scene::Scene *mScene{};
         const scene::Camera *mCamera{};
 

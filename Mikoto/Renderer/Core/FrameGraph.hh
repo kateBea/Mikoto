@@ -159,6 +159,11 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::map<eastl::string, FrameGraphPass> mNodes;
         ankerl::unordered_dense::map<FGResourceHandle, FGNodeResource> mResources;
 
+        eastl::vector<eastl::string> mPassOrder{};
+        ankerl::unordered_dense::set<FGResourceHandle> mFrameImports{};
+        ankerl::unordered_dense::set<FGResourceHandle> mUsedFrameImports{};
+        ankerl::unordered_dense::map<FGResourceHandle, FGResourceHandle> mTextureStorage{};
+
         FGNodeControl();
         ~FGNodeControl();
 
@@ -178,21 +183,28 @@ namespace mikoto::renderer {
 
     class FGNodeBuilder final {
     public:
-        explicit FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control );
+        explicit FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control,
+            FGResourceManager *resources = nullptr, bool frameResources = false );
+
+        /** Imports an existing image, deduplicated within the graph. Frame setup
+         * imports remain live while declared and retire by submission fence;
+         * static setup imports remain live for the graph's lifetime. initialUsage
+         * seeds only the first observation of an externally produced image.
+         */
+        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle texture,
+            const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
+        /** Imports a sampling view over storage already imported in this graph.
+         * Descriptors use the view; dependencies/barriers conservatively cover the
+         * entire storage image, including other planes and subresources.
+         */
+        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle view, FGTextureHandle storage ) -> FGTextureHandle;
+        MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle buffer ) -> FGBufferHandle;
 
         auto UseResource( FGTextureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
         auto UseResource( FGBufferHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
-        auto UseResource( FGVideoHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
         auto UseResource( FGAccelerationStructureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
         auto UseResource( FGDenoiserHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void;
 
-        /** Declares the current images of a runtime video batch.
-         * The batch handle supplies graph dependencies; the resolver supplies concrete
-         * images immediately before recording this pass's barriers and commands.
-         * Declare multi-planar storage once, rather than its individual sampling views.
-         */
-        auto UseTextures( FGVideoHandle batch, FGPipelineStage stage, FGResourceAccess access,
-            const eastl::function<void( eastl::vector<rhi::TextureHandle> & )> &resolveTextures ) -> void;
 
     private:
         auto UseResource( FGResourceHandle handle, FGPipelineStage stage, FGResourceAccess access, FGResourceType type ) -> void;
@@ -202,6 +214,8 @@ namespace mikoto::renderer {
     private:
         FrameGraphPass *mGraphNode{};
         FGNodeControl *mNodeControl{};
+        FGResourceManager *mResources{};
+        bool mFrameResources{};
     };
 
     class FrameGraph final {
@@ -217,6 +231,12 @@ namespace mikoto::renderer {
 
         auto DisablePass( eastl::string_view passName ) -> void;
         auto EnablePass( eastl::string_view passName ) -> void;
+
+        /** Refreshes only concrete resource declarations before each Execute().
+         * The callback must not allocate graph pipelines or record GPU commands.
+         * Imports are retained through the graph submission and retired by fence.
+         */
+        auto SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
 
         auto DumpHierarchy() -> void;
 
@@ -250,7 +270,6 @@ namespace mikoto::renderer {
         /** Registers descriptions only; GPU objects are available after Compile(). */
         MKT_NODISCARD auto Create( const FGTextureDescription &desc ) -> FGTextureHandle;
         MKT_NODISCARD auto Create( const FGBufferDescription &desc ) -> FGBufferHandle;
-        MKT_NODISCARD auto Create( const FGVideoDescription &desc ) -> FGVideoHandle;
         MKT_NODISCARD auto Create( const FGPipelineDescription &desc ) -> FGPipelineHandle;
         MKT_NODISCARD auto Create( const FGSamplerDescription &desc ) -> FGSamplerHandle;
         MKT_NODISCARD auto Create( const FGDenoiserDescription &desc ) -> FGDenoiserHandle;
@@ -262,6 +281,9 @@ namespace mikoto::renderer {
         auto RegisterPass( eastl::string_view name, FGPassType nodeType, SetupFunc &&setup, ExecuteFunc &&execute,
             std::source_location source = std::source_location::current() ) -> void {
             MKT_BEGIN_PROFILER();
+            if ( !mNodeControl->mNodes.contains( name.data() ) ) {
+                mNodeControl->mPassOrder.emplace_back( name );
+            }
             FrameGraphPass &node{ mNodeControl->mNodes[name.data()] = FrameGraphPass{
                                       .mName{ name },
                                       .mDebugLabel{ string::Format( "Pass: {}", name ) },
@@ -271,7 +293,7 @@ namespace mikoto::renderer {
                                   } };
             PassData &data{ GetOrCreate<PassData>() };
             node.mBuilderCallback = [&]() -> void {
-                FGNodeBuilder builder{ node, *mNodeControl };
+                FGNodeBuilder builder{ node, *mNodeControl, mResourceManager.get() };
                 setup( builder, data );
             };
 
@@ -283,6 +305,9 @@ namespace mikoto::renderer {
         auto RegisterPass( eastl::string_view name, FGPassType nodeType, SetupFunc &&setup, ExecuteFunc &&execute,
             std::source_location source = std::source_location::current() ) -> void {
             MKT_BEGIN_PROFILER();
+            if ( !mNodeControl->mNodes.contains( name.data() ) ) {
+                mNodeControl->mPassOrder.emplace_back( name );
+            }
             FrameGraphPass &node{ mNodeControl->mNodes[name.data()] = FrameGraphPass{
                                       .mName{ name },
                                       .mDebugLabel{ string::Format( "Pass: {}", name ) },
@@ -291,12 +316,22 @@ namespace mikoto::renderer {
                                       .mExecuteCallback = execute,
                                   } };
             node.mBuilderCallback = [&]() -> void {
-                FGNodeBuilder builder{ node, *mNodeControl };
+                FGNodeBuilder builder{ node, *mNodeControl, mResourceManager.get() };
                 setup( builder, mBlackboard );
             };
 
             node.mBuilderCallback();
             ( void )mStatisticsManager->RegisterNode( name );
+        }
+
+        /** Registers persistent work whose resource bindings are prepared per frame. */
+        template<typename SetupFunc, typename ExecuteFunc>
+        auto RegisterFramePass( eastl::string_view name, FGPassType nodeType, SetupFunc &&setup, ExecuteFunc &&execute,
+            std::source_location source = std::source_location::current() ) -> void {
+            RegisterPass( name, nodeType,
+                []( FGNodeBuilder &, core::Blackboard & ) {},
+                eastl::forward<ExecuteFunc>( execute ), source );
+            SetFrameResourceSetup( name, eastl::forward<SetupFunc>( setup ) );
         }
 
         template<typename T, typename... Args>
@@ -338,7 +373,10 @@ namespace mikoto::renderer {
 
         auto RecordVideoCommands() -> void;
         auto RecordGraphicsCommands() -> void;
-        auto SubmitRuntimeTextureBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void;
+        auto PrepareFrameResources() -> void;
+        auto BuildFramePassOrder() -> void;
+        auto SubmitFrameResourceBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void;
+        auto RetireFrameImports() -> void;
 
         auto SubmitRecordedCommands() -> void;
         auto CollectRetiredResources() -> void;
@@ -357,11 +395,6 @@ namespace mikoto::renderer {
         struct RetiredResource {
             core::Ref<core::Resource> mResource{};
             core::u64 mFenceValue{};
-        };
-
-        struct RuntimeTexture {
-            FGResource mResource{};
-            bool mUsedThisFrame{};
         };
 
     private:
@@ -392,7 +425,9 @@ namespace mikoto::renderer {
         eastl::unique_ptr<FGStatisticsManager> mStatisticsManager{};
 
         eastl::vector<ReadbackTask> mReadbackTasks{};
-        ankerl::unordered_dense::map<const rhi::ITexture *, eastl::unique_ptr<RuntimeTexture>> mRuntimeTextures{};
+        eastl::vector<eastl::string> mFramePassOrder{};
+        bool mHasFrameResourceSetup{};
+        bool mFrameOrderDirty{ true };
 
         eastl::vector<RetiredResource> mRetiredResources{};
 

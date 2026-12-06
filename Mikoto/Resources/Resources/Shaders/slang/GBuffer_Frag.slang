@@ -146,6 +146,8 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         o.mColor = float4( diffuse.xyz * input.mColor.rgb, 1.0 );
     }
 
+    o.mColor.rgb *= GetSurfaceGradientTint( materialInfo, input.mUv0, input.mWorldPos );
+
     // Emisive
     o.mEmissive = float4( 0, 0, 0, 0 );
     if ( materialInfo.mIsBloomy == MKT_SHADER_TRUE ) {

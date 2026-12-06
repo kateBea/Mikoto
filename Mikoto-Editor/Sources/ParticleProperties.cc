@@ -17,6 +17,7 @@
 #include <EASTL/algorithm.h>
 
 #include <Application/ParticleProperties.hh>
+#include <Application/MaterialProperties.hh>
 #include <Application/PropertyWidgets.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -133,7 +134,11 @@ namespace mikoto::editor {
     }
 
     auto DrawParticleMaterial( material::ParticleMaterial &material ) -> bool {
-        bool changed{};
+        auto gradient{ material.GetColorGradient() };
+        bool changed{ DrawColorGradient( gradient, GradientDomain::eParticle ) };
+        if ( changed ) {
+            material.SetColorGradient( gradient );
+        }
 
         if ( BeginParticleSettingsRows( "##ParticleMaterialProperties" ) ) {
             auto color{ material.GetColor() };

@@ -51,6 +51,9 @@ struct DrawParams {
     float mBloomIntensity;
     uint mBloomEnabled;
     uint mVisualizeDepthOfField;
+    Pointer mExposureHistory;
+    uint mAutoExposureEnabled;
+    uint mPadding;
 };
 
 MKT_DECLARE_SAMPLERS samplers;
@@ -76,7 +79,14 @@ FSOutput main( FSInput input ) {
         color = BloomComposite( color, bloom, parameters.mBloomIntensity );
     }
 
-    output.mColor = ApplyToneMapping( color, parameters.mToneMapType, parameters.mExposure, parameters.mGamma );
+    // Preserve manual exposure outside an enabled zone and in image previews.
+    // Auto metering supplies the exposure itself; multiplying the old manual
+    // value here would move the requested middle grey and double compensation.
+    float exposure = parameters.mExposure;
+    if ( parameters.mAutoExposureEnabled != 0 && parameters.mExposureHistory != 0 ) {
+        exposure = LoadBufferValue<float4>( parameters.mExposureHistory, 0 ).z;
+    }
+    output.mColor = ApplyToneMapping( color, parameters.mToneMapType, exposure, parameters.mGamma );
 
     return output;
 }

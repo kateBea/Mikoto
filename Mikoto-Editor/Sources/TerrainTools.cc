@@ -40,6 +40,7 @@ namespace mikoto::editor {
     auto TerrainToolState::BeginStroke( const scene::LandscapeComponent &landscape, f32 height ) -> void {
         mBefore = CaptureTerrain( landscape );
         mFlattenHeight = height;
+        mErosionElapsed = 1.0f / 15.0f;
         mStrokeActive = true;
     }
 
@@ -79,6 +80,119 @@ namespace mikoto::editor {
         }
     }
 
+    static auto ApplyTerrainErosionBrush( eastl::vector<f32> &heights, u32 width, u32 height,
+        const renderer::WorldDescription &world, const float4x4 &transform, const TerrainBrushSettings &brush,
+        float3 center, int x0, int x1, int y0, int y1, f32 strength ) -> bool {
+        // Simulate only the brush patch. Large brushes use a bounded simulation
+        // grid, then interpolate height DELTAS back to the original map. This
+        // retains fine authored detail instead of replacing it by a coarse map.
+        constexpr u32 maxPatchSide{ 129 };
+        x0 = glm::max( x0 - 1, 0 );
+        y0 = glm::max( y0 - 1, 0 );
+        x1 = glm::min( x1 + 1, as<int>( width - 1 ) );
+        y1 = glm::min( y1 + 1, as<int>( height - 1 ) );
+        const auto patchWidth{ glm::min( as<u32>( x1 - x0 + 1 ), maxPatchSide ) };
+        const auto patchHeight{ glm::min( as<u32>( y1 - y0 + 1 ), maxPatchSide ) };
+        if ( patchWidth < 2 || patchHeight < 2 ) {
+            return false;
+        }
+        const auto size{ world.GetWorldSize() };
+        const auto scaleX{ glm::length( float3{ transform[0] } ) };
+        const auto scaleY{ glm::length( float3{ transform[1] } ) };
+        const auto scaleZ{ glm::length( float3{ transform[2] } ) };
+        if ( scaleX < 0.0001f || scaleY < 0.0001f || scaleZ < 0.0001f ) {
+            return false;
+        }
+        const auto read{ []( const eastl::vector<f32> &values, u32 columns, u32 rows, float2 point ) {
+            point = glm::clamp( point, float2{}, float2{ columns - 1, rows - 1 } );
+            const auto x{ as<u32>( std::floor( point.x ) ) };
+            const auto y{ as<u32>( std::floor( point.y ) ) };
+            const auto nx{ glm::min( x + 1, columns - 1 ) };
+            const auto ny{ glm::min( y + 1, rows - 1 ) };
+            const auto fraction{ glm::fract( point ) };
+            return glm::mix( glm::mix( values[usize{ y } * columns + x], values[usize{ y } * columns + nx], fraction.x ),
+                glm::mix( values[usize{ ny } * columns + x], values[usize{ ny } * columns + nx], fraction.x ), fraction.y );
+        } };
+        eastl::vector<f32> localHeights( usize{ patchWidth } * patchHeight );
+        eastl::vector<f32> mask( localHeights.size() );
+        const float2 extent{ as<f32>( x1 - x0 ), as<f32>( y1 - y0 ) };
+        for ( u32 y{}; y < patchHeight; ++y ) {
+            for ( u32 x{}; x < patchWidth; ++x ) {
+                const float2 cell{ float2{ x0, y0 } + float2{ f32( x ) / ( patchWidth - 1 ), f32( y ) / ( patchHeight - 1 ) } * extent };
+                const float2 uv{ cell / float2{ width - 1, height - 1 } };
+                const auto normalized{ read( heights, width, height, cell ) };
+                const float3 point{ transform * float4{ world.mOrigin.x + uv.x * size.x,
+                    world.mBaseElevation + normalized * world.mHeightScale, world.mOrigin.y + uv.y * size.y, 1.0f } };
+                const auto distance{ glm::length( float2{ point.x - center.x, point.z - center.z } ) / brush.mRadius };
+                const auto index{ usize{ y } * patchWidth + x };
+                localHeights[index] = normalized * world.mHeightScale * scaleY;
+                mask[index] = 1.0f - glm::smoothstep( 1.0f - glm::clamp( brush.mFalloff, 0.001f, 1.0f ), 1.0f, distance );
+            }
+        }
+        const auto original{ localHeights };
+        const renderer::TerrainErosionPatch patch{
+            .mHeights = { localHeights.data(), localHeights.size() },
+            .mMask = { mask.data(), mask.size() },
+            .mWidth = patchWidth,
+            .mHeight = patchHeight,
+            .mSpacing = size * float2{ scaleX, scaleZ } * extent /
+                ( float2{ width - 1, height - 1 } * float2{ patchWidth - 1, patchHeight - 1 } ),
+            .mOrigin = world.mOrigin + size * float2{ x0, y0 } / float2{ width - 1, height - 1 },
+        };
+        const bool changed{ brush.mSculptTool == TerrainSculptTool::eThermalErosion ?
+            renderer::ApplyThermalErosion( patch, brush.mThermalErosion, strength ) :
+            renderer::ApplyHydraulicErosion( patch, brush.mHydraulicErosion, strength ) };
+        if ( !changed ) {
+            return false;
+        }
+        for ( usize index{}; index < localHeights.size(); ++index ) {
+            localHeights[index] -= original[index];
+        }
+        bool applied{};
+        for ( int y{ y0 }; y <= y1; ++y ) {
+            for ( int x{ x0 }; x <= x1; ++x ) {
+                const auto index{ usize{ as<u32>( y ) } * width + x };
+                const float2 uv{ float2{ x, y } / float2{ width - 1, height - 1 } };
+                const float3 point{ transform * float4{ world.mOrigin.x + uv.x * size.x,
+                    world.mBaseElevation + heights[index] * world.mHeightScale, world.mOrigin.y + uv.y * size.y, 1.0f } };
+                if ( glm::length( float2{ point.x - center.x, point.z - center.z } ) >= brush.mRadius ) {
+                    continue;
+                }
+                const auto coordinate{ ( float2{ x - x0, y - y0 } / extent ) * float2{ patchWidth - 1, patchHeight - 1 } };
+                const auto before{ heights[index] };
+                heights[index] += read( localHeights, patchWidth, patchHeight, coordinate ) / ( world.mHeightScale * scaleY );
+                applied |= heights[index] != before;
+            }
+        }
+        return applied;
+    }
+
+    MKT_NODISCARD static auto GetTerrainHeightSamples( const eastl::shared_ptr<const renderer::TerrainHeightmap> &source,
+        u32 width, u32 height ) -> eastl::vector<f32> {
+        eastl::vector<f32> heights( usize{ width } * height, 0.0f );
+        if ( !source ) {
+            return heights;
+        }
+        // The sculpt grid uses the source's exact dimensions. Copy texels
+        // directly, avoiding four bilinear reads and UV conversion per sample.
+        // TerrainHeightmap already validates four-channel float/byte storage.
+        constexpr usize channelCount{ 4 };
+        const auto *pixels{ source->mImage->mBufferSpan->GetData() };
+        if ( source->mImage->mFormat == asset::ImageFormat::eRGBA32_FLOAT ) {
+            const auto *values{ static_cast<const f32 *>( pixels ) };
+            for ( usize index{}; index < heights.size(); ++index ) {
+                heights[index] = values[index * channelCount];
+            }
+        }
+        else {
+            const auto *values{ static_cast<const ubyte *>( pixels ) };
+            for ( usize index{}; index < heights.size(); ++index ) {
+                heights[index] = values[index * channelCount] / 255.0f;
+            }
+        }
+        return heights;
+    }
+
     auto ApplyTerrainBrush( scene::LandscapeComponent &landscape, const float4x4 &transform,
         const TerrainBrushSettings &brush, float3 center, f32 elapsed, bool reverse, f32 flattenHeight ) -> bool {
         const auto world{ landscape.GetWorldDescription() };
@@ -97,6 +211,9 @@ namespace mikoto::editor {
         const u32 height{ sculpt ? source ? source->mHeight : glm::min( world.GetResolutionY(), 1025u ) : paint ? paint->mHeight
                                                                                                                 : glm::min( world.GetResolutionY(), 1025u ) };
         const auto size{ world.GetWorldSize() };
+        if ( glm::abs( glm::determinant( float3x3{ transform } ) ) < 1e-8f ) {
+            return false;
+        }
         const auto inverse{ glm::inverse( transform ) };
         const float3 localCenter{ inverse * float4{ center, 1 } };
         const float localRadius{ brush.mRadius * ( glm::length( float3{ inverse[0] } ) + glm::length( float3{ inverse[2] } ) ) };
@@ -110,16 +227,12 @@ namespace mikoto::editor {
             return source ? source->Sample( uv ) : 0.0f;
         } };
         eastl::vector<f32> heights{};
-        auto weights{ eastl::make_shared<renderer::TerrainPaintMap>() };
+        eastl::shared_ptr<renderer::TerrainPaintMap> weights{};
         if ( sculpt ) {
-            heights.reserve( usize{ width } * height );
-            for ( u32 y{}; y < height; ++y ) {
-                for ( u32 x{}; x < width; ++x ) {
-                    heights.push_back( sample( { float( x ) / ( width - 1 ), float( y ) / ( height - 1 ) } ) );
-                }
-            }
+            heights = GetTerrainHeightSamples( source, width, height );
         }
         else {
+            weights = eastl::make_shared<renderer::TerrainPaintMap>();
             weights->mWidth = width;
             weights->mHeight = height;
             if ( paint ) {
@@ -141,6 +254,15 @@ namespace mikoto::editor {
         bool changed{};
         const float strength{ glm::clamp( brush.mStrength, 0.0f, 1.0f ) * glm::min( elapsed, .1f ) };
         const float scaleY{ glm::max( glm::length( float3{ transform[1] } ), .001f ) };
+        if ( sculpt && ( brush.mSculptTool == TerrainSculptTool::eThermalErosion || brush.mSculptTool == TerrainSculptTool::eHydraulicErosion ) ) {
+            const bool eroded{ ApplyTerrainErosionBrush( heights, width, height, world, transform, brush, center,
+                x0, x1, y0, y1, glm::clamp( strength * 15.0f, 0.0f, 1.0f ) ) };
+            if ( eroded ) {
+                landscape.SetSculptedHeightmap( renderer::CreateTerrainHeightmap( width, height, heights ) );
+            }
+            return eroded;
+        }
+
         for ( int y{ y0 }; y <= y1; ++y ) {
             for ( int x{ x0 }; x <= x1; ++x ) {
                 const float2 uv{ float( x ) / ( width - 1 ), float( y ) / ( height - 1 ) };

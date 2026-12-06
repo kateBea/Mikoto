@@ -145,6 +145,7 @@ namespace mikoto::renderer {
     auto RenderSystem::PrepareFrame() -> void {
         MKT_BEGIN_PROFILER();
 
+        const auto prepareStart{ std::chrono::steady_clock::now() };
         ClearUnusedSlangContexts();
 
         // Submitted command lists retain the underlying buffer until their GPU work completes.
@@ -157,7 +158,14 @@ namespace mikoto::renderer {
             }
         }
 
+        const auto beforeAcquire{ std::chrono::steady_clock::now() };
+        mCpuPrepareMilliseconds = std::chrono::duration<core::f64, std::milli>( beforeAcquire - prepareStart ).count();
+        mCpuFrameActive = false;
+        // Waiting for a reusable GPU slot/swapchain image is backpressure, not
+        // CPU rendering work. Keep it out of the CPU-vs-GPU comparison.
         mContext->PrepareFrame();
+        mCpuFrameStart = std::chrono::steady_clock::now();
+        mCpuFrameActive = true;
 
         // Using the GUI library is optional, we
         // need to check for availability
@@ -178,7 +186,16 @@ namespace mikoto::renderer {
 
     auto RenderSystem::PresentFrame() -> void {
         MKT_BEGIN_PROFILER();
+        if ( mCpuFrameActive ) {
+            mCpuFrameMilliseconds = mCpuPrepareMilliseconds + std::chrono::duration<core::f64, std::milli>(
+                std::chrono::steady_clock::now() - mCpuFrameStart ).count();
+            mCpuFrameActive = false;
+        }
         mContext->Present();
+    }
+
+    auto RenderSystem::GetCpuFrameMilliseconds() const -> core::f64 {
+        return mCpuFrameMilliseconds;
     }
 
     auto RenderSystem::SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void {

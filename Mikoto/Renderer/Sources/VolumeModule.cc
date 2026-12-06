@@ -180,6 +180,7 @@ namespace mikoto::renderer {
         };
 
         VolumeRecord result{};
+        result.mColorGradient = material.GetColorGradient();
         result.mWorldToLocal = glm::inverse( world * glm::scale( float4x4{ 1 }, dimensions ) );
         result.mAbsorptionDensity = float4{ s.mAbsorption, s.mDensity * multiplier };
         result.mScatteringPhase = float4{ s.mScattering, s.mAnisotropy };

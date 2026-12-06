@@ -98,6 +98,7 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
             perturbation += detail * material.mUVNormalSlope.z * weights[layer];
         }
     }
+    albedo = ApplyColorGradient( float4( albedo, 1.0 ), surface.mElevationGradient, world.y ).rgb;
     n = normalize( n + perturbation );
     roughness = clamp( roughness, .04, 1 );
     // Path tracing presents this legacy terrain overlay after tone mapping;

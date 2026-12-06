@@ -90,6 +90,8 @@ struct VertexRecord {
 
 // Shading reads only this fixed-size prefix. The UV table remains in GPU
 // storage but must never be copied into the per-hit transport/material state.
+#include "base/ColorGradient_Helpers.slang"
+
 struct MaterialRecord {
     float4 mBase;
     float4 mEmission;
@@ -130,6 +132,7 @@ struct MaterialRecord {
 struct MaterialStorageRecord {
     MaterialRecord mMaterial;
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
+    ColorGradientSettings mColorGradient;
 };
 
 struct LightRecord {
@@ -163,6 +166,11 @@ uint64_t GetMaterialRecordAddress( uint index ) {
 
 MaterialRecord LoadMaterialRecord( uint index ) {
     return LoadBufferValue<MaterialRecord>( GetMaterialRecordAddress( index ), 0 );
+}
+
+ColorGradientSettings GetRayColorGradient( uint index ) {
+    uint offset = sizeof( MaterialRecord ) + MaterialTextureTransformRowCount * sizeof( float4 );
+    return LoadBufferValue<ColorGradientSettings>( GetMaterialRecordAddress( index ), offset );
 }
 
 TextureTransformRows GetMaterialTextureTransform( uint index, uint map ) {

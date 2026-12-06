@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <limits>
+
 #include <chrono>
 #include <climits>
 #include <utility>
@@ -42,6 +44,147 @@
 // https://de45xmedrsdbp.cloudfront.net/Resources/files/UE4_OpenGL4_GDC2014-514746542.pdf
 
 namespace mikoto::renderer::opengl {
+
+    static auto GetRangeEnd( core::u32 base, core::u32 count ) -> core::u64 {
+        if ( count == std::numeric_limits<core::u32>::max() ) {
+            return std::numeric_limits<core::u64>::max();
+        }
+        return core::u64{ base } + count;
+    }
+
+    static auto Covers( const rhi::TextureSubresourceSet& outer, const rhi::TextureSubresourceSet& inner ) -> bool {
+        return outer.mBaseMipLevel <= inner.mBaseMipLevel &&
+               outer.mBaseArraySlice <= inner.mBaseArraySlice &&
+               GetRangeEnd( outer.mBaseMipLevel, outer.mNumMipLevels ) >= GetRangeEnd( inner.mBaseMipLevel, inner.mNumMipLevels ) &&
+               GetRangeEnd( outer.mBaseArraySlice, outer.mNumArraySlices ) >= GetRangeEnd( inner.mBaseArraySlice, inner.mNumArraySlices );
+    }
+
+    static auto Overlaps( const rhi::TextureSubresourceSet& left, const rhi::TextureSubresourceSet& right ) -> bool {
+        return left.mBaseMipLevel < GetRangeEnd( right.mBaseMipLevel, right.mNumMipLevels ) &&
+               right.mBaseMipLevel < GetRangeEnd( left.mBaseMipLevel, left.mNumMipLevels ) &&
+               left.mBaseArraySlice < GetRangeEnd( right.mBaseArraySlice, right.mNumArraySlices ) &&
+               right.mBaseArraySlice < GetRangeEnd( left.mBaseArraySlice, left.mNumArraySlices );
+    }
+
+    auto CommandListResources::Reserve( core::usize count ) -> void {
+        mResources.reserve( count );
+    }
+
+    auto CommandListResources::Retain( const rhi::DeviceObject* resource ) -> void {
+        if ( !resource ) {
+            return;
+        }
+
+        const auto [entry, inserted]{ mResources.try_emplace( resource ) };
+        if ( inserted ) {
+            entry->second.mResource = const_cast<rhi::DeviceObject*>( resource );
+        }
+    }
+
+    auto CommandListResources::Record( const rhi::BarrierDescription& barriers ) -> void {
+        for ( const auto& barrier: barriers.mBuffers ) {
+            if ( !barrier.mBuffer ) {
+                continue;
+            }
+            Retain( barrier.mBuffer );
+            auto& record{ mResources.at( barrier.mBuffer ) };
+            rhi::ResourceUsage next{
+                .mStages = barrier.mStageAfter,
+                .mAccess = barrier.mAccessAfter,
+            };
+            // Preserve outstanding readers when a later write needs to wait for
+            // more than the most recently recorded shader/transfer stage.
+            if ( record.mUsage &&
+                 ( barrier.mRange.mByteOffset != 0 ||
+                     ( barrier.mRange.mByteSize != 0 && barrier.mRange.mByteSize != ~core::u64{} ) ||
+                     ( !( record.mUsage->mAccess & rhi::BarrierAccessFlagsBits::Writes ) && !( next.mAccess & rhi::BarrierAccessFlagsBits::Writes ) ) ) ) {
+                next.mStages |= record.mUsage->mStages;
+                next.mAccess |= record.mUsage->mAccess;
+            }
+            record.mUsage = next;
+        }
+
+        for ( const auto& barrier: barriers.mTextures ) {
+            if ( !barrier.mTexture ) {
+                continue;
+            }
+            Retain( barrier.mTexture );
+            auto& record{ mResources.at( barrier.mTexture ) };
+            rhi::ResourceUsage next{
+                .mStages = barrier.mStageAfter,
+                .mAccess = barrier.mAccessAfter,
+                .mLayout = barrier.mLayoutAfter,
+            };
+            auto& uses{ record.mTextureUsages };
+            for ( const auto& previous: uses ) {
+                if ( Overlaps( previous.mSubresources, barrier.mSubresourceSet ) &&
+                     previous.mUsage.mLayout == next.mLayout &&
+                     !( previous.mUsage.mAccess & rhi::BarrierAccessFlagsBits::Writes ) &&
+                     !( next.mAccess & rhi::BarrierAccessFlagsBits::Writes ) ) {
+                    next.mStages |= previous.mUsage.mStages;
+                    next.mAccess |= previous.mUsage.mAccess;
+                }
+            }
+            // Keep overlapping partial uses: changing one mip must not claim
+            // that the remaining mips acquired its layout. A whole-range use
+            // replaces covered records and bounds storage during long recordings.
+            for ( auto entry{ uses.begin() }; entry != uses.end(); ) {
+                if ( Covers( barrier.mSubresourceSet, entry->mSubresources ) ) {
+                    entry = uses.erase( entry );
+                }
+                else {
+                    ++entry;
+                }
+            }
+            uses.push_back( RecordedTextureUsage{
+                .mSubresources = barrier.mSubresourceSet,
+                .mUsage = next,
+            } );
+        }
+    }
+
+    auto CommandListResources::Clear() -> void {
+        // Backends call this only after the recording's GPU work has retired,
+        // or when discarding an unsubmitted recording. Usage never lives on
+        // rhi::DeviceObject and cannot advance merely because another list records.
+        mResources.clear();
+    }
+
+    auto CommandListResources::GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> {
+        const auto found{ mResources.find( resource ) };
+        if ( found == mResources.end() ) {
+            return eastl::nullopt;
+        }
+        if ( !found->second.mTextureUsages.empty() ) {
+            return GetTextureUsage( static_cast<const rhi::ITexture*>( resource ), rhi::kAllSubResources );
+        }
+        return found->second.mUsage;
+    }
+
+    auto CommandListResources::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
+        const auto found{ mResources.find( texture ) };
+        if ( found == mResources.end() ) {
+            return eastl::nullopt;
+        }
+        const auto& uses{ found->second.mTextureUsages };
+        for ( auto entry{ uses.rbegin() }; entry != uses.rend(); ++entry ) {
+            if ( !Overlaps( entry->mSubresources, range ) ) {
+                continue;
+            }
+            if ( Covers( entry->mSubresources, range ) ) {
+                return entry->mUsage;
+            }
+            // A newer partial use overlaps the request. Returning an older
+            // whole-texture layout here would silently invent a source layout.
+            return eastl::nullopt;
+        }
+        return eastl::nullopt;
+    }
+
+    auto CommandListResources::GetSize() const -> core::usize {
+        return mResources.size();
+    }
+
 
     auto DeviceState::RequireOwner() const -> void {
         if ( !mAlive || mOwner != std::this_thread::get_id() ) {
@@ -2138,6 +2281,10 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::DrawIndexedIndirectCount( rhi::IBuffer*, core::u32, core::u32, core::u32 ) -> void {
         MKT_THROW_RUNTIME_ERROR( "This backend does not support GPU indirect draw counts." );
+    }
+
+    auto CommandList::DispatchMeshIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void {
+        MKT_THROW_LOGIC_ERROR( "This backend does not support mesh shader dispatch." );
     }
 
     auto CommandList::DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {

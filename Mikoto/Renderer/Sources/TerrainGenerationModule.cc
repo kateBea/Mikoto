@@ -266,6 +266,7 @@ namespace mikoto::renderer {
         core::u64 mLightBuffer{};
         core::u64 mShadowBuffer{};
         core::u64 mReserved{};
+        material::ColorGradientSettings mElevationGradient{};
     };
 
     TerrainGenerationModule::TerrainGenerationModule( rhi::RenderResolution resolution )
@@ -885,6 +886,7 @@ namespace mikoto::renderer {
             const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
             const auto &settings{ landscape.GetSurfaceSettings() };
             TerrainSurfaceData surface{};
+            surface.mElevationGradient = settings.mElevationGradient;
             for ( core::u32 index{}; index < kTerrainSurfaceLayerCount; ++index ) {
                 const auto &source{ settings.mLayers[index] };
                 auto &target{ surface.mLayers[index] };

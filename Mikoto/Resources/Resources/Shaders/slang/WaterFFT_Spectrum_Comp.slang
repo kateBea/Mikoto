@@ -26,6 +26,7 @@ struct WaterFftSpectrumParameters {
     float mPatchLength;
     float mTime;
     float mChoppiness;
+    float mDepth;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( WaterFftSpectrumParameters, parameters );
@@ -48,11 +49,14 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float waveNumberLength = length( waveNumber );
     const float gravity = 9.81;
 
-    // Tessendorf's deep-water dispersion, quantized so a wrapped clock stays continuous.
+    // Tessendorf's dispersion, quantized so a wrapped clock stays continuous.
     // https://3dmodelizm.ru/ext/graphics.ucsd.edu/courses/rendering/2005/jdewall/tessendorf.pdf
     const float loopSeconds = 600.0;
     const float angularStep = kWaterFftTau / loopSeconds;
-    float omega = round( sqrt( gravity * waveNumberLength ) / angularStep ) * angularStep;
+    // TMA uses the same representative finite depth as the CPU density/Jacobian.
+    // https://github.com/blackencino/EncinoWaves/blob/master/src/EncinoWaves/Dispersion.h
+    float depthTerm = parameters.mDepth > 0 ? tanh( waveNumberLength * parameters.mDepth ) : 1;
+    float omega = round( sqrt( gravity * waveNumberLength * depthTerm ) / angularStep ) * angularStep;
     float sine;
     float cosine;
     sincos( omega * parameters.mTime, sine, cosine );

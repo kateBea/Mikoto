@@ -32,6 +32,7 @@
 #include <ImGui/IconsMaterialDesign.h>
 
 #include <Panels/SettingsPanel.hh>
+#include <Application/MaterialProperties.hh>
 
 #include <Layers/EditorLayer.hh>
 
@@ -351,6 +352,7 @@ namespace mikoto::editor {
                 DrawNavigation();
                 DrawLens();
                 DrawView();
+                DrawCameraAutoExposure( *mEditorState->mEditorCamera, mEditorState->mActiveScene );
                 DrawDisplay();
 
                 ImGui::EndDisabled();

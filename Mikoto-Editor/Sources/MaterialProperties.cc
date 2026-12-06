@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -41,16 +42,397 @@
 #include <Material/VolumeMaterial.hh>
 
 #include <Renderer/Clouds/CloudDensityBaker.hh>
+#include <Scene/Camera.hh>
+#include <Scene/Component.hh>
+#include <Scene/Scene.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::material;
 
-    auto DrawPostProcessBloom( material::PostProcessMaterial &material ) -> bool {
-        if ( material.GetCategory() != PostProcessMaterialCategory::eBuiltIn ) {
+    static auto EffectPropertyRow( core::cstr label ) -> void {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x );
+        ImGui::TextUnformatted( label );
+        ImGui::PopTextWrapPos();
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth( -1.0f );
+    }
+
+    auto DrawColorGradient( ColorGradientSettings &settings, GradientDomain domain ) -> bool {
+        if ( !ImGui::CollapsingHeader( MKT_LOC( "fx_gradient" ).c_str() ) ) {
             return false;
         }
+        bool changed{};
+        if ( ImGui::BeginTable( "##GradientProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+            EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
+            bool enabled{ settings.mOptions.x != 0 };
+            if ( imgui::CheckBox( "##Enabled", enabled ) ) {
+                settings.mOptions.x = enabled ? 1u : 0u;
+                changed = true;
+            }
+            EffectPropertyRow( MKT_LOC( "fx_coordinate" ).c_str() );
+            const core::cstr names[]{
+                MKT_LOC( "fx_source_0" ).c_str(),
+                MKT_LOC( "fx_source_1" ).c_str(),
+                MKT_LOC( "fx_source_2" ).c_str(),
+                MKT_LOC( "fx_source_3" ).c_str(),
+                MKT_LOC( "fx_source_4" ).c_str(),
+                MKT_LOC( "fx_source_5" ).c_str(),
+                MKT_LOC( "fx_source_6" ).c_str(),
+                MKT_LOC( "fx_source_7" ).c_str(),
+                MKT_LOC( "fx_source_8" ).c_str()
+            };
+            const auto allows{ [domain]( core::u32 source ) {
+                switch ( domain ) {
+                    case GradientDomain::eSurface: {
+                        return source <= 4;
+                    }
+                    case GradientDomain::eParticle: {
+                        return source == 5;
+                    }
+                    case GradientDomain::eTerrain: {
+                        return source == 3;
+                    }
+                    case GradientDomain::eVolume: {
+                        return source == 3 || source == 6;
+                    }
+                    case GradientDomain::ePostProcess: {
+                        return source == 7 || source == 8;
+                    }
+                }
+                return false;
+            } };
+            if ( ImGui::BeginCombo( "##Coordinate", names[std::min( settings.mOptions.y, 8u )] ) ) {
+                for ( core::u32 source{}; source < 9; ++source ) {
+                    if ( allows( source ) && ImGui::Selectable( names[source], settings.mOptions.y == source ) ) {
+                        settings.mOptions.y = source;
+                        changed = true;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            EffectPropertyRow( MKT_LOC( "fx_range_start" ).c_str() );
+            changed |= DrawFloatProperty( "##range_start", &settings.mRange.x, { -100000.0f, 100000.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_range_end" ).c_str() );
+            changed |= DrawFloatProperty( "##range_end", &settings.mRange.y, { -100000.0f, 100000.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_strength" ).c_str() );
+            changed |= DrawFloatProperty( "##strength", &settings.mRange.z, { 0.0f, 1.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_repeat" ).c_str() );
+            bool repeat{ settings.mOptions.w != 0 };
+            if ( imgui::CheckBox( "##Repeat", repeat ) ) {
+                settings.mOptions.w = repeat ? 1u : 0u;
+                changed = true;
+            }
+            EffectPropertyRow( MKT_LOC( "fx_stops" ).c_str() );
+            int count{ core::as<int>( settings.mOptions.z ) };
+            if ( ImGui::SliderInt( "##StopCount", &count, 2, 8 ) ) {
+                const auto oldCount{ settings.mOptions.z };
+                settings.mOptions.z = core::as<core::u32>( count );
+                for ( auto stop{ oldCount }; stop < settings.mOptions.z; ++stop ) {
+                    settings.mColors[stop] = settings.mColors[oldCount - 1];
+                    settings.mPositions[stop / 4][stop % 4] = 1.0f;
+                }
+                changed = true;
+            }
+            ImGui::EndTable();
+        }
+        if ( ImGui::BeginTable( "##GradientStops", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg ) ) {
+            ImGui::TableSetupColumn( MKT_LOC( "fx_stop_position" ).c_str(), ImGuiTableColumnFlags_WidthStretch, .35f );
+            ImGui::TableSetupColumn( MKT_LOC( "fx_stop_color" ).c_str(), ImGuiTableColumnFlags_WidthStretch, .65f );
+            ImGui::TableHeadersRow();
+            for ( core::u32 stop{}; stop < settings.mOptions.z; ++stop ) {
+                ImGui::PushID( core::as<int>( stop ) );
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth( -1.0f );
+                changed |= DrawFloatProperty( "##Position", &settings.mPositions[stop / 4][stop % 4], { 0.0f, 1.0f }, "%.3f", false );
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth( -1.0f );
+                changed |= ImGui::ColorEdit4( "##Color", &settings.mColors[stop].x, ImGuiColorEditFlags_Float );
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        SanitizeColorGradient( settings );
+        const auto start{ ImGui::GetCursorScreenPos() };
+        const auto width{ ImGui::GetContentRegionAvail().x };
+        constexpr core::u32 kPreviewSegments{ 64 };
+        for ( core::u32 segment{}; segment < kPreviewSegments; ++segment ) {
+            const auto t{ core::as<float>( segment ) / kPreviewSegments };
+            const auto next{ core::as<float>( segment + 1 ) / kPreviewSegments };
+            const auto a{ EvaluateColorGradient( settings, glm::mix( settings.mRange.x, settings.mRange.y, t ) ) };
+            const auto b{ EvaluateColorGradient( settings, glm::mix( settings.mRange.x, settings.mRange.y, next ) ) };
+            const auto ca{ ImGui::ColorConvertFloat4ToU32( ImVec4{ a.x, a.y, a.z, a.w } ) };
+            const auto cb{ ImGui::ColorConvertFloat4ToU32( ImVec4{ b.x, b.y, b.z, b.w } ) };
+            ImGui::GetWindowDrawList()->AddRectFilledMultiColor( ImVec2{ start.x + t * width, start.y },
+            ImVec2{ start.x + next * width, start.y + ImGui::GetFrameHeight() }, ca, cb, cb, ca );
+        }
+        ImGui::Dummy( ImVec2{ width, ImGui::GetFrameHeight() } );
+        return changed;
+    }
 
+    auto DrawFilmGrainSettings( FilmGrainSettings &settings ) -> bool {
+        bool changed{};
+        if ( ImGui::BeginTable( "##FilmGrainProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+            EffectPropertyRow( MKT_LOC( "fx_grain_amount" ).c_str() );
+            changed |= DrawFloatProperty( "##grain_amount", &settings.mAmount, { 0.0f, 1.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_grain_radius" ).c_str() );
+            changed |= DrawFloatProperty( "##grain_radius", &settings.mRadius, { .1f, 4.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_grain_variation" ).c_str() );
+            changed |= DrawFloatProperty( "##grain_variation", &settings.mRadiusVariation, { 0.0f, .5f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_grain_filter" ).c_str() );
+            changed |= DrawFloatProperty( "##grain_filter", &settings.mFilterSigma, { .05f, 2.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_grain_chroma" ).c_str() );
+            changed |= DrawFloatProperty( "##grain_chroma", &settings.mChromaticity, { 0.0f, 1.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_grain_fps" ).c_str() );
+            changed |= DrawFloatProperty( "##grain_fps", &settings.mFrameRate, { 0.0f, 120.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_grain_samples" ).c_str() );
+            int samples{ core::as<int>( settings.mSamples ) };
+            if ( ImGui::SliderInt( "##Samples", &samples, 1, 32 ) ) {
+                settings.mSamples = core::as<core::u32>( samples );
+                changed = true;
+            }
+            EffectPropertyRow( MKT_LOC( "fx_grain_seed" ).c_str() );
+            changed |= ImGui::InputScalar( "##Seed", ImGuiDataType_U32, &settings.mSeed );
+            ImGui::EndTable();
+        }
+        return changed;
+    }
+
+    auto DrawPostProcessAdjustments( PostProcessMaterial &material ) -> bool {
+        bool changed{};
+        auto gradient{ material.GetColorGradient() };
+        if ( DrawColorGradient( gradient, GradientDomain::ePostProcess ) ) {
+            material.SetColorGradient( gradient );
+            changed = true;
+        }
+        if ( ImGui::CollapsingHeader( MKT_LOC( "fx_correction" ).c_str() ) ) {
+            auto settings{ material.GetColorCorrectionSettings() };
+            bool edited{};
+            if ( ImGui::BeginTable( "##CorrectionProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+                EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
+                edited |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+                EffectPropertyRow( MKT_LOC( "fx_correction_exposure" ).c_str() );
+                edited |= DrawFloatProperty( "##correction_exposure", &settings.mExposure, { -20.0f, 20.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_temperature" ).c_str() );
+                edited |= DrawFloatProperty( "##temperature", &settings.mTemperature, { -1.0f, 1.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_tint" ).c_str() );
+                edited |= DrawFloatProperty( "##tint", &settings.mTint, { -1.0f, 1.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_red_mix" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##red_mix", &settings.mRed.x, 3, { -2.0f, 2.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_green_mix" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##green_mix", &settings.mGreen.x, 3, { -2.0f, 2.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_blue_mix" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##blue_mix", &settings.mBlue.x, 3, { -2.0f, 2.0f }, "%.3f", false );
+                ImGui::EndTable();
+            }
+            if ( edited ) {
+                material.SetColorCorrectionSettings( settings );
+                changed = true;
+            }
+        }
+        if ( ImGui::CollapsingHeader( MKT_LOC( "fx_grading" ).c_str() ) ) {
+            auto settings{ material.GetColorGradingSettings() };
+            bool edited{};
+            if ( ImGui::BeginTable( "##GradingProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+                EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
+                edited |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+                EffectPropertyRow( MKT_LOC( "fx_slope" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##slope", &settings.mSlope.x, 3, { 0.0f, 4.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_offset" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##offset", &settings.mOffset.x, 3, { -1.0f, 1.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_power" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##power", &settings.mPower.x, 3, { .01f, 4.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_shadows" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##shadows", &settings.mShadows.x, 3, { 0.0f, 4.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_midtones" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##midtones", &settings.mMidtones.x, 3, { 0.0f, 4.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_highlights" ).c_str() );
+                edited |= DrawFloatVectorProperty( "##highlights", &settings.mHighlights.x, 3, { 0.0f, 4.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_shadow_start" ).c_str() );
+                edited |= DrawFloatProperty( "##shadow_start", &settings.mRanges.x, { 0.0f, 1.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_shadow_end" ).c_str() );
+                edited |= DrawFloatProperty( "##shadow_end", &settings.mRanges.y, { 0.0f, 1.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_highlight_start" ).c_str() );
+                edited |= DrawFloatProperty( "##highlight_start", &settings.mRanges.z, { 0.0f, 1.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_highlight_end" ).c_str() );
+                edited |= DrawFloatProperty( "##highlight_end", &settings.mRanges.w, { 0.0f, 1.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_contrast" ).c_str() );
+                edited |= DrawFloatProperty( "##contrast", &settings.mContrast, { 0.0f, 2.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_vibrance" ).c_str() );
+                edited |= DrawFloatProperty( "##vibrance", &settings.mVibrance, { 0.0f, 2.0f }, "%.3f", false );
+                EffectPropertyRow( MKT_LOC( "fx_saturation" ).c_str() );
+                edited |= DrawFloatProperty( "##saturation", &settings.mSaturation, { 0.0f, 2.0f }, "%.3f", false );
+                ImGui::EndTable();
+            }
+            if ( edited ) {
+                material.SetColorGradingSettings( settings );
+                changed = true;
+            }
+        }
+        if ( ImGui::CollapsingHeader( MKT_LOC( "fx_lens" ).c_str() ) ) {
+            auto settings{ material.GetLensDistortionSettings() };
+            bool edited{};
+            if ( ImGui::BeginTable( "##LensProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+                EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
+                edited |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+                // This only selects the property view; the material retains its
+                // calibration when switching between artistic and precise edits.
+                const auto controlsID{ ImGui::GetID( "##FineLensControls" ) };
+                bool fineControls{ ImGui::GetStateStorage()->GetBool( controlsID, false ) };
+                EffectPropertyRow( MKT_LOC( "fx_lens_fine_controls" ).c_str() );
+                if ( imgui::CheckBox( "##FineLensControls", fineControls ) ) {
+                    ImGui::GetStateStorage()->SetBool( controlsID, fineControls );
+                }
+                if ( fineControls ) {
+                    EffectPropertyRow( MKT_LOC( "fx_radial" ).c_str() );
+                    edited |= DrawFloatVectorProperty( "##radial", &settings.mRadial.x, 3, { -2.0f, 2.0f }, "%.3f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_tangential" ).c_str() );
+                    edited |= DrawFloatVectorProperty( "##tangential", &settings.mTangential.x, 2, { -.5f, .5f }, "%.3f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_center" ).c_str() );
+                    edited |= DrawFloatVectorProperty( "##center", &settings.mCenter.x, 2, { 0.0f, 1.0f }, "%.3f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_focal" ).c_str() );
+                    edited |= DrawFloatVectorProperty( "##focal", &settings.mFocalScale.x, 2, { .1f, 4.0f }, "%.3f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_crop" ).c_str() );
+                    edited |= DrawFloatProperty( "##crop", &settings.mScale, { .1f, 4.0f }, "%.3f", false );
+                }
+                else {
+                    // Artistic strength is a signed percentage of the leading
+                    // Brown-Conrady coefficient. Zoom is the existing crop scale;
+                    // neither mapping changes the shader or serialized format.
+                    constexpr core::f32 strengthScale{ 200.0f };
+                    auto strength{ settings.mRadial.x * strengthScale };
+                    EffectPropertyRow( MKT_LOC( "fx_lens_strength" ).c_str() );
+                    if ( DrawFloatProperty( "##Strength", &strength, { -100.0f, 100.0f }, "%.1f %%", false ) ) {
+                        settings.mRadial.x = strength / strengthScale;
+                        edited = true;
+                    }
+                    if ( ImGui::IsItemHovered() ) {
+                        ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_strength_help" ).c_str() );
+                    }
+                    EffectPropertyRow( MKT_LOC( "fx_lens_center_x" ).c_str() );
+                    edited |= DrawFloatProperty( "##CenterX", &settings.mCenter.x, { 0.0f, 1.0f }, "%.2f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_lens_center_y" ).c_str() );
+                    edited |= DrawFloatProperty( "##CenterY", &settings.mCenter.y, { 0.0f, 1.0f }, "%.2f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_lens_zoom" ).c_str() );
+                    edited |= DrawFloatProperty( "##Zoom", &settings.mScale, { .1f, 4.0f }, "%.2f x", false );
+                }
+                ImGui::EndTable();
+            }
+            if ( edited ) {
+                material.SetLensDistortionSettings( settings );
+                changed = true;
+            }
+        }
+        if ( ImGui::CollapsingHeader( MKT_LOC( "fx_grain" ).c_str() ) ) {
+            bool enabled{ material.IsFilmGrainEnabled() };
+            if ( imgui::CheckBox( MKT_LOC( "fx_enabled" ).c_str(), enabled ) ) {
+                material.SetFilmGrainEnabled( enabled );
+                changed = true;
+            }
+            auto settings{ material.GetFilmGrainSettings() };
+            if ( DrawFilmGrainSettings( settings ) ) {
+                material.SetFilmGrainSettings( settings );
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::Scene *scene, bool showScope ) -> bool {
+        bool changed{};
+        if ( ImGui::BeginTable( "##ExposureProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+            EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
+            changed |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+            if ( showScope ) {
+                EffectPropertyRow( MKT_LOC( "fx_scope" ).c_str() );
+                const core::cstr scopes[]{ MKT_LOC( "fx_local" ).c_str(), MKT_LOC( "fx_global" ).c_str(), MKT_LOC( "fx_overlap" ).c_str() };
+                int scope{ core::as<int>( settings.mScope ) };
+                if ( ImGui::Combo( "##Scope", &scope, scopes, 3 ) ) {
+                    settings.mScope = core::as<scene::ExposureScope>( scope );
+                    changed = true;
+                }
+                if ( settings.mScope == scene::ExposureScope::eLocalZone ) {
+                    EffectPropertyRow( MKT_LOC( "fx_volume" ).c_str() );
+                    const auto *selected{ scene ? scene->FindByID( settings.mVolumeEntityID ) : nullptr };
+                    const auto preview{ selected ? selected->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( "fx_none" ) };
+                    if ( ImGui::BeginCombo( "##Volume", preview.c_str() ) ) {
+                        if ( ImGui::Selectable( MKT_LOC( "fx_none" ).c_str(), !selected ) ) {
+                            settings.mVolumeEntityID = 0;
+                            changed = true;
+                        }
+                        if ( scene ) {
+                            for ( const auto [entity, tag, volume]: scene->GetRegistry().view<scene::TagComponent, scene::PostProcessVolumeComponent>().each() ) {
+                                if ( volume.GetSettings().mUnbound ) {
+                                    continue;
+                                }
+                                ImGui::PushID( core::as<int>( entity ) );
+                                if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == settings.mVolumeEntityID ) ) {
+                                    settings.mVolumeEntityID = tag.GetGuid();
+                                    changed = true;
+                                }
+                                ImGui::PopID();
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                }
+            }
+            EffectPropertyRow( MKT_LOC( "fx_metering" ).c_str() );
+            const core::cstr modes[]{ MKT_LOC( "fx_histogram" ).c_str(), MKT_LOC( "fx_center_weighted" ).c_str(), MKT_LOC( "fx_physical" ).c_str() };
+            int metering{ core::as<int>( settings.mMetering ) };
+            if ( ImGui::Combo( "##Metering", &metering, modes, 3 ) ) {
+                settings.mMetering = core::as<scene::ExposureMetering>( metering );
+                changed = true;
+            }
+            EffectPropertyRow( MKT_LOC( "fx_ev_min" ).c_str() );
+            changed |= DrawFloatProperty( "##ev_min", &settings.mMinimumEv, { -24.0f, 32.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_ev_max" ).c_str() );
+            changed |= DrawFloatProperty( "##ev_max", &settings.mMaximumEv, { -24.0f, 32.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_compensation" ).c_str() );
+            changed |= DrawFloatProperty( "##compensation", &settings.mCompensation, { -20.0f, 20.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_percentile_low" ).c_str() );
+            changed |= DrawFloatProperty( "##percentile_low", &settings.mLowPercentile, { 0.0f, .99f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_percentile_high" ).c_str() );
+            changed |= DrawFloatProperty( "##percentile_high", &settings.mHighPercentile, { .001f, 1.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_adapt_up" ).c_str() );
+            changed |= DrawFloatProperty( "##adapt_up", &settings.mSpeedUp, { .01f, 20.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_adapt_down" ).c_str() );
+            changed |= DrawFloatProperty( "##adapt_down", &settings.mSpeedDown, { .01f, 20.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_middle_grey" ).c_str() );
+            changed |= DrawFloatProperty( "##middle_grey", &settings.mMiddleGrey, { .01f, 1.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_log_min" ).c_str() );
+            changed |= DrawFloatProperty( "##log_min", &settings.mHistogramMinimum, { -24.0f, 31.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_log_max" ).c_str() );
+            changed |= DrawFloatProperty( "##log_max", &settings.mHistogramMaximum, { -23.0f, 32.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_shutter" ).c_str() );
+            changed |= DrawFloatProperty( "##shutter", &settings.mShutterSeconds, { .00003125f, 60.0f }, "%.5f", false );
+            EffectPropertyRow( MKT_LOC( "fx_iso" ).c_str() );
+            changed |= DrawFloatProperty( "##iso", &settings.mIso, { 1.0f, 204800.0f }, "%.3f", false );
+            EffectPropertyRow( MKT_LOC( "fx_transmission" ).c_str() );
+            changed |= DrawFloatProperty( "##transmission", &settings.mLensTransmission, { .01f, 1.0f }, "%.3f", false );
+            ImGui::EndTable();
+        }
+        return changed;
+    }
+
+    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::Scene *scene ) -> bool {
+        if ( !ImGui::CollapsingHeader( MKT_LOC( "fx_auto_exposure" ).c_str() ) ) {
+            return false;
+        }
+        auto settings{ camera.GetAutoExposureSettings() };
+        bool changed{ DrawAutoExposureSettings( settings, scene ) };
+        if ( changed ) {
+            camera.SetAutoExposureSettings( settings );
+        }
+        return changed;
+    }
+
+
+    auto DrawPostProcessBloom( material::PostProcessMaterial &material ) -> bool {
         ImGui::SeparatorText( MKT_LOC( "renderer_bloom" ).c_str() );
 
         auto settings{ material.GetBloomSettings() };
@@ -90,10 +472,6 @@ namespace mikoto::editor {
     }
 
     auto DrawPostProcessChromaticAberration( material::PostProcessMaterial &material ) -> bool {
-        if ( material.GetCategory() != PostProcessMaterialCategory::eBuiltIn ) {
-            return false;
-        }
-
         ImGui::SeparatorText( MKT_LOC( "renderer_chromatic_aberration" ).c_str() );
         ImGui::PushID( "PostProcessChromaticAberration" );
 
@@ -262,9 +640,15 @@ namespace mikoto::editor {
     }
 
     auto DrawVolumeMaterial( VolumeMaterial &material ) -> bool {
+        auto gradient{ material.GetColorGradient() };
+        const bool gradientChanged{ DrawColorGradient( gradient, GradientDomain::eVolume ) };
+        if ( gradientChanged ) {
+            material.SetColorGradient( gradient );
+        }
         auto settings{ material.GetSettings() };
         i32 model{ as<i32>( settings.mDensityModel ) };
         bool changed{ ImGui::Combo( MKT_LOC( "volume_density_model" ).c_str(), &model, MKT_LOC( "volume_density_models" ).c_str() ) };
+        changed |= gradientChanged;
         settings.mDensityModel = as<VolumeDensityModel>( model );
         changed |= DrawFloatProperty( MKT_LOC( "volume_density" ).c_str(), &settings.mDensity, { 0, 10000 }, "%.3f", true );
         changed |= DrawFloatVectorProperty( MKT_LOC( "volume_absorption" ).c_str(), &settings.mAbsorption.x, 3, { 0, 10000 }, "%.5f", true );
@@ -651,7 +1035,11 @@ namespace mikoto::editor {
     }
 
     auto DrawMaterialOptics( SurfaceMaterial &material ) -> bool {
-        bool changed{};
+        auto gradient{ material.GetColorGradient() };
+        bool changed{ DrawColorGradient( gradient, GradientDomain::eSurface ) };
+        if ( changed ) {
+            material.SetColorGradient( gradient );
+        }
         if ( ImGui::CollapsingHeader( MKT_LOC( "material_checkerboard" ).c_str() ) ) {
             auto checker{ material.GetCheckerboard() };
             bool edited{};

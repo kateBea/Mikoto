@@ -111,7 +111,7 @@ namespace mikoto::renderer {
 
         info.mIndirectBuffer = graph.Create( FGBufferDescription{}
             .SetName( "ShadowIndirectCommands" )
-            .SetUsage( renderer::rhi::BufferUsageFlagsBits::IndirectDraw | renderer::rhi::BufferUsageFlagsBits::CopyDest )
+            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::IndirectDraw | renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetElementsSize( kMaxShadowCommands, sizeof( DrawIndexedIndirectCommand ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
@@ -167,6 +167,26 @@ namespace mikoto::renderer {
             info.mSpot[light] = create( "Spot", light, 0, mSpotSize );
         }
 
+        const auto &meshGeometry{ graph.GetData<GeometryCullModuleInfo>() };
+        if ( meshGeometry.mUseMeshShaders ) {
+            RegisterGeometryMeshDraws( graph, "GeometryMesh_Shadows", *mGeometryManagement,
+                info.mMeshDraws, info.mIndirectBuffer,
+                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
+                    return blackboard.Get<ShadowMapInfo>().mMeshDraws;
+                },
+                [this]() -> std::span<const DrawIndexedIndirectCommand> {
+                    return { mShadowCommands.data(), mShadowCommands.size() };
+                }, GeometryMeshCullView::eLight );
+            RegisterGeometryMeshDraws( graph, "GeometryMesh_UnculledShadows", *mGeometryManagement,
+                info.mUnculledMeshDraws, meshGeometry.mUnculledIndirectBuffer,
+                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
+                    return blackboard.Get<ShadowMapInfo>().mUnculledMeshDraws;
+                },
+                [this]() {
+                    return mGeometryManagement->GetMeshDrawCommands();
+                }, GeometryMeshCullView::eUnculledLight );
+        }
+
         info.mPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "ShadowMapping_Pipeline01" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
@@ -176,32 +196,35 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetBlendEnable( false )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
-            .PushShader( "DirLightShadows_Vert.slang", FGStageType::eVertex )
+            .PushShader( meshGeometry.mUseMeshShaders ? "DirLightShadows_Mesh.slang" : "DirLightShadows_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "DirLightShadows_Frag.slang", FGStageType::ePixel ) );
 
-        info.mStaticOpaquePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "ShadowMapping_StaticOpaque" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( true )
-            .SetDepthWrite( true )
-            .SetBlendEnable( false )
-            .SetDepthFormat( rhi::Format::eD32 )
-            .PushShader( "ShadowOpaqueStatic_Vert.slang", FGStageType::eVertex )
-            .PushShader( "ShadowOpaque_Frag.slang", FGStageType::ePixel ) );
+        if ( !meshGeometry.mUseMeshShaders ) {
+            info.mStaticOpaquePipeline = graph.Create( FGPipelineDescription{}
+                .SetName( "ShadowMapping_StaticOpaque" )
+                .SetPipelineType( rhi::PipelineType::eGraphics )
+                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+                .SetCullMode( rhi::CullMode::eNone )
+                .SetDepthTest( true )
+                .SetDepthWrite( true )
+                .SetBlendEnable( false )
+                .SetDepthFormat( rhi::Format::eD32 )
+                .PushShader( "ShadowOpaqueStatic_Vert.slang", FGStageType::eVertex )
+                .PushShader( "ShadowOpaque_Frag.slang", FGStageType::ePixel ) );
 
-        info.mCachedOpaquePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "ShadowMapping_CachedOpaque" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( true )
-            .SetDepthWrite( true )
-            .SetBlendEnable( false )
-            .SetDepthFormat( rhi::Format::eD32 )
-            .PushShader( "ShadowOpaqueCached_Vert.slang", FGStageType::eVertex )
-            .PushShader( "ShadowOpaque_Frag.slang", FGStageType::ePixel ) );
+            info.mCachedOpaquePipeline = graph.Create( FGPipelineDescription{}
+                .SetName( "ShadowMapping_CachedOpaque" )
+                .SetPipelineType( rhi::PipelineType::eGraphics )
+                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+                .SetCullMode( rhi::CullMode::eNone )
+                .SetDepthTest( true )
+                .SetDepthWrite( true )
+                .SetBlendEnable( false )
+                .SetDepthFormat( rhi::Format::eD32 )
+                .PushShader( "ShadowOpaqueCached_Vert.slang", FGStageType::eVertex )
+                .PushShader( "ShadowOpaque_Frag.slang", FGStageType::ePixel ) );
+
+        }
 
         const auto renderSetup = []( FGNodeBuilder& builder, core::Blackboard& b ) {
             const auto& shadows{ b.Get<ShadowMapInfo>() };
@@ -211,13 +234,17 @@ namespace mikoto::renderer {
                 builder.UseResource( texture, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
             }
 
+            if ( geometry.mUseMeshShaders ) {
+                UseGeometryMeshDraws( builder, geometry, shadows.mMeshDraws, shadows.mIndirectBuffer );
+                UseGeometryMeshDraws( builder, geometry, shadows.mUnculledMeshDraws, geometry.mUnculledIndirectBuffer );
+            }
             builder.UseResource( shadows.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-            builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( geometry.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( geometry.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( geometry.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            builder.UseResource( shadows.mRecordsBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            builder.UseResource( geometry.mGeometryBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            builder.UseResource( geometry.mSkinningBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            builder.UseResource( geometry.mSkinningCacheBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-            builder.UseResource( geometry.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            builder.UseResource( geometry.mAttributeBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
             builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
             builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
@@ -503,7 +530,16 @@ namespace mikoto::renderer {
         if ( mGeometryManagement ) {
             mDiagnostics.mCasterBatches = mGeometryManagement->GetShadowCasterBatchCount();
 
+            const bool gpuCasters{ b.Get<GeometryCullModuleInfo>().mUseMeshShaders };
             for ( auto& view: mViews ) {
+                if ( gpuCasters ) {
+                    // Mesh shaders already test meshlet bounds against this
+                    // light/cascade. Dispatch the cached shared job stream rather
+                    // than walking every instance on the CPU for every light.
+                    // Camera Hi-Z is deliberately absent from this caster path.
+                    view.mUseUnculled = true;
+                    continue;
+                }
                 view.mFirstDraw = core::as<core::u32>( mShadowCommands.size() );
                 core::u32 tested{};
                 core::u32 culled{};
@@ -610,7 +646,30 @@ namespace mikoto::renderer {
             ctx.SetViewportState( renderer::rhi::ViewportState{}
                 .AddViewportAndScissorRect( Viewport( 0, core::as<core::f32>( view.mSize ),
                         0, core::as<core::f32>( view.mSize ), 0, 1 ) ) );
-            if ( view.mUseUnculled ) {
+            if ( geometry.mUseMeshShaders ) {
+                const auto &stream{ view.mUseUnculled ? shadows.mUnculledMeshDraws : shadows.mMeshDraws };
+                const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
+                params.mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer );
+                ctx.BindPipeline( shadows.mPipeline );
+                const auto beforeDraw{ []( const GeometryMeshDrawRecord &record, core::u32 draw ) {
+                    return record.mDrawIndex < draw;
+                } };
+                const auto first{ view.mUseUnculled ? stream.mRecords.begin() :
+                    eastl::lower_bound( stream.mRecords.begin(), stream.mRecords.end(), view.mFirstDraw, beforeDraw ) };
+                const auto last{ view.mUseUnculled ? stream.mRecords.end() :
+                    eastl::lower_bound( first, stream.mRecords.end(), view.mFirstDraw + view.mDrawCount, beforeDraw ) };
+                // Records retain source-command order; visit this map's range
+                // instead of scanning all other light/face/cascade records too.
+                for ( auto entry{ first }; entry != last; ++entry ) {
+                    const auto record{ core::as<core::u32>( entry - stream.mRecords.begin() ) };
+                    const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
+                    params.mGeometry = records + offset;
+                    ctx.PushConstants( params );
+                    ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
+                }
+                mDiagnostics.mSubmittedBatches += core::as<core::u32>( last - first );
+            }
+            else if ( view.mUseUnculled ) {
                 params.mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer );
                 ctx.BindPipeline( shadows.mPipeline );
                 ctx.PushConstants( params );

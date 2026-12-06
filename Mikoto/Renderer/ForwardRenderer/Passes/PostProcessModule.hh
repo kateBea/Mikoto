@@ -37,6 +37,7 @@
 #include <Renderer/Postprocess/Gtao.hh>
 
 #include <Scene/Camera.hh>
+#include <Scene/PostProcessVolume.hh>
 #include <Scene/Scene.hh>
 
 namespace mikoto::renderer {
@@ -51,13 +52,32 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaxBloomChainImages{ 7 };
     inline constexpr core::u32 kSsaoNoiseDimensions{ 8 };
 
-    // Matches PostProcessMaterialData in PostProcessMaterial_Frag.slang.
+    // Structured-buffer ABI mirrored by PostProcessMaterial_Frag.slang.
     struct PostProcessMaterialData {
         core::float4 mTintColor{ 1.0f };
         core::f32 mContrast{ 1.0f };
         core::f32 mSaturation{ 1.0f };
         core::u32 mStage{};
-        core::f32 mFilmGrainAmount{};
+        core::u32 mPadding{};
+        material::ColorGradientSettings mGradient{};
+        core::float4 mWhiteBalance{};
+        core::float4 mRed{ 1.0f, 0.0f, 0.0f, 0.0f };
+        core::float4 mGreen{ 0.0f, 1.0f, 0.0f, 0.0f };
+        core::float4 mBlue{ 0.0f, 0.0f, 1.0f, 0.0f };
+        core::float4 mSlope{ 1.0f };
+        core::float4 mOffset{};
+        core::float4 mPower{ 1.0f };
+        core::float4 mShadows{ 1.0f };
+        core::float4 mMidtones{ 1.0f };
+        core::float4 mHighlights{ 1.0f };
+        core::float4 mRanges{ 0.0f, 0.333f, 0.55f, 1.0f };
+        core::float4 mGradingControls{ 1.0f, 1.0f, 1.0f, 0.0f };
+        core::float4 mGrainShape{};
+        core::float4 mGrainSampling{};
+        core::float4 mLensRadial{};
+        core::float4 mLensTangentialCenter{};
+        core::float4 mLensFocalScale{ 1.0f };
+        core::float4 mBlend{ 1.0f, 0.0f, 0.0f, 0.0f };// weight, volume flag.
     };
 
     struct PostProcessMaterialStageInfo {
@@ -67,12 +87,20 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
         core::u32 mMaterialCount{};
         core::float2 mChromaticOffsetPixels{};
+        // This cache belongs to the graph buffer and starts empty after rebuilds.
+        eastl::vector<PostProcessMaterialData> mUploadedMaterials{};
     };
 
     struct PostProcessModuleInfo {
         // Published by either SSAO or GTAO; lighting and diagnostic consumers
         // depend on this handle rather than an algorithm-specific blur target.
         FGTextureHandle mScreenSpaceAoTarget{};
+
+        FGBufferHandle mExposureHistogram{};
+        FGBufferHandle mExposureHistory{};
+        scene::AutoExposureSettings mExposureSettings{};
+        core::f32 mExposureDeltaTime{};
+        bool mResetExposure{ true };
 
         // SSAO
         FGSamplerHandle mSsaoSampler{};
@@ -128,15 +156,24 @@ namespace mikoto::renderer {
         // Raster scenes can keep their emissive source unless a material supplies full-image bloom.
         auto RegisterBloom( FrameGraph& graph, FGTextureHandle source,
             FGTextureHandle materialSource = {} ) -> void;
-        auto RegisterEyeAdaptationPass( FrameGraph& graph ) -> void;
+        /** GPU histogram and per-view adaptation history. Register after the HDR
+         * material stage and before tone mapping; image-only previews may omit it.
+         * hdrSource must already exist and contain scene HDR before creative grading.
+         * Ordinary camera motion preserves history. Camera resets, projection/
+         * source-camera changes and scene/graph replacement reinitialize it.
+         */
+        auto RegisterEyeAdaptationPass( FrameGraph &graph, FGTextureHandle hdrSource ) -> void;
 
         /** @brief Registers a material filter/upload pass and a full-screen draw pass.
          * @param graph Graph receiving the stage's material buffer and output texture.
          * @param stage Selects HDR input before tone mapping or display color after it.
          * @param source Optional input override in the stage's color space (HDR before tone mapping).
          * @details Register after the stage's source image has been created. Every active
-         * component applies its material in stable entity-ID order, consuming the previous color.
-         * The first enabled chromatic aberration in each stage sets the source image sampling.
+         * scene component applies in stable entity-ID order. Volume coverage blends
+         * priority-ordered grades of the ungraded input over that scene stack, so a
+         * referenced scene material remains global without applying twice inside.
+         * Lens/chromatic resampling occurs once per stage; volume coverage overrides
+         * the first enabled scene lens/chromatic settings, including disabled effects.
          * Register the after stage after camera effects so grain retains its pixel detail.
          */
         auto RegisterPostProcess( FrameGraph& graph,
@@ -164,11 +201,18 @@ namespace mikoto::renderer {
         auto SetupPostProcessMaterials( CommandContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void;
 
     private:
+        bool mResetExposure{ true };
+        bool mExposureWasActive{};
+        core::f64 mLastExposureTime{};
+        core::u64 mExposureRevision{};
+        core::float4x4 mExposureProjection{};
+
         const scene::Scene* mScene{};
         const scene::Camera* mCamera{};
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         eastl::vector<PostProcessMaterialData> mPostProcessMaterials{};
+        eastl::vector<scene::PostProcessVolumeContribution> mVolumeContributions{};
         eastl::optional<PostProcessMaterialData> mPreviewMaterial{};
         core::float2 mPreviewChromaticOffsetPixels{};
 

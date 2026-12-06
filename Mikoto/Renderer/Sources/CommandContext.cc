@@ -90,6 +90,10 @@ namespace mikoto::renderer {
                 return renderer::rhi::PipelineStageFlagsBits::Resolve;
             case FGPipelineStage::ePresent:
                 return renderer::rhi::PipelineStageFlagsBits::Bottom;
+            case FGPipelineStage::eVideoDecodeSource:
+            case FGPipelineStage::eVideoDecodeOutput:
+            case FGPipelineStage::eVideoDecodeReference:
+                return rhi::PipelineStageFlagsBits::VideoDecode;
 
             case FGPipelineStage::eAccelStructRead:
             case FGPipelineStage::eAccelStructWrite:
@@ -136,6 +140,12 @@ namespace mikoto::renderer {
                 return writes ? BAccessFlags::TransferWrite : BAccessFlags::TransferRead;
             case FGPipelineStage::eResolve:
                 return writes ? BAccessFlags::ResolveWrite : BAccessFlags::ResolveRead;
+            case FGPipelineStage::eVideoDecodeSource:
+                return BAccessFlags::VideoDecodeRead;
+            case FGPipelineStage::eVideoDecodeOutput:
+                return BAccessFlags::VideoDecodeWrite;
+            case FGPipelineStage::eVideoDecodeReference:
+                return writes ? BAccessFlags::VideoDecodeRead | BAccessFlags::VideoDecodeWrite : BAccessFlags::VideoDecodeRead;
             case FGPipelineStage::ePresent:
             case FGPipelineStage::eUnknown:
                 return BAccessFlags::None;
@@ -217,8 +227,8 @@ namespace mikoto::renderer {
         mScheduler = scheduler;
     }
 
-    auto CommandContext::DecodeVideo( FGVideoHandle handle, const rhi::VideoDecodeDescription &description ) -> void {
-        if ( !mCommands || mCommands->GetQueueType() != rhi::QueueType::eVideoDecode || !mScheduler || mResourceManager->Get( handle.mHandle ).mType != FGResourceType::eVideo ) {
+    auto CommandContext::DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void {
+        if ( !mCommands || mCommands->GetQueueType() != rhi::QueueType::eVideoDecode || !mScheduler ) {
             MKT_THROW_RUNTIME_ERROR( "DecodeVideo must be recorded by a video graph pass." );
         }
 
@@ -452,7 +462,7 @@ namespace mikoto::renderer {
         for ( const auto &[entry, required]: barriers ) {
             FGResource &resource{ *entry };
 
-            if ( resource.mType == FGResourceType::eAccelerationStructure || resource.mType == FGResourceType::eVideo ) {
+            if ( resource.mType == FGResourceType::eAccelerationStructure ) {
                 // Graph edges order build and trace passes. Native Build records the
                 // AS-write to AS-read barrier, including BLAS-to-TLAS visibility.
                 continue;
@@ -692,9 +702,14 @@ namespace mikoto::renderer {
 
     auto CommandContext::DispatchMesh( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void {
         MKT_BEGIN_PROFILER();
-        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(),
-            kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
+        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(), kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
         mCommands->DispatchMesh( groupX, groupY, groupZ );
+    }
+
+    auto CommandContext::DispatchMeshIndirect( FGBufferHandle arguments, core::u32 offset ) -> void {
+        MKT_BEGIN_PROFILER();
+        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(), kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
+        mCommands->DispatchMeshIndirect( CacheResource( arguments ), offset );
     }
 
     auto CommandContext::Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void {
@@ -716,6 +731,7 @@ namespace mikoto::renderer {
         const auto texture{ [this]( FGTextureHandle handle ) -> rhi::ITexture * {
             return handle.mHandle ? CacheResource( handle ) : nullptr;
         } };
+
         const rhi::DenoiserDispatch resolved{
             .mColor = texture( dispatch.mColor ),
             .mDiffuseAlbedo = texture( dispatch.mDiffuseAlbedo ),
@@ -726,6 +742,7 @@ namespace mikoto::renderer {
             .mOutput = texture( dispatch.mOutput ),
             .mFrame = dispatch.mFrame,
         };
+
         return mCommands->DispatchDenoiser( GetDenoiser( denoiser ), resolved );
     }
 
@@ -734,8 +751,8 @@ namespace mikoto::renderer {
     }
 
     auto CommandContext::DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void {
-        using namespace rhi;
         MKT_ASSERT( dispatch.mDevice && dispatch.mPipeline, "External compute requires a device and pipeline." );
+
         BindingTableDescription resources{};
         BindingTableDescription constants{};
         BarrierDescription before{};
@@ -751,6 +768,7 @@ namespace mikoto::renderer {
             b.mAccessAfter = restore || storage ? BarrierAccessFlagsBits::ShaderStorageRead | BarrierAccessFlagsBits::ShaderStorageWrite : BarrierAccessFlagsBits::ShaderSampledRead;
             return b;
         } };
+
         for ( const auto &input: dispatch.mTextures ) {
             auto *texture{ CacheResource( input.mTexture ) };
             resources.AddItem( input.mStorage ? BindingTableItem::TextureUAV( input.mSlot, texture ) : BindingTableItem::TextureSRV( input.mSlot, texture ) );
@@ -761,15 +779,19 @@ namespace mikoto::renderer {
                 }
             }
         }
+
         if ( !before.mTextures.empty() ) {
             mCommands->SetBarrier( before );
         }
+
         auto resourceTable{ dispatch.mDevice->CreateBindingTable( resources, dispatch.mResourceLayout ) };
         constants.AddItem( BindingTableItem::ConstantBuffer( dispatch.mConstantSlot, CacheResource( dispatch.mConstants ) ) );
+        
         for ( core::u32 i{}; i < dispatch.mSamplers.size(); ++i ) {
             auto sampler{ dispatch.mSamplers[i] };
             constants.AddItem( BindingTableItem::Sampler( dispatch.mSamplerSlot + i, sampler.GetPtr() ) );
         }
+
         auto constantTable{ dispatch.mDevice->CreateBindingTable( constants, dispatch.mConstantLayout ) };
         auto pipeline{ dispatch.mPipeline };
         mCommands->BindPipeline( pipeline.GetPtr() );
@@ -779,6 +801,7 @@ namespace mikoto::renderer {
                 .AddResourceSet( 0, resourceTable.GetPtr() )
                 .AddResourceSet( 1, constantTable.GetPtr() ) );
         mCommands->Dispatch( dispatch.mGroups.x, dispatch.mGroups.y, dispatch.mGroups.z );
+
         if ( !after.mTextures.empty() ) {
             mCommands->SetBarrier( after );
         }
@@ -788,6 +811,12 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
         mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(), rhi::kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
         mCommands->DispatchRays( { .mWidth = width, .mHeight = height } );
+    }
+
+    auto CommandContext::ForgetResource( FGResourceHandle handle ) -> void {
+        mCachedBda.erase( handle );
+        mCachedBuffers.erase( handle );
+        mCachedTextures.erase( handle );
     }
 
     auto CommandContext::RefreshBufferCaches() -> void {
@@ -878,47 +907,6 @@ namespace mikoto::renderer {
         mCommands->Write( destination.GetPtr(), offset, data, sizeBytes );
     }
 
-    auto CommandContext::Copy( FGTextureHandle source, rhi::TextureHandle destination ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        auto *texture{ CacheResource( source ) };
-
-        MKT_ASSERT( texture != destination.GetPtr(), "Texture copies require distinct resources." );
-        MKT_ASSERT( texture->GetWidth() == destination->GetWidth() && texture->GetHeight() == destination->GetHeight() && texture->GetDepth() == destination->GetDepth(), "Texture copy extents must match." );
-
-        // A private history copy writes the whole destination. Its old contents
-        // can be discarded; restore the source so graph history remains accurate.
-        const auto &history{ mResourceManager->Get( source.mHandle ).mBarrierHistory };
-        const rhi::ResourceUsage before{
-            .mStages = history.mStages,
-            .mAccess = history.mAccess,
-            .mLayout = history.mLayout,
-        };
-        const rhi::ResourceUsage copySource{
-            .mStages = rhi::PipelineStageFlagsBits::Copy,
-            .mAccess = rhi::BarrierAccessFlagsBits::TransferRead,
-            .mLayout = rhi::TextureLayoutBits::CopySource,
-        };
-        const rhi::ResourceUsage copyDest{
-            .mStages = rhi::PipelineStageFlagsBits::Copy,
-            .mAccess = rhi::BarrierAccessFlagsBits::TransferWrite,
-            .mLayout = rhi::TextureLayoutBits::CopyDest,
-        };
-        const rhi::ResourceUsage sampled{
-            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
-            .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
-            .mLayout = rhi::TextureLayoutBits::ShaderResource,
-        };
-        mCommands->SetBarrier( rhi::BarrierDescription{}
-            .AddTexture( rhi::GetTextureBarrier( texture, before, copySource ) )
-            .AddTexture( rhi::GetTextureBarrier( destination.GetPtr(), { .mStages = rhi::PipelineStageFlagsBits::AllCommands }, copyDest ) ) );
-        const rhi::TextureSlice slice{ .mWidth = texture->GetWidth(), .mHeight = texture->GetHeight(), .mDepth = texture->GetDepth() };
-        mCommands->Copy( texture, slice, destination.GetPtr(), slice );
-        mCommands->SetBarrier( rhi::BarrierDescription{}
-            .AddTexture( rhi::GetTextureBarrier( texture, copySource, before ) )
-            .AddTexture( rhi::GetTextureBarrier( destination.GetPtr(), copyDest, sampled ) ) );
-    }
-
     auto CommandContext::ResolveTexture( FGTextureHandle source, FGTextureHandle destination ) -> void {
         auto *src{ CacheResource( source ) };
         auto *dst{ CacheResource( destination ) };
@@ -978,13 +966,11 @@ namespace mikoto::renderer {
     }
 
     auto DrawIndirectState::SetFirstDraw( core::u32 first ) -> DrawIndirectState & {
-        MKT_BEGIN_PROFILER();
         mFirstDraw = first;
         return *this;
     }
 
     auto CommandContext::ResetCallCounts( bool newRecording ) -> void {
-        MKT_BEGIN_PROFILER();
         mStatisticsBaseline = newRecording ? rhi::CommandListStatistics{} : mCommands->GetStatistics();
     }
 
@@ -993,12 +979,10 @@ namespace mikoto::renderer {
     }
 
     auto CommandContext::GetDrawCallCount() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return core::as<core::u32>( GetStatistics().mDrawCallCount );
     }
 
     auto CommandContext::GetDispatchCallCount() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return core::as<core::u32>( GetStatistics().mDispatchCallCount );
     }
 

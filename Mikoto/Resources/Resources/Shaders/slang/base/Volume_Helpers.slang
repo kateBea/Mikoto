@@ -24,6 +24,8 @@
 // Medium data and boundary placement remain separate, following PBRT's MediumInterface.
 // https://pbr-book.org/4ed/Volume_Scattering/Media
 // CPU layout: Renderer/Passes/VolumeModule.hh; coefficients use inverse world units.
+#include "ColorGradient_Helpers.slang"
+
 struct VolumeRecord {
     float4x4 mWorldToLocal;
     float4 mAbsorptionDensity;
@@ -38,7 +40,18 @@ struct VolumeRecord {
     uint4 mCloudPattern;
     float4 mCloudProfile;
     float4 mCloudWeather;
+    ColorGradientSettings mColorGradient;
 };
+
+float3 GetVolumeScattering( VolumeRecord medium, float3 position, float density ) {
+    if ( medium.mColorGradient.mOptions.x == 0 ) {
+        return medium.mScatteringPhase.xyz;
+    }
+    float coordinate = GetColorGradientCoordinate( medium.mColorGradient, 0.0, position, 0.0, density, 0.0, 0.0 );
+    float3 tint = saturate( EvaluateColorGradient( medium.mColorGradient, coordinate ).rgb );
+    return medium.mScatteringPhase.xyz * lerp( float3( 1.0 ), tint, medium.mColorGradient.mRange.z );
+}
+
 
 uint VolumeCount( uint64_t data ) {
     return data != 0 ? LoadBufferValue<uint>( data, 0 ) : 0;

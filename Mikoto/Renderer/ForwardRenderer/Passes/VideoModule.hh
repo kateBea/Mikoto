@@ -27,28 +27,33 @@
 namespace mikoto::renderer {
 
     // https://github.com/turanszkij/mini_video
-
     class VideoModule final {
     public:
-        MKT_NODISCARD auto PrepareFrame( const scene::Scene* scene ) -> core::u64;
         auto RegisterPasses( FrameGraph& graph ) -> void;
+        auto RegisterMaterialConsumers( FrameGraph &graph ) -> void;
+
+        MKT_NODISCARD auto PrepareFrame( const scene::Scene* scene ) -> core::u64;
 
     private:
-        auto GatherPlaybacks() -> void;
-        auto GatherPresentationTextures( eastl::vector<rhi::TextureHandle>& textures, bool decodedInputs ) const -> void;
-        auto GatherOutputTextures( eastl::vector<rhi::TextureHandle>& textures ) const -> void;
-        auto RecordDecodeWork( CommandContext& context ) -> void;
-        auto Present( CommandContext& context ) -> void;
+        struct FrameSnapshot {
+            VideoRenderDataHandle mPlayback{};
+            core::Ref<DecodedVideoFrame> mFrame{};
+            rhi::TextureHandle mOutput{};
+            eastl::vector<VideoDecodeWork> mDecodes{};
+            FGTextureHandle mLuma{};
+            FGTextureHandle mChroma{};
+            FGTextureHandle mOutputImage{};
+            bool mNeedsConversion{};
+        };
+
+        auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
+        auto PreparePresentationResources( FGNodeBuilder &builder ) -> void;
+        auto Present( CommandContext &context ) -> void;
+        auto RecordDecodeWork( CommandContext &context ) -> void;
 
     private:
-        const scene::Scene* mScene{};
-        eastl::vector<VideoRenderDataHandle> mPlaybacks{};
+        eastl::vector<FrameSnapshot> mFrames{};
 
-        FGVideoHandle mGathered{};
-        FGVideoHandle mUploaded{};
-        FGVideoHandle mDecoded{};
-        FGVideoHandle mConverted{};
-        FGVideoHandle mPresented{};
         FGPipelineHandle mPipeline{};
         FGSamplerHandle mSampler{};
     };

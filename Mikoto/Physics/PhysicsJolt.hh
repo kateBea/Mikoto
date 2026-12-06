@@ -15,14 +15,30 @@
 #ifndef MIKOTO_PHYSICS_PHYSICS_JOLT_HH
 #define MIKOTO_PHYSICS_PHYSICS_JOLT_HH
 
+#include <EASTL/unique_ptr.h>
+
+#include <Jolt/Jolt.h>
+#include <Jolt/Core/Factory.h>
+#include <Jolt/Core/JobSystemThreadPool.h>
+
 #include <Physics/PhysicsEngine.hh>
 
 namespace mikoto::physics {
 
+    /** Owns Jolt's process-wide factory and jobs; scene worlds must shut down first. */
     class PhysicsJolt final : public IPhysicsEngine {
     public:
+        ~PhysicsJolt() override;
+
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
+
+        /** Borrows the shared job system until Shutdown; nullptr before initialization. */
+        MKT_NODISCARD auto GetJobSystem() const -> JPH::JobSystemThreadPool*;
+
+    private:
+        eastl::unique_ptr<JPH::Factory> mFactory{};
+        eastl::unique_ptr<JPH::JobSystemThreadPool> mJobSystem{};
     };
 }
 

@@ -64,6 +64,8 @@ namespace mikoto::renderer {
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mGrassReceiverData{};
         FGBufferHandle mRecordsBuffer{};
         FGBufferHandle mIndirectBuffer{};
+        GeometryMeshDrawStream mMeshDraws{};
+        GeometryMeshDrawStream mUnculledMeshDraws{};
         FGPipelineHandle mPipeline{};
         FGPipelineHandle mStaticOpaquePipeline{};
         FGPipelineHandle mCachedOpaquePipeline{};

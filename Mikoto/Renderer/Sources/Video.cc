@@ -433,6 +433,20 @@ namespace mikoto::renderer {
         return mPresentedGeneration == generation;
     }
 
+    auto VideoRenderData::ClearRecordedDecodeWork() -> void {
+        eastl::erase_if( mDecodeWork, []( const VideoDecodeWork &work ) {
+            return work.mFrame->mRecorded;
+        } );
+    }
+
+    auto VideoRenderData::GetDecodeWork() const -> eastl::span<const VideoDecodeWork> {
+        return mDecodeWork;
+    }
+
+    auto VideoRenderData::GetBitstream() const -> const Ref<VideoBitstream> & {
+        return mBitstream;
+    }
+
     auto VideoRenderData::GetPlayback() const -> const VideoPlaybackHandle & {
         return mPlayback;
     }

@@ -62,8 +62,8 @@ float main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     textures[parameters.mNoiseTextureID].GetDimensions( noiseWidth, noiseHeight );
 
     // Noise is already signed. Wrap only noise, never projected scene samples.
-    float3 randomVector = textures[parameters.mNoiseTextureID]
-        .Load( int3( pixel % int2( noiseWidth, noiseHeight ), 0 ) ).xyz;
+    float3 randomVector = textures[parameters.mNoiseTextureID].Load( int3( pixel % int2( noiseWidth, noiseHeight ), 0 ) ).xyz;
+
     // Rotate the hemisphere kernel around the visible normal using tiled noise. The fallback
     // tangent handles noise directions nearly parallel to the surface normal.
     float3 tangent = randomVector - normal * dot( randomVector, normal );
@@ -97,9 +97,7 @@ float main( float2 uv : TEXCOORD0 ) : SV_Target0 {
             continue;
         }
 
-        float sampleDepth = textures[parameters.mGBufferPositionsID]
-            .Load( int3( int2( sampleUv * float2( width, height ) ), 0 ) )
-                                    .z;
+        float sampleDepth = textures[parameters.mGBufferPositionsID].Load( int3( int2( sampleUv * float2( width, height ) ), 0 ) ).z;
         if ( sampleDepth >= -1e-5 ) {
             continue;
         }

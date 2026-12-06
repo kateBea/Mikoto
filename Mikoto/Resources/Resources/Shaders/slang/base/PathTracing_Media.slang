@@ -184,8 +184,9 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
             float3 coefficient = medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz;
             density = majorant / max( coefficient.x, max( coefficient.y, coefficient.z ) );
         }
-        float3 scattering = medium.mScatteringPhase.xyz * density / majorant;
-        float3 absorption = medium.mAbsorptionDensity.xyz * density / majorant;
+        float3 scatteringCoefficient = GetVolumeScattering( medium, position, density );
+        float3 scattering = scatteringCoefficient * density / majorant;
+        float3 absorption = ( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz - scatteringCoefficient ) * density / majorant;
         float scatterProbability = ( scattering.x + scattering.y + scattering.z ) / 3.0;
         float absorbProbability = ( absorption.x + absorption.y + absorption.z ) / 3.0;
         float choice = SamplePCG1D( random );

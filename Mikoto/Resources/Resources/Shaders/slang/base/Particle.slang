@@ -17,6 +17,7 @@
 
 #pragma once
 #include "Memory_Helpers.slang"
+#include "ColorGradient_Helpers.slang"
 
 static const uint kInvalidParticleTextureIndex = 0xffffffffu;
 
@@ -57,6 +58,7 @@ struct ParticleEmitterParameters {
     uint mTextureOffset;
     float mFadeIn;
     float mFadeOut;
+    ColorGradientSettings mColorGradient;
 };
 
 struct ParticleGpuState {

@@ -12,9 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#pragma once
+#ifndef MIKOTO_EDITOR_APPLICATION_MATERIAL_PROPERTIES_HH
+#define MIKOTO_EDITOR_APPLICATION_MATERIAL_PROPERTIES_HH
 
 #include <Material/PostProcessMaterial.hh>
+#include <Scene/PostProcessVolume.hh>
+
+namespace mikoto::scene {
+    class Camera;
+    class Scene;
+}
 
 namespace mikoto::material { class SurfaceMaterial; class VolumeMaterial; }
 
@@ -24,4 +31,18 @@ namespace mikoto::editor {
     auto DrawVolumeMaterial( material::VolumeMaterial& material ) -> bool;
     auto DrawPostProcessBloom( material::PostProcessMaterial& material ) -> bool;
     auto DrawPostProcessChromaticAberration( material::PostProcessMaterial& material ) -> bool;
+    enum class GradientDomain {
+        eSurface,
+        eParticle,
+        eTerrain,
+        eVolume,
+        ePostProcess,
+    };
+    auto DrawColorGradient( material::ColorGradientSettings &settings, GradientDomain domain ) -> bool;
+    auto DrawFilmGrainSettings( material::FilmGrainSettings &settings ) -> bool;
+    auto DrawPostProcessAdjustments( material::PostProcessMaterial &material ) -> bool;
+    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::Scene *scene, bool showScope = true ) -> bool;
+    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::Scene *scene ) -> bool;
 }
+
+#endif// MIKOTO_EDITOR_APPLICATION_MATERIAL_PROPERTIES_HH

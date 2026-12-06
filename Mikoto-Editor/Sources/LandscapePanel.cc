@@ -34,6 +34,7 @@
 
 #include <Filesystem/FileSystem.hh>
 
+#include <ImGui/IconsFontAwesome6.h>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -162,25 +163,114 @@ namespace mikoto::editor {
         tool.SetTarget( mEditorState->mActiveScene, entity.GetComponent<scene::TagComponent>().GetGuid() );
         const bool runtime{ mEditorState->mActiveScene->IsPlaying() || mEditorState->mActiveScene->IsSimulating() };
         ImGui::BeginDisabled( runtime );
-        if ( ImGui::BeginTable( "TerrainBrushSettings", 2, ImGuiTableFlags_SizingStretchProp ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .42f );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, .58f );
-            TerrainRow( MKT_LOC( "terrain_brush_active" ).c_str() );
-            imgui::CheckBox( "##TerrainBrushActive", tool.mEnabled );
-            TerrainRow( MKT_LOC( "terrain_brush_radius" ).c_str() );
-            imgui::Slider( "##TerrainRadius", tool.mBrush.mRadius, { .1f, 500.0f }, "%.2f m" );
-            TerrainRow( MKT_LOC( "terrain_brush_strength" ).c_str() );
-            imgui::Slider( "##TerrainStrength", tool.mBrush.mStrength, { 0.0f, 1.0f }, "%.3f" );
-            TerrainRow( MKT_LOC( "terrain_brush_falloff" ).c_str() );
-            imgui::Slider( "##TerrainFalloff", tool.mBrush.mFalloff, { .01f, 1.0f }, "%.3f" );
-            if ( tool.mBrush.mMode == TerrainEditMode::eSculpt ) {
-                int operation{ core::as<int>( tool.mBrush.mSculptTool ) };
-                TerrainRow( MKT_LOC( "terrain_sculpt_tool" ).c_str() );
-                if ( ImGui::Combo( "##TerrainSculptTool", &operation, MKT_LOC( "terrain_sculpt_options" ).c_str() ) ) {
-                    tool.mBrush.mSculptTool = static_cast<TerrainSculptTool>( operation );
+        if ( tool.mBrush.mMode == TerrainEditMode::eSculpt && ImGui::BeginTable(
+                 "##SculptTools", 5, ImGuiTableFlags_SizingStretchSame ) ) {
+            struct Tool {
+                TerrainSculptTool mTool{};
+                core::cstr mIcon{};
+                core::cstr mLabel{};
+            };
+            // Use one merged icon family. Some Material Icons code points also
+            // exist in Font Awesome, which is merged first (e.g. terrain/tractor).
+            const Tool tools[]{
+                { .mTool = TerrainSculptTool::eRaiseLower, .mIcon = ICON_FA_BRUSH, .mLabel = "terrain_tool_sculpt" },
+                { .mTool = TerrainSculptTool::eSmooth, .mIcon = ICON_FA_WATER, .mLabel = "terrain_tool_smooth" },
+                { .mTool = TerrainSculptTool::eFlatten, .mIcon = ICON_FA_RULER_HORIZONTAL, .mLabel = "terrain_tool_flatten" },
+                { .mTool = TerrainSculptTool::eThermalErosion, .mIcon = ICON_FA_MOUNTAIN, .mLabel = "terrain_tool_erosion" },
+                { .mTool = TerrainSculptTool::eHydraulicErosion, .mIcon = ICON_FA_DROPLET, .mLabel = "terrain_tool_hydro" },
+            };
+            for ( const auto &entry: tools ) {
+                ImGui::TableNextColumn();
+                const bool selected{ tool.mBrush.mSculptTool == entry.mTool };
+                if ( selected ) {
+                    const auto color{ ImGui::GetStyleColorVec4( ImGuiCol_SliderGrabActive ) };
+                    ImGui::PushStyleColor( ImGuiCol_Button, color );
+                    ImGui::PushStyleColor( ImGuiCol_ButtonHovered, color );
+                    ImGui::PushStyleColor( ImGuiCol_ButtonActive, color );
+                }
+                const auto label{ string::Format( "{}\n{}##TerrainTool{}", entry.mIcon, MKT_LOC( entry.mLabel ).c_str(), core::as<int>( entry.mTool ) ) };
+                if ( ImGui::Button( label.c_str(), { -1.0f, ImGui::GetTextLineHeight() * 3.2f } ) ) {
+                    if ( !selected ) {
+                        tool.EndStroke( landscape );
+                        tool.mBrush.mSculptTool = entry.mTool;
+                    }
+                    // Re-selecting a tool also resumes brushing after Escape.
+                    tool.mEnabled = true;
+                }
+                if ( selected ) {
+                    ImGui::PopStyleColor( 3 );
                 }
             }
             ImGui::EndTable();
+        }
+
+        const auto floatProperty{ []( core::cstr key, core::f32 &value, core::float2 range, core::cstr format = "%.3f" ) {
+            TerrainRow( MKT_LOC( key ).c_str() );
+            ImGui::PushID( key );
+            DrawFloatProperty( "##Value", &value, range, format, false );
+            ImGui::PopID();
+        } };
+        const auto integerProperty{ []( core::cstr key, core::u32 &value, core::u32 minimum, core::u32 maximum ) {
+            TerrainRow( MKT_LOC( key ).c_str() );
+            auto input{ core::as<int>( value ) };
+            ImGui::PushID( key );
+            if ( ImGui::InputInt( "##Value", &input, 1, 10 ) ) {
+                value = core::as<core::u32>( glm::clamp( input, core::as<int>( minimum ), core::as<int>( maximum ) ) );
+            }
+            ImGui::PopID();
+        } };
+        if ( ImGui::CollapsingHeader( MKT_LOC( "terrain_tool_settings" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
+            ImGui::BeginTable( "##TerrainToolSettings", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+            floatProperty( "terrain_brush_strength", tool.mBrush.mStrength, { 0.0f, 1.0f } );
+            if ( tool.mBrush.mMode == TerrainEditMode::eSculpt && tool.mBrush.mSculptTool == TerrainSculptTool::eThermalErosion ) {
+                auto &settings{ tool.mBrush.mThermalErosion };
+                floatProperty( "terrain_erosion_threshold", settings.mTalusAngle, { 0.0f, 89.0f }, "%.1f deg" );
+                floatProperty( "terrain_erosion_thickness", settings.mSurfaceThickness, { 0.0f, 100.0f }, "%.2f m" );
+                integerProperty( "terrain_erosion_iterations", settings.mIterations, 1, 128 );
+                floatProperty( "terrain_erosion_rate", settings.mRate, { 0.0f, 0.5f } );
+                TerrainRow( MKT_LOC( "terrain_erosion_noise_mode" ).c_str() );
+                const core::cstr modes[]{ MKT_LOC( "terrain_erosion_noise_both" ).c_str(),
+                    MKT_LOC( "terrain_erosion_noise_lower" ).c_str(), MKT_LOC( "terrain_erosion_noise_raise" ).c_str() };
+                auto mode{ core::as<int>( settings.mNoiseMode ) };
+                if ( ImGui::Combo( "##ErosionNoiseMode", &mode, modes, 3 ) ) {
+                    settings.mNoiseMode = core::as<renderer::ErosionNoiseMode>( mode );
+                }
+                floatProperty( "terrain_erosion_noise_strength", settings.mNoiseStrength, { 0.0f, 1.0f } );
+                floatProperty( "terrain_erosion_noise_scale", settings.mNoiseScale, { 0.1f, 1000.0f }, "%.2f m" );
+                integerProperty( "terrain_erosion_seed", settings.mSeed, 0, 1000000 );
+                renderer::SanitizeThermalErosion( settings );
+            }
+            if ( tool.mBrush.mMode == TerrainEditMode::eSculpt && tool.mBrush.mSculptTool == TerrainSculptTool::eHydraulicErosion ) {
+                auto &settings{ tool.mBrush.mHydraulicErosion };
+                integerProperty( "terrain_erosion_iterations", settings.mIterations, 1, 128 );
+                integerProperty( "terrain_hydro_droplets", settings.mDropletsPerIteration, 1, 256 );
+                integerProperty( "terrain_hydro_steps", settings.mMaxDropletSteps, 1, 256 );
+                floatProperty( "terrain_erosion_thickness", settings.mSurfaceThickness, { 0.0f, 100.0f }, "%.2f m" );
+                floatProperty( "terrain_hydro_rain", settings.mRainAmount, { 0.01f, 10.0f } );
+                floatProperty( "terrain_hydro_capacity", settings.mSedimentCapacity, { 0.0f, 20.0f } );
+                floatProperty( "terrain_hydro_inertia", settings.mInertia, { 0.0f, 0.99f } );
+                floatProperty( "terrain_erosion_rate", settings.mErosionRate, { 0.0f, 1.0f } );
+                floatProperty( "terrain_hydro_deposition", settings.mDepositionRate, { 0.0f, 1.0f } );
+                floatProperty( "terrain_hydro_evaporation", settings.mEvaporation, { 0.001f, 1.0f } );
+                floatProperty( "terrain_hydro_radius", settings.mErosionRadius, { 0.01f, 20.0f }, "%.2f m" );
+                floatProperty( "terrain_hydro_gravity", settings.mGravity, { 0.0f, 50.0f }, "%.2f m/s2" );
+                floatProperty( "terrain_hydro_speed", settings.mInitialSpeed, { 0.0f, 20.0f }, "%.2f m/s" );
+                integerProperty( "terrain_erosion_seed", settings.mSeed, 0, 1000000 );
+                renderer::SanitizeHydraulicErosion( settings );
+            }
+            ImGui::EndTable();
+        }
+        if ( ImGui::CollapsingHeader( MKT_LOC( "terrain_brush_settings" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
+            ImGui::BeginTable( "##TerrainBrushSettings", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+            TerrainRow( MKT_LOC( "terrain_brush_active" ).c_str() );
+            imgui::CheckBox( "##TerrainBrushActive", tool.mEnabled );
+            floatProperty( "terrain_brush_radius", tool.mBrush.mRadius, { 0.1f, 500.0f }, "%.2f m" );
+            floatProperty( "terrain_brush_falloff", tool.mBrush.mFalloff, { 0.01f, 1.0f } );
+            ImGui::EndTable();
+        }
+        if ( tool.mBrush.mMode == TerrainEditMode::eSculpt &&
+            ( tool.mBrush.mSculptTool == TerrainSculptTool::eThermalErosion || tool.mBrush.mSculptTool == TerrainSculptTool::eHydraulicErosion ) ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "terrain_erosion_budget_help" ).c_str() );
         }
         ImGui::TextWrapped( "%s", MKT_LOC( "terrain_brush_help" ).c_str() );
         ImGui::BeginDisabled( tool.mHistoryIndex == 0 );
@@ -488,18 +578,29 @@ namespace mikoto::editor {
 
         ImGui::Text( "Landscape: %s", entity->GetComponent<scene::TagComponent>().GetTag().data() );
         auto &tool{ mEditorState->mTerrainTool };
-        if ( ImGui::BeginTable( "TerrainMode", 2, ImGuiTableFlags_SizingStretchProp ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .42f );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, .58f );
-            TerrainRow( MKT_LOC( "terrain_edit_mode" ).c_str() );
-            const core::cstr modes[]{ MKT_LOC( "terrain_mode_generate" ).c_str(),
+        if ( ImGui::BeginTable( "##TerrainModeTabs", 3, ImGuiTableFlags_SizingStretchSame ) ) {
+            const core::cstr modes[]{ MKT_LOC( "terrain_mode_manage" ).c_str(),
                 MKT_LOC( "terrain_mode_sculpt" ).c_str(), MKT_LOC( "terrain_mode_paint" ).c_str() };
-            int selected{ core::as<int>( tool.mBrush.mMode ) };
-            if ( ImGui::Combo( "##TerrainEditMode", &selected, modes, 3 ) ) {
-                tool.EndStroke( landscape );
-                tool.mBrush.mMode = static_cast<TerrainEditMode>( selected );
-                tool.mEnabled = tool.mBrush.mMode != TerrainEditMode::eGenerate;
-                mSelectGeneratedNoise = tool.mBrush.mMode == TerrainEditMode::eGenerate;
+            for ( int index{}; index < 3; ++index ) {
+                ImGui::TableNextColumn();
+                const bool selected{ core::as<int>( tool.mBrush.mMode ) == index };
+                if ( selected ) {
+                    const auto color{ ImGui::GetStyleColorVec4( ImGuiCol_SliderGrabActive ) };
+                    ImGui::PushStyleColor( ImGuiCol_Button, color );
+                    ImGui::PushStyleColor( ImGuiCol_ButtonHovered, color );
+                    ImGui::PushStyleColor( ImGuiCol_ButtonActive, color );
+                }
+                if ( ImGui::Button( modes[index], { -1.0f, ImGui::GetFrameHeight() * 1.3f } ) ) {
+                    if ( !selected ) {
+                        tool.EndStroke( landscape );
+                        tool.mBrush.mMode = core::as<TerrainEditMode>( index );
+                        mSelectGeneratedNoise = tool.mBrush.mMode == TerrainEditMode::eGenerate;
+                    }
+                    tool.mEnabled = tool.mBrush.mMode != TerrainEditMode::eGenerate;
+                }
+                if ( selected ) {
+                    ImGui::PopStyleColor( 3 );
+                }
             }
             ImGui::EndTable();
         }

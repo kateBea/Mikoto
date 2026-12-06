@@ -28,6 +28,7 @@
 
 #include <Core/Blackboard.hh>
 #include <Core/Core.hh>
+#include <Core/CVar.hh>
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 #include <Core/Timer.hh>
@@ -162,6 +163,7 @@ namespace mikoto::renderer {
 
         MeshAllocation allocation{};
         allocation.mMeshlets = mesh->GetMeshletStreams();
+        allocation.mOrderedMeshlets = mesh->GetOrderedMeshletStreams();
         allocation.mMeshletOffset = core::as<core::u32>( meshletStart );
         allocation.mFirstIndex = core::as<core::u32>( mIndexCount );
         allocation.mIndexCount = core::as<core::u32>( indices.size() );
@@ -315,8 +317,15 @@ namespace mikoto::renderer {
             const auto positionStream{ core::as<core::usize>( MeshStream::Position ) };
             const auto offset{ mAllocations[index].mStreamOffsets[positionStream] - source->GetOffsets()[positionStream] };
 
-            // Deformation leaves meshlet topology in its separate arena untouched.
             ctx.Copy( info.mAttributeBuffer, offset, attributes.data(), attributes.size() );
+            if ( info.mMeshletBuffer.mHandle ) {
+                // Topology is unchanged, but CPU-deformed bounds must follow the
+                // same position revision before either meshlet culling stage reads it.
+                const auto meshlets{ source->GetMeshletData() };
+                if ( !meshlets.empty() ) {
+                    ctx.Copy( info.mMeshletBuffer, mAllocations[index].mMeshletOffset, meshlets.data(), meshlets.size() );
+                }
+            }
 
             mUploadedRevisions[index] = source->GetRevision();
         }
@@ -510,7 +519,22 @@ namespace mikoto::renderer {
 
         // Keep meshlet storage optional and under the same allocation/retirement
         // policy as vertex/index data. Register it before pass setup runs.
-        if ( mMeshletViewEnabled ) {
+        const auto *device{ RenderSystem::Get()->GetGpuDevice() };
+        const auto *registry{ core::CVarRegistry::GetPtr() };
+        geometryFilterInfo.mUseMeshShaders = device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
+            device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
+            ( !registry || registry->GetValue<bool>( "mesh_shader_geometry", true ) );
+        if ( registry ) {
+            const auto mode{ registry->GetValue<eastl::string>( "meshlet_culling", eastl::string{ "compute" } ) };
+            if ( mode == "off" ) {
+                geometryFilterInfo.mMeshCullingMode = MeshletCullingMode::eDisabled;
+            }
+            else if ( mode == "task" && device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) &&
+                device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) ) {
+                geometryFilterInfo.mMeshCullingMode = MeshletCullingMode::eTask;
+            }
+        }
+        if ( mMeshletViewEnabled || geometryFilterInfo.mUseMeshShaders ) {
             geometryFilterInfo.mMeshletBuffer = graph.Create( FGBufferDescription{}
                 .SetName( "GeometryMeshletArena" )
                 .SetSizeBytes( 65'536 )
@@ -1493,6 +1517,18 @@ namespace mikoto::renderer {
                 mOcclusionHistoryReady = true;
             } );
 
+        auto &meshGeometry{ graph.GetOrCreate<GeometryCullModuleInfo>() };
+        if ( meshGeometry.mUseMeshShaders ) {
+            RegisterGeometryMeshDraws( graph, "GeometryMesh_Recovery", *this,
+                meshGeometry.mRecoveryMeshDraws, meshGeometry.mOcclusionRecoveryIndirectBuffer,
+                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
+                    return blackboard.Get<GeometryCullModuleInfo>().mRecoveryMeshDraws;
+                },
+                [this]() {
+                    return GetMeshDrawCommands();
+                } );
+        }
+
         graph.RegisterPass(
             "GeometryOcclusionRecoverDepth",
             FGPassType::eGraphics,
@@ -1503,13 +1539,16 @@ namespace mikoto::renderer {
 
                 builder.UseResource( depth.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
                 builder.UseResource( depth.mDepthPrepassColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( camera.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( camera.mCameraData, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mGeometryBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mSkinningBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mSkinningCacheBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometry.mAttributeBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+                if ( geometry.mUseMeshShaders ) {
+                    UseGeometryMeshDraws( builder, geometry, geometry.mRecoveryMeshDraws, geometry.mOcclusionRecoveryIndirectBuffer );
+                }
                 builder.UseResource( geometry.mOcclusionRecoveryIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
             },
             [this, size]( CommandContext &ctx, core::Blackboard &b ) {
@@ -1548,10 +1587,30 @@ namespace mikoto::renderer {
 
                 // Recovery retains the original command/instance IDs and must not
                 // use the final compacted stream that follows current-frame visibility.
-                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                    .SetIndexBuffer( geometry.mIndexBuffer )
-                    .SetBuffer( geometry.mOcclusionRecoveryIndirectBuffer )
-                    .SetDrawCount( geometry.mDrawCount ) );
+                if ( geometry.mUseMeshShaders ) {
+                    const auto &stream{ geometry.mRecoveryMeshDraws };
+                    const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
+                    auto boundPipeline{ depth.mDepthPrepassPipeline };
+                    for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
+                        const auto &draw{ stream.mRecords[record] };
+                        const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ?
+                            depth.mOrderedDepthPrepassPipeline : depth.mDepthPrepassPipeline };
+                        if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
+                            ctx.BindPipeline( selectedPipeline );
+                            boundPipeline = selectedPipeline;
+                        }
+                        const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
+                        parameters.mGeometry = records + offset;
+                        ctx.PushConstants( parameters );
+                        ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
+                    }
+                }
+                else {
+                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometry.mIndexBuffer )
+                        .SetBuffer( geometry.mOcclusionRecoveryIndirectBuffer )
+                        .SetDrawCount( geometry.mDrawCount ) );
+                }
 
                 ctx.EndRender();
             } );
@@ -1759,6 +1818,7 @@ namespace mikoto::renderer {
             MeshMaterialInfo material{};
             // Materials
             material.mBaseColorFactor = pSurfaceMaterial->GetBaseColorFactor();
+            material.mColorGradient = pSurfaceMaterial->GetColorGradient();
             material.mEmissiveFactor = core::float4{ pSurfaceMaterial->GetEmissiveFactor(), 1.0f };
             material.mDiffuseFactor = pSurfaceMaterial->GetDiffuseFactor();
             material.mSpecularFactor = pSurfaceMaterial->GetSpecularFactor();
@@ -1994,6 +2054,12 @@ namespace mikoto::renderer {
         const bool instanceChanged{ transformChanged || drawChanged || geometry.mMaterialIndex != instance.mMaterialSlot ||
                                     geometry.mFaceFlags != faceFlags || geometry.mIsHighlighted != highlight ||
                                     geometry.mSkinningMatricesID != skinningPalette };
+
+        // Job coalescing caches alpha/deformation classification. Ordinary
+        // transforms and animated wind phase leave that layout compatible.
+        if ( drawChanged || materialChanged || foliageSettingsChanged ) {
+            ++mMeshDrawRevision;
+        }
 
         if ( transformChanged ) {
             ++mShadowCasterRevision;
@@ -2402,6 +2468,7 @@ namespace mikoto::renderer {
     }
 
     auto GeometryCullModule::BuildDrawCommands() -> void {
+        ++mMeshDrawRevision;
         ++mShadowCasterRevision;
         // History indexes opaque commands. Membership/alpha/order changes invalidate
         // that identity, while ordinary transforms and camera motion do not.
@@ -2627,6 +2694,9 @@ namespace mikoto::renderer {
         }
 
         const auto reordered{ SortTransparentDraws( rebuild ) };
+        if ( !rebuild && reordered < mIndirectCmds.size() ) {
+            ++mMeshDrawRevision;
+        }
         const auto firstChanged{ rebuild ? 0u : reordered };
         auto &info{ b.Get<GeometryCullModuleInfo>() };
         mFirstChangedDraw = firstChanged;
@@ -2870,6 +2940,40 @@ namespace mikoto::renderer {
 
     auto GeometryCullModule::SetMeshletViewEnabled( bool enabled ) -> void {
         mMeshletViewEnabled = enabled;
+    }
+
+    auto GeometryCullModule::GetMeshletCullFrame( CommandContext &context, const GeometryCullModuleInfo &info, bool allowHiZ ) const -> GeometryMeshCullFrame {
+        const auto rows{ glm::transpose( mCamera ? mCamera->GetViewProjection() : core::float4x4{ 1.0f } ) };
+        return GeometryMeshCullFrame{
+            .mPlanes = { rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1], rows[2], rows[3] - rows[2] },
+            .mOcclusionFrame = allowHiZ && info.mOcclusionFrameBuffer.mHandle ? context.GetDeviceBufferAddress( info.mOcclusionFrameBuffer ) : 0,
+            .mFrustumEnabled = mCamera && mFrustumCullingEnabled ? 1u : 0u,
+        };
+    }
+
+    auto GeometryCullModule::GetMeshDrawRevision() const -> core::u64 {
+        return mMeshDrawRevision;
+    }
+
+    auto GeometryCullModule::GetMeshDrawCommands() const -> std::span<const DrawIndexedIndirectCommand> {
+        return mMeshesVisible ? std::span<const DrawIndexedIndirectCommand>{ mIndirectCmds.data(), mIndirectCmds.size() } : std::span<const DrawIndexedIndirectCommand>{};
+    }
+
+    auto GeometryCullModule::GetMeshAllocation( core::u32 firstInstance ) const -> const MeshAllocation & {
+        const auto slot{ mDrawInstances[firstInstance].mSlot };
+        return mGeometryAllocator.Get( mInstanceStates[slot].mGeometryIndex );
+    }
+
+    auto GeometryCullModule::IsMeshDrawCullable( core::u32 firstInstance ) const -> bool {
+        const auto slot{ mDrawInstances[firstInstance].mSlot };
+        const auto &mesh{ mGeometryList[slot] };
+        return mesh.mHasArmature == 0 && mesh.mSkinningMatricesID <= 0 && mesh.mSkinnedPositions == 0 &&
+            !glm::any( glm::notEqual( core::float3{ mesh.mFoliageMotion.y, mesh.mFoliageMotion.z, mesh.mFoliageMotion.w }, core::float3{} ) );
+    }
+
+    auto GeometryCullModule::IsMeshDrawBlended( core::u32 firstInstance ) const -> bool {
+        const auto slot{ mDrawInstances[firstInstance].mSlot };
+        return mGeometryList[slot].mAlphaMode == core::as<core::u32>( material::AlphaMode::eBlend );
     }
 
     auto GeometryCullModule::GetMeshletDebugDraws() const -> eastl::vector<MeshletDebugDraw> {

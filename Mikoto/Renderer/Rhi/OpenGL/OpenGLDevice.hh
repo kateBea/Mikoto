@@ -22,9 +22,10 @@
 #include <thread>
 
 #include <EASTL/atomic.h>
-#include <EASTL/vector.h>
 #include <EASTL/functional.h>
+#include <EASTL/optional.h>
 #include <EASTL/shared_ptr.h>
+#include <EASTL/vector.h>
 
 #include <glad/gl.h>
 #include <ankerl/unordered_dense.h>
@@ -34,8 +35,6 @@
 
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/CommandList.hh>
-
-#include <Renderer/Rhi/CommandListResources.hh>
 
 namespace mikoto::renderer::opengl {
 
@@ -190,6 +189,36 @@ namespace mikoto::renderer::opengl {
         std::atomic<core::u64> mCompletedValue{};
     };
 
+    struct RecordedTextureUsage {
+        rhi::TextureSubresourceSet mSubresources{};
+        rhi::ResourceUsage mUsage{};
+    };
+
+    struct RecordedResource {
+        rhi::DeviceObjectHandle mResource{};
+        eastl::optional<rhi::ResourceUsage> mUsage{};
+        eastl::vector<RecordedTextureUsage> mTextureUsages{};
+    };
+
+    /** References and fine-grained uses owned by one command-buffer recording. */
+    class CommandListResources {
+    public:
+        auto Reserve( core::usize count ) -> void;
+        auto Retain( const rhi::DeviceObject* resource ) -> void;
+        auto Record( const rhi::BarrierDescription& barriers ) -> void;
+        auto Clear() -> void;
+
+        /** Returns only usage recorded here; first imports need an explicit source scope. */
+        MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
+
+        /** Returns a covering texture use, or no value for unknown/mixed subresources. */
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage>;
+        MKT_NODISCARD auto GetSize() const -> core::usize;
+
+    private:
+        ankerl::unordered_dense::map<const rhi::DeviceObject*, RecordedResource> mResources{};
+    };
+
     class CommandList final : public renderer::rhi::ICommandList {
     public:
         auto CollectGpuProfile() -> void override;
@@ -262,6 +291,7 @@ namespace mikoto::renderer::opengl {
             core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
         auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+        auto DispatchMeshIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
         auto DispatchRays( const rhi::RayTracingDispatchDescription &desc ) -> void override;
@@ -300,7 +330,7 @@ namespace mikoto::renderer::opengl {
 
     private:
         struct RecordingContext {
-            rhi::CommandListResources mResources{};
+            CommandListResources mResources{};
             core::u64 mSubmissionID{};
         };
 

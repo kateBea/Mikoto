@@ -37,6 +37,7 @@
 #include <Filesystem/File.hh>
 #include <Filesystem/Path.hh>
 
+#include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
 #include <Material/MaterialGraph.hh>
 
@@ -315,10 +316,14 @@ namespace mikoto::material {
         // One image may supply several map roles. Preserve every binding while the
         // asset factory shares the underlying image resource.
         eastl::vector<eastl::pair<filesystem::Path, PBRMap>> mTextureBindings{};
+        ColorGradientSettings mColorGradient{};
     };
 
     class SurfaceMaterial final : public IMaterial, public core::RevisionTracked {
     public:
+        auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
+        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
+
         explicit SurfaceMaterial( eastl::string_view name = "PBR" );
         explicit SurfaceMaterial( const SurfaceMaterialDescription &props );
 
@@ -485,6 +490,7 @@ namespace mikoto::material {
         mutable filesystem::Path mSourcePath{};
 
         eastl::string mName{};
+        ColorGradientSettings mColorGradient{};
         SurfaceMaterialGraph mGraph{};
         ShadingModel mShadingModel{};
         SubsurfaceSettings mSubsurface{};

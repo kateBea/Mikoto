@@ -21,47 +21,51 @@
 
 namespace mikoto::renderer {
 
+    /** Owns sampled voxels, source-space bounds and a density restoration factor. */
     struct CloudImportedVolume {
         CloudLayerGrid mGrid{};
+        // Source bounds describe voxel spacing; runtime placement is independent.
         core::float3 mWorldMinimum{};
         core::float3 mWorldMaximum{ 1 };
         core::f32 mDensityMultiplier{ 1 };// Restores density values above the normalized voxel range.
     };
 
-    /** Offline DCC interchange. Imported runtime voxels own their data and do not retain VDB trees. */
-    // VDB is an optional CPU authoring dependency (MIKOTO_ENABLE_OPENVDB and the
-    // vcpkg cloud-authoring feature). Runtime materials own bounded voxels, not VDB
-    // trees; procedural clouds, saved grids and TGA import work without OpenVDB.
-    // Native API: https://www.openvdb.org/documentation/doxygen/codeExamples.html
+    /**
+     * CPU authoring interchange; imported grids retain no VDB trees or file storage.
+     * VDB operations require MIKOTO_ENABLE_OPENVDB (cloud-authoring); TGA import does not.
+     * @see https://www.openvdb.org/documentation/doxygen/codeExamples.html
+     */
     class CloudVolumeIO final {
     public:
-        /** Metadata-only query for editor channel selectors; does not load tree payloads. */
+        /**
+         * Returns all VDB grid names from metadata without loading voxel trees.
+         * @throws If OpenVDB is disabled or the file cannot be read.
+         */
         MKT_NODISCARD static auto ListVdbGrids( const filesystem::Path &path ) -> eastl::vector<eastl::string>;
-        /** Read scalar fog or profile/detail/density channels in a shared world-space domain. */
-        // Selected float/double fog channels contribute to a shared world-space
-        // bounding box; each is sampled through its own affine transform. Workers
-        // own their sparse-tree accessors. Missing optional channels use profile=1,
-        // density=1 and the requested detail baseline (the scalar baker adds its usual
-        // height variation); existing grids keep their background.
-        // Level sets and non-affine transforms are rejected. Sampling is bounded to
-        // mMaxResolution (1..256) per axis, retaining the world's aspect ratio and Y-up
-        // coordinates. Values above one normalize with a returned density multiplier.
-        // Scalar-only density rebuilds the runtime envelope; authored profiles remain
-        // intact. Reported physical bounds are independent of runtime material placement.
-        MKT_NODISCARD static auto ImportVdb( const filesystem::Path &path,
-            const CloudVolumeImportSettings &settings = {} ) -> CloudImportedVolume;
-        /** Select any numbered TGA slice. Matching siblings are sorted numerically; gaps are rejected. */
-        // Select any slice in a numbered stack: numeric ordering handles indices >9;
-        // duplicates, gaps and inconsistent dimensions are errors. RGB means profile/type/
-        // density; RGBA means distance/profile/type/density. Encoded distance is discarded
-        // and rebuilt. Image X/Y map to volume X/Y and slice index to Z, with TGA orientation
-        // metadata respected. Values are linear data, never gamma-decoded.
-        MKT_NODISCARD static auto ImportSlices( const filesystem::Path &path,
-            const CloudVolumeImportSettings &settings = {} ) -> CloudImportedVolume;
-        /** Export profile/detail/density as named float grids, with physical voxel spacing and origin. */
-        // Export writes three named float grids with physical spacing and origin.
-        // Editor export uses Domain proportions and a zero-based box; callers needing a
-        // precise DCC origin supply explicit CloudImportedVolume physical bounds.
+
+        /**
+         * Resamples float/double fog channels into a shared Y-up world-space grid.
+         * Preserves aspect ratio and channel transforms; density is required when no profile grid is found.
+         * @param settings Channel selection and maximum per-axis resolution (1..256).
+         * @return Owned voxels, source bounds and a multiplier restoring normalized density.
+         * @throws On read errors, missing required channels, level sets, non-affine transforms or disabled OpenVDB.
+         */
+        MKT_NODISCARD static auto ImportVdb( const filesystem::Path &path, const CloudVolumeImportSettings &settings = {} ) -> CloudImportedVolume;
+
+        /**
+         * Imports matching numbered TGA siblings of path in numeric order, without gamma conversion.
+         * settings.mSliceLayout selects RGB profile/type/density or RGBA distance/profile/type/density; distance is discarded.
+         * Image X/Y map to volume X/Y, respecting TGA orientation; slice order maps to Z.
+         * @return Owned voxels with unit spacing and bounds [0, dimensions].
+         * @throws On unreadable slices, duplicate/missing indices, invalid layouts or dimensions beyond settings.mMaxResolution.
+         */
+        MKT_NODISCARD static auto ImportSlices( const filesystem::Path &path, const CloudVolumeImportSettings &settings = {} ) -> CloudImportedVolume;
+
+        /**
+         * Writes dimensional_profile, detail_type and density_scale as float fog grids.
+         * Uses volume bounds for physical spacing/origin and restores density with mDensityMultiplier.
+         * @throws If OpenVDB is disabled or the destination cannot be written.
+         */
         static auto ExportVdb( const filesystem::Path &path, const CloudImportedVolume &volume ) -> void;
     };
 

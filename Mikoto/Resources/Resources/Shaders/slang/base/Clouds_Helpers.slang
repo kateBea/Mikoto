@@ -34,6 +34,8 @@ static const uint kCloudDistanceMaxCode = 255;
 static const uint kCloudDistanceLineDispatchWidth = 16384u;
 static const uint kCloudDistancePackDispatchWidth = 4194304u;
 
+#include "ColorGradient_Helpers.slang"
+
 struct CloudRecord {
     float4x4 mWorldToLocal;
     float4x4 mLocalToWorld;
@@ -50,7 +52,18 @@ struct CloudRecord {
     float4 mProfile;
     float4 mLightningPositionRadius;
     float4 mLightningColorIntensity;
+    ColorGradientSettings mColorGradient;
 };
+
+float3 GetCloudScattering( CloudRecord medium, float3 position, float density ) {
+    if ( medium.mColorGradient.mOptions.x == 0 ) {
+        return medium.mScatteringPhase.xyz;
+    }
+    float coordinate = GetColorGradientCoordinate( medium.mColorGradient, 0.0, position, 0.0, density, 0.0, 0.0 );
+    float3 tint = saturate( EvaluateColorGradient( medium.mColorGradient, coordinate ).rgb );
+    return medium.mScatteringPhase.xyz * lerp( float3( 1.0 ), tint, medium.mColorGradient.mRange.z );
+}
+
 
 struct CloudsFrameData {
     float4x4 mInverseViewProjection;

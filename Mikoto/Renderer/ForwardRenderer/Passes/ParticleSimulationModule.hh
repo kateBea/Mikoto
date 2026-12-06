@@ -68,6 +68,7 @@ namespace mikoto::renderer {
         core::u32 mTextureOffset{};
         core::f32 mFadeIn{};
         core::f32 mFadeOut{};
+        material::ColorGradientSettings mColorGradient{};
     };
 
     struct EmitterSlot {

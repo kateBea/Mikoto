@@ -96,6 +96,9 @@ namespace mikoto::renderer {
             []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
                 auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
                 auto &postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
+                if ( postProcessData.mExposureHistory.mHandle ) {
+                    builder.UseResource( postProcessData.mExposureHistory, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                }
 
                 // The before-stage input can be raster camera effects or accumulated path-traced HDR.
                 builder.UseResource( postProcessData.mBloomResult, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
@@ -121,6 +124,9 @@ namespace mikoto::renderer {
                     core::f32 mBloomIntensity{};
                     core::u32 mBloomEnabled{};
                     core::u32 mVisualizeDepthOfField{};
+                    core::u64 mExposureHistory{};
+                    core::u32 mAutoExposureEnabled{};
+                    core::u32 mPadding{};
                 } params{
                     .mFinalImageID = ctx.PushSRV( postProcessData.mBeforeToneMapping.mColorImage ),
                     .mBasicSamplerID = ctx.PushSampler( sampler ),
@@ -131,7 +137,10 @@ namespace mikoto::renderer {
                     .mBloomSamplerID = ctx.PushSampler( postProcessData.mBloomSampler ),
                     .mBloomIntensity = postProcessData.mBloomSettings.mIntensity,
                     .mBloomEnabled = postProcessData.mBloomSettings.mEnabled && postProcessData.mBloomSettings.mIntensity > 0.0f ? 1u : 0u,
-                    .mVisualizeDepthOfField = displayEffectsData.mVisualizeDepthOfField ? 1u : 0u
+                    .mVisualizeDepthOfField = displayEffectsData.mVisualizeDepthOfField ? 1u : 0u,
+                    .mExposureHistory = postProcessData.mExposureHistory.mHandle
+                        ? ctx.GetDeviceBufferAddress( postProcessData.mExposureHistory ) : 0u,
+                    .mAutoExposureEnabled = postProcessData.mExposureSettings.mEnabled ? 1u : 0u,
                 };
 
                 ctx.PushConstants( params );

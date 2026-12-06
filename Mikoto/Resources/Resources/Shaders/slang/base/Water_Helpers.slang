@@ -33,7 +33,8 @@ struct WaterSurface {
     uint4 mGeometry;
     uint4 mSimulation;
     float4 mDebugPreviewColor;
-    float4 mFft;// reciprocal patch length
+    float4 mFft;// Reciprocal cascade lengths XYZ, active cascade count W.
+    float4 mGeometryLod;// Local camera XZ and focus radii XZ.
     float4x4 mWorldToLocal;
     float4 mBounds;    // Local width/depth, maximum world depth, animation time.
     float4 mScattering;// Inverse metres, HG anisotropy.
@@ -80,8 +81,10 @@ struct WaterVaryings {
     float2 mGrid : TEXCOORD0;
     float3 mWorldPosition : TEXCOORD1;
     float2 mRestPosition : TEXCOORD2;
+    float mMeshFootprint : TEXCOORD3;
 };
 
+static const uint kWaterAdaptiveGeometry = 512u;
 static const uint kWaterSimulationFft = 2;// WaterSimulationType::eFastFourierTransform.
 
 // Periodic bilinear lookup in the FFT output. Coordinates use the same rest plane
@@ -259,4 +262,68 @@ float3 WaterProjectedOceanRest( WaterSurface surface, CameraInfo camera, float2 
         world = origin + up * height + horizontal * maximum;
     }
     return mul( surface.mWorldToLocal, float4( world, 1 ) ).xyz;
+}
+
+// Match the normal pyramid's phase convention: base samples sit on integer
+// lattice points, and each box reduction moves their centres by half a cell.
+float3 GetWaterFftDisplacementLevel( Pointer field, uint sampleOffset, float2 uv, uint level ) {
+    uint resolution = kWaterFftResolution >> level;
+    uint mask = resolution - 1;
+    float shift = .5 * ( 1 - float( resolution ) / kWaterFftResolution );
+    float2 position = frac( uv ) * resolution - shift;
+    uint2 lower = uint2( int2( floor( position ) ) ) & mask;
+    uint2 upper = ( lower + 1 ) & mask;
+    float2 blend = frac( position );
+    uint offset = GetWaterFftDisplacementPatchOffset( sampleOffset ) + GetWaterFftGradientMipOffset( level );
+    BufferReference<float4> values = ( BufferReference<float4> )field;
+    float3 a = values[offset + lower.y * resolution + lower.x].xyz;
+    float3 b = values[offset + lower.y * resolution + upper.x].xyz;
+    float3 c = values[offset + upper.y * resolution + lower.x].xyz;
+    float3 d = values[offset + upper.y * resolution + upper.x].xyz;
+    return lerp( lerp( a, b, blend.x ), lerp( c, d, blend.x ), blend.y );
+}
+
+float3 GetWaterFftDisplacement( WaterSurface surface, Pointer field, float2 rest, float footprint ) {
+    float3 displacement = 0;
+    for ( uint cascade = 0; cascade < uint( surface.mFft.w ); ++cascade ) {
+        float inverseLength = surface.mFft[cascade];
+        // Geometry resolves the mean height over its cell, shading resolves the
+        // smaller pixel footprint, and the remaining slope variance enters GGX.
+        // This adapts the hierarchy in Bruneton et al., not their exact BRDF.
+        // https://doi.org/10.1111/j.1467-8659.2009.01618.x
+        float lod = clamp( log2( max( footprint * inverseLength * kWaterFftResolution, 1.0 ) ),
+            0.0, float( kWaterFftGradientMipCount - 1 ) );
+        uint low = uint( floor( lod ) );
+        uint high = min( low + 1, kWaterFftGradientMipCount - 1 );
+        uint offset = surface.mSimulation.w + cascade * kWaterFftSampleCount;
+        float3 value = GetWaterFftDisplacementLevel( field, offset, rest * inverseLength, low );
+        if ( high != low ) {
+            value = lerp( value, GetWaterFftDisplacementLevel( field, offset, rest * inverseLength, high ), frac( lod ) );
+        }
+        displacement += value;
+    }
+    return displacement;
+}
+
+float2 GetWaterAsinh( float2 value ) {
+    float2 magnitude = abs( value );
+    return sign( value ) * log( magnitude + sqrt( magnitude * magnitude + 1 ) );
+}
+
+float3 GetWaterGridRest( WaterSurface surface, CameraInfo camera, float2 uv ) {
+    if ( ( surface.mGeometry.w & 64u ) != 0 ) {
+        return WaterProjectedOceanRest( surface, camera, uv );
+    }
+    float2 rest = uv * surface.mBounds.xy;
+    if ( ( surface.mGeometry.w & kWaterAdaptiveGeometry ) != 0 ) {
+        float2 centre = clamp( surface.mGeometryLod.xy, float2( 0 ), surface.mBounds.xy );
+        float2 radius = surface.mGeometryLod.zw;
+        float2 low = GetWaterAsinh( -centre / radius );
+        float2 high = GetWaterAsinh( ( surface.mBounds.xy - centre ) / radius );
+        float2 exponent = lerp( low, high, uv );
+        rest = centre + radius * .5 * ( exp( exponent ) - exp( -exponent ) );
+        // Keep authored boundaries exact despite cancellation at the endpoints.
+        rest = select( uv <= 0, float2( 0 ), select( uv >= 1, surface.mBounds.xy, rest ) );
+    }
+    return float3( rest.x, 0, rest.y );
 }

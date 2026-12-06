@@ -81,6 +81,26 @@ function(mikoto_deploy_application target)
             VERBATIM)
     endif()
 
+    if(MIKOTO_ENABLE_BOX2D)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory
+                "$<TARGET_FILE_DIR:${target}>/Licenses/Box2D"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_PROPERTY:Mikoto,MIKOTO_BOX2D_LICENSE>"
+                "$<TARGET_FILE_DIR:${target}>/Licenses/Box2D/LICENSE"
+            VERBATIM)
+    endif()
+
+    if(MIKOTO_ENABLE_BOX3D)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory
+                "$<TARGET_FILE_DIR:${target}>/Licenses/Box3D"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_PROPERTY:Mikoto,MIKOTO_BOX3D_LICENSE>"
+                "$<TARGET_FILE_DIR:${target}>/Licenses/Box3D/LICENSE"
+            VERBATIM)
+    endif()
+
     if(MIKOTO_ENABLE_DLSS AND WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
        NOT CMAKE_SYSTEM_PROCESSOR MATCHES "[Aa][Rr][Mm]")
         add_custom_command(TARGET ${target} POST_BUILD

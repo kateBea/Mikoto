@@ -3,7 +3,7 @@ FOREST ISLAND — 10 km² — raster, 1920 x 1080
 A separate compact version of Tanegashima Highlands. The original 40 km²
 project remains available. One world unit is still one metre.
 
-The island has about 10.01 km² of land, a 335 m mountain spine, 6,750 trees,
+The island has about 10.01 km² of land, an eroded 325 m mountain spine, 6,750 trees,
 full-size shrubs/flowers/rock outcrops, meadow clearings and 21.84 km of roads.
 Its terrain is 513 x 1025 vertices at 9 m spacing: 525,825 vertices and
 1,048,576 triangles, about a quarter of the larger demo's terrain geometry.
@@ -38,7 +38,8 @@ The editor and play camera start at the same meadow-edge viewpoint, 2.5 m
 above the ground. Base speed is 40 m/s. Rendering defaults to 1080p raster.
 
 HEIGHTMAP
-Assets/Textures/Forest_Island_Height.png is a 16-bit grayscale heightmap.
+Assets/Textures/Forest_Island_Eroded_Height.png is the active 16-bit grayscale heightmap.
+The original Forest_Island_Height.png remains available as the pre-erosion source.
 elevation in metres = -40 + (uint16 / 65535) * 550.
 The original coast/mountain map is sampled at half its horizontal and
 vertical dimensions. The island shape and relief are art directed; they
@@ -73,3 +74,20 @@ rate; the user performs the full engine build and editor performance checks.
 Scene, road, vegetation, lake, asset paths and file budgets are checked by
 standalone validation, Assimp and YAML loads before applying the sample.
 The launcher preview is a map derived from scene data, not an editor render.
+
+
+ERODED MOUNTAINS AND ROCK TEXTURES
+The mountain spine now has baked hydraulic drainage channels and thermal
+talus relaxation, using the engine's erosion implementation. This adds no
+per-frame simulation and keeps the original terrain geometry budget. Coast,
+lake basin and road heights are protected; grounded vegetation/outcrops
+follow the final terrain triangles. Paint weights expose fractured rock on
+steep slopes and crests. The existing triplanar shading path uses explicit paint weights with
+ambientCG Rock030 for cliffs/plain rocks and Rock063 for mossy outcrops,
+with proper color, GL normal and height/roughness maps. Both are CC0.
+Seeds, settings, sources and licences are recorded with the heightmap:
+Assets/Textures/Forest_Island_Height.attribution.txt
+
+The erosion bake uses open hydraulic boundaries; suspended sediment leaves
+with exiting/expired droplets rather than building walls at the protected
+road apron. Rock is concentrated on steep faces and the meadow is muted.

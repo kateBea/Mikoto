@@ -957,6 +957,7 @@ namespace mikoto::renderer {
         // The silhouette shaders consume only the five geometry/material pointers
         // at the front of the PBR layout. A path-traced composite needs no SSAO,
         // reflection or lighting resources just to draw an expanded outline shell.
+        const auto &meshGeometry{ graph.GetData<GeometryCullModuleInfo>() };
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "Stylized_Contours_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eGraphics )
@@ -967,7 +968,7 @@ namespace mikoto::renderer {
             .SetDepthFormat( rhi::Format::eD32 )
             .SetMultisampling( rhi::Multisampling::eMsaaX1 )
             .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-            .PushShader( "StylizedContour_Vert.slang", FGStageType::eVertex )
+            .PushShader( meshGeometry.mUseMeshShaders ? "StylizedContour_Mesh.slang" : "StylizedContour_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "StylizedContour_Frag.slang", FGStageType::ePixel ) ) };
         graph.RegisterPass(
             "Stylized_Contours",
@@ -978,12 +979,15 @@ namespace mikoto::renderer {
                 for ( const auto buffer: { geometry.mAttributeBuffer,
                          geometry.mGeometryBuffer,
                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mMaterialsBuffer } ) {
-                    builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                    builder.UseResource( buffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 }
                 builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
 
-                if ( geometry.mIndirectCountBuffer.mHandle ) {
+                if ( geometry.mUseMeshShaders ) {
+                    UseGeometryMeshDraws( builder, geometry, geometry.mMeshDraws, geometry.mIndirectBuffer, true );
+                }
+                else if ( geometry.mIndirectCountBuffer.mHandle ) {
                     builder.UseResource( geometry.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                     builder.UseResource( geometry.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                 }
@@ -991,7 +995,7 @@ namespace mikoto::renderer {
                     builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                 }
 
-                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 
                 const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
                 builder.UseResource( lighting.mRasterDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
@@ -1025,12 +1029,28 @@ namespace mikoto::renderer {
                 context.SetViewportState( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
                 context.BindPipeline( pipeline );
-                context.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                    .SetIndexBuffer( geometry.mIndexBuffer )
-                    .SetBuffer( geometry.mIndirectCountBuffer.mHandle ? geometry.mCompactedIndirectBuffer : geometry.mIndirectBuffer )
-                    .SetCountBuffer( geometry.mIndirectCountBuffer )
-                    .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
-                    .SetDrawCount( geometry.mDrawCount ) );
+
+                if ( geometry.mUseMeshShaders ) {
+                    const auto &stream{ geometry.mMeshDraws };
+                    const auto records{ context.GetDeviceBufferAddress( stream.mBuffer ) };
+                    parameters.mGeometry = parameters.mAttributes;
+
+                    for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
+                        const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
+                        parameters.mAttributes = records + offset;
+                        context.PushConstants( parameters );
+                        context.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset + kGeometryMeshDirectArgumentsOffset ) );
+                    }
+                }
+                else {
+                    context.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometry.mIndexBuffer )
+                        .SetBuffer( geometry.mIndirectCountBuffer.mHandle ? geometry.mCompactedIndirectBuffer : geometry.mIndirectBuffer )
+                        .SetCountBuffer( geometry.mIndirectCountBuffer )
+                        .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
+                        .SetDrawCount( geometry.mDrawCount ) );
+                }
+
                 context.EndRender();
             } );
     }
@@ -1121,6 +1141,7 @@ namespace mikoto::renderer {
         // Resources:
         // https://github.khronos.org/Vulkan-Site/tutorial/latest/Building_a_Simple_Engine/Lighting_Materials/04_lighting_implementation.html
 
+        const auto &meshGeometry{ graph.GetData<GeometryCullModuleInfo>() };
         auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
         const bool captureReflections{ !transparent && !subsurface && !contour && graph.Exists<IndirectLightingModuleInfo>() };
 
@@ -1140,7 +1161,8 @@ namespace mikoto::renderer {
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthWrite( !subsurface && !contour && !transparent && mMultisampling != renderer::rhi::Multisampling::eMsaaX1 )
             .SetDepthTest( true )
-            .PushShader( contour ? "StylizedContour_Vert.slang" : "PBR_Shading_Vert.slang", FGStageType::eVertex )
+            .PushShader( meshGeometry.mUseMeshShaders ? ( contour ? "StylizedContour_Mesh.slang" : meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "PBR_Shading_TaskMesh.slang" : "PBR_Shading_Mesh.slang" ) :
+                ( contour ? "StylizedContour_Vert.slang" : "PBR_Shading_Vert.slang" ), meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( contour ? "StylizedContour_Frag.slang" : subsurface       ? "SubsurfaceLighting_Frag.slang"
                                                                   : captureReflections ? "PBR_Reflections_Frag.slang"
                                                                                        : "PBR_Shading_Frag.slang",
@@ -1157,7 +1179,17 @@ namespace mikoto::renderer {
                 .AddColorFormat( rhi::Format::eRGBA16_FLOAT );
         }
 
+        if ( !contour && meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
+            pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
+        }
         const auto pipeline = graph.Create( pipelineBuilder );
+        auto orderedPipeline{ pipeline };
+        if ( !contour && meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
+            pipelineBuilder.SetName( subsurface ? "Subsurface_Lighting_OrderedPipeline" : transparent ? "PBR_Transparency_OrderedPipeline" : "PBR_Shading_OrderedPipeline" );
+            pipelineBuilder.mShaders.erase( FGStageType::eTask );
+            pipelineBuilder.PushShader( "PBR_Shading_Mesh.slang", FGStageType::eMesh );
+            orderedPipeline = graph.Create( pipelineBuilder );
+        }
 
         if ( !contour && !transparent && !subsurface ) {
             info.mShadingPipeline = pipeline;
@@ -1177,20 +1209,20 @@ namespace mikoto::renderer {
 
                 // Fragment shading reads camera position and clustering data as
                 // well as the vertex transform; synchronize both consumers.
-                builder.UseResource( cameraData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( cameraData.mCameraData, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( cameraData.mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mAttributeBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mGeometryBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
 
                 if ( contour ) {
-                    builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                    builder.UseResource( geometryData.mMaterialsBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 }
 
-                builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mSkinningBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mSkinningCacheBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
                 builder.UseResource( prePassData.mClusterBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( prePassData.mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
@@ -1237,7 +1269,10 @@ namespace mikoto::renderer {
 
                 builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
 
-                if ( geometryData.mIndirectCountBuffer.mHandle ) {
+                if ( geometryData.mUseMeshShaders ) {
+                    UseGeometryMeshDraws( builder, geometryData, geometryData.mMeshDraws, geometryData.mIndirectBuffer, contour );
+                }
+                else if ( geometryData.mIndirectCountBuffer.mHandle ) {
                     builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                     builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                 }
@@ -1288,7 +1323,7 @@ namespace mikoto::renderer {
                     builder.UseResource( shadowMapData.mVisibilityDepth, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 }
             },
-            [this, pipeline, transparent, subsurface, contour, captureReflections]( CommandContext &ctx, core::Blackboard &blackboard ) -> void {
+            [this, pipeline, orderedPipeline, transparent, subsurface, contour, captureReflections]( CommandContext &ctx, core::Blackboard &blackboard ) -> void {
                 if ( contour && !mGeometryManagement->HasStylizedContours() ) {
                     return;
                 }
@@ -1447,13 +1482,38 @@ namespace mikoto::renderer {
                 const auto countIndex{ transparent ? kGeometryTransparentCount : kGeometryAllCount };
                 // Compaction keeps a separate transparent stream at the original
                 // total draw count, independent of the GPU-visible opaque count.
-                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                    .SetIndexBuffer( geometryData.mIndexBuffer )
-                    .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                    .SetCountBuffer( geometryData.mIndirectCountBuffer )
-                    .SetCountOffset( countIndex * sizeof( core::u32 ) )
-                    .SetFirstDraw( transparent && geometryData.mIndirectCountBuffer.mHandle ? geometryData.mDrawCount : firstDraw )
-                    .SetDrawCount( geometryData.mDrawCount - firstDraw ) );
+                if ( geometryData.mUseMeshShaders ) {
+                    const auto &stream{ geometryData.mMeshDraws };
+                    const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
+                    // Mesh/task pipelines share a record pointer in push slot zero;
+                    // fragment shaders do not read either swapped address slot.
+                    params.mGeometryBuffer = params.mAttributes;
+                    auto boundPipeline{ pipeline };
+                    for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
+                        if ( stream.mRecords[record].mDrawIndex < firstDraw ) {
+                            continue;
+                        }
+                        const auto &draw{ stream.mRecords[record] };
+                        const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ? orderedPipeline : pipeline };
+                        if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
+                            ctx.BindPipeline( selectedPipeline );
+                            boundPipeline = selectedPipeline;
+                        }
+                        const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
+                        params.mAttributes = records + offset;
+                        ctx.PushConstants( params );
+                        ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset + ( contour ? kGeometryMeshDirectArgumentsOffset : 0 ) ) );
+                    }
+                }
+                else {
+                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometryData.mIndexBuffer )
+                        .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                        .SetCountBuffer( geometryData.mIndirectCountBuffer )
+                        .SetCountOffset( countIndex * sizeof( core::u32 ) )
+                        .SetFirstDraw( transparent && geometryData.mIndirectCountBuffer.mHandle ? geometryData.mDrawCount : firstDraw )
+                        .SetDrawCount( geometryData.mDrawCount - firstDraw ) );
+                }
 
                 ctx.EndRender();
             } );

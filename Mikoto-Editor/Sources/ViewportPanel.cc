@@ -81,17 +81,30 @@
 
 namespace mikoto::editor {
 
+    using namespace mikoto::core;
+    using namespace mikoto::scene;
     using namespace mikoto::imgui;
+    using namespace mikoto::renderer;
+    using namespace mikoto::renderer::rhi;
+
+    struct OrientationMarker {
+        core::float3 mAxis{};
+        ImVec2 mPosition{};
+        ImU32 mColor{};
+        core::cstr mLabel{};
+        core::cstr mViewName{};
+        core::f32 mDepth{};
+        core::f32 mRadius{};
+        core::usize mOrder{};
+        bool mPositive{};
+    };
+
 
     MKT_NODISCARD static auto IsViewportWidgetActive() -> bool {
         // An Inspector input releases focus later in the UI frame. It must not
         // consume the first click in the Scene viewport in the meantime.
         return ImGui::IsAnyItemActive() && ImGui::GetCurrentContext()->ActiveIdWindow == ImGui::GetCurrentWindow();
     }
-    using namespace mikoto::core;
-    using namespace mikoto::scene;
-    using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
 
     static auto BeginDropPropertyRow( core::cstr label ) -> void {
         ImGui::TableNextRow();
@@ -156,27 +169,47 @@ namespace mikoto::editor {
         return ImGuizmo::MODE::LOCAL;
     }
 
-    struct OrientationMarker {
-        core::float3 mAxis{};
-        ImVec2 mPosition{};
-        ImU32 mColor{};
-        core::cstr mLabel{};
-        core::cstr mViewName{};
-        core::f32 mDepth{};
-        core::f32 mRadius{};
-        core::usize mOrder{};
-        bool mPositive{};
-    };
-
-
     ViewportPanel::ViewportPanel( const ViewportPanelCreateInfo &createInfo )
         : Panel{ "Scene", "Panel", createInfo.mGroup, createInfo.mIsToggleable },
           mEditorState{ createInfo.mState },
           mInstanceId{ createInfo.mInstanceId },
-          mGpuDevice{ createInfo.mGpuDevice } {
+          mGpuDevice{ createInfo.mGpuDevice } 
+    {
         const eastl::string icon{ imgui::GetStringFromUnicode( 58359 ) };
         mPanelHeaderName = imgui::widget::MakeIconTitle( icon.c_str(), mPanelName );
+
         InitOverlayIcons();
+
+        ImGuizmo::Style& style{ ImGuizmo::GetStyle() };
+
+        // Translation
+        style.TranslationLineThickness = 5.0f;
+        style.TranslationLineArrowSize = 13.0f;
+
+        // Rotation
+        style.RotationLineThickness = 3.0f;
+        style.RotationOuterLineThickness = 4.0f;
+
+        // Scale
+        style.ScaleLineThickness = 4.0f;
+        style.ScaleLineCircleSize = 7.0f;
+
+        // Other
+        style.CenterCircleSize = 7.0f;
+        style.HatchedAxisLineThickness = 3.0f;
+
+        // Axis colors
+        //style.Colors[ImGuizmo::DIRECTION_X] = ImVec4{ 1.000f, 0.545f, 0.396f, 1.0f };
+        //style.Colors[ImGuizmo::DIRECTION_Y] = ImVec4{ 0.400f, 0.875f, 0.737f, 1.0f };
+        //style.Colors[ImGuizmo::DIRECTION_Z] = ImVec4{ 0.729f, 0.608f, 1.000f, 1.0f };
+
+        style.Colors[ImGuizmo::DIRECTION_X] = ImVec4{ 1.0f, 0.30f, 0.30f, 1.0f };
+        style.Colors[ImGuizmo::DIRECTION_Y] = ImVec4{ 0.30f, 1.0f, 0.30f, 1.0f };
+        style.Colors[ImGuizmo::DIRECTION_Z] = ImVec4{ 0.30f, 0.50f, 1.0f, 1.0f };
+
+        style.Colors[ImGuizmo::SELECTION] = ImVec4{ 1.0f, 0.75f, 0.15f, 1.0f };
+
+        ImGuizmo::SetGizmoSizeClipSpace( 0.100f );
     }
 
     auto ViewportPanel::OnRender( float ts ) -> void {
@@ -229,9 +262,6 @@ namespace mikoto::editor {
         if ( maximized && ImGui::IsWindowAppearing() ) {
             ImGui::SetWindowFocus();
         }
-
-        // Using the window itself does not work for drag and drop, it does not
-        // seem to be flagged as hovered when drag and drop is up
 
         // Save the original cursor position where ImGui was about to draw your UI layout.
         mStartCursorPos = ImGui::GetCursorPos();
@@ -312,6 +342,7 @@ namespace mikoto::editor {
         if ( mEditorState->mTerrainTool.mEnabled && mCursorTool != CursorTool::eLandscape ) {
             SetCursorTool( CursorTool::eLandscape );
         }
+
         if ( !mEditorState->mTerrainTool.mEnabled && mCursorTool == CursorTool::eLandscape ) {
             SetCursorTool( CursorTool::eSelect );
         }
@@ -517,38 +548,31 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::SetGizmoType( imgui::GizmoType type ) -> void {
-        MKT_BEGIN_PROFILER();
         SetCursorTool( CursorTool::eSelect );
         mGizmoType = type;
     }
 
     auto ViewportPanel::SetGizmoMode( imgui::GizmoMode mode ) -> void {
-        MKT_BEGIN_PROFILER();
         mGizmoMode = mode;
     }
 
     auto ViewportPanel::SetTexture( renderer::rhi::TextureHandle texture ) -> void {
-        MKT_BEGIN_PROFILER();
         mColorImage = texture;
     }
 
     auto ViewportPanel::SetEnableUtilityOverlay( bool enable ) -> void {
-        MKT_BEGIN_PROFILER();
         mEnableUtilityOverlay = enable;
     }
 
     auto ViewportPanel::SetEnablePerformanceOverlay( bool enable ) -> void {
-        MKT_BEGIN_PROFILER();
         mEnablePerformanceOverlay = enable;
     }
 
     auto ViewportPanel::GetWidth() const -> float {
-        MKT_BEGIN_PROFILER();
         return mViewportWidth;
     }
 
     auto ViewportPanel::GetHeight() const -> float {
-        MKT_BEGIN_PROFILER();
         return mViewportHeight;
     }
 
@@ -618,7 +642,6 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::IsDisplayTextureValid() const -> bool {
-        MKT_BEGIN_PROFILER();
         return !mColorImage.IsEmpty();
     }
 
@@ -664,9 +687,8 @@ namespace mikoto::editor {
             const ImVec2 textSize{ ImGui::CalcTextSize( message.c_str() ) };
             auto *draw{ ImGui::GetWindowDrawList() };
             draw->AddRectFilled( imageOrigin, { imageOrigin.x + dim.x, imageOrigin.y + dim.y }, IM_COL32( 28, 28, 30, 255 ) );
-            draw->AddText( { imageOrigin.x + glm::max( 0.0f, ( dim.x - textSize.x ) * .5f ),
-                               imageOrigin.y + glm::max( 0.0f, ( dim.y - textSize.y ) * .5f ) },
-                ImGui::GetColorU32( ImGuiCol_Text ), message.c_str() );
+            draw->AddText( { imageOrigin.x + glm::max( 0.0f, ( dim.x - textSize.x ) * .5f ), imageOrigin.y + glm::max( 0.0f, ( dim.y - textSize.y ) * .5f ) }, ImGui::GetColorU32( ImGuiCol_Text ), message.c_str() );
+
             // Retain the measured image rectangle and render request, but no
             // hit target or scene interaction until a matching frame arrives.
             ImGui::Dummy( dim );
@@ -688,10 +710,19 @@ namespace mikoto::editor {
             ImGui::Image( imageID, ImVec2{ dim.x, dim.y } );
             // The brush owns an invisible item over this image while dragging.
             // Its active ID must not hide the image's hover state on later frames.
+
             mSceneImageHovered = ImGui::IsItemHovered( mCursorTool == CursorTool::eLandscape ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None );
-            const auto min = ImGui::GetItemRectMin();
-            const auto max = ImGui::GetItemRectMax();
-            mViewport = ViewportInfo{ .mX = min.x, .mY = min.y, .mWidth = max.x - min.x, .mHeight = max.y - min.y };
+            
+            const auto min{ ImGui::GetItemRectMin() };
+            const auto max{ ImGui::GetItemRectMax() };
+
+            mViewport = ViewportInfo{ 
+                .mX = min.x, 
+                .mY = min.y, 
+                .mWidth = max.x - min.x, 
+                .mHeight = max.y - min.y 
+            };
+
             DrawCameraFrustum();
         }
     }
@@ -750,8 +781,7 @@ namespace mikoto::editor {
             }
 
             const auto screen = [this]( const core::float4 &clip ) -> ImVec2 {
-                return { mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth,
-                    mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
+                return { mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth, mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
             };
             draw->AddLine( screen( a ), screen( b ), IM_COL32( 80, 215, 255, 255 ), 2.0f );
         }
@@ -1003,8 +1033,18 @@ namespace mikoto::editor {
             tool.BeginStroke( landscape, normalizedHeight );
         }
         if ( tool.mStrokeActive && brushActive && !released ) {
-            ApplyTerrainBrush( landscape, transform, tool.mBrush, center, ImGui::GetIO().DeltaTime,
-                ImGui::GetIO().KeyShift, tool.mFlattenHeight );
+            const bool erosion{ tool.mBrush.mMode == TerrainEditMode::eSculpt &&
+                ( tool.mBrush.mSculptTool == TerrainSculptTool::eThermalErosion ||
+                    tool.mBrush.mSculptTool == TerrainSculptTool::eHydraulicErosion ) };
+            tool.mErosionElapsed += ImGui::GetIO().DeltaTime;
+            // Erosion is a bounded local simulation, not a cheap per-frame dab.
+            // Cap authoring updates at 15 Hz while retaining elapsed stroke time.
+            if ( !erosion || tool.mErosionElapsed >= 1.0f / 15.0f ) {
+                ApplyTerrainBrush( landscape, transform, tool.mBrush, center,
+                    erosion ? tool.mErosionElapsed : ImGui::GetIO().DeltaTime,
+                    ImGui::GetIO().KeyShift, tool.mFlattenHeight );
+                tool.mErosionElapsed = 0.0f;
+            }
         }
         const auto viewProjection{ camera->GetProjection() * camera->GetViewMatrix() };
         const auto point{ [&]( float angle, float radius, ImVec2 &screen ) {

@@ -90,7 +90,7 @@ namespace mikoto::renderer {
         glm::ivec4 mUVSets{};
         core::float4 mSpecular{};
         core::float4 mUvTransform{ 1, 1, 0, 0 };
-        glm::uvec4 mProperties{};  // Shading model, thin wall, BSSRDF byte offset, reserved.
+        glm::uvec4 mProperties{};  // Shading model, thin wall, BSSRDF byte offset, gradient enabled.
         core::float4 mOptical{};   // IOR, transmission, artist thickness, reserved.
         core::float4 mAbsorption{};// Inverse world units, phase anisotropy.
         core::float4 mScattering{};// Inverse world units, reserved.
@@ -112,6 +112,7 @@ namespace mikoto::renderer {
         glm::ivec4 mIridescenceTextureInfo{ -1, -1, 0, 0 };
         // KHR_texture_transform: two affine UV rows per MapType.
         eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
+        material::ColorGradientSettings mColorGradient{};
     };
 
     struct Light {

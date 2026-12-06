@@ -15,6 +15,7 @@
 #ifndef MIKOTO_RENDERER_CORE_RENDER_SYSTEM_HH
 #define MIKOTO_RENDERER_CORE_RENDER_SYSTEM_HH
 
+#include <chrono>
 #include <mutex>
 #include <condition_variable>
 
@@ -76,6 +77,12 @@ namespace mikoto::renderer {
         // Must be called once per frame for now
         auto SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void;
 
+        /** CPU preparation/update/recording time between PrepareFrame and PresentFrame.
+         *  Excludes the context's frame-slot/acquire wait and presentation pacing.
+         *  Includes application updates between these calls; available to runtimes too.
+         */
+        MKT_NODISCARD auto GetCpuFrameMilliseconds() const -> core::f64;
+
         MKT_NODISCARD auto GetContext() -> RenderContext*;
         MKT_NODISCARD auto GetContext() const -> const RenderContext*;
 
@@ -115,6 +122,11 @@ namespace mikoto::renderer {
         static constexpr core::usize kMaximumCompilerContexts{ 15 };
         core::usize mSlangSessionLimit{ 1 };
         std::condition_variable mSlangAvailable{};
+
+        std::chrono::steady_clock::time_point mCpuFrameStart{};
+        core::f64 mCpuPrepareMilliseconds{};
+        core::f64 mCpuFrameMilliseconds{};
+        bool mCpuFrameActive{};
 
         bool mSlangStopping{ true };
         bool mEnableImGui{ false };

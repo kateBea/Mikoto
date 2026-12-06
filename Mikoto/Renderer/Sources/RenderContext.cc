@@ -83,6 +83,7 @@ namespace mikoto::renderer {
             { "device_feature_raytracing_pipelines", GpuFeatureSupportFlagsBits::RayTracingPipelines },
             { "device_feature_ray_queries", GpuFeatureSupportFlagsBits::RayQueries },
             { "device_feature_mesh_shaders", GpuFeatureSupportFlagsBits::MeshShaders },
+            { "device_feature_task_shaders", GpuFeatureSupportFlagsBits::TaskShaders },
             { "device_feature_draw_indirect_count", GpuFeatureSupportFlagsBits::DrawIndirectCount },
             { "device_feature_device_fault_reporting", GpuFeatureSupportFlagsBits::DeviceFaultReporting },
             { "device_feature_texture_compression", GpuFeatureSupportFlagsBits::BCTextureCompression },
@@ -98,6 +99,10 @@ namespace mikoto::renderer {
                     requested |= feature;
                 }
             }
+        }
+
+        if ( ( requested & GpuFeatureSupportFlagsBits::TaskShaders ) != 0 ) {
+            requested |= GpuFeatureSupportFlagsBits::MeshShaders;
         }
 
         // A window always enables request for presentation

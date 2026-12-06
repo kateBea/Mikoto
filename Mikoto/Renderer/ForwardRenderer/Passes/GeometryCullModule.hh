@@ -33,6 +33,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryMeshDraws.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/Core/MeshRenderData.hh>
 #include <Renderer/Core/SparseBufferUpload.hh>
@@ -143,6 +144,7 @@ namespace mikoto::renderer {
         glm::ivec4 mIridescenceTextureInfo{ -1, -1, 0, 0 };
         // KHR_texture_transform: two affine UV rows per MapType.
         eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
+        material::ColorGradientSettings mColorGradient{};
     };
 
     // Geometry information
@@ -203,6 +205,7 @@ namespace mikoto::renderer {
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
         MeshletStreams mMeshlets{};
+        MeshletStreams mOrderedMeshlets{};
         core::u32 mMeshletOffset{};
     };
 
@@ -213,6 +216,37 @@ namespace mikoto::renderer {
         core::u32 mMeshletOffset{};
         core::u32 mColorSeed{};
         MeshletStreams mMeshlets{};
+    };
+
+
+    // Shared with MeshletDebug_Helpers.slang. Dispatch and culling use the same
+    // arena addresses and stable geometry/primitive identities.
+    struct MeshletDrawParameters {
+        core::u64 mGeometry{};
+        core::u64 mSkinning{};
+        core::u64 mAttributes{};
+        core::u64 mCamera{};
+        core::u64 mMaterials{};
+        core::u64 mMeshlets{};
+        core::u64 mMeshletVertices{};
+        core::u64 mMeshletTriangles{};
+        core::u64 mTriangleMeshletIds{};
+        core::u64 mDrawCommands{};
+        core::u32 mDrawIndex{};
+        core::u32 mFirstInstance{};
+        core::u32 mMeshletOffset{};
+        core::u32 mJobCount{};
+        core::u32 mColorSeed{};
+        core::u32 mSampler{};
+        core::u64 mVisibleMeshlets{};
+        core::u64 mCullFrame{};
+        core::u32 mMeshletCount{};
+        core::u32 mCullMode{};
+    };
+
+    struct MeshletCullBatch {
+        MeshletDrawParameters mParameters{};
+        core::u32 mStreamOffset{};
     };
 
     class GeometryAllocator {
@@ -285,7 +319,17 @@ namespace mikoto::renderer {
         FGBufferHandle mSkinningBuffer{};
         FGBufferHandle mSkinningCacheBuffer{};
         FGBufferHandle mAttributeBuffer{};
-        FGBufferHandle mMeshletBuffer{};// Allocated only for the optional meshlet view.
+        FGBufferHandle mMeshletCullFrame{};
+        FGBufferHandle mVisibleMeshlets{};
+        FGBufferHandle mMeshletDispatchOffsets{};
+        eastl::vector<MeshletCullBatch> mMeshletCullBatches{};
+        core::u32 mMeshletDispatchCount{};
+        FGBufferHandle mMeshletBuffer{};// Shared by mesh geometry passes and the optional meshlet view.
+        bool mUseMeshShaders{};
+        MeshletCullingMode mMeshCullingMode{ MeshletCullingMode::eCompute };
+        GeometryMeshDrawStream mMeshDraws{};
+        GeometryMeshDrawStream mSeedMeshDraws{};
+        GeometryMeshDrawStream mRecoveryMeshDraws{};
         FGBufferHandle mIndexBuffer{};
 
         FGSamplerHandle mBasicSampler{};
@@ -318,6 +362,8 @@ namespace mikoto::renderer {
         auto RegisterSceneUploadPass( FrameGraph &graph ) -> void;
         auto RegisterSkinningPass( FrameGraph &graph ) -> void;
         auto RegisterFrustumCullPass( FrameGraph &graph ) -> void;
+        // Optional meshlet consumers register this after ordinary instance visibility.
+        auto RegisterMeshletCullPass( FrameGraph &graph, MeshletCullingMode mode ) -> void;
         // Register after the seed depth prepass and before any final geometry consumers.
         auto RegisterOcclusionCullPass( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
 
@@ -334,6 +380,15 @@ namespace mikoto::renderer {
 
         // Draw-level metadata, not an instance traversal. Valid until the next geometry preparation.
         MKT_NODISCARD auto GetMeshletDebugDraws() const -> eastl::vector<MeshletDebugDraw>;
+        MKT_NODISCARD auto GetMeshletCullFrame( CommandContext &context, const GeometryCullModuleInfo &info, bool allowHiZ ) const -> GeometryMeshCullFrame;
+        /** Changes with command membership/order, classification and arena repacking, not with
+         *  camera motion or GPU visibility. Consumers can cache their job layout.
+         */
+        MKT_NODISCARD auto GetMeshDrawRevision() const -> core::u64;
+        MKT_NODISCARD auto GetMeshDrawCommands() const -> std::span<const DrawIndexedIndirectCommand>;
+        MKT_NODISCARD auto GetMeshAllocation( core::u32 firstInstance ) const -> const MeshAllocation &;
+        MKT_NODISCARD auto IsMeshDrawBlended( core::u32 firstInstance ) const -> bool;
+        MKT_NODISCARD auto IsMeshDrawCullable( core::u32 firstInstance ) const -> bool;
 
         MKT_NODISCARD auto HasStylizedContours() const -> bool;
 
@@ -556,6 +611,7 @@ namespace mikoto::renderer {
         core::u32 mFirstChangedDraw{};
 
         // Membership/alpha edits rebuild commands; movement dirties only its mesh batch.
+        core::u64 mMeshDrawRevision{};
         core::u64 mShadowCasterRevision{};
         bool mCommandsDirty{ true };
         bool mHadCullingDebugCamera{};

@@ -286,13 +286,17 @@ namespace mikoto::renderer {
     }
 
 
+    auto DebugOverlayModule::SetPostProcessVolumeDebugEnabled( bool enabled ) -> void {
+        mPostProcessVolumeDebugEnabled = enabled;
+    }
+
     auto DebugOverlayModule::GatherSceneVolumes() -> void {
         MKT_BEGIN_PROFILER();
         mVolumeLines.clear();
         const auto &settings{ mSceneVolumeSettings };
 
         if ( !mScene || !mCamera ||
-             ( !settings.mShowBounds && settings.mWindDebugView == WindDebugView::eDisabled &&
+             ( !mPostProcessVolumeDebugEnabled && !settings.mShowBounds && settings.mWindDebugView == WindDebugView::eDisabled &&
                  !settings.mShowCameraFrustums && !settings.mShowPointLightRanges && !settings.mShowSpotLightRanges ) ) {
             return;
         }
@@ -315,6 +319,59 @@ namespace mikoto::renderer {
                     center + radius * ( right * glm::cos( b ) + up * glm::sin( b ) ), color );
             }
         };
+        if ( mPostProcessVolumeDebugEnabled || settings.mShowBounds ) {
+            const auto contributions{ scene::GetPostProcessVolumes( mScene, mCamera ) };
+            for ( const auto [entity, tag, transform, component]:
+                mScene->GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::PostProcessVolumeComponent>().each() ) {
+                const auto &volume{ component.GetSettings() };
+                if ( !tag.IsActive() || !volume.mEnabled || volume.mUnbound ) {
+                    continue;// An unbound volume covers the world and has no finite box.
+                }
+                if ( !mPostProcessVolumeDebugEnabled && settings.mSelectedOnly && tag.GetGuid() != settings.mSelectedEntity ) {
+                    continue;
+                }
+                float weight{};
+                for ( const auto &contribution: contributions ) {
+                    if ( contribution.mEntityID == tag.GetGuid() ) {
+                        weight = contribution.mWeight;
+                        break;
+                    }
+                }
+                const auto &world{ transform.GetWorldTransform() };
+                const core::float4 inactive{ .12f, .55f, .9f, 1.0f };
+                const core::float4 active{ .25f, 1.0f, .25f, 1.0f };
+                const auto color{ glm::mix( inactive, active, weight ) };
+                const auto box{ [&]( const core::float3 &halfExtent, const core::float4 &lineColor ) {
+                    eastl::array<core::float3, 8> corners{};
+                    for ( core::u32 corner{}; corner < corners.size(); ++corner ) {
+                        const core::float3 sign{ corner & 1 ? 1.0f : -1.0f, corner & 2 ? 1.0f : -1.0f, corner & 4 ? 1.0f : -1.0f };
+                        corners[corner] = core::float3{ world * core::float4{ sign * halfExtent, 1.0f } };
+                    }
+                    for ( core::u32 corner{}; corner < corners.size(); ++corner ) {
+                        for ( core::u32 axis{ 1 }; axis <= 4; axis <<= 1 ) {
+                            if ( ( corner & axis ) == 0 ) {
+                                line( corners[corner], corners[corner | axis], lineColor );
+                            }
+                        }
+                    }
+                } };
+                box( volume.mHalfExtent, color );
+                if ( volume.mBlendDistance > 0.0f ) {
+                    const core::float3 scale{ glm::length( core::float3{ world[0] } ),
+                        glm::length( core::float3{ world[1] } ), glm::length( core::float3{ world[2] } ) };
+                    // This outer box is a conservative envelope of the rounded
+                    // world-distance falloff, not another activation boundary.
+                    box( volume.mHalfExtent + volume.mBlendDistance / glm::max( scale, core::float3{ .001f } ),
+                        core::float4{ core::float3{ color } * .45f, 1.0f } );
+                }
+            }
+        }
+        // A post-process-only diagnostic visits the small volume view above,
+        // without traversing every mesh instance in a large runtime scene.
+        if ( !settings.mShowBounds && settings.mWindDebugView == WindDebugView::eDisabled &&
+             !settings.mShowCameraFrustums && !settings.mShowPointLightRanges && !settings.mShowSpotLightRanges ) {
+            return;
+        }
         GatherWindAreas();
 
         // Reuse the palette storage; only read it after a successful build.

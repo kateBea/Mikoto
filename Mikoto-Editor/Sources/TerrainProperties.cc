@@ -16,6 +16,7 @@
 
 #include <Application/PropertyWidgets.hh>
 #include <Application/TerrainProperties.hh>
+#include <Application/MaterialProperties.hh>
 
 #include <Assets/AssetRegistryService.hh>
 
@@ -164,6 +165,7 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
+        changed |= DrawColorGradient( surface.mElevationGradient, GradientDomain::eTerrain );
         if ( changed ) {
             landscape.SetSurfaceSettings( surface );
         }

@@ -25,6 +25,17 @@
 #include <Material/VolumeMaterial.hh>
 
 namespace mikoto::material {
+
+    auto VolumeMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
+        mColorGradient = settings;
+        SanitizeColorGradient( mColorGradient );
+    }
+
+    auto VolumeMaterial::GetColorGradient() const -> const ColorGradientSettings & {
+        return mColorGradient;
+    }
+
+
     using namespace mikoto::core;
 
     static auto VolumeVector( const float3 &value ) -> YAML::Node {
@@ -168,6 +179,7 @@ namespace mikoto::material {
 
     VolumeMaterial::VolumeMaterial( const VolumeMaterial &other )
         : mName{ other.mName },
+          mColorGradient{ other.mColorGradient },
           mSettings{ other.mSettings },
           mCloudAuthoring{ other.mCloudAuthoring },
           mGridDimensions{ other.mGridDimensions },
@@ -348,6 +360,7 @@ namespace mikoto::material {
         root["Type"] = "VolumeMaterial";
         root["Name"] = mName.c_str();
         auto node{ root["Material"] };
+        node["ColorGradient"] = SerializeColorGradient( mColorGradient );
         node["DensityModel"] = as<u32>( s.mDensityModel );
         node["Absorption"] = VolumeVector( s.mAbsorption );
         node["Scattering"] = VolumeVector( s.mScattering );
@@ -479,6 +492,7 @@ namespace mikoto::material {
 
         // Restore into a candidate; a malformed grid must not partially replace an asset.
         auto candidate{ Ref<VolumeMaterial>::New( root["Name"].as<std::string>( "Volume Material" ).c_str() ) };
+        candidate->SetColorGradient( DeserializeColorGradient( node["ColorGradient"], candidate->mColorGradient ) );
         auto s{ candidate->mSettings };
         s.mDensityModel = as<VolumeDensityModel>( node["DensityModel"].as<u32>( 0 ) );
         s.mAbsorption = ReadVolumeVector( node["Absorption"], s.mAbsorption );
@@ -611,6 +625,7 @@ namespace mikoto::material {
 
         mName = eastl::move( candidate->mName );
         mSettings = candidate->mSettings;
+        mColorGradient = candidate->mColorGradient;
         mCloudAuthoring = eastl::move( candidate->mCloudAuthoring );
         mGridDimensions = candidate->mGridDimensions;
         mGridHash = candidate->mGridHash;

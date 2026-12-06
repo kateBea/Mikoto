@@ -17,19 +17,21 @@
 
 #include <mutex>
 
-#include <EASTL/deque.h>
 #include <EASTL/atomic.h>
-#include <EASTL/vector.h>
-#include <EASTL/string.h>
+#include <EASTL/deque.h>
+#include <EASTL/fixed_vector.h>
+#include <EASTL/functional.h>
 #include <EASTL/memory.h>
 #include <EASTL/optional.h>
-#include <EASTL/unique_ptr.h>
 #include <EASTL/shared_ptr.h>
-#include <EASTL/functional.h>
+#include <EASTL/string.h>
 #include <EASTL/string_view.h>
-#include <EASTL/fixed_vector.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <volk.h>
+
+#include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -48,7 +50,6 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Rhi/CommandList.hh>
-#include <Renderer/Rhi/CommandListResources.hh>
 
 #include <Renderer/Rhi/Vulkan/VulkanDlss.hh>
 #include <Renderer/Rhi/Vulkan/VulkanBuffer.hh>
@@ -179,6 +180,36 @@ namespace mikoto::renderer::vulkan {
         ankerl::unordered_dense::map<rhi::IBuffer*, eastl::fixed_vector<eastl::unique_ptr<GpuUploadAllocation>, kMaxSubAllocations>> mSubAllocations{};
     };
 
+    struct RecordedTextureUsage {
+        rhi::TextureSubresourceSet mSubresources{};
+        rhi::ResourceUsage mUsage{};
+    };
+
+    struct RecordedResource {
+        rhi::DeviceObjectHandle mResource{};
+        eastl::optional<rhi::ResourceUsage> mUsage{};
+        eastl::vector<RecordedTextureUsage> mTextureUsages{};
+    };
+
+    /** References and fine-grained uses owned by one command-buffer recording. */
+    class CommandListResources {
+    public:
+        auto Reserve( core::usize count ) -> void;
+        auto Retain( const rhi::DeviceObject* resource ) -> void;
+        auto Record( const rhi::BarrierDescription& barriers ) -> void;
+        auto Clear() -> void;
+
+        /** Returns only usage recorded here; first imports need an explicit source scope. */
+        MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
+
+        /** Returns a covering texture use, or no value for unknown/mixed subresources. */
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage>;
+        MKT_NODISCARD auto GetSize() const -> core::usize;
+
+    private:
+        ankerl::unordered_dense::map<const rhi::DeviceObject*, RecordedResource> mResources{};
+    };
+
     struct RecordingContext {
         rhi::CommandListStatistics mStatistics{};
 
@@ -193,7 +224,7 @@ namespace mikoto::renderer::vulkan {
         // Resources that I'm currently using,
         // I keep a strong reference to them to avoid
         // destroying them while this command buffer is still being executed
-        rhi::CommandListResources mResources{};
+        CommandListResources mResources{};
 
         // Suballocations that I'm currently using
         eastl::fixed_vector<GpuUploadAllocation*, 10> mInFlightSubAllocations{};
@@ -201,12 +232,7 @@ namespace mikoto::renderer::vulkan {
 
     class CommandList final : public rhi::ICommandList {
     public:
-        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
-        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
-
         explicit CommandList( rhi::QueueType queueType, rhi::IQueue* queue, core::u32 familyIndex );
-
-        MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
 
         auto Open( const rhi::CommandListBeginDescription& desc ) -> void override;
         auto Close() -> void override;
@@ -214,8 +240,6 @@ namespace mikoto::renderer::vulkan {
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         auto SetBarrier( const rhi::BarrierDescription& description ) -> void override;
-        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser *denoiser ) -> bool override;
-        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser *denoiser, const rhi::DenoiserDispatch &dispatch ) -> rhi::DenoiserResult override;
 
         auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
@@ -264,10 +288,10 @@ namespace mikoto::renderer::vulkan {
 
         auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
         auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
-        auto DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset,
-            core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
+        auto DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset, core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
         auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+        auto DispatchMeshIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
@@ -295,17 +319,22 @@ namespace mikoto::renderer::vulkan {
         auto Build( rhi::IAccelerationStructure* structure ) -> void override;
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
 
+        MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics & override;
+
+        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject *resource ) const -> eastl::optional<rhi::ResourceUsage> override;
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture *texture, const rhi::TextureSubresourceSet &range ) const -> eastl::optional<rhi::ResourceUsage> override;
+
         MKT_NODISCARD auto GetQueueType() const -> rhi::QueueType override;
 
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
-        // Native SDK recordings must retain their device resources until GPU completion.
-        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
+        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser *denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser *denoiser, const rhi::DenoiserDispatch &dispatch ) -> rhi::DenoiserResult override;
 
-        // Vulkan Specifics
         MKT_NODISCARD operator VkCommandBuffer() const;
 
+        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
         auto ValidateSubmission( const rhi::IQueue* queue ) const -> void;
         auto MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void;
         auto ReleaseCompletedResources() -> void;
@@ -313,10 +342,8 @@ namespace mikoto::renderer::vulkan {
         ~CommandList() override;
 
     private:
-
         auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
         auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
-
 
         auto ValidateQueryPool( rhi::IQueryPool* pool ) const -> QueryPool&;
 

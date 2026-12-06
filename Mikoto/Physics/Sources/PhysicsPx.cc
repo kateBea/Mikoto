@@ -14,11 +14,67 @@
 
 #include <Physics/PhysicsPx.hh>
 
+#if defined( MIKOTO_ENABLE_PHYSX )
+
+#include <common/PxTolerancesScale.h>
+#include <foundation/PxPhysicsVersion.h>
+
+#include <Core/Exception.hh>
+#include <Core/Profiler.hh>
+
 namespace mikoto::physics {
 
+    PhysicsPx::~PhysicsPx() {
+        Shutdown();
+    }
+
     auto PhysicsPx::Initialize() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( IsInitialized() ) {
+            return;
+        }
+
+        try {
+            // The foundation borrows these callbacks until after the SDK is released.
+            // https://github.com/NVIDIA-Omniverse/PhysX/blob/ovphysx-0.5.11/physx/snippets/snippethelloworld/SnippetHelloWorld.cpp
+            mFoundation = PxCreateFoundation( PX_PHYSICS_VERSION, mAllocator, mErrorCallback );
+            if ( !mFoundation ) {
+                MKT_THROW_RUNTIME_ERROR( "Could not initialize the PhysX foundation." );
+            }
+
+            mPhysics = PxCreatePhysics( PX_PHYSICS_VERSION, *mFoundation, physx::PxTolerancesScale{} );
+            if ( !mPhysics ) {
+                MKT_THROW_RUNTIME_ERROR( "Could not initialize the PhysX SDK." );
+            }
+
+            mIsInitialized = true;
+        } catch ( ... ) {
+            Shutdown();
+            throw;
+        }
     }
 
     auto PhysicsPx::Shutdown() -> void {
+        MKT_BEGIN_PROFILER();
+
+        // Release partial setup too: Initialize may fail before setting the service flag.
+        if ( mPhysics ) {
+            mPhysics->release();
+            mPhysics = nullptr;
+        }
+
+        if ( mFoundation ) {
+            mFoundation->release();
+            mFoundation = nullptr;
+        }
+
+        mIsInitialized = false;
+    }
+
+    auto PhysicsPx::GetPhysics() const -> physx::PxPhysics* {
+        return mPhysics;
     }
 }
+
+#endif// MIKOTO_ENABLE_PHYSX

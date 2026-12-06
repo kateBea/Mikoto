@@ -54,6 +54,8 @@ namespace mikoto::renderer {
         core::u32 mTriangleOffset{};
         core::u32 mVertexCount{};
         core::u32 mTriangleCount{};
+        core::float4 mBoundsCenter{};
+        core::float4 mBoundsExtent{};
     };
 
     struct MeshletTriangle {
@@ -84,6 +86,11 @@ namespace mikoto::renderer {
         ~MeshRenderData() override = default;
 
         MKT_NODISCARD auto GetMeshletStreams() const -> const MeshletStreams &;
+        /** Consecutive original triangles with shared vertices. Triangle records
+         *  are packed uint32 indices; the optimized stream uses MeshletTriangle.
+         *  Both refer into GetMeshletData(); ordered streams have no ID sidecar.
+         */
+        MKT_NODISCARD auto GetOrderedMeshletStreams() const -> const MeshletStreams &;
         MKT_NODISCARD auto GetMeshletData() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetAttributes() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetIndices() const -> eastl::span<const core::u32>;
@@ -97,9 +104,11 @@ namespace mikoto::renderer {
 
     private:
         auto BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+        auto UpdateMeshletBounds( eastl::span<const core::float3> positions ) -> void;
 
     private:
         MeshletStreams mMeshlets{};
+        MeshletStreams mOrderedMeshlets{};
         eastl::vector<core::ubyte> mMeshletData{};
         eastl::vector<core::u32> mIndices{};
         eastl::vector<core::ubyte> mAttributes{};

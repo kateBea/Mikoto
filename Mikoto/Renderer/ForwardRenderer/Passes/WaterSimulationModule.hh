@@ -22,6 +22,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/WaterSpectrum.hh>
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
@@ -73,7 +74,7 @@ namespace mikoto::renderer {
         auto RegisterFftTransformPass( FrameGraph &graph, core::cstr name, FGPipelineHandle pipeline,
             FGBufferHandle input, FGBufferHandle output, bool columns ) -> void;
         auto RegisterFftGradientsPass( FrameGraph &graph ) -> void;
-        auto RegisterFftGradientMipPasses( FrameGraph &graph ) -> void;
+        auto RegisterFftMipPasses( FrameGraph &graph ) -> void;
         auto PrepareFftInputs( CommandContext &ctx, const WaterSimulationModuleInfo &info ) -> void;
 
     private:
@@ -94,6 +95,7 @@ namespace mikoto::renderer {
     private:
         struct FftPatch {
             scene::WaterSimulationComponent::FftSettings mSettings{};
+            WaterSpectrumBand mBand{};
             core::f64 mTime{};
         };
 
@@ -101,7 +103,7 @@ namespace mikoto::renderer {
         eastl::vector<Plane> mPlanes{};
 
         eastl::vector<FftPatch> mFftPatches{};
-        eastl::vector<scene::WaterSimulationComponent::FftSettings> mUploadedSpectra{};
+        eastl::vector<FftPatch> mUploadedSpectra{};
 
         const scene::Scene *mScene{ nullptr };
         const scene::Camera *mCamera{ nullptr };

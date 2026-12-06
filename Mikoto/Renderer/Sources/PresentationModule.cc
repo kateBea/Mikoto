@@ -138,6 +138,7 @@ namespace mikoto::renderer {
                 return b.Get<PrepassModuleInfo>().mDepthPrepassColorTarget;
             case FinalImageType::ePBRadiance_Output:
                 return b.Get<GeomShadingModuleInfo>().mColorImage;
+            case FinalImageType::ePostProcessVolumes:
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 

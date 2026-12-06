@@ -19,7 +19,8 @@
 
 namespace mikoto::physics {
 
-    // Shared service lifetime for physics backends.
+    // Shared Initialize/Shutdown/IsInitialized contract and state inherited from IService.
+    // Implementations own process-wide SDK resources; scene worlds must shut down first.
     class IPhysicsEngine : public core::IService {
     public:
         ~IPhysicsEngine() override = default;

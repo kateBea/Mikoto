@@ -31,15 +31,15 @@ void main( uint threadId : SV_GroupIndex, uint3 groupId : SV_GroupID,
     OutputVertices<MeshletDebugVertex, kMeshletMaxVertices> outputVertices,
     OutputIndices<uint3, kMeshletMaxTriangles> outputTriangles,
     OutputPrimitives<MeshletDebugPrimitive, kMeshletMaxTriangles> outputPrimitives ) {
-    uint instanceOffset = parameters.mInstanceOffset + groupId.y;
+    uint job = groupId.x;
+    if ( parameters.mCullMode == kMeshletCullCompute ) {
+        job = ( ( BufferReference<uint> )parameters.mVisibleMeshlets )[kMeshletDispatchHeaderWords + groupId.x];
+    }
+    uint instanceIndex = parameters.mFirstInstance + job / parameters.mMeshletCount;
+    uint meshletId = parameters.mMeshletOffset + job % parameters.mMeshletCount;
     DrawIndexedIndirectCommand draw = ( ( BufferReference<DrawIndexedIndirectCommand> )parameters.mDrawCommands )[parameters.mDrawIndex];
-
-    // The branch is uniform for the whole workgroup. Culled draws emit nothing;
-    // no vertex reads occur, although launching rejected groups still has a cost.
-    bool isInstanceVisible = instanceOffset < draw.mInstanceCount;
-    uint meshletId = parameters.mMeshletOffset + groupId.x;
+    bool isInstanceVisible = instanceIndex - draw.mFirstInstance < draw.mInstanceCount;
     MeshletDescription meshlet = {};
-
     if ( isInstanceVisible ) {
         meshlet = ( ( BufferReference<MeshletDescription> )parameters.mMeshlets )[meshletId];
     }
@@ -49,7 +49,7 @@ void main( uint threadId : SV_GroupIndex, uint3 groupId : SV_GroupID,
 
     if ( threadId < meshlet.mVertexCount ) {
         uint vertexIndex = ( ( BufferReference<uint> )parameters.mMeshletVertices )[meshlet.mVertexOffset + threadId];
-        outputVertices[threadId] = GetMeshletDebugVertex( parameters, vertexIndex, parameters.mFirstInstance + instanceOffset );
+        outputVertices[threadId] = GetMeshletDebugVertex( parameters, vertexIndex, instanceIndex );
     }
 
     // Threads stride over triangles independently of vertex emission. Packed

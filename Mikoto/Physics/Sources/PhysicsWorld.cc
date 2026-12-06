@@ -860,14 +860,14 @@ namespace mikoto::physics {
             bool mEnabled{};
         };
 
-        const auto &backend{ PhysicSystem::Get()->GetPhysicsBackend() };
+        const auto &engine{ PhysicSystem::Get()->GetJoltEngine() };
         JPH::EPhysicsUpdateError errors{};
         {
             // The callback executes before every internal step. This preserves
             // full-frame rigid-body forces and avoids a large per-frame wind kick.
             ClothWindStepListener wind{ this, &mSimulationInfo->mPhysicsSystem, hasCloth };
             errors = mSimulationInfo->mPhysicsSystem.Update( simulationTime, collisionSteps,
-                mSimulationInfo->mTempAllocator.get(), backend.GetJoltJobSystem() );
+                mSimulationInfo->mTempAllocator.get(), engine.GetJobSystem() );
         }
         ReportUpdateErrors( errors );
 

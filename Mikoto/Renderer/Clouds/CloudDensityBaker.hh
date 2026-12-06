@@ -31,7 +31,7 @@ namespace mikoto::renderer {
     };
 
     // Empty channel names select profile/dimensional_profile, detail_type/detail,
-    // and density_scale/density aliases. Import resolution is bounded to 16..256.
+    // and density_scale/density aliases. VDB import resolution is bounded to 1..256 per axis.
     // The editor imports an owned snapshot on a worker and installs it on the UI thread.
     struct CloudVolumeImportSettings {
         eastl::string mProfileGrid{}, mDetailGrid{}, mDensityGrid{};// Empty selects recognized channel names.

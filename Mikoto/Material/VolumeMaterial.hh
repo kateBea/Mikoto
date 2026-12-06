@@ -20,6 +20,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
 
 #include <Renderer/Clouds/CloudDensityBaker.hh>
@@ -66,6 +67,9 @@ namespace mikoto::material {
 
     class VolumeMaterial final : public IMaterial {
     public:
+        auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
+        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
+
         explicit VolumeMaterial( eastl::string_view name = "Volume Material" );
 
         VolumeMaterial( const VolumeMaterial &other );
@@ -100,6 +104,7 @@ namespace mikoto::material {
 
     private:
         eastl::string mName{};
+        ColorGradientSettings mColorGradient{ .mOptions = core::uint4{ 0u, 6u, 2u, 0u } };
         VolumeSettings mSettings{};
         renderer::CloudAuthoringDescription mCloudAuthoring{};
 

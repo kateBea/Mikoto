@@ -24,8 +24,20 @@
 #include <Core/Service.hh>
 #include <Core/Singleton.hh>
 
+#include <Physics/PhysicsJolt.hh>
 #include <Physics/PhysicsWorld.hh>
-#include <Physics/PhysicsBackend.hh>
+
+#if defined( MIKOTO_ENABLE_PHYSX )
+#include <Physics/PhysicsPx.hh>
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX2D )
+#include <Physics/PhysicsBox2D.hh>
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX3D )
+#include <Physics/PhysicsBox3D.hh>
+#endif
 
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 
@@ -54,17 +66,44 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetDebugRendererSimple() const -> renderer::PhysicsDebugRendererSimple*;
 
         MKT_NODISCARD auto CreatePhysicsWorld(const PhysicsWorldCreateInfo& spec) -> PhysicsWorld*;
-        MKT_NODISCARD auto GetPhysicsBackend() const -> const PhysicsBackend&;
+        /** Borrows an engine owned by this service; scene worlds must not outlive it. */
+        MKT_NODISCARD auto GetJoltEngine() const -> const PhysicsJolt&;
+
+#if defined( MIKOTO_ENABLE_PHYSX )
+        MKT_NODISCARD auto GetPhysXEngine() const -> const PhysicsPx&;
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX2D )
+        MKT_NODISCARD auto GetBox2DEngine() const -> const PhysicsBox2D&;
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX3D )
+        MKT_NODISCARD auto GetBox3DEngine() const -> const PhysicsBox3D&;
+#endif
+
         MKT_NODISCARD auto GetSimulationTarget() const -> scene::Scene *;
 
         ~PhysicSystem() override = default;
 
     private:
         auto InitializeDebugRenderer() -> void;
+        auto ShutdownPhysicsEngines() -> void;
 
         PhysicsWorld* mActiveWorld{};
 
-        PhysicsBackend mPhysicsBackend{};
+        PhysicsJolt mJoltEngine{};
+
+#if defined( MIKOTO_ENABLE_PHYSX )
+        PhysicsPx mPhysXEngine{};
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX2D )
+        PhysicsBox2D mBox2DEngine{};
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX3D )
+        PhysicsBox3D mBox3DEngine{};
+#endif
 
         eastl::unique_ptr<renderer::PhysicsDebugRenderer> mPhysicsDebugRenderer{};
         eastl::unique_ptr<renderer::PhysicsDebugRendererSimple> mPhysicsDebugRendererSimple{};

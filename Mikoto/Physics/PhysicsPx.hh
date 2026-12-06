@@ -15,15 +15,36 @@
 #ifndef MIKOTO_PHYSICS_PHYSICS_PX_HH
 #define MIKOTO_PHYSICS_PHYSICS_PX_HH
 
+#if defined( MIKOTO_ENABLE_PHYSX )
+
+#include <PxPhysics.h>
+#include <extensions/PxDefaultAllocator.h>
+#include <extensions/PxDefaultErrorCallback.h>
+#include <foundation/PxFoundation.h>
+
 #include <Physics/PhysicsEngine.hh>
 
 namespace mikoto::physics {
 
+    /** Owns the PhysX foundation and SDK; scene worlds must shut down first. */
     class PhysicsPx final : public IPhysicsEngine {
     public:
+        ~PhysicsPx() override;
+
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
+
+        /** Borrows the PhysX SDK until Shutdown; nullptr before initialization. */
+        MKT_NODISCARD auto GetPhysics() const -> physx::PxPhysics*;
+
+    private:
+        physx::PxDefaultAllocator mAllocator{};
+        physx::PxDefaultErrorCallback mErrorCallback{};
+        physx::PxFoundation* mFoundation{};
+        physx::PxPhysics* mPhysics{};
     };
 }
+
+#endif// MIKOTO_ENABLE_PHYSX
 
 #endif// MIKOTO_PHYSICS_PHYSICS_PX_HH

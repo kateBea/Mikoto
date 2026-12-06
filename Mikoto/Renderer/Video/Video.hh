@@ -41,6 +41,11 @@ namespace mikoto::renderer {
         bool mRecorded{};
     };
 
+    struct VideoDecodeWork {
+        rhi::VideoDecodeDescription mDescription{};
+        core::Ref<DecodedVideoFrame> mFrame{};
+    };
+
     // Rendering resources belong to a component instance and can serve several view graphs.
     class VideoRenderData final : public core::ReferenceCounted<VideoRenderData> {
     public:
@@ -48,9 +53,13 @@ namespace mikoto::renderer {
 
         auto Prepare() -> void;
         auto UploadBitstream() -> void;
+        /** Drops operations successfully recorded by a view; pending operations remain. */
+        auto ClearRecordedDecodeWork() -> void;
         auto UpdateMaterial( material::SurfaceMaterialHandle source, VideoOutputMap output ) -> void;
         auto MarkPresented( core::u64 generation ) -> void;
 
+        MKT_NODISCARD auto GetDecodeWork() const -> eastl::span<const VideoDecodeWork>;
+        MKT_NODISCARD auto GetBitstream() const -> const core::Ref<VideoBitstream> &;
         MKT_NODISCARD auto GetPlayback() const -> const video::VideoPlaybackHandle&;
         MKT_NODISCARD auto GetCurrentFrame() const -> core::Ref<DecodedVideoFrame>;
         MKT_NODISCARD auto GetOutputTexture() const -> rhi::TextureHandle;
@@ -59,16 +68,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto HasPresented( core::u64 generation ) const -> bool;
 
     private:
-        friend class VideoModule;
-
         struct ReferenceSlot {
             rhi::VideoReferencePicture mPicture{};
             bool mUsed{};
-        };
-
-        struct DecodeWork {
-            rhi::VideoDecodeDescription mDescription{};
-            core::Ref<DecodedVideoFrame> mFrame{};
         };
 
         auto ResetDecoder() -> void;
@@ -81,7 +83,7 @@ namespace mikoto::renderer {
         eastl::vector<core::Ref<DecodedVideoFrame>> mFramePool{};
         eastl::deque<core::Ref<DecodedVideoFrame>> mDisplayQueue{};
         eastl::vector<ReferenceSlot> mDpb{};
-        eastl::vector<DecodeWork> mDecodeWork{};
+        eastl::vector<VideoDecodeWork> mDecodeWork{};
         core::Ref<DecodedVideoFrame> mCurrentFrame{};
         material::SurfaceMaterialHandle mOriginalMaterial{};
         material::SurfaceMaterialHandle mPlaybackMaterial{};

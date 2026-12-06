@@ -22,6 +22,7 @@
 #include <EASTL/fixed_vector.h>
 
 #include <Core/Core.hh>
+#include <Core/CVar.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
@@ -319,17 +320,36 @@ namespace mikoto::renderer {
         const bool meshShadersAvailable{ device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
             device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) };
 
-        if ( meshShadersAvailable ) {
+        const bool useHardwareMesh{ meshShadersAvailable && mUseMeshShaderDebugView };
+        MeshletCullingMode cullingMode{ MeshletCullingMode::eCompute };
+        if ( const auto *registry{ core::CVarRegistry::GetPtr() } ) {
+            const auto mode{ registry->GetValue<eastl::string>( "meshlet_culling", eastl::string{ "compute" } ) };
+            if ( mode == "off" ) {
+                cullingMode = MeshletCullingMode::eDisabled;
+            }
+            else if ( mode == "task" && device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) &&
+                      device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) ) {
+                cullingMode = MeshletCullingMode::eTask;
+            }
+        }
+        if ( useHardwareMesh && mGeometry ) {
+            mGeometry->RegisterMeshletCullPass( graph, cullingMode );
+        }
+
+        if ( useHardwareMesh ) {
             pipeline.mShaders.erase( FGStageType::eVertex );
             pipeline.SetName( "Meshlets_MeshShader_Pipeline" );
-            pipeline.PushShader( "MeshletDebug_Mesh.slang", FGStageType::eMesh );
+            pipeline.PushShader( cullingMode == MeshletCullingMode::eTask ? "MeshletDebug_TaskMesh.slang" : "MeshletDebug_Mesh.slang", FGStageType::eMesh );
+            if ( cullingMode == MeshletCullingMode::eTask ) {
+                pipeline.PushShader( "MeshletCull_Task.slang", FGStageType::eTask );
+            }
             info.mMeshPipeline = graph.Create( pipeline );
         }
 
         graph.RegisterPass(
             "Meshlets_Debug",
             FGPassType::eGraphics,
-            [meshShadersAvailable]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+            [useHardwareMesh, cullingMode]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
                 const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
                 const auto &data{ blackboard.Get<MeshletDebugViewData>() };
                 const auto declareGeometry{ [&]( FGPipelineStage stage ) {
@@ -342,10 +362,26 @@ namespace mikoto::renderer {
                 } };
                 declareGeometry( FGPipelineStage::eVertexShader );
 
-                if ( meshShadersAvailable ) {
+                if ( useHardwareMesh ) {
                     declareGeometry( FGPipelineStage::eMeshShader );
                     builder.UseResource( geometry.mMeshletBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
                     builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
+                    if ( cullingMode == MeshletCullingMode::eCompute ) {
+                        builder.UseResource( geometry.mVisibleMeshlets, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
+                        builder.UseResource( geometry.mVisibleMeshlets, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+                    }
+                    else if ( cullingMode == MeshletCullingMode::eTask ) {
+                        declareGeometry( FGPipelineStage::eTaskShader );
+                        for ( auto buffer: { geometry.mMeshletBuffer, geometry.mIndirectBuffer, geometry.mMeshletCullFrame } ) {
+                            builder.UseResource( buffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
+                        }
+                        if ( geometry.mOcclusionFrameBuffer.mHandle ) {
+                            builder.UseResource( geometry.mOcclusionFrameBuffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
+                            for ( core::u32 level{}; level < geometry.mHiZLevelCount; ++level ) {
+                                builder.UseResource( geometry.mHiZLevels[level], FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
+                            }
+                        }
+                    }
                 }
 
                 builder.UseResource( geometry.mMeshletBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
@@ -355,34 +391,17 @@ namespace mikoto::renderer {
                 builder.UseResource( data.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
                 builder.UseResource( data.mDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
             },
-            [this, meshShadersAvailable]( CommandContext &context, core::Blackboard &blackboard ) {
+            [this, useHardwareMesh]( CommandContext &context, core::Blackboard &blackboard ) {
                 if ( !mMeshletDebugViewEnabled || !mGeometry ) {
                     return;
                 }
 
                 const auto &data{ blackboard.Get<MeshletDebugViewData>() };
                 const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
-                const bool useMeshShader{ meshShadersAvailable && mUseMeshShaderDebugView };
+                const bool useMeshShader{ useHardwareMesh };
                 // Shared with MeshletDebug_Helpers.slang; arena-relative metadata
                 // is resolved against the current storage after any growth/repack.
-                struct Parameters {
-                    core::u64 mGeometry{};
-                    core::u64 mSkinning{};
-                    core::u64 mAttributes{};
-                    core::u64 mCamera{};
-                    core::u64 mMaterials{};
-                    core::u64 mMeshlets{};
-                    core::u64 mMeshletVertices{};
-                    core::u64 mMeshletTriangles{};
-                    core::u64 mTriangleMeshletIds{};
-                    core::u64 mDrawCommands{};
-                    core::u32 mDrawIndex{};
-                    core::u32 mFirstInstance{};
-                    core::u32 mMeshletOffset{};
-                    core::u32 mInstanceOffset{};
-                    core::u32 mColorSeed{};
-                    core::u32 mSampler{};
-                } parameters{
+                MeshletDrawParameters parameters{
                     .mGeometry = context.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
                     .mSkinning = context.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
                     .mAttributes = context.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
@@ -401,6 +420,24 @@ namespace mikoto::renderer {
                     .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
                 context.BindPipeline( useMeshShader ? data.mMeshPipeline : data.mIndexedPipeline );
 
+                if ( useMeshShader ) {
+                    constexpr core::u32 taskGroupSize{ 32 };
+                    for ( const auto &batch: geometry.mMeshletCullBatches ) {
+                        context.PushConstants( batch.mParameters );
+                        if ( batch.mParameters.mCullMode == core::as<core::u32>( MeshletCullingMode::eCompute ) ) {
+                            context.DispatchMeshIndirect( geometry.mVisibleMeshlets, batch.mStreamOffset );
+                        }
+                        else if ( batch.mParameters.mCullMode == core::as<core::u32>( MeshletCullingMode::eTask ) ) {
+                            context.DispatchMesh( ( batch.mParameters.mJobCount + taskGroupSize - 1 ) / taskGroupSize, 1, 1 );
+                        }
+                        else {
+                            context.DispatchMesh( batch.mParameters.mJobCount, 1, 1 );
+                        }
+                    }
+                    context.EndRender();
+                    return;
+                }
+
                 const auto meshletArena{ context.GetDeviceBufferAddress( geometry.mMeshletBuffer ) };
 
                 for ( const auto &draw: mGeometry->GetMeshletDebugDraws() ) {
@@ -413,37 +450,12 @@ namespace mikoto::renderer {
                     parameters.mFirstInstance = draw.mFirstInstance;
                     parameters.mColorSeed = draw.mColorSeed;
 
-                    if ( !useMeshShader ) {
-                        context.PushConstants( parameters );
-                        context.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                            .SetIndexBuffer( geometry.mIndexBuffer )
-                            .SetBuffer( geometry.mIndirectBuffer )
-                            .SetFirstDraw( draw.mDrawIndex )
-                            .SetDrawCount( 1 ) );
-                        continue;
-                    }
-
-                    // Bound each axis and the total workgroups conservatively for
-                    // both APIs. The shader rejects batches culled by the existing
-                    // frustum/Hi-Z passes; there is no CPU visibility readback.
-                    // This first path deliberately has no task-stage meshlet compaction.
-                    constexpr core::u32 maxDispatchGroups{ 65'535 };
-
-                    for ( core::u32 meshlet{}; meshlet < draw.mMeshlets.mCount; ) {
-                        const auto meshletCount{ eastl::min( maxDispatchGroups, draw.mMeshlets.mCount - meshlet ) };
-                        const auto instanceLimit{ maxDispatchGroups / meshletCount };
-                        parameters.mMeshletOffset = meshlet;
-
-                        for ( core::u32 instance{}; instance < draw.mInstanceCount; ) {
-                            const auto instanceCount{ eastl::min( instanceLimit, draw.mInstanceCount - instance ) };
-                            parameters.mInstanceOffset = instance;
-                            context.PushConstants( parameters );
-                            context.DispatchMesh( meshletCount, instanceCount, 1 );
-                            instance += instanceCount;
-                        }
-
-                        meshlet += meshletCount;
-                    }
+                    context.PushConstants( parameters );
+                    context.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometry.mIndexBuffer )
+                        .SetBuffer( geometry.mIndirectBuffer )
+                        .SetFirstDraw( draw.mDrawIndex )
+                        .SetDrawCount( 1 ) );
                 }
 
                 context.EndRender();

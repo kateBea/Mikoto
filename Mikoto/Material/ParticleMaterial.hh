@@ -29,6 +29,7 @@
 #include <Filesystem/File.hh>
 #include <Filesystem/Path.hh>
 
+#include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
 #include <Material/MaterialGraph.hh>
 
@@ -43,6 +44,9 @@ namespace mikoto::material {
 
     class ParticleMaterial final : public IMaterial {
     public:
+        auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
+        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
+
         explicit ParticleMaterial( eastl::string_view name = "ParticleMaterial" );
         explicit ParticleMaterial( const ParticleMaterialDescription &description );
 
@@ -80,6 +84,7 @@ namespace mikoto::material {
 
     private:
         eastl::string mName{};
+        ColorGradientSettings mColorGradient{ .mOptions = core::uint4{ 0u, 5u, 2u, 0u } };
         core::float4 mColor{ 1.0f };
         bool mBloomEnabled{};
         core::f32 mBloomIntensity{ 4.0f };

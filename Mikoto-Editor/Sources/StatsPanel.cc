@@ -37,6 +37,7 @@
 
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/GpuQueryProfiler.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -147,6 +148,38 @@ namespace mikoto::editor {
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_TABLE_CHART, mPanelName );
     }
 
+    auto StatsPanel::CaptureFrameTimings() -> void {
+        const auto *system{ RenderSystem::GetPtr() };
+        if ( system ) {
+            ( void )mCpuHistory.Push( core::as<core::f32>( system->GetCpuFrameMilliseconds() / 1000.0 ) );
+        }
+        // Stats describes the Scene renderer, matching the resolution/entity
+        // information below. The separate Game view has its own GPU Stats view.
+        const auto *profiler{ mState && mState->mEditorRenderer ? mState->mEditorRenderer->GetGpuProfiler() : nullptr };
+        if ( profiler != mTimingProfiler || ( profiler && profiler->GetSnapshot().mSubmission < mTimingSubmission ) ) {
+            mGpuHistory.Clear();
+            mTimingSubmission = 0;
+            mLastGpuSampleTime = 0;
+            mTimingProfiler = profiler;
+        }
+        if ( profiler ) {
+            const auto &snapshot{ profiler->GetSnapshot() };
+            if ( snapshot.mSubmission != mTimingSubmission ) {
+                mTimingSubmission = snapshot.mSubmission;
+                if ( snapshot.mHasTiming && mGpuHistory.Push( core::as<core::f32>( snapshot.mFrameMilliseconds / 1000.0 ) ) ) {
+                    mLastGpuSampleTime = core::TimeService::Get()->GetTime();
+                }
+            }
+        }
+        // Never label a stopped or replaced view with an old bottleneck result.
+        constexpr core::f64 kGpuSampleTimeoutSeconds{ 2.0 };
+        if ( mGpuHistory.Count() && core::TimeService::Get()->GetTime() - mLastGpuSampleTime > kGpuSampleTimeoutSeconds ) {
+            mGpuHistory.Clear();
+        }
+        mCpuFrames = mCpuHistory.Summarize();
+        mGpuFrames = mGpuHistory.Summarize();
+    }
+
     auto StatsPanel::Capture() -> void {
         MKT_BEGIN_PROFILER();
         mFrames = mHistory.Summarize();
@@ -234,6 +267,9 @@ namespace mikoto::editor {
             return;
         }
 
+        if ( !mPaused ) {
+            CaptureFrameTimings();
+        }
         if ( !mPaused && mHistory.Push( timeStep ) ) {
             mElapsed += timeStep;
 
@@ -258,6 +294,10 @@ namespace mikoto::editor {
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "stats_reset_history", "Reset history" ).c_str() ) ) {
                 mHistory.Clear();
                 mFrames = {};
+                mCpuHistory.Clear();
+                mGpuHistory.Clear();
+                mCpuFrames = {};
+                mGpuFrames = {};
                 mElapsed = 0;
                 mHeapHistoryWrite = 0;
                 mHeapHistoryCount = 0;
@@ -313,6 +353,19 @@ namespace mikoto::editor {
         }
 
         if ( Metrics( "FrameMetrics" ) ) {
+            const auto unavailable{ MKT_LOC( "stats_unavailable" ) };
+            Row( MKT_LOC( "stats_cpu_frame_time" ).c_str(), mCpuFrames.mCount ? string::Format( "{:.2f} ms", mCpuFrames.mAverageMs ).c_str() : unavailable.c_str(),
+                MKT_LOC( "stats_cpu_frame_time_help" ).c_str() );
+            Row( MKT_LOC( "stats_gpu_frame_time" ).c_str(), mGpuFrames.mCount ? string::Format( "{:.2f} ms", mGpuFrames.mAverageMs ).c_str() : unavailable.c_str(),
+                MKT_LOC( "stats_gpu_frame_time_help" ).c_str() );
+            auto bottleneck{ unavailable };
+            if ( mCpuFrames.mCount && mGpuFrames.mCount ) {
+                // A small dead band avoids toggling CPU/GPU labels on normal jitter.
+                constexpr core::f64 kBottleneckRatio{ 1.1 };
+                bottleneck = mGpuFrames.mAverageMs > mCpuFrames.mAverageMs * kBottleneckRatio ? MKT_LOC( "stats_gpu_bound" ).c_str() :
+                    mCpuFrames.mAverageMs > mGpuFrames.mAverageMs * kBottleneckRatio ? MKT_LOC( "stats_cpu_bound" ).c_str() : MKT_LOC( "stats_balanced" ).c_str();
+            }
+            Row( MKT_LOC( "stats_frame_bound_by" ).c_str(), bottleneck.c_str(), MKT_LOC( "stats_frame_bound_help" ).c_str() );
             Row( MKT_LOC( "stats_median" ).c_str(), string::Format( "{:.2f} ms", mFrames.mMedianMs ).c_str() );
             Row( MKT_LOC( "stats_95th_percentile" ).c_str(), string::Format( "{:.2f} ms", mFrames.mP95Ms ).c_str() );
             Row( MKT_LOC( "stats_worst_frame" ).c_str(), string::Format( "{:.2f} ms", mFrames.mWorstMs ).c_str() );

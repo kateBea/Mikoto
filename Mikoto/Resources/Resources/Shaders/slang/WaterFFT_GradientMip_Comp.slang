@@ -17,6 +17,9 @@
 
 struct WaterFftGradientMipParameters {
     RWBufferReference<float4> mGradients;
+    RWBufferReference<float4> mDisplacement;
+    uint mDisplacementSourceOffset;
+    uint mDisplacementTargetOffset;
     uint mSourceOffset;
     uint mTargetOffset;
     uint mSourceResolution;
@@ -35,6 +38,14 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     // Keep source and destination levels in disjoint ranges of the same patch.
     // Each graph pass exposes one completed level to the following reduction.
     uint2 source = thread.xy * 2;
+    float4 displacement = 0;
+    for ( uint tap = 0; tap < kWaterFftMipReductionSamples; ++tap ) {
+        uint2 coordinate = source + uint2( tap & 1, tap >> 1 );
+        displacement += parameters.mDisplacement[parameters.mDisplacementSourceOffset +
+            coordinate.y * parameters.mSourceResolution + coordinate.x] / kWaterFftMipReductionSamples;
+    }
+    parameters.mDisplacement[parameters.mDisplacementTargetOffset +
+        thread.y * parameters.mTargetResolution + thread.x] = displacement;
     uint destination = parameters.mTargetOffset +
         ( thread.y * parameters.mTargetResolution + thread.x ) * kWaterFftGradientComponents;
     for ( uint component = 0; component < kWaterFftGradientComponents; ++component ) {

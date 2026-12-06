@@ -18,6 +18,7 @@
 #include <EASTL/vector.h>
 
 #include <Core/Types.hh>
+#include <Material/ColorGradient.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
 
@@ -46,9 +47,10 @@ namespace mikoto::renderer {
         core::uint4 mCloudPattern{}; // Formation count, seed, reserved.
         core::float4 mCloudProfile{};// Form, profile depth, formation scale, variation.
         core::float4 mCloudWeather{};// Frequency, coverage/type/height variation.
+        material::ColorGradientSettings mColorGradient{};
     };
 
-    static_assert( sizeof( VolumeRecord ) == 256 );
+    static_assert( sizeof( VolumeRecord ) == 256 + sizeof( material::ColorGradientSettings ) );
 
     struct VolumeModuleInfo {
         FGBufferHandle mData{};

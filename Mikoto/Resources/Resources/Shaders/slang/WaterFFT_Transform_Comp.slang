@@ -69,8 +69,10 @@ void main( uint3 group : SV_GroupID, uint lane : SV_GroupIndex ) {
 
     // Transpose on output so both axes read contiguous data. The second pass restores
     // X/Z order and writes the real-valued displacement field for the water shaders.
-    uint firstOut = parameters.mSampleOffset + WaterFftIndex( uint2( line, lane ) );
-    uint secondOut = parameters.mSampleOffset + WaterFftIndex( uint2( line, second ) );
+    uint outputOffset = parameters.mColumns != 0 ?
+        GetWaterFftDisplacementPatchOffset( parameters.mSampleOffset ) : parameters.mSampleOffset;
+    uint firstOut = outputOffset + WaterFftIndex( uint2( line, lane ) );
+    uint secondOut = outputOffset + WaterFftIndex( uint2( line, second ) );
     float4 firstValue = samples[lane];
     float4 secondValue = samples[second];
 

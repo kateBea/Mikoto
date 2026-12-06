@@ -40,6 +40,10 @@ namespace mikoto::renderer {
                 return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::ResolveDest : renderer::rhi::TextureLayoutBits::ResolveSource;
             case FGPipelineStage::ePresent:
                 return renderer::rhi::TextureLayoutBits::Present;
+            case FGPipelineStage::eVideoDecodeOutput:
+                return rhi::TextureLayoutBits::VideoDecodeOutput;
+            case FGPipelineStage::eVideoDecodeReference:
+                return rhi::TextureLayoutBits::VideoDecodeReference;
             default:
                 return renderer::rhi::TextureLayoutBits::General;
         }

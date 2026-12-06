@@ -2960,7 +2960,7 @@ namespace mikoto::editor {
 
     auto EditorLayer::ActivateProject( project::ProjectHandle project, scene::Scene *scene ) -> void {
         MKT_BEGIN_PROFILER();
-        project->RestoreMainCamera( *mEditorCamera );
+        project->RestoreMainCamera( *mEditorCamera, scene );
         mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory(), project->GetCacheDirectory() );
 
         ActivateScene( scene, project->GetScenePath() );
@@ -2971,7 +2971,7 @@ namespace mikoto::editor {
             filesystem::Path{ mProject->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scripts" } );
         mEditorState->mHasProject = true;
         mEditorState->mSandboxMode = false;
-        mProject->SetMainCamera( mEditorCamera.get() );
+        mProject->SetMainCamera( mEditorCamera.get(), mEditorState->mActiveScene );
         mEditorState->mEditorRenderer->ApplySettings( mProject->GetSceneRendererSettings() );
         mEditorState->mResolution = mProject->GetSceneRendererSettings().mResolution;
         mWorkflowError.clear();
@@ -2998,7 +2998,7 @@ namespace mikoto::editor {
         // Called only by explicit saves. Preserve the manifest's last saved
         // scene path when saving settings on exit. Capture the editor camera,
         // never Play's camera.
-        mProject->SetMainCamera( mEditorCamera.get() );
+        mProject->SetMainCamera( mEditorCamera.get(), mEditorState->mActiveScene );
         mProject->SetSceneRendererSettings( mEditorState->mEditorRenderer->GetSettings() );
         mProject->Serialize( mProject->GetLocation() );
     }
@@ -3073,6 +3073,11 @@ namespace mikoto::editor {
         physics::PhysicSystem::Get()->SetSimulationTarget( scene );
         mEditorState->mActiveScene = scene;
         mEditorState->mActiveScenePath = path;
+        if ( mProject ) {
+            // Keep the editor camera's external volume reference on the active
+            // scene; do not retain an outgoing scene through project settings.
+            mProject->SetMainCamera( mEditorCamera.get(), scene );
+        }
 
         ApplySceneEnvironment( *scene );
 

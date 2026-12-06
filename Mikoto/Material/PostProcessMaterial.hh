@@ -22,8 +22,10 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
 #include <Material/MaterialGraph.hh>
+#include <Material/PostProcessSettings.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Postprocess/Bloom.hh>
@@ -53,6 +55,9 @@ namespace mikoto::material {
     // See the PostProcessModule in the frame graph
     class PostProcessMaterial final : public IMaterial {
     public:
+        auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
+        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
+
         explicit PostProcessMaterial( eastl::string_view name = "PostProcessMaterial" );
         explicit PostProcessMaterial( const PostProcessMaterialDescription& desc );
 
@@ -67,6 +72,18 @@ namespace mikoto::material {
         auto SetContrast( core::f32 value ) -> void;
         auto SetSaturation( core::f32 value ) -> void;
         auto SetTintColor( const core::float4& value ) -> void;
+
+        auto SetColorCorrectionSettings( const ColorCorrectionSettings &settings ) -> void;
+        MKT_NODISCARD auto GetColorCorrectionSettings() const -> const ColorCorrectionSettings &;
+
+        auto SetColorGradingSettings( const ColorGradingSettings &settings ) -> void;
+        MKT_NODISCARD auto GetColorGradingSettings() const -> const ColorGradingSettings &;
+
+        auto SetFilmGrainSettings( const FilmGrainSettings &settings ) -> void;
+        MKT_NODISCARD auto GetFilmGrainSettings() const -> const FilmGrainSettings &;
+
+        auto SetLensDistortionSettings( const LensDistortionSettings &settings ) -> void;
+        MKT_NODISCARD auto GetLensDistortionSettings() const -> const LensDistortionSettings &;
 
         auto SetStage( PostProcessStage stage ) -> void;
         auto SetFilmGrainEnabled( bool enabled ) -> void;
@@ -106,10 +123,15 @@ namespace mikoto::material {
 
     private:
         eastl::string mName{};
+        ColorGradientSettings mColorGradient{ .mOptions = core::uint4{ 0u, 8u, 2u, 0u } };
         core::f32 mContrast{ 1.0f };
         core::f32 mSaturation{ 1.0f };
         core::float4 mTintColor{ 1.0f };
 
+        ColorCorrectionSettings mColorCorrection{};
+        ColorGradingSettings mColorGrading{};
+        FilmGrainSettings mFilmGrain{};
+        LensDistortionSettings mLensDistortion{};
         bool mFilmGrainEnabled{};
         renderer::BloomSettings mBloom{ .mEnabled = false };
         renderer::ChromaticAberrationSettings mChromaticAberration{};

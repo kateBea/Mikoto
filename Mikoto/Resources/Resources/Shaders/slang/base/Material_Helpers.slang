@@ -41,6 +41,8 @@ static const float MIN_ROUGHNESS = 0.04;
 // ============================================================================
 // Structs
 // ============================================================================
+#include "ColorGradient_Helpers.slang"
+
 struct MaterialParameters {
     float4 mBaseColorFactor;
     float4 mEmissiveFactor;
@@ -112,7 +114,18 @@ struct MaterialParameters {
 
     // KHR_texture_transform: two affine UV rows per MapType.
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
+    ColorGradientSettings mColorGradient;
 };
+
+// Surface gradients tint albedo only. Coverage stays with authored material/
+// texture alpha, preserving identical depth, shadow, picking and shaded coverage.
+float3 GetSurfaceGradientTint( MaterialParameters material, float2 uv, float3 world ) {
+    if ( material.mColorGradient.mOptions.x == 0 ) {
+        return 1.0;
+    }
+    float coordinate = GetColorGradientCoordinate( material.mColorGradient, uv, world, 0.0, 0.0, 0.0, 0.0 );
+    return lerp( float3( 1.0 ), EvaluateColorGradient( material.mColorGradient, coordinate ).rgb, material.mColorGradient.mRange.z );
+}
 
 float2 GetMaterialTextureUV( MaterialParameters material, uint map, float2 uv ) {
     return GetTextureTransformUV( material.mTextureTransforms, map, uv );

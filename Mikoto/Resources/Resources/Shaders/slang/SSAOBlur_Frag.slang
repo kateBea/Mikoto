@@ -19,6 +19,7 @@
 
 #include "base/Base.slang"
 #include "base/Memory_Helpers.slang"
+
 // The bilateral AO filter covers a 5x5 pixel neighborhood.
 static const int kSsaoBlurRadius = 2;
 

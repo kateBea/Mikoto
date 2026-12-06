@@ -26,6 +26,7 @@
 #include <Core/Core.hh>
 #include <Core/ReferenceCounted.hh>
 #include <Core/Types.hh>
+#include <Material/ColorGradient.hh>
 
 #include <Renderer/Grass/Grass.hh>
 
@@ -97,6 +98,7 @@ namespace mikoto::renderer {
         TerrainSurfaceSettings();
 
         GrassSettings mGrass{};
+        material::ColorGradientSettings mElevationGradient{ .mRange = core::float4{ 0.0f, 100.0f, 1.0f, 0.0f }, .mOptions = core::uint4{ 0u, 3u, 2u, 0u } };
         eastl::array<TerrainSurfaceLayer, kTerrainSurfaceLayerCount> mLayers{};
         
         core::f32 mBlendWidth{ .1f };

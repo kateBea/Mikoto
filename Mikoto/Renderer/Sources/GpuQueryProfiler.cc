@@ -28,6 +28,10 @@ namespace mikoto::renderer {
         mEnabled = enabled;
     }
 
+    auto GpuQueryProfiler::SetFrameTimingEnabled( bool enabled ) -> void {
+        mFrameTimingEnabled = enabled;
+    }
+
     auto GpuQueryProfiler::IsEnabled() const -> bool {
         return mEnabled;
     }
@@ -45,11 +49,12 @@ namespace mikoto::renderer {
     }
 
     auto GpuQueryProfiler::InitializeSlot( Slot& slot ) -> void {
-        if ( !slot.mTimestamps && mDevice->GetQueryCapabilities( renderer::rhi::QueryType::eTimestamp, renderer::rhi::QueueType::eGraphics ).mSupported ) {
-            slot.mTimestamps = mDevice->CreateQueryPool( { .mType = renderer::rhi::QueryType::eTimestamp, .mCount = 2 + kMaxPasses * 2 } );
+        const core::u32 timestampCount{ mEnabled ? 2 + kMaxPasses * 2 : 2 };
+        if ( ( !slot.mTimestamps || slot.mTimestamps->GetDescription().mCount < timestampCount ) && mDevice->GetQueryCapabilities( renderer::rhi::QueryType::eTimestamp, renderer::rhi::QueueType::eGraphics ).mSupported ) {
+            slot.mTimestamps = mDevice->CreateQueryPool( { .mType = renderer::rhi::QueryType::eTimestamp, .mCount = timestampCount } );
         }
 
-        if ( !slot.mStatistics ) {
+        if ( mEnabled && !slot.mStatistics ) {
             const renderer::rhi::QueryType type{ mDevice->GetQueryCapabilities( renderer::rhi::QueryType::eMeshShader, renderer::rhi::QueueType::eGraphics ).mSupported ? renderer::rhi::QueryType::eMeshShader : renderer::rhi::QueryType::ePipelineStatistics };
 
             if ( mDevice->GetQueryCapabilities( type, renderer::rhi::QueueType::eGraphics ).mSupported ) {
@@ -96,7 +101,7 @@ namespace mikoto::renderer {
                 }
             }
 
-            if ( slot.mStatistics && !slot.mStatistics->TryGetResult( 0, *slot.mFence, slot.mCompletion, snapshot.mStatistics ) ) {
+            if ( slot.mCaptureDetails && slot.mStatistics && !slot.mStatistics->TryGetResult( 0, *slot.mFence, slot.mCompletion, snapshot.mStatistics ) ) {
                 continue;
             }
 
@@ -114,7 +119,7 @@ namespace mikoto::renderer {
         try {
             Collect();
 
-            if ( !mEnabled ) {
+            if ( !mEnabled && !mFrameTimingEnabled ) {
                 return;
             }
 
@@ -129,22 +134,26 @@ namespace mikoto::renderer {
 
                 InitializeSlot( slot );
 
-                if ( !slot.mTimestamps && !slot.mStatistics ) {
+                if ( !slot.mTimestamps && ( !mEnabled || !slot.mStatistics ) ) {
                     mError = "This backend exposes no usable timing or pipeline statistics queries.";
                     mEnabled = false;
+                    mFrameTimingEnabled = false;
                     return;
                 }
 
                 slot.mFence = completion;
                 slot.mPassNames.clear();
                 slot.mPassActive = false;
+                slot.mCaptureDetails = mEnabled;
 
+                // Pools are reused only after their submission fence has completed.
+                // The ordinary runtime path writes just the two frame endpoints.
                 if ( slot.mTimestamps ) {
                     commands.Reset( slot.mTimestamps.GetPtr() );
                     commands.WriteTimestamp( slot.mTimestamps.GetPtr(), 0 );
                 }
 
-                if ( slot.mStatistics ) {
+                if ( slot.mCaptureDetails && slot.mStatistics ) {
                     commands.Reset( slot.mStatistics.GetPtr() );
                     commands.BeginQuery( slot.mStatistics.GetPtr(), 0 );
                 }
@@ -158,11 +167,12 @@ namespace mikoto::renderer {
         } catch ( const std::exception& error ) {
             mError = error.what();
             mEnabled = false;
+            mFrameTimingEnabled = false;
         }
     }
 
     auto GpuQueryProfiler::BeginPass( renderer::rhi::ICommandList& commands, eastl::string_view name ) -> void {
-        if ( !mRecording || !mRecording->mTimestamps ) {
+        if ( !mRecording || !mRecording->mCaptureDetails || !mRecording->mTimestamps ) {
             return;
         }
 
@@ -195,7 +205,7 @@ namespace mikoto::renderer {
 
         EndPass( commands );
 
-        if ( mRecording->mStatistics ) {
+        if ( mRecording->mCaptureDetails && mRecording->mStatistics ) {
             commands.EndQuery( mRecording->mStatistics.GetPtr(), 0 );
             commands.Resolve( mRecording->mStatistics.GetPtr(), 0, 1 );
         }

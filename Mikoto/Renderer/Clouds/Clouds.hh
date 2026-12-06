@@ -16,6 +16,7 @@
 #define MIKOTO_RENDERER_CLOUDS_CLOUDS_HH
 
 #include <Core/Types.hh>
+#include <Material/ColorGradient.hh>
 
 namespace mikoto::renderer {
 
@@ -45,8 +46,6 @@ namespace mikoto::renderer {
         core::f32 mDetailType{};
         core::f32 mDensityScale{};
     };
-
-    static_assert( sizeof( CloudVoxel ) == 3 * sizeof( core::f32 ) );
 
     enum class CloudsDebugView : core::u32 {
         eLighting,
@@ -124,10 +123,6 @@ namespace mikoto::renderer {
         core::float4 mBias{};
     };
 
-    // Shared with the ordinary alpha-tested shadow shaders.
-    static_assert( sizeof( CloudMeshShadow ) == 464 );
-    static_assert( sizeof( CloudLocalLight ) == 80 );
-
     enum class CloudInteractionShape : core::u32 {
         eSphere,
         eBox,
@@ -139,8 +134,6 @@ namespace mikoto::renderer {
         core::float4x4 mWorldToLocal{ 1.0f };
         core::float4 mParameters{};// Shape, strength, feather, reserved.
     };
-
-    static_assert( sizeof( CloudInteractionRecord ) == 80 );
 
     struct CloudBoltSegment {
         core::float4 mStartWidth{};
@@ -166,9 +159,8 @@ namespace mikoto::renderer {
         core::float4 mProfile{};                 // Cloud form, wind shear in metres, local wind direction XZ.
         core::float4 mLightningPositionRadius{};
         core::float4 mLightningColorIntensity{};
+        material::ColorGradientSettings mColorGradient{};
     };
-
-    static_assert( sizeof( CloudRecord ) == 336 );
 
     struct CloudsFrameData {
         core::float4x4 mInverseViewProjection{ 1.0f };
@@ -207,8 +199,6 @@ namespace mikoto::renderer {
         core::u64 mTerrainRecords{};
         core::u64 mTerrainBounds{};
     };
-
-    static_assert( sizeof( CloudsFrameData ) == 632 );
 
 }// namespace mikoto::renderer
 

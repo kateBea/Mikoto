@@ -551,6 +551,19 @@ namespace mikoto::renderer {
     auto PrepassModule::RegisterGBuffer( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
+        auto &meshGeometry{ graph.GetOrCreate<GeometryCullModuleInfo>() };
+        if ( meshGeometry.mUseMeshShaders ) {
+            RegisterGeometryMeshDraws( graph, "GeometryMesh_Final", *mGeometryManagement,
+                meshGeometry.mMeshDraws, meshGeometry.mIndirectBuffer,
+                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
+                    return blackboard.Get<GeometryCullModuleInfo>().mMeshDraws;
+                },
+                [this]() {
+                    return mGeometryManagement->GetMeshDrawCommands();
+                } );
+        }
+
+
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
         auto dimensions{ InferDimensions( mResolution ) };
 
@@ -605,9 +618,19 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .PushShader( "GBuffer_Vert.slang", FGStageType::eVertex )
+            .PushShader( meshGeometry.mUseMeshShaders ? ( meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "GBuffer_TaskMesh.slang" : "GBuffer_Mesh.slang" ) : "GBuffer_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "GBuffer_Frag.slang", FGStageType::ePixel ) };
+        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
+            pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
+        }
         info.mGBufferPipeline = graph.Create( pipelineBuilder );
+        info.mOrderedGBufferPipeline = info.mGBufferPipeline;
+        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
+            pipelineBuilder.SetName( "GBuffer_OrderedMeshPipeline" );
+            pipelineBuilder.mShaders.erase( FGStageType::eTask );
+            pipelineBuilder.PushShader( "GBuffer_Mesh.slang", FGStageType::eMesh );
+            info.mOrderedGBufferPipeline = graph.Create( pipelineBuilder );
+        }
 
         graph.RegisterPass(
             "GBuffer",
@@ -625,17 +648,20 @@ namespace mikoto::renderer {
 
                 builder.UseResource( prepassData.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
 
-                builder.UseResource( cameraPassData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( cameraPassData.mCameraData, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mGeometryBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mSkinningBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mSkinningCacheBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mAttributeBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
                 builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
 
-                if ( geometryData.mIndirectCountBuffer.mHandle ) {
+                if ( geometryData.mUseMeshShaders ) {
+                    UseGeometryMeshDraws( builder, geometryData, geometryData.mMeshDraws, geometryData.mIndirectBuffer );
+                }
+                else if ( geometryData.mIndirectCountBuffer.mHandle ) {
                     builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                     builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                 }
@@ -688,12 +714,32 @@ namespace mikoto::renderer {
                 // Always clear them: particle emission can subsequently load its
                 // attachment even when no material-preview geometry is requested.
                 if ( mGBufferGeometryEnabled || mGeometryManagement->HasStylizedContours() ) {
-                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                        .SetIndexBuffer( geometryData.mIndexBuffer )
-                        .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                        .SetCountBuffer( geometryData.mIndirectCountBuffer )
-                        .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
-                        .SetDrawCount( geometryData.mDrawCount ) );
+                    if ( geometryData.mUseMeshShaders ) {
+                        const auto &stream{ geometryData.mMeshDraws };
+                        const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
+                        auto boundPipeline{ prepassData.mGBufferPipeline };
+                        for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
+                            const auto &draw{ stream.mRecords[record] };
+                            const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ?
+                                prepassData.mOrderedGBufferPipeline : prepassData.mGBufferPipeline };
+                            if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
+                                ctx.BindPipeline( selectedPipeline );
+                                boundPipeline = selectedPipeline;
+                            }
+                            const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
+                            params.mGeometryInfoBufferID = records + offset;
+                            ctx.PushConstants( params );
+                            ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
+                        }
+                    }
+                    else {
+                        ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
+                            .SetIndexBuffer( geometryData.mIndexBuffer )
+                            .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                            .SetCountBuffer( geometryData.mIndirectCountBuffer )
+                            .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
+                            .SetDrawCount( geometryData.mDrawCount ) );
+                    }
                 }
 
                 ctx.EndRender();
@@ -702,6 +748,19 @@ namespace mikoto::renderer {
 
     auto PrepassModule::RegisterDepthPrepass( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+
+        auto &meshGeometry{ graph.GetOrCreate<GeometryCullModuleInfo>() };
+        if ( meshGeometry.mUseMeshShaders ) {
+            RegisterGeometryMeshDraws( graph, "GeometryMesh_Seed", *mGeometryManagement,
+                meshGeometry.mSeedMeshDraws, meshGeometry.mOcclusionSeedIndirectBuffer.mHandle ? meshGeometry.mOcclusionSeedIndirectBuffer : meshGeometry.mIndirectBuffer,
+                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
+                    return blackboard.Get<GeometryCullModuleInfo>().mSeedMeshDraws;
+                },
+                [this]() {
+                    return mGeometryManagement->GetMeshDrawCommands();
+                }, GeometryMeshCullView::eCameraFrustum );
+        }
+
 
         PrepassModuleInfo &info{ graph.GetOrCreate<PrepassModuleInfo>() };
 
@@ -737,9 +796,19 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthTest( true )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .PushShader( "ZPass_Vert.slang", FGStageType::eVertex )
+            .PushShader( meshGeometry.mUseMeshShaders ? ( meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "ZPass_TaskMesh.slang" : "ZPass_Mesh.slang" ) : "ZPass_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "ZPass_Frag.slang", FGStageType::ePixel ) };
+        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
+            pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
+        }
         info.mDepthPrepassPipeline = graph.Create( pipelineBuilder );
+        info.mOrderedDepthPrepassPipeline = info.mDepthPrepassPipeline;
+        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
+            pipelineBuilder.SetName( "ZPass_OrderedMeshPipeline" );
+            pipelineBuilder.mShaders.erase( FGStageType::eTask );
+            pipelineBuilder.PushShader( "ZPass_Mesh.slang", FGStageType::eMesh );
+            info.mOrderedDepthPrepassPipeline = graph.Create( pipelineBuilder );
+        }
 
         graph.RegisterPass(
             "DepthPrePass",
@@ -753,17 +822,21 @@ namespace mikoto::renderer {
                 builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( prepassData.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
 
-                builder.UseResource( cameraPassData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( cameraPassData.mCameraData, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mGeometryBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mSkinningBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mSkinningCacheBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( geometryData.mAttributeBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
 
                 builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
 
-                if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
+                if ( geometryData.mUseMeshShaders ) {
+                    UseGeometryMeshDraws( builder, geometryData, geometryData.mSeedMeshDraws,
+                        geometryData.mOcclusionSeedIndirectBuffer.mHandle ? geometryData.mOcclusionSeedIndirectBuffer : geometryData.mIndirectBuffer );
+                }
+                else if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
                     builder.UseResource( geometryData.mOcclusionSeedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
                 }
                 else if ( geometryData.mIndirectCountBuffer.mHandle ) {
@@ -813,7 +886,26 @@ namespace mikoto::renderer {
 
                 ctx.BindPipeline( prepassData.mDepthPrepassPipeline );
 
-                // Let the shader separate opaque coverage from fractional
+                if ( geometryData.mUseMeshShaders ) {
+                    const auto &stream{ geometryData.mSeedMeshDraws };
+                    const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
+                    auto boundPipeline{ prepassData.mDepthPrepassPipeline };
+                    for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
+                        const auto &draw{ stream.mRecords[record] };
+                        const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ?
+                            prepassData.mOrderedDepthPrepassPipeline : prepassData.mDepthPrepassPipeline };
+                        if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
+                            ctx.BindPipeline( selectedPipeline );
+                            boundPipeline = selectedPipeline;
+                        }
+                        const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
+                        params.mGeometryBufferID = records + offset;
+                        ctx.PushConstants( params );
+                        ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
+                    }
+                }
+                else {
+                    // Let the shader separate opaque coverage from fractional
                 // opacity, rather than discarding whole BLEND meshes here.
                 auto draw{ DrawIndexedIndirectState{}
                     .SetIndexBuffer( geometryData.mIndexBuffer )
@@ -830,6 +922,7 @@ namespace mikoto::renderer {
                 }
 
                 ctx.DrawIndexedIndirect( draw );
+                }
 
                 ctx.EndRender();
             } );

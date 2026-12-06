@@ -28,6 +28,10 @@
 
 #include <Panels/Panel.hh>
 
+namespace mikoto::renderer {
+    class GpuQueryProfiler;
+}
+
 namespace mikoto::editor {
     struct EditorState;
 
@@ -46,6 +50,7 @@ namespace mikoto::editor {
 
     private:
         auto Capture() -> void;
+        auto CaptureFrameTimings() -> void;
         auto DrawSystemInfo() -> void;
         auto DrawPerformance() -> void;
         auto DrawSceneInfo() -> void;
@@ -94,6 +99,13 @@ namespace mikoto::editor {
 
         FrameHistory mHistory{};
         FrameSummary mFrames{};
+        FrameHistory mCpuHistory{};
+        FrameHistory mGpuHistory{};
+        FrameSummary mCpuFrames{};
+        FrameSummary mGpuFrames{};
+        const renderer::GpuQueryProfiler *mTimingProfiler{};
+        core::u64 mTimingSubmission{};
+        core::f64 mLastGpuSampleTime{};
 
         core::f32 mElapsed{};
         core::f32 mIntervalUpdate{ 0.5f };

@@ -84,8 +84,6 @@ namespace mikoto::material {
     }
 
     auto SkyboxMaterial::SetEquirectangular( asset::AssetHandle<asset::Texture> texture ) -> void {
-        MKT_BEGIN_PROFILER();
-
         if ( !texture.IsReady() ) {
             return;
         }
@@ -94,27 +92,22 @@ namespace mikoto::material {
     }
 
     auto SkyboxMaterial::SetFace( SkyboxFace face, asset::AssetHandle<asset::Texture> texture ) -> void {
-        MKT_BEGIN_PROFILER();
         mCubeFaces[face] = texture;
     }
 
     auto SkyboxMaterial::SetType( SkyboxType type ) -> void {
-        MKT_BEGIN_PROFILER();
         mType = type;
     }
 
     auto SkyboxMaterial::IsType( SkyboxType type ) const -> bool {
-        MKT_BEGIN_PROFILER();
         return mType == type;
     }
 
     auto SkyboxMaterial::GetType() const -> SkyboxType {
-        MKT_BEGIN_PROFILER();
         return mType;
     }
 
     auto SkyboxMaterial::GetFace( SkyboxFace face ) const -> renderer::rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
         const auto found{ mCubeFaces.find( face ) };
         const auto resource{ found == mCubeFaces.end() ? core::Ref<asset::Texture>{} : found->second.GetIfReady() };
         return resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
@@ -125,7 +118,6 @@ namespace mikoto::material {
     }
 
     auto SkyboxMaterial::GetEquirectangular() const -> renderer::rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
         const auto resource{ mEquirectangular.GetIfReady() };
         return resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
     }
@@ -140,7 +132,6 @@ namespace mikoto::material {
     }
 
     auto SkyboxMaterial::SetAmbientScale( core::f32 scale ) -> void {
-        MKT_BEGIN_PROFILER();
         mAmbientScale = scale;
     }
 
@@ -148,15 +139,20 @@ namespace mikoto::material {
         MKT_BEGIN_PROFILER();
 
         switch ( mType ) {
-            case SkyboxType::eCubeFaces:
+            case SkyboxType::eCubeFaces: {
                 if ( mCubeFaces.size() != 6 ) {
                     return false;
                 }
 
                 // Six entries alone are insufficient: each semantic face must
                 // be present, otherwise projection can reuse stale cube layers.
-                for ( const auto face: { SkyboxFace::eFront, SkyboxFace::eBack, SkyboxFace::eLeft,
-                          SkyboxFace::eRight, SkyboxFace::eTop, SkyboxFace::eBottom } ) {
+                std::initializer_list faces{
+                    SkyboxFace::eFront, SkyboxFace::eBack,
+                    SkyboxFace::eLeft, SkyboxFace::eRight,
+                    SkyboxFace::eTop, SkyboxFace::eBottom
+                };
+
+                for ( const auto face: faces ) {
                     const auto found{ mCubeFaces.find( face ) };
 
                     if ( found == mCubeFaces.end() || !found->second.IsReady() ) {
@@ -165,6 +161,7 @@ namespace mikoto::material {
                 }
 
                 return true;
+            }
             case SkyboxType::eEquirectangular:
                 return mEquirectangular.IsReady();
             default:;
@@ -174,7 +171,6 @@ namespace mikoto::material {
     }
 
     auto SkyboxMaterial::GetAmbientScale() const -> core::f32 {
-        MKT_BEGIN_PROFILER();
         return mAmbientScale;
     }
 
@@ -209,6 +205,7 @@ namespace mikoto::material {
                 }
             }
         } };
+
         relativize( relativize, root["Material"] );
 
         // Publish the complete document before updating the material's source path.
@@ -308,12 +305,10 @@ namespace mikoto::material {
     }
 
     auto SkyboxMaterial::GetName() const -> const eastl::string& {
-        MKT_BEGIN_PROFILER();
         return mName;
     }
 
     auto SkyboxMaterial::SetName( const eastl::string_view newName ) -> void {
-        MKT_BEGIN_PROFILER();
         mName = newName;
     }
 
@@ -331,6 +326,7 @@ namespace mikoto::material {
                 data["Images"].push_back( image );
             }
         } };
+
         append( GetEquirectangularAsset(), -1 );
 
         for ( core::i32 face{}; face < 6; ++face ) {
@@ -352,6 +348,7 @@ namespace mikoto::material {
 
         SetType( static_cast<SkyboxType>( skyType ) );
         SetAmbientScale( ambient );
+
         const auto images{ node["Images"] };
 
         if ( images && !images.IsSequence() ) {

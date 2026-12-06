@@ -14,7 +14,6 @@
 
 #include <bit>
 #include <cmath>
-#include <random>
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
@@ -37,6 +36,7 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
+#include <Renderer/ForwardRenderer/WaterSpectrum.hh>
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
@@ -50,7 +50,7 @@ namespace mikoto::renderer {
 
     using namespace mikoto::core;
 
-    static constexpr u32 kFftResolution{ 256 };// Keep in sync with WaterFFT_Helpers.slang.
+    static constexpr u32 kFftResolution{ kWaterSpectrumResolution };// Keep in sync with WaterFFT_Helpers.slang.
     static constexpr u32 kFftTileSize{ 8 };
     static constexpr u32 kFftSampleCount{ kFftResolution * kFftResolution };
     static constexpr u32 kFftGradientComponents{ 2 };
@@ -60,6 +60,7 @@ namespace mikoto::renderer {
     // Keep the appearance flags in sync with WaterScreenSpace_Helpers.slang.
     static constexpr u32 kWaterScreenReflections{ 128u };
     static constexpr u32 kWaterScreenRefraction{ 256u };
+    static constexpr u32 kWaterAdaptiveGeometry{ 512u };
     static constexpr f64 kFftLoopSeconds{ 600.0 };// Frequencies are snapped to this period.
 
     // Keep these records in sync with base/Water_Helpers.slang. Using float4
@@ -76,7 +77,8 @@ namespace mikoto::renderer {
         core::uint4 mGeometry{};    // first vertex, first index, columns, overlay flags
         core::uint4 mSimulation{};  // first wave, count, simulation type, FFT sample offset
         core::float4 mDebugPreviewColor{};
-        core::float4 mFft{};// reciprocal patch length, remaining lanes reserved
+        core::float4 mFft{};// Reciprocal cascade lengths XYZ, active cascade count W.
+        core::float4 mGeometryLod{};// Local camera XZ and focus radii XZ.
         core::float4x4 mWorldToLocal{};
         core::float4 mBounds{};
         core::float4 mScattering{};
@@ -94,7 +96,7 @@ namespace mikoto::renderer {
         core::float4 mScreenSpace{};
     };
 
-    static_assert( sizeof( WaterSurfaceGPU ) == 432 );
+    static_assert( sizeof( WaterSurfaceGPU ) == 448 );
 
     struct WaterFftSpectrumParameters {
         core::u64 mInitialSpectrum{};
@@ -104,6 +106,7 @@ namespace mikoto::renderer {
         core::f32 mPatchLength{};
         core::f32 mTime{};
         core::f32 mChoppiness{};
+        core::f32 mDepth{};
     };
 
     struct WaterFftTransformParameters {
@@ -127,59 +130,6 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::Structured |
                            rhi::BufferUsageFlagsBits::CopyDest | rhi::BufferUsageFlagsBits::CopySource )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-    }
-
-    // Tessendorf §3.4 builds h0 from a Phillips spectrum and independent Gaussian samples.
-    // https://3dmodelizm.ru/ext/graphics.ucsd.edu/courses/rendering/2005/jdewall/tessendorf.pdf
-    // Arm's sample likewise builds the initial spectrum on the CPU and evolves it on the GPU.
-    // https://arm-software.github.io/opengl-es-sdk-for-android/ocean_f_f_t.html
-    static auto GenerateWaterSpectrum( const scene::WaterSimulationComponent::FftSettings &settings,
-        eastl::vector<core::float2> &spectrum ) -> void {
-        constexpr f32 shortWaveDampingFraction{ 0.001f };
-        constexpr f32 opposingWaveEnergy{ 0.07f };// Weaker waves travelling against the wind.
-        constexpr f32 phillipsScale{ 0.008f };    // Artist amplitude scales the resulting height.
-
-        const f32 angle{ glm::radians( settings.mWindDirection ) };
-        const core::float2 wind{ glm::cos( angle ), glm::sin( angle ) };
-        const f32 largestWave{ settings.mWindSpeed * settings.mWindSpeed / kWaterGravity };
-        const f32 dampingLength{ largestWave * shortWaveDampingFraction };
-        const f32 waveNumberStep{ glm::two_pi<f32>() / settings.mPatchLength };
-
-        // A fixed seed reproduces the same patch when the scene is reopened.
-        std::mt19937 random{ settings.mSeed };
-        std::normal_distribution<f32> gaussian{ 0.0f, 1.0f };
-        spectrum.assign( kFftSampleCount, core::float2{} );
-
-        if ( largestWave == 0.0f || settings.mAmplitude == 0.0f ) {
-            return;
-        }
-
-        // Store frequencies in natural FFT order with zero at index zero.
-        for ( u32 row{}; row < kFftResolution; ++row ) {
-            for ( u32 column{}; column < kFftResolution; ++column ) {
-                // Skip Nyquist lines. Their sign is ambiguous for horizontal displacement.
-                constexpr u32 nyquist{ kFftResolution / 2 };
-                if ( ( row == 0 && column == 0 ) || row == nyquist || column == nyquist ) {
-                    continue;
-                }
-
-                const i32 x{ as<i32>( column ) - ( column > nyquist ? as<i32>( kFftResolution ) : 0 ) };
-                const i32 z{ as<i32>( row ) - ( row > nyquist ? as<i32>( kFftResolution ) : 0 ) };
-                const core::float2 waveNumber{ core::float2{ as<f32>( x ), as<f32>( z ) } * waveNumberStep };
-                const f32 waveNumberSquared{ glm::dot( waveNumber, waveNumber ) };
-                const f32 alignment{ glm::dot( waveNumber * glm::inversesqrt( waveNumberSquared ), wind ) };
-
-                const f32 longWaveFalloff{ std::exp( -1.0f / ( waveNumberSquared * largestWave * largestWave ) ) };
-                const f32 shortWaveFalloff{ std::exp( -waveNumberSquared * dampingLength * dampingLength ) };
-                const f32 directionWeight{ alignment * alignment * ( alignment < 0.0f ? opposingWaveEnergy : 1.0f ) };
-                const f32 power{ phillipsScale * longWaveFalloff * shortWaveFalloff * directionWeight /
-                                 ( waveNumberSquared * waveNumberSquared ) };
-
-                // Delta k accounts for the frequency sample area. The IFFT evaluates the Fourier sum directly.
-                const f32 scale{ settings.mAmplitude * waveNumberStep * std::sqrt( 0.5f * power ) };
-                spectrum[row * kFftResolution + column] = core::float2{ gaussian( random ), gaussian( random ) } * scale;
-            }
-        }
     }
 
     WaterSimulationModule::WaterSimulationModule( rhi::RenderResolution resolution )
@@ -350,7 +300,7 @@ namespace mikoto::renderer {
         RegisterFftRowsPass( graph );
         RegisterFftColumnsPass( graph );
         RegisterFftGradientsPass( graph );
-        RegisterFftGradientMipPasses( graph );
+        RegisterFftMipPasses( graph );
         RegisterCoastPass( graph );
 
         graph.RegisterPass(
@@ -676,9 +626,10 @@ namespace mikoto::renderer {
                         .mOutput = output,
                         .mInitialOffset = offset,
                         .mOutputOffset = offset,
-                        .mPatchLength = patch.mSettings.mPatchLength,
+                        .mPatchLength = patch.mBand.mPatchLength,
                         .mTime = as<f32>( std::fmod( patch.mTime, kFftLoopSeconds ) ),
-                        .mChoppiness = patch.mSettings.mChoppiness
+                        .mChoppiness = patch.mSettings.mChoppiness,
+                        .mDepth = patch.mSettings.mSpectrum == scene::WaterSpectrumType::eTma ? patch.mSettings.mWaterDepth : 0.0f
                     };
 
                     ctx.PushConstants( params );
@@ -764,7 +715,7 @@ namespace mikoto::renderer {
                         .mDisplacement = displacement,
                         .mGradients = gradients,
                         .mSampleOffset = index * kFftSampleCount,
-                        .mInverseDoubleSpacing = kFftResolution / ( 2.0f * mFftPatches[index].mSettings.mPatchLength )
+                        .mInverseDoubleSpacing = kFftResolution / ( 2.0f * mFftPatches[index].mBand.mPatchLength )
                     };
 
                     ctx.PushConstants( params );
@@ -773,7 +724,7 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto WaterSimulationModule::RegisterFftGradientMipPasses( FrameGraph &graph ) -> void {
+    auto WaterSimulationModule::RegisterFftMipPasses( FrameGraph &graph ) -> void {
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "Water_FftGradientMipPipeline" )
             .SetPipelineType( rhi::PipelineType::eCompute )
@@ -793,8 +744,9 @@ namespace mikoto::renderer {
                     // A storage write includes read-modify-write access. Each
                     // dependent level is a separate graph pass, so graph barriers
                     // expose the previous level before this pass reads it.
-                    builder.UseResource( blackboard.Get<WaterSimulationModuleInfo>().mFftGradients,
-                        FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                    const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
+                    builder.UseResource( info.mFftGradients, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                    builder.UseResource( info.mFftDisplacement, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
                 },
                 [this, pipeline, sourceResolution, targetResolution, sourceOffset, targetOffset]( CommandContext &ctx, core::Blackboard &blackboard ) {
                     if ( mFftPatches.empty() ) {
@@ -808,12 +760,18 @@ namespace mikoto::renderer {
                         const auto patchOffset{ patch * kFftGradientSampleCount };
                         struct Parameters {
                             core::u64 mGradients{};
+                            core::u64 mDisplacement{};
+                            core::u32 mDisplacementSourceOffset{};
+                            core::u32 mDisplacementTargetOffset{};
                             core::u32 mSourceOffset{};
                             core::u32 mTargetOffset{};
                             core::u32 mSourceResolution{};
                             core::u32 mTargetResolution{};
                         } parameters{
                             .mGradients = ctx.GetDeviceBufferAddress( info.mFftGradients ),
+                            .mDisplacement = ctx.GetDeviceBufferAddress( info.mFftDisplacement ),
+                            .mDisplacementSourceOffset = patchOffset + sourceOffset,
+                            .mDisplacementTargetOffset = patchOffset + targetOffset,
                             .mSourceOffset = ( patchOffset + sourceOffset ) * kFftGradientComponents,
                             .mTargetOffset = ( patchOffset + targetOffset ) * kFftGradientComponents,
                             .mSourceResolution = sourceResolution,
@@ -839,7 +797,7 @@ namespace mikoto::renderer {
         const bool spectrumReplaced{ ctx.EnsureBufferCapacity( info.mFftInitialSpectrum, samples * sizeof( core::float2 ) ) };
         ctx.EnsureBufferCapacity( info.mFftSpectrum, samples * sizeof( core::float4 ) );
         ctx.EnsureBufferCapacity( info.mFftRows, samples * sizeof( core::float4 ) );
-        ctx.EnsureBufferCapacity( info.mFftDisplacement, samples * sizeof( core::float4 ) );
+        ctx.EnsureBufferCapacity( info.mFftDisplacement, mFftPatches.size() * kFftGradientSampleCount * sizeof( core::float4 ) );
         // Each patch stores base tangents followed by their complete filtered pyramid.
         // The extra levels add one third of the original gradient payload.
         ctx.EnsureBufferCapacity( info.mFftGradients,
@@ -851,20 +809,19 @@ namespace mikoto::renderer {
         eastl::vector<core::float2> spectrum{};
 
         for ( usize index{}; index < mFftPatches.size(); ++index ) {
-            const auto &settings{ mFftPatches[index].mSettings };
+            const auto &patch{ mFftPatches[index] };
+            auto settings{ patch.mSettings };
+            settings.mChoppiness = 0.0f;// Only evolution uses choppiness; h0 stays reusable.
             auto &uploaded{ mUploadedSpectra[index] };
-
-            // Choppiness and time only affect spectrum evolution. Reuse h0 across frames.
-            if ( index < cachedCount && settings.mPatchLength == uploaded.mPatchLength &&
-                 settings.mWindSpeed == uploaded.mWindSpeed && settings.mWindDirection == uploaded.mWindDirection &&
-                 settings.mAmplitude == uploaded.mAmplitude && settings.mSeed == uploaded.mSeed ) {
+            if ( index < cachedCount && settings == uploaded.mSettings && patch.mBand == uploaded.mBand ) {
                 continue;
             }
 
-            GenerateWaterSpectrum( settings, spectrum );
+            GenerateWaterSpectrum( settings, patch.mBand, spectrum );
             const auto bytes{ spectrum.size() * sizeof( core::float2 ) };
             mUploads.Copy( info.mFftInitialSpectrum, index * bytes, spectrum.data(), bytes );
-            uploaded = settings;
+            uploaded.mSettings = settings;
+            uploaded.mBand = patch.mBand;
         }
     }
 
@@ -1060,20 +1017,28 @@ namespace mikoto::renderer {
                                    ( appearance.mUnderwaterScatteringEnabled ? 8u : 0u ) | ( appearance.mCausticsEnabled ? 16u : 0u ) |
                                    ( appearance.mDepthBasedRefractionEnabled ? 32u : 0u ) | ( appearance.mInfiniteOcean ? 64u : 0u ) |
                                    ( appearance.mScreenSpaceReflectionsEnabled ? kWaterScreenReflections : 0u ) |
-                                   ( appearance.mScreenSpaceRefractionEnabled ? kWaterScreenRefraction : 0u );
+                                   ( appearance.mScreenSpaceRefractionEnabled ? kWaterScreenRefraction : 0u ) |
+                                   ( appearance.mAdaptiveGeometry ? kWaterAdaptiveGeometry : 0u );
 
             const auto *simulation{ mScene->GetRegistry().try_get<scene::WaterSimulationComponent>( plane.mEntity ) };
 
             if ( simulation && simulation->GetType() == scene::WaterSimulationType::eFastFourierTransform ) {
                 const auto &settings{ simulation->GetFftSettings() };
-                const auto sampleOffset{ as<u32>( mFftPatches.size() ) * kFftSampleCount };
                 surface.mSimulation.z = as<u32>( scene::WaterSimulationType::eFastFourierTransform );
-                surface.mSimulation.w = sampleOffset;
-                surface.mFft.x = 1.0f / settings.mPatchLength;
+                surface.mSimulation.w = as<u32>( mFftPatches.size() ) * kFftSampleCount;
+                surface.mFft.w = as<f32>( settings.mCascadeCount );
 
-                mFftPatches.push_back( FftPatch{
-                    .mSettings = settings,
-                    .mTime = simulation->GetTime() } );
+                for ( u32 cascade{}; cascade < settings.mCascadeCount; ++cascade ) {
+                    const auto band{ GetWaterSpectrumBand( settings, cascade ) };
+                    surface.mFft[cascade] = 1.0f / band.mPatchLength;
+                    auto cascadeSettings{ settings };
+                    // Independent deterministic phases prevent correlated tiling between scales.
+                    cascadeSettings.mSeed += cascade * 0x9e3779b9u;
+                    mFftPatches.push_back( FftPatch{
+                        .mSettings = cascadeSettings,
+                        .mBand = band,
+                        .mTime = simulation->GetTime() } );
+                }
             }
             else if ( simulation ) {
                 const auto count{ static_cast<core::u32>( simulation->GetWaveCount() ) };
@@ -1097,6 +1062,10 @@ namespace mikoto::renderer {
             const core::float2 cell{ 1.0f / glm::length( core::float3{ surface.mWorld[0] } ),
                 1.0f / glm::length( core::float3{ surface.mWorld[2] } ) };
             const auto localCamera{ surface.mWorldToLocal * core::float4{ mCamera ? mCamera->GetPosition() : core::float3{}, 1.0f } };
+            // A monotone sinh distribution preserves finite edges and spends the
+            // existing vertex budget near the camera without CPU mesh regeneration.
+            const f32 focusRadius{ glm::clamp( appearance.mGeometryFocusRadius, 1.0f, 200.0f ) };
+            surface.mGeometryLod = { localCamera.x, localCamera.z, cell * focusRadius };
             const core::float2 origin{ glm::floor( core::float2{ localCamera.x, localCamera.z } / cell ) * cell - cell * 256.0f };
             const auto time{ simulation ? simulation->GetTime() : 0.0 };
             const auto delta{ time - plane.mCoastTime };

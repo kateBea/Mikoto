@@ -2322,6 +2322,25 @@ namespace mikoto::scene {
     };
 
 
+    /** Spatial post-processing policy. Material assets stay reusable; placement,
+     *  priority and exposure overrides belong to the scene instance.
+     */
+    class PostProcessVolumeComponent {
+    public:
+        explicit PostProcessVolumeComponent( material::MaterialHandle material = {} );
+        auto SetSettings( const PostProcessVolumeSettings &settings ) -> void;
+        auto SetMaterial( material::MaterialHandle material ) -> void;
+        auto SetSceneMaterialEntityID( core::u64 entityID ) -> void;
+        MKT_NODISCARD auto GetSettings() const -> const PostProcessVolumeSettings &;
+        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
+        MKT_NODISCARD auto GetSceneMaterialEntityID() const -> core::u64;
+
+    private:
+        PostProcessVolumeSettings mSettings{};
+        material::MaterialHandle mMaterial{};
+        core::u64 mSceneMaterialEntityID{};
+    };
+
     class PostProcessMaterialComponent {
     public:
         explicit PostProcessMaterialComponent( material::MaterialHandle material = {} );
@@ -2458,6 +2477,8 @@ namespace mikoto::scene {
     /** Coastal appearance and homogeneous water medium; distances are metres. */
     struct WaterAppearanceSettings {
         bool mInfiniteOcean{};
+        bool mAdaptiveGeometry{ true };
+        core::f32 mGeometryFocusRadius{ 20.0f };// World metres around the camera projection.
         bool mDepthBasedRefractionEnabled{ true };
         bool mScreenSpaceReflectionsEnabled{ true };
         bool mScreenSpaceRefractionEnabled{ true };
@@ -2545,6 +2566,12 @@ namespace mikoto::scene {
         eFastFourierTransform,
     };
 
+    enum class WaterSpectrumType : core::u32 {
+        ePhillips,
+        eJonswap,
+        eTma,
+    };
+
     class WaterSimulationComponent {
     public:
         static constexpr core::usize kMaxWaves{ 64 };
@@ -2562,6 +2589,17 @@ namespace mikoto::scene {
             core::f32 mAmplitude{ 1.0f };
             core::f32 mChoppiness{ 1.0f };
             core::u32 mSeed{ 1 };
+            WaterSpectrumType mSpectrum{ WaterSpectrumType::eJonswap };
+            core::u32 mCascadeCount{ 3 };
+            core::f32 mWindFetch{ 100000.0f };// Metres travelled by the wind over water.
+            core::f32 mPeakEnhancement{ 3.3f };
+            core::f32 mDirectionalSpread{ 8.0f };// Cosine-power concentration; higher is narrower.
+            core::f32 mWaterDepth{ 100.0f };// Representative depth for TMA, not a local bathymetry solver.
+            core::f32 mSwellHeight{ .75f };// Significant wave height, before the amplitude multiplier.
+            core::f32 mSwellPeriod{ 10.0f };// Seconds.
+            core::f32 mSwellDirection{ 30.0f };
+
+            auto operator==( const FftSettings & ) const -> bool = default;
         };
 
         struct WaterWave {

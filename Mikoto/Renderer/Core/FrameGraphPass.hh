@@ -32,11 +32,9 @@
 
 namespace mikoto::renderer {
     class CommandContext;
+    class FGNodeBuilder;
 
-    struct FGRuntimeTextureUse {
-        FGResourceTrack mUsage{};
-        eastl::function<void( eastl::vector<rhi::TextureHandle>& )> mResolveTextures{};
-    };
+    using FGFrameResourceSetup = eastl::function<void( FGNodeBuilder &, core::Blackboard & )>;
 
     struct FrameGraphPass {
         eastl::string mName{};
@@ -63,7 +61,10 @@ namespace mikoto::renderer {
         eastl::fixed_vector<eastl::string, kMaxSuccessors> mSuccessors{};
 
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mResourceUsages{};
-        eastl::vector<FGRuntimeTextureUse> mRuntimeTextureUses{};
+        // Re-evaluated before recording, independently of persistent GPU creation.
+        FGFrameResourceSetup mFrameResourceSetup{};
+        ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mFrameResourceUsages{};
+        ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mPreviousFrameResourceUsages{};
 
         core::u32 mInDegree{};
     };

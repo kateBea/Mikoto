@@ -23,6 +23,8 @@ option(MIKOTO_BUILD_EDITOR "Build the Mikoto editor" ON)
 option(MIKOTO_ENABLE_OPENVDB "Enable native cloud VDB authoring and interchange" ${MIKOTO_BUILD_EDITOR})
 option(MIKOTO_ENABLE_TRACY_PROFILING "Enable Tracy profiling" ${MIKOTO_BUILD_EDITOR})
 option(MIKOTO_ENABLE_PHYSX "Enable the experimental CPU PhysX backend" ON)
+option(MIKOTO_ENABLE_BOX2D "Enable Box2D SDK lifecycle support for 2D physics" ON)
+option(MIKOTO_ENABLE_BOX3D "Enable Box3D SDK lifecycle support for 3D physics" ON)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/CMake/Slang.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/CMake/DependencyProvider.cmake")

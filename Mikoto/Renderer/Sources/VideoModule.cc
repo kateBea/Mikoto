@@ -12,8 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
+
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VideoModule.hh>
 
 namespace mikoto::renderer {
@@ -37,61 +40,55 @@ namespace mikoto::renderer {
         float2 mPadding2{};
     };
 
-    auto VideoModule::PrepareFrame( const scene::Scene* scene ) -> u64 {
-        mScene = scene;
 
-        if ( !mScene ) {
-            mPlaybacks.clear();
+    auto VideoModule::PrepareFrame( const scene::Scene *scene ) -> u64 {
+        mFrames.clear();
+        if ( !scene ) {
             return 0;
         }
-
         u64 revision{};
-        const auto& registry{ mScene->GetRegistry() };
+        const auto &registry{ scene->GetRegistry() };
 
-        // Prepare material bindings before the raster and ray-tracing scene snapshots are packed.
+        // CPU playback selects pictures and prepares immutable decode descriptions
+        // before any graph setup. Setup and recording share these strong snapshots.
         for ( const auto [entity, component, tag]: registry.view<scene::VideoComponent, scene::TagComponent>().each() ) {
             auto data{ component.GetRenderData() };
-
             if ( !tag.IsActive() || !data ) {
                 continue;
             }
-
-            const auto* source{ registry.try_get<scene::MaterialComponent>( entity ) };
+            const auto *source{ registry.try_get<scene::MaterialComponent>( entity ) };
             data->UpdateMaterial( source ? source->GetMaterial().As<material::SurfaceMaterial>() : material::SurfaceMaterialHandle{}, component.GetOutputMap() );
             data->Prepare();
+            data->UploadBitstream();
             revision = revision * 1099511628211ull ^ ( as<u64>( tag.GetGuid() ) ^ data->GetRevision() ^ rc_cast<u64>( data.GetPtr() ) );
-        }
 
+            FrameSnapshot snapshot{
+                .mPlayback = data,
+                .mFrame = data->GetCurrentFrame(),
+                .mOutput = data->GetOutputTexture(),
+            };
+            const auto &bitstream{ data->GetBitstream() };
+            if ( bitstream && data->GetPlayback()->GetState() != video::PlaybackState::eFailed ) {
+                for ( const auto &work: data->GetDecodeWork() ) {
+                    if ( work.mFrame->mRecorded ) {
+                        continue;
+                    }
+                    auto &operation{ snapshot.mDecodes.emplace_back( work ) };
+                    operation.mDescription.mBitstream = bitstream->mBuffer;
+                    operation.mDescription.mBitstreamRange = bitstream->mPictures.at( operation.mDescription.mPicture->GetSampleIndex() );
+                }
+            }
+            snapshot.mNeedsConversion = snapshot.mFrame && snapshot.mOutput &&
+                !data->HasPresented( snapshot.mFrame->mGeneration );
+            mFrames.push_back( eastl::move( snapshot ) );
+        }
         return revision;
     }
 
-    auto VideoModule::GatherPlaybacks() -> void {
-        mPlaybacks.clear();
-
-        if ( !mScene ) {
-            return;
-        }
-
-        // Retain the component-owned render data for this view's upload/decode/presentation passes.
-        for ( const auto [entity, component, tag]: mScene->GetRegistry().view<scene::VideoComponent, scene::TagComponent>().each() ) {
-            if ( tag.IsActive() ) {
-                if ( auto data{ component.GetRenderData() } ) {
-                    mPlaybacks.push_back( eastl::move( data ) );
-                }
-            }
-        }
-    }
-
-    auto VideoModule::RegisterPasses( FrameGraph& graph ) -> void {
+    auto VideoModule::RegisterPasses( FrameGraph &graph ) -> void {
         if ( !RenderSystem::Get()->GetGpuDevice()->GetQueue( QueueType::eVideoDecode ) ) {
             return;
         }
-
-        mGathered = graph.Create( FGVideoDescription{ "Transferred video playbacks" } );
-        mUploaded = graph.Create( FGVideoDescription{ "Uploaded video bitstreams" } );
-        mDecoded = graph.Create( FGVideoDescription{ "Decoded video pictures" } );
-        mConverted = graph.Create( FGVideoDescription{ "Converted video images" } );
-        mPresented = graph.Create( FGVideoDescription{ "Presented video materials" } );
         mSampler = graph.Create( FGSamplerDescription{}
             .SetName( "Video plane sampler" )
             .SetFilter( SamplerFilter::eLinear )
@@ -101,145 +98,152 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "VideoPresent_Comp.slang", FGStageType::eCompute ) );
 
-        graph.RegisterPass(
-            "Video_PlaybackTransfer",
-            FGPassType::eVideo,
-            [this]( FGNodeBuilder& builder, Blackboard& ) {
-                builder.UseResource( mGathered, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext&, Blackboard& ) {
-                GatherPlaybacks();
-            } );
-
-        // Host-visible uploads run in the video prelude before any picture is recorded.
-        // The render system reuses each clip's immutable buffer on subsequent frames.
-        graph.RegisterPass(
-            "Video_BitstreamUpload",
-            FGPassType::eVideo,
-            [this]( FGNodeBuilder& builder, Blackboard& ) {
-                builder.UseResource( mGathered, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( mUploaded, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext&, Blackboard& ) {
-                for ( auto& playback: mPlaybacks ) {
-                    playback->UploadBitstream();
-                }
-            } );
-
-        graph.RegisterPass(
+        graph.RegisterFramePass(
             "Video_Decode",
             FGPassType::eVideo,
-            [this]( FGNodeBuilder& builder, Blackboard& ) {
-                builder.UseResource( mUploaded, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( mDecoded, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            [this]( FGNodeBuilder &builder, Blackboard & ) {
+                PrepareDecodeResources( builder );
             },
-            [this]( CommandContext& context, Blackboard& ) {
+            [this]( CommandContext &context, Blackboard & ) {
                 RecordDecodeWork( context );
             } );
-
-        graph.RegisterPass(
+        graph.RegisterFramePass(
             "Video_Presentation",
             FGPassType::eCompute,
-            [this]( FGNodeBuilder& builder, Blackboard& ) {
-                builder.UseTextures( mDecoded, FGPipelineStage::eComputeShader, FGResourceAccess::eRead,
-                    [this]( eastl::vector<TextureHandle>& textures ) {
-                        GatherPresentationTextures( textures, true );
-                    } );
-                builder.UseTextures( mConverted, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite,
-                    [this]( eastl::vector<TextureHandle>& textures ) {
-                        GatherPresentationTextures( textures, false );
-                    } );
+            [this]( FGNodeBuilder &builder, Blackboard & ) {
+                PreparePresentationResources( builder );
             },
-            [this]( CommandContext& context, Blackboard& ) {
+            [this]( CommandContext &context, Blackboard & ) {
                 Present( context );
             } );
+    }
 
-        // Publish the converted images to bindless material consumers, including views
-        // that reuse an already presented frame. No conversion or decode is needed then.
-        graph.RegisterPass(
-            "Video_MaterialReady",
-            FGPassType::eGeneric,
-            [this]( FGNodeBuilder& builder, Blackboard& ) {
-                const auto resolveTextures{ [this]( eastl::vector<TextureHandle>& textures ) {
-                    GatherOutputTextures( textures );
-                } };
-
-                builder.UseTextures( mConverted, FGPipelineStage::ePixelShader, FGResourceAccess::eRead, resolveTextures );
-                builder.UseTextures( mConverted, FGPipelineStage::eComputeShader, FGResourceAccess::eRead, resolveTextures );
-
-                const auto *device{ RenderSystem::Get()->GetGpuDevice() };
-                if ( device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-                     device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
-                    builder.UseTextures( mConverted, FGPipelineStage::eRayTracingShader, FGResourceAccess::eRead, resolveTextures );
-                }
-
-                builder.UseResource( mPresented, FGPipelineStage::ePixelShader, FGResourceAccess::eWrite );
-            },
-            []( CommandContext&, Blackboard& ) {
-                // Nothing
+    auto VideoModule::PrepareDecodeResources( FGNodeBuilder &builder ) -> void {
+        struct ImageUse {
+            FGTextureHandle mImage{};
+            FGPipelineStage mStage{};
+            FGResourceAccess mAccess{};
+        };
+        ankerl::unordered_dense::map<FGResourceHandle, ImageUse> images{};
+        const auto declareImage{ [&]( const VideoSurfaceHandle &surface, FGPipelineStage stage, bool write ) {
+            const auto image{ builder.ImportTexture( surface->GetImage() ) };
+            auto [entry, added]{ images.try_emplace( image.mHandle, ImageUse{
+                .mImage = image,
+                .mStage = stage,
+                .mAccess = write ? FGResourceAccess::eWrite : FGResourceAccess::eRead,
+            } ) };
+            if ( write ) {
+                entry->second.mAccess = FGResourceAccess::eWrite;
+            }
+        } };
+        for ( auto &snapshot: mFrames ) {
+            // Another view may already have recorded the shared component's work.
+            eastl::erase_if( snapshot.mDecodes, []( const VideoDecodeWork &work ) {
+                return work.mFrame->mRecorded;
             } );
-
-        // Batch handles order the fixed graph; runtime texture declarations resolve
-        // the actual images. Materials must not read an output before it is published.
-        auto& control{ graph.GetNodeControl() };
-
-        for ( auto& [name, node]: control.mNodes ) {
-            if ( node.mType != FGPassType::eVideo && name != "Video_Presentation" && name != "Video_MaterialReady" ) {
-                FGNodeBuilder builder{ node, control };
-                builder.UseResource( mPresented, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            for ( const auto &work: snapshot.mDecodes ) {
+                const auto &decode{ work.mDescription };
+                builder.UseResource( builder.ImportBuffer( decode.mBitstream ), FGPipelineStage::eVideoDecodeSource, FGResourceAccess::eRead );
+                const bool coincident{ decode.mDecoder->UsesCoincidentOutput() };
+                if ( !coincident ) {
+                    declareImage( decode.mOutput, FGPipelineStage::eVideoDecodeOutput, true );
+                }
+                declareImage( decode.mReconstruction.mSurface, FGPipelineStage::eVideoDecodeReference, true );
+                for ( const auto &reference: decode.mReferences ) {
+                    declareImage( reference.mSurface, FGPipelineStage::eVideoDecodeReference, false );
+                }
             }
+        }
+        // A batch can read an earlier reconstruction as a later reference. Native
+        // decode recording supplies those intra-pass dependencies; the graph tracks
+        // the union as a write and exposes every real allocation to later readers.
+        for ( const auto &[handle, usage]: images ) {
+            builder.UseResource( usage.mImage, usage.mStage, usage.mAccess );
         }
     }
 
-    auto VideoModule::GatherPresentationTextures( eastl::vector<TextureHandle>& textures, bool decodedInputs ) const -> void {
-        for ( const auto& playback: mPlaybacks ) {
-            const auto frame{ playback->GetCurrentFrame() };
-
-            if ( frame && frame->mRecorded && !playback->HasPresented( frame->mGeneration ) ) {
-                // Y and UV are views of one allocation. The graph transitions its full storage.
-                textures.push_back( decodedInputs ? frame->mSurface->GetImage() : playback->GetOutputTexture() );
-            }
-        }
-    }
-
-    auto VideoModule::GatherOutputTextures( eastl::vector<TextureHandle>& textures ) const -> void {
-        for ( const auto& playback: mPlaybacks ) {
-            if ( auto output{ playback->GetOutputTexture() } ) {
-                textures.push_back( eastl::move( output ) );
-            }
-        }
-    }
-
-    auto VideoModule::RecordDecodeWork( CommandContext& context ) -> void {
-        for ( auto& playback: mPlaybacks ) {
-            if ( !playback->mBitstream || playback->mPlayback->GetState() == video::PlaybackState::eFailed ) {
+    auto VideoModule::PreparePresentationResources( FGNodeBuilder &builder ) -> void {
+        for ( auto &snapshot: mFrames ) {
+            snapshot.mNeedsConversion = snapshot.mNeedsConversion &&
+                !snapshot.mPlayback->HasPresented( snapshot.mFrame->mGeneration );
+            if ( !snapshot.mNeedsConversion ) {
                 continue;
             }
+            const auto storage{ builder.ImportTexture( snapshot.mFrame->mSurface->GetImage() ) };
+            snapshot.mLuma = builder.ImportTexture( snapshot.mFrame->mSurface->GetLumaImage(), storage );
+            snapshot.mChroma = builder.ImportTexture( snapshot.mFrame->mSurface->GetChromaImage(), storage );
+            snapshot.mOutputImage = builder.ImportTexture( snapshot.mOutput );
+            builder.UseResource( snapshot.mLuma, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            builder.UseResource( snapshot.mChroma, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            builder.UseResource( snapshot.mOutputImage, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+        }
+    }
 
-            for ( auto& work: playback->mDecodeWork ) {
-                work.mDescription.mBitstream = playback->mBitstream->mBuffer;
-                work.mDescription.mBitstreamRange = playback->mBitstream->mPictures.at( work.mDescription.mPicture->GetSampleIndex() );
-                context.DecodeVideo( mDecoded, work.mDescription );
+    auto VideoModule::RegisterMaterialConsumers( FrameGraph &graph ) -> void {
+        if ( !mPipeline.mHandle ) {
+            return;
+        }
+        const auto *geometry{ graph.GetBlackBoard().TryGet<GeometryCullModuleInfo>() };
+        const auto materialBuffer{ geometry ? geometry->mMaterialsBuffer.mHandle : 0 };
+        for ( const auto &[name, pass]: graph.GetNodeControl().mNodes ) {
+            eastl::vector<FGPipelineStage> stages{};
+            if ( const auto material{ pass.mResourceUsages.find( materialBuffer ) }; materialBuffer && material != pass.mResourceUsages.end() &&
+                 material->second.mAccess != FGResourceAccess::eWrite ) {
+                for ( const auto stage: material->second.mStages ) {
+                    if ( stage != FGPipelineStage::eCopy ) {
+                        stages.push_back( stage );
+                    }
+                }
+            }
+            // The tracer packs its own scene/material buffer. This is its actual
+            // material-reading pass; upload, denoising and unrelated UI passes do
+            // not acquire video-image dependencies.
+            if ( name == "RayTracing_Lighting" ) {
+                stages.push_back( FGPipelineStage::eRayTracingShader );
+            }
+            if ( stages.empty() ) {
+                continue;
+            }
+            graph.SetFrameResourceSetup( name,
+                [this, stages]( FGNodeBuilder &builder, Blackboard & ) {
+                    for ( const auto &snapshot: mFrames ) {
+                        if ( !snapshot.mOutput ) {
+                            continue;
+                        }
+                        const bool presented{ snapshot.mFrame && snapshot.mPlayback->HasPresented( snapshot.mFrame->mGeneration ) };
+                        const auto output{ builder.ImportTexture( snapshot.mOutput, presented ? ResourceUsage{
+                            .mStages = PipelineStageFlagsBits::AllCommands,
+                            .mAccess = BarrierAccessFlagsBits::ShaderSampledRead,
+                            .mLayout = TextureLayoutBits::ShaderResource,
+                        } : ResourceUsage{} ) };
+                        for ( const auto stage: stages ) {
+                            builder.UseResource( output, stage, FGResourceAccess::eRead );
+                        }
+                    }
+                } );
+        }
+    }
+
+    auto VideoModule::RecordDecodeWork( CommandContext &context ) -> void {
+        for ( auto &snapshot: mFrames ) {
+            for ( auto &work: snapshot.mDecodes ) {
+                context.DecodeVideo( work.mDescription );
                 work.mFrame->mRecorded = true;
             }
-
-            playback->mDecodeWork.clear();
+            snapshot.mPlayback->ClearRecordedDecodeWork();
         }
     }
 
     auto VideoModule::Present( CommandContext& context ) -> void {
-        if ( !mScene ) {
-            return;
-        }
+        for ( auto &snapshot: mFrames ) {
+            const auto &frame{ snapshot.mFrame };
+            auto &playback{ snapshot.mPlayback };
 
-        for ( auto& playback: mPlaybacks ) {
-            auto frame{ playback->GetCurrentFrame() };
-
-            if ( !frame || !frame->mRecorded || playback->HasPresented( frame->mGeneration ) ) {
+            if ( !snapshot.mNeedsConversion || !frame->mRecorded ) {
                 continue;
             }
 
-            auto output{ playback->GetOutputTexture() };
+            const auto &output{ snapshot.mOutput };
             const auto& track{ playback->GetPlayback()->GetClip()->GetInfo().mVideo };
 
             const auto decodedImage{ frame->mSurface->GetImage() };
@@ -249,11 +253,11 @@ namespace mikoto::renderer {
             constants.mWidth = output->GetWidth();
             constants.mHeight = output->GetHeight();
 
-            constants.mLuma = context.UseImportedTexture( context.ImportSampledTexture( frame->mSurface->GetLumaImage() ) );
-            constants.mChroma = context.UseImportedTexture( context.ImportSampledTexture( frame->mSurface->GetChromaImage() ) );
+            constants.mLuma = context.PushSRV( snapshot.mLuma );
+            constants.mChroma = context.PushSRV( snapshot.mChroma );
             
             constants.mSampler = context.PushSampler( mSampler );
-            constants.mOutput = context.PushUAV( context.ImportTexture( output ) );
+            constants.mOutput = context.PushUAV( snapshot.mOutputImage );
             
             constants.mTransfer = track.mTransferCharacteristics;
             constants.mMatrix = track.mMatrixCoefficients;

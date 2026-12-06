@@ -33,7 +33,15 @@ device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer
 device_feature_raytracing_pipelines = true
 device_feature_ray_queries = false
 device_feature_draw_indirect_count = true
-device_feature_mesh_shaders = true # Optional meshlet diagnostic; indexed rendering remains available.
+device_feature_mesh_shaders = true # Optional mesh stages; indexed rendering remains available.
+device_feature_task_shaders = false # Set true for the optional hardware task/amplification stage.
+# Use mesh stages for ordinary raster meshes, depth and shadows when supported.
+mesh_shader_geometry = true
+
+# Fine culling for normal mesh rendering and the meshlet diagnostic view.
+# "off", "compute" (stable compaction), or "task"; unsupported task requests use compute.
+# Task mode batches opaque jobs; blended meshes keep ordered mesh-only dispatches.
+meshlet_culling = "compute"
 
 # Optional GPU crash diagnostics; ignored when the device/backend does not support it.
 device_feature_device_fault_reporting = true

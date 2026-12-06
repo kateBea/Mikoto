@@ -94,6 +94,7 @@ namespace mikoto::renderer {
         FGTextureHandle mDepthPrepassColorTarget{};
         FGTextureHandle mPrepassDepthTarget{};
         FGPipelineHandle mDepthPrepassPipeline{};
+        FGPipelineHandle mOrderedDepthPrepassPipeline{};
 
         // GBuffer
         FGTextureHandle mGBufferPositionTarget{};
@@ -102,6 +103,7 @@ namespace mikoto::renderer {
         FGTextureHandle mGBufferColorTarget{};
         FGTextureHandle mGBufferEmissiveTarget{};
         FGPipelineHandle mGBufferPipeline{};
+        FGPipelineHandle mOrderedGBufferPipeline{};
 
         // Light culling
         core::u32 mClusterCount{};

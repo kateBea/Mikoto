@@ -105,6 +105,7 @@ namespace mikoto::editor {
             { ICON_MD_PALETTE, "content_browser_material", entity.HasComponent<scene::MaterialComponent>() },
             { ICON_MD_FILTER_HDR, "component_menu_skybox", entity.HasComponent<scene::SkyboxMaterialComponent>() },
             { ICON_MD_AUTO_AWESOME, "component_menu_post_process_material", entity.HasComponent<scene::PostProcessMaterialComponent>() },
+            { ICON_MD_VIEW_IN_AR, "fx_volume", entity.HasComponent<scene::PostProcessVolumeComponent>() },
             { ICON_MD_IMAGE, "component_menu_texture_render", entity.HasComponent<scene::TextureRenderComponent>() },
             { ICON_MD_LANDSCAPE, "hierarchy_terrain", entity.HasComponent<scene::LandscapeComponent>() },
             { ICON_MD_WATER, "hierarchy_type_water", entity.HasComponent<scene::WaterRenderComponent>() },

@@ -354,6 +354,9 @@ namespace mikoto::renderer::vulkan {
 
         if ( IsExtensionAvailable( VK_EXT_MESH_SHADER_EXTENSION_NAME ) && mMeshFeatures.meshShader ) {
             supported |= GpuFeatureSupportFlagsBits::MeshShaders;
+            if ( mMeshFeatures.taskShader ) {
+                supported |= GpuFeatureSupportFlagsBits::TaskShaders;
+            }
         }
 
         if ( IsExtensionAvailable( VK_EXT_DEVICE_FAULT_EXTENSION_NAME ) && mFaultFeatures.deviceFault ) {

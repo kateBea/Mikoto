@@ -50,6 +50,7 @@ namespace mikoto::renderer {
         eClusterGrid,
         eMeshlets,
         eMeshletsIndexed,
+        ePostProcessVolumes,
         eCount,
     };
 

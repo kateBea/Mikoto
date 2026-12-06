@@ -17,17 +17,24 @@
 
 #include <EASTL/vector.h>
 
+#include <Renderer/Core/TerrainErosion.hh>
 #include <Scene/Component.hh>
 #include <Scene/Scene.hh>
 
 namespace mikoto::editor {
 
-    enum class TerrainEditMode { eGenerate,
+    enum class TerrainEditMode {
+        eGenerate,
         eSculpt,
-        ePaint };
-    enum class TerrainSculptTool { eRaiseLower,
+        ePaint,
+    };
+    enum class TerrainSculptTool {
+        eRaiseLower,
         eSmooth,
-        eFlatten };
+        eFlatten,
+        eThermalErosion,
+        eHydraulicErosion,
+    };
 
     struct TerrainBrushSettings {
         TerrainEditMode mMode{ TerrainEditMode::eGenerate };
@@ -36,6 +43,8 @@ namespace mikoto::editor {
         core::f32 mRadius{ 12.0f };
         core::f32 mStrength{ .5f };
         core::f32 mFalloff{ .5f };
+        renderer::ThermalErosionSettings mThermalErosion{};
+        renderer::HydraulicErosionSettings mHydraulicErosion{};
     };
 
     struct TerrainEditSnapshot {
@@ -60,6 +69,7 @@ namespace mikoto::editor {
         bool mEnabled{};
         bool mStrokeActive{};
         core::f32 mFlattenHeight{};
+        core::f32 mErosionElapsed{};
         scene::SceneHandle mScene{};
         core::u64 mEntity{};
         TerrainEditSnapshot mBefore{};

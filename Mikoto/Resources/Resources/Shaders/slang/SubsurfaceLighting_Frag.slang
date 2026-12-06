@@ -709,6 +709,7 @@ FSOutput main( FSInput input ) {
             diffuse.a * material.mDiffuseFactor.a );
     }
 
+    baseColor.rgb *= GetSurfaceGradientTint( material, input.mTexCoord0, input.mFragmentWorldPos );
     baseColor *= float4( input.mVertexColor );
     baseColor.a = saturate( baseColor.a );
     // Opaque BLEND pixels were depth-tested with the opaque scene. Shade them

@@ -66,7 +66,61 @@ if(MIKOTO_ENABLE_PHYSX)
         set_property(TARGET Mikoto PROPERTY MIKOTO_PHYSX_LICENSE "${physx_SOURCE_DIR}/LICENSE.md")
     endblock()
 
-    # PhysicsBackend.hh includes SDK headers, so consumers need the same settings.
+    # PhysicsPx.hh includes SDK headers, so consumers need the same settings.
     target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_PHYSX=1 PX_PHYSX_STATIC_LIB)
     target_link_libraries(Mikoto PUBLIC physx_lib)
+endif()
+
+if(MIKOTO_ENABLE_BOX2D)
+    # Pin the C API independently of the dependency provider. Embed only the
+    # static runtime library; samples, tools and upstream Tracy remain disabled.
+    # https://github.com/erincatto/box2d/blob/v3.2.0/CMakeLists.txt
+    block()
+        set(BUILD_SHARED_LIBS OFF)
+        set(BOX2D_SAMPLES OFF)
+        set(BOX2D_BENCHMARKS OFF)
+        set(BOX2D_DOCS OFF)
+        set(BOX2D_UNIT_TESTS OFF)
+        set(BOX2D_PROFILE OFF)
+
+        FetchContent_Declare(Box2D
+            GIT_REPOSITORY https://github.com/erincatto/box2d.git
+            GIT_TAG v3.2.0
+            GIT_SHALLOW TRUE
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_MakeAvailable(Box2D)
+
+        set_property(TARGET Mikoto PROPERTY MIKOTO_BOX2D_LICENSE "${box2d_SOURCE_DIR}/LICENSE")
+    endblock()
+
+    target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_BOX2D=1)
+    target_link_libraries(Mikoto PUBLIC box2d::box2d)
+endif()
+
+if(MIKOTO_ENABLE_BOX3D)
+    # Pin the C API independently of the dependency provider. Embed only the
+    # static runtime library; samples, tools and upstream Tracy remain disabled.
+    # https://github.com/erincatto/box3d/blob/v0.1.0/CMakeLists.txt
+    block()
+        set(BUILD_SHARED_LIBS OFF)
+        set(BOX3D_SAMPLES OFF)
+        set(BOX3D_BENCHMARKS OFF)
+        set(BOX3D_DOCS OFF)
+        set(BOX3D_UNIT_TESTS OFF)
+        set(BOX3D_PROFILE OFF)
+
+        FetchContent_Declare(Box3D
+            GIT_REPOSITORY https://github.com/erincatto/box3d.git
+            GIT_TAG v0.1.0
+            GIT_SHALLOW TRUE
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_MakeAvailable(Box3D)
+
+        set_property(TARGET Mikoto PROPERTY MIKOTO_BOX3D_LICENSE "${box3d_SOURCE_DIR}/LICENSE")
+    endblock()
+
+    target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_BOX3D=1)
+    target_link_libraries(Mikoto PUBLIC box3d::box3d)
 endif()

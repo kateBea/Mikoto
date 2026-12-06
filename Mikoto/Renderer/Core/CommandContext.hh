@@ -142,7 +142,7 @@ namespace mikoto::renderer {
             rhi::PipelineLayoutHandle pipelineLayout, FGStatisticsManager *statsManager );
 
         auto SetVideoRecording( FGScheduler *scheduler ) -> void;
-        auto DecodeVideo( FGVideoHandle handle, const rhi::VideoDecodeDescription &description ) -> void;
+        auto DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void;
 
         auto BeginRender( const RenderBeginDescription &gs ) -> void;
         auto EndRender() -> void;
@@ -187,6 +187,7 @@ namespace mikoto::renderer {
         auto DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void;
         // Graphics work: requires a mesh pipeline and an active render scope.
         auto DispatchMesh( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void;
+        auto DispatchMeshIndirect( FGBufferHandle arguments, core::u32 offset ) -> void;
         auto Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void;
 
         auto DispatchRays( core::u32 width, core::u32 height ) -> void;
@@ -233,7 +234,6 @@ namespace mikoto::renderer {
 
         auto Copy( FGBufferHandle dstBuffer, core::usize offset, const void *ptr, core::usize sizeBytes ) -> void;
         auto Copy( rhi::BufferHandle destination, core::usize offset, const void *data, core::usize sizeBytes ) -> void;
-        auto Copy( FGTextureHandle source, rhi::TextureHandle destination ) -> void;
 
         auto PushConstants( const auto &data ) -> void {
             const void *ptr{ MKT_ADDRESSOF( data ) };
@@ -268,6 +268,7 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto RefreshBufferCaches() -> void;
+        auto ForgetResource( FGResourceHandle handle ) -> void;
 
         auto SubmitBarriers( const eastl::vector<eastl::pair<FGResource *, FGBarrier>> &barriers ) -> void;
         auto SubmitBarriers( const ankerl::unordered_dense::map<FGResourceHandle, eastl::pair<eastl::string, FGBarrier>> &barriers ) -> void;

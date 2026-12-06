@@ -66,12 +66,22 @@ namespace mikoto::physics {
         MKT_CORE_LOGGER_INFO( "Initializing PhysicSystem..." );
 
         try {
-            mPhysicsBackend.Initialize();
+            mJoltEngine.Initialize();
+#if defined( MIKOTO_ENABLE_PHYSX )
+            mPhysXEngine.Initialize();
+#endif
+#if defined( MIKOTO_ENABLE_BOX2D )
+            mBox2DEngine.Initialize();
+#endif
+#if defined( MIKOTO_ENABLE_BOX3D )
+            mBox3DEngine.Initialize();
+#endif
+
             InitializeDebugRenderer();
             mIsInitialized = true;
         } catch ( ... ) {
             mPhysicsDebugRendererSimple.reset();
-            mPhysicsBackend.Shutdown();
+            ShutdownPhysicsEngines();
             throw;
         }
     }
@@ -105,9 +115,24 @@ namespace mikoto::physics {
         }
 
         mWorlds.clear();
-        mPhysicsBackend.Shutdown();
+        ShutdownPhysicsEngines();
 
         mIsInitialized = false;
+    }
+
+    auto PhysicSystem::ShutdownPhysicsEngines() -> void {
+        // Reverse startup order after worlds release their SDK resources. Engines
+        // also clean up partial initialization when startup rolls back.
+#if defined( MIKOTO_ENABLE_BOX3D )
+        mBox3DEngine.Shutdown();
+#endif
+#if defined( MIKOTO_ENABLE_BOX2D )
+        mBox2DEngine.Shutdown();
+#endif
+#if defined( MIKOTO_ENABLE_PHYSX )
+        mPhysXEngine.Shutdown();
+#endif
+        mJoltEngine.Shutdown();
     }
 
     auto PhysicSystem::Update( float dt ) -> void {
@@ -171,9 +196,27 @@ namespace mikoto::physics {
         return mActiveWorld ? mActiveWorld->GetScene() : nullptr;
     }
 
-    auto PhysicSystem::GetPhysicsBackend() const -> const PhysicsBackend& {
-        return mPhysicsBackend;
+    auto PhysicSystem::GetJoltEngine() const -> const PhysicsJolt& {
+        return mJoltEngine;
     }
+
+#if defined( MIKOTO_ENABLE_PHYSX )
+    auto PhysicSystem::GetPhysXEngine() const -> const PhysicsPx& {
+        return mPhysXEngine;
+    }
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX2D )
+    auto PhysicSystem::GetBox2DEngine() const -> const PhysicsBox2D& {
+        return mBox2DEngine;
+    }
+#endif
+
+#if defined( MIKOTO_ENABLE_BOX3D )
+    auto PhysicSystem::GetBox3DEngine() const -> const PhysicsBox3D& {
+        return mBox3DEngine;
+    }
+#endif
 
     auto PhysicSystem::CreatePhysicsWorld( const PhysicsWorldCreateInfo &spec ) -> PhysicsWorld * {
         const auto [it, success]{

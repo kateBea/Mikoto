@@ -1364,6 +1364,8 @@ namespace mikoto::renderer {
         } };
 
         Material result{};
+        result.mColorGradient = source.GetColorGradient();
+        result.mProperties.w = result.mColorGradient.mOptions.x;
         const auto shadingModel{ source.GetShadingModel() };
         const bool specularWorkflow{ source.GetWorkflow() == material::Workflow::eSpecularGlossiness &&
                                      shadingModel != material::ShadingModel::eConductor && shadingModel != material::ShadingModel::eUnlit };

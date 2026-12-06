@@ -3303,6 +3303,11 @@ namespace mikoto::editor {
             water.SetAppearance( oceanAppearance );
         }
         ImGui::BeginDisabled( oceanAppearance.mInfiniteOcean );
+        bool geometryChanged{ imgui::CheckBox( MKT_LOC( "water_adaptive_geometry" ), oceanAppearance.mAdaptiveGeometry ) };
+        geometryChanged |= DrawFloatProperty( MKT_LOC( "water_geometry_focus" ), &oceanAppearance.mGeometryFocusRadius, { 1.0f, 200.0f }, "%.1f m", true );
+        if ( geometryChanged ) {
+            water.SetAppearance( oceanAppearance );
+        }
         auto size{ water.GetPlaneDimensions() };
         bool resize{ DrawFloatProperty( MKT_LOC( "water_width" ), &size.x, { .01f, 100000.f }, "%.2f", true ) };
         resize |= DrawFloatProperty( MKT_LOC( "water_depth" ), &size.y, { .01f, 100000.f }, "%.2f", true );
@@ -3388,7 +3393,7 @@ namespace mikoto::editor {
             }
         }
 
-        if ( ImGui::TreeNodeEx( "WaterSurface", ImGuiTreeNodeFlags_DefaultOpen, "%s", MKT_LOC( "material_dielectric" ).c_str() ) ) {
+        if ( ImGui::CollapsingHeader( MKT_LOC( "material_dielectric" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             auto surface{ water.GetMaterial() };
             auto color{ surface->GetBaseColorFactor() };
 
@@ -3414,7 +3419,6 @@ namespace mikoto::editor {
                 surface->SetDielectric( settings );
             }
 
-            ImGui::TreePop();
         }
     }
 
@@ -3451,6 +3455,22 @@ namespace mikoto::editor {
             using FftSettings = scene::WaterSimulationComponent::FftSettings;
             auto settings{ water.GetFftSettings() };
             bool changed{};
+            ImGui::TextWrapped( "%s", MKT_LOC( "water_fft_spectrum" ).c_str() );
+            const char *spectra[]{ "Phillips", "JONSWAP", "TMA" };
+            int spectrum{ static_cast<int>( settings.mSpectrum ) };
+            ImGui::SetNextItemWidth( -1.0f );
+            if ( ImGui::Combo( "##OceanSpectrum", &spectrum, spectra, 3 ) ) {
+                settings.mSpectrum = static_cast<scene::WaterSpectrumType>( spectrum );
+                changed = true;
+            }
+            ImGui::TextWrapped( "%s", MKT_LOC( "water_fft_cascades" ).c_str() );
+            const char *cascadeCounts[]{ "1", "2", "3" };
+            int cascade{ static_cast<int>( settings.mCascadeCount ) - 1 };
+            ImGui::SetNextItemWidth( -1.0f );
+            if ( ImGui::Combo( "##OceanCascades", &cascade, cascadeCounts, 3 ) ) {
+                settings.mCascadeCount = static_cast<core::u32>( cascade + 1 );
+                changed = true;
+            }
 
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_patch_length" ), &settings.mPatchLength, { FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength }, "%.1f", true );
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_wind_speed" ), &settings.mWindSpeed, { 0.0f, FftSettings::kMaxWindSpeed }, "%.1f", true );
@@ -3459,6 +3479,20 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( MKT_LOC( "water_amplitude" ), &settings.mAmplitude, { 0.0f, FftSettings::kMaxAmplitude }, "%.2f", true );
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_choppiness" ), &settings.mChoppiness, { 0.0f, FftSettings::kMaxChoppiness }, "%.2f", true );
             changed |= ImGui::InputScalar( MKT_LOC( "inspector_random_seed" ).c_str(), ImGuiDataType_U32, &settings.mSeed );
+
+            if ( settings.mSpectrum != scene::WaterSpectrumType::ePhillips ) {
+                ImGui::SeparatorText( MKT_LOC( "water_wind_sea" ).c_str() );
+                changed |= DrawFloatProperty( MKT_LOC( "water_wind_fetch" ), &settings.mWindFetch, { 100.0f, 1000000.0f }, "%.0f m", true );
+                changed |= DrawFloatProperty( MKT_LOC( "water_peak_enhancement" ), &settings.mPeakEnhancement, { 1.0f, 7.0f }, "%.2f", true );
+                changed |= DrawFloatProperty( MKT_LOC( "water_directional_spread" ), &settings.mDirectionalSpread, { 1.0f, 64.0f }, "%.1f", true );
+                if ( settings.mSpectrum == scene::WaterSpectrumType::eTma ) {
+                    changed |= DrawFloatProperty( MKT_LOC( "water_spectrum_depth" ), &settings.mWaterDepth, { .5f, 10000.0f }, "%.1f m", true );
+                }
+                ImGui::SeparatorText( MKT_LOC( "water_swell" ).c_str() );
+                changed |= DrawFloatProperty( MKT_LOC( "water_swell_height" ), &settings.mSwellHeight, { 0.0f, 10.0f }, "%.2f m", true );
+                changed |= DrawFloatProperty( MKT_LOC( "water_swell_period" ), &settings.mSwellPeriod, { 1.0f, 30.0f }, "%.1f s", true );
+                changed |= DrawFloatProperty( MKT_LOC( "water_swell_direction" ), &settings.mSwellDirection, { -180.0f, 180.0f }, "%.1f", true );
+            }
 
             if ( changed ) {
                 water.SetFftSettings( settings );
@@ -5034,6 +5068,7 @@ namespace mikoto::editor {
 
         DrawCameraDepthOfFieldOptions( sceneCamera );
         DrawCameraVignetteOptions( sceneCamera );
+        DrawCameraAutoExposure( cameraComponent.GetCamera(), mState->mActiveScene );
     }
 
     auto InspectorPanel::DrawSkyLightComponentTab( scene::Entity &entity ) -> void {
@@ -5472,6 +5507,82 @@ namespace mikoto::editor {
         }
     }
 
+    auto InspectorPanel::DrawPostProcessVolumeComponentTab( scene::Entity &entity ) -> void {
+        auto &component{ entity.GetComponent<scene::PostProcessVolumeComponent>() };
+        auto settings{ component.GetSettings() };
+        bool changed{};
+        if ( ImGui::BeginTable( "##PostProcessVolumeProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+            const auto row{ []( core::cstr label ) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextWrapped( "%s", label );
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth( -1.0f );
+            } };
+            row( MKT_LOC( "fx_enabled" ).c_str() );
+            changed |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+            row( MKT_LOC( "fx_unbound" ).c_str() );
+            changed |= imgui::CheckBox( "##Unbound", settings.mUnbound );
+            row( MKT_LOC( "fx_priority" ).c_str() );
+            changed |= ImGui::InputInt( "##Priority", &settings.mPriority );
+            ImGui::BeginDisabled( settings.mUnbound );
+            row( MKT_LOC( "fx_half_extent" ).c_str() );
+            changed |= DrawFloatVectorProperty( "##HalfExtent", &settings.mHalfExtent.x, 3, { .001f, 100000.0f }, "%.3f", false );
+            row( MKT_LOC( "fx_blend_distance" ).c_str() );
+            changed |= DrawFloatProperty( "##BlendDistance", &settings.mBlendDistance, { 0.0f, 10000.0f }, "%.3f", false );
+            ImGui::EndDisabled();
+            row( MKT_LOC( "fx_blend_weight" ).c_str() );
+            changed |= DrawFloatProperty( "##BlendWeight", &settings.mBlendWeight, { 0.0f, 1.0f }, "%.3f", false );
+            row( MKT_LOC( "fx_volume_material" ).c_str() );
+            const auto *selected{ mState->mActiveScene->FindByID( component.GetSceneMaterialEntityID() ) };
+            const auto preview{ selected ? selected->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( "fx_owned_material" ) };
+            if ( ImGui::BeginCombo( "##MaterialSource", preview.c_str() ) ) {
+                if ( ImGui::Selectable( MKT_LOC( "fx_owned_material" ).c_str(), component.GetSceneMaterialEntityID() == 0 ) ) {
+                    component.SetSceneMaterialEntityID( 0 );
+                }
+                for ( const auto [handle, tag, material]: mState->mActiveScene->GetRegistry().view<scene::TagComponent, scene::PostProcessMaterialComponent>().each() ) {
+                    ImGui::PushID( core::as<int>( handle ) );
+                    if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == component.GetSceneMaterialEntityID() ) ) {
+                        component.SetSceneMaterialEntityID( tag.GetGuid() );
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            row( MKT_LOC( "fx_override_exposure" ).c_str() );
+            changed |= imgui::CheckBox( "##OverrideExposure", settings.mOverrideExposure );
+            ImGui::EndTable();
+        }
+        if ( settings.mOverrideExposure && ImGui::CollapsingHeader( MKT_LOC( "fx_auto_exposure" ).c_str() ) ) {
+            changed |= DrawAutoExposureSettings( settings.mExposure, mState->mActiveScene, false );
+        }
+        if ( changed ) {
+            component.SetSettings( settings );
+        }
+        ImGui::TextWrapped( "%s", MKT_LOC( "fx_volume_source_help" ).c_str() );
+        auto handle{ component.GetMaterial() };
+        if ( component.GetSceneMaterialEntityID() != 0 ) {
+            const auto *owner{ mState->mActiveScene->FindByID( component.GetSceneMaterialEntityID() ) };
+            handle = owner && owner->HasComponent<scene::PostProcessMaterialComponent>()
+                ? owner->GetComponent<scene::PostProcessMaterialComponent>().GetMaterial() : material::MaterialHandle{};
+        }
+        if ( auto *material{ dynamic_cast<material::PostProcessMaterial *>( handle.GetPtr() ) } ) {
+            int stage{ core::as<int>( material->GetStage() ) };
+            const core::cstr stages[]{ MKT_LOC( "post_process_before_tone_mapping" ).c_str(), MKT_LOC( "post_process_after_tone_mapping" ).c_str() };
+            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "post_process_stage", "VolumeStage" ).c_str(), &stage, stages, 2 ) ) {
+                material->SetStage( core::as<material::PostProcessStage>( stage ) );
+            }
+            DrawPostProcessAdjustments( *material );
+            DrawPostProcessBloom( *material );
+            DrawPostProcessChromaticAberration( *material );
+            if ( ImGui::Button( MKT_LOC( "fx_edit_material" ).c_str(), { -1.0f, ImGui::GetFrameHeight() } ) ) {
+                mState->mEditMaterial = core::Ref<asset::Material>::New( handle );
+                mState->mRequestMaterialEditor = true;
+            }
+        }
+    }
+
     auto InspectorPanel::DrawPostProcessComponentTab( scene::Entity &entity ) -> void {
         MKT_BEGIN_PROFILER();
         scene::PostProcessMaterialComponent &postProcessComponent{ entity.GetComponent<scene::PostProcessMaterialComponent>() };
@@ -5498,12 +5609,7 @@ namespace mikoto::editor {
         DrawPostProcessBloom( *material );
         DrawPostProcessChromaticAberration( *material );
 
-        ImGui::SeparatorText( MKT_LOC( "post_process_film_grain" ).c_str() );
-        bool grainEnabled{ material->IsFilmGrainEnabled() };
-
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "post_process_film_grain_enabled", "Enabled" ).c_str(), grainEnabled ) ) {
-            material->SetFilmGrainEnabled( grainEnabled );
-        }
+        DrawPostProcessAdjustments( *material );
 
         if ( auto *scene{ mState->mActiveScene } ) {
             const auto accepts{ []( const scene::Entity *candidate ) {
@@ -5559,10 +5665,11 @@ namespace mikoto::editor {
                 auto &camera{ cameraEntity->GetComponent<scene::CameraComponent>().GetCamera() };
                 auto grain{ camera.GetFilmGrainSettings() };
 
-                // Edit the camera's parameters here; the material owns only the enable switch.
-                if ( DrawFloatProperty( imgui::widget::LocalizedLabel( "post_process_film_grain_amount", "Amount" ).c_str(), &grain.mAmount, { 0.0f, 1.0f }, "%.3f", true ) ) {
+                ImGui::PushID( "CameraGrainPreset" );
+                if ( DrawFilmGrainSettings( grain ) ) {
                     camera.SetFilmGrainSettings( grain );
                 }
+                ImGui::PopID();
             }
         }
 
@@ -5820,6 +5927,8 @@ namespace mikoto::editor {
         RegisterComponent<scene::SkyLightComponent>( string::Format( "{} Sky Light", ICON_MD_WB_CLOUDY ), &InspectorPanel::DrawSkyLightComponentTab, "Environment" );
         RegisterComponent<scene::SkyboxMaterialComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_skybox" ).c_str() ), ICON_MD_CLOUD ), &InspectorPanel::DrawSkyboxComponentTab, "Rendering" );
         RegisterComponent<scene::PostProcessMaterialComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_post_process" ).c_str() ), ICON_MD_DRAW ), &InspectorPanel::DrawPostProcessComponentTab, "Rendering" );
+
+        RegisterComponent<scene::PostProcessVolumeComponent>( MKT_LOC( "fx_volume" ).c_str(), &InspectorPanel::DrawPostProcessVolumeComponentTab, "Rendering" );
 
         RegisterComponent<WaterRenderComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_water_rendering" ).c_str() ), ICON_FA_WATER ), &InspectorPanel::DrawWaterComponentTab, "Rendering" );
         RegisterComponent<WaterSimulationComponent>( string::Format( "{} {}", ICON_FA_WATER, MKT_LOC( "water_simulation" ) ), &InspectorPanel::DrawWaterSimulationComponentTab, "Rendering" );

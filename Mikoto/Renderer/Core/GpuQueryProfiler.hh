@@ -50,7 +50,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetError() const -> eastl::string_view;
         MKT_NODISCARD auto GetSnapshot() const -> const GpuQuerySnapshot&;
 
+        // Detailed per-pass/pipeline queries are optional. Whole-graph timestamps
+        // remain available independently for runtime frame-budget diagnostics.
         auto SetEnabled( bool enabled ) -> void;
+        auto SetFrameTimingEnabled( bool enabled ) -> void;
 
         auto EndPass( rhi::ICommandList& commands ) -> void;
         auto EndFrame( rhi::ICommandList& commands ) -> void;
@@ -70,6 +73,7 @@ namespace mikoto::renderer {
 
             bool mPending{};
             bool mPassActive{};
+            bool mCaptureDetails{};
         };
 
     private:
@@ -90,6 +94,7 @@ namespace mikoto::renderer {
         GpuQuerySnapshot mSnapshot{};
 
         bool mEnabled{};
+        bool mFrameTimingEnabled{ true };
     };
 }// namespace mikoto::renderer
 

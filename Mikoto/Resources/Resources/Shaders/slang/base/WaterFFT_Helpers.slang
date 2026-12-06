@@ -35,6 +35,10 @@ uint GetWaterFftGradientMipOffset( uint level ) {
     return ( kWaterFftSampleCount - resolution * resolution ) * 4 / 3;
 }
 
+uint GetWaterFftDisplacementPatchOffset( uint sampleOffset ) {
+    return sampleOffset / kWaterFftSampleCount * kWaterFftGradientSampleCount;
+}
+
 uint GetWaterFftGradientPatchOffset( uint displacementOffset ) {
     return displacementOffset / kWaterFftSampleCount * kWaterFftGradientSampleCount * kWaterFftGradientComponents;
 }

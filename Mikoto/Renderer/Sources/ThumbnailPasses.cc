@@ -656,6 +656,7 @@ namespace mikoto::renderer {
             data.mJointCount = mesh.mJointCount;
             data.mPalette = context.GetDeviceBufferAddress( mPaletteBuffer ) + mesh.mPaletteOffset * sizeof( core::float4x4 );
             data.mBaseColor = material.GetBaseColorFactor();
+            data.mColorGradient = material.GetColorGradient();
             data.mEmission = core::float4{ material.GetEmissiveFactor(), material.GetEmissiveStrength() };
             data.mFactors = { material.GetMetallicFactor(), material.GetRoughnessFactor(), material.GetNormalScale(), material.GetOcclusionStrength() * material.GetAoFactor() };
             

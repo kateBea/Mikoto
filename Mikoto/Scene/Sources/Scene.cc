@@ -1495,6 +1495,7 @@ namespace mikoto::scene {
         emitter << YAML::Key << "HeightBlendWidth" << YAML::Value << surface.mHeightBlendWidth;
         emitter << YAML::Key << "HeightBlend" << YAML::Value << surface.mHeightBlendEnabled;
         emitter << YAML::Key << "ElevationDebug" << YAML::Value << surface.mShowElevationColors;
+        emitter << YAML::Key << "ElevationGradient" << YAML::Value << material::SerializeColorGradient( surface.mElevationGradient );
         const auto &grass{ surface.mGrass };
         emitter << YAML::Key << "Grass" << YAML::Value << YAML::BeginMap;
         emitter << YAML::Key << "Enabled" << YAML::Value << grass.mEnabled;
@@ -1625,6 +1626,8 @@ namespace mikoto::scene {
                 << YAML::Key << "FoamAmount" << YAML::Value << water.GetFoamAmount()
                 << YAML::Key << "Appearance" << YAML::Value << YAML::BeginMap
                 << YAML::Key << "InfiniteOcean" << YAML::Value << appearance.mInfiniteOcean
+                << YAML::Key << "AdaptiveGeometry" << YAML::Value << appearance.mAdaptiveGeometry
+                << YAML::Key << "GeometryFocusRadius" << YAML::Value << appearance.mGeometryFocusRadius
                 << YAML::Key << "DepthBasedRefraction" << YAML::Value << appearance.mDepthBasedRefractionEnabled
                 << YAML::Key << "ScreenSpaceReflections" << YAML::Value << appearance.mScreenSpaceReflectionsEnabled
                 << YAML::Key << "ScreenSpaceRefraction" << YAML::Value << appearance.mScreenSpaceRefractionEnabled
@@ -1661,7 +1664,16 @@ namespace mikoto::scene {
                 << YAML::Key << "WindDirection" << YAML::Value << fft.mWindDirection
                 << YAML::Key << "Amplitude" << YAML::Value << fft.mAmplitude
                 << YAML::Key << "Choppiness" << YAML::Value << fft.mChoppiness
-                << YAML::Key << "Seed" << YAML::Value << fft.mSeed << YAML::EndMap
+                << YAML::Key << "Seed" << YAML::Value << fft.mSeed
+                << YAML::Key << "Spectrum" << YAML::Value << static_cast<core::u32>( fft.mSpectrum )
+                << YAML::Key << "CascadeCount" << YAML::Value << fft.mCascadeCount
+                << YAML::Key << "WindFetch" << YAML::Value << fft.mWindFetch
+                << YAML::Key << "PeakEnhancement" << YAML::Value << fft.mPeakEnhancement
+                << YAML::Key << "DirectionalSpread" << YAML::Value << fft.mDirectionalSpread
+                << YAML::Key << "WaterDepth" << YAML::Value << fft.mWaterDepth
+                << YAML::Key << "SwellHeight" << YAML::Value << fft.mSwellHeight
+                << YAML::Key << "SwellPeriod" << YAML::Value << fft.mSwellPeriod
+                << YAML::Key << "SwellDirection" << YAML::Value << fft.mSwellDirection << YAML::EndMap
                 << YAML::Key << "Waves" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &wave: water.GetWaves() ) {
@@ -1808,9 +1820,8 @@ namespace mikoto::scene {
             emitter << YAML::Key << "AspectCorrect" << YAML::Value << vignette.mAspectCorrect;
             emitter << YAML::EndMap;
 
-            emitter << YAML::Key << "FilmGrain" << YAML::Value << YAML::BeginMap;
-            emitter << YAML::Key << "Amount" << YAML::Value << camera.GetFilmGrainSettings().mAmount;
-            emitter << YAML::EndMap;
+            emitter << YAML::Key << "FilmGrain" << YAML::Value << material::SerializeFilmGrain( camera.GetFilmGrainSettings() );
+            emitter << YAML::Key << "AutoExposure" << YAML::Value << SerializeAutoExposure( camera.GetAutoExposureSettings() );
         }
 
         emitter << YAML::EndMap;
@@ -1894,6 +1905,15 @@ namespace mikoto::scene {
             node["MaterialPath"] = materialFiles.Save( material ).GetC_Str();
         }
 
+        emitter << node;
+    }
+
+    static auto SerializeComponent( const PostProcessVolumeComponent &component, YAML::Emitter &emitter, SceneMaterialFiles &materialFiles ) -> void {
+        auto node{ SerializePostProcessVolume( component.GetSettings() ) };
+        node["SceneMaterialEntityID"] = component.GetSceneMaterialEntityID();
+        if ( const auto material{ component.GetMaterial() } ) {
+            node["MaterialPath"] = materialFiles.Save( material ).GetC_Str();
+        }
         emitter << node;
     }
 
@@ -2182,6 +2202,11 @@ namespace mikoto::scene {
         if ( root->HasComponent<PostProcessMaterialComponent>() ) {
             emitter << YAML::Key << "PostProcessMaterialComponent" << YAML::Value;
             SerializeComponent( root->GetComponent<PostProcessMaterialComponent>(), emitter, materialFiles );
+        }
+
+        if ( root->HasComponent<PostProcessVolumeComponent>() ) {
+            emitter << YAML::Key << "PostProcessVolumeComponent" << YAML::Value;
+            SerializeComponent( root->GetComponent<PostProcessVolumeComponent>(), emitter, materialFiles );
         }
 
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( AnimatorComponent, "AnimatorComponent" );
@@ -2496,6 +2521,10 @@ namespace mikoto::scene {
             eastl::optional<DepthOfFieldSettings> mCameraDepthOfField{};
             eastl::optional<VignetteSettings> mCameraVignette{};
             FilmGrainSettings mCameraFilmGrain{};
+            AutoExposureSettings mCameraAutoExposure{};
+            eastl::optional<PostProcessVolumeSettings> mPostProcessVolume{};
+            material::MaterialHandle mVolumeMaterial{};
+            core::u64 mVolumeSceneMaterialID{};
 
             filesystem::Path mScriptPath{};
             bool mHasScript{};
@@ -2717,6 +2746,17 @@ namespace mikoto::scene {
                     }
                 }
 
+                if ( const auto volume{ object["PostProcessVolumeComponent"] } ) {
+                    record.mPostProcessVolume = DeserializePostProcessVolume( volume );
+                    record.mVolumeSceneMaterialID = volume["SceneMaterialEntityID"].as<core::u64>( 0 );
+                    if ( volume["MaterialPath"] ) {
+                        record.mVolumeMaterial = materialFiles.Load( volume );
+                        if ( !dynamic_cast<material::PostProcessMaterial *>( record.mVolumeMaterial.GetPtr() ) ) {
+                            MKT_THROW_RUNTIME_ERROR( "Post-process volumes require a post-process material." );
+                        }
+                    }
+                }
+
                 if ( const auto properties{ object["SkyLightComponent"] } ) {
                     auto &sky{ record.mSkyLight.emplace() };
                     sky.SetEnabled( properties["Enabled"].as<bool>( true ) );
@@ -2787,8 +2827,10 @@ namespace mikoto::scene {
                     auto &settings{ record.mCameraDepthOfField.emplace() };
 
                     if ( const auto grain{ cameraNode["FilmGrain"] } ) {
-                        record.mCameraFilmGrain.mAmount = grain["Amount"].as<core::f32>( record.mCameraFilmGrain.mAmount );
+                        record.mCameraFilmGrain = material::DeserializeFilmGrain( grain );
                     }
+
+                    record.mCameraAutoExposure = DeserializeAutoExposure( cameraNode["AutoExposure"] );
 
                     if ( const auto depthOfField{ cameraNode["DepthOfField"] } ) {
                         settings.mEnabled = depthOfField["Enabled"].as<bool>( settings.mEnabled );
@@ -3182,6 +3224,9 @@ namespace mikoto::scene {
                         surface.mHeightBlendWidth = glm::clamp( source["HeightBlendWidth"].as<float>( .2f ), .001f, 1.0f );
                         surface.mHeightBlendEnabled = source["HeightBlend"].as<bool>( true );
                         surface.mShowElevationColors = source["ElevationDebug"].as<bool>( false );
+                        if ( source["ElevationGradient"] ) {
+                            surface.mElevationGradient = material::DeserializeColorGradient( source["ElevationGradient"] );
+                        }
                         if ( const auto layers{ source["Layers"] }; layers && layers.IsSequence() ) {
                             for ( core::u32 index{}; index < glm::min<core::u32>( core::as<core::u32>( layers.size() ), renderer::kTerrainSurfaceLayerCount ); ++index ) {
                                 const auto layer{ layers[index] };
@@ -3295,9 +3340,6 @@ namespace mikoto::scene {
                         map->mWeights.resize( bytes.size() / sizeof( core::float4 ) );
                         std::memcpy( map->mWeights.data(), bytes.data(), bytes.size() );
                         for ( auto &weight: map->mWeights ) {
-                            if ( !std::isfinite( weight.x ) || !std::isfinite( weight.y ) || !std::isfinite( weight.z ) || !std::isfinite( weight.w ) ) {
-                                MKT_THROW_RUNTIME_ERROR( "Invalid terrain layer weights." );
-                            }
                             weight = glm::max( weight, core::float4{ 0 } );
                             const float total{ glm::dot( weight, core::float4{ 1 } ) };
                             weight = total > 1e-6f ? weight / total : core::float4{ 1, 0, 0, 0 };
@@ -3335,6 +3377,8 @@ namespace mikoto::scene {
                     // Older scenes retain their authored thickness and foam-free coast.
                     if ( const auto properties{ node["Appearance"] } ) {
                         appearance.mInfiniteOcean = properties["InfiniteOcean"].as<bool>( false );
+                        appearance.mAdaptiveGeometry = properties["AdaptiveGeometry"].as<bool>( appearance.mAdaptiveGeometry );
+                        appearance.mGeometryFocusRadius = properties["GeometryFocusRadius"].as<core::f32>( appearance.mGeometryFocusRadius );
                         appearance.mDepthBasedRefractionEnabled = properties["DepthBasedRefraction"].as<bool>( appearance.mDepthBasedRefractionEnabled );
                         appearance.mScreenSpaceReflectionsEnabled = properties["ScreenSpaceReflections"].as<bool>( appearance.mScreenSpaceReflectionsEnabled );
                         appearance.mScreenSpaceRefractionEnabled = properties["ScreenSpaceRefraction"].as<bool>( appearance.mScreenSpaceRefractionEnabled );
@@ -3381,7 +3425,9 @@ namespace mikoto::scene {
                     water.SetTimeScale( node["TimeScale"].as<float>( 1.f ) );
                     water.SetSteepness( node["Steepness"].as<float>( 0.5f ) );
 
-                    // Scenes saved before FFT support use the component defaults.
+                    // Legacy FFT scenes keep their Phillips wind convention and
+                    // no added swell; new presets use JONSWAP. Missing cascade
+                    // controls adopt the new three-band default.
                     if ( const auto fft{ node["FFT"] } ) {
                         const auto &defaults{ water.GetFftSettings() };
                         water.SetFftSettings( WaterSimulationComponent::FftSettings{
@@ -3390,7 +3436,16 @@ namespace mikoto::scene {
                             .mWindDirection = fft["WindDirection"].as<core::f32>( defaults.mWindDirection ),
                             .mAmplitude = fft["Amplitude"].as<core::f32>( defaults.mAmplitude ),
                             .mChoppiness = fft["Choppiness"].as<core::f32>( defaults.mChoppiness ),
-                            .mSeed = fft["Seed"].as<core::u32>( defaults.mSeed ) } );
+                            .mSeed = fft["Seed"].as<core::u32>( defaults.mSeed ),
+                            .mSpectrum = static_cast<WaterSpectrumType>( fft["Spectrum"].as<core::u32>( static_cast<core::u32>( WaterSpectrumType::ePhillips ) ) ),
+                            .mCascadeCount = fft["CascadeCount"].as<core::u32>( defaults.mCascadeCount ),
+                            .mWindFetch = fft["WindFetch"].as<core::f32>( defaults.mWindFetch ),
+                            .mPeakEnhancement = fft["PeakEnhancement"].as<core::f32>( defaults.mPeakEnhancement ),
+                            .mDirectionalSpread = fft["DirectionalSpread"].as<core::f32>( defaults.mDirectionalSpread ),
+                            .mWaterDepth = fft["WaterDepth"].as<core::f32>( defaults.mWaterDepth ),
+                            .mSwellHeight = fft["SwellHeight"].as<core::f32>( 0.0f ),
+                            .mSwellPeriod = fft["SwellPeriod"].as<core::f32>( defaults.mSwellPeriod ),
+                            .mSwellDirection = fft["SwellDirection"].as<core::f32>( defaults.mSwellDirection ) } );
                     }
 
                     if ( const auto waves{ node["Waves"] } ) {
@@ -3645,6 +3700,12 @@ namespace mikoto::scene {
                         .SetCameraEntityID( record.mPostProcessCameraEntityID );
                 }
 
+                if ( record.mPostProcessVolume ) {
+                    auto &volume{ entity->AddComponent<PostProcessVolumeComponent>( record.mVolumeMaterial ) };
+                    volume.SetSettings( *record.mPostProcessVolume );
+                    volume.SetSceneMaterialEntityID( record.mVolumeSceneMaterialID );
+                }
+
                 entity->GetComponent<TransformComponent>() = record.mTransform;
                 entity->GetComponent<TagComponent>().SetActive( record.mActive );
 
@@ -3682,6 +3743,7 @@ namespace mikoto::scene {
 
                     camera.SetDepthOfFieldSettings( *record.mCameraDepthOfField );
                     camera.SetFilmGrainSettings( record.mCameraFilmGrain );
+                    camera.SetAutoExposureSettings( record.mCameraAutoExposure );
 
                     if ( record.mCameraVignette ) {
                         camera.SetVignetteSettings( *record.mCameraVignette );
@@ -3823,6 +3885,24 @@ namespace mikoto::scene {
                     // A removed preset camera disables grain rather than invalidating the scene.
                     component.SetCameraEntityID( found == fileEntities.end() ? 0
                                                                              : entities[found->second]->GetComponent<TagComponent>().GetGuid() );
+                }
+
+                if ( entity->HasComponent<CameraComponent>() && entity->GetComponent<CameraComponent>().HasCamera() ) {
+                    auto &camera{ entity->GetComponent<CameraComponent>().GetCamera() };
+                    auto exposure{ camera.GetAutoExposureSettings() };
+                    const auto found{ fileEntities.find( exposure.mVolumeEntityID ) };
+                    exposure.mVolumeEntityID = found == fileEntities.end() ? 0
+                        : entities[found->second]->GetComponent<TagComponent>().GetGuid();
+                    camera.SetAutoExposureSettings( exposure );
+                }
+
+                if ( entity->HasComponent<PostProcessVolumeComponent>() ) {
+                    auto &volume{ entity->GetComponent<PostProcessVolumeComponent>() };
+                    const auto original{ volume.GetSceneMaterialEntityID() };
+                    const auto found{ fileEntities.find( original ) };
+                    // A missing reference stays inert; zero explicitly means the owned material.
+                    volume.SetSceneMaterialEntityID( original == 0 ? 0 : found == fileEntities.end()
+                        ? std::numeric_limits<core::u64>::max() : entities[found->second]->GetComponent<TagComponent>().GetGuid() );
                 }
 
                 if ( entity->HasComponent<LightComponent>() ) {
@@ -5568,6 +5648,7 @@ namespace mikoto::scene {
                 copy.template operator()<TextComponent>();
                 copy.template operator()<CanvasComponent>();
                 copy.template operator()<PostProcessMaterialComponent>();
+                copy.template operator()<PostProcessVolumeComponent>();
                 copy.template operator()<AudioSourceComponent>();
                 copy.template operator()<VideoComponent>();
                 copy.template operator()<TextureRenderComponent>();
@@ -5755,6 +5836,21 @@ namespace mikoto::scene {
                     auto cameraID{ component.GetCameraEntityID() };
                     remap( cameraID );
                     component.SetCameraEntityID( cameraID );
+                }
+
+                if ( copy->HasComponent<PostProcessVolumeComponent>() ) {
+                    auto &volume{ copy->GetComponent<PostProcessVolumeComponent>() };
+                    auto sourceID{ volume.GetSceneMaterialEntityID() };
+                    remap( sourceID );
+                    volume.SetSceneMaterialEntityID( sourceID );
+                }
+
+                if ( copy->HasComponent<CameraComponent>() && copy->GetComponent<CameraComponent>().HasCamera() ) {
+                    auto &camera{ copy->GetComponent<CameraComponent>().GetCamera() };
+                    auto exposure{ camera.GetAutoExposureSettings() };
+                    remap( exposure.mVolumeEntityID );
+                    camera.SetAutoExposureSettings( exposure );
+                    camera.ResetAutoExposure();
                 }
 
                 if ( copy->HasComponent<TextureRenderComponent>() ) {

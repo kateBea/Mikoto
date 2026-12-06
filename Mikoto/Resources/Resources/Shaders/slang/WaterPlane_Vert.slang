@@ -27,24 +27,26 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
     BufferReference<uint> indices = ( BufferReference<uint> )parameters.mIndices;
     uint index = indices[surface.mGeometry.y + vertexID];
 
-    // Rest positions use the same packed 12-byte stride as their CPU upload.
-    // A typed byte-offset load fetches XYZ together without a float3 array's
-    // std430 padding or a float4 read past the end of the position stream.
-    const uint positionIndex = surface.mGeometry.x + index;
-    float3 rest = LoadBufferFloat3( parameters.mVertices, positionIndex * sizeof( float3 ) );
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     float2 grid = float2( index % surface.mGeometry.z, index / surface.mGeometry.z );
     bool ocean = ( surface.mGeometry.w & 64u ) != 0;
     float2 gridSize = float2( surface.mGeometry.z, surface.mCoast.w ) - 1;
-    if ( ocean ) {
-        rest = WaterProjectedOceanRest( surface, camera, grid / max( gridSize, 1 ) );
+    float3 rest = GetWaterGridRest( surface, camera, grid / max( gridSize, 1 ) );
+    // Neighbouring rest positions measure the actual nonuniform mesh footprint.
+    // The projected and finite paths share this criterion instead of a fixed
+    // distance fade, which previously erased geometric waves beyond 800 metres.
+    float meshFootprint = 0;
+    for ( uint axis = 0; axis < 2; ++axis ) {
+        float2 offset = axis == 0 ? float2( 1, 0 ) : float2( 0, 1 );
+        float3 before = GetWaterGridRest( surface, camera, max( grid - offset, 0 ) / max( gridSize, 1 ) );
+        float3 after = GetWaterGridRest( surface, camera, min( grid + offset, gridSize ) / max( gridSize, 1 ) );
+        meshFootprint = max( meshFootprint, max( length( rest - before ), length( after - rest ) ) );
     }
     float3 position;
     float3 tangentX;
     float3 tangentZ;
     if ( surface.mSimulation.z == kWaterSimulationFft ) {
-        WaterFftSample sample = GetWaterFftSample( rest.xz, surface.mFft.x );
-        position = rest + SampleWaterFft( parameters.mFftDisplacement, surface.mSimulation.w, sample, 1 ).xyz;
+        position = rest + GetWaterFftDisplacement( surface, parameters.mFftDisplacement, rest.xz, meshFootprint );
     }
     else {
         EvaluateWater( rest, surface, parameters.mWaves, position, tangentX, tangentZ );
@@ -52,9 +54,6 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
 
     float fade = 1;
     if ( ocean ) {
-        float3 worldRest = mul( surface.mWorld, float4( rest, 1 ) ).xyz;
-        float distance = length( worldRest - camera.mViewPosition.xyz );
-        fade = 1 - smoothstep( 80, 800, distance );
         // Fixed borders prevent displaced screen-grid edges opening holes.
         if ( any( grid <= 0 ) || any( grid >= gridSize ) ) {
             fade = 0;
@@ -68,6 +67,7 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
     output.mPosition = CameraClipPosition( worldPosition, camera );
     output.mWorldPosition = worldPosition.xyz;
     output.mRestPosition = rest.xz;
+    output.mMeshFootprint = meshFootprint;
     // Rest-grid coordinates stick to the moving mesh, including lateral motion.
     output.mGrid = ocean ? rest.xz : grid;
     return output;

@@ -46,6 +46,17 @@ def prepare_pins():
     export_environment("VCPKG_BINARY_SOURCES", f"clear;files,{cache},readwrite")
 
 
+def record_binary_cache():
+    cache = Path(os.environ["VCPKG_DEFAULT_BINARY_CACHE"])
+    # vcpkg names each archive by its package ABI. Hash the names, not several
+    # gigabytes of archive contents, to identify an immutable cache snapshot.
+    archives = sorted(path.relative_to(cache).as_posix() for path in cache.rglob("*.zip"))
+    archive_set = hashlib.sha256("\n".join(archives).encode("utf-8")).hexdigest()
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        output.write(f"archive-set={archive_set}\n")
+        output.write(f"has-archives={'true' if archives else 'false'}\n")
+
+
 def download_sdk(url, filename):
     downloads = Path(os.environ["RUNNER_TEMP"]) / "mikoto-sdk-downloads"
     downloads.mkdir(parents=True, exist_ok=True)
@@ -149,9 +160,9 @@ def configure(preset, build_type):
         "cmake", "--preset", preset,
         f"-DCMAKE_BUILD_TYPE={build_type}",
         f"-DCMAKE_MAKE_PROGRAM={Path(ninja).as_posix()}",
-        "-DCMAKE_CXX_STANDARD=26",
-        "-DCMAKE_CXX_STANDARD_REQUIRED=ON",
-        "-DCMAKE_CXX_EXTENSIONS=OFF",
+        # CMakeLists.txt selects required C++26 after project() installs the
+        # compiler's dialect mapping. An early cache override also affects
+        # MSVC's compiler-ABI probe, before /std:c++latest is mapped to CXX26.
         "-DMIKOTO_DEPENDENCY_PROVIDER=VCPKG",
         # Keep the hosted runner's limited disk available as packages finish;
         # installed libraries and the binary cache remain available to the build.
@@ -177,6 +188,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pins")
+    commands.add_parser("cache-state")
     commands.add_parser("sdk")
     config = commands.add_parser("configure")
     config.add_argument("--preset", choices=["windows-release", "linux-release"], required=True)
@@ -186,6 +198,8 @@ def main():
     args = parser.parse_args()
     if args.command == "pins":
         prepare_pins()
+    elif args.command == "cache-state":
+        record_binary_cache()
     elif args.command == "sdk":
         install_sdk()
         install_slang()

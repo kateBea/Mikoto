@@ -56,11 +56,14 @@ namespace mikoto::material {
     }
 
     auto SanitizeLensDistortion( LensDistortionSettings &settings ) -> void {
+        settings.mIntensity = glm::clamp( settings.mIntensity, -1.0f, 1.0f );
+        settings.mAxisMultiplier = glm::clamp( settings.mAxisMultiplier, core::float2{}, core::float2{ 1.0f } );
         settings.mRadial = glm::clamp( settings.mRadial, core::float3{ -2.0f }, core::float3{ 2.0f } );
         settings.mTangential = glm::clamp( settings.mTangential, core::float2{ -0.5f }, core::float2{ 0.5f } );
         settings.mCenter = glm::clamp( settings.mCenter, core::float2{}, core::float2{ 1.0f } );
         settings.mFocalScale = glm::clamp( settings.mFocalScale, core::float2{ 0.1f }, core::float2{ 4.0f } );
-        settings.mScale = std::clamp( settings.mScale, 0.1f, 4.0f );
+        const auto minimumScale{ settings.mAutoCrop && !settings.mUseCalibration ? 1.0f : 0.1f };
+        settings.mScale = glm::clamp( settings.mScale, minimumScale, 4.0f );
     }
 
     auto SerializeColorCorrection( const ColorCorrectionSettings &settings ) -> YAML::Node {
@@ -254,6 +257,11 @@ namespace mikoto::material {
     auto SerializeLensDistortion( const LensDistortionSettings &settings ) -> YAML::Node {
         YAML::Node node{};
         node["Enabled"] = settings.mEnabled;
+        node["UseCalibration"] = settings.mUseCalibration;
+        node["AutoCrop"] = settings.mAutoCrop;
+        node["Intensity"] = settings.mIntensity;
+        node["AxisMultiplier"].push_back( settings.mAxisMultiplier.x );
+        node["AxisMultiplier"].push_back( settings.mAxisMultiplier.y );
         for ( core::u32 channel{}; channel < 3; ++channel ) {
             node["Radial"].push_back( settings.mRadial[channel] );
         }
@@ -282,6 +290,18 @@ namespace mikoto::material {
         }
 
         settings.mEnabled = node["Enabled"].as<bool>( settings.mEnabled );
+        // Assets saved before the artistic model contain calibrated coefficients.
+        // Preserve their appearance; newly constructed settings use the artistic model.
+        settings.mUseCalibration = node["UseCalibration"].as<bool>( true );
+        settings.mAutoCrop = node["AutoCrop"].as<bool>( settings.mAutoCrop );
+        settings.mIntensity = node["Intensity"].as<core::f32>( settings.mIntensity );
+        if ( const auto value{ node["AxisMultiplier"] } ) {
+            if ( !value.IsSequence() || value.size() != 2 ) {
+                MKT_THROW_INVALID_ARGUMENT( "Invalid LensDistortion AxisMultiplier vector." );
+            }
+            settings.mAxisMultiplier.x = value[0].as<core::f32>();
+            settings.mAxisMultiplier.y = value[1].as<core::f32>();
+        }
         if ( const auto value{ node["Radial"] } ) {
             if ( !value.IsSequence() || value.size() != 3 ) {
                 MKT_THROW_INVALID_ARGUMENT( "Invalid LensDistortion Radial vector." );

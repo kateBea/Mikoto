@@ -35,6 +35,7 @@
 #include <Renderer/Core/InfiniteGrid.hh>
 #include <Renderer/Postprocess/Bloom.hh>
 #include <Renderer/Postprocess/Gtao.hh>
+#include <Renderer/Postprocess/LensDistortion.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/PostProcessVolume.hh>
@@ -74,9 +75,7 @@ namespace mikoto::renderer {
         core::float4 mGradingControls{ 1.0f, 1.0f, 1.0f, 0.0f };
         core::float4 mGrainShape{};
         core::float4 mGrainSampling{};
-        core::float4 mLensRadial{};
-        core::float4 mLensTangentialCenter{};
-        core::float4 mLensFocalScale{ 1.0f };
+        LensDistortionParameters mLens{};
         core::float4 mBlend{ 1.0f, 0.0f, 0.0f, 0.0f };// weight, volume flag.
     };
 

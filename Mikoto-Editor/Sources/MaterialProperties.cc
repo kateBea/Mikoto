@@ -279,15 +279,12 @@ namespace mikoto::editor {
             if ( ImGui::BeginTable( "##LensProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
                 edited |= imgui::CheckBox( "##Enabled", settings.mEnabled );
-                // This only selects the property view; the material retains its
-                // calibration when switching between artistic and precise edits.
-                const auto controlsID{ ImGui::GetID( "##FineLensControls" ) };
-                bool fineControls{ ImGui::GetStateStorage()->GetBool( controlsID, false ) };
                 EffectPropertyRow( MKT_LOC( "fx_lens_fine_controls" ).c_str() );
-                if ( imgui::CheckBox( "##FineLensControls", fineControls ) ) {
-                    ImGui::GetStateStorage()->SetBool( controlsID, fineControls );
+                edited |= imgui::CheckBox( "##FineLensControls", settings.mUseCalibration );
+                if ( ImGui::IsItemHovered() ) {
+                    ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_fine_help" ).c_str() );
                 }
-                if ( fineControls ) {
+                if ( settings.mUseCalibration ) {
                     EffectPropertyRow( MKT_LOC( "fx_radial" ).c_str() );
                     edited |= DrawFloatVectorProperty( "##radial", &settings.mRadial.x, 3, { -2.0f, 2.0f }, "%.3f", false );
                     EffectPropertyRow( MKT_LOC( "fx_tangential" ).c_str() );
@@ -300,25 +297,30 @@ namespace mikoto::editor {
                     edited |= DrawFloatProperty( "##crop", &settings.mScale, { .1f, 4.0f }, "%.3f", false );
                 }
                 else {
-                    // Artistic strength is a signed percentage of the leading
-                    // Brown-Conrady coefficient. Zoom is the existing crop scale;
-                    // neither mapping changes the shader or serialized format.
-                    constexpr core::f32 strengthScale{ 200.0f };
-                    auto strength{ settings.mRadial.x * strengthScale };
+                    auto strength{ settings.mIntensity * 100.0f };
                     EffectPropertyRow( MKT_LOC( "fx_lens_strength" ).c_str() );
                     if ( DrawFloatProperty( "##Strength", &strength, { -100.0f, 100.0f }, "%.1f %%", false ) ) {
-                        settings.mRadial.x = strength / strengthScale;
+                        settings.mIntensity = strength * 0.01f;
                         edited = true;
                     }
                     if ( ImGui::IsItemHovered() ) {
                         ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_strength_help" ).c_str() );
+                    }
+                    EffectPropertyRow( MKT_LOC( "fx_lens_horizontal" ).c_str() );
+                    edited |= DrawFloatProperty( "##Horizontal", &settings.mAxisMultiplier.x, { 0.0f, 1.0f }, "%.2f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_lens_vertical" ).c_str() );
+                    edited |= DrawFloatProperty( "##Vertical", &settings.mAxisMultiplier.y, { 0.0f, 1.0f }, "%.2f", false );
+                    EffectPropertyRow( MKT_LOC( "fx_lens_auto_crop" ).c_str() );
+                    edited |= imgui::CheckBox( "##AutoCrop", settings.mAutoCrop );
+                    if ( ImGui::IsItemHovered() ) {
+                        ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_auto_crop_help" ).c_str() );
                     }
                     EffectPropertyRow( MKT_LOC( "fx_lens_center_x" ).c_str() );
                     edited |= DrawFloatProperty( "##CenterX", &settings.mCenter.x, { 0.0f, 1.0f }, "%.2f", false );
                     EffectPropertyRow( MKT_LOC( "fx_lens_center_y" ).c_str() );
                     edited |= DrawFloatProperty( "##CenterY", &settings.mCenter.y, { 0.0f, 1.0f }, "%.2f", false );
                     EffectPropertyRow( MKT_LOC( "fx_lens_zoom" ).c_str() );
-                    edited |= DrawFloatProperty( "##Zoom", &settings.mScale, { .1f, 4.0f }, "%.2f x", false );
+                    edited |= DrawFloatProperty( "##Zoom", &settings.mScale, { settings.mAutoCrop ? 1.0f : .1f, 4.0f }, "%.2f x", false );
                 }
                 ImGui::EndTable();
             }

@@ -60,6 +60,10 @@ namespace mikoto::material {
 
     struct LensDistortionSettings {
         bool mEnabled{};
+        bool mUseCalibration{};// Selects the Brown-Conrady model; preserves both setups.
+        bool mAutoCrop{ true };// Artistic model: remove uncovered borders.
+        core::f32 mIntensity{};// [-1,1]: barrel / pincushion.
+        core::float2 mAxisMultiplier{ 1.0f };// Independent horizontal/vertical strength.
         core::float3 mRadial{};// Brown-Conrady k1, k2, k3.
         core::float2 mTangential{};// p1, p2.
         core::float2 mCenter{ 0.5f };

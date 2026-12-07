@@ -69,7 +69,6 @@ namespace mikoto::renderer {
         auto RegisterMotionBlurrPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeRenderPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeCompositePass( FrameGraph& graph ) -> void;
-        auto RegisterLensDistortionPass( FrameGraph& graph ) -> void;
         auto RegisterChromaticAberration( FrameGraph& graph ) -> void;
         auto RegisterDepthOfField( FrameGraph& graph ) -> void;
 

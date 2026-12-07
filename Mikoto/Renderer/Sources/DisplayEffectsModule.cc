@@ -721,17 +721,4 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto DisplayEffectsModule::RegisterLensDistortionPass( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        graph.RegisterPass(
-            "LensDistortion",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
-                // Nothing
-            } );
-    }
 }// namespace mikoto::renderer

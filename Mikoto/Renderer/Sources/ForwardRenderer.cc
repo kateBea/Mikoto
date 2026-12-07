@@ -462,7 +462,6 @@ namespace mikoto::renderer {
         mState->mPostEffectsPasses.RegisterInfiniteGrid( *mState->mFrameGraph );
         mState->mDisplayEffectsModule.RegisterLensDirtPass( *mState->mFrameGraph );
         mState->mDisplayEffectsModule.RegisterLensFlarePass( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterLensDistortionPass( *mState->mFrameGraph );
         mState->mDisplayEffectsModule.RegisterChromaticAberration( *mState->mFrameGraph );
         mState->mDisplayEffectsModule.RegisterVignetteShapeRenderPass( *mState->mFrameGraph );
         mState->mDisplayEffectsModule.RegisterVignetteShapeCompositePass( *mState->mFrameGraph );

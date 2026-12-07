@@ -76,44 +76,36 @@ float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0
     SamplerState sampler = samplers[parameters.mSampler];
     BufferReference<PostProcessMaterialData> materials = ( BufferReference<PostProcessMaterialData> )parameters.mMaterials;
     float2 sampleUv = uv;
-    // One geometric resampling per stage avoids repeatedly filtering scene color.
-    // Priority-weighted lens coefficients blend against the scene material lens.
-    LensDistortionData sceneLens = {};
-    sceneLens.mFocalScale = float4( 1.0, 1.0, 1.0, 0.0 );
-    sceneLens.mTangentialCenter.zw = 0.5;
-    LensDistortionData lens = {};
+    // Blend UV displacements, not model coefficients: artistic and calibrated
+    // lenses can overlap without interpolating their discrete model selection.
+    // Scene order and priority-resolved volume coverage remain unchanged.
+    float2 sceneUv = uv;
+    float2 volumeUv = 0.0;
     float volumeCoverage = 0.0;
-    bool hasLens = false;
+    bool hasSceneLens = false;
+    bool isLensValid = true;
     for ( uint index = 0; index < parameters.mMaterialCount; ++index ) {
         PostProcessMaterialData material = materials[index];
         if ( material.mBlend.y == 0 ) {
-            if ( material.mLens.mRadial.w != 0 && !hasLens ) {
-                sceneLens = material.mLens;
-                hasLens = true;
+            if ( material.mLens.mCoefficients.w != 0 && !hasSceneLens ) {
+                isLensValid = GetLensDistortionUv( uv, material.mLens, sceneUv );
+                hasSceneLens = true;
             }
         }
         else {
-            // Disabled effects are the identity and still consume volume
-            // coverage, allowing an interior volume to turn off a global lens.
+            float2 mappedUv;
+            bool isVolumeLensValid = GetLensDistortionUv( uv, material.mLens, mappedUv );
             float weight = material.mBlend.x;
-            LensDistortionData volumeLens = material.mLens;
-            if ( volumeLens.mRadial.w == 0 ) {
-                volumeLens = {};
-                volumeLens.mFocalScale = float4( 1.0, 1.0, 1.0, 0.0 );
-                volumeLens.mTangentialCenter.zw = 0.5;
-            }
-            lens.mRadial += volumeLens.mRadial * weight;
-            lens.mTangentialCenter += volumeLens.mTangentialCenter * weight;
-            lens.mFocalScale += volumeLens.mFocalScale * weight;
+            volumeUv += mappedUv * weight;
             volumeCoverage += weight;
+            if ( weight > 0.0 && !isVolumeLensValid ) {
+                return float4( 0.0, 0.0, 0.0, 1.0 );
+            }
         }
     }
     float sceneWeight = max( 0.0, 1.0 - volumeCoverage );
-    lens.mRadial += sceneLens.mRadial * sceneWeight;
-    lens.mTangentialCenter += sceneLens.mTangentialCenter * sceneWeight;
-    lens.mFocalScale += sceneLens.mFocalScale * sceneWeight;
-    hasLens = lens.mRadial.w > 0;
-    if ( hasLens && !GetLensDistortionUv( uv, lens, sampleUv ) ) {
+    sampleUv = sceneUv * sceneWeight + volumeUv;
+    if ( ( sceneWeight > 0.0 && !isLensValid ) || any( sampleUv < 0.0 ) || any( sampleUv > 1.0 ) ) {
         return float4( 0.0, 0.0, 0.0, 1.0 );
     }
     float4 color;

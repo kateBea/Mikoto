@@ -60,7 +60,7 @@ namespace mikoto::renderer {
     }
 
     MKT_NODISCARD static auto GetMaterialData( const material::PostProcessMaterial &material,
-        const scene::FilmGrainSettings *cameraGrain = nullptr ) -> PostProcessMaterialData {
+        core::f32 aspectRatio, const scene::FilmGrainSettings *cameraGrain = nullptr ) -> PostProcessMaterialData {
         const auto &correction{ material.GetColorCorrectionSettings() };
         const auto &grading{ material.GetColorGradingSettings() };
         const auto &grain{ cameraGrain ? *cameraGrain : material.GetFilmGrainSettings() };
@@ -85,9 +85,7 @@ namespace mikoto::renderer {
             .mGradingControls = core::float4{ grading.mContrast, grading.mVibrance, grading.mSaturation, grading.mEnabled ? 1.0f : 0.0f },
             .mGrainShape = core::float4{ material.IsFilmGrainEnabled() ? grain.mAmount : 0.0f, grain.mRadius, grain.mRadiusVariation, grain.mFilterSigma },
             .mGrainSampling = core::float4{ grain.mChromaticity, grain.mFrameRate, core::as<core::f32>( grain.mSamples ), std::bit_cast<core::f32>( grain.mSeed ) },
-            .mLensRadial = core::float4{ lens.mRadial, lens.mEnabled ? 1.0f : 0.0f },
-            .mLensTangentialCenter = core::float4{ lens.mTangential, lens.mCenter },
-            .mLensFocalScale = core::float4{ lens.mFocalScale, lens.mScale, 0.0f },
+            .mLens = GetLensDistortionParameters( lens, aspectRatio ),
         };
     }
 
@@ -170,6 +168,7 @@ namespace mikoto::renderer {
         const Scene* scene, 
         const Camera *camera,
         material::PostProcessStage stage,
+        core::f32 aspectRatio,
         eastl::vector<PostProcessMaterialData> &materials, core::float2 &chromaticOffsetPixels,
         eastl::vector<scene::PostProcessVolumeContribution> &volumes ) -> void
     {
@@ -226,7 +225,7 @@ namespace mikoto::renderer {
                 chromaticOffsetPixels = GetChromaticOffsetPixels( *item.mMaterial );
             }
 
-            materials.push_back( GetMaterialData( *item.mMaterial, item.mGrain ) );
+            materials.push_back( GetMaterialData( *item.mMaterial, aspectRatio, item.mGrain ) );
         }
         // Volume contributions evaluate the ungraded input over the scene stack.
         // Higher-priority coverage removes lower-priority coverage before upload,
@@ -243,7 +242,7 @@ namespace mikoto::renderer {
             if ( materials.size() == PostEffectsPass::kMaxPostProcessMaterials ) {
                 MKT_THROW_RUNTIME_ERROR( "Post-process volume material capacity exceeded." );
             }
-            auto record{ GetMaterialData( *material ) };
+            auto record{ GetMaterialData( *material, aspectRatio ) };
             record.mBlend = core::float4{ volume.mWeight, 1.0f, 0.0f, 0.0f };
             materials.push_back( record );
             chromaticOffsetPixels += GetChromaticOffsetPixels( *material ) * volume.mWeight;
@@ -272,7 +271,8 @@ namespace mikoto::renderer {
     }
 
     auto PostEffectsPass::SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void {
-        mPreviewMaterial = GetMaterialData( material );
+        const auto [width, height]{ InferDimensions( mResolution ) };
+        mPreviewMaterial = GetMaterialData( material, core::as<core::f32>( width ) / core::as<core::f32>( height ) );
 
         mPreviewChromaticOffsetPixels = GetChromaticOffsetPixels( material );
         mBloomSettings = material.GetBloomSettings();
@@ -1136,7 +1136,9 @@ namespace mikoto::renderer {
             }
         }
         else {
-            CollectPostProcessMaterials( mScene, mCamera, stage, mPostProcessMaterials,
+            const auto [width, height]{ InferDimensions( mResolution ) };
+            CollectPostProcessMaterials( mScene, mCamera, stage,
+                core::as<core::f32>( width ) / core::as<core::f32>( height ), mPostProcessMaterials,
                 info.mChromaticOffsetPixels, mVolumeContributions );
         }
 

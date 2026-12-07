@@ -148,6 +148,7 @@ jobs:
           path: |
             build/ci-logs/
             build/**/CMakeCache.txt
+            build/**/vcpkg-manifest-install.log
             build/**/CMakeFiles/CMakeConfigureLog.yaml
             build/ci-vcpkg/buildtrees/**/*.log
             vcpkg/**/*.log

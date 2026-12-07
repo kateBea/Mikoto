@@ -15,17 +15,11 @@
 #ifndef MIKOTO_LENS_DISTORTION_HELPERS
 #define MIKOTO_LENS_DISTORTION_HELPERS
 
-// Lambers, Sommerhoff, Kolb, "Realistic Lens Distortion Rendering" (2018),
-// image postprocessing approach, OpenCV radial/tangential camera model.
-// http://wscg.zcu.cz/WSCG2018/2018-papers/!!_CSRN-2803-4.pdf
-// https://www.cg.informatik.uni-siegen.de/publicationPDFbyID?ID=964
-// Destination pixels are distorted coordinates. Invert the forward calibrated
-// map to sample undistorted scene color; applying the forward map here would
-// reverse barrel/pincushion behavior. Uncovered borders are explicitly black.
+// Sampling ABI mirrors renderer::LensDistortionParameters.
 struct LensDistortionData {
-    float4 mRadial;// k1, k2, k3, enabled.
-    float4 mTangentialCenter;// p1, p2, cx, cy.
-    float4 mFocalScale;// fx, fy, crop scale, padding.
+    float4 mCoefficients;// Artistic kx/ky/unused or calibrated k1/k2/k3; w enables.
+    float4 mTangentialCenter;// p1, p2, UV center.
+    float4 mScale;// Radius metric or focal scale, zoom, calibration flag.
 };
 
 static const uint kLensInverseIterations = 8;
@@ -34,7 +28,7 @@ static const float kLensInverseTolerance = 0.0001;
 
 float2 BrownConradyDistort( float2 point, LensDistortionData settings ) {
     float radiusSquared = dot( point, point );
-    float radial = 1.0 + radiusSquared * ( settings.mRadial.x + radiusSquared * ( settings.mRadial.y + radiusSquared * settings.mRadial.z ) );
+    float radial = 1.0 + radiusSquared * ( settings.mCoefficients.x + radiusSquared * ( settings.mCoefficients.y + radiusSquared * settings.mCoefficients.z ) );
     float p1 = settings.mTangentialCenter.x;
     float p2 = settings.mTangentialCenter.y;
     return point * radial + float2(
@@ -44,17 +38,33 @@ float2 BrownConradyDistort( float2 point, LensDistortionData settings ) {
 
 bool GetLensDistortionUv( float2 destination, LensDistortionData settings, out float2 source ) {
     source = destination;
-    if ( settings.mRadial.w == 0 ) {
+    if ( settings.mCoefficients.w == 0 ) {
         return true;
     }
-    float2 focal = settings.mFocalScale.xy;
     float2 center = settings.mTangentialCenter.zw;
+    if ( settings.mScale.w == 0.0 ) {
+        // Adapted direct radial mapping: ycw/three-lens-distortion (MIT).
+        // https://github.com/ycw/three-lens-distortion/blob/main/src/LensDistortionShader.js
+        // Mikoto adds bounded artistic coefficients, aspect normalization and
+        // CPU-fitted crop. This path needs no per-pixel inverse/root solver.
+        float2 offset = ( destination - center ) / settings.mScale.z;
+        float2 radiusPoint = offset * settings.mScale.xy;
+        float radiusSquared = dot( radiusPoint, radiusPoint );
+        source = center + offset * ( 1.0 + settings.mCoefficients.xy * radiusSquared );
+        return true;
+    }
+
+    // Keep authored Brown-Conrady calibration and its direction unchanged.
+    // Lambers et al., Realistic Lens Distortion Rendering (2018), postprocessing:
+    // http://wscg.zcu.cz/WSCG2018/2018-papers/!!_CSRN-2803-4.pdf
+    // Invert the calibrated forward map to sample undistorted scene color.
+    float2 focal = settings.mScale.xy;
     float2 target = ( destination - center ) / focal;
     float2 point = target;
     for ( uint iteration = 0; iteration < kLensInverseIterations; ++iteration ) {
         float radiusSquared = dot( point, point );
-        float radial = 1.0 + radiusSquared * ( settings.mRadial.x + radiusSquared * ( settings.mRadial.y + radiusSquared * settings.mRadial.z ) );
-        float derivative = settings.mRadial.x + radiusSquared * ( 2.0 * settings.mRadial.y + 3.0 * radiusSquared * settings.mRadial.z );
+        float radial = 1.0 + radiusSquared * ( settings.mCoefficients.x + radiusSquared * ( settings.mCoefficients.y + radiusSquared * settings.mCoefficients.z ) );
+        float derivative = settings.mCoefficients.x + radiusSquared * ( 2.0 * settings.mCoefficients.y + 3.0 * radiusSquared * settings.mCoefficients.z );
         float p1 = settings.mTangentialCenter.x;
         float p2 = settings.mTangentialCenter.y;
         float xx = radial + 2.0 * point.x * point.x * derivative + 2.0 * p1 * point.y + 6.0 * p2 * point.x;
@@ -70,8 +80,29 @@ bool GetLensDistortionUv( float2 destination, LensDistortionData settings, out f
     if ( length( BrownConradyDistort( point, settings ) - target ) > kLensInverseTolerance ) {
         return false;
     }
-    source = center + point * focal / settings.mFocalScale.z;
-    return all( source >= 0.0 ) && all( source <= 1.0 );
+    source = center + point * focal / settings.mScale.z;
+    // Check bounds after blending maps, so a partially weighted volume does
+    // not mask pixels that are still covered by the final source coordinate.
+    return true;
 }
+
+/*
+Direct radial mapping reference: Copyright (c) 2021 ycw, MIT License.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
 
 #endif

@@ -1,5 +1,10 @@
 {
   "fx_lens_fine_controls": "Enable fine-grained controls",
+  "fx_lens_fine_help": "Use Brown-Conrady calibration instead of artistic distortion. Both setups are saved independently.",
+  "fx_lens_horizontal": "Horizontal strength",
+  "fx_lens_vertical": "Vertical strength",
+  "fx_lens_auto_crop": "Auto crop",
+  "fx_lens_auto_crop_help": "Fits the image without black borders. Zoom adds magnification after fitting.",
   "fx_lens_strength": "Strength",
   "fx_lens_strength_help": "Negative: barrel (bulge). Positive: pincushion (pinch).",
   "fx_lens_center_x": "Horizontal center",

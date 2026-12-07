@@ -141,9 +141,17 @@ def install_slang():
 
 
 def configure(preset, build_type):
+    ninja = shutil.which("ninja")
+    if not ninja:
+        raise FileNotFoundError("Ninja must be installed before configuring Mikoto")
+    subprocess.run([ninja, "--version"], check=True)
     subprocess.run([
         "cmake", "--preset", preset,
         f"-DCMAKE_BUILD_TYPE={build_type}",
+        f"-DCMAKE_MAKE_PROGRAM={Path(ninja).as_posix()}",
+        "-DCMAKE_CXX_STANDARD=26",
+        "-DCMAKE_CXX_STANDARD_REQUIRED=ON",
+        "-DCMAKE_CXX_EXTENSIONS=OFF",
         "-DMIKOTO_DEPENDENCY_PROVIDER=VCPKG",
         # Keep the hosted runner's limited disk available as packages finish;
         # installed libraries and the binary cache remain available to the build.

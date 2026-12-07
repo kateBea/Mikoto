@@ -51,17 +51,14 @@
         ambient *= parameters.mAmbientScale / 6.0;
     }
 
-    // Reuse the surface light clusters. Overflow preserves the complete light list.
+    // Reuse surface clusters, including exact membership masks for dense cells.
     float3 viewPosition = mul( camera.mViewMatrix, float4( position, 1.0 ) ).xyz;
     uint clusterIndex = ComputeTileIndex( viewPosition, float3( parameters.mLightGridXY, parameters.mLightGridZ ), camera.mPlanes.xy,
         float4( uv * camera.mScreenDimensions.xy, 0.0, 1.0 ), camera.mScreenDimensions.xy );
-    bool overflow = clusterIndex >= parameters.mClusterCount;
-    uint lightCount = parameters.mLightCount;
-
-    if ( !overflow ) {
-        ClusterHeader cluster = LoadClusterHeader( parameters.mClusters, clusterIndex );
-        overflow = cluster.mPadding[0] != 0;
-        lightCount = overflow ? parameters.mLightCount : min( cluster.mCount, MAX_LIGHT_CLUSTERS );
+    bool hasCluster = clusterIndex < parameters.mClusterCount;
+    ClusterHeader cluster = (ClusterHeader)0;
+    if ( hasCluster ) {
+        cluster = LoadClusterHeader( parameters.mClusters, clusterIndex );
     }
 
     for ( uint index = 0; index < VolumeCount( parameters.mVolumes ); ++index ) {
@@ -73,8 +70,10 @@
             continue;
         }
         source += density * scattering * ambient;
-        for ( uint lightEntry = 0; lightEntry < lightCount; ++lightEntry ) {
-            uint lightIndex = overflow ? lightEntry : LoadClusterLight( parameters.mClusters, clusterIndex, lightEntry );
+        ClusterLightIterator lights = GetClusterLightIterator( parameters.mClusters, clusterIndex,
+            cluster, parameters.mLightCount, hasCluster );
+        uint lightIndex;
+        while ( GetNextClusterLight( lights, lightIndex ) ) {
             if ( lightIndex >= parameters.mLightCount ) {
                 continue;
             }

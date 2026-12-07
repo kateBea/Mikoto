@@ -23,7 +23,7 @@
 float3 ClusterHeatmapViewPosition( float2 uv, float depth, float4x4 inverseProjection ) {
     // Undo the depth projection, not a perspective-only linearization formula.
     // NDC Y is up while render pixels/UVs start at the top-left. This matches
-    // AABBGen and also reconstructs orthographic camera depth correctly.
+    // LightCullingAABBGen and also reconstructs orthographic camera depth correctly.
     float2 ndc = uv * float2( 2.0, -2.0 ) + float2( -1.0, 1.0 );
     float4 view = mul( inverseProjection, float4( ndc, depth, 1.0 ) );
     return view.xyz / view.w;
@@ -69,8 +69,7 @@ float2 ClusterGridCoverage( float2 uv, float2 gridSize ) {
     float2 edge = min( frac( cell ), 1.0 - frac( cell ) );
     float2 pixelWidth = max( fwidth( cell ), float2( 1e-6 ) );
     float distance = min( edge.x / pixelWidth.x, edge.y / pixelWidth.y );
-    return 1.0 - smoothstep( float2( kInnerHalfWidth, kOuterHalfWidth ),
-        float2( kInnerHalfWidth, kOuterHalfWidth ) + kFeatherWidth, float2( distance ) );
+    return 1.0 - smoothstep( float2( kInnerHalfWidth, kOuterHalfWidth ), float2( kInnerHalfWidth, kOuterHalfWidth ) + kFeatherWidth, float2( distance ) );
 }
 
 float3 ComposeClusterGrid( float3 color, float2 coverage ) {

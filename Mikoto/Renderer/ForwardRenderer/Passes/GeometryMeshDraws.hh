@@ -51,6 +51,7 @@ namespace mikoto::renderer {
 
     constexpr core::u32 kGeometryMeshOrderedBit{ 1u };
     constexpr core::u32 kGeometryMeshLightCullBit{ 2u };
+
     // Consecutive single-instance commands share geometry, while each retains
     // its GPU-written visibility and packed firstInstance identity.
     constexpr core::u32 kGeometryMeshMultiDrawBit{ 4u };
@@ -133,8 +134,7 @@ namespace mikoto::renderer {
 
     // Declare the complete shader-address indirection, including original indices
     // used by the non-meshlet fallback, and stable visible-job lists.
-    auto UseGeometryMeshDraws( FGNodeBuilder &builder, const GeometryCullModuleInfo &geometry,
-        const GeometryMeshDrawStream &stream, FGBufferHandle commands, bool direct = false ) -> void;
+    auto UseGeometryMeshDraws( FGNodeBuilder &builder, const GeometryCullModuleInfo &geometry, const GeometryMeshDrawStream &stream, FGBufferHandle commands, bool direct = false ) -> void;
 
 }// namespace mikoto::renderer
 

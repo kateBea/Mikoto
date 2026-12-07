@@ -894,17 +894,18 @@ FSOutput main( FSInput input ) {
         camera.mScreenDimensions.xy );
 
     if ( clusterIndex < parameters.mClusterBufferSize ) {
-        // Overflow falls back to the complete list rather than dropping lights.
         ClusterHeader cluster = LoadClusterHeader( clusterBuffer.address, clusterIndex );
-        bool overflow = cluster.mPadding[0] != 0;
-        uint count = overflow ? parameters.mActiveLightCount : min( cluster.mCount, MAX_LIGHT_CLUSTERS );
-        for ( uint i = 0; i < count; ++i ) {
-            uint lightIndex = overflow ? i : LoadClusterLight( clusterBuffer.address, clusterIndex, i );
+        ClusterLightIterator lights = GetClusterLightIterator( clusterBuffer.address, clusterIndex, cluster, parameters.mActiveLightCount );
+        uint lightIndex;
+        while ( GetNextClusterLight( lights, lightIndex ) ) {
             if ( lightIndex >= parameters.mActiveLightCount ) {
                 continue;
             }
 
             LightInfo light = lightCullingBuffer[lightIndex];
+            if ( !IsPunctualLightContributing( light, input.mFragmentWorldPos ) ) {
+                continue;
+            }
             if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL && light.mDirection.w > 0.5 && camera.mAtmosphere != 0 ) {
                 AtmosphereData atmosphere = ( ( BufferReference<AtmosphereData> )camera.mAtmosphere )[0];
                 light.mDiffuse.xyz = AtmosSurfaceSun( atmosphere, input.mFragmentWorldPos,

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Assign scene lights to view-space clusters. Each invocation builds one bounded light list and
-// records overflow; forward material shading reads the resulting cluster indices.
+// Assign lights to view-space clusters. A group shares the bounds tests, then
+// publishes either a compact light list or an exact dense-cluster membership mask.
 
 #pragma once
 
@@ -40,74 +40,145 @@ struct ClusteredParams {
 
 MKT_DECLARE_PUSH_CONSTANT( ClusteredParams, parameters );
 
+bool IsLightVisibleToCluster( LightInfo light, ClusterHeader cluster, float4x4 view ) {
+    if ( light.mIntensity <= 0 ) {
+        return false;
+    }
+    bool visible = false;
+    switch ( light.mActiveLightType ) {
+        case LIGHT_TYPE_POINT:
+            visible = SphereAABBIntersection(
+                mul( view, float4( light.mPosition.xyz, 1.0 ) ).xyz,
+                max( light.mRadius, 0.0 ), cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz );
+            break;
+
+        case LIGHT_TYPE_AREA: {
+            RasterAreaShape shape = (RasterAreaShape)uint( light.mPosition.w );
+            float extent = shape == RasterAreaShape::eRectangle ? length( float2( light.mAreaAxisX.w, light.mAreaAxisY.w ) ) :
+                ( shape == RasterAreaShape::eTube ? light.mAreaAxisX.w : 0.0 ) + light.mPadding;
+            float3 center = mul( view, float4( light.mPosition.xyz, 1.0 ) ).xyz;
+            visible = SphereAABBIntersection( center, light.mRadius + extent, cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz );
+            break;
+        }
+
+        case LIGHT_TYPE_SPOT:
+            visible = TestSpotAABB( light, cluster, view );
+            break;
+
+        case LIGHT_TYPE_DIRECTIONAL:
+            // All clusters are affected by directional light
+            // Reconsider for clusters where there is no geometry
+            visible = true;
+            break;
+
+        default:
+            break;
+    }
+    return visible;
+}
+
+// Small light sets fit in the index list without overflow. One lane per cluster
+// avoids paying a whole workgroup and its barriers for just a handful of lights.
+void BuildSmallClusterLightList( uint clusterIndex ) {
+    if ( clusterIndex >= parameters.mClusterCount ) {
+        return;
+    }
+    CameraInfo camera = parameters.mCameraPtr[0];
+    uint64_t address = parameters.mClustersPtr.address;
+    uint offset = clusterIndex * sizeof( Cluster );
+    ClusterHeader cluster = LoadRWBufferValue<ClusterHeader>( address, offset );
+    cluster.mCount = 0;
+    cluster.mPadding[0] = 0;
+    for ( uint lightIndex = 0; lightIndex < parameters.mActiveLightCount; ++lightIndex ) {
+        if ( IsLightVisibleToCluster( parameters.mLightsPtr[lightIndex], cluster, camera.mViewMatrix ) ) {
+            StoreBufferValue<uint>( address,
+                offset + sizeof( ClusterHeader ) + cluster.mCount * sizeof( uint ), lightIndex );
+            ++cluster.mCount;
+        }
+    }
+    StoreBufferValue<ClusterHeader>( address, offset, cluster );
+}
+
+// Cooperative per-cell light testing follows the Forward+ compute shader:
+// https://www.3dgep.com/forward-plus/#Light_Culling_Compute_Shader
+// Keep Mikoto's 3D clusters instead of depth-bounded 2D tiles so transparent
+// surfaces and fog can use the same lists. Dense cells use an in-place bitmask;
+// they must never fall back to evaluating the entire scene light list per pixel.
+groupshared uint clusterLightMasks[kClusterLightStorageWords];
+groupshared uint clusterLightOffsets[kLocalSize];
+groupshared uint clusterLightCount;
+
 [shader( "compute" )]
 [numthreads( kLocalSize, 1, 1 )]
-void main( uint3 groupID : SV_GroupID, uint3 groupThreadID : SV_GroupThreadID, uint3 dispatchID : SV_DispatchThreadID ) {
-    // Get the buffers
-    CameraInfo camera = parameters.mCameraPtr[0];
-    BufferReference<LightInfo> lights = parameters.mLightsPtr;
-    RWBufferReference<Cluster> clusters = parameters.mClustersPtr;
-
-    uint index = groupID.x * kLocalSize + groupThreadID.x;
-    if ( index >= parameters.mClusterCount ) {
+void main( uint3 groupID : SV_GroupID, uint threadIndex : SV_GroupIndex ) {
+    // This dispatch-wide choice matches PrepassModule's workgroup count. No
+    // invocation on the small-list path reaches a cooperative-path barrier.
+    if ( parameters.mActiveLightCount <= kLocalSize ) {
+        BuildSmallClusterLightList( groupID.x * kLocalSize + threadIndex );
+        return;
+    }
+    uint clusterIndex = groupID.x;
+    // The branch is group-uniform; no lane leaves a live group barrier behind.
+    if ( clusterIndex >= parameters.mClusterCount ) {
         return;
     }
 
-    // we need to reset count because culling runs every frame,
-    // otherwise it would accumulate.
-    ClusterHeader cluster = LoadRWBufferValue<ClusterHeader>( clusters.address, index * sizeof( Cluster ) );
-    cluster.mCount = 0;
-    cluster.mPadding[0] = 0;
+    CameraInfo camera = parameters.mCameraPtr[0];
+    BufferReference<LightInfo> lights = parameters.mLightsPtr;
+    uint64_t clusterAddress = parameters.mClustersPtr.address;
+    uint recordOffset = clusterIndex * sizeof( Cluster );
+    ClusterHeader cluster = LoadRWBufferValue<ClusterHeader>( clusterAddress, recordOffset );
+    uint wordCount = ( parameters.mActiveLightCount + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits;
+    uint wordsPerThread = ( wordCount + kLocalSize - 1 ) / kLocalSize;
+    uint firstWord = threadIndex * wordsPerThread;
+    uint lastWord = min( firstWord + wordsPerThread, wordCount );
+    uint visibleCount = 0;
 
-    // Test the complete active light set against this cluster. Directional lights affect every
-    // cluster; local lights use conservative sphere/cone bounds.
-    uint lightCount = parameters.mActiveLightCount;
-
-    // Each cluster tests the complete active light list.
-    for ( uint i = 0; i < lightCount; ++i ) {
-        bool visible = false;
-
-        switch ( lights[i].mActiveLightType ) {
-            case LIGHT_TYPE_POINT:
-                visible = TestSphereAABBPointLight( lights, i, cluster, camera.mViewMatrix );
-                break;
-
-            case LIGHT_TYPE_AREA: {
-                LightInfo light = lights[i];
-                RasterAreaShape shape = (RasterAreaShape)uint( light.mPosition.w );
-                float extent = shape == RasterAreaShape::eRectangle ? length( float2( light.mAreaAxisX.w, light.mAreaAxisY.w ) ) :
-                    ( shape == RasterAreaShape::eTube ? light.mAreaAxisX.w : 0.0 ) + light.mPadding;
-                float3 center = mul( camera.mViewMatrix, float4( light.mPosition.xyz, 1.0 ) ).xyz;
-                visible = SphereAABBIntersection( center, light.mRadius + extent, cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz );
-                break;
+    // Contiguous word ranges keep sparse indices in ascending light order.
+    // The partial final word starts at zero, including after the light set shrinks.
+    for ( uint wordIndex = firstWord; wordIndex < lastWord; ++wordIndex ) {
+        uint mask = 0;
+        uint firstLight = wordIndex * kClusterLightMaskBits;
+        uint lastLight = min( firstLight + kClusterLightMaskBits, parameters.mActiveLightCount );
+        for ( uint lightIndex = firstLight; lightIndex < lastLight; ++lightIndex ) {
+            if ( IsLightVisibleToCluster( lights[lightIndex], cluster, camera.mViewMatrix ) ) {
+                mask |= 1u << ( lightIndex - firstLight );
             }
-
-            case LIGHT_TYPE_SPOT:
-                visible = TestSpotAABB( lights[i], cluster, camera.mViewMatrix );
-                break;
-
-            case LIGHT_TYPE_DIRECTIONAL:
-                // All clusters are affected by directional light
-                // Reconsider for clusters where there is no geometry
-                visible = true;
-                break;
-
-            default:
-                break;
         }
+        clusterLightMasks[wordIndex] = mask;
+        visibleCount += countbits( mask );
+    }
+    clusterLightOffsets[threadIndex] = visibleCount;
+    GroupMemoryBarrierWithGroupSync();
 
-        // Append only within the fixed cluster capacity. The overflow marker exposes a
-        // truncated list to diagnostics instead of writing beyond the record.
-        if ( visible && lights[i].mIntensity > 0 ) {
-            if ( cluster.mCount < MAX_LIGHT_CLUSTERS ) {
-                StoreBufferValue<uint>(
-                        clusters.address,
-                        index * sizeof( Cluster ) + sizeof( ClusterHeader ) + cluster.mCount * sizeof( uint ), i );
-                cluster.mCount++;
-            } else {
-                cluster.mPadding[0] = 1;
+    if ( threadIndex == 0 ) {
+        // Only the small lane-count array is scanned serially. Light tests and
+        // global writes stay cooperative, with no global append-counter contention.
+        uint count = 0;
+        for ( uint laneIndex = 0; laneIndex < kLocalSize; ++laneIndex ) {
+            uint laneCount = clusterLightOffsets[laneIndex];
+            clusterLightOffsets[laneIndex] = count;
+            count += laneCount;
+        }
+        clusterLightCount = count;
+        cluster.mCount = count;
+        cluster.mPadding[0] = count > MAX_LIGHT_CLUSTERS ? 1 : 0;
+        StoreBufferValue<ClusterHeader>( clusterAddress, recordOffset, cluster );
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint outputIndex = clusterLightOffsets[threadIndex];
+    for ( uint wordIndex = firstWord; wordIndex < lastWord; ++wordIndex ) {
+        uint mask = clusterLightMasks[wordIndex];
+        if ( clusterLightCount > MAX_LIGHT_CLUSTERS ) {
+            StoreBufferValue<uint>( clusterAddress, recordOffset + sizeof( ClusterHeader ) + wordIndex * sizeof( uint ), mask );
+        } else {
+            while ( mask != 0 ) {
+                uint lightIndex = wordIndex * kClusterLightMaskBits + uint( firstbitlow( mask ) );
+                StoreBufferValue<uint>( clusterAddress, recordOffset + sizeof( ClusterHeader ) + outputIndex * sizeof( uint ), lightIndex );
+                ++outputIndex;
+                mask &= mask - 1;
             }
         }
     }
-    StoreBufferValue<ClusterHeader>( clusters.address, index * sizeof( Cluster ), cluster );
 }

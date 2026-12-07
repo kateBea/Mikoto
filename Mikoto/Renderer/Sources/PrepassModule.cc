@@ -194,7 +194,7 @@ namespace mikoto::renderer {
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
 
         auto gpuBufferDesc{ FGBufferDescription{}
-            .SetName( "AABBGenComp_Clusters" )
+            .SetName( "LightCullingAABBGen_Clusters" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured )
             .SetElementsSize( mNumClusters, MKT_SIZEOF( ClusterParameters ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
@@ -204,7 +204,7 @@ namespace mikoto::renderer {
         auto pipelineBuilder{ FGPipelineDescription{}
             .SetName( "AABBCluster_Pipeline" )
             .SetPipelineType( renderer::rhi::PipelineType::eCompute )
-            .PushShader( "AABBGen_Comp.slang", FGStageType::eCompute ) };
+            .PushShader( "LightCullingAABBGen_Comp.slang", FGStageType::eCompute ) };
         info.mAabbGenPipeline = graph.Create( pipelineBuilder );
 
         graph.RegisterPass(
@@ -327,13 +327,18 @@ namespace mikoto::renderer {
                 ctx.PushConstants( params );
                 ctx.BindPipeline( lightingData.mLightCullingPipeline );
 
-                const auto numWorkGroupsX{ ( mNumClusters + mLocalSize - 1 ) / mLocalSize };
-                ctx.Dispatch( numWorkGroupsX, 1, 1 );
+                // Large light sets share each cluster's tests across a group.
+                // Small sets keep one lane per cluster to avoid group overhead.
+                const auto workgroupCount{ mActiveLights <= kLightCullingGroupSize ?
+                    ( mNumClusters + kLightCullingGroupSize - 1 ) / kLightCullingGroupSize : mNumClusters };
+
+                ctx.Dispatch( workgroupCount, 1, 1 );
             } );
     }
 
-    auto PrepassModule::SetupLightList( CommandContext &ctx, FGBufferHandle lightBuffer, FGSamplerHandle emissionSampler,
-        eastl::optional<core::u32> sunLight ) -> void {
+    auto PrepassModule::SetupLightList( 
+        CommandContext &ctx, FGBufferHandle lightBuffer, 
+        FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         mActiveLights = 0;
@@ -442,6 +447,7 @@ namespace mikoto::renderer {
 
                     const float3 right{ axisX / lengthX };
                     const float3 up{ glm::cross( cross / crossLength, right ) };
+
                     // Preserve the authored +Z emission side under reflected entity transforms.
                     const float3 normal{ cross / crossLength * ( glm::determinant( glm::mat3{ world } ) < 0 ? -1.0f : 1.0f ) };
                     uboLight.mPosition = float4{ position, as<float>( area.GetShape() ) };
@@ -449,27 +455,25 @@ namespace mikoto::renderer {
                     uboLight.mDiffuse = float4{ area.GetColor(), 1.0f };
                     uboLight.mIntensity = area.GetIntensity();
                     uboLight.mRadius = area.GetRange();
+
                     const float sourceScale{ area.GetShape() == AreaLightShape::eTube ? glm::max( lengthY, lengthZ ) : glm::max( lengthX, glm::max( lengthY, lengthZ ) ) };
                     uboLight.mPadding = area.GetRadius() * sourceScale;
                     uboLight.mAreaAxisX = float4{ right, 0.5f * area.GetSize().x * lengthX };
                     uboLight.mAreaAxisY = float4{ up, 0.5f * area.GetSize().y * glm::abs( glm::dot( axisY, up ) ) };
+                    
                     if ( area.GetShape() == AreaLightShape::eRectangle && area.IsMaterialEmissionEnabled() ) {
                         const auto *selected{ mScene->FindByID( area.GetEmissionSourceEntityID() ) };
                         const auto sourceEntity{ area.GetEmissionSourceEntityID() ? ( selected ? selected->Get() : entt::null ) : lightEntity };
                         const auto *source{ registry.try_get<scene::MaterialComponent>( sourceEntity ) };
-                        auto sourceMaterial{ source ? material::SurfaceMaterialHandle{
-                                                          dynamic_cast<material::SurfaceMaterial *>( source->GetMaterial().GetPtr() ) }
-                                                    : material::SurfaceMaterialHandle{} };
+                        auto sourceMaterial{ source ? material::SurfaceMaterialHandle{ dynamic_cast<material::SurfaceMaterial *>( source->GetMaterial().GetPtr() ) } : material::SurfaceMaterialHandle{} };
                         auto map{ material::MapType::eEmissive };
-                        bool videoSource{};
 
+                        bool videoSource{};
                         // Match visible geometry's dynamic material rather than
                         // sampling the authored asset's old poster/static map.
                         if ( const auto *video{ registry.try_get<scene::VideoComponent>( sourceEntity ) } ) {
                             const auto data{ video->GetRenderData() };
-                            auto presented{ data ? material::SurfaceMaterialHandle{
-                                                       dynamic_cast<material::SurfaceMaterial *>( data->GetMaterial().GetPtr() ) }
-                                                 : material::SurfaceMaterialHandle{} };
+                            auto presented{ data ? material::SurfaceMaterialHandle{ dynamic_cast<material::SurfaceMaterial *>( data->GetMaterial().GetPtr() ) } : material::SurfaceMaterialHandle{} };
                             if ( presented ) {
                                 sourceMaterial = eastl::move( presented );
                                 map = video->GetOutputMap() == VideoOutputMap::eEmissive ? material::MapType::eEmissive : material::MapType::eBaseColor;
@@ -481,14 +485,17 @@ namespace mikoto::renderer {
                             if ( !videoSource && !( sourceMaterial->IsTextureUsed( map ) && sourceMaterial->HasTexture( map ) ) ) {
                                 map = material::MapType::eBaseColor;
                             }
+
                             auto texture{ sourceMaterial->IsTextureUsed( map ) ? sourceMaterial->GetTexture( map ) : rhi::TextureHandle{} };
                             if ( texture && texture->GetDimension() == TextureDimension::eTexture2D ) {
                                 const auto &format{ rhi::GetFormatInfo( texture->GetFormat() ) };
                                 const bool decodeSrgb{ !format.mIsSRGB && format.mKind != rhi::FormatKind::Float };
-                                uboLight.mAreaEmission = { ctx.UseImportedTexture( ctx.ImportSampledTexture( texture ) ),
-                                    ctx.PushSampler( emissionSampler ), decodeSrgb ? 1u : 0u, texture->GetMipLevelCount() };
+                                
+                                uboLight.mAreaEmission = { ctx.UseImportedTexture( ctx.ImportSampledTexture( texture ) ), ctx.PushSampler( emissionSampler ), decodeSrgb ? 1u : 0u, texture->GetMipLevelCount() };
                                 uboLight.mAreaEmissionUv = sourceMaterial->GetUvTransform();
+                                
                                 const float3 tint{ map == material::MapType::eEmissive ? sourceMaterial->GetEmissiveFactor() * sourceMaterial->GetEmissiveStrength() : float3{ sourceMaterial->GetBaseColorFactor() } };
+                                
                                 uboLight.mDiffuse *= float4{ tint, 1 };
                             }
                         }
@@ -522,16 +529,19 @@ namespace mikoto::renderer {
             if ( !tag.IsActive() || lightsCount >= kMaxActiveLights ) {
                 continue;
             }
+
             const auto flash{ cloud.GetLightningState( mScene->GetVolumeTime(), transform.GetWorldTransform() ) };
             if ( flash.mColorIntensity.w <= 0 ) {
                 continue;
             }
+
             auto &light{ mLights[lightsCount++] };
             light = {};
             light.mPosition = { float3{ flash.mPositionRadius }, 1.0f };
             light.mDiffuse = { float3{ flash.mColorIntensity }, 0.0f };
             light.mActiveLightType = as<i32>( LightType::ePoint );
             light.mRadius = flash.mPositionRadius.w;
+
             // The falloff shader uses inverse-square attenuation; scale the
             // artist's flash brightness to its influence radius in metres.
             light.mIntensity = flash.mColorIntensity.w * flash.mPositionRadius.w * flash.mPositionRadius.w * .01f;
@@ -620,9 +630,11 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
             .PushShader( meshGeometry.mUseMeshShaders ? ( meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "GBuffer_TaskMesh.slang" : "GBuffer_Mesh.slang" ) : "GBuffer_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "GBuffer_Frag.slang", FGStageType::ePixel ) };
+        
         if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
             pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
         }
+
         info.mGBufferPipeline = graph.Create( pipelineBuilder );
         info.mOrderedGBufferPipeline = info.mGBufferPipeline;
         if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
@@ -720,12 +732,13 @@ namespace mikoto::renderer {
                         auto boundPipeline{ prepassData.mGBufferPipeline };
                         for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
                             const auto &draw{ stream.mRecords[record] };
-                            const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ?
-                                prepassData.mOrderedGBufferPipeline : prepassData.mGBufferPipeline };
+                            const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ? prepassData.mOrderedGBufferPipeline : prepassData.mGBufferPipeline };
+                            
                             if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
                                 ctx.BindPipeline( selectedPipeline );
                                 boundPipeline = selectedPipeline;
                             }
+
                             const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
                             params.mGeometryInfoBufferID = records + offset;
                             ctx.PushConstants( params );
@@ -798,11 +811,14 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
             .PushShader( meshGeometry.mUseMeshShaders ? ( meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "ZPass_TaskMesh.slang" : "ZPass_Mesh.slang" ) : "ZPass_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "ZPass_Frag.slang", FGStageType::ePixel ) };
+        
         if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
             pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
         }
+
         info.mDepthPrepassPipeline = graph.Create( pipelineBuilder );
         info.mOrderedDepthPrepassPipeline = info.mDepthPrepassPipeline;
+        
         if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
             pipelineBuilder.SetName( "ZPass_OrderedMeshPipeline" );
             pipelineBuilder.mShaders.erase( FGStageType::eTask );
@@ -833,8 +849,7 @@ namespace mikoto::renderer {
                 builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
 
                 if ( geometryData.mUseMeshShaders ) {
-                    UseGeometryMeshDraws( builder, geometryData, geometryData.mSeedMeshDraws,
-                        geometryData.mOcclusionSeedIndirectBuffer.mHandle ? geometryData.mOcclusionSeedIndirectBuffer : geometryData.mIndirectBuffer );
+                    UseGeometryMeshDraws( builder, geometryData, geometryData.mSeedMeshDraws, geometryData.mOcclusionSeedIndirectBuffer.mHandle ? geometryData.mOcclusionSeedIndirectBuffer : geometryData.mIndirectBuffer );
                 }
                 else if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
                     builder.UseResource( geometryData.mOcclusionSeedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
@@ -870,6 +885,7 @@ namespace mikoto::renderer {
                     .mMaterialsPtr = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
                     .mBasicSamplerID = ctx.PushSampler( geometryData.mMaterialSampler )
                 };
+
                 ctx.PushConstants( params );
 
                 const auto dimensions{ InferDimensions( mResolution ) };
@@ -892,36 +908,38 @@ namespace mikoto::renderer {
                     auto boundPipeline{ prepassData.mDepthPrepassPipeline };
                     for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
                         const auto &draw{ stream.mRecords[record] };
-                        const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ?
-                            prepassData.mOrderedDepthPrepassPipeline : prepassData.mDepthPrepassPipeline };
+                        const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ? prepassData.mOrderedDepthPrepassPipeline : prepassData.mDepthPrepassPipeline };
+                        
                         if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
                             ctx.BindPipeline( selectedPipeline );
                             boundPipeline = selectedPipeline;
                         }
+
                         const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
                         params.mGeometryBufferID = records + offset;
+
                         ctx.PushConstants( params );
                         ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
                     }
                 }
                 else {
                     // Let the shader separate opaque coverage from fractional
-                // opacity, rather than discarding whole BLEND meshes here.
-                auto draw{ DrawIndexedIndirectState{}
-                    .SetIndexBuffer( geometryData.mIndexBuffer )
-                    .SetDrawCount( geometryData.mDrawCount ) };
+                    // opacity, rather than discarding whole BLEND meshes here.
+                    auto draw{ DrawIndexedIndirectState{}
+                        .SetIndexBuffer( geometryData.mIndexBuffer )
+                        .SetDrawCount( geometryData.mDrawCount ) };
 
-                if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
-                    // Seed depth preserves command IDs before current-frame visibility
-                    // is resolved; count-buffer compaction belongs to final consumers.
-                    draw.SetBuffer( geometryData.mOcclusionSeedIndirectBuffer );
-                }
-                else {
-                    draw.SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                        .SetCountBuffer( geometryData.mIndirectCountBuffer );
-                }
+                    if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
+                        // Seed depth preserves command IDs before current-frame visibility
+                        // is resolved; count-buffer compaction belongs to final consumers.
+                        draw.SetBuffer( geometryData.mOcclusionSeedIndirectBuffer );
+                    }
+                    else {
+                        draw.SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
+                            .SetCountBuffer( geometryData.mIndirectCountBuffer );
+                    }
 
-                ctx.DrawIndexedIndirect( draw );
+                    ctx.DrawIndexedIndirect( draw );
                 }
 
                 ctx.EndRender();

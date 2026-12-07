@@ -46,6 +46,7 @@ namespace mikoto::renderer {
                 .SetSizeBytes( sizeof( GeometryMeshCullFrame ) )
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
         }
+
         if ( stream.mCullingMode == MeshletCullingMode::eCompute ) {
             stream.mCullGroups = graph.Create( FGBufferDescription{}
                 .SetName( string::Format( "{}_CullGroups", name ) )
@@ -66,13 +67,16 @@ namespace mikoto::renderer {
                 for ( auto buffer: { data.mGeometryBuffer, data.mMeshletBuffer, data.mIndexBuffer, commands } ) {
                     builder.UseResource( buffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
                 }
+                
                 builder.UseResource( output.mBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
                 if ( output.mCullFrame.mHandle ) {
                     builder.UseResource( output.mCullFrame, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
                 }
+
                 if ( output.mCullGroups.mHandle ) {
                     builder.UseResource( output.mCullGroups, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
                 }
+
                 if ( cullView == GeometryMeshCullView::eCameraDepth && data.mOcclusionFrameBuffer.mHandle ) {
                     builder.UseResource( data.mOcclusionFrameBuffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
                 }
@@ -270,25 +274,31 @@ namespace mikoto::renderer {
         if ( stream.mCullingMode != MeshletCullingMode::eCompute ) {
             return;
         }
+
         const eastl::array<core::cstr, 3> stages{ "Visibility", "Prefix", "Scatter" };
         const eastl::array<core::cstr, 3> shaders{ "GeometryMeshVisibility_Comp.slang", "GeometryMeshPrefix_Comp.slang", "GeometryMeshScatter_Comp.slang" };
+
         for ( core::u32 stage{}; stage < stages.size(); ++stage ) {
             const auto pipeline{ graph.Create( FGPipelineDescription{}
                 .SetName( string::Format( "{}_{}Pipeline", name, stages[stage] ) )
                 .SetPipelineType( rhi::PipelineType::eCompute )
                 .PushShader( shaders[stage], FGStageType::eCompute ) ) };
+
             graph.RegisterPass(
                 string::Format( "{}_{}", name, stages[stage] ),
                 FGPassType::eCompute,
                 [getStream, commands, cullView, stage]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
                     const auto &data{ blackboard.Get<GeometryCullModuleInfo>() };
                     const auto &output{ getStream( blackboard ) };
+
                     builder.UseResource( output.mBuffer, FGPipelineStage::eComputeShader, stage == 1 ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
                     builder.UseResource( output.mCullGroups, FGPipelineStage::eComputeShader, stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+                    
                     if ( stage == 0 ) {
                         for ( auto buffer: { data.mGeometryBuffer, data.mMeshletBuffer, commands, output.mCullFrame } ) {
                             builder.UseResource( buffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                         }
+
                         if ( cullView == GeometryMeshCullView::eCameraDepth && data.mOcclusionFrameBuffer.mHandle ) {
                             builder.UseResource( data.mOcclusionFrameBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                             for ( core::u32 level{}; level < data.mHiZLevelCount; ++level ) {
@@ -296,6 +306,7 @@ namespace mikoto::renderer {
                             }
                         }
                     }
+
                     if ( stage == 2 ) {
                         builder.UseResource( output.mVisibleJobs, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
                     }
@@ -314,6 +325,7 @@ namespace mikoto::renderer {
                         .mGroups = context.GetDeviceBufferAddress( data.mCullGroups ),
                         .mCount = stage == 1 ? core::as<core::u32>( data.mRecords.size() ) : data.mCullGroupCount,
                     };
+
                     context.BindPipeline( pipeline );
                     context.PushConstants( parameters );
                     DispatchMeshCullGroups( context, parameters.mCount );
@@ -323,14 +335,24 @@ namespace mikoto::renderer {
 
     auto UseGeometryMeshDraws( FGNodeBuilder &builder, const GeometryCullModuleInfo &geometry,
         const GeometryMeshDrawStream &stream, FGBufferHandle commands, bool direct ) -> void {
-        for ( auto buffer: { geometry.mGeometryBuffer, geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer,
-                 geometry.mAttributeBuffer, geometry.mMeshletBuffer, geometry.mIndexBuffer, commands, stream.mBuffer } ) {
+
+        std::initializer_list<FGBufferHandle> buffers{ 
+            geometry.mGeometryBuffer, 
+            geometry.mSkinningBuffer, 
+            geometry.mSkinningCacheBuffer,
+            geometry.mAttributeBuffer,
+            geometry.mMeshletBuffer,
+            geometry.mIndexBuffer, commands, stream.mBuffer };
+
+        for ( auto buffer: buffers ) {
             builder.UseResource( buffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
         }
+
         builder.UseResource( stream.mBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
         if ( !direct && stream.mVisibleJobs.mHandle ) {
             builder.UseResource( stream.mVisibleJobs, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
         }
+
         if ( !direct && stream.mCullingMode == MeshletCullingMode::eTask ) {
             for ( auto buffer: { geometry.mGeometryBuffer, geometry.mMeshletBuffer, commands, stream.mBuffer, stream.mCullFrame } ) {
                 builder.UseResource( buffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
@@ -338,11 +360,13 @@ namespace mikoto::renderer {
             // Ordered materials and conservative fallbacks use a mesh-only PSO
             // in task mode; its inline culler reads the same per-view data.
             builder.UseResource( stream.mCullFrame, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
+
             // Seed frames carry no Hi-Z pointer; declaring an unwritten pyramid
             // here would create a depth -> culling -> depth cycle.
             if ( &stream != &geometry.mSeedMeshDraws && geometry.mOcclusionFrameBuffer.mHandle ) {
                 builder.UseResource( geometry.mOcclusionFrameBuffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
                 builder.UseResource( geometry.mOcclusionFrameBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
+
                 for ( core::u32 level{}; level < geometry.mHiZLevelCount; ++level ) {
                     builder.UseResource( geometry.mHiZLevels[level], FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
                     builder.UseResource( geometry.mHiZLevels[level], FGPipelineStage::eMeshShader, FGResourceAccess::eRead );

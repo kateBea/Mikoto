@@ -32,6 +32,12 @@
 namespace mikoto::renderer {
 
     inline constexpr core::u32 kMaxLightPerCluster{ 256 };
+    // Matches LightCulling_Comp.slang's group size and small-light-set threshold.
+    inline constexpr core::u32 kLightCullingGroupSize{ 128 };
+    // Dense clusters reuse the light-list storage as one bit per active-light
+    // slot. Keep this stride consistent with ClusteringLights_Helpers.slang.
+    inline constexpr core::u32 kClusterLightMaskBits{ 32 };
+    inline constexpr core::u32 kClusterLightStorageWords{ glm::max( kMaxLightPerCluster, ( kMaxActiveLights + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits ) };
 
     struct ClusteredShadingParams {
         core::float4 mGridSize{};
@@ -48,7 +54,7 @@ namespace mikoto::renderer {
 
         core::u32 mCount{};
         core::u32 mPadding[3]{};
-        core::u32 mLightIndices[kMaxLightPerCluster]{};
+        core::u32 mLightIndices[kClusterLightStorageWords]{};
     };
 
     struct alignas( 16 ) LightParameters {
@@ -159,7 +165,6 @@ namespace mikoto::renderer {
         const scene::Camera *mCamera{};
 
         core::u32 mActiveLights{};
-        core::u32 mLocalSize{ 128 };
         core::u32 mGridSizeX{ 12 };
         core::u32 mGridSizeY{ 12 };
         core::u32 mGridSizeZ{ 24 };

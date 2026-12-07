@@ -45,6 +45,7 @@ struct VSOutput {
 VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     BufferReference<float4> vertices = ( BufferReference<float4> )parameters.mVertices;
     BufferReference<ArmatureBone> bones = ( BufferReference<ArmatureBone> )parameters.mBones;
+
     // Reuse the camera value for all projections in this invocation. Repeated
     // reference indexing can emit duplicate matrix loads before driver optimization.
     const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );

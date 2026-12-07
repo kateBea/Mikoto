@@ -1,0 +1,5 @@
+# This hosted runner label is newer than actionlint 1.7.12's bundled catalog.
+# https://github.com/actions/runner-images#available-images
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

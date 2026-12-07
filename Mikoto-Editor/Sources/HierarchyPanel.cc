@@ -567,11 +567,10 @@ namespace mikoto::editor {
         static const eastl::string textIcon{ imgui::GetStringFromUnicode( 59618 ) };
         static const eastl::string meshIcon{ imgui::GetStringFromUnicode( 59289 ) };
         static const eastl::string cameraIcon{ imgui::GetStringFromUnicode( 58386 ) };
-        static const eastl::string emptyIcon{ imgui::GetStringFromUnicode( 57933 ) };
         static const eastl::string canvasIcon{ imgui::GetStringFromUnicode( 58295 ) };
         static const eastl::string terrainIcon{ imgui::GetStringFromUnicode( 58359 ) };
 
-        core::cstr icon{ emptyIcon.c_str() };
+        core::cstr icon{ ICON_FA_CUBE };
 
         switch ( entity->GetType() ) {
             case scene::EntityType::eSound:

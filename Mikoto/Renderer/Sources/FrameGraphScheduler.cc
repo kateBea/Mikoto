@@ -77,6 +77,7 @@ namespace mikoto::renderer {
 
     auto FGScheduler::BeginVideoWork() -> void {
         mVideoOutputs.clear();
+
         // Once the decoder, graph and in-flight recordings release an image,
         // this history is its sole owner and can be retired without leaking pools.
         for ( auto entry{ mVideoUsages.begin() }; entry != mVideoUsages.end(); ) {
@@ -87,6 +88,7 @@ namespace mikoto::renderer {
                 ++entry;
             }
         }
+
         mVideoUsed = false;
         mReleaseRecording = false;
     }
@@ -111,8 +113,7 @@ namespace mikoto::renderer {
 
         const auto found{ mVideoUsages.find( texture.GetPtr() ) };
         const bool hasHistory{ found != mVideoUsages.end() };
-        const rhi::ResourceUsage before{ hasHistory ? found->second.mUsage :
-            rhi::ResourceUsage{ .mLayout = texture->GetInitialLayout() } };
+        const rhi::ResourceUsage before{ hasHistory ? found->second.mUsage : rhi::ResourceUsage{ .mLayout = texture->GetInitialLayout() } };
         const bool graphicsOwned{ hasHistory && before.mLayout == rhi::TextureLayoutBits::ShaderResource };
         auto barrier{ VideoBarrier( texture.GetPtr(), before, reference ) };
 
@@ -170,7 +171,8 @@ namespace mikoto::renderer {
             if ( mVideoDecodeQueue != mGraphicsQueue ) {
                 video.ReleaseResource( barrier, mGraphicsQueue );
                 graphics->AcquireResource( barrier, mVideoDecodeQueue );
-            } else {
+            }
+            else {
                 graphics->SetBarrier( rhi::BarrierDescription{}.AddTexture( barrier ) );
             }
 

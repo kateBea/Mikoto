@@ -1,5 +1,9 @@
 # Mikoto Engine
 
+[![CI](https://github.com/kateBea/Mikoto/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/kateBea/Mikoto/actions/workflows/ci.yml)
+[![C++26](https://img.shields.io/badge/C%2B%2B-26-00599C?logo=cplusplus&logoColor=white)](CMakeLists.txt)
+[![Vulkan](https://img.shields.io/badge/API-Vulkan-AC162C?logo=vulkan&logoColor=white)](https://www.vulkan.org/)
+[![Direct3D 12](https://img.shields.io/badge/API-Direct3D%2012-0078D4)](https://learn.microsoft.com/en-us/windows/win32/direct3d12/direct3d-12-graphics)
 [![CodeFactor](https://www.codefactor.io/repository/github/katebea/mikoto/badge)](https://www.codefactor.io/repository/github/katebea/mikoto)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
@@ -175,6 +179,16 @@ cmake --build --preset windows-source-release --parallel 4
 To require vcpkg, pass `-DMIKOTO_DEPENDENCY_PROVIDER=VCPKG` during the first configure. Automatic fallback applies only when vcpkg is unavailable; a failed package build remains an error so its cause can be fixed.
 
 Use a fresh build directory when changing dependency provider, compiler, or triplet. The provided vcpkg triplets select Mikoto's library and runtime linkage; standard `x64-windows` packages are not interchangeable with the project's static MSVC runtime configuration.
+
+### Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) builds the editor and runtime with C++26 on
+Windows Server 2025 / MSVC 2026 and Ubuntu 26.04 / GCC 15. Pushes to `develop`,
+`main` and `master`, and pull requests run Release builds. The Actions tab also
+supports manual Debug and RelWithDebInfo builds. CI uses pinned Vulkan and precompiled
+Slang SDKs and caches vcpkg binaries; normal local build defaults
+remain controlled by the existing CMake presets. Hosted CI checks compilation and
+linking, without launching a GPU renderer.
 
 ## Configuration
 

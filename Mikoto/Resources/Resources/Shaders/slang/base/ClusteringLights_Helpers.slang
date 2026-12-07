@@ -1,4 +1,4 @@
-//    Copyright 2026 ケイト
+//    Copyright 2026 ã‚±ã‚¤ãƒˆ
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -24,7 +24,11 @@
 // ============================================================================
 
 static const uint MAX_LIGHT_CLUSTERS = 256;
-static const uint MAX_LIGHTS = 50;
+// Matches kMaxActiveLights and ClusterParameters in the CPU prepass records.
+static const uint kMaxClusteredLights = 16384;
+static const uint kClusterLightMaskBits = 32;
+static const uint kClusterLightMaskWords = ( kMaxClusteredLights + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits;
+static const uint kClusterLightStorageWords = kClusterLightMaskWords > MAX_LIGHT_CLUSTERS ? kClusterLightMaskWords : MAX_LIGHT_CLUSTERS;
 
 
 static const float LIGHT_MIN_INFLUENCE = 0.001f;
@@ -59,7 +63,9 @@ struct Cluster {
     uint mPadding[3];
 
     // Indices into the global lights list
-    uint mLightIndices[MAX_LIGHT_CLUSTERS];
+    // Sparse clusters use the first MAX_LIGHT_CLUSTERS words as an index list.
+    // When mPadding[0] is set, the same storage holds membership bits instead.
+    uint mLightIndices[kClusterLightStorageWords];
 };
 
 // The fixed-size header and individual indices can be loaded independently.
@@ -68,8 +74,57 @@ ClusterHeader LoadClusterHeader( uint64_t address, uint clusterIndex ) {
 }
 
 uint LoadClusterLight( uint64_t address, uint clusterIndex, uint lightIndex ) {
-    return LoadBufferValue<uint>(
-            address, clusterIndex * sizeof( Cluster ) + sizeof( ClusterHeader ) + lightIndex * sizeof( uint ) );
+    return LoadBufferValue<uint>( address, clusterIndex * sizeof( Cluster ) + sizeof( ClusterHeader ) + lightIndex * sizeof( uint ) );
+}
+
+// Dense clusters keep exact membership rather than falling back to all scene
+// lights per pixel. Iteration skips empty mask words and enumerates set bits.
+struct ClusterLightIterator {
+    uint64_t mAddress;
+    uint mClusterIndex;
+    uint mActiveLightCount;
+    uint mEntryCount;
+    uint mNextEntry;
+    uint mMask;
+    bool mUsesMask;
+    bool mUsesGlobalList;
+};
+
+ClusterLightIterator GetClusterLightIterator( uint64_t address, uint clusterIndex,
+    ClusterHeader cluster, uint activeLightCount, bool hasCluster = true ) {
+    ClusterLightIterator iterator = (ClusterLightIterator)0;
+    iterator.mAddress = address;
+    iterator.mClusterIndex = clusterIndex;
+    iterator.mActiveLightCount = activeLightCount;
+    iterator.mUsesGlobalList = !hasCluster;
+    iterator.mUsesMask = hasCluster && cluster.mPadding[0] != 0;
+    iterator.mEntryCount = !hasCluster ? activeLightCount : iterator.mUsesMask ?
+        ( activeLightCount + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits : min( cluster.mCount, MAX_LIGHT_CLUSTERS );
+    return iterator;
+}
+
+bool GetNextClusterLight( inout ClusterLightIterator iterator, out uint lightIndex ) {
+    lightIndex = 0;
+    if ( !iterator.mUsesMask ) {
+        if ( iterator.mNextEntry >= iterator.mEntryCount ) {
+            return false;
+        }
+        lightIndex = iterator.mUsesGlobalList ? iterator.mNextEntry :
+            LoadClusterLight( iterator.mAddress, iterator.mClusterIndex, iterator.mNextEntry );
+        ++iterator.mNextEntry;
+        return lightIndex < iterator.mActiveLightCount;
+    }
+
+    while ( iterator.mMask == 0 ) {
+        if ( iterator.mNextEntry >= iterator.mEntryCount ) {
+            return false;
+        }
+        iterator.mMask = LoadClusterLight( iterator.mAddress, iterator.mClusterIndex, iterator.mNextEntry );
+        ++iterator.mNextEntry;
+    }
+    lightIndex = ( iterator.mNextEntry - 1 ) * kClusterLightMaskBits + uint( firstbitlow( iterator.mMask ) );
+    iterator.mMask &= iterator.mMask - 1;
+    return lightIndex < iterator.mActiveLightCount;
 }
 
 // ============================================================================
@@ -80,8 +135,8 @@ uint LoadClusterLight( uint64_t address, uint clusterIndex, uint lightIndex ) {
 // depth slices allocate more cluster detail near the camera.
 uint ComputeTileIndex( float3 viewPos, float3 gridSize, float2 planes, float4 fragCoord, float2 screenDimensions ) {
     // Share the exact lookup between forward shading and debug presentation.
-    // X/Y use top-left render pixels; Z inverts AABBGen's logarithmic slices.
-    // AABBGen uses these slices for perspective and orthographic cameras alike.
+    // X/Y use top-left render pixels; Z inverts LightCullingAABBGen's logarithmic slices.
+    // LightCullingAABBGen uses these slices for perspective and orthographic cameras alike.
     float nearZ = max( planes.x, 1e-4 );
     float farZ = max( planes.y, nearZ + 1e-4 );
     uint zTile = uint( clamp( floor( log( max( -viewPos.z, nearZ ) / nearZ ) * gridSize.z / log( farZ / nearZ ) ), 0.0,
@@ -154,8 +209,11 @@ bool TestSphereAABBPointLight( BufferReference<LightInfo> lightPtr, uint32_t ind
     return SphereAABBIntersection( center, radius, aabbMin, aabbMax );
 }
 
-// Conservatively test a spotlight cone against the cluster volume. The test must retain
-// possible contributors even when the cone tip lies outside the box.
+// Cone/sphere rejection follows Wronski, also compared by Coenen:
+// https://bartwronski.com/2017/04/13/cull-that-cone/
+// https://simoncoenen.com/blog/programming/graphics/SpotlightCulling#method-3-bounding-spheres-around-aabbs-conesphere
+// Keep the sphere radius as length(halfExtent), not squared length. The light
+// range is radial distance (a spherical sector), rather than flat-cone height.
 bool TestSpotAABB( LightInfo light, ClusterHeader cluster, float4x4 view ) {
     float3 apex = mul( view, float4( light.mPosition.xyz, 1 ) ).xyz;
     if ( light.mRadius <= 0 ||
@@ -170,6 +228,16 @@ bool TestSpotAABB( LightInfo light, ClusterHeader cluster, float4x4 view ) {
     float radial = sqrt( max( dot( offset, offset ) - axial * axial, 0 ) );
     float cosine = clamp( light.mOuterCutOff, 0.001, 1 );
     float sine = sqrt( max( 1 - cosine * cosine, 0 ) );
+
+    // Wronski's tight sector sphere removes additional AABB corner false positives
+    // before the cone test. Both branches enclose the entire radial-range sector,
+    // including the apex and the outer rim; no contributing spotlight is dropped.
+    const float kConeSphereSplitCosine = 0.7071067811865476;
+    float sphereOffset = cosine >= kConeSphereSplitCosine ? light.mRadius / ( 2 * cosine ) : light.mRadius * cosine;
+    float sphereRadius = cosine >= kConeSphereSplitCosine ? sphereOffset : light.mRadius * sine;
+    if ( !SphereAABBIntersection( apex + axis * sphereOffset, sphereRadius, cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz ) ) {
+        return false;
+    }
     // Bounding sphere against the infinite cone and its forward half-space.
     // The preceding finite-range sphere test limits the cone without false negatives.
     return axial >= -radius && radial * cosine - axial * sine <= radius;

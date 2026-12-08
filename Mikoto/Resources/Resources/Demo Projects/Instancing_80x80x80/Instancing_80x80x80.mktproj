@@ -1,0 +1,28 @@
+# Instancing demo project.
+# An 80 x 80 x 80 grid contains 512,000 cubes to stress repeated-geometry submission.
+# Open this manifest in the editor; Scene selects the authored scene below.
+# Preview reuses the existing instancing demo thumbnail.
+# Assets and Cache paths are relative to this manifest.
+# EditorCamera configures editor navigation; the scene camera controls the Game view.
+
+Version: 1
+Project: "Instancing_80x80x80"
+Assets: "Assets"
+Cache: "Assets/.cache"
+Scene: "Scene/Instancing_80x80x80.mktscn.zst"
+CompressTextures: false
+AutoSave: false
+AutoSaveIntervalMs: 2000
+EditorCamera:
+  NavigationMode: "Fly"
+  Position: [19000,15500,19000]
+  Direction: [-0.623862062886118,-0.470735863285298,-0.623862062886118]
+  Projection: "Perspective"
+  FieldOfView: 45
+  NearPlane: 0.1
+  FarPlane: 40000
+  MovementSpeed: 600
+  RotationSpeed: 10
+  SmoothTime: 0.1
+  AllowPitch: true
+  AllowYaw: true

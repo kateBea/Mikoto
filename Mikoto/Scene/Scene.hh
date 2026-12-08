@@ -132,7 +132,8 @@ namespace mikoto::scene {
         // be released safely after a workspace destroys its previous scene.
         using HierarchySignal = entt::sigh<void( bool )>;
 
-        explicit Scene( eastl::string_view name = "New Scene" );
+        /** New scenes save as raw YAML unless compression is requested; loading adopts the file's encoding. */
+        explicit Scene( eastl::string_view name = "New Scene", bool compressOnSave = false );
 
         MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
@@ -165,12 +166,21 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetToneMapping() const -> renderer::ToneMapper;
         MKT_NODISCARD auto GetEnvironmentMaterial() const -> material::MaterialHandle;
 
+        /** Selects storage for subsequent saves; does not rewrite an existing file. */
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
+        /** Canonical save destination: .mktscn or .mktscn.zst according to this scene's setting. */
+        MKT_NODISCARD auto GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path;
+
+        /** Always returns uncompressed YAML, including when disk saves use Zstd. */
         MKT_NODISCARD auto SerializeText( const filesystem::Path &filename, bool copyMaterials = false ) const -> eastl::string;
 
         auto Deserialize( const filesystem::Path &filename ) -> void override;
         auto Serialize( const filesystem::Path &filename ) const -> void override;
 
         auto Deserialize( filesystem::FileHandle file ) -> void override;
+        /** Saves at GetSavePath(file->GetPath()); may target a sibling with the chosen extension. */
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
         static auto ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
@@ -320,6 +330,7 @@ namespace mikoto::scene {
 
         auto CreateEntityDefault( const EntityCreateInfo &info ) -> Entity *;
         auto SetupModelNode( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void;
+        auto SetupCameraComponent( Entity *entity, const asset::ModelCameraDescription &description ) -> void;
         auto SetupMeshComponent( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void;
         auto AddSingleEntityWithRoot( Entity *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID = 0 ) -> void;
 
@@ -338,6 +349,7 @@ namespace mikoto::scene {
 
     private:
         eastl::string mName{};
+        bool mCompressionEnabled{};
         // Outlives registry storage; detached component copies hold weak bindings.
         eastl::shared_ptr<GeometryChanges> mGeometryChanges{ eastl::make_shared<GeometryChanges>() };
         entt::registry mRegistry{};

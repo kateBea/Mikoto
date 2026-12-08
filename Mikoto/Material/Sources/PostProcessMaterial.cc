@@ -31,6 +31,17 @@
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::material {
+    auto PostProcessMaterial::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "PostProcessMaterial serialization does not support compression." );
+        }
+    }
+
+    auto PostProcessMaterial::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     auto PostProcessMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;

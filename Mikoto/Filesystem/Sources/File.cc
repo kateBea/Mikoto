@@ -16,7 +16,10 @@
 #include <fstream>
 #include <filesystem>
 
+#include <EASTL/unique_ptr.h>
 #include <EASTL/utility.h>
+
+#include <zstd.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -94,6 +97,8 @@ namespace mikoto::filesystem {
     auto File::UpdateType() -> void {
         MKT_BEGIN_PROFILER();
 
+        mDecodedContents.reset();
+
         // Direct signature checks avoid allocated vectors and ambiguous hash-map
         // iteration order for overlapping signatures such as JPEG/JPG.
         const eastl::string_view contents{ mContents };
@@ -120,7 +125,7 @@ namespace mikoto::filesystem {
             mType = FileType::eMp4;
         }
         else {
-            mType = InferFileTypeFromExtension( mPath.GetNormalizedExtension() );
+            mType = InferFileTypeFromPath( mPath );
         }
     }
 
@@ -154,6 +159,7 @@ namespace mikoto::filesystem {
 
     auto File::GetContentsBytes() -> void* {
         MKT_BEGIN_PROFILER();
+        mDecodedContents.reset();
         return mContents.data();
     }
 
@@ -165,6 +171,81 @@ namespace mikoto::filesystem {
     auto File::GetContentsString() const -> const eastl::string& {
         MKT_BEGIN_PROFILER();
         return mContents;
+    }
+
+    auto File::GetCompression() const -> FileCompression {
+        // Standard Zstd frame magic, stored little-endian:
+        // https://github.com/facebook/zstd/blob/v1.5.7/doc/zstd_compression_format.md#zstandard-frames
+        return eastl::string_view{ mContents }.starts_with( eastl::string_view{ "\x28\xb5\x2f\xfd", 4 } )
+                   ? FileCompression::eZstd : FileCompression::eNone;
+    }
+
+    auto File::GetDecodedContents( core::usize maximumBytes ) const -> const eastl::string& {
+        MKT_BEGIN_PROFILER();
+        std::lock_guard lock{ mFileUpdateMutex };
+
+        if ( GetCompression() == FileCompression::eNone ) {
+            if ( mContents.size() > maximumBytes ) {
+                MKT_THROW_RUNTIME_ERROR( "File contents exceed the decoded byte limit." );
+            }
+
+            return mContents;
+        }
+
+        if ( mDecodedContents ) {
+            if ( mDecodedContents->size() > maximumBytes ) {
+                MKT_THROW_RUNTIME_ERROR( "File contents exceed the decoded byte limit." );
+            }
+
+            return *mDecodedContents;
+        }
+
+        const auto declaredSize{ ZSTD_getFrameContentSize( mContents.data(), mContents.size() ) };
+        eastl::string decoded{};
+
+        if ( declaredSize != ZSTD_CONTENTSIZE_UNKNOWN && declaredSize != ZSTD_CONTENTSIZE_ERROR ) {
+            if ( declaredSize > maximumBytes ) {
+                MKT_THROW_RUNTIME_ERROR( "File contents exceed the decoded byte limit." );
+            }
+
+            decoded.reserve( core::as<core::usize>( declaredSize ) );
+        }
+
+        eastl::unique_ptr<ZSTD_DCtx, decltype( &ZSTD_freeDCtx )> decoder{ ZSTD_createDCtx(), &ZSTD_freeDCtx };
+
+        if ( !decoder ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot allocate a Zstd decompression context." );
+        }
+
+        eastl::string scratch( ZSTD_DStreamOutSize(), '\0' );
+        ZSTD_inBuffer input{ mContents.data(), mContents.size(), 0 };
+        core::usize remaining{ 1 };
+
+        // Streaming supports unknown-size and concatenated frames. Require the final
+        // frame to finish; never return a partially decoded/truncated document.
+        // https://github.com/facebook/zstd/blob/v1.5.7/examples/streaming_decompression.c
+        while ( input.pos < input.size || remaining != 0 ) {
+            const auto previousInput{ input.pos };
+            ZSTD_outBuffer output{ scratch.data(), scratch.size(), 0 };
+            remaining = ZSTD_decompressStream( decoder.get(), &output, &input );
+
+            if ( ZSTD_isError( remaining ) ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot decode '{}': {}", mPath.GetC_Str(), ZSTD_getErrorName( remaining ) ) );
+            }
+
+            if ( output.pos > maximumBytes - decoded.size() ) {
+                MKT_THROW_RUNTIME_ERROR( "File contents exceed the decoded byte limit." );
+            }
+
+            decoded.append( scratch.data(), output.pos );
+
+            if ( remaining != 0 && input.pos == previousInput && output.pos == 0 ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "Truncated Zstd file: '{}'", mPath.GetC_Str() ) );
+            }
+        }
+
+        mDecodedContents = eastl::move( decoded );
+        return *mDecodedContents;
     }
 
     auto File::IsExtension( eastl::string_view extension ) const -> bool {
@@ -243,12 +324,25 @@ namespace mikoto::filesystem {
         UpdateType();
     }
 
-    auto File::Write( const void* ptr, core::usize sizeBytes ) -> void {
+    auto File::Write( const void* ptr, core::usize sizeBytes, FileCompression compression ) -> void {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mFileUpdateMutex };
 
         eastl::string contents{};
-        if ( sizeBytes != 0 ) {
+        if ( compression == FileCompression::eZstd ) {
+            constexpr int kCompressionLevel{ 1 };
+            contents.resize( ZSTD_compressBound( sizeBytes ) );
+            const auto encodedBytes{ ZSTD_compress( contents.data(), contents.size(), ptr, sizeBytes, kCompressionLevel ) };
+
+            if ( ZSTD_isError( encodedBytes ) ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot compress '{}': {}", mPath.GetC_Str(), ZSTD_getErrorName( encodedBytes ) ) );
+            }
+
+            contents.resize( encodedBytes );
+            // Retain only the encoded payload, not the uncompressed-size scratch capacity.
+            contents.shrink_to_fit();
+        }
+        else if ( sizeBytes != 0 ) {
             contents.assign( core::as<core::cstr>( ptr ), sizeBytes );
         }
 
@@ -266,9 +360,9 @@ namespace mikoto::filesystem {
         UpdateType();
     }
 
-    auto File::Write( eastl::string_view data ) -> void {
+    auto File::Write( eastl::string_view data, FileCompression compression ) -> void {
         MKT_BEGIN_PROFILER();
-        Write( data.data(), data.size() );
+        Write( data.data(), data.size(), compression );
     }
 
     auto File::UpdateContentsFromDisk() -> void {

@@ -49,7 +49,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto LoadFromDisk() -> Scene*;
         MKT_NODISCARD auto Load( const filesystem::Path& path ) -> Scene*;
 
-        MKT_NODISCARD auto CreateScene( eastl::string_view name ) -> Scene*;
+        MKT_NODISCARD auto CreateScene( eastl::string_view name, bool compressOnSave = false ) -> Scene*;
 
         MKT_NODISCARD auto GetByName( eastl::string_view name ) -> Scene*;
 

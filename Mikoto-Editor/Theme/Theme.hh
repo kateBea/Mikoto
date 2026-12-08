@@ -22,6 +22,9 @@ namespace mikoto::editor {
 
     class Theme final : core::ISerializable {
     public:
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
 
         auto Apply() -> void;
 

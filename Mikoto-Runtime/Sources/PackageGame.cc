@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <fstream>
-
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
@@ -22,6 +20,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Exception.hh>
+
+#include <Filesystem/File.hh>
 
 #include <Scene/Scene.hh>
 
@@ -42,6 +42,7 @@ namespace mikoto::runtime {
     struct PackagedScene {
         fs::path mDestination{};
         YAML::Node mDocument{};
+        filesystem::FileCompression mCompression{ filesystem::FileCompression::eNone };
     };
 
     MKT_NODISCARD static auto Utf8( const fs::path& path ) -> eastl::string {
@@ -54,24 +55,22 @@ namespace mikoto::runtime {
         return !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
     }
 
-    MKT_NODISCARD static auto ReadYaml( const fs::path& path ) -> YAML::Node {
-        std::ifstream input{ path };
+    MKT_NODISCARD static auto ReadYaml( const fs::path& path, filesystem::FileCompression* compression = nullptr ) -> YAML::Node {
+        const auto file{ filesystem::FileHandle::New( filesystem::Path{ path } ) };
 
-        if ( !input ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot read package input: {}", Utf8( path ) ) );
+        if ( compression ) {
+            *compression = file->GetCompression();
         }
 
-        return YAML::Load( input );
+        constexpr core::usize kMaximumDocumentBytes{ 1024ull * 1024 * 1024 };
+        return YAML::Load( file->GetDecodedContents( kMaximumDocumentBytes ).c_str() );
     }
 
-    static auto WriteYaml( const fs::path& path, const YAML::Node& document ) -> void {
-        std::ofstream output{ path };
-        output << document;
-        output.close();
-
-        if ( !output ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot write package file: {}", Utf8( path ) ) );
-        }
+    static auto WriteYaml( const fs::path& path, const YAML::Node& document,
+        filesystem::FileCompression compression = filesystem::FileCompression::eNone ) -> void {
+        auto file{ filesystem::FileHandle::New( filesystem::Path{ path }, true ) };
+        const auto contents{ YAML::Dump( document ) };
+        file->Write( eastl::string_view{ contents.data(), contents.size() }, compression );
     }
 
     MKT_NODISCARD static auto RelocateAsset( const fs::path& asset, const PackagePaths& paths ) -> fs::path {
@@ -89,7 +88,8 @@ namespace mikoto::runtime {
     static auto RewriteSceneAssets( YAML::Node node, const PackagePaths& paths, const fs::path& destination,
         core::usize& visited, core::u32 depth = 0 ) -> void {
         constexpr core::u32 kMaximumDepth{ 256 };
-        constexpr core::usize kMaximumNodes{ 1000000 };
+        // Match the scene loader budget, including large instancing scenes.
+        constexpr core::usize kMaximumNodes{ 16000000 };
 
         if ( depth > kMaximumDepth || ++visited > kMaximumNodes ) {
             MKT_THROW_RUNTIME_ERROR( "Scene document is too deeply nested or too large." );
@@ -146,11 +146,12 @@ namespace mikoto::runtime {
 
             files.push_back( it->path() );
 
-            if ( it->path().extension() != ".mktscn" && it->path().extension() != ".mktmtl" && it->path() != paths.mStartup ) {
+            if ( filesystem::InferFileTypeFromPath( filesystem::Path{ it->path() } ) != filesystem::FileType::eMikoto_Scene && it->path().extension() != ".mktmtl" && it->path() != paths.mStartup ) {
                 continue;
             }
 
-            auto document{ ReadYaml( it->path() ) };
+            filesystem::FileCompression compression{};
+            auto document{ ReadYaml( it->path(), &compression ) };
             const bool materialFile{ it->path().extension() == ".mktmtl" };
 
             if ( !materialFile || document["Version"].as<core::i32>( 1 ) >= 2 ) {
@@ -165,7 +166,11 @@ namespace mikoto::runtime {
                 document["Version"] = 2;
             }
 
-            scenes.push_back( PackagedScene{ destination, document } );
+            scenes.push_back( PackagedScene{
+                .mDestination = destination,
+                .mDocument = document,
+                .mCompression = compression,
+            } );
         }
     }
 
@@ -234,7 +239,7 @@ namespace mikoto::runtime {
         }
 
         for ( const auto& scene: scenes ) {
-            WriteYaml( scene.mDestination, scene.mDocument );
+            WriteYaml( scene.mDestination, scene.mDocument, scene.mCompression );
         }
 
         WriteYaml( paths.mOutput / "Game" / projectFile.filename(), document );

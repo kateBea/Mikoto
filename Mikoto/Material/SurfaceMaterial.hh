@@ -321,6 +321,9 @@ namespace mikoto::material {
 
     class SurfaceMaterial final : public IMaterial, public core::RevisionTracked {
     public:
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
         auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
         MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
 

@@ -44,8 +44,9 @@ namespace mikoto::material {
 
     class ParticleMaterial final : public IMaterial {
     public:
+
+        auto SetCompressionEnabled( bool enabled ) -> void override;
         auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
-        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
 
         explicit ParticleMaterial( eastl::string_view name = "ParticleMaterial" );
         explicit ParticleMaterial( const ParticleMaterialDescription &description );
@@ -67,8 +68,10 @@ namespace mikoto::material {
         MKT_NODISCARD auto IsBloomEnabled() const -> bool;
         MKT_NODISCARD auto GetBloomIntensity() const -> core::f32;
         MKT_NODISCARD auto GetColor() const -> const core::float4 &;
-        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetTexturePath() const -> filesystem::Path;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
 
         MKT_NODISCARD auto GetGraph() -> MaterialGraph *;
         MKT_NODISCARD auto GetGraph() const -> const MaterialGraph *;

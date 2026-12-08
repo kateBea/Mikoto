@@ -46,6 +46,9 @@ namespace mikoto::project {
 
     class Project final : public core::ISerializable, public core::RevisionTracked {
     public:
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
         explicit Project( eastl::string_view name );
         explicit Project( const ProjectCreateDescription& desc );
 

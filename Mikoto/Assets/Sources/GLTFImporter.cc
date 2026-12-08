@@ -1056,6 +1056,50 @@ namespace mikoto::asset {
         }
     }
 
+    static auto LoadCameras( const fastgltf::Asset& model, ModelDataDescription& out ) -> void {
+        const auto reachable{ GetReachableGltfNodes( model ) };
+
+        // A camera is instantiated by a node, not by its entry in cameras[].
+        // Append one metadata-only node per instance after geometry/lights so
+        // primitive indices stay stable, including multi-primitive source nodes.
+        // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#cameras
+        for ( core::usize nodeIndex{}; nodeIndex < model.nodes.size(); ++nodeIndex ) {
+            const auto& source{ model.nodes[nodeIndex] };
+
+            if ( !reachable[nodeIndex] || !source.cameraIndex ) {
+                continue;
+            }
+
+            const auto& camera{ model.cameras.at( *source.cameraIndex ) };
+            auto& node{ out.mMeshNodes.emplace_back() };
+            node.mName = camera.name.empty() ? source.name.c_str() : camera.name.c_str();
+            node.mSourceNodeIndex = core::as<core::i32>( nodeIndex );
+            node.mHasGeometry = false;
+            auto& lens{ node.mCamera.emplace() };
+
+            if ( const auto* perspective{ std::get_if<fastgltf::Camera::Perspective>( &camera.camera ) } ) {
+                lens.mVerticalFieldOfView = perspective->yfov;
+                lens.mNearPlane = perspective->znear;
+
+                if ( perspective->zfar ) {
+                    lens.mFarPlane = *perspective->zfar;
+                }
+
+                if ( perspective->aspectRatio ) {
+                    lens.mAspectRatio = *perspective->aspectRatio;
+                }
+            }
+            else {
+                const auto& orthographic{ std::get<fastgltf::Camera::Orthographic>( camera.camera ) };
+                lens.mOrthographic = true;
+                lens.mNearPlane = orthographic.znear;
+                lens.mFarPlane = orthographic.zfar;
+                lens.mAspectRatio = orthographic.xmag / orthographic.ymag;
+                lens.mOrthographicHeight = 2.0f * orthographic.ymag;
+            }
+        }
+    }
+
     static auto LoadPrimitives( const fastgltf::Asset& model, ModelDataDescription& modelData ) -> void {
         MKT_BEGIN_PROFILER();
         const auto reachable{ GetReachableGltfNodes( model ) };
@@ -1064,8 +1108,10 @@ namespace mikoto::asset {
             const fastgltf::Primitive* mPrimitive{};
             core::usize mOutput{};
         };
+
         eastl::vector<PrimitiveJob> jobs;
         eastl::vector<eastl::vector<eastl::pair<fastgltf::optional<core::usize>, core::usize>>> canonical( model.meshes.size() );
+        
         // Mesh+primitive+skin determines vertex data. Node transforms and joint palettes remain per instance.
         for ( core::usize nodeIndex{}; nodeIndex < model.nodes.size(); ++nodeIndex ) {
             const auto& sourceNode{ model.nodes[nodeIndex] };
@@ -1079,6 +1125,7 @@ namespace mikoto::asset {
             auto found{ eastl::find_if( variants.begin(), variants.end(), [&]( const auto& entry ) {
                 return entry.first == sourceNode.skinIndex;
             } ) };
+
             const bool first{ found == variants.end() };
             const core::usize base{ first ? modelData.mMeshNodes.size() : found->second };
 
@@ -1730,6 +1777,7 @@ namespace mikoto::asset {
         out.mMaterials.emplace_back();// glTF permits primitives without an explicit material.
 
         LoadPunctualLights( model, out );
+        LoadCameras( model, out );
         LoadHierarchyTransform( model, out );
         LoadSkeletonAndAnimations( model, description, out );
         LoadMeshSkinBindings( model, out );

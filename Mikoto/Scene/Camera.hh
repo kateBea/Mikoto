@@ -97,6 +97,7 @@ namespace mikoto::scene {
 
         auto SetFarPlane( core::f32 value ) -> void;
         auto SetNearPlane( core::f32 value ) -> void;
+        /** Orthographic near planes may be zero; perspective near planes must be positive. */
         auto SetClipPlanes( core::f32 nearPlane, core::f32 farPlane ) -> void;
         auto SetViewportSize( core::f32 width, core::f32 height ) -> void;
 

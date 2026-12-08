@@ -26,6 +26,17 @@
 #include <Material/TextMaterial.hh>
 
 namespace mikoto::material {
+    auto TextMaterial::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "TextMaterial serialization does not support compression." );
+        }
+    }
+
+    auto TextMaterial::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     using namespace mikoto::core;
 

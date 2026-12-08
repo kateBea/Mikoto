@@ -178,6 +178,8 @@ namespace mikoto::filesystem {
     MKT_NODISCARD auto GetFileTypeDisplayName(FileType type) -> eastl::string_view;
     MKT_NODISCARD auto InferFileTypeFromExtension(eastl::string_view extension) -> FileType;
 
+    MKT_NODISCARD auto InferFileTypeFromPath( const Path& path ) -> FileType;
+
     MKT_NODISCARD auto IsAbsolutePath(const Path& path) -> bool;
     MKT_NODISCARD auto IsRelativePath(const Path& path) -> bool;
 

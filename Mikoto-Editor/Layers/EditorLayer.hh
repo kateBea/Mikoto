@@ -161,6 +161,7 @@ namespace mikoto::editor {
 
         bool mHasProject{};
         bool mHasUnsavedChanges{};
+        bool mSavedSceneCompression{};
         bool mSandboxMode{};
         bool mRuntimeActive{};
         bool mCenterPivot{ true };

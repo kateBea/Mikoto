@@ -95,6 +95,7 @@ namespace mikoto::asset {
     struct ImportConfiguration {
         // Mesh options
         bool mImportMesh{ true };
+        bool mImportCameras{ true };
 
         // Animations options
         bool mImportSkeletons{ true };
@@ -120,6 +121,8 @@ namespace mikoto::asset {
          */
         MKT_NODISCARD static auto Load( const filesystem::Path& model ) -> ImportConfiguration;
         MKT_NODISCARD auto operator==( const ImportConfiguration& ) const -> bool = default;
+
+        auto SetImportCameras( bool enable ) noexcept -> ImportConfiguration&;
 
         MKT_NODISCARD constexpr auto SetImportMesh( bool enable ) noexcept -> ImportConfiguration& { mImportMesh = enable; return *this; }
         MKT_NODISCARD constexpr auto SetImportSkeletons( bool enable ) noexcept -> ImportConfiguration& { mImportSkeletons = enable; return *this; }
@@ -173,6 +176,7 @@ namespace mikoto::asset {
         animation::MeshSkinBinding mSkinBinding{};
         bool mHasGeometry{ true };
         eastl::optional<PunctualLightDescription> mPunctualLight{};
+        eastl::optional<ModelCameraDescription> mCamera{};
 
         auto SetName( eastl::string_view name ) -> MeshCreateDescription&;
         auto SetTransform( const core::float4x4& t ) -> MeshCreateDescription&;
@@ -188,6 +192,9 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto HasGeometry() const -> bool;
         MKT_NODISCARD auto IsLight() const -> bool;
+        MKT_NODISCARD auto IsCamera() const -> bool;
+        /** @return Borrowed imported lens data, or no value for a non-camera node. */
+        MKT_NODISCARD auto GetCameraDescription() const -> const eastl::optional<ModelCameraDescription>&;
         MKT_NODISCARD auto GetPunctualLight() const -> const eastl::optional<PunctualLightDescription>&;
 
         MKT_NODISCARD auto GetRenderData() const -> const renderer::MeshRenderDataHandle&;
@@ -232,6 +239,7 @@ namespace mikoto::asset {
         animation::SkinningBounds mSkinningBounds{};
         bool mHasGeometry{ true };
         eastl::optional<PunctualLightDescription> mPunctualLight{};
+        eastl::optional<ModelCameraDescription> mCamera{};
     };
 
     struct ModelCreateDescription {

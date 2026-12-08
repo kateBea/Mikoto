@@ -36,6 +36,17 @@
 #include <Scene/Component.hh>
 
 namespace mikoto::project {
+    auto Project::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "Project serialization does not support compression." );
+        }
+    }
+
+    auto Project::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     using namespace mikoto::filesystem;
 

@@ -830,6 +830,18 @@ namespace mikoto::filesystem {
         return FileType::eInvalid;
     }
 
+    auto InferFileTypeFromPath( const Path& path ) -> FileType {
+        if ( path.GetNormalizedExtension() == "zst" ) {
+            const Path payload{ path.GetStem() };
+
+            if ( payload.GetNormalizedExtension() == kMikotoSceneExtension ) {
+                return FileType::eMikoto_Scene;
+            }
+        }
+
+        return InferFileTypeFromExtension( path.GetNormalizedExtension() );
+    }
+
     auto IsAudioFile( const std::filesystem::path &path ) -> bool {
         MKT_BEGIN_PROFILER();
 

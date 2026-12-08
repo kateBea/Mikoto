@@ -92,7 +92,7 @@ namespace mikoto::scene {
         MKT_ASSERT( desc.mNearPlane > 0.0f && desc.mNearPlane < desc.mFarPlane,
             "SceneCamera requires 0 < near plane < far plane" );
         MKT_ASSERT( desc.mAspectRatio > 0.0f, "SceneCamera aspect ratio must be positive" );
-        MKT_ASSERT( desc.mFov > 0.0f && desc.mFov < 179.0f, "SceneCamera field of view must be between 0 and 179 degrees" );
+        MKT_ASSERT( desc.mFov > 0.0f && desc.mFov < 180.0f, "SceneCamera field of view must be between 0 and 180 degrees" );
 
         mNearPlane = desc.mNearPlane;
         mFarPlane = desc.mFarPlane;

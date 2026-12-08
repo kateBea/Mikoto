@@ -25,6 +25,7 @@
 
 #include <Logging/Logger.hh>
 
+#include <Filesystem/File.hh>
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/FileService.hh>
 
@@ -283,7 +284,7 @@ namespace mikoto::editor {
 
                 if ( directory || std::filesystem::is_regular_file( status ) ) {
                     filesystem::Path entryPath{ item.path() };
-                    const auto type{ filesystem::InferFileTypeFromExtension( entryPath.GetNormalizedExtension() ) };
+                    const auto type{ filesystem::InferFileTypeFromPath( entryPath ) };
                     listing->mEntries.push_back( DirectoryEntry{ eastl::move( entryPath ), type, directory } );
                 }
             }

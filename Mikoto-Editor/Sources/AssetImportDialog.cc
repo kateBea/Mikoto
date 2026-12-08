@@ -115,18 +115,26 @@ namespace mikoto::editor {
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, { ImGui::GetFontSize() * .4f, ImGui::GetFontSize() * .1f } );
         ImGui::SeparatorText( MKT_LOC( "asset_import_model_contents" ).c_str() );
 
-        if ( ImGui::BeginTable( "##ModelContents", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings,
-                 { 0.0f, 0.0f } ) ) {
+        if ( ImGui::BeginTable( "##ModelContents", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings, { 0.0f, 0.0f } ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
+            
             DrawImportOption( "asset_import_meshes", settings.mImportMesh );
+            DrawImportOption( "asset_import_cameras", settings.mImportCameras );
             DrawImportOption( "asset_import_skeletons", settings.mImportSkeletons );
+            
             ImGui::BeginDisabled( !settings.mImportSkeletons );
+            
             DrawImportOption( "asset_import_animations", settings.mImportAnimations );
+            
             ImGui::EndDisabled();
+            
             DrawImportOption( "asset_import_materials", settings.mImportMaterials );
+            
             ImGui::BeginDisabled( !settings.mImportMaterials );
+            
             DrawImportOption( "asset_import_textures", settings.mImportTextures );
+            
             ImGui::EndDisabled();
             ImGui::EndTable();
         }
@@ -137,18 +145,20 @@ namespace mikoto::editor {
             settings.mImportTranslation = true;
             settings.mImportRotation = true;
             settings.mImportScale = true;
+            
             ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_skeleton_transforms" ).c_str() );
         }
 
         ImGui::BeginDisabled( settings.mImportSkeletons );
 
-        if ( ImGui::BeginTable( "##ModelTransforms", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings,
-                 { 0.0f, 0.0f } ) ) {
+        if ( ImGui::BeginTable( "##ModelTransforms", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings, { 0.0f, 0.0f } ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
+            
             DrawImportOption( "asset_import_translation", settings.mImportTranslation );
             DrawImportOption( "asset_import_rotation", settings.mImportRotation );
             DrawImportOption( "asset_import_scale", settings.mImportScale );
+            
             ImGui::EndTable();
         }
 
@@ -178,23 +188,20 @@ namespace mikoto::editor {
         const auto cancelLabel{ string::Format( ICON_MD_CLOSE " {}###CancelImport", MKT_LOC( "editor_layer_cancel" ) ) };
         const auto removeLabel{ string::Format( ICON_MD_REMOVE_CIRCLE_OUTLINE " {}###RemoveImportSource", MKT_LOC( "asset_import_remove" ) ) };
         const auto resetLabel{ string::Format( ICON_MD_RESTORE " {}###ResetImportSettings", MKT_LOC( "asset_import_reset" ) ) };
-        const float cancelWidth{ std::max( ImGui::GetFontSize() * 6.0f,
-            ImGui::CalcTextSize( cancelLabel.c_str(), nullptr, true ).x + ImGui::GetStyle().FramePadding.x * 2.0f ) };
-        const float importWidth{ std::max( ImGui::GetFontSize() * 8.0f,
-            ImGui::CalcTextSize( importLabel.c_str(), nullptr, true ).x + ImGui::GetStyle().FramePadding.x * 2.0f ) };
+        const float cancelWidth{ std::max( ImGui::GetFontSize() * 6.0f, ImGui::CalcTextSize( cancelLabel.c_str(), nullptr, true ).x + ImGui::GetStyle().FramePadding.x * 2.0f ) };
+        const float importWidth{ std::max( ImGui::GetFontSize() * 8.0f, ImGui::CalcTextSize( importLabel.c_str(), nullptr, true ).x + ImGui::GetStyle().FramePadding.x * 2.0f ) };
         const float removeWidth{ ImGui::CalcTextSize( removeLabel.c_str(), nullptr, true ).x + ImGui::GetStyle().FramePadding.x * 2.0f };
         const float resetWidth{ ImGui::CalcTextSize( resetLabel.c_str(), nullptr, true ).x + ImGui::GetStyle().FramePadding.x * 2.0f };
         const float optionsWidth{ removeWidth + ( modelCount > 0 ? resetWidth + ImGui::GetStyle().ItemSpacing.x : 0.0f ) };
-        const bool wrapFooterButtons{ optionsWidth + cancelWidth + importWidth + ImGui::GetStyle().ItemSpacing.x * 2.0f >
-            ImGui::GetContentRegionAvail().x };
+        const bool wrapFooterButtons{ optionsWidth + cancelWidth + importWidth + ImGui::GetStyle().ItemSpacing.x * 2.0f > ImGui::GetContentRegionAvail().x };
         const float footerButtonsHeight{ buttonHeight + ( wrapFooterButtons ? buttonHeight + ImGui::GetStyle().ItemSpacing.y : 0.0f ) };
         const bool hasMessage{ !upload.mError.empty() || upload.mDroppedPaths.empty() || !hasScene || hasUnsupportedSources ||
-            ( modelCount > 0 && !upload.mSettings.mImportMesh && !upload.mSettings.mImportSkeletons ) };
+            ( modelCount > 0 && !upload.mSettings.mImportMesh && !upload.mSettings.mImportSkeletons && !upload.mSettings.mImportCameras ) };
         const float messageHeight{ hasMessage ? ImGui::GetTextLineHeightWithSpacing() * 2.0f : 0.0f };
+        
         // Reserve messages only when needed. The body absorbs their height so
         // the action row stays anchored without an empty strip above it.
-        const float footerHeight{ footerButtonsHeight + ImGui::GetStyle().ItemSpacing.y * 3.0f +
-            ImGui::GetStyle().CellPadding.y * 2.0f + ( hasMessage ? messageHeight + ImGui::GetStyle().ItemSpacing.y : 0.0f ) };
+        const float footerHeight{ footerButtonsHeight + ImGui::GetStyle().ItemSpacing.y * 3.0f + ImGui::GetStyle().CellPadding.y * 2.0f + ( hasMessage ? messageHeight + ImGui::GetStyle().ItemSpacing.y : 0.0f ) };
         const float bodyHeight{ std::max( ImGui::GetFontSize() * 6.0f, ImGui::GetContentRegionAvail().y - footerHeight ) };
 
         // A bounded body and independently scrolling panes keep the footer stable
@@ -205,12 +212,18 @@ namespace mikoto::editor {
                  ImGuiTableFlags_NoSavedSettings, { 0.0f, bodyHeight } ) ) {
             ImGui::TableSetupColumn( "Sources", ImGuiTableColumnFlags_WidthStretch, 0.48f );
             ImGui::TableSetupColumn( "Settings", ImGuiTableColumnFlags_WidthStretch, 0.52f );
+            
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
+            
             ImGui::BeginChild( "##SourcePane", { 0.0f, bodyHeight }, ImGuiChildFlags_None );
+            
             DrawImportSources( upload );
+            
             ImGui::EndChild();
+            
             ImGui::TableNextColumn();
+            
             ImGui::BeginChild( "##SettingsPane", { 0.0f, bodyHeight }, ImGuiChildFlags_None );
             ImGui::SeparatorText( MKT_LOC( "asset_import_settings" ).c_str() );
 
@@ -240,8 +253,10 @@ namespace mikoto::editor {
         const char *validation{ upload.mDroppedPaths.empty() ? "asset_import_empty" :
             !hasScene ? "asset_import_no_scene" :
             hasUnsupported ? "asset_import_unsupported_help" :
-            hasModels && !upload.mSettings.mImportMesh && !upload.mSettings.mImportSkeletons ? "asset_import_no_content" : nullptr };
+            hasModels && !upload.mSettings.mImportMesh && !upload.mSettings.mImportSkeletons && !upload.mSettings.mImportCameras ? "asset_import_no_content" : nullptr };
+        
         ImGui::Separator();
+
         if ( hasMessage ) {
             ImGui::BeginChild( "##ImportMessage", { 0.0f, messageHeight }, ImGuiChildFlags_None );
 

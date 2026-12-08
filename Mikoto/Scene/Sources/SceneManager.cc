@@ -56,7 +56,7 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
         // File filters
         const std::initializer_list<filesystem::FileDialogPair> filters{
-            { "Mikoto Scene", "mktscn" },
+            { "Mikoto Scene", "mktscn,mktscn.zst" },
             { "Mikoto Project", "mktprj" }
         };
 
@@ -88,18 +88,21 @@ namespace mikoto::scene {
 
     auto SceneManager::SaveToDisk( const Scene* scene ) -> void {
         MKT_BEGIN_PROFILER();
+        const bool compressed{ scene->IsCompressionEnabled() };
         const std::initializer_list<filesystem::FileDialogPair> filters{
-            { "Mikoto Scene", "mktscn" },
-            { "Mikoto Project", "mktprj" }
+            { "Mikoto Scene", compressed ? "mktscn.zst" : "mktscn" }
         };
 
-        const filesystem::Path savePath{ SaveFileDialog( "Mikoto Scene", filters ) };
-        Save( scene, savePath );
+        const filesystem::Path savePath{ SaveFileDialog( compressed ? "Scene.mktscn.zst" : "Scene.mktscn", filters ) };
+
+        if ( !savePath.IsEmpty() ) {
+            Save( scene, savePath );
+        }
     }
 
-    auto SceneManager::CreateScene( eastl::string_view name ) -> Scene* {
+    auto SceneManager::CreateScene( eastl::string_view name, bool compressOnSave ) -> Scene* {
         MKT_BEGIN_PROFILER();
-        return Register( name, SceneHandle::New( name ) );
+        return Register( name, SceneHandle::New( name, compressOnSave ) );
     }
 
     auto SceneManager::GetByName( const eastl::string_view name ) -> Scene* {

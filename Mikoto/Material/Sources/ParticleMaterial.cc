@@ -25,6 +25,17 @@
 #include <Material/ParticleMaterial.hh>
 
 namespace mikoto::material {
+    auto ParticleMaterial::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "ParticleMaterial serialization does not support compression." );
+        }
+    }
+
+    auto ParticleMaterial::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     auto ParticleMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;

@@ -32,6 +32,9 @@ namespace mikoto::material {
 
     class TerrainMaterial final : public IMaterial {
     public:
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
         TerrainMaterial( const TerrainMaterial& other);
 
         auto Deserialize( const filesystem::Path &filename ) -> void override;

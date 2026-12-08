@@ -69,6 +69,9 @@ namespace mikoto::material {
 
     class SkyboxMaterial final : public IMaterial {
     public:
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
         explicit SkyboxMaterial( eastl::string_view name = "SkyboxMaterial" );
         explicit SkyboxMaterial( const SkyboxMaterialDescription& desc );
 

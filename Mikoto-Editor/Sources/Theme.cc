@@ -12,9 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Core/Exception.hh>
+
 #include <Theme/Theme.hh>
 
 namespace mikoto::editor {
+    auto Theme::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "Theme serialization does not support compression." );
+        }
+    }
+
+    auto Theme::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     auto Theme::Apply() -> void {
     }

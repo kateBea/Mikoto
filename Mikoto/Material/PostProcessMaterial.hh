@@ -55,6 +55,9 @@ namespace mikoto::material {
     // See the PostProcessModule in the frame graph
     class PostProcessMaterial final : public IMaterial {
     public:
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
         auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
         MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
 

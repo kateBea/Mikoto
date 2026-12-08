@@ -34,6 +34,7 @@ namespace mikoto::asset {
 
         const auto node{ YAML::LoadFile( path.GetC_Str() ) };
         settings.mImportMesh = node["Mesh"].as<bool>( true );
+        settings.mImportCameras = node["Cameras"].as<bool>( true );
         settings.mImportSkeletons = node["Skeletons"].as<bool>( true );
         settings.mImportAnimations = node["Animations"].as<bool>( true );
         settings.mImportTranslation = node["Translation"].as<bool>( true );
@@ -47,6 +48,7 @@ namespace mikoto::asset {
     auto ImportConfiguration::Save( const filesystem::Path& model ) const -> void {
         YAML::Node node{};
         node["Mesh"] = mImportMesh;
+        node["Cameras"] = mImportCameras;
         node["Skeletons"] = mImportSkeletons;
         node["Animations"] = mImportAnimations;
         node["Translation"] = mImportTranslation;

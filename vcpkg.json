@@ -94,6 +94,7 @@
     },
     "vulkan-headers",
     "yaml-cpp",
+    "zstd",
     {
       "name": "directx-headers",
       "platform": "windows"

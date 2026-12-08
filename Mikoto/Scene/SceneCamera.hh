@@ -80,7 +80,7 @@ namespace mikoto::scene {
     /**
      * Initial perspective lens and input window for a scene camera.
      *
-     * @details Construction requires a field of view in (0, 179) degrees,
+     * @details Construction requires a field of view in (0, 180) degrees,
      * a positive aspect ratio, and 0 < near plane < far plane.
      * The window is borrowed and may be null when input is not needed.
      */
@@ -131,7 +131,7 @@ namespace mikoto::scene {
         /**
          * Sets the initial vertical field of view.
          *
-         * @param value Angle in degrees; must lie strictly between 0 and 179 at construction.
+         * @param value Angle in degrees; must lie strictly between 0 and 180 at construction.
          * @returns This description, for chaining.
          */
         auto SetFieldOfView( core::f32 value ) -> SceneCameraDescription&;
@@ -183,7 +183,7 @@ namespace mikoto::scene {
         /**
          * Creates a perspective camera with an explicit lens and no input window.
          *
-         * @param fov Vertical field of view in degrees, strictly between 0 and 179.
+         * @param fov Vertical field of view in degrees, strictly between 0 and 180.
          * @param aspectRatio Positive viewport width / height ratio.
          * @param nearClip Positive near clipping distance in world units.
          * @param farClip Far clipping distance in world units, greater than nearClip.

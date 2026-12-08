@@ -98,17 +98,9 @@ namespace mikoto::runtime {
             mCamera.SetViewportSize( mWindow->GetWidth(), mWindow->GetHeight() );
         }
 
-        // A camera inherits its world position and rotation, but not mesh scale.
-        const auto& world{ transform->GetWorldTransform() };
-        core::float4x4 pose{ 1.0f };
-
-        for ( core::i32 axis{}; axis < 3; ++axis ) {
-            const core::float3 direction{ world[axis] };
-            const core::f32 length{ glm::length( direction ) };
-            pose[axis] = core::float4{ length > 1e-6f ? direction / length : core::float3{ pose[axis] }, 0.0f };
-        }
-
-        pose[3] = world[3];
+        // Share the editor/renderer's orthonormal pose extraction: nested
+        // nonuniformly scaled nodes must not introduce camera scale or shear.
+        const auto pose{ scene::Camera::ExtractRenderPose( transform->GetWorldTransform() ) };
         mCamera.SetRenderPose( pose );
 
         mRenderer->SetMainCamera( &mCamera );

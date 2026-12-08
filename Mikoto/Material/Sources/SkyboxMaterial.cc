@@ -29,6 +29,17 @@
 #include <Material/SkyboxMaterial.hh>
 
 namespace mikoto::material {
+    auto SkyboxMaterial::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "SkyboxMaterial serialization does not support compression." );
+        }
+    }
+
+    auto SkyboxMaterial::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
     static auto TexturePath( const asset::AssetHandle<asset::Texture>& texture ) -> std::string {
         if ( !texture ) {
             return {};

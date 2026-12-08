@@ -440,10 +440,10 @@ namespace mikoto::editor {
 
         // Share the existing project/camera/renderer save state between the
         // status bar and document tab without changing the tab's identity.
-        mEditorState->mHasUnsavedChanges = false;
+        mEditorState->mHasUnsavedChanges = mEditorState->mActiveScene->IsCompressionEnabled() != mEditorState->mSavedSceneCompression;
         if ( mProject ) {
             mProject->SetSceneRendererSettings( mEditorRenderer->GetSettings() );
-            mEditorState->mHasUnsavedChanges = mProject->HasUnsavedChanges();
+            mEditorState->mHasUnsavedChanges |= mProject->HasUnsavedChanges();
         }
 
         UpdateWorkspaceViews( timeStep );
@@ -741,7 +741,7 @@ namespace mikoto::editor {
 
         for ( const auto &content: event.GetContents() ) {
             const filesystem::Path path{ content };
-            const auto type{ filesystem::InferFileTypeFromExtension( path.GetNormalizedExtension() ) };
+            const auto type{ filesystem::InferFileTypeFromPath( path ) };
 
             if ( type == filesystem::FileType::eMikoto_Project ) {
                 OpenProject( path );
@@ -1908,6 +1908,14 @@ namespace mikoto::editor {
                 SaveSceneAs();
             }
 
+            bool compressScene{ mEditorState->mActiveScene && mEditorState->mActiveScene->IsCompressionEnabled() };
+
+            if ( EditorMenuItem( MKT_LOC( "editor_layer_compress_scene" ).c_str(), nullptr, &compressScene,
+                     !mEditorState->mRuntimeActive && !mWorkspaceOperation.IsVisible() ) ) {
+                mEditorState->mActiveScene->SetCompressionEnabled( compressScene );
+                mEditorState->mHasUnsavedChanges = true;
+            }
+
             ImGui::EndDisabled();
 
             ImGui::Separator();
@@ -2800,8 +2808,10 @@ namespace mikoto::editor {
             // Copy lens/pose state only, never SceneCamera's intrusive reference counter.
             static_cast<scene::Camera &>( mGameCamera ) = camera.GetCamera();
 
-            // Fit the preview lens to its panel without changing the authored camera.
-            mGameCamera.SetViewportSize( mEditorState->mGamePreviewSize.x, mEditorState->mGamePreviewSize.y );
+            // Authored glTF aspect ratios and orthographic extents remain fixed.
+            if ( !camera.IsAspectRatioFixed() ) {
+                mGameCamera.SetViewportSize( mEditorState->mGamePreviewSize.x, mEditorState->mGamePreviewSize.y );
+            }
 
             const auto &world{ transform.GetWorldTransform() };
             const auto pose{ scene::Camera::ExtractRenderPose( world ) };
@@ -3072,6 +3082,7 @@ namespace mikoto::editor {
 
         physics::PhysicSystem::Get()->SetSimulationTarget( scene );
         mEditorState->mActiveScene = scene;
+        mEditorState->mSavedSceneCompression = scene->IsCompressionEnabled();
         mEditorState->mActiveScenePath = path;
         if ( mProject ) {
             // Keep the editor camera's external volume reference on the active
@@ -3306,7 +3317,7 @@ namespace mikoto::editor {
         }
 
         if ( path.IsEmpty() ) {
-            path = filesystem::OpenFileDialog( { { MKT_LOC( "editor_layer_mikoto_scene" ).c_str(), "mktscn" } } );
+            path = filesystem::OpenFileDialog( { { MKT_LOC( "editor_layer_mikoto_scene" ).c_str(), "mktscn,mktscn.zst" } } );
         }
 
         if ( path.IsEmpty() ) {
@@ -3341,46 +3352,51 @@ namespace mikoto::editor {
             return false;
         }
 
+        const auto *scene{ mEditorState->mActiveScene };
+        const bool compressed{ scene->IsCompressionEnabled() };
         filesystem::Path target{ mEditorState->mActiveScenePath };
 
         if ( target.IsEmpty() || saveAs ) {
-            target = filesystem::SaveFileDialog( "Scene.mktscn", { { MKT_LOC( "editor_layer_mikoto_scene" ).c_str(), "mktscn" } } );
+            target = filesystem::SaveFileDialog( compressed ? "Scene.mktscn.zst" : "Scene.mktscn",
+                { { MKT_LOC( "editor_layer_mikoto_scene" ).c_str(), compressed ? "mktscn.zst" : "mktscn" } } );
 
             if ( target.IsEmpty() ) {
                 return false;
             }
         }
 
-        auto native{ target.GetPathTyped<std::filesystem::path>() };
-
-        if ( native.extension().empty() ) {
-            native.replace_extension( ".mktscn" );
-        }
-
-        target = filesystem::Path{ native }.ToAbsolute();
+        target = scene->GetSavePath( target ).ToAbsolute();
+        const auto compression{ compressed ? filesystem::FileCompression::eZstd : filesystem::FileCompression::eNone };
         auto contents{ std::make_shared<eastl::string>() };
         mWorkflowError.clear();
-        return mWorkspaceOperation.Start( projectSave ? MKT_LOC( "editor_layer_saving_project" ).c_str() : MKT_LOC( "editor_layer_saving_scene" ).c_str(), target.GetC_Str(), { { MKT_LOC( "editor_layer_serializing_scene_objects_and_asset_references" ).c_str(), [this, target, contents]() {
-                                                                                                                                                                                     *contents = mEditorState->mActiveScene->SerializeText( target );
-                                                                                                                                                                                 } },
-                                                                                                                                                                                  { MKT_LOC( "editor_layer_writing_the_scene_file" ).c_str(), [target, contents]() {
-                                                                                                                                                                                       filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( target ) };
 
-                                                                                                                                                                                       if ( file.IsEmpty() ) {
-                                                                                                                                                                                           MKT_THROW_RUNTIME_ERROR( "Cannot open scene file for writing." );
-                                                                                                                                                                                       }
+        return mWorkspaceOperation.Start(
+            projectSave ? MKT_LOC( "editor_layer_saving_project" ).c_str() : MKT_LOC( "editor_layer_saving_scene" ).c_str(),
+            target.GetC_Str(),
+            {
+                { MKT_LOC( "editor_layer_serializing_scene_objects_and_asset_references" ).c_str(), [this, target, contents]() {
+                    *contents = mEditorState->mActiveScene->SerializeText( target );
+                } },
+                { MKT_LOC( "editor_layer_writing_the_scene_file" ).c_str(), [target, contents, compression]() {
+                    filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( target ) };
 
-                                                                                                                                                                                       file->Write( *contents );
-                                                                                                                                                                                   },
-                                                                                                                                                                                      true },
-                                                                                                                                                                                  { mProject ? MKT_LOC( "editor_layer_saving_project_and_renderer_settings" ).c_str() : MKT_LOC( "editor_layer_finishing_scene_save" ).c_str(), [this, target]() {
-                                                                                                                                                                                       mEditorState->mActiveScenePath = target;
+                    if ( file.IsEmpty() ) {
+                        MKT_THROW_RUNTIME_ERROR( "Cannot open scene file for writing." );
+                    }
 
-                                                                                                                                                                                       if ( mProject ) {
-                                                                                                                                                                                           mProject->SetScenePath( target );
-                                                                                                                                                                                           PersistEditorCamera();
-                                                                                                                                                                                       }
-                                                                                                                                                                                   } } },
+                    // Encoding stays on the existing background disk-write step.
+                    file->Write( *contents, compression );
+                }, true },
+                { mProject ? MKT_LOC( "editor_layer_saving_project_and_renderer_settings" ).c_str() : MKT_LOC( "editor_layer_finishing_scene_save" ).c_str(), [this, target]() {
+                    mEditorState->mActiveScenePath = target;
+                    mEditorState->mSavedSceneCompression = mEditorState->mActiveScene->IsCompressionEnabled();
+
+                    if ( mProject ) {
+                        mProject->SetScenePath( target );
+                        PersistEditorCamera();
+                    }
+                } },
+            },
             [this, nextAction, nextPath]() {
                 mDeferredWorkspaceAction = nextAction;
                 mDeferredWorkspacePath = nextPath;

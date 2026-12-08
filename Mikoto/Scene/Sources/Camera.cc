@@ -52,7 +52,7 @@ namespace mikoto::scene {
     auto Camera::SetClipPlanes( core::f32 nearPlane, core::f32 farPlane ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( nearPlane <= 0 || farPlane <= nearPlane ) {
+        if ( nearPlane < 0 || ( !IsOrthographic() && nearPlane == 0 ) || farPlane <= nearPlane ) {
             return;
         }
 
@@ -106,7 +106,7 @@ namespace mikoto::scene {
     auto Camera::SetOrthographicHeight( core::f32 height ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( height > 0.001f ) {
+        if ( height > 0.0f ) {
             mOrthographicHeight = height;
             UpdateProjection();
         }
@@ -242,7 +242,7 @@ namespace mikoto::scene {
     auto Camera::SetFieldOfView( core::f32 value ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( value <= 0 || value >= 179 ) {
+        if ( value <= 0 || value >= 180 ) {
             return;
         }
 
@@ -272,7 +272,7 @@ namespace mikoto::scene {
     auto Camera::SetNearPlane( core::f32 value ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( value <= 0 || value >= mFarPlane ) {
+        if ( value < 0 || ( !IsOrthographic() && value == 0 ) || value >= mFarPlane ) {
             return;
         }
 
@@ -314,6 +314,12 @@ namespace mikoto::scene {
     auto Camera::SetProjectionType( const ProjectionType type ) -> void {
         MKT_BEGIN_PROFILER();
         mProjectionType = type;
+
+        // Orthographic glTF cameras may start at zero; a perspective near
+        // plane must remain positive when the user changes projection mode.
+        if ( type == ProjectionType::ePerspective && mNearPlane == 0 ) {
+            mNearPlane = glm::min( 0.1f, mFarPlane * 0.5f );
+        }
 
         UpdateProjection();
     }

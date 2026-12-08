@@ -25,6 +25,17 @@
 #include <Material/VolumeMaterial.hh>
 
 namespace mikoto::material {
+    auto VolumeMaterial::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "VolumeMaterial serialization does not support compression." );
+        }
+    }
+
+    auto VolumeMaterial::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     auto VolumeMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;

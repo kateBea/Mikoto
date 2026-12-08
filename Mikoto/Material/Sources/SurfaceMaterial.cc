@@ -33,6 +33,17 @@
 #include <Math/Math.hh>
 
 namespace mikoto::material {
+    auto SurfaceMaterial::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "SurfaceMaterial serialization does not support compression." );
+        }
+    }
+
+    auto SurfaceMaterial::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     auto SurfaceMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;

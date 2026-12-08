@@ -2414,15 +2414,37 @@ namespace mikoto::scene {
         visit( visit, node, 0 );
     }
 
-    auto Scene::Serialize( const filesystem::Path &filename ) const -> void {
-        MKT_BEGIN_PROFILER();
-        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( filename ) };
+    auto Scene::SetCompressionEnabled( bool enabled ) -> void {
+        mCompressionEnabled = enabled;
+    }
 
-        if ( file.IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open scene file for writing." );
+    auto Scene::IsCompressionEnabled() const -> bool {
+        return mCompressionEnabled;
+    }
+
+    auto Scene::GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path {
+        if ( filename.IsEmpty() ) {
+            MKT_THROW_INVALID_ARGUMENT( "Cannot save a scene to an empty path." );
         }
 
-        file->Write( SerializeText( filename ) );
+        auto native{ filename.GetPathTyped<std::filesystem::path>() };
+
+        if ( filename.GetNormalizedExtension() == "zst" ) {
+            native.replace_extension();
+        }
+
+        native.replace_extension( ".mktscn" );
+
+        if ( mCompressionEnabled ) {
+            native += ".zst";
+        }
+
+        return filesystem::Path{ native };
+    }
+
+    auto Scene::Serialize( const filesystem::Path &filename ) const -> void {
+        MKT_BEGIN_PROFILER();
+        Serialize( filesystem::FileService::Get()->CreateNewFile( GetSavePath( filename ) ) );
     }
 
     auto Scene::SerializeText( const filesystem::Path &filename, bool copyMaterials ) const -> eastl::string {
@@ -2462,11 +2484,17 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
 
         if ( file.IsEmpty() ) {
-            ( "No scene file selected." );
+            MKT_THROW_RUNTIME_ERROR( "No scene file selected." );
         }
 
-        auto contents{ SerializeText( file->GetPath() ) };
-        file->Write( contents.data(), contents.size() );
+        const auto target{ GetSavePath( file->GetPath() ) };
+
+        if ( target != file->GetPath() ) {
+            Serialize( target );
+            return;
+        }
+
+        file->Write( SerializeText( target ), mCompressionEnabled ? filesystem::FileCompression::eZstd : filesystem::FileCompression::eNone );
     }
 
     auto Scene::Deserialize( filesystem::FileHandle file ) -> void {
@@ -2547,7 +2575,9 @@ namespace mikoto::scene {
         };
 
         try {
-            auto data = YAML::Load( file->GetContentsString().c_str() );
+            // Bound decoded input before YAML allocation, regardless of compressed disk size.
+            constexpr core::usize kMaximumSceneBytes{ 1024ull * 1024 * 1024 };
+            auto data = YAML::Load( file->GetDecodedContents( kMaximumSceneBytes ).c_str() );
 
             if ( data["RelativeAssetPaths"].as<bool>( false ) ) {
                 ConvertSceneAssetPaths( data, file->GetPath(), false );
@@ -2820,7 +2850,9 @@ namespace mikoto::scene {
                     const core::f32 nearPlane{ cameraNode["Near"].as<core::f32>( 0.1f ) };
                     const core::f32 farPlane{ cameraNode["Far"].as<core::f32>( 1000 ) };
 
-                    if ( nearPlane <= 0 || farPlane <= nearPlane ) {
+                    const bool orthographic{ cameraNode["Projection"].as<core::i32>( 1 ) == 0 };
+
+                    if ( nearPlane < 0 || ( !orthographic && nearPlane == 0 ) || farPlane <= nearPlane ) {
                         MKT_THROW_RUNTIME_ERROR( "Invalid camera depth range." );
                     }
 
@@ -3581,6 +3613,7 @@ namespace mikoto::scene {
 
             scene.SetState( SceneState::eIdle );
             scene.Clear();
+            scene.SetCompressionEnabled( file->GetCompression() == filesystem::FileCompression::eZstd );
             scene.SetEnvironmentLightingSource( core::as<EnvironmentLightingSource>( environmentSource ) );
             scene.SetAtmosphereSettings( atmosphereSettings );
             scene.SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
@@ -3713,12 +3746,12 @@ namespace mikoto::scene {
                     auto &cameraComponent{ entity->AddComponent<CameraComponent>() };
                     auto &camera{ cameraComponent.GetCamera() };
                     const auto &node{ record.mCameraNode };
-                    camera.SetClipPlanes( node["Near"].as<core::f32>( 0.1f ), node["Far"].as<core::f32>( 1000 ) );
-                    camera.SetFieldOfView( node["Fov"].as<core::f32>( 45 ) );
-                    camera.SetOrthographicHeight( node["OrthographicHeight"].as<core::f32>( 20 ) );
                     camera.SetProjectionType( node["Projection"].as<core::i32>( 1 ) == 0
                                                   ? ProjectionType::eOrthographic
                                                   : ProjectionType::ePerspective );
+                    camera.SetClipPlanes( node["Near"].as<core::f32>( 0.1f ), node["Far"].as<core::f32>( 1000 ) );
+                    camera.SetFieldOfView( node["Fov"].as<core::f32>( 45 ) );
+                    camera.SetOrthographicHeight( node["OrthographicHeight"].as<core::f32>( 20 ) );
 
                     if ( node["Viewport"] ) {
                         const auto viewport{ ReadPhysicsVector( node["Viewport"] ) };
@@ -4012,8 +4045,10 @@ namespace mikoto::scene {
         return updated;
     }
 
-    Scene::Scene( const eastl::string_view name )
-        : mName{ name }, mHierarchySignal{ eastl::make_shared<HierarchySignal>() } {
+    Scene::Scene( const eastl::string_view name, bool compressOnSave )
+        : mName{ name },
+          mCompressionEnabled{ compressOnSave },
+          mHierarchySignal{ eastl::make_shared<HierarchySignal>() } {
         mRegistry.on_construct<TransformComponent>().connect<&Scene::OnTransformStorageChanged>( this );
         mRegistry.on_destroy<TransformComponent>().connect<&Scene::OnTransformStorageChanged>( this );
 
@@ -4820,6 +4855,14 @@ namespace mikoto::scene {
             SetupMeshComponent( entity, model, index );
         }
 
+        if ( node.IsCamera() ) {
+            SetupCameraComponent( entity, *node.GetCameraDescription() );
+
+            if ( !node.HasGeometry() ) {
+                entity->SetType( EntityType::eCamera );
+            }
+        }
+
         if ( !node.IsLight() ) {
             return;
         }
@@ -4871,6 +4914,41 @@ namespace mikoto::scene {
             default:
                 break;
         }
+    }
+
+    auto Scene::SetupCameraComponent( Entity *entity, const asset::ModelCameraDescription &description ) -> void {
+        bool hasMainCamera{};
+
+        for ( const auto [handle, camera, tag]: mRegistry.view<CameraComponent, TagComponent>().each() ) {
+            if ( camera.IsMainCamera() && camera.HasCamera() && tag.IsActive() ) {
+                hasMainCamera = true;
+                break;
+            }
+        }
+
+        auto& component{ entity->AddComponent<CameraComponent>() };
+        component.SetMainCamera( !hasMainCamera );
+        component.SetFixedAspectRatio( description.mAspectRatio.has_value() );
+        auto& camera{ component.GetCamera() };
+        camera.SetProjectionType( description.mOrthographic ? ProjectionType::eOrthographic : ProjectionType::ePerspective );
+
+        // glTF permits an omitted perspective far plane. Keep that omission in
+        // asset metadata; Mikoto's finite culling/shadow ranges need a distant
+        // finite envelope when instantiating the runtime camera.
+        constexpr core::f32 kUnboundedCameraDistance{ 1000000.0f };
+        const auto farPlane{ description.mFarPlane.value_or( glm::max( kUnboundedCameraDistance, description.mNearPlane * 2.0f ) ) };
+        camera.SetClipPlanes( description.mNearPlane, farPlane );
+        camera.SetFieldOfView( glm::degrees( description.mVerticalFieldOfView ) );
+        camera.SetOrthographicHeight( description.mOrthographicHeight );
+
+        if ( description.mAspectRatio ) {
+            camera.SetViewportSize( *description.mAspectRatio, 1.0f );
+        }
+
+        // glTF and Mikoto both look down local -Z with +Y up. Reuse the
+        // scale/shear-free pose extraction also used by rendered scene cameras.
+        // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#view-matrix
+        camera.SetRenderPose( Camera::ExtractRenderPose( entity->GetComponent<TransformComponent>().GetTransform() ) );
     }
 
     auto Scene::SetupMeshComponent( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void {

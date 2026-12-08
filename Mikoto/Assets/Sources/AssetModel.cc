@@ -96,7 +96,8 @@ namespace mikoto::asset {
           mSkinningVertices{ desc.mSkinningVertices },
           mSkinBinding{ desc.mSkinBinding },
           mHasGeometry{ desc.mHasGeometry },
-          mPunctualLight{ desc.mPunctualLight } {
+          mPunctualLight{ desc.mPunctualLight },
+          mCamera{ desc.mCamera } {
         MKT_BEGIN_PROFILER();
         mBoundsTree.Build( mCollisionVertices );
 
@@ -116,6 +117,19 @@ namespace mikoto::asset {
 
     auto MeshNode::IsLight() const -> bool {
         return mPunctualLight.has_value();
+    }
+
+    auto MeshNode::IsCamera() const -> bool {
+        return mCamera.has_value();
+    }
+
+    auto MeshNode::GetCameraDescription() const -> const eastl::optional<ModelCameraDescription>& {
+        return mCamera;
+    }
+
+    auto ImportConfiguration::SetImportCameras( bool enable ) noexcept -> ImportConfiguration& {
+        mImportCameras = enable;
+        return *this;
     }
 
     auto MeshNode::GetPunctualLight() const -> const eastl::optional<PunctualLightDescription>& {

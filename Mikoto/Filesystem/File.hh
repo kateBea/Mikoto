@@ -15,9 +15,11 @@
 #ifndef MIKOTO_FILESYSTEM_FILE_HH
 #define MIKOTO_FILESYSTEM_FILE_HH
 
+#include <limits>
 #include <mutex>
 
 #include <EASTL/atomic.h>
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/shared_ptr.h>
 #include <EASTL/string_view.h>
@@ -30,6 +32,11 @@
 #include <Filesystem/FileSystem.hh>
 
 namespace mikoto::filesystem {
+
+    enum class FileCompression {
+        eNone,
+        eZstd,
+    };
 
     /**
      * @brief Owns an absolute file path and a binary-safe, in-memory snapshot.
@@ -135,6 +142,27 @@ namespace mikoto::filesystem {
 
 
         /**
+         * @brief Detects compression from the cached signature, independently of the filename.
+         * @return FileCompression::eZstd for a standard Zstd frame signature;
+         * FileCompression::eNone otherwise.
+         */
+        MKT_NODISCARD auto GetCompression() const -> FileCompression;
+
+
+        /**
+         * @brief Borrows the payload, lazily decoding Zstd or reusing the raw snapshot.
+         * @param maximumBytes Maximum decoded byte count, including unknown-size and
+         * concatenated frames. The limit also applies to raw files and cached results.
+         * @return Reference to binary-safe bytes owned by this File; do not free them.
+         * Replacement, reload or writable-byte access invalidates the borrowed storage.
+         * Callers must synchronize borrowed access against content updates.
+         * @throws core::RuntimeException If a recognized Zstd stream is invalid or
+         * truncated, decoder allocation fails, or the payload exceeds maximumBytes.
+         */
+        MKT_NODISCARD auto GetDecodedContents( core::usize maximumBytes = std::numeric_limits<core::usize>::max() ) const -> const eastl::string&;
+
+
+        /**
          * @brief Compares the path extension without regard to case.
          * @param extension Extension with or without a leading dot.
          * @return Whether the extension matches; an empty argument returns false.
@@ -193,24 +221,27 @@ namespace mikoto::filesystem {
         /**
          * @brief Writes new bytes to disk, then replaces the cached contents.
          * @param ptr Source buffer; may be null only when sizeBytes is zero.
-         * @param sizeBytes Number of bytes to copy and save; zero writes an empty file.
-         * @details Writes directly to the destination with std::ofstream. The
+         * @param sizeBytes Payload byte count; zero writes an empty payload.
+         * @param compression Storage encoding; Zstd level 1 favors fast scene saves.
+         * The cached snapshot contains encoded disk bytes; GetDecodedContents() reads the payload.
+         * @details Encodes before opening the destination, then writes with std::ofstream. The
          * cached contents and inferred type are updated after a successful close.
-         * @throws core::RuntimeException If the buffer or byte count is invalid.
+         * @throws core::RuntimeException If Zstd encoding fails.
          * @throws std::ios_base::failure If opening, writing, or closing fails.
          */
-        auto Write( const void* ptr, core::usize sizeBytes ) -> void;
+        auto Write( const void* ptr, core::usize sizeBytes, FileCompression compression = FileCompression::eNone ) -> void;
 
 
         /**
          * @brief Writes a string's exact bytes to this file, then updates its cached contents.
          * @param data Bytes to copy and save, including embedded nulls; no string terminator is added.
-         * An empty view truncates the file to zero bytes.
+         * An empty view writes an empty payload (a valid frame when compressed).
+         * @param compression Storage encoding, matching the binary Write() overload.
          * @details Delegates to the binary Write() overload. The cached contents and
          * inferred type are updated only after the file is successfully written and closed.
          * @see Write(const void*, core::usize) for writing behavior and errors.
          */
-        auto Write( eastl::string_view data ) -> void;
+        auto Write( eastl::string_view data, FileCompression compression = FileCompression::eNone ) -> void;
 
 
         /**
@@ -257,7 +288,8 @@ namespace mikoto::filesystem {
         eastl::string mContents{};
         FileType mType{ FileType::eInvalid };
 
-        std::mutex mFileUpdateMutex{};
+        mutable std::mutex mFileUpdateMutex{};
+        mutable eastl::optional<eastl::string> mDecodedContents{};
 
         // Make shared cause this flag can be shared with external entities.
         // Watchers retain only this flag, never the File or its potentially large contents.

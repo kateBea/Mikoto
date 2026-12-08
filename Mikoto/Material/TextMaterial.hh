@@ -29,6 +29,9 @@ namespace mikoto::material {
 
     class TextMaterial final : public IMaterial {
     public:
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
         explicit TextMaterial( eastl::string_view name = "TextMaterial" );
 
         TextMaterial( const TextMaterial& other );

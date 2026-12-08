@@ -15,6 +15,7 @@
 #ifndef MIKOTO_ASSETS_IMPORTER_HH
 #define MIKOTO_ASSETS_IMPORTER_HH
 
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 #include <EASTL/string_view.h>
@@ -76,6 +77,20 @@ namespace mikoto::asset {
         core::float4 mWeights1{};
     };
 
+    /** Imported lens data, independent of scene components. Node transforms supply the pose. */
+    struct ModelCameraDescription {
+        /** Vertical perspective field of view, in radians. */
+        core::f32 mVerticalFieldOfView{ glm::radians( 45.0f ) };
+        core::f32 mNearPlane{ 0.1f };
+        /** Omission preserves glTF's unbounded far distance. */
+        eastl::optional<core::f32> mFarPlane{};
+        /** Omission uses the consuming viewport's aspect ratio. */
+        eastl::optional<core::f32> mAspectRatio{};
+        /** Full vertical extent in world units, twice glTF's ymag. */
+        core::f32 mOrthographicHeight{ 2.0f };
+        bool mOrthographic{};
+    };
+
     struct MeshNodeDescription {
         eastl::string mName{};
         core::i32 mSourceNodeIndex{ -1 };
@@ -94,6 +109,8 @@ namespace mikoto::asset {
         // Geometry and light presence are independent. A light-only node has
         // no vertex/index payload and must bypass mesh allocation.
         bool mHasGeometry{ true };
+
+        eastl::optional<ModelCameraDescription> mCamera{};
 
         // KHR_lights_punctual
         bool mIsPunctualLight{ false };

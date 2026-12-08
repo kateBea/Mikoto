@@ -12,11 +12,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Core/Exception.hh>
+
 #include <Logging/Assert.hh>
 
 #include <Material/TerrainMaterial.hh>
 
 namespace mikoto::material {
+    auto TerrainMaterial::SetCompressionEnabled( bool enabled ) -> void {
+        if ( enabled ) {
+            MKT_THROW_RUNTIME_ERROR( "TerrainMaterial serialization does not support compression." );
+        }
+    }
+
+    auto TerrainMaterial::IsCompressionEnabled() const -> bool {
+        return false;
+    }
+
+
 
     TerrainMaterial::TerrainMaterial( const TerrainMaterial &other ) {
 

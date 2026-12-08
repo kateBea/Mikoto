@@ -93,10 +93,22 @@ namespace mikoto::asset {
             }
         }
 
-        if ( !options.mImportMesh ) {
-            // Mesh import options do not discard independent punctual lights.
+        if ( !options.mImportCameras ) {
+            for ( auto& node: data.mMeshNodes ) {
+                node.mCamera.reset();
+            }
+
+            // Metadata nodes are appended after geometry, so removing them never
+            // changes a mesh primitive's canonical geometry index.
             eastl::erase_if( data.mMeshNodes, []( const auto& node ) {
-                return !node.mIsPunctualLight;
+                return !node.mHasGeometry && !node.mIsPunctualLight;
+            } );
+        }
+
+        if ( !options.mImportMesh ) {
+            // Mesh import options retain independent light and camera instances.
+            eastl::erase_if( data.mMeshNodes, []( const auto& node ) {
+                return !node.mIsPunctualLight && !node.mCamera;
             } );
 
             for ( auto& node: data.mMeshNodes ) {
@@ -330,6 +342,7 @@ namespace mikoto::asset {
                 .SetName( meshNode.mName )
                 .SetTransform( meshNode.mTransform ) };
             meshCreateInfo.mHasGeometry = meshNode.mHasGeometry;
+            meshCreateInfo.mCamera = meshNode.mCamera;
 
             if ( meshNode.mIsPunctualLight ) {
                 meshCreateInfo.mPunctualLight = PunctualLightDescription{
@@ -342,7 +355,7 @@ namespace mikoto::asset {
                 };
             }
 
-            // Light-only entries retain their authored data without allocating
+            // Light/camera-only entries retain authored data without allocating
             // empty buffers, creating a material, or cooking collision geometry.
             if ( !meshNode.mHasGeometry ) {
                 modelDescription.AddMesh( meshIndex++, meshCreateInfo );

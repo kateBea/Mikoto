@@ -24,7 +24,7 @@
 #include <Renderer/Core/TerrainGeneration.hh>
 #include <Renderer/Rhi/Texture.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::editor {
 
@@ -44,11 +44,11 @@ namespace mikoto::editor {
         auto OnRender( float timeStep ) -> void override;
 
     private:
-        auto DrawBrushControls( scene::Entity &entity ) -> void;
+        auto DrawBrushControls( scene::Actor &entity ) -> void;
         auto UpdateHeightmapPreview( const eastl::shared_ptr<const renderer::TerrainHeightmap> &heightmap ) -> void;
         EditorState *mEditorState{};
 
-        const scene::Scene *mEditedScene{};
+        const scene::World *mEditedScene{};
         core::u64 mEditedEntity{};
 
         filesystem::Path mImportPath{};

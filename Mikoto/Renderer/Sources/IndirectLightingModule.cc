@@ -68,7 +68,7 @@ namespace mikoto::renderer {
         mFrameIndex = 0;
     }
 
-    auto IndirectLightingModule::Prepare( const scene::Scene* scene, const scene::Camera* camera,
+    auto IndirectLightingModule::Prepare( const scene::World* scene, const scene::Camera* camera,
         bool rayTracedReflections ) -> void {
         SetCamera( camera );
         mCanRenderReflections = scene && camera && mSettings.mEnabled && !rayTracedReflections;

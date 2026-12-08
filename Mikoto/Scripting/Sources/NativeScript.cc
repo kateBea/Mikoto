@@ -26,7 +26,7 @@
 
 #include <Platform/InputSystem.hh>
 
-#include <Scene/Entity.hh>
+#include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 
 #include <Physics/ContactEvents.hh>
@@ -37,7 +37,7 @@
 namespace mikoto::scripting {
 
     static auto ReadTransform( void* owner, native::TransformField field, native::Vector3* value ) noexcept -> void {
-        auto* entity{ static_cast<scene::Entity*>( owner ) };
+        auto* entity{ static_cast<scene::Actor*>( owner ) };
         if ( !entity || !entity->HasComponent<scene::TransformComponent>() ) {
             return;
         }
@@ -49,7 +49,7 @@ namespace mikoto::scripting {
     }
 
     static auto WriteTransform( void* owner, native::TransformField field, const native::Vector3* value ) noexcept -> void {
-        auto* entity{ static_cast<scene::Entity*>( owner ) };
+        auto* entity{ static_cast<scene::Actor*>( owner ) };
         if ( !entity || !entity->HasComponent<scene::TransformComponent>() ) {
             return;
         }
@@ -76,7 +76,7 @@ namespace mikoto::scripting {
             }
         },
         .mGetEntityId = []( void* owner ) noexcept -> core::u64 {
-            auto* entity{ static_cast<scene::Entity*>( owner ) };
+            auto* entity{ static_cast<scene::Actor*>( owner ) };
             return entity && entity->HasComponent<scene::TagComponent>() ? entity->GetComponent<scene::TagComponent>().GetGuid() : 0;
         }
     };
@@ -213,7 +213,7 @@ namespace mikoto::scripting {
         return true;
     }
 
-    NativeScript::NativeScript( filesystem::FileHandle file, scene::Entity *entity )
+    NativeScript::NativeScript( filesystem::FileHandle file, scene::Actor *entity )
         : mEntity{ entity }, mFile{ eastl::move( file ) } {
         mModule = ScriptingService::Get()->GetNativeScriptingService()->GetModule( mFile->GetPath() );
     }
@@ -222,7 +222,7 @@ namespace mikoto::scripting {
         Stop();
     }
 
-    auto NativeScript::Start( scene::Scene & ) -> void {
+    auto NativeScript::Start( scene::World & ) -> void {
         if ( !mPlaying ) {
             mPlaying = true;
             mModule = ScriptingService::Get()->GetNativeScriptingService()->GetModule( mFile->GetPath() );
@@ -272,7 +272,7 @@ namespace mikoto::scripting {
         }
     }
 
-    auto NativeScript::OnPhysicsEvent( const physics::ContactEvent &event, scene::Entity &other ) -> void {
+    auto NativeScript::OnPhysicsEvent( const physics::ContactEvent &event, scene::Actor &other ) -> void {
         if ( mRunning && !mUpdateFailed &&
              !mModule->mApi->mPhysicsEvent( mInstance, static_cast<native::PhysicsEvent>( event.GetCallbackIndex() ),
                  { other.GetComponent<scene::TagComponent>().GetGuid() } ) ) {
@@ -339,7 +339,7 @@ namespace mikoto::scripting {
         return mFile;
     }
 
-    auto NativeScript::GetEntity() const -> scene::Entity * {
+    auto NativeScript::GetEntity() const -> scene::Actor * {
         return mEntity;
     }
 

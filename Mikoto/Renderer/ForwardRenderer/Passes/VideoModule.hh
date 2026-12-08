@@ -22,7 +22,7 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -32,7 +32,7 @@ namespace mikoto::renderer {
         auto RegisterPasses( FrameGraph& graph ) -> void;
         auto RegisterMaterialConsumers( FrameGraph &graph ) -> void;
 
-        MKT_NODISCARD auto PrepareFrame( const scene::Scene* scene ) -> core::u64;
+        MKT_NODISCARD auto PrepareFrame( const scene::World* scene ) -> core::u64;
 
     private:
         struct FrameSnapshot {

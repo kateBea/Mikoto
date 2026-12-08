@@ -42,7 +42,7 @@
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Wind.hh>
 
 namespace mikoto::renderer {
@@ -58,7 +58,7 @@ namespace mikoto::renderer {
     auto DebugOverlayModule::SetMultisampling( rhi::Multisampling multisampling ) -> void {
     }
 
-    auto DebugOverlayModule::SetScene( const scene::Scene *scene ) -> void {
+    auto DebugOverlayModule::SetScene( const scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER();
         mScene = scene;
     }
@@ -377,7 +377,7 @@ namespace mikoto::renderer {
         // Reuse the palette storage; only read it after a successful build.
         eastl::array<core::float4x4, asset::kMaxBonesPerMesh> palette;
 
-        for ( const auto &[id, owned]: mScene->GetEntities() ) {
+        for ( const auto &[id, owned]: mScene->GetActors() ) {
             const auto &entity{ *owned };
 
             if ( !entity.GetComponent<scene::TagComponent>().IsActive() ) {

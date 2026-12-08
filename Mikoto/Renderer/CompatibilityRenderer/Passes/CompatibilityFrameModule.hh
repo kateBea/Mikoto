@@ -33,7 +33,7 @@ namespace mikoto::renderer {
         auto Initialize( rhi::IGpuDevice* device ) -> void;
         MKT_NODISCARD auto Prepare(
             rhi::ICommandList* commands,
-            const scene::Scene* scene, const scene::Camera* camera,
+            const scene::World* scene, const scene::Camera* camera,
             const core::float4& environment,
             const core::float4x4& shadowMatrix, core::u32 shadowLight ) -> rhi::BufferHandle;
 

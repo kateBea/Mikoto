@@ -57,7 +57,7 @@ namespace mikoto::editor {
             const auto cube{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( filesystem::Path{ "Resources/Prefabs/cube/gltf/scene.gltf" } ) };
             const auto sphere{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( filesystem::Path{ "Resources/Prefabs/sphere/gltf/scene.gltf" } ) };
             stage = "creating showcase scene";
-            mScene = eastl::make_unique<scene::Scene>( "Path Tracing Cornell Room" );
+            mScene = eastl::make_unique<scene::World>( "Path Tracing Cornell Room" );
             const auto shape{ [&]( core::cstr name, bool round, core::float3 center, core::float3 size, core::float3 color, float metal, float rough, float emission ) {
                 const auto model{ round ? sphere : cube };
 
@@ -79,7 +79,7 @@ namespace mikoto::editor {
                     maximum = glm::max( maximum, point );
                 }
 
-                auto* entity{ mScene->CreateEntity( scene::EntityCreateInfo{ .mName = name, .mModel = model } ) };
+                auto* entity{ mScene->CreateActor( scene::ActorCreateInfo{ .mName = name, .mModel = model } ) };
                 auto& transform{ entity->GetComponent<scene::TransformComponent>() };
                 const core::float3 scale{ size / glm::max( maximum - minimum, core::float3{ 0.0001f } ) };
                 transform.SetTransform( core::float4x4{ 1.0f } );

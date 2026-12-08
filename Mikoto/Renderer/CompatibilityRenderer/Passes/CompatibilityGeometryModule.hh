@@ -26,7 +26,7 @@
 
 namespace mikoto::scene {
     class Camera;
-    class Scene;
+    class World;
 }
 
 namespace mikoto::renderer {
@@ -36,7 +36,7 @@ namespace mikoto::renderer {
     class CompatibilityGeometryModule {
     public:
         auto Initialize( rhi::IGpuDevice* device ) -> void;
-        auto Prepare( const scene::Scene& scene, const scene::Camera& camera, core::u32 hoverID ) -> void;
+        auto Prepare( const scene::World& scene, const scene::Camera& camera, core::u32 hoverID ) -> void;
         auto Record(
             rhi::ICommandList* commands,
             const CompatibilityEnvironment& environment,

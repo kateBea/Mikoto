@@ -20,7 +20,7 @@
 
 namespace mikoto::scene {
     class Camera;
-    class Scene;
+    class World;
 }
 
 namespace mikoto::material { class SurfaceMaterial; class VolumeMaterial; }
@@ -41,8 +41,8 @@ namespace mikoto::editor {
     auto DrawColorGradient( material::ColorGradientSettings &settings, GradientDomain domain ) -> bool;
     auto DrawFilmGrainSettings( material::FilmGrainSettings &settings ) -> bool;
     auto DrawPostProcessAdjustments( material::PostProcessMaterial &material ) -> bool;
-    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::Scene *scene, bool showScope = true ) -> bool;
-    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::Scene *scene ) -> bool;
+    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::World *scene, bool showScope = true ) -> bool;
+    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::World *scene ) -> bool;
 }
 
 #endif// MIKOTO_EDITOR_APPLICATION_MATERIAL_PROPERTIES_HH

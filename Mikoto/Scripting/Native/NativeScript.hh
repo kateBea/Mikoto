@@ -37,19 +37,19 @@ namespace mikoto::scripting {
     /** @brief Owns an entity's instance and retains its module until that instance is destroyed. */
     class NativeScript final : public IScript {
     public:
-        explicit NativeScript( filesystem::FileHandle file, scene::Entity *entity );
+        explicit NativeScript( filesystem::FileHandle file, scene::Actor *entity );
 
         ~NativeScript() override;
 
-        auto Start( scene::Scene &scene ) -> void override;
+        auto Start( scene::World &scene ) -> void override;
 
         auto Stop() -> void override;
         auto Update( float timeStep ) -> void override;
-        auto OnPhysicsEvent( const physics::ContactEvent &event, scene::Entity &other ) -> void override;
+        auto OnPhysicsEvent( const physics::ContactEvent &event, scene::Actor &other ) -> void override;
         auto ReloadScript() -> void override;
 
         MKT_NODISCARD auto GetFile() const -> filesystem::FileHandle override;
-        MKT_NODISCARD auto GetEntity() const -> scene::Entity * override;
+        MKT_NODISCARD auto GetEntity() const -> scene::Actor * override;
         MKT_NODISCARD auto GetLanguage() const -> ScriptLanguage override;
         MKT_NODISCARD auto GetMetaData() const -> const ScriptClassMetadata& override;
 
@@ -58,7 +58,7 @@ namespace mikoto::scripting {
         auto StartInstance() -> void;
         auto AdoptModule( eastl::shared_ptr<NativeScriptModule> module ) -> void;
 
-        scene::Entity *mEntity{};
+        scene::Actor *mEntity{};
 
         // File ownership is independent of the borrowed scene entity.
         filesystem::FileHandle mFile{};

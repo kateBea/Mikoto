@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_SCENE_SCENE_HH
-#define MIKOTO_SCENE_SCENE_HH
+#ifndef MIKOTO_SCENE_WORLD_HH
+#define MIKOTO_SCENE_WORLD_HH
 
 #include <chrono>
 #include <memory>
@@ -43,8 +43,9 @@
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/Text/Font.hh>
 
+#include <Scene/ActorArchive.hh>
 #include <Scene/Component.hh>
-#include <Scene/Entity.hh>
+#include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
 
 namespace mikoto::physics {
@@ -61,7 +62,7 @@ namespace mikoto::scene {
 
     inline constexpr core::usize kNoTransformParent{ eastl::numeric_limits<core::usize>::max() };
 
-    enum class SceneState {
+    enum class WorldState {
         eIdle,
         ePlaying,
         eSimulating
@@ -73,13 +74,13 @@ namespace mikoto::scene {
         eAtmosphere
     };
 
-    struct EntityCreateInfo {
-        Entity *mRoot{};
+    struct ActorCreateInfo {
+        Actor *mRoot{};
         eastl::string mName{};
         asset::ModelHandle mModel{};
         asset::AssetRef<asset::Model> mModelAsset{};
 
-        EntityType mEntityType{ EntityType::eEmpty };
+        ActorType mEntityType{ ActorType::eEmpty };
 
         // Light config
         renderer::LightType mLightType{ renderer::LightType::eDirectional };
@@ -94,9 +95,9 @@ namespace mikoto::scene {
 
         // PostProcess material
 
-        auto SetRoot( Entity *root ) -> EntityCreateInfo &;
-        auto SetName( eastl::string_view name ) -> EntityCreateInfo &;
-        auto SetModel( asset::ModelHandle modelMesh ) -> EntityCreateInfo &;
+        auto SetRoot( Actor *root ) -> ActorCreateInfo &;
+        auto SetName( eastl::string_view name ) -> ActorCreateInfo &;
+        auto SetModel( asset::ModelHandle modelMesh ) -> ActorCreateInfo &;
     };
 
     /** Snapshot of a model creation command, read on the scene thread. */
@@ -107,7 +108,7 @@ namespace mikoto::scene {
         asset::AssetState mState{ asset::AssetState::eUnloaded };
     };
 
-    struct SceneStatistics {
+    struct WorldStatistics {
         core::usize mEntityCount{ 0 };
         core::usize mMeshCount{ 0 };
         core::usize mLightCount{ 0 };
@@ -126,14 +127,14 @@ namespace mikoto::scene {
     // Parents precede children. Dirty flags enter as local changes and leave as
     // world changes; the caller supplies fresh local flags before each update.
     // This pass touches only contiguous arrays, without ECS or hierarchy lookups.
-    class Scene final : public core::ISerializable {
+    class World final : public core::ISerializable {
     public:
         // Observers retain the signal, not the scene. Connections can therefore
         // be released safely after a workspace destroys its previous scene.
         using HierarchySignal = entt::sigh<void( bool )>;
 
         /** New scenes save as raw YAML unless compression is requested; loading adopts the file's encoding. */
-        explicit Scene( eastl::string_view name = "New Scene", bool compressOnSave = false );
+        explicit World( eastl::string_view name = "New World", bool compressOnSave = false );
 
         MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
@@ -147,7 +148,7 @@ namespace mikoto::scene {
         auto SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void;
         auto SetToneMapping( renderer::ToneMapper type ) -> void;
 
-        auto SetState( SceneState state ) -> void;
+        auto SetState( WorldState state ) -> void;
         auto SetName( eastl::string_view name ) -> void;
 
         // Highlight a subtree only when its root changes. Entity creation and
@@ -156,7 +157,7 @@ namespace mikoto::scene {
         auto SetHighlightRoots( const eastl::vector<core::u64> &roots ) -> void;
         MKT_NODISCARD auto SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren = true ) -> bool;
 
-        MKT_NODISCARD auto SetEntityGroup( core::u64 entityID, core::u64 groupID ) -> bool;
+        MKT_NODISCARD auto SetActorGroup( core::u64 entityID, core::u64 groupID ) -> bool;
 
         MKT_NODISCARD auto GetEnvironmentLightingSource() const -> EnvironmentLightingSource;
         MKT_NODISCARD auto GetSkyLight() const -> const SkyLightComponent *;
@@ -183,19 +184,42 @@ namespace mikoto::scene {
         /** Saves at GetSavePath(file->GetPath()); may target a sibling with the chosen extension. */
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
+        /**
+         * Captures a connected hierarchy without allocating another world or writing assets.
+         * The archive shares material resources and owns its component records.
+         * Captured groups become a transformable actor root; detached members retain
+         * their relative poses and nested organizational groups remain intact.
+         *
+         * @param root Actor owned by this world, including transform children and group members.
+         * @return Independent archive with internal references and an unparented root.
+         */
+        MKT_NODISCARD auto CaptureHierarchy( const Actor &root ) const -> ActorArchive;
+
+        /**
+         * Appends archived actors with fresh IDs, then reconnects their internal references.
+         * World settings and existing actors are retained; failed creation rolls back new actors.
+         *
+         * @param archive Captured or loaded single-root hierarchy, borrowed during this call.
+         * @param parent Destination parent, or null to create a world root.
+         * @param rootTransform Optional replacement local transform relative to parent.
+         * @return Root owned by this world, valid until it is destroyed.
+         */
+        MKT_NODISCARD auto InstantiateHierarchy( const ActorArchive &archive, Actor *parent = nullptr,
+            const eastl::optional<core::float4x4> &rootTransform = {} ) -> Actor *;
+
         static auto ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
 
         /** Delivers completed physics events to live scripts; called by ScriptingService. */
         auto DispatchPhysicsEvents() -> void;
 
-        auto RemoveEntity( core::u64 uniqueID ) -> void;
+        auto RemoveActor( core::u64 uniqueID ) -> void;
 
         MKT_NODISCARD auto GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal>;
         MKT_NODISCARD auto GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> &;
 
         auto NotifyHierarchyChanged( bool structureChanged ) -> void;
 
-        MKT_NODISCARD auto ReparentEntity( core::u64 entityID, core::u64 parentID ) -> bool;
+        MKT_NODISCARD auto ReparentActor( core::u64 entityID, core::u64 parentID ) -> bool;
 
         MKT_NODISCARD auto IsPlaying() const -> bool;
         MKT_NODISCARD auto GetVolumeTime() const -> core::f64 {
@@ -205,36 +229,36 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetWindField() const -> WindField;
         MKT_NODISCARD auto IsSimulating() const -> bool;
 
-        MKT_NODISCARD auto GetSceneStats() const -> const SceneStatistics &;
+        MKT_NODISCARD auto GetWorldStats() const -> const WorldStatistics &;
 
-        MKT_NODISCARD auto FindByID( core::u64 uniqueID ) -> Entity *;
-        MKT_NODISCARD auto FindByHandle( entt::entity handle ) -> Entity *;
-        MKT_NODISCARD auto FindFirstByName( eastl::string_view name ) -> Entity *;
+        MKT_NODISCARD auto FindByID( core::u64 uniqueID ) -> Actor *;
+        MKT_NODISCARD auto FindByHandle( entt::entity handle ) -> Actor *;
+        MKT_NODISCARD auto FindFirstByName( eastl::string_view name ) -> Actor *;
 
-        MKT_NODISCARD auto DuplicateEntity( Entity *other ) -> Entity *;
+        MKT_NODISCARD auto DuplicateActor( Actor *other ) -> Actor *;
 
-        MKT_NODISCARD auto FindByID( core::u64 uniqueID ) const -> const Entity *;
-        MKT_NODISCARD auto FindFirstByName( eastl::string_view name ) const -> const Entity *;
+        MKT_NODISCARD auto FindByID( core::u64 uniqueID ) const -> const Actor *;
+        MKT_NODISCARD auto FindFirstByName( eastl::string_view name ) const -> const Actor *;
 
         MKT_NODISCARD auto ExistsByID( core::u64 uniqueID ) -> bool;
         MKT_NODISCARD auto ExistsByName( eastl::string_view name ) -> bool;
 
-        MKT_NODISCARD auto CreateGroup( eastl::string_view name, Entity *container = nullptr ) -> Entity *;
-        MKT_NODISCARD auto GetEntityGroup( core::u64 entityID ) const -> core::u64;
+        MKT_NODISCARD auto CreateGroup( eastl::string_view name, Actor *container = nullptr ) -> Actor *;
+        MKT_NODISCARD auto GetActorGroup( core::u64 entityID ) const -> core::u64;
         MKT_NODISCARD auto GetHierarchyParent( core::u64 entityID ) const -> core::u64;
 
-        MKT_NODISCARD auto MoveEntityInHierarchy( core::u64 entityID, core::u64 targetID ) -> bool;
+        MKT_NODISCARD auto MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> bool;
 
-        MKT_NODISCARD auto CreateEntity( eastl::string_view name ) -> Entity *;
-        MKT_NODISCARD auto CreateEntity( Entity *root, eastl::string_view name ) -> Entity *;
-        MKT_NODISCARD auto CreateEntity( const EntityCreateInfo &createInfo = {} ) -> Entity *;
+        MKT_NODISCARD auto CreateActor( eastl::string_view name ) -> Actor *;
+        MKT_NODISCARD auto CreateActor( Actor *root, eastl::string_view name ) -> Actor *;
+        MKT_NODISCARD auto CreateActor( const ActorCreateInfo &createInfo = {} ) -> Actor *;
 
         MKT_NODISCARD auto GetPhysicsWorld() const -> physics::PhysicsWorld *;
 
-        MKT_NODISCARD auto GetRootEntities() const -> const ankerl::unordered_dense::set<Entity *> &;
+        MKT_NODISCARD auto GetRootActors() const -> const ankerl::unordered_dense::set<Actor *> &;
 
-        template<typename EntityFunction>
-        auto ApplyToChildren( Entity *parent, const EntityFunction &callable ) -> void;
+        template<typename ActorFunction>
+        auto ApplyToChildren( Actor *parent, const ActorFunction &callable ) -> void;
 
         template<typename Callback, typename... ComponentTypes>
         auto ForAll( const Callback &c ) -> void;
@@ -242,36 +266,36 @@ namespace mikoto::scene {
         template<typename Callback, typename... ComponentTypes>
         auto ForEachGroup( const Callback &c ) -> void;
 
-        auto PushEntity( eastl::string_view name ) -> void;
-        auto PushEntity( const EntityCreateInfo &createInfo = {} ) -> void;
+        auto PushActor( eastl::string_view name ) -> void;
+        auto PushActor( const ActorCreateInfo &createInfo = {} ) -> void;
 
         auto OnViewPortResize( core::f32 width, core::f32 height ) -> void;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
-        MKT_NODISCARD auto GetEntityCount() const -> core::usize;
+        MKT_NODISCARD auto GetActorCount() const -> core::usize;
         MKT_NODISCARD auto GetRegistry() const -> const entt::registry &;
         MKT_NODISCARD auto GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> &;
         MKT_NODISCARD auto GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;
-        MKT_NODISCARD auto GetEntities() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Entity>> &;
+        MKT_NODISCARD auto GetActors() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> &;
 
         auto Clear() -> void;
         MKT_NODISCARD auto GetRegistry() -> entt::registry &;
 
-        ~Scene() override;
+        ~World() override;
 
     private:
         // TODO: Remove these are from a different module
         friend class physics::PhysicsWorld;
         friend class physics::PhysicSystem;
 
-        struct EntityCommand {
+        struct ActorCommand {
             enum class Type {
                 eCreate,
                 eDestroy
             };
 
             Type mType{ Type::eCreate };
-            EntityCreateInfo mCreateInfo{};
+            ActorCreateInfo mCreateInfo{};
             core::u64 mEntityID{};
             core::u64 mParentID{};
             core::u64 mModelRootID{};
@@ -288,6 +312,12 @@ namespace mikoto::scene {
             eastl::span<core::float4x4> worldTransforms,
             eastl::span<core::u8> dirty ) -> core::usize;
 
+        auto LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
+            const eastl::vector<material::MaterialHandle> *materials, bool append,
+            Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {} ) -> Actor *;
+
+        bool mLoadingActorArchive{};
+
         auto ProcessPendingCommands() -> void;
         auto CollectEntityCommands() -> void;
         auto ProcessDestroyCommands() -> void;
@@ -295,15 +325,15 @@ namespace mikoto::scene {
         auto UpdateMeshResidency() -> void;
         auto ResumeModelCreation( core::u64 rootID, const asset::AssetRef<asset::Model> &reference, core::usize nextMesh ) -> void;
 
-        MKT_NODISCARD auto ProcessCreateCommand( EntityCommand &command, core::usize &created ) -> bool;
-        MKT_NODISCARD auto ResolveCommandModel( EntityCommand &command ) -> asset::ModelHandle;
+        MKT_NODISCARD auto ProcessCreateCommand( ActorCommand &command, core::usize &created ) -> bool;
+        MKT_NODISCARD auto ResolveCommandModel( ActorCommand &command ) -> asset::ModelHandle;
 
         MKT_NODISCARD auto IsMeshResidencyRequired( entt::entity entity, const MeshComponent &mesh,
             const TransformComponent &transform, const TagComponent &tag ) const -> bool;
 
-        MKT_NODISCARD auto DestroyEntitySingle( core::u64 entityID ) -> bool;
+        MKT_NODISCARD auto DestroyActorSingle( core::u64 entityID ) -> bool;
         MKT_NODISCARD auto WouldCreateHierarchyCycle( core::u64 entityID, core::u64 parentID ) const -> bool;
-        MKT_NODISCARD auto CreateEntitySingle( const EntityCreateInfo &createInfo ) -> Entity *;
+        MKT_NODISCARD auto CreateActorSingle( const ActorCreateInfo &createInfo ) -> Actor *;
 
         auto UpdatePlaying( core::f64 timeStep ) -> void;
 
@@ -325,14 +355,14 @@ namespace mikoto::scene {
         auto UpdateWorldTransformations() -> void;
         auto UpdateAudioListenerAndSources( core::f32 timeStep ) -> void;
 
-        auto WorkerDestroyEntity( core::u64 entityID ) -> void;
-        auto WorkerCreateEntity( const EntityCreateInfo &info ) -> void;
+        auto WorkerDestroyActor( core::u64 entityID ) -> void;
+        auto WorkerCreateActor( const ActorCreateInfo &info ) -> void;
 
-        auto CreateEntityDefault( const EntityCreateInfo &info ) -> Entity *;
-        auto SetupModelNode( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void;
-        auto SetupCameraComponent( Entity *entity, const asset::ModelCameraDescription &description ) -> void;
-        auto SetupMeshComponent( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void;
-        auto AddSingleEntityWithRoot( Entity *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID = 0 ) -> void;
+        auto CreateActorDefault( const ActorCreateInfo &info ) -> Actor *;
+        auto SetupModelNode( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
+        auto SetupCameraComponent( Actor *entity, const asset::ModelCameraDescription &description ) -> void;
+        auto SetupMeshComponent( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
+        auto AddSingleActorWithRoot( Actor *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID = 0 ) -> void;
 
     private:
         struct StreamingView {
@@ -353,7 +383,7 @@ namespace mikoto::scene {
         // Outlives registry storage; detached component copies hold weak bindings.
         eastl::shared_ptr<GeometryChanges> mGeometryChanges{ eastl::make_shared<GeometryChanges>() };
         entt::registry mRegistry{};
-        SceneState mSceneState{ SceneState::eIdle };
+        WorldState mSceneState{ WorldState::eIdle };
 
         // Keep entity IDs that configure the scene
 
@@ -368,8 +398,8 @@ namespace mikoto::scene {
 
         // Deletion and creation is deferred until we call update
         mutable std::mutex mCommandQueueMutex{};
-        eastl::vector<EntityCommand> mEntityCommands{};
-        eastl::vector<EntityCommand> mPendingEntityCommands{};
+        eastl::vector<ActorCommand> mEntityCommands{};
+        eastl::vector<ActorCommand> mPendingEntityCommands{};
 
         core::u64 mCommandGeneration{};
         bool mProcessingEntityCommands{};
@@ -377,11 +407,11 @@ namespace mikoto::scene {
         eastl::vector<entt::entity> mScriptUpdateEntities{};
 
         // Unique because iterators are invalidated on resize
-        ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Entity>> mEntities{};
+        ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> mEntities{};
 
         // Entities with no parent
         // used to calculate hierarchical transform
-        ankerl::unordered_dense::set<Entity *> mRootEntities{};
+        ankerl::unordered_dense::set<Actor *> mRootEntities{};
 
         // Parallel arrays in parent-first order. Entity handles remain valid
         // across EnTT storage compaction; component pointers would not.
@@ -411,18 +441,18 @@ namespace mikoto::scene {
         eastl::shared_ptr<HierarchySignal> mHierarchySignal{};
 
         // This is updated from when we create/destroy entities
-        SceneStatistics mStatistics{};
+        WorldStatistics mStatistics{};
     };
 
-    using SceneHandle = core::Ref<Scene>;
+    using WorldHandle = core::Ref<World>;
 
-    class SceneSerializer final : public core::ISerializer {
+    class WorldSerializer final : public core::ISerializer {
     public:
         auto Serialize( const core::ISerializable *serializable, const filesystem::Path &saveFilePath ) -> void override;
         auto Deserialize( const filesystem::Path &saveFilePath ) -> core::Ref<core::ISerializable> override;
     };
 }// namespace mikoto::scene
 
-#include <Scene/Scene.inl>
+#include <Scene/World.inl>
 
-#endif// MIKOTO_SCENE_SCENE_HH
+#endif// MIKOTO_SCENE_WORLD_HH

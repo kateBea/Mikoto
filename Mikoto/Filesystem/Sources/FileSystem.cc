@@ -235,6 +235,8 @@ namespace mikoto::filesystem {
             case FileType::eDae:
                 return "Collada";
 
+            case FileType::eMikoto_Prefab:
+                return "MikotoPrefab";
             case FileType::eMikoto_Scene:
                 return "MikotoScene";
             case FileType::eMikoto_Project:
@@ -423,6 +425,8 @@ namespace mikoto::filesystem {
             case FileType::eDae:
                 return "Collada File";
 
+            case FileType::eMikoto_Prefab:
+                return "Prefab";
             case FileType::eMikoto_Scene:
                 return "Scene";
             case FileType::eMikoto_Project:
@@ -811,6 +815,10 @@ namespace mikoto::filesystem {
             return FileType::ePdf;
         }
 
+        if ( extension == "mktprefab" ) {
+            return FileType::eMikoto_Prefab;
+        }
+
         if ( extension == kMikotoSceneExtension ) {
             return FileType::eMikoto_Scene;
         }
@@ -833,6 +841,10 @@ namespace mikoto::filesystem {
     auto InferFileTypeFromPath( const Path& path ) -> FileType {
         if ( path.GetNormalizedExtension() == "zst" ) {
             const Path payload{ path.GetStem() };
+
+            if ( payload.GetNormalizedExtension() == "mktprefab" ) {
+                return FileType::eMikoto_Prefab;
+            }
 
             if ( payload.GetNormalizedExtension() == kMikotoSceneExtension ) {
                 return FileType::eMikoto_Scene;

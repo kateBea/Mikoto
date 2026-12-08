@@ -26,8 +26,8 @@
 
 #include <Assets/AssetRegistryService.hh>
 
-#include <Scene/Scene.hh>
-#include <Scene/Entity.hh>
+#include <Scene/World.hh>
+#include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 
 #include <Physics/ContactEvents.hh>
@@ -145,7 +145,7 @@ namespace mikoto::scripting {
     }
 
     static auto AssignProperty( sol::state& state, sol::table& table, const ScriptFieldMetadata& field,
-        const nlohmann::json& value, scene::Scene* scene ) -> void {
+        const nlohmann::json& value, scene::World* scene ) -> void {
         const auto* name{ field.mName.c_str() };
 
         if ( value.is_null() ) {
@@ -188,7 +188,7 @@ namespace mikoto::scripting {
                 asset["Kind"] = std::string{ field.mAssetKind.c_str() };
 
                 if ( field.mAssetKind == "Audio" ) {
-                    asset.set_function( "Play", []( sol::table clip, scene::Entity& entity ) {
+                    asset.set_function( "Play", []( sol::table clip, scene::Actor& entity ) {
                         if ( !entity.HasComponent<scene::AudioSourceComponent>() ) {
                             return;
                         }
@@ -225,7 +225,7 @@ namespace mikoto::scripting {
     }
 
 
-    LuaScript::LuaScript( filesystem::FileHandle file, eastl::shared_ptr<sol::state> state, scene::Entity* entity )
+    LuaScript::LuaScript( filesystem::FileHandle file, eastl::shared_ptr<sol::state> state, scene::Actor* entity )
         : mLua{ eastl::make_unique<LuaInstance>() }, mFile{ eastl::move( file ) }, mEntity{ entity } {
         mLua->mState = eastl::move( state );
         Initialize();
@@ -235,7 +235,7 @@ namespace mikoto::scripting {
         Stop();
     }
 
-    auto LuaScript::Start( scene::Scene& scene ) -> void {
+    auto LuaScript::Start( scene::World& scene ) -> void {
         if ( mRunning ) {
             return;
         }
@@ -388,7 +388,7 @@ namespace mikoto::scripting {
         MKT_SOL_CALL( callback, mLua->mTable, timeStep );
     }
 
-    auto LuaScript::OnPhysicsEvent( const physics::ContactEvent &event, scene::Entity &other ) -> void {
+    auto LuaScript::OnPhysicsEvent( const physics::ContactEvent &event, scene::Actor &other ) -> void {
         if ( !mRunning || mFailed ) {
             return;
         }
@@ -420,7 +420,7 @@ namespace mikoto::scripting {
         return mFile;
     }
 
-    auto LuaScript::GetEntity() const -> scene::Entity* {
+    auto LuaScript::GetEntity() const -> scene::Actor* {
         return mEntity;
     }
 

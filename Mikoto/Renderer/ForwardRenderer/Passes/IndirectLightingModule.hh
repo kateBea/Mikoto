@@ -22,7 +22,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -67,13 +67,13 @@ namespace mikoto::renderer {
         auto RegisterPasses( FrameGraph& graph, rhi::Multisampling samples ) -> void;
 
         /** @brief Selects this view's scene and invalidates history on cuts, lens changes or RT replacement. */
-        auto Prepare( const scene::Scene* scene, const scene::Camera* camera, bool rayTracedReflections ) -> void;
+        auto Prepare( const scene::World* scene, const scene::Camera* camera, bool rayTracedReflections ) -> void;
 
         auto ResetHistory() -> void;
 
     private:
         const scene::Camera* mCamera{};
-        const scene::Scene* mHistoryScene{};
+        const scene::World* mHistoryScene{};
         const scene::Camera* mHistoryCamera{};
 
         ScreenSpaceReflectionSettings mSettings{};

@@ -14,13 +14,13 @@
 
 #include <Core/Profiler.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Component.hh>
 
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityLightingModule.hh>
 
 namespace mikoto::renderer {
-    auto CompatibilityLightingModule::Gather( const scene::Scene* scene, Lights& lights ) const -> core::usize {
+    auto CompatibilityLightingModule::Gather( const scene::World* scene, Lights& lights ) const -> core::usize {
         MKT_BEGIN_PROFILER();
 
         if ( !scene ) {

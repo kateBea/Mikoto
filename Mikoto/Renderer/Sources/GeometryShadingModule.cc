@@ -45,7 +45,7 @@
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -69,7 +69,7 @@ namespace mikoto::renderer {
         mPrefilterMipLevels = eastl::bit_width( mPrefilterDimensions );
     }
 
-    auto GeometryShadingModule::SetScene( const scene::Scene *scene ) -> void {
+    auto GeometryShadingModule::SetScene( const scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER();
         mScene = scene;
     }

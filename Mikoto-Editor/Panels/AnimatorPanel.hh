@@ -15,8 +15,8 @@
 #ifndef MIKOTO_PANELS_ANIMATOR_PANEL_HH
 #define MIKOTO_PANELS_ANIMATOR_PANEL_HH
 
-#include <Scene/Scene.hh>
-#include <Scene/Entity.hh>
+#include <Scene/World.hh>
+#include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 
 #include <ImGui/Sequencer.hh>
@@ -42,11 +42,11 @@ namespace mikoto::editor {
 
     private:
         auto StopPreview() -> void;
-        auto DrawAnimation( scene::Entity& entity, scene::KeyframeAnimationComponent& animation ) -> void;
+        auto DrawAnimation( scene::Actor& entity, scene::KeyframeAnimationComponent& animation ) -> void;
 
     private:
         EditorState* mEditorState{};
-        scene::Scene* mBoundScene{};
+        scene::World* mBoundScene{};
         core::u64 mBoundEntity{};
 
         imgui::Sequencer mSequencer{};

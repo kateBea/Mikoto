@@ -56,7 +56,7 @@ namespace JPH {
 }
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
 }
 
 namespace mikoto::physics {
@@ -89,7 +89,7 @@ namespace mikoto::physics {
     };
 
     struct PhysicsWorldCreateInfo {
-        scene::Scene *mScene{ nullptr };
+        scene::World *mScene{ nullptr };
         core::float3 mGravity{ 0.0f, -9.81f, 0.0f };
     };
 
@@ -127,11 +127,11 @@ namespace mikoto::physics {
         auto Update( float timeStep ) -> void override;
         auto Synchronize() -> void;
         
-        auto AddRigidBody( scene::Entity *entity ) -> void;
-        auto AddCollider( scene::Entity *entity ) -> void;
+        auto AddRigidBody( scene::Actor *entity ) -> void;
+        auto AddCollider( scene::Actor *entity ) -> void;
         
-        auto RemoveRigidBody( scene::Entity *entity ) -> void;
-        auto RemoveColliderBody( scene::Entity *entity ) -> void;
+        auto RemoveRigidBody( scene::Actor *entity ) -> void;
+        auto RemoveColliderBody( scene::Actor *entity ) -> void;
         auto RemoveEntityBody( entt::entity entity ) -> void;
 
         auto ClearBodies() -> void;
@@ -149,7 +149,7 @@ namespace mikoto::physics {
         
         MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
 
-        MKT_NODISCARD auto GetScene() const -> scene::Scene *;
+        MKT_NODISCARD auto GetScene() const -> scene::World *;
         MKT_NODISCARD auto GetBodyCount() const -> core::usize;
         MKT_NODISCARD auto GetGravityBody() const -> GravityBody;
         MKT_NODISCARD auto GetGravity() const -> const core::float3 &;
@@ -315,7 +315,7 @@ namespace mikoto::physics {
         MKT_NODISCARD static auto GetQuatF( const core::float3 &vec3EulerAnglesGLM ) -> JPH::Quat;
 
     private:
-        scene::Scene *mScene{};
+        scene::World *mScene{};
         eastl::unique_ptr<SimulationInfo> mSimulationInfo{};
 
         GravityBody mGravityBody{ GravityBody::eEarth };

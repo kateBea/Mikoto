@@ -44,7 +44,7 @@
 #include <Renderer/Clouds/CloudDensityBaker.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::core;
@@ -344,7 +344,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::Scene *scene, bool showScope ) -> bool {
+    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::World *scene, bool showScope ) -> bool {
         bool changed{};
         if ( ImGui::BeginTable( "##ExposureProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
             EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
@@ -421,7 +421,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::Scene *scene ) -> bool {
+    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::World *scene ) -> bool {
         if ( !ImGui::CollapsingHeader( MKT_LOC( "fx_auto_exposure" ).c_str() ) ) {
             return false;
         }

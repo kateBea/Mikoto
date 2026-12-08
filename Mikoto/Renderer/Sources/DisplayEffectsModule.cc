@@ -36,7 +36,7 @@
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Component.hh>
 #include <Scene/SceneCamera.hh>
 
@@ -45,7 +45,7 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
-    static auto HasChromaticAberrationMaterial( const scene::Scene* scene ) -> bool {
+    static auto HasChromaticAberrationMaterial( const scene::World* scene ) -> bool {
         if ( !scene ) {
             return false;
         }
@@ -97,7 +97,7 @@ namespace mikoto::renderer {
         : mResolution{ resolution } {
     }
 
-    auto DisplayEffectsModule::SetScene( const scene::Scene* scene ) -> void {
+    auto DisplayEffectsModule::SetScene( const scene::World* scene ) -> void {
         MKT_BEGIN_PROFILER();
         mScene = scene;
     }

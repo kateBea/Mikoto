@@ -33,6 +33,7 @@
 #include <Application/PropertyWidgets.hh>
 
 #include <Assets/AssetRegistryService.hh>
+#include <Assets/Prefab.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/Utility.hh>
 
@@ -72,7 +73,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Entity.hh>
+#include <Scene/Actor.hh>
 
 #include <Text/TextLayout.hh>
 #include <Text/Utility.hh>
@@ -287,15 +288,28 @@ namespace mikoto::editor {
                     // to the root entity, so deleting it cancels its demand naturally.
                     const auto reference{ asset::AssetRef<asset::Model>{ path } };
 
-                    scene::EntityCreateInfo info{};
+                    scene::ActorCreateInfo info{};
 
                     info.mName = path.GetPathTyped<std::filesystem::path>().filename().string().c_str();
                     info.mModelAsset = reference;
 
-                    mEditorState->mActiveScene->PushEntity( info );
+                    mEditorState->mActiveScene->PushActor( info );
                 }
 
                 core::RuntimeConsole::Get()->Debug( "You dropped a model from the content browser" );
+            }
+
+            if ( const auto *prefabPayload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_PREFAB" ) };
+                 prefabPayload && prefabPayload->Data && prefabPayload->DataSize > 1 &&
+                 core::as<core::cstr>( prefabPayload->Data )[prefabPayload->DataSize - 1] == '\0' &&
+                 mEditorState->mActiveScene && !mEditorState->mRuntimeActive ) {
+                try {
+                    asset::Prefab prefab{};
+                    prefab.Deserialize( filesystem::Path{ core::as<core::cstr>( prefabPayload->Data ) } );
+                    mEditorState->SelectEntity( prefab.Instantiate( *mEditorState->mActiveScene ) );
+                } catch ( const std::exception &error ) {
+                    core::RuntimeConsole::Get()->Error( error.what() );
+                }
             }
 
             // Scene/project payloads carry owned UTF-8 paths. Route opening
@@ -439,9 +453,9 @@ namespace mikoto::editor {
                 ImGui::CloseCurrentPopup();
             }
             else if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "viewport_create_empty_object", "Create empty object" ).c_str() ) ) {
-                mEditorState->mActiveScene->PushEntity( scene::EntityCreateInfo{
+                mEditorState->mActiveScene->PushActor( scene::ActorCreateInfo{
                     .mName = MKT_LOC( "viewport_empty_object" ).c_str(),
-                    .mEntityType = scene::EntityType::eEmpty } );
+                    .mEntityType = scene::ActorType::eEmpty } );
             }
             else if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "viewport_3d_object", "3D Object" ).c_str() ) ) {
                 if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "viewport_cube", "Cube" ).c_str() ) ) {
@@ -467,14 +481,14 @@ namespace mikoto::editor {
         }
     }
 
-    auto ViewportPanel::AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Entity *root ) -> void {
+    auto ViewportPanel::AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Actor *root ) -> void {
         MKT_BEGIN_PROFILER();
 
-        mEditorState->mActiveScene->PushEntity( {
+        mEditorState->mActiveScene->PushActor( {
             .mRoot = root,
             .mName = eastl::string{ model.GetPath().GetStem() },
             .mModelAsset = model,
-            .mEntityType = scene::EntityType::eMesh,
+            .mEntityType = scene::ActorType::eMesh,
         } );
     }
 
@@ -504,18 +518,18 @@ namespace mikoto::editor {
             }
 
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "viewport_remove_object", "Remove object" ).c_str() ) ) {
-                mEditorState->mActiveScene->RemoveEntity( entity->GetComponent<scene::TagComponent>().GetGuid() );
+                mEditorState->mActiveScene->RemoveActor( entity->GetComponent<scene::TagComponent>().GetGuid() );
                 mEditorState->SelectEntity( nullptr );
             }
 
             else if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "viewport_create_empty_child", "Create empty child" ).c_str() ) ) {
-                scene::EntityCreateInfo createInfo{
+                scene::ActorCreateInfo createInfo{
                     .mRoot = entity,
                     .mName = MKT_LOC( "viewport_empty_object" ).c_str(),
-                    .mEntityType = scene::EntityType::eEmpty,
+                    .mEntityType = scene::ActorType::eEmpty,
                 };
 
-                mEditorState->mActiveScene->PushEntity( createInfo );
+                mEditorState->mActiveScene->PushActor( createInfo );
             }
 
             // DrawPrefabMenu( entity );
@@ -1138,7 +1152,7 @@ namespace mikoto::editor {
 
                     // Keep the particle offset from the cursor to avoid a jump on the first frame.
                     mSoftBodyDrag = {
-                        .mScene = scene::SceneHandle{ scene },
+                        .mScene = scene::WorldHandle{ scene },
                         .mEntity = hit.mEntity,
                         .mParticle = hit.mParticle,
                         .mDepth = depth,
@@ -1431,8 +1445,8 @@ namespace mikoto::editor {
                 else if ( mTextureUsage == 1 ) {
                     auto material{ core::Ref<material::SkyboxMaterial>::New( "Dropped environment" ) };
                     material->SetEquirectangular( mTextureRequest );
-                    scene::Entity *environment{};
-                    for ( const auto &entry: scene->GetEntities() ) {
+                    scene::Actor *environment{};
+                    for ( const auto &entry: scene->GetActors() ) {
                         const auto &entity{ entry.second };
 
                         if ( entity->HasComponent<scene::SkyboxMaterialComponent>() ) {
@@ -1442,7 +1456,7 @@ namespace mikoto::editor {
                     }
 
                     if ( !environment ) {
-                        environment = scene->CreateEntity( scene::EntityCreateInfo{ .mName = "Environment" } );
+                        environment = scene->CreateActor( scene::ActorCreateInfo{ .mName = "Environment" } );
                     }
 
                     if ( !environment->HasComponent<scene::SkyboxMaterialComponent>() ) {
@@ -1620,8 +1634,8 @@ namespace mikoto::editor {
                     component.SetIsInternal( false );
                 }
                 else {
-                    scene::Entity *environment{};
-                    for ( const auto &entry: scene->GetEntities() ) {
+                    scene::Actor *environment{};
+                    for ( const auto &entry: scene->GetActors() ) {
                         const auto &entity{ entry.second };
 
                         if ( entity->HasComponent<scene::SkyboxMaterialComponent>() ) {
@@ -1631,7 +1645,7 @@ namespace mikoto::editor {
                     }
 
                     if ( !environment ) {
-                        environment = scene->CreateEntity( "Environment" );
+                        environment = scene->CreateActor( "Environment" );
                         environment->AddComponent<scene::SkyboxMaterialComponent>();
                     }
 
@@ -1742,7 +1756,7 @@ namespace mikoto::editor {
             return;
         }
 
-        scene::Entity *currentSelection{ mEditorState->mSelectedEntity };
+        scene::Actor *currentSelection{ mEditorState->mSelectedEntity };
 
         if ( !currentSelection->IsValid() || !currentSelection->GetComponent<scene::TagComponent>().IsActive() ) {
             return;
@@ -2077,7 +2091,7 @@ namespace mikoto::editor {
 
     auto ViewportPanel::DrawManipulationGizmos() -> void {
         MKT_BEGIN_PROFILER();
-        scene::Entity *currentSelection{ mEditorState->mSelectedEntity };
+        scene::Actor *currentSelection{ mEditorState->mSelectedEntity };
 
         if ( currentSelection == nullptr || !currentSelection->IsValid() || currentSelection->HasComponent<scene::GroupComponent>() || !currentSelection->GetComponent<scene::TagComponent>().IsActive() ) {
             mDraggingGizmo = false;
@@ -2137,7 +2151,7 @@ namespace mikoto::editor {
                     maximum = glm::max( maximum, point );
                 }
             };
-            const auto gather = [&]( auto &&self, const scene::Entity &entity, const core::float4x4 &relative ) -> void {
+            const auto gather = [&]( auto &&self, const scene::Actor &entity, const core::float4x4 &relative ) -> void {
                 if ( !entity.GetComponent<scene::TagComponent>().IsActive() ) {
                     return;
                 }
@@ -2927,7 +2941,7 @@ namespace mikoto::editor {
         // Reuse the storage; static meshes and icon-only overlays never need it filled.
         eastl::array<core::float4x4, asset::kMaxBonesPerMesh> palette;
 
-        for ( const auto &entry: scene->GetEntities() ) {
+        for ( const auto &entry: scene->GetActors() ) {
             const auto id{ entry.first };
             const auto &entity{ *entry.second };
 

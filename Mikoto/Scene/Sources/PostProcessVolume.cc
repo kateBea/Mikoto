@@ -21,7 +21,7 @@
 #include <Material/PostProcessMaterial.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/PostProcessVolume.hh>
 
 namespace mikoto::scene {
@@ -164,7 +164,7 @@ namespace mikoto::scene {
         return settings.mBlendWeight * std::clamp( 1.0f - glm::length( position - nearest ) / settings.mBlendDistance, 0.0f, 1.0f );
     }
 
-    auto CollectPostProcessVolumes( const Scene *scene, const Camera *camera,
+    auto CollectPostProcessVolumes( const World *scene, const Camera *camera,
         eastl::vector<PostProcessVolumeContribution> &volumes,
         eastl::optional<material::PostProcessStage> stage ) -> void {
         volumes.clear();
@@ -206,14 +206,14 @@ namespace mikoto::scene {
         }
     }
 
-    auto GetPostProcessVolumes( const Scene *scene, const Camera *camera,
+    auto GetPostProcessVolumes( const World *scene, const Camera *camera,
         eastl::optional<material::PostProcessStage> stage ) -> eastl::vector<PostProcessVolumeContribution> {
         eastl::vector<PostProcessVolumeContribution> volumes{};
         CollectPostProcessVolumes( scene, camera, volumes, stage );
         return volumes;
     }
 
-    auto GetViewAutoExposure( const Scene *scene, const Camera *camera ) -> AutoExposureSettings {
+    auto GetViewAutoExposure( const World *scene, const Camera *camera ) -> AutoExposureSettings {
         auto settings{ camera ? camera->GetAutoExposureSettings() : AutoExposureSettings{} };
         if ( !settings.mEnabled || !camera ) {
             return settings;

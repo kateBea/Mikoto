@@ -33,7 +33,7 @@
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -86,7 +86,7 @@ namespace mikoto::renderer {
         : mResolution{ resolution } {
     }
 
-    auto ParticleSimulationModule::SetScene( const scene::Scene *scene ) -> void {
+    auto ParticleSimulationModule::SetScene( const scene::World *scene ) -> void {
         if ( mScene != scene ) {
             mSlots.fill( {} );
             mScene = scene;

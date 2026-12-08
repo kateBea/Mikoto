@@ -72,8 +72,8 @@ namespace mikoto::editor {
 
     auto ParticleSimulationPanel::InitializePreview() -> void {
         // The preview runs its own clocks independently of scene playback.
-        mScene = eastl::make_unique<scene::Scene>( "Particle Preview" );
-        auto *entity{ mScene->CreateEntity( "Preview simulator" ) };
+        mScene = eastl::make_unique<scene::World>( "Particle Preview" );
+        auto *entity{ mScene->CreateActor( "Preview simulator" ) };
         mSimulator = entity->Get();
         entity->AddComponent<scene::ParticleSimulatorComponent>();
         entity->GetComponent<scene::TransformComponent>().SetTranslation( { 0, renderer::kPreviewStageElevation, 0 } );
@@ -100,7 +100,7 @@ namespace mikoto::editor {
             MKT_THROW_RUNTIME_ERROR( "Particle preview ground has invalid bounds." );
         }
 
-        auto *ground{ mScene->CreateEntity( scene::EntityCreateInfo{ .mName = "Preview ground", .mModel = cube } ) };
+        auto *ground{ mScene->CreateActor( scene::ActorCreateInfo{ .mName = "Preview ground", .mModel = cube } ) };
         mGround = ground->Get();
         // Raise the stage with its emitter; the infinite grid remains at Y=0.
         ground->GetComponent<scene::TransformComponent>().SetTransform(

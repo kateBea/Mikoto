@@ -99,7 +99,7 @@
 #include <Renderer/Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 
 #include <Scripting/Dotnet/DotnetScriptingService.hh>
@@ -215,7 +215,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorState::SelectEntity( scene::Entity *entity ) -> void {
+    auto EditorState::SelectEntity( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
         mSelectedEntityIDs.clear();
         mSelectedEntity = entity;
@@ -277,7 +277,7 @@ namespace mikoto::editor {
         bool exists = false;
 
         if ( mActiveScene ) {
-            for ( const auto &[id, entity]: mActiveScene->GetEntities() ) {
+            for ( const auto &[id, entity]: mActiveScene->GetActors() ) {
                 if ( entity.get() == mSelectedEntity && ( mSelectedEntityID == 0 || id == mSelectedEntityID ) ) {
                     exists = true;
                     break;
@@ -1173,7 +1173,7 @@ namespace mikoto::editor {
 
         mActionManager->Bind( platform::KeyCode::Key_D, platform::ModKey::eControl, [this]() {
             MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + D (Duplicate Entity)" );
-            ( void )mEditorState->mActiveScene->DuplicateEntity( mEditorState->mSelectedEntity );
+            ( void )mEditorState->mActiveScene->DuplicateActor( mEditorState->mSelectedEntity );
         },
             "shortcut_duplicate_selection" );
 
@@ -1262,7 +1262,7 @@ namespace mikoto::editor {
                 core::u32 entityID{ mEditorState->mSelectedEntity->GetComponent<scene::TagComponent>().GetGuid() };
 
                 mEditorState->SelectEntity( nullptr );
-                mEditorState->mActiveScene->RemoveEntity( entityID );
+                mEditorState->mActiveScene->RemoveActor( entityID );
             }
         },
             "shortcut_delete_selection" );
@@ -1432,8 +1432,8 @@ namespace mikoto::editor {
                 ImVec4{ 0.55f, 0.76f, 0.48f, 1.0f }, ImVec4{ 0.35f, 0.82f, 0.46f, 1.0f }, ImVec4{ 0.30f, 0.64f, 0.96f, 1.0f }
             };
 
-            const SceneState state{ mEditorState->mRuntimeActive || ( activeScene && activeScene->IsPlaying() ) ? 
-                SceneState::ePlaying : activeScene && activeScene->IsSimulating() ? SceneState::eSimulating : SceneState::eIdle };
+            const WorldState state{ mEditorState->mRuntimeActive || ( activeScene && activeScene->IsPlaying() ) ?
+                WorldState::ePlaying : activeScene && activeScene->IsSimulating() ? WorldState::eSimulating : WorldState::eIdle };
 
             float stateWidth{};
             const auto stateIndex{ core::as<core::usize>( state ) };
@@ -2036,68 +2036,68 @@ namespace mikoto::editor {
 
         if ( EditorBeginMenu( MKT_LOC( "editor_layer_menu_game_object" ).c_str(), mEditorState->HasWorkspace() ) ) {
             if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_create_empty", "Create Empty" ).c_str(), "Ctrl+Shift+N" ) ) {
-                scene::EntityCreateInfo createInfo{
+                scene::ActorCreateInfo createInfo{
                     .mRoot = nullptr,
                     .mName = "Empty Object"
                 };
-                mEditorState->mActiveScene->PushEntity( createInfo );
+                mEditorState->mActiveScene->PushActor( createInfo );
             }
 
             ImGui::Separator();
 
             if ( EditorBeginMenu( imgui::widget::LocalizedLabel( "editor_layer_3d_object", "3D Object" ).c_str() ) ) {
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_cube", "Cube" ).c_str() ) ) {
-                    const scene::EntityCreateInfo entityCreateInfo{
+                    const scene::ActorCreateInfo entityCreateInfo{
                         .mRoot = nullptr,
                         .mName{ "Cube" },
                         .mModelAsset = mEditorState->GetPrefabReference( PrefabModelType::eCube )
                     };
-                    mEditorState->mActiveScene->PushEntity( entityCreateInfo );
+                    mEditorState->mActiveScene->PushActor( entityCreateInfo );
                 }
 
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_sphere", "Sphere" ).c_str() ) ) {
-                    const scene::EntityCreateInfo entityCreateInfo{
+                    const scene::ActorCreateInfo entityCreateInfo{
                         .mRoot = nullptr,
                         .mName{ "Sphere" },
                         .mModelAsset = mEditorState->GetPrefabReference( PrefabModelType::eSphere )
                     };
-                    mEditorState->mActiveScene->PushEntity( entityCreateInfo );
+                    mEditorState->mActiveScene->PushActor( entityCreateInfo );
                 }
 
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_capsule", "Capsule" ).c_str() ) ) {
-                    const scene::EntityCreateInfo entityCreateInfo{
+                    const scene::ActorCreateInfo entityCreateInfo{
                         .mRoot = nullptr,
                         .mName{ "Capsule" },
                         .mModelAsset = mEditorState->GetPrefabReference( PrefabModelType::eSphere )
                     };
-                    mEditorState->mActiveScene->PushEntity( entityCreateInfo );
+                    mEditorState->mActiveScene->PushActor( entityCreateInfo );
                 }
 
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_plane", "Plane" ).c_str() ) ) {
-                    const scene::EntityCreateInfo entityCreateInfo{
+                    const scene::ActorCreateInfo entityCreateInfo{
                         .mRoot = nullptr,
                         .mName{ "Plane" },
                         .mModelAsset = mEditorState->GetPrefabReference( PrefabModelType::eCube )
                     };
-                    mEditorState->mActiveScene->PushEntity( entityCreateInfo );
+                    mEditorState->mActiveScene->PushActor( entityCreateInfo );
                 }
 
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_cylinder", "Cylinder" ).c_str() ) ) {
-                    const scene::EntityCreateInfo entityCreateInfo{
+                    const scene::ActorCreateInfo entityCreateInfo{
                         .mRoot = nullptr,
                         .mName{ "Cylinder" },
                         .mModelAsset = mEditorState->GetPrefabReference( PrefabModelType::eCylinder )
                     };
-                    mEditorState->mActiveScene->PushEntity( entityCreateInfo );
+                    mEditorState->mActiveScene->PushActor( entityCreateInfo );
                 }
 
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_cone", "Cone" ).c_str() ) ) {
-                    const scene::EntityCreateInfo entityCreateInfo{
+                    const scene::ActorCreateInfo entityCreateInfo{
                         .mRoot = nullptr,
                         .mName{ "Cone" },
                         .mModelAsset = mEditorState->GetPrefabReference( PrefabModelType::eCone )
                     };
-                    mEditorState->mActiveScene->PushEntity( entityCreateInfo );
+                    mEditorState->mActiveScene->PushActor( entityCreateInfo );
                 }
 
                 ImGui::EndMenu();
@@ -2115,7 +2115,7 @@ namespace mikoto::editor {
 
             if ( EditorBeginMenu( imgui::widget::LocalizedLabel( "editor_layer_effects", "Effects" ).c_str() ) ) {
                 if ( EditorMenuItem( MKT_LOC( "particle_simulator_component" ).c_str() ) ) {
-                    if ( auto *entity{ mEditorState->mActiveScene->CreateEntity( MKT_LOC( "particle_simulator_component" ) ) } ) {
+                    if ( auto *entity{ mEditorState->mActiveScene->CreateActor( MKT_LOC( "particle_simulator_component" ) ) } ) {
                         entity->AddComponent<scene::ParticleSimulatorComponent>();
                     }
                 }
@@ -2968,7 +2968,7 @@ namespace mikoto::editor {
         assets->SetCompressTextures( enabled );
     }
 
-    auto EditorLayer::ActivateProject( project::ProjectHandle project, scene::Scene *scene ) -> void {
+    auto EditorLayer::ActivateProject( project::ProjectHandle project, scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER();
         project->RestoreMainCamera( *mEditorCamera, scene );
         mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory(), project->GetCacheDirectory() );
@@ -3013,7 +3013,7 @@ namespace mikoto::editor {
         mProject->Serialize( mProject->GetLocation() );
     }
 
-    auto EditorLayer::ApplySceneEnvironment( scene::Scene &scene ) -> void {
+    auto EditorLayer::ApplySceneEnvironment( scene::World &scene ) -> void {
         MKT_BEGIN_PROFILER();
         const auto environment{ scene.GetEnvironmentMaterial() };
         // An empty scene explicitly clears the previous environment. Merely
@@ -3059,7 +3059,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorLayer::ActivateScene( scene::Scene *scene, const filesystem::Path &path ) -> void {
+    auto EditorLayer::ActivateScene( scene::World *scene, const filesystem::Path &path ) -> void {
         MKT_BEGIN_PROFILER();
         // Complete submissions referencing the outgoing scene before releasing
         // its materials. Imports may defer CPU destruction until a later update.
@@ -3073,11 +3073,11 @@ namespace mikoto::editor {
             viewport->SetTexture( {} );
             viewport->SuspendInput();
         }
-        scene::Scene *previous{ mEditorState->mActiveScene };
+        scene::World *previous{ mEditorState->mActiveScene };
         mEditorState->SelectEntity( nullptr );
 
         if ( previous ) {
-            previous->SetState( scene::SceneState::eIdle );
+            previous->SetState( scene::WorldState::eIdle );
         }
 
         physics::PhysicSystem::Get()->SetSimulationTarget( scene );
@@ -3186,7 +3186,7 @@ namespace mikoto::editor {
 
         struct LoadState {
             project::ProjectHandle mProject{};
-            scene::Scene *mScene{};
+            scene::World *mScene{};
         };
         auto state{ std::make_shared<LoadState>() };
         mWorkflowError.clear();
@@ -3326,7 +3326,7 @@ namespace mikoto::editor {
 
         // Both deferred steps must share the loaded scene, rather than capture
         // independent copies of an initially null pointer.
-        auto loaded{ std::make_shared<scene::Scene *>( nullptr ) };
+        auto loaded{ std::make_shared<scene::World *>( nullptr ) };
         mWorkflowError.clear();
 
         const bool started{ mWorkspaceOperation.Start( MKT_LOC( "editor_layer_opening_scene" ).c_str(), path.GetC_Str(), { { MKT_LOC( "editor_layer_loading_scene_objects_and_assets" ).c_str(), [loaded, path]() {
@@ -3736,10 +3736,10 @@ namespace mikoto::editor {
             }
 
             file->Write( mEditorState->mActiveScene->SerializeText( snapshot, true ) );
-            auto runtime{ SceneHandle::New( "Play" ) };
+            auto runtime{ WorldHandle::New( "Play" ) };
             runtime->Deserialize( snapshot );
             mEditScene = mEditorState->mActiveScene;
-            mEditScene->SetState( scene::SceneState::eIdle );
+            mEditScene->SetState( scene::WorldState::eIdle );
             mEditorAnimatorSuspensions.clear();
 
             for ( auto [entity, component]: mEditScene->GetRegistry().view<scene::AnimatorComponent>().each() ) {
@@ -3775,7 +3775,7 @@ namespace mikoto::editor {
                 }
             }
 
-            mRuntimeScene->SetState( scene::SceneState::ePlaying );
+            mRuntimeScene->SetState( scene::WorldState::ePlaying );
             ApplySceneEnvironment( *mRuntimeScene );
             mEditorCamera->EnableCamera( false );
             mWindow->SetCursorMode( platform::CursorMode::eNormal );
@@ -3792,7 +3792,7 @@ namespace mikoto::editor {
             return;
         }
 
-        mRuntimeScene->SetState( scene::SceneState::eIdle );
+        mRuntimeScene->SetState( scene::WorldState::eIdle );
         mWindow->SetCursorMode( platform::CursorMode::eNormal );
         mEditorCamera->EnableCamera( false );
         mDevice->WaitIdle();
@@ -3815,7 +3815,7 @@ namespace mikoto::editor {
         }
 
         mEditorAnimatorSuspensions.clear();
-        mRuntimeScene = SceneHandle::CreateEmpty();
+        mRuntimeScene = WorldHandle::CreateEmpty();
 
         for ( auto [entity, listener, tag]: mEditScene->GetRegistry().view<scene::AudioListenerComponent, scene::TagComponent>().each() ) {
             if ( listener.IsActive() ) {
@@ -3993,7 +3993,7 @@ namespace mikoto::editor {
                     assets->ReloadModel( reference );
                 }
 
-                mEditorState->mActiveScene->PushEntity( { .mName = eastl::string{ path.GetStem() }, .mModelAsset = reference } );
+                mEditorState->mActiveScene->PushActor( { .mName = eastl::string{ path.GetStem() }, .mModelAsset = reference } );
             }
             else {
                 asset::AssetRegistryService::Get()->LoadAssetAsync<renderer::rhi::ITexture>( path, renderer::rhi::TextureDimension::eTexture2D );
@@ -4043,7 +4043,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorLayer::CreateStarterScene( const project::Project &project ) -> scene::Scene * {
+    auto EditorLayer::CreateStarterScene( const project::Project &project ) -> scene::World * {
         MKT_BEGIN_PROFILER();
         const auto cube{ mEditorState->GetPrefab( PrefabModelType::eCube ) };
 
@@ -4090,12 +4090,12 @@ namespace mikoto::editor {
         const auto cubeController{ installController( "Lua", "StarterCubesController.lua" ) };
         const auto characterController{ installController( "CSharp", "PlaygroundCharacterController.cs" ) };
 
-        scene::Scene *scene{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };
+        scene::World *scene{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };
 
         try {
             const auto makeBox = [&]( core::cstr name, const core::float3 &position, const core::float3 &dimensions,
                                      const core::float4 &color, scene::RigidBodyComponent::BodyType type ) {
-                scene::Entity *entity{ scene->CreateEntity( scene::EntityCreateInfo{ .mName = name, .mModel = cube } ) };
+                scene::Actor *entity{ scene->CreateActor( scene::ActorCreateInfo{ .mName = name, .mModel = cube } ) };
                 const core::float3 scale{ dimensions / size };
 
                 auto &transform{ entity->GetComponent<scene::TransformComponent>() };
@@ -4157,7 +4157,7 @@ namespace mikoto::editor {
 
             // Use the same animated Xbot, capsule, and visual normalization as
             // Animation_Playground. The capsule owner must retain unit scale.
-            auto *player{ scene->CreateEntity( "Player" ) };
+            auto *player{ scene->CreateActor( "Player" ) };
             player->GetComponent<scene::TransformComponent>().SetTranslation( { 0.0f, 0.15f, 6.0f } );
             player->GetComponent<scene::TransformComponent>().SetRotation( { 0.0f, 180.0f, 0.0f } );
 
@@ -4174,7 +4174,7 @@ namespace mikoto::editor {
                 MKT_THROW_RUNTIME_ERROR( "The starter scene requires the Animation_Playground character." );
             }
 
-            auto *visual{ scene->CreateEntity( scene::EntityCreateInfo{ .mRoot = player, .mName = "Player visual", .mModel = model } ) };
+            auto *visual{ scene->CreateActor( scene::ActorCreateInfo{ .mRoot = player, .mName = "Player visual", .mModel = model } ) };
             const core::float4x4 meshTransform{
                 core::float4{ 0.0099487075f, 0.0f, 0.0f, 0.0f },
                 core::float4{ 0.0f, 0.0099487075f, 2.209056826e-18f, 0.0f },
@@ -4194,7 +4194,7 @@ namespace mikoto::editor {
 
             player->AddComponent<scene::ScriptComponent>( characterController, scripting::ScriptLanguage::eCSharp, "PlaygroundCharacterController" );
 
-            auto *controls{ scene->CreateEntity( "Wall instructions" ) };
+            auto *controls{ scene->CreateActor( "Wall instructions" ) };
             auto &text{ controls->AddComponent<scene::TextComponent>(
                 "WASD: character | Shift: run | Space: jump\nIJKL: move all cubes | U: toss cubes\nRMB: orbit | Wheel: zoom | F: foot IK\nR: reset character and cubes", 0.44f, 0.0f, true ) };
             text.SetFont( asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" } ) );
@@ -4204,7 +4204,7 @@ namespace mikoto::editor {
             text.SetOutlineWidth( 0.025f );
             controls->GetComponent<scene::TransformComponent>().SetTranslation( { 0.0f, 2.7f, -13.34f } );
 
-            auto *cameraEntity{ scene->CreateEntity( "Orbit camera" ) };
+            auto *cameraEntity{ scene->CreateActor( "Orbit camera" ) };
             auto &camera{ cameraEntity->AddComponent<scene::CameraComponent>() };
             camera.SetMainCamera( true );
             camera.SetClearFlags( scene::CameraClearFlags::eSkybox );
@@ -4215,7 +4215,7 @@ namespace mikoto::editor {
             cameraEntity->GetComponent<scene::TransformComponent>().SetTransform(
                 glm::inverse( glm::lookAt( core::float3{ 10.0f, 8.0f, 14.0f }, core::float3{ 0.0f, 1.0f, 0.0f }, core::float3{ 0.0f, 1.0f, 0.0f } ) ) );
 
-            auto *sun{ scene->CreateEntity( "Sun" ) };
+            auto *sun{ scene->CreateActor( "Sun" ) };
             auto &light{ sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>() };
             light.SetDirection( core::float3{ -0.65f, -0.44f, -0.62f } );
             light.SetColor( core::float3{ 1.0f, 0.95f, 0.85f } );
@@ -4234,7 +4234,7 @@ namespace mikoto::editor {
             scene->SetAtmosphereSettings( atmosphere );
             scene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eAtmosphere );
 
-            auto *skyEntity{ scene->CreateEntity( "Sky light - atmosphere IBL" ) };
+            auto *skyEntity{ scene->CreateActor( "Sky light - atmosphere IBL" ) };
             auto &sky{ skyEntity->AddComponent<scene::SkyLightComponent>() };
             sky.SetSource( scene::SkyLightSource::eAtmosphere );
             sky.SetIntensity( 0.5f );
@@ -4265,7 +4265,7 @@ namespace mikoto::editor {
                 cloudMaterial->SetSettings( settings );
             }
 
-            auto *cloudEntity{ scene->CreateEntity( "High cumulus sky" ) };
+            auto *cloudEntity{ scene->CreateActor( "High cumulus sky" ) };
             auto &clouds{ cloudEntity->AddComponent<scene::CloudComponent>() };
             clouds.SetShape( scene::CloudShape::eSkyLayer );
             clouds.SetMaterial( cloudMaterial );

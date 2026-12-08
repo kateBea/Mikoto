@@ -35,7 +35,7 @@
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -68,7 +68,7 @@ namespace mikoto::renderer {
         auto RegisterHistoryPass( FrameGraph &graph ) -> void;
 
         // Refresh view constants and invalidate the packed scene only when its inputs change.
-        auto Prepare( FrameGraph &graph, const scene::Scene *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
+        auto Prepare( FrameGraph &graph, const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
             rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void;
 
         auto SetMeshesVisible( bool visible ) -> void;
@@ -218,9 +218,9 @@ namespace mikoto::renderer {
         template<typename T>
         static auto Hash( core::u64 &hash, const T &value ) -> void;
 
-        auto CollectMeshes( const scene::Scene &scene, SceneInputs &inputs ) const -> void;
-        auto CollectLights( const scene::Scene &scene, SceneInputs &inputs ) const -> void;
-        auto PrepareScene( const scene::Scene *scene, const rhi::TextureHandle &environment ) -> void;
+        auto CollectMeshes( const scene::World &scene, SceneInputs &inputs ) const -> void;
+        auto CollectLights( const scene::World &scene, SceneInputs &inputs ) const -> void;
+        auto PrepareScene( const scene::World *scene, const rhi::TextureHandle &environment ) -> void;
         auto CollectEnvironment( const rhi::TextureHandle &environment, SceneInputs &inputs ) const -> void;
         auto PrepareView( const scene::Camera &camera, core::f32 environmentScale, core::f32 exposure, core::f32 gamma ) -> void;
 
@@ -273,7 +273,7 @@ namespace mikoto::renderer {
         core::u64 mGeometryRevision{};
         core::u64 mTopologyHash{};
         core::u64 mTopologyRevision{};
-        const scene::Scene *mDenoiserScene{};
+        const scene::World *mDenoiserScene{};
         FGBufferHandle mShadingVertexBuffer{};
         FGBufferHandle mAccelerationBuildPositionBuffer{};
         FGBufferHandle mIndexBuffer{};

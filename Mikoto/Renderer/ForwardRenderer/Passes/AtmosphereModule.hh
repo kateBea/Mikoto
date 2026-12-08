@@ -23,7 +23,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
     class Camera;
 }
 
@@ -107,7 +107,7 @@ namespace mikoto::renderer {
 
         // Returns true when the environment cube map changes and IBL must be
         // regenerated. Camera motion only updates the view-dependent LUTs.
-        MKT_NODISCARD auto Prepare( const scene::Scene* scene, FrameGraph& graph ) -> bool;
+        MKT_NODISCARD auto Prepare( const scene::World* scene, FrameGraph& graph ) -> bool;
 
         MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto GetData() const -> const AtmosphereData&;

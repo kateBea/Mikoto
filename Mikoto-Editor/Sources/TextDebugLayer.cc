@@ -50,10 +50,10 @@ namespace mikoto::editor {
                 MKT_THROW_RUNTIME_ERROR( "Text debug fonts could not be loaded." );
             }
             // Keep diagnostic entities out of the user's project and save files.
-            mScene = eastl::make_unique<scene::Scene>( "Unicode and Emoji Debug" );
+            mScene = eastl::make_unique<scene::World>( "Unicode and Emoji Debug" );
 
             for ( core::usize column{}; column < mEntities.size(); ++column ) {
-                auto* entity{ mScene->CreateEntity( column == 0 ? "MSDF" : "Slug" ) };
+                auto* entity{ mScene->CreateActor( column == 0 ? "MSDF" : "Slug" ) };
                 mEntities[column] = entity->Get();
                 auto& component{ entity->AddComponent<scene::TextComponent>() };
                 component.SetIsWorldText( false );

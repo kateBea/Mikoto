@@ -105,7 +105,7 @@ namespace mikoto::editor {
         bool mAutoRotate{};
         bool mPreviewPending{};
         bool mPreviewDirty{ true };
-        const scene::Scene *mParticleTargetScene{};
+        const scene::World *mParticleTargetScene{};
         core::u64 mParticleTargetEntity{};
         core::usize mParticleTargetEmitter{};
     };

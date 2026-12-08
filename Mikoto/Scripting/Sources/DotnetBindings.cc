@@ -30,7 +30,7 @@
 
 #include <Assets/AssetRegistryService.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Dotnet/DotnetBindings.hh>
@@ -41,14 +41,14 @@ namespace mikoto::scripting {
     using namespace core;
 
     // Managed workers and finalizers must never inherit access to the ECS.
-    static thread_local scene::Scene* sCallbackScene{};
+    static thread_local scene::World* sCallbackScene{};
     static thread_local u64 sCallbackSession{};
 
-    static auto GetCallbackEntity( u64 session, u64 id ) -> scene::Entity* {
+    static auto GetCallbackEntity( u64 session, u64 id ) -> scene::Actor* {
         return sCallbackScene && session == sCallbackSession ? sCallbackScene->FindByID( id ) : nullptr;
     }
 
-    MKT_NODISCARD static auto GetCallbackWorldTransform( const scene::Entity& entity ) -> float4x4 {
+    MKT_NODISCARD static auto GetCallbackWorldTransform( const scene::Actor& entity ) -> float4x4 {
         auto world{ entity.GetComponent<scene::TransformComponent>().GetTransform() };
         const auto* current{ &entity };
 
@@ -83,7 +83,7 @@ namespace mikoto::scripting {
     }
 
 
-    DotnetSceneBinding::CallbackScope::CallbackScope( scene::Scene& scene, u64 session )
+    DotnetSceneBinding::CallbackScope::CallbackScope( scene::World& scene, u64 session )
         : mPreviousScene{ sCallbackScene }, mPreviousSession{ sCallbackSession } {
         sCallbackScene = &scene;
         sCallbackSession = session;
@@ -313,6 +313,39 @@ namespace mikoto::scripting {
             }
 
             *output = 0;
+            const eastl::string_view query{ name };
+
+            // Explicit descendant lookup keeps copied prefabs independent without
+            // changing global Find() semantics or the managed/native table layout.
+            if ( query.starts_with( "./" ) ) {
+                auto *root{ GetCallbackEntity( session, owner ) };
+                eastl::vector<core::u64> pending{};
+                const auto &children{ root->GetComponent<scene::RelationComponent>().GetChildren() };
+                for ( const auto child: children ) {
+                    pending.push_back( child );
+                }
+
+                while ( !pending.empty() ) {
+                    const auto id{ pending.back() };
+                    pending.pop_back();
+                    const auto *actor{ sCallbackScene->FindByID( id ) };
+
+                    if ( actor->GetComponent<scene::TagComponent>().GetTag() == query.substr( 2 ) ) {
+                        if ( *output ) {
+                            return 0;
+                        }
+
+                        *output = id;
+                    }
+
+                    const auto &descendants{ actor->GetComponent<scene::RelationComponent>().GetChildren() };
+                    for ( const auto child: descendants ) {
+                        pending.push_back( child );
+                    }
+                }
+
+                return 1;
+            }
 
             for ( auto [handle, tag]: sCallbackScene->GetRegistry().view<scene::TagComponent>().each() ) {
                 if ( tag.GetTag() == name ) {

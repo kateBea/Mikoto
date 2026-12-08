@@ -147,6 +147,7 @@ namespace mikoto::filesystem {
         ePlainText,
         eSubtitle,
         eCSharpProject,
+        eMikoto_Prefab,
     };
 
     auto OpenInExplorer( const Path& path ) -> void;

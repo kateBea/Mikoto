@@ -33,7 +33,7 @@ namespace mikoto::renderer {
         FGTextureHandle mOutput{};
         core::uint2 mInputSize{};
         core::uint2 mOutputSize{};
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         const scene::Camera *mCamera{};
         core::float4x4 mProjection{ 1.0f };
         core::u64 mTopologyRevision{};
@@ -72,7 +72,7 @@ namespace mikoto::renderer {
         return mState->mError;
     }
 
-    auto DlssModule::Prepare( const scene::Scene *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void {
+    auto DlssModule::Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void {
         auto &state{ *mState };
         mRays = MKT_ADDRESSOF( rays );
 

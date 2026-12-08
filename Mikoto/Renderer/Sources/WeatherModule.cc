@@ -22,7 +22,7 @@
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -65,7 +65,7 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto WeatherModule::SetScene( const scene::Scene *scene ) -> void {
+    auto WeatherModule::SetScene( const scene::World *scene ) -> void {
         mScene = scene;
     }
 

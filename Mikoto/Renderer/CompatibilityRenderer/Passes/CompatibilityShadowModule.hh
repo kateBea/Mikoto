@@ -23,7 +23,7 @@
 
 namespace mikoto::scene {
     class Camera;
-    class Scene;
+    class World;
 }
 
 namespace mikoto::renderer {
@@ -37,7 +37,7 @@ namespace mikoto::renderer {
         auto Record(
             rhi::IGpuDevice* device,
             rhi::ICommandList* commands,
-            const scene::Scene& scene, const scene::Camera& camera,
+            const scene::World& scene, const scene::Camera& camera,
             CompatibilityGeometryModule& geometry, const CompatibilityEnvironment& environment,
             const SceneRenderSettings& settings ) -> void;
 

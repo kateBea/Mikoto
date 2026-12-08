@@ -42,7 +42,7 @@ namespace mikoto::scripting {
         auto Update( core::f32 timeStep ) -> void;
 
         MKT_NODISCARD auto CreateScript( const filesystem::Path &path ) -> bool;
-        MKT_NODISCARD auto LoadScript( const filesystem::Path &path, scene::Entity *entity ) -> ScriptHandle;
+        MKT_NODISCARD auto LoadScript( const filesystem::Path &path, scene::Actor *entity ) -> ScriptHandle;
 
         MKT_NODISCARD auto IsExecutionSupported() -> bool;
         MKT_NODISCARD auto GetModule( const filesystem::Path& path, bool rebuild = false ) -> eastl::shared_ptr<NativeScriptModule>;

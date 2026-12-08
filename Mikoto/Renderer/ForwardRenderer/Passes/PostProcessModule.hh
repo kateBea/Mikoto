@@ -39,7 +39,7 @@
 
 #include <Scene/Camera.hh>
 #include <Scene/PostProcessVolume.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -148,7 +148,7 @@ namespace mikoto::renderer {
     public:
         explicit PostEffectsPass( rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::Scene* scene ) -> void;
+        auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void;
 
@@ -206,7 +206,7 @@ namespace mikoto::renderer {
         core::u64 mExposureRevision{};
         core::float4x4 mExposureProjection{};
 
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };

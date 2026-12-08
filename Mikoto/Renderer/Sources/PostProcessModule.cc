@@ -41,7 +41,7 @@
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/SceneCamera.hh>
@@ -89,7 +89,7 @@ namespace mikoto::renderer {
         };
     }
 
-    MKT_NODISCARD static auto GetSceneMaterialBloom( const Scene* scene ) -> const BloomSettings* {
+    MKT_NODISCARD static auto GetSceneMaterialBloom( const World* scene ) -> const BloomSettings* {
         if ( !scene ) {
             return nullptr;
         }
@@ -116,7 +116,7 @@ namespace mikoto::renderer {
         return selected;
     }
 
-    MKT_NODISCARD static auto GetViewBloom( const Scene *scene, const Camera *camera, const BloomSettings &fallback,
+    MKT_NODISCARD static auto GetViewBloom( const World *scene, const Camera *camera, const BloomSettings &fallback,
         eastl::vector<scene::PostProcessVolumeContribution> &volumes ) -> eastl::optional<BloomSettings> {
         const auto *sceneBloom{ GetSceneMaterialBloom( scene ) };
         auto base{ sceneBloom ? *sceneBloom : fallback };
@@ -165,7 +165,7 @@ namespace mikoto::renderer {
     }
 
     static auto CollectPostProcessMaterials( 
-        const Scene* scene, 
+        const World* scene,
         const Camera *camera,
         material::PostProcessStage stage,
         core::f32 aspectRatio,
@@ -255,7 +255,7 @@ namespace mikoto::renderer {
         : mResolution{ resolution } {
     }
 
-    auto PostEffectsPass::SetScene( const scene::Scene* scene ) -> void {
+    auto PostEffectsPass::SetScene( const scene::World* scene ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         mResetExposure |= mScene != scene;
         if ( mScene != scene ) {

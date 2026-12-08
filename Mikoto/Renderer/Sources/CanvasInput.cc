@@ -21,18 +21,18 @@
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Gui/CanvasInput.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
-    auto CancelCanvasInput( scene::Scene& scene ) -> void {
+    auto CancelCanvasInput( scene::World& scene ) -> void {
         for ( auto [entity, component]: scene.GetRegistry().view<scene::CanvasComponent>().each() ) {
             component.GetCanvas().CancelPointer();
             component.GetCanvas().ClearFocus();
         }
     }
 
-    auto UpdateCanvasInput( scene::Scene& scene, const scene::Camera& camera, core::float2 uv,
+    auto UpdateCanvasInput( scene::World& scene, const scene::Camera& camera, core::float2 uv,
         bool down, bool pressed, bool released, bool allowNewPress ) -> bool {
         struct Item {
             Canvas* mCanvas;
@@ -114,7 +114,7 @@ namespace mikoto::renderer {
         return consumed;
     }
 
-    auto NavigateCanvasInput( scene::Scene& scene, CanvasNavigation action ) -> bool {
+    auto NavigateCanvasInput( scene::World& scene, CanvasNavigation action ) -> bool {
         struct Candidate {
             Canvas* mCanvas;
             core::u64 mId;

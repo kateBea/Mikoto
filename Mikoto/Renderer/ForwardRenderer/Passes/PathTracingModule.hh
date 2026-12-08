@@ -54,7 +54,7 @@ namespace mikoto::renderer {
 
         auto Prepare(
             FrameGraph& graph,
-            const scene::Scene* scene,
+            const scene::World* scene,
             const scene::Camera* camera,
             const RayTracingConfiguration& settings,
             rhi::TextureHandle environment,

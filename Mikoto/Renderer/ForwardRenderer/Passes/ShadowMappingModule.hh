@@ -26,7 +26,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Camera.hh>
 
 namespace mikoto::renderer {
@@ -86,7 +86,7 @@ namespace mikoto::renderer {
     public:
         explicit ShadowMappingModule( ShadowMapQuality quality = ShadowMapQuality::eMedium );
 
-        auto SetScene( const scene::Scene* scene ) -> void;
+        auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetGeometryManager( GeometryCullModule& geometry ) -> void;
 
@@ -167,7 +167,7 @@ namespace mikoto::renderer {
         eastl::vector<View> mViews{};
 
         eastl::array<ShadowMapParameters, kMaxShadowRecords> mRecords{};
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
         GeometryCullModule* mGeometryManagement{};

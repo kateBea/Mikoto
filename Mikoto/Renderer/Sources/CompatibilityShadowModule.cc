@@ -21,7 +21,7 @@
 
 #include <Core/Profiler.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 
@@ -51,7 +51,7 @@ namespace mikoto::renderer {
             -center.z - shadowDistance, -center.z + shadowDistance ) * lightView;
     }
 
-    auto CompatibilityShadowModule::Record( rhi::IGpuDevice* device, rhi::ICommandList* commands, const scene::Scene& scene,
+    auto CompatibilityShadowModule::Record( rhi::IGpuDevice* device, rhi::ICommandList* commands, const scene::World& scene,
         const scene::Camera& camera, CompatibilityGeometryModule& geometry, const CompatibilityEnvironment& environment,
         const SceneRenderSettings& settings ) -> void {
         MKT_BEGIN_PROFILER();

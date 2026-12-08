@@ -27,11 +27,11 @@
 #include <Core/Service.hh>
 #include <Core/ReferenceCounted.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::scene {
 
-    class Scene;
+    class World;
 
     
 
@@ -42,30 +42,30 @@ namespace mikoto::scene {
         auto Shutdown() -> void override;
 
         // Opens a file dialog
-        auto SaveToDisk( const Scene* scene ) -> void;
-        auto Save( const Scene* scene, const filesystem::Path& path ) -> void;
+        auto SaveToDisk( const World* scene ) -> void;
+        auto Save( const World* scene, const filesystem::Path& path ) -> void;
 
         // Opens a file dialog
-        MKT_NODISCARD auto LoadFromDisk() -> Scene*;
-        MKT_NODISCARD auto Load( const filesystem::Path& path ) -> Scene*;
+        MKT_NODISCARD auto LoadFromDisk() -> World*;
+        MKT_NODISCARD auto Load( const filesystem::Path& path ) -> World*;
 
-        MKT_NODISCARD auto CreateScene( eastl::string_view name, bool compressOnSave = false ) -> Scene*;
+        MKT_NODISCARD auto CreateScene( eastl::string_view name, bool compressOnSave = false ) -> World*;
 
-        MKT_NODISCARD auto GetByName( eastl::string_view name ) -> Scene*;
+        MKT_NODISCARD auto GetByName( eastl::string_view name ) -> World*;
 
-        auto Unload( Scene* scene ) -> void;
+        auto Unload( World* scene ) -> void;
         // Call on the editor thread, after pending imports have dropped their
         // scene handles. Scene destruction touches physics and animation state.
         auto CollectRetiredScenes() -> void;
 
     private:
         // [Internal usage]
-        auto Register( eastl::string_view name, SceneHandle scene ) -> Scene*;
+        auto Register( eastl::string_view name, WorldHandle scene ) -> World*;
 
     private:
-        SceneSerializer mSerializer{};
-        ankerl::unordered_dense::map<eastl::string, SceneHandle> mScenes{};
-        eastl::vector<SceneHandle> mRetiredScenes{};
+        WorldSerializer mSerializer{};
+        ankerl::unordered_dense::map<eastl::string, WorldHandle> mScenes{};
+        eastl::vector<WorldHandle> mRetiredScenes{};
 
         std::mutex mSceneRegisterMutex{};
     };

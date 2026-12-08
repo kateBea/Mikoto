@@ -87,9 +87,36 @@ namespace mikoto::renderer {
 
 namespace mikoto::scene {
 
-    class Scene;
-    class Entity;
+    class World;
+    class Actor;
     class CameraComponent;
+
+    /** Source link on a prefab root; its children remain ordinary actors in the owning world. */
+    class PrefabInstanceComponent {
+    public:
+        explicit PrefabInstanceComponent( const filesystem::Path &source = {}, eastl::string_view name = "Prefab" );
+
+        auto SetSourcePath( const filesystem::Path &source ) -> void;
+        auto SetPrefabName( eastl::string_view name ) -> void;
+
+        /**
+         * Retrieves the source asset used to create this instance.
+         *
+         * @return Borrowed path; empty for an unsaved in-memory prefab.
+         */
+        MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
+
+        /**
+         * Retrieves the source asset's display name.
+         *
+         * @return Borrowed name, invalidated by SetPrefabName() or component destruction.
+         */
+        MKT_NODISCARD auto GetPrefabName() const -> eastl::string_view;
+
+    private:
+        filesystem::Path mSourcePath{};
+        eastl::string mPrefabName{};
+    };
 
     class TagComponent : public GeometryChangeSource {
     public:
@@ -111,9 +138,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetTag() const -> const eastl::string &;
 
     private:
-        friend class Scene;
-        friend class Entity;
-        Scene *mScene{};
+        friend class World;
+        friend class Actor;
+        World *mScene{};
 
         eastl::string mTag{};
         math::random::Guid mGuid{};
@@ -174,7 +201,7 @@ namespace mikoto::scene {
         ~TransformComponent() = default;
 
     private:
-        friend class Scene;
+        friend class World;
 
         auto RecomputeLocalTransform() -> void;
         static auto NextWorldRevision() -> core::u64;
@@ -233,8 +260,8 @@ namespace mikoto::scene {
         // Organizational membership is independent of the transform parent.
         eastl::optional<core::u64> mGroup{};
         ankerl::unordered_dense::set<core::u64> mChildrenIDs{};
-        friend class Scene;
-        Scene *mScene{};
+        friend class World;
+        World *mScene{};
         core::u64 mEntityID{};
     };
 
@@ -248,7 +275,7 @@ namespace mikoto::scene {
     public:
         GroupComponent() = default;
 
-        // Membership belongs to the scene; use Scene::DuplicateEntity to clone groups.
+        // Membership belongs to the scene; use World::DuplicateActor to clone groups.
         GroupComponent( const GroupComponent &other ) = delete;
         GroupComponent( GroupComponent &&other ) = default;
 
@@ -256,7 +283,7 @@ namespace mikoto::scene {
         auto operator=( GroupComponent &&other ) -> GroupComponent & = default;
 
         auto AddEntity( core::u64 entityID ) -> bool;
-        auto RemoveEntity( core::u64 entityID ) -> void;
+        auto RemoveActor( core::u64 entityID ) -> void;
 
         MKT_NODISCARD auto Contains( core::u64 entityID ) const -> bool;
         MKT_NODISCARD auto HasChildren() const -> bool;
@@ -272,8 +299,8 @@ namespace mikoto::scene {
         // GUIDs of entities belonging to this group.
         // Members may themselves contain GroupComponent.
         ankerl::unordered_dense::set<core::u64> mChildren{};
-        friend class Scene;
-        Scene *mScene{};
+        friend class World;
+        World *mScene{};
         core::u64 mEntityID{};
     };
 
@@ -532,7 +559,7 @@ namespace mikoto::scene {
         auto SetCamera( const scene::Camera *camera, core::u64 entityID = 0 ) -> void;
         auto SetResolution( renderer::rhi::RenderResolution resolution ) -> void;
 
-        auto Update( Scene &scene, const CameraComponent &camera, const core::float4x4 &cameraWorld,
+        auto Update( World &scene, const CameraComponent &camera, const core::float4x4 &cameraWorld,
             const material::MaterialHandle &source, core::f32 timeStep ) -> void;
 
         MKT_NODISCARD auto GetRenderer() -> renderer::ISceneRenderer *;
@@ -2252,23 +2279,23 @@ namespace mikoto::scene {
         KeyframeAnimationComponent( KeyframeAnimationComponent && ) noexcept = default;
         auto operator=( KeyframeAnimationComponent && ) noexcept -> KeyframeAnimationComponent & = default;
 
-        auto Play( Entity &entity, bool preview ) -> void;
+        auto Play( Actor &entity, bool preview ) -> void;
         auto Pause() -> void;
-        auto Stop( Entity &entity ) -> void;
-        auto Seek( Entity &entity, core::f64 frame ) -> void;
-        auto Update( Entity &entity, core::f64 seconds ) -> void;
-        auto Apply( Entity &entity ) const -> void;
+        auto Stop( Actor &entity ) -> void;
+        auto Seek( Actor &entity, core::f64 frame ) -> void;
+        auto Update( Actor &entity, core::f64 seconds ) -> void;
+        auto Apply( Actor &entity ) const -> void;
         MKT_NODISCARD auto GetFrame() const -> core::f64;
         MKT_NODISCARD auto IsPlaying() const -> bool;
         MKT_NODISCARD auto IsPreviewing() const -> bool;
         MKT_NODISCARD auto GetRestTransform() const -> const core::float4x4 &;
         auto RestoreLightProperties( LightComponent &light ) const -> void;
-        MKT_NODISCARD static auto ReadProperty( const Entity &entity, animation::KeyframeChannel channel ) -> core::float3;
+        MKT_NODISCARD static auto ReadProperty( const Actor &entity, animation::KeyframeChannel channel ) -> core::float3;
 
         animation::KeyframeClip mClip{};
 
     private:
-        auto CaptureRest( const Entity &entity ) -> void;
+        auto CaptureRest( const Actor &entity ) -> void;
         core::float4x4 mRestTransform{ 1.0f };
         std::array<core::float3, 3> mRestLightColors{};
         std::array<core::f32, 3> mRestLightIntensities{};

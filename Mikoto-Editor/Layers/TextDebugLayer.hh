@@ -22,7 +22,7 @@
 
 #include <Renderer/Core/SceneRenderer.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
 namespace mikoto::editor {
@@ -44,7 +44,7 @@ namespace mikoto::editor {
 
         eastl::string mName{};
 
-        eastl::unique_ptr<scene::Scene> mScene{};
+        eastl::unique_ptr<scene::World> mScene{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
         eastl::array<renderer::FontHandle, 2> mFonts{};

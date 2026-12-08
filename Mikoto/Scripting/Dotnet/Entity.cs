@@ -70,6 +70,16 @@ public sealed class Entity
         return id == 0 ? null : new Entity(_sceneId, id);
     }
 
+    /// <summary>Finds a named descendant inside this actor's transform hierarchy.</summary>
+    /// <param name="name">Exact name, unique within this subtree; other prefab instances are excluded.</param>
+    /// <returns>A live descendant reference, or null when no descendant has this name.</returns>
+    /// <exception cref="InvalidOperationException">The name is ambiguous or access is outside a callback.</exception>
+    public Entity? FindChild(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return Find("./" + name);
+    }
+
     /// <summary>Queries static, non-sensor colliders. Direction includes the ray length in world units.</summary>
     public bool RaycastStatic(Vector3 origin, Vector3 direction, out Vector3 position, out Vector3 normal)
     {

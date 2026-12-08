@@ -75,7 +75,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto GetScriptDirectory( ScriptLanguage language ) const -> filesystem::Path;
 
         /** @brief Creates a uniquely named template in the configured script directory and loads it. */
-        MKT_NODISCARD auto CreateScript( ScriptLanguage language, scene::Entity* entity, bool watch = true ) -> ScriptHandle;
+        MKT_NODISCARD auto CreateScript( ScriptLanguage language, scene::Actor* entity, bool watch = true ) -> ScriptHandle;
 
         /**
          * @brief Loads a script for an entity using the selected language.
@@ -88,7 +88,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto LoadScript(
             ScriptLanguage language,
             const filesystem::Path& path,
-            scene::Entity* entity, bool watch = true ) -> ScriptHandle;
+            scene::Actor* entity, bool watch = true ) -> ScriptHandle;
 
         MKT_NODISCARD auto GetNativeScriptingService() const -> NativeScriptingService*;
         MKT_NODISCARD auto GetLuaScriptingService() const -> LuaScriptingService*;

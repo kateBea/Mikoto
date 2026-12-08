@@ -41,7 +41,7 @@
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::editor {
 
@@ -115,7 +115,7 @@ namespace mikoto::editor {
 
 
         struct SoftBodyDrag {
-            scene::SceneHandle mScene{};
+            scene::WorldHandle mScene{};
             entt::entity mEntity{ entt::null };
             core::u32 mParticle{};
             core::f32 mDepth{};
@@ -125,7 +125,7 @@ namespace mikoto::editor {
     private:
         auto DrawOrientationAxis() -> void;
 
-        auto AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Entity *root ) -> void;
+        auto AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Actor *root ) -> void;
 
         auto InitOverlayIcons() -> void;
         auto DrawFinalImage() -> void;
@@ -204,11 +204,11 @@ namespace mikoto::editor {
         core::RevisionTracked::Revision mGizmoDragRevision{};
 
         ankerl::unordered_dense::map<core::u64, CachedMeshBounds> mGizmoMeshBounds{};
-        const scene::Scene *mGizmoBoundsScene{};
+        const scene::World *mGizmoBoundsScene{};
         core::RevisionTracked::Revision mGizmoBoundsRevision{};
         core::u64 mGizmoBoundsFrame{};
 
-        const scene::Scene *mPickScene{};
+        const scene::World *mPickScene{};
         core::RevisionTracked::Revision mPickRevision{};
         bool mPickParent{};
         bool mPickAppend{};
@@ -217,7 +217,7 @@ namespace mikoto::editor {
         renderer::ReadPixelViewportInfo mPendingRectangleFirst{};
         renderer::ReadPixelViewportInfo mPendingRectangleLast{};
 
-        const scene::Scene *mBoxScene{};
+        const scene::World *mBoxScene{};
         ImVec2 mBoxStart{};
         ImVec2 mBoxEnd{};
         float mBoxOpacity{};
@@ -226,14 +226,14 @@ namespace mikoto::editor {
         bool mBoxAppend{};
 
         RightMouseGesture mRightMouseGesture{ RightMouseGesture::eIdle };
-        const scene::Scene *mRightClickScene{};
-        const scene::Scene *mContextScene{};
+        const scene::World *mRightClickScene{};
+        const scene::World *mContextScene{};
         core::u64 mContextEntityID{};
         ImVec2 mContextPopupPosition{};
         bool mContextReady{};
 
         filesystem::Path mTextureDropPath{};
-        const scene::Scene *mTextureDropScene{};
+        const scene::World *mTextureDropScene{};
         core::u32 mTextureTargetID{};
         bool mTexturePickPending{};
         bool mPickForTexture{};
@@ -249,7 +249,7 @@ namespace mikoto::editor {
         eastl::string mTextureError{};
 
         filesystem::Path mMaterialDropPath{};
-        const scene::Scene *mMaterialDropScene{};
+        const scene::World *mMaterialDropScene{};
         asset::AssetHandle<asset::Material> mMaterialRequest{};
         renderer::ReadPixelViewportInfo mMaterialDropViewport{};
         core::u32 mMaterialTargetID{};

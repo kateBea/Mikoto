@@ -26,9 +26,9 @@ namespace mikoto::editor {
         return { landscape.GetSculptedHeightmap(), landscape.GetPaintMap() };
     }
 
-    auto TerrainToolState::SetTarget( scene::Scene *scene, u64 entity ) -> void {
+    auto TerrainToolState::SetTarget( scene::World *scene, u64 entity ) -> void {
         if ( mScene.GetPtr() != scene || mEntity != entity ) {
-            mScene = scene::SceneHandle{ scene };
+            mScene = scene::WorldHandle{ scene };
             mEntity = entity;
             mStrokeActive = false;
             mBefore = {};

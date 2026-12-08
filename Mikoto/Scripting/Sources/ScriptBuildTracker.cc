@@ -130,7 +130,7 @@ namespace mikoto::scripting {
         return mState->mBuilding || !mState->mPending.empty();
     }
 
-    auto ScriptBuildTracker::Update( scene::Scene* scene, const filesystem::Path& assets, const filesystem::Path& project ) -> void {
+    auto ScriptBuildTracker::Update( scene::World* scene, const filesystem::Path& assets, const filesystem::Path& project ) -> void {
         if ( !DotnetScriptingService::IsSupported() ) {
             return;
         }

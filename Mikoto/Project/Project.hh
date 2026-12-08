@@ -29,7 +29,7 @@
 
 #include <Renderer/Core/SceneRenderer.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Camera.hh>
 #include <Scene/SceneManager.hh>
 
@@ -41,7 +41,7 @@ namespace mikoto::project {
         filesystem::Path mAssetsRootDirectory{};
         filesystem::Path mAssetsRegistryDirectory{};
 
-        core::Ref<scene::Scene> mCurrentScene{};
+        core::Ref<scene::World> mCurrentScene{};
     };
 
     class Project final : public core::ISerializable, public core::RevisionTracked {
@@ -64,8 +64,8 @@ namespace mikoto::project {
 
         auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
 
-        auto SetMainCamera( const scene::Camera *camera, scene::Scene *scene = nullptr ) -> void;
-        auto RestoreMainCamera( scene::Camera &camera, const scene::Scene *scene = nullptr ) const -> void;
+        auto SetMainCamera( const scene::Camera *camera, scene::World *scene = nullptr ) -> void;
+        auto RestoreMainCamera( scene::Camera &camera, const scene::World *scene = nullptr ) const -> void;
 
         auto Serialize( const filesystem::Path& filename ) const -> void override;
         auto Deserialize( const filesystem::Path& filename ) -> void override;
@@ -99,7 +99,7 @@ namespace mikoto::project {
 
         core::f32 mAutoSaveInterval{ 2000 };// In milliseconds
 
-        scene::SceneHandle mCurrentScene{};
+        scene::WorldHandle mCurrentScene{};
         const scene::Camera* mMainCamera{};
         renderer::SceneRenderSettings mSceneRendererSettings{};
 

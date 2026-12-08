@@ -37,7 +37,7 @@ namespace mikoto::renderer {
         SetShadowMapsQuality( quality );
     }
 
-    auto ShadowMappingModule::SetScene( const scene::Scene* scene ) -> void {
+    auto ShadowMappingModule::SetScene( const scene::World* scene ) -> void {
         MKT_BEGIN_PROFILER();
         mScene = scene;
     }

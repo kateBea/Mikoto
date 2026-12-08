@@ -27,7 +27,7 @@
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -131,7 +131,7 @@ namespace mikoto::renderer {
     public:
         explicit PrepassModule( renderer::rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         auto SetGeometryManager( GeometryCullModule &geom ) -> void;
@@ -161,7 +161,7 @@ namespace mikoto::renderer {
             eastl::optional<core::u32> sunLight ) -> void;
 
     private:
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
         core::u32 mActiveLights{};

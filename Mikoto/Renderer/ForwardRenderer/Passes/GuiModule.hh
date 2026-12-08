@@ -26,7 +26,7 @@ namespace mikoto::renderer {
     public:
         explicit GuiModule( rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::Scene* scene ) -> void;
+        auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
 
         auto SetGeometryManager( GeometryCullModule& geom ) -> void;
@@ -48,7 +48,7 @@ namespace mikoto::renderer {
         core::u32 mWorldQuads{};
         FontHandle mDefaultFont{};
         bool mReportedCapacity{};
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
         GeometryCullModule* mGeometryCullModule{};

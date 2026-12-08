@@ -20,7 +20,7 @@
 #include <Core/Types.hh>
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
 }
 
 namespace mikoto::renderer {
@@ -38,7 +38,7 @@ namespace mikoto::renderer {
         static constexpr core::usize kMaxLights{ 32 };
         using Lights = eastl::array<CompatibilityLight, kMaxLights>;
 
-        MKT_NODISCARD auto Gather( const scene::Scene* scene, Lights& lights ) const -> core::usize;
+        MKT_NODISCARD auto Gather( const scene::World* scene, Lights& lights ) const -> core::usize;
     };
 }
 

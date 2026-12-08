@@ -21,7 +21,7 @@
 
 #include <Physics/ContactEvents.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Dotnet/DotnetScript.hh>
@@ -29,7 +29,7 @@
 
 namespace mikoto::scripting {
 
-    DotnetScript::DotnetScript( filesystem::FileHandle file, scene::Entity *entity )
+    DotnetScript::DotnetScript( filesystem::FileHandle file, scene::Actor *entity )
         : mFile{ eastl::move( file ) }, mEntity{ entity } {
     }
 
@@ -37,7 +37,7 @@ namespace mikoto::scripting {
         Stop();
     }
 
-    auto DotnetScript::Start( scene::Scene &scene ) -> void {
+    auto DotnetScript::Start( scene::World &scene ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mScene == &scene || !mEntity || !scene.IsPlaying() ) {
@@ -138,7 +138,7 @@ namespace mikoto::scripting {
         }
     }
 
-    auto DotnetScript::OnPhysicsEvent( const physics::ContactEvent &event, scene::Entity &other ) -> void {
+    auto DotnetScript::OnPhysicsEvent( const physics::ContactEvent &event, scene::Actor &other ) -> void {
         if ( !mService ) {
             return;
         }
@@ -208,7 +208,7 @@ namespace mikoto::scripting {
         return mFile;
     }
 
-    auto DotnetScript::GetEntity() const -> scene::Entity * {
+    auto DotnetScript::GetEntity() const -> scene::Actor * {
         return mEntity;
     }
 

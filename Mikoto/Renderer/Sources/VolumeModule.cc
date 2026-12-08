@@ -31,7 +31,7 @@
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -213,7 +213,7 @@ namespace mikoto::renderer {
         return mData;
     }
 
-    auto VolumeModule::Prepare( const Scene *scene, const Camera *camera, f32 ambientScale, bool includeClouds ) -> bool {
+    auto VolumeModule::Prepare( const World *scene, const Camera *camera, f32 ambientScale, bool includeClouds ) -> bool {
         MKT_BEGIN_PROFILER();
 
         mHistoryValid &= mScene == scene && mCamera == camera && mAmbientScale == ambientScale;

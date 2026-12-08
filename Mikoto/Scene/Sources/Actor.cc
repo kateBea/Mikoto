@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Scene/Scene.hh>
-#include <Scene/Entity.hh>
+#include <Scene/World.hh>
+#include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 
 namespace mikoto::scene {
-    auto Entity::SetType( EntityType type ) -> void {
+    auto Actor::SetType( ActorType type ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mType == type ) {
@@ -33,31 +33,31 @@ namespace mikoto::scene {
     }
 
 
-    auto Entity::GetType() const -> EntityType {
+    auto Actor::GetType() const -> ActorType {
         MKT_BEGIN_PROFILER();
         return mType;
     }
 
 
-    auto Entity::Get() const -> const entt::entity& {
+    auto Actor::Get() const -> const entt::entity& {
         MKT_BEGIN_PROFILER();
         return ( mHandle );
     }
 
 
-    auto Entity::IsValid() const -> bool {
+    auto Actor::IsValid() const -> bool {
         MKT_BEGIN_PROFILER();
         return mRegistry != nullptr && mRegistry->valid( mHandle );
     }
 
 
-    Entity::~Entity() {
+    Actor::~Actor() {
         MKT_BEGIN_PROFILER();
         Invalidate();
     }
 
 
-    Entity::Entity( entt::registry& registry, EntityType type )
+    Actor::Actor( entt::registry& registry, ActorType type )
         : mHandle{ registry.create() }, mRegistry{ MKT_ADDRESSOF( registry ) }, mType{ type } {
         /**
          * See: Observe changes section from https://github.com/skypjack/entt/wiki/Entity-Component-System
@@ -66,7 +66,7 @@ namespace mikoto::scene {
     }
 
 
-    auto Entity::Invalidate() -> void {
+    auto Actor::Invalidate() -> void {
         MKT_BEGIN_PROFILER();
         // This entity does not belong to any scene anymore
         // it can be safely removed from entt structures
@@ -75,7 +75,7 @@ namespace mikoto::scene {
     }
 
 
-    auto Entity::operator==( const Entity& other ) const -> bool {
+    auto Actor::operator==( const Actor& other ) const -> bool {
         MKT_BEGIN_PROFILER();
         return mHandle == other.mHandle && mRegistry == other.mRegistry;
     }

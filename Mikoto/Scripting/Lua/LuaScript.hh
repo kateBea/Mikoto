@@ -27,19 +27,19 @@ namespace mikoto::scripting {
     /** @brief Owns one Lua environment and retains its service VM. */
     class LuaScript final : public IScript {
     public:
-        explicit LuaScript( filesystem::FileHandle file, eastl::shared_ptr<sol::state> state, scene::Entity *entity );
+        explicit LuaScript( filesystem::FileHandle file, eastl::shared_ptr<sol::state> state, scene::Actor *entity );
 
         ~LuaScript() override;
 
-        auto Start( scene::Scene &scene ) -> void override;
+        auto Start( scene::World &scene ) -> void override;
         auto Stop() -> void override;
         auto Update( float timeStep ) -> void override;
-        auto OnPhysicsEvent( const physics::ContactEvent &event, scene::Entity &other ) -> void override;
+        auto OnPhysicsEvent( const physics::ContactEvent &event, scene::Actor &other ) -> void override;
 
         auto ReloadScript() -> void override;
 
         MKT_NODISCARD auto GetFile() const -> filesystem::FileHandle override;
-        MKT_NODISCARD auto GetEntity() const -> scene::Entity * override;
+        MKT_NODISCARD auto GetEntity() const -> scene::Actor * override;
         MKT_NODISCARD auto GetLanguage() const -> ScriptLanguage override;
 
         MKT_NODISCARD auto GetMetaData() const -> const ScriptClassMetadata& override;
@@ -57,8 +57,8 @@ namespace mikoto::scripting {
 
         // File ownership is independent of the borrowed scene entity.
         filesystem::FileHandle mFile{};
-        scene::Entity *mEntity{};
-        scene::Scene* mScene{};
+        scene::Actor *mEntity{};
+        scene::World* mScene{};
 
         bool mRunning{};
         bool mFailed{};

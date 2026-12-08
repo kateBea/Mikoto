@@ -40,10 +40,10 @@ namespace mikoto::scripting {
         auto Update( float timeStep ) -> void override;
 
         MKT_NODISCARD auto CreateScript( const filesystem::Path& path ) -> bool;
-        MKT_NODISCARD auto LoadScript( const filesystem::Path& path, scene::Entity* entity, bool watch = true ) -> ScriptHandle;
+        MKT_NODISCARD auto LoadScript( const filesystem::Path& path, scene::Actor* entity, bool watch = true ) -> ScriptHandle;
 
         /** @brief Revokes editor reloads before an entity or its script is replaced. */
-        auto ReleaseEntityScripts( scene::Entity* entity ) -> void;
+        auto ReleaseEntityScripts( scene::Actor* entity ) -> void;
 
         DISABLE_COPY_AND_MOVE_FOR( LuaScriptingService );
 

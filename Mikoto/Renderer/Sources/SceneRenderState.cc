@@ -16,13 +16,13 @@
 
 namespace mikoto::renderer {
 
-    SceneRenderState::SceneRenderState( const scene::Scene& scene )
+    SceneRenderState::SceneRenderState( const scene::World& scene )
         : mScene{ &scene } {
     }
 
     SceneRenderState::~SceneRenderState() = default;
 
-    auto SceneRenderState::GetScene() const -> const scene::Scene& {
+    auto SceneRenderState::GetScene() const -> const scene::World& {
         return *mScene;
     }
 

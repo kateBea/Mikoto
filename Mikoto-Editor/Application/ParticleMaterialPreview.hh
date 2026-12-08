@@ -21,7 +21,7 @@
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Core/ThumbnailRenderer.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
 namespace mikoto::editor {
@@ -42,7 +42,7 @@ namespace mikoto::editor {
         ~ParticleMaterialPreview();
 
     private:
-        eastl::unique_ptr<scene::Scene> mScene{};
+        eastl::unique_ptr<scene::World> mScene{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
 
         scene::SceneCamera mCamera{};

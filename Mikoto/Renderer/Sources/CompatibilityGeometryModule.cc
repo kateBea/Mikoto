@@ -29,7 +29,7 @@
 
 #include <Material/SurfaceMaterial.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 
@@ -116,7 +116,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto CompatibilityGeometryModule::Prepare( const scene::Scene& scene, const scene::Camera& camera, core::u32 hoverID ) -> void {
+    auto CompatibilityGeometryModule::Prepare( const scene::World& scene, const scene::Camera& camera, core::u32 hoverID ) -> void {
         MKT_BEGIN_PROFILER();
 
         mOpaque.clear();

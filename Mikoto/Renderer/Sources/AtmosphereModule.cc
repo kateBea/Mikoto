@@ -25,7 +25,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 
@@ -65,7 +65,7 @@ namespace mikoto::renderer {
         return mEnabled;
     }
 
-    auto AtmosphereModule::Prepare( const scene::Scene* scene, FrameGraph& graph ) -> bool {
+    auto AtmosphereModule::Prepare( const scene::World* scene, FrameGraph& graph ) -> bool {
         MKT_BEGIN_PROFILER();
         auto& sunLight{ graph.GetOrCreate<AtmosphereModuleInfo>().mSunLight };
         sunLight.reset();

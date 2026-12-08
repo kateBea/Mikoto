@@ -30,8 +30,8 @@ namespace mikoto::physics {
 }
 
 namespace mikoto::scene {
-    class Entity;
-    class Scene;
+    class Actor;
+    class World;
 }// namespace mikoto::scene
 
 namespace mikoto::scripting {
@@ -100,7 +100,7 @@ namespace mikoto::scripting {
          *
          * @param scene Scene providing the execution context.
          */
-        virtual auto Start( scene::Scene &scene ) -> void = 0;
+        virtual auto Start( scene::World &scene ) -> void = 0;
 
         /** @brief Stops execution before the owning entity or scene is destroyed. */
         virtual auto Stop() -> void = 0;
@@ -112,7 +112,7 @@ namespace mikoto::scripting {
         virtual auto Update( float timeStep ) -> void = 0;
 
         /** Receives body-pair notifications on the engine thread, outside solver callbacks. */
-        virtual auto OnPhysicsEvent( const physics::ContactEvent &, scene::Entity & ) -> void {
+        virtual auto OnPhysicsEvent( const physics::ContactEvent &, scene::Actor & ) -> void {
         }
 
         /** @brief Reloads source where supported by the implementation. */
@@ -128,7 +128,7 @@ namespace mikoto::scripting {
          *
          * @return Borrowed entity pointer; the entity must outlive script execution.
          */
-        MKT_NODISCARD virtual auto GetEntity() const -> scene::Entity * = 0;
+        MKT_NODISCARD virtual auto GetEntity() const -> scene::Actor * = 0;
 
         /** @brief Identifies the implementation's language.
          *

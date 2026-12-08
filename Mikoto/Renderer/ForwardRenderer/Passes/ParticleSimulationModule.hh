@@ -23,7 +23,7 @@
 #include <Renderer/Particle/ParticleEmitter.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -93,7 +93,7 @@ namespace mikoto::renderer {
         auto RegisterSimulationPasses( FrameGraph &graph ) -> void;
         auto RegisterRenderPass( FrameGraph &graph ) -> void;
 
-        auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
         auto SetGpuSimulationEnabled( bool enabled ) -> void;
 
@@ -115,7 +115,7 @@ namespace mikoto::renderer {
     private:
         // View configuration shared by either simulation path.
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
         // CPU billboard snapshot and its overflow count.

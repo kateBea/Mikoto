@@ -150,9 +150,9 @@ namespace mikoto::renderer {
         /**
          * @brief Renders the scene's synchronized state using the selected camera and settings.
          * @param scene Borrowed scene to render; keep it alive while used by this renderer.
-         * Configure the main camera first; the caller remains responsible for Scene::Update().
+         * Configure the main camera first; the caller remains responsible for World::Update().
          */
-        virtual auto Render( const scene::Scene *scene ) -> void = 0;
+        virtual auto Render( const scene::World *scene ) -> void = 0;
 
 
         /**
@@ -508,7 +508,7 @@ namespace mikoto::renderer {
     protected:
         // Presentation belongs to a scene as well as to a render target. A
         // completed graph can still contain the outgoing project's last frame.
-        const scene::Scene *mRequestedScene{};
+        const scene::World *mRequestedScene{};
         bool mHasSceneOutput{};
     };
 }// namespace mikoto::renderer

@@ -52,7 +52,7 @@ namespace mikoto::scene {
         mIsInitialized = false;
     }
 
-    auto SceneManager::LoadFromDisk() -> Scene* {
+    auto SceneManager::LoadFromDisk() -> World* {
         MKT_BEGIN_PROFILER();
         // File filters
         const std::initializer_list<filesystem::FileDialogPair> filters{
@@ -64,7 +64,7 @@ namespace mikoto::scene {
         return Load( savePath );
     }
 
-    auto SceneManager::Load( const filesystem::Path& path ) -> Scene* {
+    auto SceneManager::Load( const filesystem::Path& path ) -> World* {
         MKT_BEGIN_PROFILER();
 
         if ( path.IsEmpty() ) {
@@ -77,16 +77,16 @@ namespace mikoto::scene {
             return nullptr;
         }
 
-        const eastl::string name{ deserialized.As<Scene>()->GetName() };
+        const eastl::string name{ deserialized.As<World>()->GetName() };
         return Register( name, eastl::move( deserialized ) );
     }
 
-    auto SceneManager::Save( const Scene* scene, const filesystem::Path& path ) -> void {
+    auto SceneManager::Save( const World* scene, const filesystem::Path& path ) -> void {
         MKT_BEGIN_PROFILER();
         mSerializer.Serialize( scene, path );
     }
 
-    auto SceneManager::SaveToDisk( const Scene* scene ) -> void {
+    auto SceneManager::SaveToDisk( const World* scene ) -> void {
         MKT_BEGIN_PROFILER();
         const bool compressed{ scene->IsCompressionEnabled() };
         const std::initializer_list<filesystem::FileDialogPair> filters{
@@ -100,17 +100,17 @@ namespace mikoto::scene {
         }
     }
 
-    auto SceneManager::CreateScene( eastl::string_view name, bool compressOnSave ) -> Scene* {
+    auto SceneManager::CreateScene( eastl::string_view name, bool compressOnSave ) -> World* {
         MKT_BEGIN_PROFILER();
-        return Register( name, SceneHandle::New( name, compressOnSave ) );
+        return Register( name, WorldHandle::New( name, compressOnSave ) );
     }
 
-    auto SceneManager::GetByName( const eastl::string_view name ) -> Scene* {
+    auto SceneManager::GetByName( const eastl::string_view name ) -> World* {
         MKT_BEGIN_PROFILER();
         return mScenes.at( name.data() ).GetPtr();
     }
 
-    auto SceneManager::Unload( Scene* scene ) -> void {
+    auto SceneManager::Unload( World* scene ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !scene ) {
@@ -124,7 +124,7 @@ namespace mikoto::scene {
                 continue;
             }
 
-            scene->SetState( SceneState::eIdle );
+            scene->SetState( WorldState::eIdle );
             // A pending import may keep this scene alive briefly. It must no
             // longer animate or play audio while awaiting main-thread cleanup.
             for ( auto [entity, component]: scene->GetRegistry().view<AnimatorComponent>().each() ) {
@@ -159,7 +159,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto SceneManager::Register( const eastl::string_view name, SceneHandle scene ) -> Scene* {
+    auto SceneManager::Register( const eastl::string_view name, WorldHandle scene ) -> World* {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mSceneRegisterMutex };
 

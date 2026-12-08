@@ -39,7 +39,7 @@ namespace mikoto::renderer {
         mFrameActive = true;
     }
 
-    auto FrameScheduler::PrepareScene( const scene::Scene& scene,
+    auto FrameScheduler::PrepareScene( const scene::World& scene,
         ScenePreparationRequirements requirements ) -> const SceneFrameState* {
         if ( !mFrameActive ) {
             return nullptr;
@@ -51,7 +51,7 @@ namespace mikoto::renderer {
         }
 
         // TODO: Find/create one persistent entry for this scene. Extract synchronized
-        // components once per frame; never advance Scene::Update from this path.
+        // components once per frame; never advance World::Update from this path.
 
         // TODO: Stage changed geometry/material/instance/light records and schedule
         // shared GPU skinning. Reuse existing storage instead of allocating per view.
@@ -66,7 +66,7 @@ namespace mikoto::renderer {
         return nullptr;
     }
 
-    auto FrameScheduler::FindSceneState( const scene::Scene& scene ) const -> const SceneFrameState* {
+    auto FrameScheduler::FindSceneState( const scene::World& scene ) const -> const SceneFrameState* {
         if ( !mFrameActive ) {
             return nullptr;
         }
@@ -86,7 +86,7 @@ namespace mikoto::renderer {
         mFrameActive = false;
     }
 
-    auto FrameScheduler::ReleaseScene( const scene::Scene& ) -> void {
+    auto FrameScheduler::ReleaseScene( const scene::World& ) -> void {
         // TODO: Remove this scene from future queries and retire its resources only
         // after all in-flight views finish. Do not erase live GPU storage immediately.
     }

@@ -30,7 +30,7 @@
 
 #include <Filesystem/FileService.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/Dotnet/DotnetScript.hh>
 #include <Scripting/Dotnet/DotnetBindings.hh>
@@ -121,7 +121,7 @@ namespace mikoto::scripting {
         }
     }
 
-    auto DotnetScriptingService::RegisterScript( scene::Scene& scene, DotnetScript& script ) -> u64 {
+    auto DotnetScriptingService::RegisterScript( scene::World& scene, DotnetScript& script ) -> u64 {
         if ( !mIsInitialized ) {
             return 0;
         }
@@ -137,7 +137,7 @@ namespace mikoto::scripting {
         return session.mID;
     }
 
-    auto DotnetScriptingService::UnregisterScript( scene::Scene& scene, DotnetScript& script ) -> void {
+    auto DotnetScriptingService::UnregisterScript( scene::World& scene, DotnetScript& script ) -> void {
         const auto it{ mSessions.find( &scene ) };
 
         if ( it != mSessions.end() ) {
@@ -146,7 +146,7 @@ namespace mikoto::scripting {
         }
     }
 
-    auto DotnetScriptingService::Execute( scene::Scene& scene, ManagedCommand command ) -> bool {
+    auto DotnetScriptingService::Execute( scene::World& scene, ManagedCommand command ) -> bool {
         if ( !mIsInitialized ) {
             return false;
         }
@@ -170,7 +170,7 @@ namespace mikoto::scripting {
         return mRuntime.Call( command );
     }
 
-    auto DotnetScriptingService::RequestReload( scene::Scene& scene ) -> void {
+    auto DotnetScriptingService::RequestReload( scene::World& scene ) -> void {
         const auto it{ mSessions.find( &scene ) };
 
         if ( it != mSessions.end() ) {
@@ -178,7 +178,7 @@ namespace mikoto::scripting {
         }
     }
 
-    auto DotnetScriptingService::ProcessReload( scene::Scene& scene ) -> void {
+    auto DotnetScriptingService::ProcessReload( scene::World& scene ) -> void {
         const auto it{ mSessions.find( &scene ) };
 
         if ( it == mSessions.end() || !it->second.mReloadPending ) {
@@ -197,7 +197,7 @@ namespace mikoto::scripting {
         }
     }
 
-    auto DotnetScriptingService::Stop( scene::Scene& scene ) -> void {
+    auto DotnetScriptingService::Stop( scene::World& scene ) -> void {
         if ( !mIsInitialized ) {
             return;
         }
@@ -232,7 +232,7 @@ namespace mikoto::scripting {
         mIsInitialized = false;
     }
 
-    auto DotnetScriptingService::LoadScript( const filesystem::Path& path, scene::Entity* entity ) -> ScriptHandle {
+    auto DotnetScriptingService::LoadScript( const filesystem::Path& path, scene::Actor* entity ) -> ScriptHandle {
         if ( !mIsInitialized || path.IsEmpty() ) {
             return {};
         }

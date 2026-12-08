@@ -79,7 +79,7 @@ namespace mikoto::renderer {
         return mSettings;
     }
 
-    auto CloudsModule::Prepare( const scene::Scene *scene, const scene::Camera *camera,
+    auto CloudsModule::Prepare( const scene::World *scene, const scene::Camera *camera,
         const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
         MKT_BEGIN_PROFILER();
 

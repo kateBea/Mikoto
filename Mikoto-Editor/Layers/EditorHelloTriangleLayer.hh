@@ -36,8 +36,8 @@
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Core/ThumbnailRenderer.hh>
 
-#include <Scene/Scene.hh>
-#include <Scene/Entity.hh>
+#include <Scene/World.hh>
+#include <Scene/Actor.hh>
 
 #include <Theme/Theme.hh>
 

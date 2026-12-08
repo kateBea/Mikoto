@@ -22,7 +22,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::scripting {
 
@@ -41,7 +41,7 @@ namespace mikoto::scripting {
          * @param assets Asset root directory to watch; changing it retires previous state.
          * @param project Optional C# project file to build when first selected.
          */
-        auto Update( scene::Scene* scene, const filesystem::Path& assets, const filesystem::Path& project = {} ) -> void;
+        auto Update( scene::World* scene, const filesystem::Path& assets, const filesystem::Path& project = {} ) -> void;
 
         /**
          * @brief Checks for queued source changes or a running build.

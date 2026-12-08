@@ -22,7 +22,7 @@
 
 #if MIKOTO_MODULE_PHYSICS
 #include <Physics/PhysicSystem.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #endif
 
 #include <Scripting/ScriptingService.hh>
@@ -197,7 +197,7 @@ namespace mikoto::scripting {
         return CreateScript( language, path ) ? path : filesystem::Path{};
     }
 
-    auto ScriptingService::CreateScript( ScriptLanguage language, scene::Entity* entity, bool watch ) -> ScriptHandle {
+    auto ScriptingService::CreateScript( ScriptLanguage language, scene::Actor* entity, bool watch ) -> ScriptHandle {
         if ( !entity ) {
             return {};
         }
@@ -206,7 +206,7 @@ namespace mikoto::scripting {
         return path.IsEmpty() ? ScriptHandle{} : LoadScript( language, path, entity, watch );
     }
 
-    auto ScriptingService::LoadScript( ScriptLanguage language, const filesystem::Path& path, scene::Entity* entity, bool watch ) -> ScriptHandle {
+    auto ScriptingService::LoadScript( ScriptLanguage language, const filesystem::Path& path, scene::Actor* entity, bool watch ) -> ScriptHandle {
         if ( !mIsInitialized ) {
             return {};
         }

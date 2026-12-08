@@ -98,7 +98,7 @@ namespace mikoto::renderer {
         core::u64 mLightingRevision{};
         core::u32 mReactiveFrames{};
         core::f32 mHistoryConfidence{ 1.0f };
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         bool mRestart{ true };
         bool mReady{};
         core::u32 mConstantSlot{};
@@ -490,7 +490,7 @@ namespace mikoto::renderer {
 #endif
     }
 
-    auto DenoiserModule::Prepare( const scene::Scene *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void {
+    auto DenoiserModule::Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void {
         if ( mSettings.mBackend == DenoiserBackend::eDlss ) {
             mDlss->Prepare( scene, camera, rays );
             return;

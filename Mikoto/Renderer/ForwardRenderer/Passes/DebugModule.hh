@@ -30,7 +30,7 @@
 #include <Renderer/Gui/Canvas.hh>
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
 }
 
 namespace mikoto::renderer {
@@ -114,7 +114,7 @@ namespace mikoto::renderer {
         // Camera-space mesh coverage: hidden surfaces contribute because depth testing is off.
         auto RegisterOverdrawDebugView( FrameGraph& graph ) -> void;
 
-        auto SetScene( const scene::Scene* scene ) -> void;
+        auto SetScene( const scene::World* scene ) -> void;
         auto SetArmatureMode( ArmatureDebugMode mode ) -> void;
         auto RegisterArmaturePass( FrameGraph& graph ) -> void;
 
@@ -153,7 +153,7 @@ namespace mikoto::renderer {
 
         static constexpr core::usize kMaxArmatureBones{ 32'768 };
         
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         
         eastl::vector<ArmatureBone> mArmatureBones{};
         ankerl::unordered_dense::map<const asset::Model *, ArmatureModel> mArmatureModels{};

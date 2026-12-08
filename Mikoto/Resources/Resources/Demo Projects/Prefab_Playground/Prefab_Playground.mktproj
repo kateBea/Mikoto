@@ -1,0 +1,41 @@
+{
+  "Version": 1,
+  "Project": "Prefab_Playground",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Prefab_Playground.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 70,
+    "BloomEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      5.2,
+      15
+    ],
+    "Direction": [
+      0,
+      -0.23,
+      -0.9732
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 65,
+    "NearPlane": 0.05,
+    "FarPlane": 180,
+    "MovementSpeed": 9,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

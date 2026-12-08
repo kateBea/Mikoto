@@ -23,7 +23,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
     class Camera;
 }// namespace mikoto::scene
 
@@ -88,7 +88,7 @@ namespace mikoto::renderer {
         auto RegisterFogMultisample( FrameGraph &graph, rhi::Multisampling samples ) -> void;
 
         // Returns true if density/shape/wind changed, invalidating path accumulation.
-        auto Prepare( const scene::Scene *scene, const scene::Camera *camera, core::f32 ambientScale, bool includeClouds = true ) -> bool;
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, core::f32 ambientScale, bool includeClouds = true ) -> bool;
 
         MKT_NODISCARD auto GetData() const -> const eastl::vector<core::ubyte> &;
         MKT_NODISCARD auto GetCount() const -> core::u32 {
@@ -102,7 +102,7 @@ namespace mikoto::renderer {
 
     private:
         rhi::RenderResolution mResolution{};
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         const scene::Camera *mCamera{};
         FogFrameData mFogFrame{};
 

@@ -30,7 +30,7 @@
 
 #include <Renderer/Core/RenderSystem.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Component.hh>
 
 #include <ImGui/Utility.hh>
@@ -131,7 +131,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto AnimatorPanel::DrawAnimation( scene::Entity& entity, scene::KeyframeAnimationComponent& animation ) -> void {
+    auto AnimatorPanel::DrawAnimation( scene::Actor& entity, scene::KeyframeAnimationComponent& animation ) -> void {
         auto& clip{ animation.mClip };
         eastl::array<char, 256> name{};
         const core::usize length{ glm::min( clip.mName.size(), name.size() - 1 ) };

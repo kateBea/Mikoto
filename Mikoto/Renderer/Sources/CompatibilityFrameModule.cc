@@ -40,7 +40,7 @@ namespace mikoto::renderer {
         mUniform = CreateReusableCompatibilityUniform( device, sizeof( CompatibilityFrameParameters ) );
     }
 
-    auto CompatibilityFrameModule::Prepare( rhi::ICommandList* commands, const scene::Scene* scene, const scene::Camera* camera,
+    auto CompatibilityFrameModule::Prepare( rhi::ICommandList* commands, const scene::World* scene, const scene::Camera* camera,
         const core::float4& environment, const core::float4x4& shadowMatrix, core::u32 shadowLight ) -> rhi::BufferHandle {
         MKT_BEGIN_PROFILER();
 

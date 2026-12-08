@@ -68,7 +68,7 @@ namespace mikoto::runtime {
         // Resolve the initial world transforms and camera before simulation starts.
         mScene->Update( 0.0f );
         UpdateCamera();
-        mScene->SetState( scene::SceneState::ePlaying );
+        mScene->SetState( scene::WorldState::ePlaying );
         mWindow->SetTitle( mProject->GetName() );
     }
 
@@ -204,7 +204,7 @@ namespace mikoto::runtime {
         CancelInput();
 
         if ( mScene ) {
-            mScene->SetState( scene::SceneState::eIdle );
+            mScene->SetState( scene::WorldState::eIdle );
         }
 
         if ( auto* physics{ physics::PhysicSystem::GetPtr() } ) {

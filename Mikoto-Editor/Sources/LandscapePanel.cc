@@ -157,7 +157,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto LandscapePanel::DrawBrushControls( scene::Entity &entity ) -> void {
+    auto LandscapePanel::DrawBrushControls( scene::Actor &entity ) -> void {
         auto &landscape{ entity.GetComponent<scene::LandscapeComponent>() };
         auto &tool{ mEditorState->mTerrainTool };
         tool.SetTarget( mEditorState->mActiveScene, entity.GetComponent<scene::TagComponent>().GetGuid() );
@@ -553,9 +553,9 @@ namespace mikoto::editor {
             ImGui::BeginDisabled( !scene );
 
             if ( ImGui::Button( "Create terrain", { -1.0f, 0.0f } ) ) {
-                if ( auto *terrain{ scene->CreateEntity( scene::EntityCreateInfo{
+                if ( auto *terrain{ scene->CreateActor( scene::ActorCreateInfo{
                          .mName = "Terrain",
-                         .mEntityType = scene::EntityType::eTerrain } ) } ) {
+                         .mEntityType = scene::ActorType::eTerrain } ) } ) {
                     mEditorState->SelectEntity( terrain );
                 }
             }

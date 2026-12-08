@@ -20,7 +20,7 @@
 
 #include <Filesystem/FileSystem.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Dotnet/DotnetScriptingService.hh>

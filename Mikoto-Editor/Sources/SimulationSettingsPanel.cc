@@ -16,7 +16,7 @@
 
 #include <Physics/PhysicsWorld.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>

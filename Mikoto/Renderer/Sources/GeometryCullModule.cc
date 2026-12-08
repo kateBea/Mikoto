@@ -50,7 +50,7 @@
 #include <Renderer/Video/Video.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -450,7 +450,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto GeometryCullModule::SetScene( const scene::Scene *scene ) -> void {
+    auto GeometryCullModule::SetScene( const scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         eastl::shared_ptr<SceneGeometryCache> cache{};
 

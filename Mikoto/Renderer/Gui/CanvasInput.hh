@@ -18,7 +18,7 @@
 #include <Core/Types.hh>
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
     class Camera;
 }
 
@@ -37,14 +37,14 @@ namespace mikoto::renderer {
      * @param allowNewPress Whether a new press may acquire a canvas.
      * @returns True when a canvas consumes input.
      */
-    auto UpdateCanvasInput( scene::Scene& scene, const scene::Camera& camera, core::float2 uv,
+    auto UpdateCanvasInput( scene::World& scene, const scene::Camera& camera, core::float2 uv,
                             bool down, bool pressed, bool released, bool allowNewPress ) -> bool;
 
     /**
      * @brief Releases pointer capture and focus on all scene canvases.
      * @param scene Scene whose canvases receive the input.
      */
-    auto CancelCanvasInput( scene::Scene& scene ) -> void;
+    auto CancelCanvasInput( scene::World& scene ) -> void;
 
     /**
      * @brief Routes keyboard navigation to an eligible scene canvas.
@@ -52,7 +52,7 @@ namespace mikoto::renderer {
      * @param action Keyboard navigation action to route.
      * @returns True when a canvas consumes the action.
      */
-    auto NavigateCanvasInput( scene::Scene& scene, CanvasNavigation action ) -> bool;
+    auto NavigateCanvasInput( scene::World& scene, CanvasNavigation action ) -> bool;
 
 }// namespace mikoto::renderer
 

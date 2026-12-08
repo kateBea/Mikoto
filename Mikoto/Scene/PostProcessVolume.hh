@@ -25,7 +25,7 @@
 
 namespace mikoto::scene {
 
-    class Scene;
+    class World;
     class Camera;
 
     enum class ExposureScope : core::u32 {
@@ -95,15 +95,15 @@ namespace mikoto::scene {
      *  Replaces contributions while retaining capacity for the next view update.
      *  Clearing releases previous material references; the caller owns the scratch list.
      */
-    auto CollectPostProcessVolumes( const Scene *scene, const Camera *camera,
+    auto CollectPostProcessVolumes( const World *scene, const Camera *camera,
         eastl::vector<PostProcessVolumeContribution> &volumes,
         eastl::optional<material::PostProcessStage> stage = eastl::nullopt ) -> void;
     /** Returns an independently owned contribution list using the same ordering
      *  and coverage rules as CollectPostProcessVolumes.
      */
-    MKT_NODISCARD auto GetPostProcessVolumes( const Scene *scene, const Camera *camera,
+    MKT_NODISCARD auto GetPostProcessVolumes( const World *scene, const Camera *camera,
         eastl::optional<material::PostProcessStage> stage = eastl::nullopt ) -> eastl::vector<PostProcessVolumeContribution>;
-    MKT_NODISCARD auto GetViewAutoExposure( const Scene *scene, const Camera *camera ) -> AutoExposureSettings;
+    MKT_NODISCARD auto GetViewAutoExposure( const World *scene, const Camera *camera ) -> AutoExposureSettings;
 
 }// namespace mikoto::scene
 

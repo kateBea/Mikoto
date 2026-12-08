@@ -81,8 +81,8 @@
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Entity.hh>
-#include <Scene/Scene.hh>
+#include <Scene/Actor.hh>
+#include <Scene/World.hh>
 #include <Scene/Utility.hh>
 
 #include <Scripting/ScriptingService.hh>
@@ -108,7 +108,7 @@ namespace mikoto::editor {
     static auto DrawComponent(
         InspectorPanel &panel,
         const eastl::string_view componentLabel,
-        scene::Entity &entity,
+        scene::Actor &entity,
         const InspectorPanel::ComponentUIFunc &uiFunc,
         const bool hasRemoveButton = true ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
@@ -989,7 +989,7 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DrawComponentButton( scene::Entity *entity ) -> void {
+    static auto DrawComponentButton( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         if ( entity == nullptr ) {
@@ -1112,7 +1112,7 @@ namespace mikoto::editor {
         return data != original;
     }
 
-    static auto DrawVisibilityCheckBox( scene::Entity *entity ) -> void {
+    static auto DrawVisibilityCheckBox( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( entity == nullptr ) {
@@ -1806,7 +1806,7 @@ namespace mikoto::editor {
         return label;
     }
 
-    static auto EditPhysicsEntity( const char *name, core::u64 &id, scene::Scene *scene ) -> bool {
+    static auto EditPhysicsEntity( const char *name, core::u64 &id, scene::World *scene ) -> bool {
         const auto label{ string::Format( "{}###{}", PhysicsFieldLabel( name ), name ) };
         auto *selected{ scene ? scene->FindByID( id ) : nullptr };
         bool changed{};
@@ -1841,7 +1841,7 @@ namespace mikoto::editor {
     }
 
     template<typename T>
-    static auto EditPhysicsField( const char *name, T &value, scene::Scene *scene ) -> bool {
+    static auto EditPhysicsField( const char *name, T &value, scene::World *scene ) -> bool {
         const auto label{ PhysicsFieldLabel( name ) };
         const auto widgetLabel{ string::Format( "{}###{}", label, name ) };
 
@@ -2550,7 +2550,7 @@ namespace mikoto::editor {
     }
 
 
-    auto InspectorPanel::DrawNameTextInput( scene::Entity *entity ) -> void {
+    auto InspectorPanel::DrawNameTextInput( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
         auto &tag{ entity->GetComponent<scene::TagComponent>() };
         const core::u64 id{ tag.GetGuid() };
@@ -2584,7 +2584,21 @@ namespace mikoto::editor {
     }
 
 
-    auto InspectorPanel::DrawTransformComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawPrefabComponentTab( scene::Actor &actor ) -> void {
+        const auto &prefab{ actor.GetComponent<scene::PrefabInstanceComponent>() };
+        ImGui::TextUnformatted( "Source asset" );
+        ImGui::SetNextItemWidth( -1 );
+        auto path{ eastl::string{ prefab.GetSourcePath().GetC_Str() } };
+        ImGui::InputText( "##PrefabSource", path.data(), path.size() + 1, ImGuiInputTextFlags_ReadOnly );
+        ImGui::TextWrapped( "This root and its children are actors owned by the world. Changes to this copy are saved in the world. Save its hierarchy as a prefab to update an asset; unpacking removes only the source link." );
+        ImGui::TextDisabled( "Nested links and Apply/Revert are not available yet." );
+
+        if ( !prefab.GetSourcePath().IsEmpty() && ImGui::Button( "Show source in Explorer" ) ) {
+            filesystem::OpenInExplorer( prefab.GetSourcePath() );
+        }
+    }
+
+    auto InspectorPanel::DrawTransformComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         scene::TransformComponent &transformComponent{ entity.GetComponent<scene::TransformComponent>() };
 
@@ -2645,7 +2659,7 @@ namespace mikoto::editor {
 
             if ( centerPivot && ( !mRotating || mRotationEntity != entity.GetComponent<scene::TagComponent>().GetGuid() ) ) {
                 math::Bounds bounds{};
-                const auto gather = [&]( auto &&self, const scene::Entity &item, const core::float4x4 &relative ) -> void {
+                const auto gather = [&]( auto &&self, const scene::Actor &item, const core::float4x4 &relative ) -> void {
                     if ( !item.GetComponent<scene::TagComponent>().IsActive() ) {
                         return;
                     }
@@ -2718,7 +2732,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::AssignScriptPayload( scene::Entity &entity, const ImGuiPayload &payload ) -> void {
+    auto InspectorPanel::AssignScriptPayload( scene::Actor &entity, const ImGuiPayload &payload ) -> void {
         if ( !payload.Data || payload.DataSize <= 1 ) {
             return;
         }
@@ -2768,7 +2782,7 @@ namespace mikoto::editor {
     }
 
 
-    auto InspectorPanel::DrawScriptingComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawScriptingComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         scene::ScriptComponent &scriptComponent{ entity.GetComponent<scene::ScriptComponent>() };
 
@@ -2985,7 +2999,7 @@ namespace mikoto::editor {
     }
 
 
-    auto InspectorPanel::DrawAnimatorComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawAnimatorComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         const auto id{ entity.GetComponent<scene::AnimatorComponent>().GetAnimatorID() };
@@ -2998,7 +3012,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawSkinMeshComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawSkinMeshComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         scene::SkinnedMeshRenderer &skinnedMeshRendererComp{ entity.GetComponent<scene::SkinnedMeshRenderer>() };
@@ -3030,7 +3044,7 @@ namespace mikoto::editor {
         }
 
         auto animators{ scene->GetRegistry().view<scene::AnimatorComponent, scene::TagComponent>() };
-        scene::Entity *selectedOwner{};
+        scene::Actor *selectedOwner{};
 
         for ( const auto handle: animators ) {
             if ( animators.get<scene::AnimatorComponent>( handle ).GetAnimatorID() == skinnedMeshRendererComp.GetAnimatorID() ) {
@@ -3039,7 +3053,7 @@ namespace mikoto::editor {
             }
         }
 
-        const auto assign = [&]( scene::Entity *owner ) {
+        const auto assign = [&]( scene::Actor *owner ) {
             if ( !owner || !owner->HasComponent<scene::AnimatorComponent>() ) {
                 return;
             }
@@ -3096,7 +3110,7 @@ namespace mikoto::editor {
         ImGui::TextWrapped( "Only animators from this mesh's imported model are compatible. The armature and inverse bind poses belong to the imported skin." );
     }
 
-    auto InspectorPanel::DrawMaterialComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawMaterialComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         // ImGui by default will indent because the items in this function because this method is run inside the DrawComponent function,
         // so we are within a Tree Node, items within a tree node appear indented by default when you expand it
@@ -3144,13 +3158,13 @@ namespace mikoto::editor {
         ImGui::Indent();
     }
 
-    auto InspectorPanel::DrawLandscapeComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawLandscapeComponentTab( scene::Actor &entity ) -> void {
         auto &landscape{ entity.GetComponent<scene::LandscapeComponent>() };
         DrawTerrainSurfaceLayers( landscape, mState->mTerrainTool.mBrush.mLayer, mTerrainLayerPreviews );
     }
 
 
-    auto InspectorPanel::DrawCloudInteractionComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawCloudInteractionComponentTab( scene::Actor &entity ) -> void {
         auto &interaction{ entity.GetComponent<scene::CloudInteractionComponent>() };
         auto shape{ core::as<core::i32>( interaction.GetShape() ) };
         if ( ImGui::Combo( "Shape", &shape, "Sphere / ellipsoid\0Box\0Capsule\0" ) ) {
@@ -3174,7 +3188,7 @@ namespace mikoto::editor {
         ImGui::TextWrapped( "Moves with this entity's world transform. Displaces raster-cloud density and its light paths; moving away restores the formation." );
     }
 
-    auto InspectorPanel::DrawWindAreaComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawWindAreaComponentTab( scene::Actor &entity ) -> void {
         auto &wind{ entity.GetComponent<scene::WindAreaComponent>() };
         if ( ImGui::BeginTable( "WindAreaFields", 2, ImGuiTableFlags_SizingStretchProp ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .42f );
@@ -3230,7 +3244,7 @@ namespace mikoto::editor {
     }
 
     template<typename Component>
-    auto InspectorPanel::DrawExtendedPhysicsComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawExtendedPhysicsComponentTab( scene::Actor &entity ) -> void {
         auto &component{ entity.GetComponent<Component>() };
         scene::VisitPhysicsFields( component, [&]( const char *name, auto &value ) {
             return EditPhysicsField( name, value, mState->mActiveScene );
@@ -3242,7 +3256,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawVehicleComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawVehicleComponentTab( scene::Actor &entity ) -> void {
         auto &vehicle{ entity.GetComponent<scene::VehicleComponent>() };
         auto type{ vehicle.GetVehicleType() };
 
@@ -3282,7 +3296,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawWaterComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawWaterComponentTab( scene::Actor &entity ) -> void {
         auto &water{ entity.GetComponent<scene::WaterRenderComponent>() };
         const auto planeLabel{ MKT_LOC( "water_plane" ) };
         const auto customLabel{ MKT_LOC( "water_custom" ) };
@@ -3422,7 +3436,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawWaterSimulationComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawWaterSimulationComponentTab( scene::Actor &entity ) -> void {
         auto &water{ entity.GetComponent<scene::WaterSimulationComponent>() };
         const auto sines{ MKT_LOC( "water_sines" ) };
         const auto fft{ MKT_LOC( "water_fft" ) };
@@ -3556,7 +3570,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawVehicleWheelComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawVehicleWheelComponentTab( scene::Actor &entity ) -> void {
         auto &wheel{ entity.GetComponent<scene::VehicleWheelComponent>() };
         core::i32 index{ static_cast<core::i32>( wheel.mIndex ) };
         // Tracks and custom vehicles can have more than four visual wheel bindings.
@@ -3572,7 +3586,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawPhysicsComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawPhysicsComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::RigidBodyComponent>() ) {
@@ -3665,7 +3679,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawRenderComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawRenderComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::MeshComponent>() ) {
@@ -3709,7 +3723,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::Button( loadLabel.c_str() ) ) {
-            scene::Scene *scene{ mState->mActiveScene };
+            scene::World *scene{ mState->mActiveScene };
             const entt::entity rootHandle{ entity.Get() };
             threading::TaskService::Get()->ExecuteWorkerTask( [scene, rootHandle]() -> void {
                 const std::initializer_list<filesystem::FileDialogPair> filters{
@@ -3728,12 +3742,12 @@ namespace mikoto::editor {
                             return;
                         }
 
-                        const scene::EntityCreateInfo entityCreateInfo{
+                        const scene::ActorCreateInfo entityCreateInfo{
                             .mRoot = scene->FindByHandle( rootHandle ),
                             .mName{ model->GetName() },
                             .mModel = model
                         };
-                        scene->PushEntity( entityCreateInfo );
+                        scene->PushActor( entityCreateInfo );
                     } );
                 }
             } );
@@ -3752,7 +3766,7 @@ namespace mikoto::editor {
         ImGui::Indent();
     }
 
-    auto InspectorPanel::DrawLightComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawLightComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         scene::LightComponent &lightComponent{ entity.GetComponent<scene::LightComponent>() };
 
@@ -3940,7 +3954,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawTextComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawTextComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         auto &text{ entity.GetComponent<scene::TextComponent>() };
         ImGui::PushID( static_cast<int>( entity.Get() ) );
@@ -4160,7 +4174,7 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
-    auto InspectorPanel::DrawAudioListenerComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawAudioListenerComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto &component{ entity.GetComponent<scene::AudioListenerComponent>() };
@@ -4194,7 +4208,7 @@ namespace mikoto::editor {
     auto InspectorPanel::DrawAudioRoutingField( const char *label, core::u64 &output, core::u64 mixer, core::u64 self, bool mixerOnly ) -> bool {
         auto *scene{ mState->mActiveScene };
 
-        const auto accepts = [&]( scene::Entity *candidate ) {
+        const auto accepts = [&]( scene::Actor *candidate ) {
             if ( !candidate ) {
                 return false;
             }
@@ -4237,7 +4251,7 @@ namespace mikoto::editor {
         };
 
         bool changed{};
-        const auto assign = [&]( scene::Entity *candidate ) {
+        const auto assign = [&]( scene::Actor *candidate ) {
             if ( accepts( candidate ) ) {
                 const core::u64 id{ candidate->GetComponent<scene::TagComponent>().GetGuid() };
                 output = id == mixer ? 0 : id;
@@ -4297,7 +4311,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto InspectorPanel::DrawAudioMixerComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawAudioMixerComponentTab( scene::Actor &entity ) -> void {
         auto &component{ entity.GetComponent<scene::AudioMixerComponent>() };
 
         auto volume{ component.GetVolume() };
@@ -4335,10 +4349,10 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::Button( MKT_LOC( "audio_create_group" ).c_str() ) ) {
-            auto *group{ mState->mActiveScene->CreateEntity(
-                scene::EntityCreateInfo{
+            auto *group{ mState->mActiveScene->CreateActor(
+                scene::ActorCreateInfo{
                     .mName = MKT_LOC( "audio_group_name" ).c_str(),
-                    .mEntityType = scene::EntityType::eSound } ) };
+                    .mEntityType = scene::ActorType::eSound } ) };
 
             if ( group ) {
                 group->AddComponent<scene::AudioMixerGroupComponent>().mMixerID = id;
@@ -4346,7 +4360,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawAudioMixerGroupComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void {
         auto &component{ entity.GetComponent<scene::AudioMixerGroupComponent>() };
         const core::u64 id{ entity.GetComponent<scene::TagComponent>().GetGuid() };
 
@@ -4365,7 +4379,7 @@ namespace mikoto::editor {
         ImGui::TextWrapped( "%s", MKT_LOC( "audio_group_help" ).c_str() );
     }
 
-    auto InspectorPanel::DrawVideoComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawVideoComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto &component{ entity.GetComponent<scene::VideoComponent>() };
@@ -4477,7 +4491,7 @@ namespace mikoto::editor {
         ImGui::PopTextWrapPos();
     }
 
-    auto InspectorPanel::DrawAudioComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawAudioComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         auto &component{ entity.GetComponent<scene::AudioSourceComponent>() };
         ImGui::PushID( static_cast<int>( entity.Get() ) );
@@ -4626,7 +4640,7 @@ namespace mikoto::editor {
 
     // Combo/payload widgets follow Dear ImGui's inspector examples and the camera picker below.
     // https://github.com/ocornut/imgui/blob/master/imgui_demo.cpp
-    auto InspectorPanel::DrawTextureRenderComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawTextureRenderComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::TextureRenderComponent>() ) {
@@ -4804,7 +4818,7 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
-    auto InspectorPanel::DrawCameraComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawCameraComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::CameraComponent>() ) {
@@ -5071,7 +5085,7 @@ namespace mikoto::editor {
         DrawCameraAutoExposure( cameraComponent.GetCamera(), mState->mActiveScene );
     }
 
-    auto InspectorPanel::DrawSkyLightComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawSkyLightComponentTab( scene::Actor &entity ) -> void {
         auto &sky{ entity.GetComponent<scene::SkyLightComponent>() };
         bool enabled{ sky.IsEnabled() };
         if ( imgui::CheckBox( "Enabled", enabled ) ) {
@@ -5133,7 +5147,7 @@ namespace mikoto::editor {
         ImGui::TextWrapped( "Choose SSAO or ray-traced AO in Renderer. Distance and samples apply to ray-traced sky occlusion; moving scenes need more samples because their history resets. The lowest active skylight entity ID selects the global source." );
     }
 
-    auto InspectorPanel::DrawSkyboxComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawSkyboxComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::SkyboxMaterialComponent>() ) {
@@ -5351,7 +5365,7 @@ namespace mikoto::editor {
     }
 
     template<typename Component>
-    auto InspectorPanel::DrawVolumeComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawVolumeComponentTab( scene::Actor &entity ) -> void {
         auto &volume{ entity.GetComponent<Component>() };
         constexpr bool cloud{ std::is_same_v<Component, scene::CloudComponent> };
         i32 shape{ core::as<i32>( volume.GetShape() ) };
@@ -5507,7 +5521,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawPostProcessVolumeComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawPostProcessVolumeComponentTab( scene::Actor &entity ) -> void {
         auto &component{ entity.GetComponent<scene::PostProcessVolumeComponent>() };
         auto settings{ component.GetSettings() };
         bool changed{};
@@ -5583,7 +5597,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawPostProcessComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawPostProcessComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         scene::PostProcessMaterialComponent &postProcessComponent{ entity.GetComponent<scene::PostProcessMaterialComponent>() };
         material::PostProcessMaterial *material{ core::checked_cast<material::PostProcessMaterial *>( postProcessComponent.GetMaterial().GetPtr() ) };
@@ -5612,7 +5626,7 @@ namespace mikoto::editor {
         DrawPostProcessAdjustments( *material );
 
         if ( auto *scene{ mState->mActiveScene } ) {
-            const auto accepts{ []( const scene::Entity *candidate ) {
+            const auto accepts{ []( const scene::Actor *candidate ) {
                 return candidate && candidate->HasComponent<scene::CameraComponent>() && candidate->GetComponent<scene::CameraComponent>().HasCamera();
             } };
             auto *cameraEntity{ scene->FindByID( postProcessComponent.GetCameraEntityID() ) };
@@ -5681,7 +5695,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawMeshColliderComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawMeshColliderComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::MeshColliderComponent>() ) {
@@ -5722,7 +5736,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawBoxColliderComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawBoxColliderComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::BoxColliderComponent>() ) {
@@ -5762,7 +5776,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawSphereColliderComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawSphereColliderComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::SphereColliderComponent>() ) {
@@ -5802,7 +5816,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawCapsuleColliderComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawCapsuleColliderComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity.HasComponent<scene::CapsuleColliderComponent>() ) {
@@ -5851,11 +5865,11 @@ namespace mikoto::editor {
         mComponentUis.push_back( ComponentUiInfo{
             .mLabel = eastl::move( label ),
             .mGroup = group,
-            .mPresent = []( const scene::Entity &entity ) {
+            .mPresent = []( const scene::Actor &entity ) {
                 return entity.HasComponent<ComponentType>();
             },
             .mCallback = callback,
-            .mDraw = []( InspectorPanel &panel, scene::Entity &entity, eastl::string_view label, ComponentUIFunc callback ) {
+            .mDraw = []( InspectorPanel &panel, scene::Actor &entity, eastl::string_view label, ComponentUIFunc callback ) {
                 constexpr bool removable{ !eastl::is_same_v<ComponentType, scene::TransformComponent> };
                 DrawComponent<ComponentType>( panel, label, entity, callback, removable );
             } } );
@@ -5870,6 +5884,8 @@ namespace mikoto::editor {
         RegisterComponent<scene::TransformComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_transform" ).c_str() ), ICON_MD_DEVICE_HUB ), &InspectorPanel::DrawTransformComponentTab, "Core" );
 
         RegisterComponent<scene::MeshComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_mesh" ).c_str() ), ICON_MD_VIEW_IN_AR ), &InspectorPanel::DrawRenderComponentTab, "Rendering" );
+
+        RegisterComponent<scene::PrefabInstanceComponent>( "Prefab instance", &InspectorPanel::DrawPrefabComponentTab, "Core" );
 
         // Physics
         scene::ForEachExtendedPhysicsComponent( [&]<typename T>( const char *name ) {
@@ -5941,7 +5957,7 @@ namespace mikoto::editor {
         mTextEditor.SetShowWhitespaces( false );
     }
 
-    auto InspectorPanel::DrawComponents( scene::Entity *entity ) -> void {
+    auto InspectorPanel::DrawComponents( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !entity || !mState->mActiveScene ) {
@@ -5988,7 +6004,7 @@ namespace mikoto::editor {
         mPanelIsHovered = ImGui::IsWindowHovered();
         mPanelIsFocused = ImGui::IsWindowFocused();
 
-        if ( scene::Entity *selectedEntity{ mState->mSelectedEntity };
+        if ( scene::Actor *selectedEntity{ mState->mSelectedEntity };
             selectedEntity &&
             !IsPresent<GroupComponent>( selectedEntity ) ) {
             const core::u64 id{ selectedEntity->GetComponent<scene::TagComponent>().GetGuid() };
@@ -6002,12 +6018,12 @@ namespace mikoto::editor {
             DrawNameTextInput( selectedEntity );
 
             if ( selectedEntity ) {
-                // Groups are created through Scene::CreateGroup, not by changing
+                // Groups are created through World::CreateGroup, not by changing
                 // a tag. Dropdown indices therefore differ from EntityType values.
-                constexpr eastl::array<scene::EntityType, 10> types{
-                    scene::EntityType::eEmpty, scene::EntityType::eSound, scene::EntityType::eMaterial,
-                    scene::EntityType::eLight, scene::EntityType::eText, scene::EntityType::eMesh,
-                    scene::EntityType::eCamera, scene::EntityType::eCanvas, scene::EntityType::eScript, scene::EntityType::eTerrain
+                constexpr eastl::array<scene::ActorType, 10> types{
+                    scene::ActorType::eEmpty, scene::ActorType::eSound, scene::ActorType::eMaterial,
+                    scene::ActorType::eLight, scene::ActorType::eText, scene::ActorType::eMesh,
+                    scene::ActorType::eCamera, scene::ActorType::eCanvas, scene::ActorType::eScript, scene::ActorType::eTerrain
                 };
                 core::i32 type{ -1 };
 
@@ -6085,7 +6101,7 @@ namespace mikoto::editor {
         ImGui::End();
     }
 
-    auto InspectorPanel::DrawParticleSimulatorComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawParticleSimulatorComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         auto &simulator{ entity.GetComponent<scene::ParticleSimulatorComponent>() };
         auto &assets{ asset::AssetRegistryService::Get() };
@@ -6246,7 +6262,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto InspectorPanel::DrawCanvasComponentTab( scene::Entity &entity ) -> void {
+    auto InspectorPanel::DrawCanvasComponentTab( scene::Actor &entity ) -> void {
         auto &canvas = entity.GetComponent<scene::CanvasComponent>().GetCanvas();
         bool overlay = canvas.IsOverlay();
 

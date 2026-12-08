@@ -18,7 +18,7 @@
 #include <entt/entity/registry.hpp>
 
 #include <Scene/Component.hh>
-#include <Scene/Entity.hh>
+#include <Scene/Actor.hh>
 
 namespace mikoto::scene {
 
@@ -29,7 +29,7 @@ namespace mikoto::scene {
      * @returns True when the entity exists and owns ComponentType.
      */
     template<typename ComponentType>
-    MKT_NODISCARD static inline auto IsPresent( Entity *entity ) -> bool {
+    MKT_NODISCARD static inline auto IsPresent( Actor *entity ) -> bool {
         MKT_BEGIN_PROFILER();
         if ( entity == nullptr ) {
             return false;

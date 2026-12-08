@@ -90,7 +90,7 @@
 #include <Renderer/Core/TerrainGeneration.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Utility.hh>
 
 #include <Threading/Utility.hh>
@@ -1353,7 +1353,7 @@ namespace mikoto::physics {
         }
 
         // Resolve the new world transform of intermediate (nonphysical) parents too.
-        auto worldPose = [&]( auto &&self, scene::Entity *entity ) -> core::float4x4 {
+        auto worldPose = [&]( auto &&self, scene::Actor *entity ) -> core::float4x4 {
             if ( auto it = poses.find( entity->Get() ); it != poses.end() ) {
                 return it->second;
             }
@@ -1473,7 +1473,7 @@ namespace mikoto::physics {
         return it == mEntityBodies.end() ? "" : it->second.mError.c_str();
     }
 
-    auto PhysicsWorld::RemoveRigidBody( scene::Entity *entity ) -> void {
+    auto PhysicsWorld::RemoveRigidBody( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( entity ) {
@@ -1481,17 +1481,17 @@ namespace mikoto::physics {
         }
     }
 
-    auto PhysicsWorld::RemoveColliderBody( scene::Entity *entity ) -> void {
+    auto PhysicsWorld::RemoveColliderBody( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
         RemoveRigidBody( entity );
     }
 
-    auto PhysicsWorld::AddRigidBody( scene::Entity *entity ) -> void {
+    auto PhysicsWorld::AddRigidBody( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
         AddCollider( entity );
     }
 
-    auto PhysicsWorld::AddCollider( scene::Entity *entity ) -> void {
+    auto PhysicsWorld::AddCollider( scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         // Creation callbacks run before a newly created entity is registered in the scene.
@@ -1533,7 +1533,7 @@ namespace mikoto::physics {
         return mSimulationInfo->mPhysicsSystem.GetNumBodies();
     }
 
-    auto PhysicsWorld::GetScene() const -> scene::Scene * {
+    auto PhysicsWorld::GetScene() const -> scene::World * {
         MKT_BEGIN_PROFILER();
 
         return mScene;

@@ -223,7 +223,7 @@ namespace mikoto::editor {
             mSnapshot.sceneState = scene.IsPlaying() ? MKT_LOC( "stats_playing" ).c_str() : scene.IsSimulating() ? MKT_LOC( "stats_simulating" ).c_str()
                                                                                                                  : MKT_LOC( "stats_editing" ).c_str();
             const auto& registry = scene.GetRegistry();
-            mSnapshot.entities = scene.GetEntities().size();
+            mSnapshot.entities = scene.GetActors().size();
             mSnapshot.meshes = registry.view<scene::MeshComponent>().size();
             mSnapshot.lights = registry.view<scene::LightComponent>().size();
             mSnapshot.texts = registry.view<scene::TextComponent>().size();

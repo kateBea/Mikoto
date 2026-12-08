@@ -19,7 +19,7 @@
 
 #include <Renderer/Core/TerrainErosion.hh>
 #include <Scene/Component.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::editor {
 
@@ -59,7 +59,7 @@ namespace mikoto::editor {
 
     /** Shared authoring state; each completed mouse stroke is one undo operation. */
     struct TerrainToolState {
-        auto SetTarget( scene::Scene *scene, core::u64 entity ) -> void;
+        auto SetTarget( scene::World *scene, core::u64 entity ) -> void;
         auto BeginStroke( const scene::LandscapeComponent &landscape, core::f32 height ) -> void;
         auto EndStroke( const scene::LandscapeComponent &landscape ) -> void;
         auto Undo( scene::LandscapeComponent &landscape ) -> void;
@@ -70,7 +70,7 @@ namespace mikoto::editor {
         bool mStrokeActive{};
         core::f32 mFlattenHeight{};
         core::f32 mErosionElapsed{};
-        scene::SceneHandle mScene{};
+        scene::WorldHandle mScene{};
         core::u64 mEntity{};
         TerrainEditSnapshot mBefore{};
         eastl::vector<TerrainStroke> mHistory{};

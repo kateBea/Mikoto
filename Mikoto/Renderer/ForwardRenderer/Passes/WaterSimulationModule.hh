@@ -26,7 +26,7 @@
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -60,7 +60,7 @@ namespace mikoto::renderer {
         auto RegisterWaterSimulation( FrameGraph &graph, bool hdr = false ) -> void;
 
         auto SetCamera( const scene::Camera *camera ) -> void;
-        auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetScene( const scene::World *scene ) -> void;
 
     private:
         auto FilterWaterSimulators( CommandContext &ctx, core::Blackboard &blackboard ) -> void;
@@ -105,7 +105,7 @@ namespace mikoto::renderer {
         eastl::vector<FftPatch> mFftPatches{};
         eastl::vector<FftPatch> mUploadedSpectra{};
 
-        const scene::Scene *mScene{ nullptr };
+        const scene::World *mScene{ nullptr };
         const scene::Camera *mCamera{ nullptr };
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
     };

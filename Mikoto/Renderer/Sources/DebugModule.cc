@@ -49,7 +49,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Component.hh>
 
 namespace mikoto::renderer {
@@ -462,7 +462,7 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto DebugModule::SetScene( const scene::Scene* scene ) -> void {
+    auto DebugModule::SetScene( const scene::World* scene ) -> void {
         if ( mScene != scene ) {
             mArmatureModels.clear();
             mArmatureBones.clear();

@@ -20,7 +20,7 @@
 
 #include <Audio/AudioSource.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Component.hh>
 
 #include <ImGui/Utility.hh>

@@ -273,7 +273,7 @@ namespace mikoto::renderer {
         : mResolution{ resolution } {
     }
 
-    auto TerrainGenerationModule::SetScene( const scene::Scene *scene ) -> void {
+    auto TerrainGenerationModule::SetScene( const scene::World *scene ) -> void {
         if ( mScene != scene ) {
             mTerrains.clear();
             mLayerRequests.clear();

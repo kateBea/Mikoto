@@ -16,7 +16,7 @@
 
 #include <Material/SkyboxMaterial.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -99,7 +99,7 @@ namespace mikoto::renderer {
         mDepth = eastl::move( depth );
     }
 
-    auto CompatibilityRenderer::RecordScenePass( rhi::ICommandList* commands, const scene::Scene* scene ) -> bool {
+    auto CompatibilityRenderer::RecordScenePass( rhi::ICommandList* commands, const scene::World* scene ) -> bool {
         const auto environment{ mPasses->mEnvironment.Prepare( commands, dynamic_cast<const material::SkyboxMaterial*>( mSkybox.GetPtr() ),
             mEnvironmentEnabled ? mEnvironmentScale : 0.0f, mBackground == SceneBackgroundType::ePrefilterMap ? mSkyboxBlur : 0.0f ) };
 
@@ -188,7 +188,7 @@ namespace mikoto::renderer {
         return finalImage;
     }
 
-    auto CompatibilityRenderer::Render( const scene::Scene* scene ) -> void {
+    auto CompatibilityRenderer::Render( const scene::World* scene ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( scene != mRequestedScene ) {

@@ -23,14 +23,14 @@ namespace mikoto::scripting {
     /** @brief Owns one managed instance; the service shares its runtime and assembly context. */
     class DotnetScript final : public IScript {
     public:
-        explicit DotnetScript( filesystem::FileHandle file, scene::Entity *entity );
+        explicit DotnetScript( filesystem::FileHandle file, scene::Actor *entity );
 
         ~DotnetScript() override;
 
-        auto Start( scene::Scene &scene ) -> void override;
+        auto Start( scene::World &scene ) -> void override;
         auto Stop() -> void override;
         auto Update( float timeStep ) -> void override;
-        auto OnPhysicsEvent( const physics::ContactEvent &event, scene::Entity &other ) -> void override;
+        auto OnPhysicsEvent( const physics::ContactEvent &event, scene::Actor &other ) -> void override;
 
         /** @brief Queues replacement of this scene's managed assembly contexts.
          *
@@ -40,7 +40,7 @@ namespace mikoto::scripting {
         auto ReloadScript() -> void override;
 
         MKT_NODISCARD auto GetFile() const -> filesystem::FileHandle override;
-        MKT_NODISCARD auto GetEntity() const -> scene::Entity * override;
+        MKT_NODISCARD auto GetEntity() const -> scene::Actor * override;
         MKT_NODISCARD auto GetLanguage() const -> ScriptLanguage override;
 
         MKT_NODISCARD auto GetMetaData() const -> const ScriptClassMetadata& override;
@@ -56,13 +56,13 @@ namespace mikoto::scripting {
     private:
         // File ownership is independent of the borrowed scene entity.
         filesystem::FileHandle mFile{};
-        scene::Entity *mEntity{};
+        scene::Actor *mEntity{};
 
         ScriptClassMetadata mScriptMetadata{};
 
         // Borrowed only while registered; Stop clears these before service teardown.
         DotnetScriptingService *mService{};
-        scene::Scene *mScene{};
+        scene::World *mScene{};
         core::u64 mSessionID{};
         core::u64 mEntityID{};
         eastl::string mClassName{};

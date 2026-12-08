@@ -21,7 +21,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 

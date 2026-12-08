@@ -57,7 +57,7 @@ namespace mikoto::renderer {
     public:
         explicit DisplayEffectsModule( rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
@@ -76,7 +76,7 @@ namespace mikoto::renderer {
         auto SetChromaticAberration( const ChromaticAberrationSettings& settings ) -> void;
 
     private:
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         const scene::Camera* mCamera{};
         GeometryCullModule* mGeometryCullModule{};
         rhi::RenderResolution mResolution { rhi::RenderResolution::e1080P };

@@ -24,7 +24,7 @@
 #include <Core/Types.hh>
 #include <Core/Service.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/Script.hh>
 #include <Scripting/Dotnet/DotnetInterop.hh>
@@ -64,7 +64,7 @@ namespace mikoto::scripting {
          * @param entity Entity associated with the script asset.
          * @return Script handle, or an empty handle on failure.
          */
-        MKT_NODISCARD auto LoadScript( const filesystem::Path& path, scene::Entity* entity ) -> ScriptHandle;
+        MKT_NODISCARD auto LoadScript( const filesystem::Path& path, scene::Actor* entity ) -> ScriptHandle;
 
         /** @brief Compiles a source file or project without creating scene instances.
          *
@@ -87,7 +87,7 @@ namespace mikoto::scripting {
          *
          * @param scene Live scene to stop, before its native entities are destroyed.
          */
-        auto Stop( scene::Scene& scene ) -> void;
+        auto Stop( scene::World& scene ) -> void;
 
         /** @brief Reflects a script for the editor without running its lifecycle callbacks.
          * @param path Source or assembly path. @param className Optional qualified class name.
@@ -102,15 +102,15 @@ namespace mikoto::scripting {
         friend class DotnetScript;
 
         // Registration borrows scripts. Each script unregisters on Stop or destruction.
-        MKT_NODISCARD auto RegisterScript( scene::Scene& scene, DotnetScript& script ) -> core::u64;
+        MKT_NODISCARD auto RegisterScript( scene::World& scene, DotnetScript& script ) -> core::u64;
 
-        auto UnregisterScript( scene::Scene& scene, DotnetScript& script ) -> void;
+        auto UnregisterScript( scene::World& scene, DotnetScript& script ) -> void;
 
         // Establish the native callback scope for each individual managed invocation.
-        MKT_NODISCARD auto Execute( scene::Scene& scene, ManagedCommand command ) -> bool;
+        MKT_NODISCARD auto Execute( scene::World& scene, ManagedCommand command ) -> bool;
 
-        auto RequestReload( scene::Scene& scene ) -> void;
-        auto ProcessReload( scene::Scene& scene ) -> void;
+        auto RequestReload( scene::World& scene ) -> void;
+        auto ProcessReload( scene::World& scene ) -> void;
 
     private:
         struct Session {
@@ -120,7 +120,7 @@ namespace mikoto::scripting {
         };
 
         DotnetRuntimeState mRuntime{};
-        ankerl::unordered_dense::map<scene::Scene*, Session> mSessions{};
+        ankerl::unordered_dense::map<scene::World*, Session> mSessions{};
     };
 
     struct CompilationRecord {

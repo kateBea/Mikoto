@@ -17,7 +17,7 @@
 #include <Core/Profiler.hh>
 #include <Core/LocalizationService.hh>
 
-#include <Scene/Entity.hh>
+#include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
 #include <Scene/Component.hh>
 
@@ -28,7 +28,7 @@
 
 namespace mikoto::editor {
     template<typename Component>
-    static auto ComponentMenuItem( scene::Entity& entity, const ImGuiTextFilter& filter, core::cstr label, core::cstr translation = nullptr ) -> void {
+    static auto ComponentMenuItem( scene::Actor& entity, const ImGuiTextFilter& filter, core::cstr label, core::cstr translation = nullptr ) -> void {
         const eastl::string text{ translation ? MKT_LOC( translation ) : eastl::string{ label } };
 
         if ( !filter.PassFilter( text.c_str() ) ) {
@@ -60,7 +60,7 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
-    auto DrawAddComponentMenu( scene::Entity* entity ) -> void {
+    auto DrawAddComponentMenu( scene::Actor* entity ) -> void {
         if ( !entity ) {
             return;
         }

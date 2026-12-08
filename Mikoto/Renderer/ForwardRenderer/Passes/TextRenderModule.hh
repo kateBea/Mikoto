@@ -81,7 +81,7 @@ namespace mikoto::renderer {
     public:
         explicit TextRenderModule( renderer::rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::Scene* scene ) -> void;
+        auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto RegisterTextRender( FrameGraph& graph ) -> void;
 
@@ -112,7 +112,7 @@ namespace mikoto::renderer {
         };
 
     private:
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
         bool mReportedCapacity{};

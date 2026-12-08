@@ -41,7 +41,7 @@ namespace mikoto::renderer {
     };
 
 
-    auto VideoModule::PrepareFrame( const scene::Scene *scene ) -> u64 {
+    auto VideoModule::PrepareFrame( const scene::World *scene ) -> u64 {
         mFrames.clear();
         if ( !scene ) {
             return 0;

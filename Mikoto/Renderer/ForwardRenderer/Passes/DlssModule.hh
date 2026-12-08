@@ -24,7 +24,7 @@
 
 namespace mikoto::scene {
     class Camera;
-    class Scene;
+    class World;
 }
 
 namespace mikoto::renderer {
@@ -39,7 +39,7 @@ namespace mikoto::renderer {
         ~DlssModule();
 
         auto SetSettings( const DenoiserSettings &settings ) -> void;
-        auto Prepare( const scene::Scene *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void;
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void;
         auto RegisterPasses( FrameGraph &graph ) -> void;
 
         MKT_NODISCARD auto GetOutput() const -> FGTextureHandle;

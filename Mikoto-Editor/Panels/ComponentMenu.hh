@@ -16,11 +16,11 @@
 #define MIKOTO_PANELS_COMPONENT_MENU_HH
 
 namespace mikoto::scene {
-    class Entity;
+    class Actor;
 }
 
 namespace mikoto::editor {
-    auto DrawAddComponentMenu( scene::Entity* entity ) -> void;
+    auto DrawAddComponentMenu( scene::Actor* entity ) -> void;
 }
 
 #endif// MIKOTO_PANELS_COMPONENT_MENU_HH

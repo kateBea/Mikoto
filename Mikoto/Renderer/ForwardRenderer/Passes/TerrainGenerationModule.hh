@@ -24,7 +24,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -70,7 +70,7 @@ namespace mikoto::renderer {
     public:
         explicit TerrainGenerationModule( rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         auto RegisterTerrainGeneration( FrameGraph &graph ) -> void;
@@ -119,7 +119,7 @@ namespace mikoto::renderer {
         };
 
     private:
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
         BufferUploadBatch mUploads{};

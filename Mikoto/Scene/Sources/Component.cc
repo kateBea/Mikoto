@@ -43,8 +43,8 @@
 #include <Renderer/Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Entity.hh>
-#include <Scene/Scene.hh>
+#include <Scene/Actor.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
 
@@ -1028,7 +1028,7 @@ namespace mikoto::scene {
 
     auto RelationComponent::SetParent( core::u64 uid ) -> void {
         if ( mScene ) {
-            ( void )mScene->ReparentEntity( mEntityID, uid );
+            ( void )mScene->ReparentActor( mEntityID, uid );
         }
         else {
             mParent = uid ? eastl::make_optional( uid ) : eastl::nullopt;
@@ -1036,16 +1036,16 @@ namespace mikoto::scene {
     }
 
     auto GroupComponent::AddEntity( core::u64 entityID ) -> bool {
-        return mScene ? mScene->SetEntityGroup( entityID, mEntityID ) : mChildren.insert( entityID ).second;
+        return mScene ? mScene->SetActorGroup( entityID, mEntityID ) : mChildren.insert( entityID ).second;
     }
 
-    auto GroupComponent::RemoveEntity( core::u64 entityID ) -> void {
+    auto GroupComponent::RemoveActor( core::u64 entityID ) -> void {
         if ( !Contains( entityID ) ) {
             return;
         }
 
         if ( mScene ) {
-            ( void )mScene->SetEntityGroup( entityID, 0 );
+            ( void )mScene->SetActorGroup( entityID, 0 );
         }
         else {
             mChildren.erase( entityID );
@@ -1307,7 +1307,7 @@ namespace mikoto::scene {
     }
 
     auto TextureRenderComponent::Update(
-        Scene &scene, const CameraComponent &camera,
+        World &scene, const CameraComponent &camera,
         const core::float4x4 &cameraWorld,
         const material::MaterialHandle &source,
         core::f32 timeStep ) -> void {
@@ -2628,7 +2628,7 @@ namespace mikoto::scene {
         return *this;
     }
 
-    auto KeyframeAnimationComponent::ReadProperty( const Entity &entity, animation::KeyframeChannel channel ) -> core::float3 {
+    auto KeyframeAnimationComponent::ReadProperty( const Actor &entity, animation::KeyframeChannel channel ) -> core::float3 {
         const auto &transform{ entity.GetComponent<TransformComponent>() };
 
         switch ( channel ) {
@@ -2654,7 +2654,7 @@ namespace mikoto::scene {
         return result;
     }
 
-    auto KeyframeAnimationComponent::CaptureRest( const Entity &entity ) -> void {
+    auto KeyframeAnimationComponent::CaptureRest( const Actor &entity ) -> void {
         if ( mHasSnapshot ) {
             return;
         }
@@ -2676,7 +2676,7 @@ namespace mikoto::scene {
         mHasSnapshot = true;
     }
 
-    auto KeyframeAnimationComponent::Play( Entity &entity, bool preview ) -> void {
+    auto KeyframeAnimationComponent::Play( Actor &entity, bool preview ) -> void {
         mClip.Sanitize();
         CaptureRest( entity );
         mPreviewing = preview;
@@ -2704,7 +2704,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto KeyframeAnimationComponent::Stop( Entity &entity ) -> void {
+    auto KeyframeAnimationComponent::Stop( Actor &entity ) -> void {
         if ( mHasSnapshot ) {
             entity.GetComponent<TransformComponent>().SetTransform( mRestTransform );
 
@@ -2719,7 +2719,7 @@ namespace mikoto::scene {
         mFrame = 0.0;
     }
 
-    auto KeyframeAnimationComponent::Seek( Entity &entity, core::f64 frame ) -> void {
+    auto KeyframeAnimationComponent::Seek( Actor &entity, core::f64 frame ) -> void {
         mClip.Sanitize();
         CaptureRest( entity );
         mPreviewing = true;
@@ -2727,7 +2727,7 @@ namespace mikoto::scene {
         Apply( entity );
     }
 
-    auto KeyframeAnimationComponent::Update( Entity &entity, core::f64 seconds ) -> void {
+    auto KeyframeAnimationComponent::Update( Actor &entity, core::f64 seconds ) -> void {
         if ( !mPlaying ) {
             return;
         }
@@ -2740,7 +2740,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto KeyframeAnimationComponent::Apply( Entity &entity ) const -> void {
+    auto KeyframeAnimationComponent::Apply( Actor &entity ) const -> void {
         MKT_BEGIN_PROFILER();
         auto &transform{ entity.GetComponent<TransformComponent>() };
 

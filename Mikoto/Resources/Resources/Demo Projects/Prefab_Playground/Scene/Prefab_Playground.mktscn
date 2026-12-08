@@ -1,0 +1,1323 @@
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Prefab Playground",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Materials": [
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Checker Ground.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Checker Stairs.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Exhibit Plinth.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Sign Background.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Safety Stripe.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/IK Target.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Xbot Blue.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Xbot Gold.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  },
+  "Objects": [
+    {
+      "ID": 1,
+      "Type": 6,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          3.13,
+          8.17
+        ],
+        "Rotation": [
+          -20,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 60,
+        "Near": 0.05,
+        "Far": 180,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      }
+    },
+    {
+      "ID": 2,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Playground sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.95,
+            0.87
+          ],
+          "Intensity": 3,
+          "Direction": [
+            0.45,
+            -0.82,
+            -0.35
+          ],
+          "AngularRadius": 0.5,
+          "CastShadows": true
+        }
+      }
+    },
+    {
+      "ID": 3,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Large procedural checkerboard ground",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.15,
+          -1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          36,
+          0.5,
+          32
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 4,
+          "Type": 5,
+          "TagComponent": {
+            "Name": "Large procedural checkerboard ground / Mesh",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Local Transform": [
+              [
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                -1,
+                0
+              ],
+              [
+                0,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                1
+              ]
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 0
+          }
+        }
+      ],
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 144,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Animation_Playground/Assets/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "ID": 1065,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Player / Starts controlled",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.15,
+          3
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 1145,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "ID": 1066,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_6",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 1145
+              }
+            },
+            {
+              "ID": 1067,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_7",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 1145
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 1145,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
+        "ClassName": "PrefabCharacter",
+        "Properties": "{\"StartControlled\": true, \"SelectionOrder\": 0}"
+      },
+      "PrefabInstanceComponent": {
+        "Name": "Character Controller",
+        "PrefabPath": "../Assets/Prefabs/Character_Controller.mktprefab"
+      }
+    },
+    {
+      "ID": 2065,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Prefab copy A / Tab to control",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4,
+          0.15,
+          3
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 2145,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "ID": 2066,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_6",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 2145
+              }
+            },
+            {
+              "ID": 2067,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_7",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 2145
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 2145,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
+        "ClassName": "PrefabCharacter",
+        "Properties": "{\"StartControlled\": false, \"SelectionOrder\": 1}"
+      },
+      "PrefabInstanceComponent": {
+        "Name": "Character Controller",
+        "PrefabPath": "../Assets/Prefabs/Character_Controller.mktprefab"
+      }
+    },
+    {
+      "ID": 3065,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Prefab copy B / Tab to control",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4,
+          0.15,
+          3
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 3145,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "ID": 3066,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_6",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 3145
+              }
+            },
+            {
+              "ID": 3067,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_7",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 3145
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 3145,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
+        "ClassName": "PrefabCharacter",
+        "Properties": "{\"StartControlled\": false, \"SelectionOrder\": 2}"
+      },
+      "PrefabInstanceComponent": {
+        "Name": "Character Controller",
+        "PrefabPath": "../Assets/Prefabs/Character_Controller.mktprefab"
+      }
+    },
+    {
+      "ID": 5100,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "PREFAB GUIDE / Instruction wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 5101,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Dark instruction wall / Static body",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              2.75,
+              -4.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              25.0,
+              5.3,
+              0.32
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "ID": 5102,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Dark instruction wall / Mesh",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    -1,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 3
+              }
+            }
+          ],
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0
+          }
+        },
+        {
+          "ID": 5000,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "01 / A PREFAB IS A HIERARCHY",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -7.4,
+              4.75,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "01 / A PREFAB IS A HIERARCHY",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.32,
+            "WorldSize": 0.32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5001,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "01 / A PREFAB IS A HIERARCHY / Guide",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -7.4,
+              4.05,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Select a green package root in Hierarchy.\nExpand it: controller, visual and skinned\nmeshes are ordinary actors in this world.\nEach copy has fresh actor and animator IDs.\nMeshes and material assets remain shared.\nMove a copy: the others stay independent.",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.24,
+            "WorldSize": 0.24,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5002,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "02 / CREATE, SAVE AND SPAWN",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              4.75,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "02 / CREATE, SAVE AND SPAWN",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.32,
+            "WorldSize": 0.32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5003,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "02 / CREATE, SAVE AND SPAWN / Guide",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              4.05,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Right-click a root: Save hierarchy as prefab.\nChoose a .mktprefab file inside Assets.\nIn Explorer open Assets/Prefabs.\nDouble-click Character_Controller.mktprefab\nor drag it into Scene to append a copy.\nMove the new root with the usual gizmo.",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.24,
+            "WorldSize": 0.24,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5004,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "03 / DRIVE AND INSPECT",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.4,
+              4.75,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "03 / DRIVE AND INSPECT",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.32,
+            "WorldSize": 0.32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5005,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "03 / Instance workflow",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.4,
+              2.15,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Inspect Prefab instance for the source asset.\nLocal edits are saved in this world.\nSave hierarchy as prefab to update an asset.\nUnpack keeps every actor in the world.\nNested links and Apply/Revert are deferred.",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.21,
+            "WorldSize": 0.21,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5010,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "03 / Character controls / TAB to switch",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.4,
+              4.05,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "TAB switches Player / copy A / copy B\nWASD move / Shift run / Space jump\nRMB orbit / Wheel zoom / I foot IK / R reset\nOne character owns the shared Orbit camera.",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.24,
+            "WorldSize": 0.24,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5011,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "03 / Instance workflow heading",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.4,
+              2.72,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "INSTANCE WORKFLOW",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.26,
+            "WorldSize": 0.26,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        }
+      ]
+    }
+  ]
+}

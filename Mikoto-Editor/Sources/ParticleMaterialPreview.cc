@@ -28,15 +28,15 @@
 namespace mikoto::editor {
 
     ParticleMaterialPreview::ParticleMaterialPreview( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &ground ) {
-        mScene = eastl::make_unique<scene::Scene>( "Particle Material Preview" );
+        mScene = eastl::make_unique<scene::World>( "Particle Material Preview" );
 
-        auto *simulator{ mScene->CreateEntity( "Preview emitter" ) };
+        auto *simulator{ mScene->CreateActor( "Preview emitter" ) };
         mSimulator = simulator->Get();
         simulator->AddComponent<scene::ParticleSimulatorComponent>();
         simulator->GetComponent<scene::TransformComponent>().SetTranslation( { 0, renderer::kPreviewStageElevation, 0 } );
 
         if ( ground ) {
-            auto *entity{ mScene->CreateEntity( scene::EntityCreateInfo{ .mName = "Preview ground", .mModel = ground } ) };
+            auto *entity{ mScene->CreateActor( scene::ActorCreateInfo{ .mName = "Preview ground", .mModel = ground } ) };
             mGround = entity->Get();
             if ( ground->GetMeshNodeCount() != 1 || ground->GetMeshNode( 0 ).GetCollisionVertices().empty() ) {
                 MKT_THROW_RUNTIME_ERROR( "Particle material preview requires the cube prefab." );
@@ -64,12 +64,12 @@ namespace mikoto::editor {
             entity->GetComponent<scene::MaterialComponent>().SetMaterial( surface );
         }
 
-        auto *light{ mScene->CreateEntity( "Preview key light" ) };
+        auto *light{ mScene->CreateActor( "Preview key light" ) };
         mLight = light->Get();
         light->AddComponent<scene::LightComponent>();
 
         mPostProcess = core::Ref<material::PostProcessMaterial>::New( "Particle preview bloom" );
-        mScene->CreateEntity( "Preview post process" )->AddComponent<scene::PostProcessMaterialComponent>( mPostProcess );
+        mScene->CreateActor( "Preview post process" )->AddComponent<scene::PostProcessMaterialComponent>( mPostProcess );
         mScene->Update( 0.0f );
 
         mCamera.SetViewportSize( 1280, 720 );

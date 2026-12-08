@@ -53,7 +53,7 @@ namespace mikoto::project {
     // Scene loading remaps entity IDs. The editor camera lives outside that
     // scene, so persist its selected volume as a hierarchy path of names.
     // Ambiguous paths resolve to no volume rather than exposing the wrong zone.
-    MKT_NODISCARD static auto GetVolumePath( const scene::Scene *scene, core::u64 id ) -> YAML::Node {
+    MKT_NODISCARD static auto GetVolumePath( const scene::World *scene, core::u64 id ) -> YAML::Node {
         YAML::Node path{ YAML::NodeType::Sequence };
         const auto *entity{ scene ? scene->FindByID( id ) : nullptr };
         if ( !entity || !entity->HasComponent<scene::PostProcessVolumeComponent>() ) {
@@ -71,7 +71,7 @@ namespace mikoto::project {
         return path;
     }
 
-    MKT_NODISCARD static auto GetVolumeFromPath( const scene::Scene *scene, const YAML::Node &path ) -> core::u64 {
+    MKT_NODISCARD static auto GetVolumeFromPath( const scene::World *scene, const YAML::Node &path ) -> core::u64 {
         if ( !scene || !path || !path.IsSequence() || path.size() == 0 ) {
             return 0;
         }
@@ -92,7 +92,7 @@ namespace mikoto::project {
         return selected;
     }
 
-    MKT_NODISCARD static auto SerializeCameraSettings( const scene::SceneCamera &camera, const scene::Scene *scene ) -> YAML::Node {
+    MKT_NODISCARD static auto SerializeCameraSettings( const scene::SceneCamera &camera, const scene::World *scene ) -> YAML::Node {
         YAML::Node node;
         node["NavigationMode"] = camera.GetNavigationMode() == scene::CameraNavigationMode::eOrbit ? "Orbit" : "Fly";
         node["OrbitDistance"] = camera.GetOrbitDistance();
@@ -120,7 +120,7 @@ namespace mikoto::project {
         return node;
     }
 
-    MKT_NODISCARD static auto CaptureCameraSettings( const scene::Camera *camera, const scene::Scene *scene ) -> eastl::string {
+    MKT_NODISCARD static auto CaptureCameraSettings( const scene::Camera *camera, const scene::World *scene ) -> eastl::string {
         if ( const auto *sceneCamera{ dynamic_cast<const scene::SceneCamera *>( camera ) } ) {
             return YAML::Dump( SerializeCameraSettings( *sceneCamera, scene ) ).c_str();
         }
@@ -128,7 +128,7 @@ namespace mikoto::project {
         return {};
     }
 
-    static auto DeserializeCameraSettings( scene::SceneCamera &camera, const YAML::Node &node, const scene::Scene *scene ) -> void {
+    static auto DeserializeCameraSettings( scene::SceneCamera &camera, const YAML::Node &node, const scene::World *scene ) -> void {
         camera.ResetSettings();
         camera.ResetView();
         camera.SetAutoExposureSettings( {} );
@@ -516,9 +516,9 @@ namespace mikoto::project {
         return mScenePath;
     }
 
-    auto Project::SetMainCamera( const scene::Camera *camera, scene::Scene *scene ) -> void {
+    auto Project::SetMainCamera( const scene::Camera *camera, scene::World *scene ) -> void {
         if ( scene ) {
-            mCurrentScene = core::Ref<scene::Scene>{ scene };
+            mCurrentScene = core::Ref<scene::World>{ scene };
         }
         // Attachment follows RestoreMainCamera; establish the loaded view's baseline.
         if ( !mMainCamera ) {
@@ -533,7 +533,7 @@ namespace mikoto::project {
                ( mMainCamera && CaptureCameraSettings( mMainCamera, mCurrentScene.GetPtr() ) != mSerializedCameraSettings );
     }
 
-    auto Project::RestoreMainCamera( scene::Camera &camera, const scene::Scene *scene ) const -> void {
+    auto Project::RestoreMainCamera( scene::Camera &camera, const scene::World *scene ) const -> void {
         if ( auto *sceneCamera{ dynamic_cast<scene::SceneCamera *>( &camera ) } ) {
             std::ifstream input{ mLocation.GetPathTyped<std::filesystem::path>(), std::ios::binary };
 

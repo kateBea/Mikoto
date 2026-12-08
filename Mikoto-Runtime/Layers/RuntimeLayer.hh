@@ -54,7 +54,7 @@ namespace mikoto::runtime {
 
         platform::IWindow* mWindow{};
         project::Project* mProject{};
-        scene::Scene* mScene{};
+        scene::World* mScene{};
         scene::SceneCamera mCamera{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
         bool mPointerDown{};

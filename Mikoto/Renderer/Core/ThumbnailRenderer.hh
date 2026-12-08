@@ -29,7 +29,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Passes/ThumbnailPasses.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 

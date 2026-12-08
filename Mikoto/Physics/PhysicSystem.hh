@@ -42,7 +42,7 @@
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
 }
 
 namespace mikoto::physics {
@@ -59,8 +59,8 @@ namespace mikoto::physics {
         auto Shutdown() -> void override;
         auto Update(float dt) -> void override;
 
-        auto SetSimulationTarget( scene::Scene* scene ) -> void;
-        auto RemovePhysicsWorld( scene::Scene* scene ) -> void;
+        auto SetSimulationTarget( scene::World* scene ) -> void;
+        auto RemovePhysicsWorld( scene::World* scene ) -> void;
 
         MKT_NODISCARD auto GetDebugRenderer() const -> renderer::PhysicsDebugRenderer*;
         MKT_NODISCARD auto GetDebugRendererSimple() const -> renderer::PhysicsDebugRendererSimple*;
@@ -81,7 +81,7 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetBox3DEngine() const -> const PhysicsBox3D&;
 #endif
 
-        MKT_NODISCARD auto GetSimulationTarget() const -> scene::Scene *;
+        MKT_NODISCARD auto GetSimulationTarget() const -> scene::World *;
 
         ~PhysicSystem() override = default;
 
@@ -108,7 +108,7 @@ namespace mikoto::physics {
         eastl::unique_ptr<renderer::PhysicsDebugRenderer> mPhysicsDebugRenderer{};
         eastl::unique_ptr<renderer::PhysicsDebugRendererSimple> mPhysicsDebugRendererSimple{};
 
-        ankerl::unordered_dense::map<scene::Scene*, eastl::unique_ptr<PhysicsWorld>> mWorlds{};
+        ankerl::unordered_dense::map<scene::World*, eastl::unique_ptr<PhysicsWorld>> mWorlds{};
     };
 }
 

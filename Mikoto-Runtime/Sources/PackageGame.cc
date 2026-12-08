@@ -23,7 +23,7 @@
 
 #include <Filesystem/File.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <Application/PackageGame.hh>
 
@@ -104,7 +104,7 @@ namespace mikoto::runtime {
             for ( auto entry: node ) {
                 const auto& key{ entry.first.Scalar() };
                 const bool assetPath{ key == "MaterialPath" || key == "ModelPath" || key == "TexturePath" || key == "FontPath" ||
-                                      key == "ClipPath" || key == "ScriptPath" };
+                                      key == "ClipPath" || key == "ScriptPath" || key == "PrefabPath" || key == "HeightmapPath" || key == "SkeletonPath" };
 
                 if ( !assetPath ) {
                     RewriteSceneAssets( entry.second, paths, destination, visited, depth + 1 );
@@ -146,7 +146,8 @@ namespace mikoto::runtime {
 
             files.push_back( it->path() );
 
-            if ( filesystem::InferFileTypeFromPath( filesystem::Path{ it->path() } ) != filesystem::FileType::eMikoto_Scene && it->path().extension() != ".mktmtl" && it->path() != paths.mStartup ) {
+            if ( filesystem::InferFileTypeFromPath( filesystem::Path{ it->path() } ) != filesystem::FileType::eMikoto_Scene &&
+                 filesystem::InferFileTypeFromPath( filesystem::Path{ it->path() } ) != filesystem::FileType::eMikoto_Prefab && it->path().extension() != ".mktmtl" && it->path() != paths.mStartup ) {
                 continue;
             }
 
@@ -155,7 +156,7 @@ namespace mikoto::runtime {
             const bool materialFile{ it->path().extension() == ".mktmtl" };
 
             if ( !materialFile || document["Version"].as<core::i32>( 1 ) >= 2 ) {
-                scene::Scene::ConvertSceneAssetPaths( document, filesystem::Path{ it->path() }, false );
+                scene::World::ConvertSceneAssetPaths( document, filesystem::Path{ it->path() }, false );
             }
 
             const auto destination{ paths.mOutput / "Game" / fs::relative( it->path(), paths.mSource ) };

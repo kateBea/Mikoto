@@ -32,8 +32,8 @@
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetScriptSource.hh>
 
-#include <Scene/Scene.hh>
-#include <Scene/Entity.hh>
+#include <Scene/World.hh>
+#include <Scene/Actor.hh>
 
 #include <ImGui/TextEditor.hh>
 
@@ -73,18 +73,18 @@ namespace mikoto::editor {
         auto BlankSpacePopupMenu() -> void;
         /** @brief Draws the entity creation actions shared by the toolbar and context menu. */
         auto DrawCreateMenu() -> void;
-        auto CreateGroup( scene::Entity* container = nullptr ) -> void;
+        auto CreateGroup( scene::Actor* container = nullptr ) -> void;
         auto BuildVisibleRows() -> void;
         auto ObserveScene() -> void;
         auto OnHierarchyChanged( bool structureChanged ) -> void;
-        auto BeginRename( scene::Entity& entity ) -> void;
+        auto BeginRename( scene::Actor& entity ) -> void;
         auto DrawRenameInput( scene::TagComponent& tag, const ImVec2& position ) -> void;
         auto DrawNodeTree( const VisibleRow& row, float rowHeight ) -> void;
         auto AcceptEntityDrop( core::u64 targetID ) -> void;
         /** @brief Draws column headings, the active scene root and its visible entity rows. */
         auto DrawSceneHierarchy() -> void;
 
-        auto OnEntityRightClickMenu( scene::Entity* entity ) -> void;
+        auto OnEntityRightClickMenu( scene::Actor* entity ) -> void;
 
         MKT_NODISCARD auto HasActiveFilter() const -> bool;
         auto BuildSearchResults() -> void;
@@ -93,18 +93,18 @@ namespace mikoto::editor {
         auto RefreshProjectScripts() -> void;
         auto DrawScriptEditor() -> void;
         auto OpenScriptEditor( const filesystem::Path& path ) -> void;
-        auto DrawTextMenu( scene::Entity* entity = nullptr ) -> void;
-        auto DrawAudioMenu( scene::Entity* entity = nullptr ) -> void;
-        auto DrawVideoMenu( scene::Entity* entity = nullptr ) -> void;
-        auto DrawTerrainMenu( scene::Entity* parent = nullptr ) -> void;
-        auto DrawPrefabMenu( scene::Entity* root = nullptr ) -> void;
-        auto DrawModelLoadMenu( scene::Entity* root = nullptr ) -> void;
-        auto DrawCanvasMenu( scene::Entity* root = nullptr ) -> void;
-        auto DrawLightMenuItems( scene::Entity* root = nullptr ) const -> void;
+        auto DrawTextMenu( scene::Actor* entity = nullptr ) -> void;
+        auto DrawAudioMenu( scene::Actor* entity = nullptr ) -> void;
+        auto DrawVideoMenu( scene::Actor* entity = nullptr ) -> void;
+        auto DrawTerrainMenu( scene::Actor* parent = nullptr ) -> void;
+        auto DrawPrefabMenu( scene::Actor* root = nullptr ) -> void;
+        auto DrawModelLoadMenu( scene::Actor* root = nullptr ) -> void;
+        auto DrawCanvasMenu( scene::Actor* root = nullptr ) -> void;
+        auto DrawLightMenuItems( scene::Actor* root = nullptr ) const -> void;
 
-        auto AddEntityWithModel( scene::Entity* root = nullptr ) -> void;
-        auto AddEntityWithModel( eastl::string_view uri, scene::Entity* root = nullptr ) -> void;
-        auto AddEntityWithModel( const asset::AssetRef<asset::Model>& model, scene::Entity* root = nullptr ) -> void;
+        auto AddEntityWithModel( scene::Actor* root = nullptr ) -> void;
+        auto AddEntityWithModel( eastl::string_view uri, scene::Actor* root = nullptr ) -> void;
+        auto AddEntityWithModel( const asset::AssetRef<asset::Model>& model, scene::Actor* root = nullptr ) -> void;
 
     private:
         EditorState* mEditorState{};
@@ -124,7 +124,7 @@ namespace mikoto::editor {
         double mNextScriptRefresh{};
 
         ImGuiTextFilter mSearchFilter{};
-        scene::EntityType mTypeFilter{ scene::EntityType::eCount };
+        scene::ActorType mTypeFilter{ scene::ActorType::eCount };
         SortOrder mSortOrder{ SortOrder::eIgnore };
 
         ankerl::unordered_dense::set<core::u64> mSearchResults{};
@@ -151,7 +151,7 @@ namespace mikoto::editor {
         bool mFocusRename{};
 
         bool mIsEntityCreateQueued{};
-        scene::EntityCreateInfo mEntityCreateInfo{};
+        scene::ActorCreateInfo mEntityCreateInfo{};
     };
 }// namespace mikoto::editor
 

@@ -30,7 +30,7 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 namespace mikoto::renderer {
 
     using namespace core;
@@ -41,7 +41,7 @@ namespace mikoto::renderer {
         : mResolution{ resolution } {
     }
 
-    auto GuiModule::SetScene( const scene::Scene* scene ) -> void {
+    auto GuiModule::SetScene( const scene::World* scene ) -> void {
         mScene = scene;
     }
 

@@ -31,6 +31,7 @@
 
 #include <Assets/Utility.hh>
 #include <Assets/AssetRegistryService.hh>
+#include <Assets/Prefab.hh>
 
 #include <Material/Utility.hh>
 #include <Material/TextMaterial.hh>
@@ -46,6 +47,7 @@
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/IconsFontAwesome6.h>
 #include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/IconsMaterialDesignIcons.h>
 
 #include <Panels/ContentBrowserPanel.hh>
 
@@ -915,13 +917,14 @@ namespace mikoto::editor {
 
         ImGui::PushID( entry.mPath.GetC_Str() );
         const bool audio{ asset::IsFileAudio( entry.mPath ) };
+        const bool prefabAsset{ entry.mType == filesystem::FileType::eMikoto_Prefab };
         const bool csharp{ entry.mType == filesystem::FileType::eCSharp || entry.mType == filesystem::FileType::eCSharpProject };
         const IconType iconType{ audio ? IconType::eAudioFile : GetFileIcon( entry.mType ) };
         const bool image{ asset::IsFileImage( entry.mType ) };
         const bool model{ asset::IsFileModel( entry.mType ) };
         const bool material{ entry.mType == filesystem::FileType::eMikoto_Material };
 
-        renderer::rhi::TextureHandle iconTexture{ csharp ? renderer::rhi::TextureHandle{} : mIconTextures.at( iconType ) };
+        renderer::rhi::TextureHandle iconTexture{ csharp || prefabAsset ? renderer::rhi::TextureHandle{} : mIconTextures.at( iconType ) };
         renderer::rhi::TextureHandle thumbnail{};
 
         // Use the file icon until a generated preview is available.
@@ -983,8 +986,8 @@ namespace mikoto::editor {
             }
             else {
                 auto* font{ ImGui::GetFont() };
-                const core::cstr glyph{ csharp ? ICON_MD_CODE : ICON_MD_INSERT_DRIVE_FILE };
-                const core::f32 fontSize{ csharp ? cardWidth * kCardCodeGlyphScale : ImGui::GetFontSize() };
+                const core::cstr glyph{ prefabAsset ? ICON_MDI_PACKAGE_VARIANT_CLOSED : csharp ? ICON_MD_CODE : ICON_MD_INSERT_DRIVE_FILE };
+                const core::f32 fontSize{ csharp || prefabAsset ? cardWidth * kCardCodeGlyphScale : ImGui::GetFontSize() };
                 const ImVec2 glyphSize{ font->CalcTextSizeA( fontSize, cardWidth, 0.0f, glyph ) };
                 const ImVec2 position{ minimum.x + ( cardWidth - glyphSize.x ) * 0.5f, minimum.y + ( cardWidth - glyphSize.y ) * 0.5f };
                 drawList->AddText( font, fontSize, position, ImGui::GetColorU32( ImGuiCol_Text ), glyph );
@@ -1043,6 +1046,17 @@ namespace mikoto::editor {
                     mEditorState->mOpenParticle( entry.mPath );
                 }
             }
+            else if ( entry.mType == filesystem::FileType::eMikoto_Prefab && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                if ( mEditorState->mActiveScene && !mEditorState->mRuntimeActive ) {
+                    try {
+                        asset::Prefab prefab{};
+                        prefab.Deserialize( entry.mPath );
+                        mEditorState->SelectEntity( prefab.Instantiate( *mEditorState->mActiveScene ) );
+                    } catch ( const std::exception &error ) {
+                        MKT_CORE_LOGGER_ERROR( "Cannot instantiate prefab '{}': {}", entry.mPath.GetC_Str(), error.what() );
+                    }
+                }
+            }
             else if ( entry.mType == filesystem::FileType::eMikoto_Scene && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 if ( mEditorState->mOpenScene ) {
                     mEditorState->mOpenScene( entry.mPath );
@@ -1055,16 +1069,18 @@ namespace mikoto::editor {
             }
         }
 
+        const bool prefab{ entry.mType == filesystem::FileType::eMikoto_Prefab };
         const bool scene{ entry.mType == filesystem::FileType::eMikoto_Scene };
         const bool project{ entry.mType == filesystem::FileType::eMikoto_Project };
         const bool video{ entry.mType == filesystem::FileType::eMp4 };
 
-        if ( ( image || model || material || scene || project || video ) && ImGui::BeginDragDropSource() ) {
+        if ( ( image || model || material || prefab || scene || project || video ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
             const core::cstr payloadType{ image ? "CONTENT_BROWSER_TEXT_IMAGE" : model  ? "CONTENT_BROWSER_TEXT_MODEL"
                                                                              : material ? "CONTENT_BROWSER_TEXT_MATERIAL"
+                                                                             : prefab   ? "CONTENT_BROWSER_TEXT_PREFAB"
                                                                              : scene    ? "CONTENT_BROWSER_TEXT_SCENE"
                                                                              : video    ? "CONTENT_BROWSER_VIDEO"
                                                                                         : "CONTENT_BROWSER_TEXT_PROJECT" };

@@ -18,7 +18,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -31,19 +31,19 @@ namespace mikoto::renderer {
     // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiScene.h
     class SceneRenderState final : public core::INonCopyable, public core::INonMoveable, public core::RevisionTracked {
     public:
-        explicit SceneRenderState( const scene::Scene& scene );
+        explicit SceneRenderState( const scene::World& scene );
 
         // Future preparation compares this token with the last prepared revision.
         // Advancing frames alone does not invalidate unchanged scene data.
         auto Invalidate() -> void;
 
-        MKT_NODISCARD auto GetScene() const -> const scene::Scene&;
+        MKT_NODISCARD auto GetScene() const -> const scene::World&;
 
         ~SceneRenderState();
 
     private:
         // Borrowed source; the scene must outlive this state and its views.
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
 
         // TODO: Own persistent instance/material/light buffers, shared deformation
         // and acceleration data. Graph-local handles and bindings remain separate.

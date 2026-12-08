@@ -72,7 +72,7 @@ namespace mikoto::renderer {
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
 
-        auto Render( const scene::Scene *scene ) -> void override;
+        auto Render( const scene::World *scene ) -> void override;
 
         auto SetMainCamera( const scene::SceneCamera *camera ) -> void override;
         auto SetCullingDebugCamera( const scene::Camera *camera ) -> void override;
@@ -187,17 +187,17 @@ namespace mikoto::renderer {
 
         // Refreshes binding membership, then queries each unique material only
         // when its existing RevisionTracked revision changes.
-        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::Scene *scene ) -> bool;
-        auto UpdateRenderRequirements( const scene::Scene *scene ) -> void;
+        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
+        auto UpdateRenderRequirements( const scene::World *scene ) -> void;
         MKT_NODISCARD auto RebuildRenderState() -> bool;
-        auto BindSceneToPasses( const scene::Scene *scene ) -> bool;
+        auto BindSceneToPasses( const scene::World *scene ) -> bool;
         MKT_NODISCARD auto GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6>;
-        auto PreparePathTracingFrame( const scene::Scene *scene, const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool;
-        auto PrepareRasterFrame( const scene::Scene *scene, const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void;
+        auto PreparePathTracingFrame( const scene::World *scene, const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool;
+        auto PrepareRasterFrame( const scene::World *scene, const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void;
 
         // Settings that can change without rebuilding graph resources.
         auto ApplyFrameSettings() -> void;
-        auto PrepareSurfaceEnvironmentFrame( const scene::Scene *scene, bool atmosphereChanged ) -> void;
+        auto PrepareSurfaceEnvironmentFrame( const scene::World *scene, bool atmosphereChanged ) -> void;
 
         // A missing size means NGX is still warming/busy; retain the current
         // image and retry without blocking the render thread.
@@ -205,7 +205,7 @@ namespace mikoto::renderer {
 
     private:
         rhi::IGpuDevice *mDevice{};
-        const scene::Scene *mLastRenderedScene{};
+        const scene::World *mLastRenderedScene{};
         core::u64 mVideoRevision{};
         asset::ShaderLibrary *mShaderLibrary{};
 
@@ -310,7 +310,7 @@ namespace mikoto::renderer {
             bool mNeedsSubsurface{};
         };
 
-        const scene::Scene *mRequirementScene{};
+        const scene::World *mRequirementScene{};
         eastl::shared_ptr<SceneGeometryCache> mRequirementCache{};
         core::RevisionTracked::Revision mRequirementChangesRevision{};
         core::u64 mRequirementFrame{};

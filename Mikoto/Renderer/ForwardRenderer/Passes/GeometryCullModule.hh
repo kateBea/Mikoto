@@ -38,7 +38,7 @@
 #include <Renderer/Core/MeshRenderData.hh>
 #include <Renderer/Core/SparseBufferUpload.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Wind.hh>
 
 namespace mikoto::renderer {
@@ -367,7 +367,7 @@ namespace mikoto::renderer {
         // Register after the seed depth prepass and before any final geometry consumers.
         auto RegisterOcclusionCullPass( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
 
-        auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetScene( const scene::World *scene ) -> void;
         auto SetFoliageWindEnabled( bool enabled ) -> void;
 
         auto SetCamera( const scene::Camera *camera ) -> void;
@@ -539,7 +539,7 @@ namespace mikoto::renderer {
         // Storage still grows with the active payload rather than reserving the full budget.
         static constexpr core::usize kSkinningCacheSizeMB{ 512 };
 
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
         GeometryAllocator mGeometryAllocator{};

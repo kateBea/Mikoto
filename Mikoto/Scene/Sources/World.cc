@@ -77,8 +77,8 @@
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Entity.hh>
-#include <Scene/Scene.hh>
+#include <Scene/Actor.hh>
+#include <Scene/World.hh>
 #include <Scene/Utility.hh>
 
 #include <Scripting/Script.hh>
@@ -285,7 +285,7 @@ namespace mikoto::scene {
         }
     }
 
-    static auto SerializePhysicsComponents( const Entity &entity, YAML::Emitter &emitter ) -> void {
+    static auto SerializePhysicsComponents( const Actor &entity, YAML::Emitter &emitter ) -> void {
         ForEachExtendedPhysicsComponent( [&]<typename T>( const char *name ) {
             if ( entity.HasComponent<T>() ) {
                 emitter << YAML::Key << name << YAML::Value << WritePhysicsValue( entity.GetComponent<T>() );
@@ -293,7 +293,7 @@ namespace mikoto::scene {
         } );
     }
 
-    static auto DeserializePhysicsComponents( Entity &entity, const YAML::Node &node ) -> void {
+    static auto DeserializePhysicsComponents( Actor &entity, const YAML::Node &node ) -> void {
         ForEachExtendedPhysicsComponent( [&]<typename T>( const char *name ) {
             if ( const auto child{ node[name] } ) {
                 T value{};
@@ -303,7 +303,7 @@ namespace mikoto::scene {
         } );
     }
 
-    static auto CopyPhysicsComponents( const Entity &source, Entity &destination ) -> void {
+    static auto CopyPhysicsComponents( const Actor &source, Actor &destination ) -> void {
         ForEachExtendedPhysicsComponent( [&]<typename T>( const char * ) {
             if ( source.HasComponent<T>() ) {
                 auto &copy{ destination.AddComponent<T>( source.GetComponent<T>() ) };
@@ -353,7 +353,7 @@ namespace mikoto::scene {
         }
     }
 
-    static auto RemapPhysicsEntities( Entity &entity, const std::function<core::u64( core::u64 )> &remap ) -> void {
+    static auto RemapPhysicsEntities( Actor &entity, const std::function<core::u64( core::u64 )> &remap ) -> void {
         ForEachExtendedPhysicsComponent( [&]<typename T>( const char * ) {
             if ( entity.HasComponent<T>() ) {
                 RemapValue( entity.GetComponent<T>(), remap );
@@ -388,7 +388,7 @@ namespace mikoto::scene {
         core::f32 renderer::AtmosphereSettings::*mValue{};
     };
 
-    using SceneMaterialIDs = ankerl::unordered_dense::map<const material::SurfaceMaterial *, core::u32>;
+    using ActorMaterialIDs = ankerl::unordered_dense::map<const material::SurfaceMaterial *, core::u32>;
 
     static constexpr eastl::array<AtmosphereField, 14> kAtmosphereFields{ { { "PlanetRadius", &renderer::AtmosphereSettings::mPlanetRadius },
         { "AtmosphereHeight", &renderer::AtmosphereSettings::mAtmosphereHeight },
@@ -1134,89 +1134,157 @@ namespace mikoto::scene {
 
     // A scene stores file references while retaining material sharing within that scene.
     // Materials without a source file receive a companion .mktmtl asset.
-    class SceneMaterialFiles {
+    class ActorMaterialFiles {
     public:
-        explicit SceneMaterialFiles( const filesystem::Path &sceneFile, bool copyMaterials = false )
-            : mSceneFile{ sceneFile }, mCopyMaterials{ copyMaterials } {
+        explicit ActorMaterialFiles( const filesystem::Path &sceneFile, bool copyMaterials = false );
+
+        explicit ActorMaterialFiles( eastl::vector<material::MaterialHandle> &materials );
+
+        auto SetRetainedMaterials( const eastl::vector<material::MaterialHandle> *materials ) -> void;
+
+        auto SetSharedMaterialAssets( bool enabled ) -> void;
+
+        auto Save( const material::MaterialHandle &material ) -> filesystem::Path;
+
+        auto Load( const YAML::Node &reference ) -> material::MaterialHandle;
+
+        auto ImportLegacy( const YAML::Node &data, const char *type ) -> material::MaterialHandle;
+
+    private:
+        auto CreatePath() const -> filesystem::Path;
+
+        eastl::vector<material::MaterialHandle> *mCapturedMaterials{};
+        const eastl::vector<material::MaterialHandle> *mRetainedMaterials{};
+        filesystem::Path mSceneFile{};
+        bool mCopyMaterials{};
+        bool mShareMaterialAssets{};
+        ankerl::unordered_dense::map<const material::IMaterial *, filesystem::Path> mSaved{};
+        ankerl::unordered_dense::map<eastl::string, material::MaterialHandle> mLoaded{};
+    };
+
+
+    ActorMaterialFiles::ActorMaterialFiles( const filesystem::Path &sceneFile, bool copyMaterials )
+        : mSceneFile{ sceneFile },
+          mCopyMaterials{ copyMaterials } {
+    }
+
+    ActorMaterialFiles::ActorMaterialFiles( eastl::vector<material::MaterialHandle> &materials )
+        : mCapturedMaterials{ &materials } {
+    }
+
+    auto ActorMaterialFiles::SetRetainedMaterials( const eastl::vector<material::MaterialHandle> *materials ) -> void {
+        mRetainedMaterials = materials;
+    }
+
+    auto ActorMaterialFiles::SetSharedMaterialAssets( bool enabled ) -> void {
+        mShareMaterialAssets = enabled;
+    }
+
+    auto ActorMaterialFiles::Save( const material::MaterialHandle &material ) -> filesystem::Path {
+        if ( const auto found{ mSaved.find( material.GetPtr() ) }; found != mSaved.end() ) {
+            return found->second;
         }
 
-        auto Save( const material::MaterialHandle &material ) -> filesystem::Path {
-            if ( const auto found{ mSaved.find( material.GetPtr() ) }; found != mSaved.end() ) {
-                return found->second;
-            }
-
-            auto source{ mCopyMaterials ? material::CloneMaterial( *material ) : material };
-            auto path{ material::GetMaterialSourcePath( *source ) };
-
-            if ( path.IsEmpty() ) {
-                path = CreatePath();
-            }
-
-            source->Serialize( path );
+        if ( mCapturedMaterials ) {
+            const filesystem::Path path{ string::Format( "@material:{}", mCapturedMaterials->size() ) };
+            mCapturedMaterials->push_back( material );
             mSaved.emplace( material.GetPtr(), path );
             return path;
         }
 
-        auto Load( const YAML::Node &reference ) -> material::MaterialHandle {
-            const filesystem::Path path{ reference["MaterialPath"].as<std::string>().c_str() };
-            const eastl::string key{ path.ToAbsolute().GetC_Str() };
+        auto source{ mCopyMaterials ? material::CloneMaterial( *material ) : material };
+        auto path{ material::GetMaterialSourcePath( *source ) };
 
-            if ( const auto found{ mLoaded.find( key ) }; found != mLoaded.end() ) {
-                return found->second;
-            }
-
-            auto material{ material::LoadMaterial( filesystem::FileHandle::New( path ) ) };
-            mLoaded.emplace( key, material );
-            return material;
+        if ( path.IsEmpty() ) {
+            path = CreatePath();
         }
 
-        auto ImportLegacy( const YAML::Node &data, const char *type ) -> material::MaterialHandle {
-            // Migrate the old envelope unchanged; only the material interprets its properties.
-            YAML::Node root{};
+        source->Serialize( path );
+        mSaved.emplace( material.GetPtr(), path );
+        return path;
+    }
 
-            if ( data["Version"] && data["Material"] ) {
-                root = YAML::Clone( data );
-            }
-            else {
-                root["Version"] = 1;
-                root["Type"] = type;
-                root["Name"] = data["Name"].as<std::string>( type );
-                root["Material"] = YAML::Clone( data );
-            }
+    auto ActorMaterialFiles::Load( const YAML::Node &reference ) -> material::MaterialHandle {
+        const filesystem::Path path{ reference["MaterialPath"].as<std::string>().c_str() };
+        const eastl::string_view text{ path.GetC_Str() };
 
-            const auto path{ CreatePath() };
-            YAML::Emitter emitter{};
-            emitter << root;
+        if ( text.starts_with( "@material:" ) ) {
+            const auto index{ std::stoull( std::string{ text.substr( 10 ).data(), text.size() - 10 } ) };
 
-            if ( !emitter.good() ) {
-                MKT_THROW_RUNTIME_ERROR( "Could not migrate embedded scene material." );
+            if ( !mRetainedMaterials || index >= mRetainedMaterials->size() ) {
+                MKT_THROW_RUNTIME_ERROR( "Missing retained prefab material." );
             }
 
-            filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( path ) };
-
-            if ( file.IsEmpty() ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot open migrated scene material for writing." );
-            }
-
-            file->Write( emitter.c_str() );
-            return material::LoadMaterial( file );
+            return ( *mRetainedMaterials )[index];
         }
 
-    private:
-        auto CreatePath() const -> filesystem::Path {
-            const auto scenePath{ mSceneFile.ToAbsolute().GetPathTyped<std::filesystem::path>() };
-            const auto directory{ scenePath.parent_path() / ( scenePath.stem().string() + ".materials" ) };
-            std::filesystem::create_directories( directory );
-            const auto name{ mCopyMaterials ? string::Format( "Material_{}.mktmtl", mSaved.size() )
-                                            : string::Format( "{}.mktmtl", core::as<core::u64>( math::random::Guid{} ) ) };
-            return filesystem::Path{ ( directory / name.c_str() ).string().c_str() };
+        const eastl::string key{ path.ToAbsolute().GetC_Str() };
+
+        if ( const auto found{ mLoaded.find( key ) }; found != mLoaded.end() ) {
+            return found->second;
         }
 
-        filesystem::Path mSceneFile{};
-        bool mCopyMaterials{};
-        ankerl::unordered_dense::map<const material::IMaterial *, filesystem::Path> mSaved{};
-        ankerl::unordered_dense::map<eastl::string, material::MaterialHandle> mLoaded{};
-    };
+        material::MaterialHandle material{};
+
+        if ( mShareMaterialAssets ) {
+            // Prefab instances share file-backed material assets through the normal
+            // registry cache. World replacement keeps its existing snapshot policy.
+            const auto materialAsset{ asset::AssetRegistryService::Get()->LoadAsset<asset::Material>( path ) };
+
+            if ( !materialAsset ) {
+                MKT_THROW_RUNTIME_ERROR( "Cannot load the prefab material asset." );
+            }
+
+            material = materialAsset->GetResource();
+        }
+        else {
+            material = material::LoadMaterial( filesystem::FileHandle::New( path ) );
+        }
+
+        mLoaded.emplace( key, material );
+        return material;
+    }
+
+    auto ActorMaterialFiles::ImportLegacy( const YAML::Node &data, const char *type ) -> material::MaterialHandle {
+        // Migrate the old envelope unchanged; only the material interprets its properties.
+        YAML::Node root{};
+
+        if ( data["Version"] && data["Material"] ) {
+            root = YAML::Clone( data );
+        }
+        else {
+            root["Version"] = 1;
+            root["Type"] = type;
+            root["Name"] = data["Name"].as<std::string>( type );
+            root["Material"] = YAML::Clone( data );
+        }
+
+        const auto path{ CreatePath() };
+        YAML::Emitter emitter{};
+        emitter << root;
+
+        if ( !emitter.good() ) {
+            MKT_THROW_RUNTIME_ERROR( "Could not migrate embedded scene material." );
+        }
+
+        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( path ) };
+
+        if ( file.IsEmpty() ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot open migrated scene material for writing." );
+        }
+
+        file->Write( emitter.c_str() );
+        return material::LoadMaterial( file );
+    }
+
+    auto ActorMaterialFiles::CreatePath() const -> filesystem::Path {
+        const auto scenePath{ mSceneFile.ToAbsolute().GetPathTyped<std::filesystem::path>() };
+        const auto directory{ scenePath.parent_path() / ( scenePath.stem().string() + ".materials" ) };
+        std::filesystem::create_directories( directory );
+        const auto name{ mCopyMaterials ? string::Format( "Material_{}.mktmtl", mSaved.size() )
+                                        : string::Format( "{}.mktmtl", core::as<core::u64>( math::random::Guid{} ) ) };
+        return filesystem::Path{ ( directory / name.c_str() ).string().c_str() };
+    }
 
 #define MKT_SERIALIZE_COMPONENT_IF_PRESENT( TYPE, KEY_NAME )       \
     if ( root->HasComponent<TYPE>() ) {                            \
@@ -1305,7 +1373,7 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const TextureRenderComponent &component, YAML::Emitter &emitter, const Scene &scene ) -> void {
+    static auto SerializeComponent( const TextureRenderComponent &component, YAML::Emitter &emitter, const World &scene ) -> void {
         YAML::Node node{};
         node["Resolution"] = core::as<core::u32>( component.GetResolution() );
         node["RenderRate"] = core::as<core::u32>( component.GetRenderRate() );
@@ -1342,7 +1410,7 @@ namespace mikoto::scene {
     }
 
     template<typename T>
-    static auto SerializeVolumeComponent( const T &component, YAML::Emitter &emitter, SceneMaterialFiles &materials ) -> void {
+    static auto SerializeVolumeComponent( const T &component, YAML::Emitter &emitter, ActorMaterialFiles &materials ) -> void {
         emitter << YAML::BeginMap;
         emitter << YAML::Key << "Shape" << YAML::Value << core::as<core::u32>( component.GetShape() );
         emitter << YAML::Key << "Dimensions" << YAML::Value << component.GetDimensions();
@@ -1381,7 +1449,7 @@ namespace mikoto::scene {
     }
 
     template<typename T>
-    static auto ReadVolumeComponent( const YAML::Node &node, SceneMaterialFiles &materials ) -> T {
+    static auto ReadVolumeComponent( const YAML::Node &node, ActorMaterialFiles &materials ) -> T {
         T result{};
         result.SetShape( core::as<decltype( result.GetShape() )>( node["Shape"].as<core::u32>( 0 ) ) );
 
@@ -1612,7 +1680,7 @@ namespace mikoto::scene {
         emitter << YAML::EndMap;
     }
 
-    static auto SerializeComponent( const WaterRenderComponent &water, YAML::Emitter &emitter, SceneMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const WaterRenderComponent &water, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         const auto size{ water.GetPlaneDimensions() }, resolution{ water.GetPlaneResolution() };
         const auto debugColor{ water.GetDebugPreviewColor() };
         const auto &appearance{ water.GetAppearance() };
@@ -1833,7 +1901,7 @@ namespace mikoto::scene {
     }
 
 
-    static auto SerializeComponent( const TextComponent &textComponent, YAML::Emitter &emitter, SceneMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const TextComponent &textComponent, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << YAML::BeginMap;
 
@@ -1870,7 +1938,7 @@ namespace mikoto::scene {
     }
 
 
-    static auto SerializeComponent( const SkyLightComponent &sky, YAML::Emitter &emitter, SceneMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const SkyLightComponent &sky, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         emitter << YAML::BeginMap
                 << YAML::Key << "Enabled" << YAML::Value << sky.IsEnabled()
                 << YAML::Key << "Source" << YAML::Value << core::as<core::u32>( sky.GetSource() )
@@ -1886,7 +1954,7 @@ namespace mikoto::scene {
         emitter << YAML::EndMap;
     }
 
-    static auto SerializeComponent( SkyboxMaterialComponent component, YAML::Emitter &emitter, SceneMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( SkyboxMaterialComponent component, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         MKT_BEGIN_PROFILER();
         YAML::Node node{};
 
@@ -1897,7 +1965,7 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const PostProcessMaterialComponent &component, YAML::Emitter &emitter, SceneMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const PostProcessMaterialComponent &component, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         YAML::Node node{};
         node["CameraEntityID"] = component.GetCameraEntityID();
 
@@ -1908,7 +1976,7 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const PostProcessVolumeComponent &component, YAML::Emitter &emitter, SceneMaterialFiles &materialFiles ) -> void {
+    static auto SerializeComponent( const PostProcessVolumeComponent &component, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
         auto node{ SerializePostProcessVolume( component.GetSettings() ) };
         node["SceneMaterialEntityID"] = component.GetSceneMaterialEntityID();
         if ( const auto material{ component.GetMaterial() } ) {
@@ -2114,8 +2182,8 @@ namespace mikoto::scene {
         emitter << component.mClip.EncodeKeyframeClip();
     }
 
-    static auto SerializeNode( YAML::Emitter &emitter, const Entity *root, const Scene &scene,
-        SceneMaterialIDs &materialIDs, YAML::Node &materials, SceneMaterialFiles &materialFiles ) -> void {
+    static auto SerializeNode( YAML::Emitter &emitter, const Actor *root, const World &scene,
+        ActorMaterialIDs &materialIDs, YAML::Node &materials, ActorMaterialFiles &materialFiles ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( root == nullptr ) {
@@ -2137,6 +2205,14 @@ namespace mikoto::scene {
             }
 
             emitter << YAML::EndSeq << YAML::EndMap;
+        }
+
+        if ( root->HasComponent<PrefabInstanceComponent>() ) {
+            const auto &prefab{ root->GetComponent<PrefabInstanceComponent>() };
+            emitter << YAML::Key << "PrefabInstanceComponent" << YAML::Value << YAML::BeginMap;
+            emitter << YAML::Key << "PrefabPath" << YAML::Value << prefab.GetSourcePath().GetC_Str();
+            emitter << YAML::Key << "Name" << YAML::Value << prefab.GetPrefabName().data();
+            emitter << YAML::EndMap;
         }
 
         // Tag and Transform components are always present
@@ -2288,6 +2364,200 @@ namespace mikoto::scene {
         emitter << YAML::EndMap;
     }
 
+    static auto GetAuthoredWorldTransform( const World &world, const Actor &actor ) -> core::float4x4 {
+        core::float4x4 transform{ 1.0f };
+        const Actor *current{ &actor };
+
+        while ( current ) {
+            const auto *preview{ current->HasComponent<KeyframeAnimationComponent>()
+                ? &current->GetComponent<KeyframeAnimationComponent>() : nullptr };
+            const auto local{ preview && preview->IsPreviewing() ? preview->GetRestTransform()
+                : current->GetComponent<TransformComponent>().GetTransform() };
+            transform = local * transform;
+            const auto parent{ current->GetComponent<RelationComponent>().GetParent() };
+            current = parent ? world.FindByID( *parent ) : nullptr;
+        }
+
+        return transform;
+    }
+
+    auto World::CaptureHierarchy( const Actor &root ) const -> ActorArchive {
+        const auto rootID{ root.GetComponent<TagComponent>().GetGuid() };
+
+        if ( FindByID( rootID ) != &root ) {
+            MKT_THROW_INVALID_ARGUMENT( "Prefab root belongs to another world." );
+        }
+
+        // Like PackedScene/Flax's serialized object cache, keep records rather than
+        // a second live simulation: https://docs.godotengine.org/en/stable/classes/class_packedscene.html
+        // https://github.com/FlaxEngine/FlaxEngine/blob/master/Source/Engine/Level/Prefabs/Prefab.cpp
+        ankerl::unordered_dense::set<core::u64> included{};
+        eastl::vector<const Actor *> actors{ &root };
+
+        for ( core::usize index{}; index < actors.size(); ++index ) {
+            const auto *actor{ actors[index] };
+            const auto id{ actor->GetComponent<TagComponent>().GetGuid() };
+
+            if ( !included.insert( id ).second ) {
+                continue;
+            }
+
+            if ( actor != &root && actor->HasComponent<PrefabInstanceComponent>() ) {
+                MKT_THROW_RUNTIME_ERROR( "Unpack nested prefab instances before capturing this hierarchy." );
+            }
+
+            for ( const auto child: actor->GetComponent<RelationComponent>().GetChildren() ) {
+                actors.push_back( FindByID( child ) );
+            }
+
+            if ( actor->HasComponent<GroupComponent>() ) {
+                for ( const auto child: actor->GetComponent<GroupComponent>().GetChildren() ) {
+                    actors.push_back( FindByID( child ) );
+                }
+            }
+        }
+
+        ActorArchive archive{};
+        ActorMaterialFiles materialFiles{ archive.mMaterials };
+        ActorMaterialIDs materialIDs{};
+        YAML::Node materials{ YAML::NodeType::Sequence };
+        YAML::Emitter emitter{};
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Version" << YAML::Value << 5;
+        emitter << YAML::Key << "Scene" << YAML::Value << root.GetComponent<TagComponent>().GetTag().c_str();
+        emitter << YAML::Key << "PrefabRoot" << YAML::Value << rootID;
+        emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto id: included ) {
+            const auto *actor{ FindByID( id ) };
+            const auto parent{ actor->GetComponent<RelationComponent>().GetParent().value_or( 0 ) };
+
+            if ( actor == &root || !included.contains( parent ) ) {
+                // Group members can be transform roots. Their logical ownership
+                // remains in GroupComponent rather than inventing transform parents.
+                SerializeNode( emitter, actor, *this, materialIDs, materials, materialFiles );
+            }
+        }
+
+        emitter << YAML::EndSeq;
+        emitter << YAML::Key << "Materials" << YAML::Value << materials;
+        emitter << YAML::EndMap;
+        archive.mDocument = YAML::Load( emitter.c_str() );
+
+        const auto stripRootLink = [&]( auto &&self, YAML::Node node ) -> void {
+            if ( node["ID"].as<core::u64>() == rootID ) {
+                node.remove( "PrefabInstanceComponent" );
+            }
+
+            for ( auto child: node["Children"] ) {
+                self( self, child );
+            }
+        };
+
+        for ( auto actor: archive.mDocument["Objects"] ) {
+            stripRootLink( stripRootLink, actor );
+        }
+
+        // A group can own actors whose transform parents are elsewhere. A prefab
+        // needs one physical root so placement and later runtime movement affect
+        // the complete instance. Keep nested folders as organizational groups.
+        YAML::Node rootNode{};
+        eastl::vector<YAML::Node> detachedRoots{};
+
+        for ( auto actor: archive.mDocument["Objects"] ) {
+            if ( actor["ID"].as<core::u64>() == rootID ) {
+                rootNode.reset( actor );
+            }
+            else {
+                detachedRoots.push_back( actor );
+            }
+        }
+
+        if ( root.HasComponent<GroupComponent>() ) {
+            rootNode.remove( "GroupComponent" );
+            rootNode["Type"] = core::as<core::i32>( ActorType::eEmpty );
+        }
+
+        if ( !detachedRoots.empty() ) {
+            const auto rootWorld{ GetAuthoredWorldTransform( *this, root ) };
+
+            if ( glm::determinant( rootWorld ) == 0.0f ) {
+                MKT_THROW_INVALID_ARGUMENT( "A prefab containing detached group members needs an invertible root transform." );
+            }
+
+            const auto inverseRoot{ glm::inverse( rootWorld ) };
+
+            for ( auto actor: detachedRoots ) {
+                const auto *source{ FindByID( actor["ID"].as<core::u64>() ) };
+                auto transform{ source->GetComponent<TransformComponent>() };
+                transform.SetTransform( inverseRoot * GetAuthoredWorldTransform( *this, *source ) );
+                YAML::Emitter local{};
+                SerializeComponent( transform, local );
+                actor["TransformComponent"] = YAML::Load( local.c_str() );
+                rootNode["Children"].push_back( actor );
+            }
+        }
+
+        YAML::Node objects{ YAML::NodeType::Sequence };
+        objects.push_back( rootNode );
+        archive.mDocument["Objects"] = objects;
+        archive.RebuildMetadata();
+        return archive;
+    }
+
+    auto World::InstantiateHierarchy( const ActorArchive &archive, Actor *parent,
+        const eastl::optional<core::float4x4> &rootTransform ) -> Actor * {
+        if ( parent && FindByID( parent->GetComponent<TagComponent>().GetGuid() ) != parent ) {
+            MKT_THROW_INVALID_ARGUMENT( "Prefab parent belongs to another world." );
+        }
+
+        // Validate mutable archive data at the public boundary before touching the world.
+        auto checked{ archive };
+        checked.RebuildMetadata();
+        auto document{ YAML::Clone( archive.mDocument ) };
+        document["PrefabRoot"] = checked.mRootActorID;
+        return LoadActorDocument( document, archive.mSourcePath, &archive.mMaterials, true, parent, rootTransform );
+    }
+
+    auto ActorArchive::GetStorageDocument( const filesystem::Path &filename ) const -> YAML::Node {
+        auto document{ YAML::Clone( mDocument ) };
+        ActorMaterialFiles materials{ filename, true };
+        const auto resolve = [&]( auto &&self, YAML::Node node ) -> void {
+            if ( node.IsMap() ) {
+                for ( const auto &entry: node ) {
+                    const auto key{ entry.first.as<std::string>() };
+
+                    if ( key == "MaterialPath" ) {
+                        const auto text{ entry.second.as<std::string>() };
+
+                        if ( text.starts_with( "@material:" ) ) {
+                            const auto index{ std::stoull( text.substr( 10 ) ) };
+
+                            if ( index >= mMaterials.size() ) {
+                                MKT_THROW_RUNTIME_ERROR( "Missing retained prefab material." );
+                            }
+
+                            node[key] = materials.Save( mMaterials[index] ).GetC_Str();
+                        }
+                    }
+                    else {
+                        self( self, entry.second );
+                    }
+                }
+            }
+            else if ( node.IsSequence() ) {
+                for ( auto entry: node ) {
+                    self( self, entry );
+                }
+            }
+        };
+
+        resolve( resolve, document );
+        World::ConvertSceneAssetPaths( document, filename, true );
+        document["RelativeAssetPaths"] = true;
+        return document;
+    }
+
     static auto OnSkyboxMaterialAdded( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
         auto &sbComponent{ reg.get<SkyboxMaterialComponent>( e ) };
@@ -2354,7 +2624,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void {
+    auto World::ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void {
         MKT_BEGIN_PROFILER();
         const auto directory{ std::filesystem::absolute( sceneFile.GetPathTyped<std::filesystem::path>() ).parent_path() };
 
@@ -2380,10 +2650,10 @@ namespace mikoto::scene {
 
                     if ( name == "MaterialPath" || name == "ModelPath" ||
                          name == "FontPath" || name == "ClipPath" || name == "ScriptPath" ||
-                         name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" ) {
+                         name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" ) {
                         const auto text{ entry.second.as<std::string>( "" ) };
 
-                        if ( text.empty() ) {
+                        if ( text.empty() || text.starts_with( "@material:" ) ) {
                             continue;
                         }
 
@@ -2414,15 +2684,15 @@ namespace mikoto::scene {
         visit( visit, node, 0 );
     }
 
-    auto Scene::SetCompressionEnabled( bool enabled ) -> void {
+    auto World::SetCompressionEnabled( bool enabled ) -> void {
         mCompressionEnabled = enabled;
     }
 
-    auto Scene::IsCompressionEnabled() const -> bool {
+    auto World::IsCompressionEnabled() const -> bool {
         return mCompressionEnabled;
     }
 
-    auto Scene::GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path {
+    auto World::GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path {
         if ( filename.IsEmpty() ) {
             MKT_THROW_INVALID_ARGUMENT( "Cannot save a scene to an empty path." );
         }
@@ -2442,16 +2712,16 @@ namespace mikoto::scene {
         return filesystem::Path{ native };
     }
 
-    auto Scene::Serialize( const filesystem::Path &filename ) const -> void {
+    auto World::Serialize( const filesystem::Path &filename ) const -> void {
         MKT_BEGIN_PROFILER();
         Serialize( filesystem::FileService::Get()->CreateNewFile( GetSavePath( filename ) ) );
     }
 
-    auto Scene::SerializeText( const filesystem::Path &filename, bool copyMaterials ) const -> eastl::string {
+    auto World::SerializeText( const filesystem::Path &filename, bool copyMaterials ) const -> eastl::string {
         MKT_BEGIN_PROFILER();
         YAML::Emitter emitter{};
-        SceneMaterialIDs materialIDs{};
-        SceneMaterialFiles materialFiles{ filename, copyMaterials };
+        ActorMaterialIDs materialIDs{};
+        ActorMaterialFiles materialFiles{ filename, copyMaterials };
         YAML::Node materials{ YAML::NodeType::Sequence };
 
         emitter << YAML::BeginMap;
@@ -2480,7 +2750,7 @@ namespace mikoto::scene {
         return eastl::string{ output.c_str() };
     }
 
-    auto Scene::Serialize( filesystem::FileHandle file ) const -> void {
+    auto World::Serialize( filesystem::FileHandle file ) const -> void {
         MKT_BEGIN_PROFILER();
 
         if ( file.IsEmpty() ) {
@@ -2497,20 +2767,42 @@ namespace mikoto::scene {
         file->Write( SerializeText( target ), mCompressionEnabled ? filesystem::FileCompression::eZstd : filesystem::FileCompression::eNone );
     }
 
-    auto Scene::Deserialize( filesystem::FileHandle file ) -> void {
+    auto World::Deserialize( filesystem::FileHandle file ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( file.IsEmpty() ) {
             return;
         }
 
+        constexpr core::usize kMaximumWorldBytes{ 1024ull * 1024 * 1024 };
+        auto data{ YAML::Load( file->GetDecodedContents( kMaximumWorldBytes ).c_str() ) };
+
+        if ( data["RelativeAssetPaths"].as<bool>( false ) ) {
+            ConvertSceneAssetPaths( data, file->GetPath(), false );
+        }
+
+        ( void )LoadActorDocument( data, file->GetPath(), nullptr, false );
+        SetCompressionEnabled( file->GetCompression() == filesystem::FileCompression::eZstd );
+    }
+
+    auto World::LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
+        const eastl::vector<material::MaterialHandle> *retainedMaterials, bool append,
+        Actor *parent, const eastl::optional<core::float4x4> &rootTransform ) -> Actor * {
+        MKT_BEGIN_PROFILER();
+
+        if ( mLoadingActorArchive ) {
+            MKT_THROW_RUNTIME_ERROR( "Actor archives cannot be instantiated recursively during reconstruction." );
+        }
+
+        eastl::vector<core::u64> createdActors{};
+        eastl::vector<core::u64> registeredAnimators{};
         auto &scene{ *this };
         struct Record {
             YAML::Node mPhysicsNode{};
             core::u64 mFileID{};
             eastl::vector<core::u64> mGroupMembers{};
             core::i32 mParent{ -1 };
-            EntityType mType{ EntityType::eEmpty };
+            ActorType mType{ ActorType::eEmpty };
             eastl::string mName;
             bool mActive{ true };
             TransformComponent mTransform{};
@@ -2575,14 +2867,6 @@ namespace mikoto::scene {
         };
 
         try {
-            // Bound decoded input before YAML allocation, regardless of compressed disk size.
-            constexpr core::usize kMaximumSceneBytes{ 1024ull * 1024 * 1024 };
-            auto data = YAML::Load( file->GetDecodedContents( kMaximumSceneBytes ).c_str() );
-
-            if ( data["RelativeAssetPaths"].as<bool>( false ) ) {
-                ConvertSceneAssetPaths( data, file->GetPath(), false );
-            }
-
             if ( !data.IsMap() || !data["Scene"] || !data["Objects"].IsSequence() ) {
                 MKT_THROW_RUNTIME_ERROR( "Scene requires Scene and Objects fields." );
             }
@@ -2593,7 +2877,9 @@ namespace mikoto::scene {
                 MKT_THROW_RUNTIME_ERROR( "Unsupported scene version." );
             }
 
-            SceneMaterialFiles materialFiles{ file->GetPath() };
+            ActorMaterialFiles materialFiles{ sourcePath };
+            materialFiles.SetRetainedMaterials( retainedMaterials );
+            materialFiles.SetSharedMaterialAssets( append );
             eastl::vector<material::MaterialHandle> materials{};
 
             if ( version >= 2 ) {
@@ -2670,16 +2956,16 @@ namespace mikoto::scene {
                     // Preserve the numeric IDs used by existing scene files.
                     const auto type{ object["Type"].as<int>() };
 
-                    if ( type < 0 || type >= static_cast<int>( EntityType::eCount ) ) {
+                    if ( type < 0 || type >= static_cast<int>( ActorType::eCount ) ) {
                         MKT_THROW_RUNTIME_ERROR(
                             string::Format( "Invalid entity type {} for '{}'.", type, record.mName ) );
                     }
 
-                    record.mType = core::as<EntityType>( type );
+                    record.mType = core::as<ActorType>( type );
                 }
 
                 if ( const auto group{ object["GroupComponent"] } ) {
-                    if ( record.mType != EntityType::eGrouping || !group["Members"].IsSequence() || version < 5 ) {
+                    if ( record.mType != ActorType::eGrouping || !group["Members"].IsSequence() || version < 5 ) {
                         MKT_THROW_RUNTIME_ERROR( "Invalid group component." );
                     }
 
@@ -3558,7 +3844,7 @@ namespace mikoto::scene {
                     MKT_THROW_RUNTIME_ERROR( "Duplicate scene entity ID." );
                 }
 
-                if ( record.mParent >= 0 && records[record.mParent].mType == EntityType::eGrouping ) {
+                if ( record.mParent >= 0 && records[record.mParent].mType == ActorType::eGrouping ) {
                     MKT_THROW_RUNTIME_ERROR( "Groups cannot be transform parents; use group membership." );
                 }
             }
@@ -3611,32 +3897,31 @@ namespace mikoto::scene {
                 MKT_THROW_RUNTIME_ERROR( "Cyclic group hierarchy." );
             }
 
-            scene.SetState( SceneState::eIdle );
-            scene.Clear();
-            scene.SetCompressionEnabled( file->GetCompression() == filesystem::FileCompression::eZstd );
-            scene.SetEnvironmentLightingSource( core::as<EnvironmentLightingSource>( environmentSource ) );
-            scene.SetAtmosphereSettings( atmosphereSettings );
-            scene.SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
-            scene.SetName( name.c_str() );
+            if ( !append ) {
+                scene.SetState( WorldState::eIdle );
+                scene.Clear();
+                scene.SetEnvironmentLightingSource( core::as<EnvironmentLightingSource>( environmentSource ) );
+                scene.SetAtmosphereSettings( atmosphereSettings );
+                scene.SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
+                scene.SetName( name.c_str() );
+            }
 
-            eastl::vector<Entity *> entities{};
-            ankerl::unordered_dense::map<core::u64, core::u64> animatorIDs{};
-            struct PendingAnimators {
-                eastl::vector<core::u64> mIDs{};
-                bool mCommitted{};
+            // Scripts must not execute while siblings and cross-references are incomplete.
+            // UpdatePlaying loads them on the next world update after reconstruction.
+            mLoadingActorArchive = true;
+            createdActors.reserve( records.size() );
+            registeredAnimators.reserve( records.size() );
+            bool hasMainCamera{};
 
-                ~PendingAnimators() {
-                    MKT_BEGIN_PROFILER();
-                    // Some animators are registered before their owning entity
-                    // exists. Roll them back if any later load operation fails.
-                    if ( !mCommitted ) {
-                        for ( const core::u64 id: mIDs ) {
-                            animation::AnimationSystem::Get()->UnregisterAnimation( id );
-                        }
-                    }
+            if ( append ) {
+                for ( const auto handle: mRegistry.view<CameraComponent>() ) {
+                    hasMainCamera |= mRegistry.get<CameraComponent>( handle ).IsMainCamera();
                 }
-            } pendingAnimators{};
-            pendingAnimators.mIDs.reserve( records.size() );
+            }
+
+            eastl::vector<Actor *> entities{};
+            entities.reserve( records.size() );
+            ankerl::unordered_dense::map<core::u64, core::u64> animatorIDs{};
 
             // Runtime animator IDs are process-local. Rebuild them once per model
             // instance and reconnect every skinned child to the new owner.
@@ -3649,7 +3934,7 @@ namespace mikoto::scene {
                     }
 
                     const core::u64 id{ animation::AnimationSystem::Get()->RegisterAnimation( record.mAnimatorModel ) };
-                    pendingAnimators.mIDs.push_back( id );
+                    registeredAnimators.push_back( id );
                     animatorIDs.emplace( savedID, id );
 
                     auto *animator{ animation::AnimationSystem::Get()->GetAnimator( id ) };
@@ -3685,13 +3970,20 @@ namespace mikoto::scene {
             }
 
             for ( const auto &record: records ) {
-                EntityCreateInfo info;
+                ActorCreateInfo info;
                 info.mName = record.mName;
                 info.mEntityType = record.mType;
                 info.mRoot = record.mParent < 0 ? nullptr : entities.at( record.mParent );
-                auto *entity = scene.CreateEntityDefault( info );
+                auto *entity = scene.CreateActorDefault( info );
 
                 entities.push_back( entity );
+                createdActors.push_back( entity->GetComponent<TagComponent>().GetGuid() );
+
+                if ( const auto prefab{ record.mPhysicsNode["PrefabInstanceComponent"] } ) {
+                    entity->AddComponent<PrefabInstanceComponent>(
+                        filesystem::Path{ prefab["PrefabPath"].as<std::string>( "" ).c_str() },
+                        prefab["Name"].as<std::string>( "Prefab" ).c_str() );
+                }
 
                 if ( !record.mStreamingModelPath.IsEmpty() ) {
                     ResumeModelCreation( entity->GetComponent<TagComponent>().GetGuid(),
@@ -3761,7 +4053,9 @@ namespace mikoto::scene {
                         }
                     }
 
-                    cameraComponent.SetMainCamera( node["Main"].as<bool>( true ) );
+                    const bool mainCamera{ node["Main"].as<bool>( true ) && ( !append || !hasMainCamera ) };
+                    cameraComponent.SetMainCamera( mainCamera );
+                    hasMainCamera |= mainCamera;
                     cameraComponent.SetFixedAspectRatio( node["FixedAspect"].as<bool>( false ) );
                     cameraComponent.SetGamma( node["Gamma"].as<core::f32>( 2.0f ) );
                     cameraComponent.SetExposure( node["Exposure"].as<core::f32>( 2.0f ) );
@@ -3944,6 +4238,22 @@ namespace mikoto::scene {
                     area.SetEmissionSourceEntityID( found == fileEntities.end() ? 0 : entities[found->second]->GetComponent<TagComponent>().GetGuid() );
                 }
 
+                const auto remapAudio = [&]( core::u64 id ) -> core::u64 {
+                    const auto found{ fileEntities.find( id ) };
+                    return found == fileEntities.end() ? 0 : entities[found->second]->GetComponent<TagComponent>().GetGuid();
+                };
+
+                if ( entity->HasComponent<AudioSourceComponent>() ) {
+                    auto &audio{ entity->GetComponent<AudioSourceComponent>() };
+                    audio.mOutputID = remapAudio( audio.mOutputID );
+                }
+
+                if ( entity->HasComponent<AudioMixerGroupComponent>() ) {
+                    auto &group{ entity->GetComponent<AudioMixerGroupComponent>() };
+                    group.mMixerID = remapAudio( group.mMixerID );
+                    group.mOutputID = remapAudio( group.mOutputID );
+                }
+
                 RemapPhysicsEntities( *entity, [&]( core::u64 id ) -> core::u64 {
                     if ( id == 0 ) {
                         return 0;
@@ -3961,11 +4271,29 @@ namespace mikoto::scene {
 
             for ( core::usize index{}; index < records.size(); ++index ) {
                 if ( groupParents[index] >= 0 ) {
-                    if ( !scene.SetEntityGroup( entities[index]->GetComponent<TagComponent>().GetGuid(),
+                    if ( !scene.SetActorGroup( entities[index]->GetComponent<TagComponent>().GetGuid(),
                              entities[groupParents[index]]->GetComponent<TagComponent>().GetGuid() ) ) {
                         MKT_THROW_RUNTIME_ERROR( "Cannot restore group membership." );
                     }
                 }
+            }
+
+            Actor *root{ entities.empty() ? nullptr : entities.front() };
+
+            if ( append ) {
+                const auto rootIndex{ fileEntities.at( data["PrefabRoot"].as<core::u64>() ) };
+                root = entities[rootIndex];
+                const auto rootID{ root->GetComponent<TagComponent>().GetGuid() };
+
+                if ( parent && !ReparentActor( rootID, parent->GetComponent<TagComponent>().GetGuid() ) ) {
+                    MKT_THROW_RUNTIME_ERROR( "Cannot parent the prefab instance." );
+                }
+
+                if ( rootTransform ) {
+                    root->GetComponent<TransformComponent>().SetTransform( *rootTransform );
+                }
+
+                root->AddComponent<PrefabInstanceComponent>( sourcePath, name.c_str() );
             }
 
             scene.UpdateWorldTransformations();
@@ -3974,14 +4302,26 @@ namespace mikoto::scene {
                 scene.mPhysicsWorld->Synchronize();
             }
 
-            pendingAnimators.mCommitted = true;
+            mLoadingActorArchive = false;
+            return root;
         } catch ( const std::exception &error ) {
-            MKT_CORE_LOGGER_ERROR( "Cannot load scene '{}': {}", file->GetPath().GetC_Str(), error.what() );
+            // Only actors created by this import are removed, including logical group members.
+            // Reverse order keeps component teardown independent of archive parent ordering.
+            for ( auto it{ createdActors.rbegin() }; it != createdActors.rend(); ++it ) {
+                ( void )DestroyActorSingle( *it );
+            }
+
+            for ( const auto id: registeredAnimators ) {
+                animation::AnimationSystem::Get()->UnregisterAnimation( id );
+            }
+
+            mLoadingActorArchive = false;
+            MKT_CORE_LOGGER_ERROR( "Cannot load actor archive '{}': {}", sourcePath.GetC_Str(), error.what() );
             throw;
         }
     }
 
-    auto Scene::Deserialize( const filesystem::Path &filename ) -> void {
+    auto World::Deserialize( const filesystem::Path &filename ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( filename.IsEmpty() || !std::filesystem::is_regular_file( filename.GetPathTyped<std::filesystem::path>() ) ) {
@@ -3991,7 +4331,7 @@ namespace mikoto::scene {
         Deserialize( filesystem::FileHandle::New( filename ) );
     }
 
-    auto SceneSerializer::Serialize( const core::ISerializable *serializable, const filesystem::Path &saveFilePath ) -> void {
+    auto WorldSerializer::Serialize( const core::ISerializable *serializable, const filesystem::Path &saveFilePath ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !serializable || saveFilePath.IsEmpty() ) {
@@ -4001,14 +4341,14 @@ namespace mikoto::scene {
         serializable->Serialize( saveFilePath );
     }
 
-    auto SceneSerializer::Deserialize( const filesystem::Path &saveFilePath ) -> core::Ref<core::ISerializable> {
+    auto WorldSerializer::Deserialize( const filesystem::Path &saveFilePath ) -> core::Ref<core::ISerializable> {
         MKT_BEGIN_PROFILER();
 
         if ( saveFilePath.IsEmpty() ) {
             return core::Ref<core::ISerializable>::CreateEmpty();
         }
 
-        core::Ref<core::ISerializable> result{ core::Ref<Scene>::New() };
+        core::Ref<core::ISerializable> result{ core::Ref<World>::New() };
         result->Deserialize( saveFilePath );
         return result;
     }
@@ -4016,7 +4356,7 @@ namespace mikoto::scene {
     // https://skypjack.github.io/entt/index.html
 
 
-    auto Scene::UpdateWorldTransforms( eastl::span<const core::usize> parents,
+    auto World::UpdateWorldTransforms( eastl::span<const core::usize> parents,
         eastl::span<const mikoto::core::float4x4> localTransforms,
         eastl::span<mikoto::core::float4x4> worldTransforms,
         eastl::span<core::u8> dirty ) -> core::usize {
@@ -4045,26 +4385,26 @@ namespace mikoto::scene {
         return updated;
     }
 
-    Scene::Scene( const eastl::string_view name, bool compressOnSave )
+    World::World( const eastl::string_view name, bool compressOnSave )
         : mName{ name },
           mCompressionEnabled{ compressOnSave },
           mHierarchySignal{ eastl::make_shared<HierarchySignal>() } {
-        mRegistry.on_construct<TransformComponent>().connect<&Scene::OnTransformStorageChanged>( this );
-        mRegistry.on_destroy<TransformComponent>().connect<&Scene::OnTransformStorageChanged>( this );
+        mRegistry.on_construct<TransformComponent>().connect<&World::OnTransformStorageChanged>( this );
+        mRegistry.on_destroy<TransformComponent>().connect<&World::OnTransformStorageChanged>( this );
 
         // Renderer views compare the shared cache's revision. Observe structural
         // changes once instead of revalidating every cached entity in every view.
         const auto observeGeometry = [this]<typename Component>() {
-            mRegistry.on_construct<Component>().template connect<&Scene::OnGeometryMembershipChanged>( this );
-            mRegistry.on_destroy<Component>().template connect<&Scene::OnGeometryMembershipChanged>( this );
+            mRegistry.on_construct<Component>().template connect<&World::OnGeometryMembershipChanged>( this );
+            mRegistry.on_destroy<Component>().template connect<&World::OnGeometryMembershipChanged>( this );
             if constexpr ( std::is_same_v<Component, MeshComponent> || std::is_same_v<Component, MaterialComponent> ||
                            std::is_same_v<Component, TagComponent> ) {
-                mRegistry.on_update<Component>().template connect<&Scene::OnGeometryMembershipChanged>( this );
+                mRegistry.on_update<Component>().template connect<&World::OnGeometryMembershipChanged>( this );
             }
             else {
                 // Replacing runtime deformation/pose data preserves membership.
                 // Physics may publish it every frame through emplace_or_replace.
-                mRegistry.on_update<Component>().template connect<&Scene::OnGeometryDataChanged>( this );
+                mRegistry.on_update<Component>().template connect<&World::OnGeometryDataChanged>( this );
             }
         };
         observeGeometry.template operator()<TagComponent>();
@@ -4093,27 +4433,27 @@ namespace mikoto::scene {
         mRegistry.on_destroy<AudioListenerComponent>().connect<&OnAudioListenerRemoved>();
 
         // Script
-        mRegistry.on_construct<ScriptComponent>().connect<&Scene::OnScriptAdded>( this );
+        mRegistry.on_construct<ScriptComponent>().connect<&World::OnScriptAdded>( this );
         mRegistry.on_destroy<ScriptComponent>().connect<&OnScriptRemoved>();
 
         // Physics
-        mRegistry.on_construct<RigidBodyComponent>().connect<&Scene::OnRigidBodyAdded>( this );
-        mRegistry.on_construct<MeshColliderComponent>().connect<&Scene::OnColliderAdded<MeshColliderComponent>>( this );
-        mRegistry.on_construct<BoxColliderComponent>().connect<&Scene::OnColliderAdded<BoxColliderComponent>>( this );
-        mRegistry.on_construct<SphereColliderComponent>().connect<&Scene::OnColliderAdded<SphereColliderComponent>>( this );
-        mRegistry.on_construct<CapsuleColliderComponent>().connect<&Scene::OnColliderAdded<CapsuleColliderComponent>>( this );
+        mRegistry.on_construct<RigidBodyComponent>().connect<&World::OnRigidBodyAdded>( this );
+        mRegistry.on_construct<MeshColliderComponent>().connect<&World::OnColliderAdded<MeshColliderComponent>>( this );
+        mRegistry.on_construct<BoxColliderComponent>().connect<&World::OnColliderAdded<BoxColliderComponent>>( this );
+        mRegistry.on_construct<SphereColliderComponent>().connect<&World::OnColliderAdded<SphereColliderComponent>>( this );
+        mRegistry.on_construct<CapsuleColliderComponent>().connect<&World::OnColliderAdded<CapsuleColliderComponent>>( this );
 
         ForEachExtendedPhysicsComponent( [&]<typename T>( const char * ) {
             if constexpr ( requires { T::GetColliderType(); } ) {
-                mRegistry.on_construct<T>().template connect<&Scene::OnColliderAdded<T>>( this );
-                mRegistry.on_destroy<T>().template connect<&Scene::OnColliderRemoved>( this );
+                mRegistry.on_construct<T>().template connect<&World::OnColliderAdded<T>>( this );
+                mRegistry.on_destroy<T>().template connect<&World::OnColliderRemoved>( this );
             }
         } );
-        mRegistry.on_destroy<RigidBodyComponent>().connect<&Scene::OnRigidBodyRemoved>( this );
-        mRegistry.on_destroy<MeshColliderComponent>().connect<&Scene::OnColliderRemoved>( this );
-        mRegistry.on_destroy<BoxColliderComponent>().connect<&Scene::OnColliderRemoved>( this );
-        mRegistry.on_destroy<SphereColliderComponent>().connect<&Scene::OnColliderRemoved>( this );
-        mRegistry.on_destroy<CapsuleColliderComponent>().connect<&Scene::OnColliderRemoved>( this );
+        mRegistry.on_destroy<RigidBodyComponent>().connect<&World::OnRigidBodyRemoved>( this );
+        mRegistry.on_destroy<MeshColliderComponent>().connect<&World::OnColliderRemoved>( this );
+        mRegistry.on_destroy<BoxColliderComponent>().connect<&World::OnColliderRemoved>( this );
+        mRegistry.on_destroy<SphereColliderComponent>().connect<&World::OnColliderRemoved>( this );
+        mRegistry.on_destroy<CapsuleColliderComponent>().connect<&World::OnColliderRemoved>( this );
 
         // Component callbacks must be connected before the world creates entity bodies.
         physics::PhysicsWorldCreateInfo spec{
@@ -4124,7 +4464,7 @@ namespace mikoto::scene {
 
     }
 
-    auto Scene::OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void {
+    auto World::OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !HasCollider( reg, e ) ) {
@@ -4132,14 +4472,14 @@ namespace mikoto::scene {
         }
 
         const TagComponent &tag{ reg.get<TagComponent>( e ) };
-        Entity *entity{ FindByID( tag.GetGuid() ) };
+        Actor *entity{ FindByID( tag.GetGuid() ) };
         mPhysicsWorld->AddRigidBody( entity );
 
         ++mStatistics.mRigidBodyCount;
     }
 
     template<typename Collider>
-    auto Scene::OnColliderAdded( entt::registry &reg, entt::entity e ) -> void {
+    auto World::OnColliderAdded( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
         // One authoritative collider per entity. Replacing it is explicit and deterministic.
         ForEachColliderComponent( [&]<typename T>() {
@@ -4151,7 +4491,7 @@ namespace mikoto::scene {
         ++mStatistics.mColliderCount;
     }
 
-    auto Scene::OnRigidBodyRemoved( entt::registry &reg, entt::entity e ) -> void {
+    auto World::OnRigidBodyRemoved( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mPhysicsWorld ) {
@@ -4164,7 +4504,7 @@ namespace mikoto::scene {
         // On the next synchronization the remaining collider becomes a static body.
     }
 
-    auto Scene::OnColliderRemoved( entt::registry &reg, entt::entity e ) -> void {
+    auto World::OnColliderRemoved( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mPhysicsWorld ) {
@@ -4176,18 +4516,22 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::OnScriptAdded( entt::registry &registry, entt::entity handle ) -> void {
+    auto World::OnScriptAdded( entt::registry &registry, entt::entity handle ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( mLoadingActorArchive ) {
+            return;
+        }
         const auto language{ registry.get<ScriptComponent>( handle ).GetLanguage() };
         scripting::ScriptHandle script{};
-        Entity *entity{ FindByHandle( handle ) };
+        Actor *entity{ FindByHandle( handle ) };
         const filesystem::Path path{ registry.get<ScriptComponent>( handle ).GetFilePath() };
 
         if ( entity ) {
-            if ( path.IsEmpty() && mSceneState != SceneState::ePlaying ) {
-                script = scripting::ScriptingService::Get()->CreateScript( language, entity, mSceneState != SceneState::ePlaying );
+            if ( path.IsEmpty() && mSceneState != WorldState::ePlaying ) {
+                script = scripting::ScriptingService::Get()->CreateScript( language, entity, mSceneState != WorldState::ePlaying );
             }
-            else if ( !path.IsEmpty() && mSceneState == SceneState::ePlaying ) {
+            else if ( !path.IsEmpty() && mSceneState == WorldState::ePlaying ) {
                 script = scripting::ScriptingService::Get()->LoadScript( language, path, entity, false );
             }
         }
@@ -4201,29 +4545,29 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::GetSceneStats() const -> const SceneStatistics & {
+    auto World::GetWorldStats() const -> const WorldStatistics & {
         MKT_BEGIN_PROFILER();
         return mStatistics;
     }
 
 
-    auto Scene::SetName( const eastl::string_view name ) -> void {
+    auto World::SetName( const eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
         mName = name;
     }
 
 
-    auto Scene::GetName() const -> eastl::string_view {
+    auto World::GetName() const -> eastl::string_view {
         MKT_BEGIN_PROFILER();
         return mName;
     }
 
-    auto Scene::GetEntities() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Entity>> & {
+    auto World::GetActors() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> & {
         MKT_BEGIN_PROFILER();
         return mEntities;
     }
 
-    auto Scene::Clear() -> void {
+    auto World::Clear() -> void {
         MKT_BEGIN_PROFILER();
 
         if ( auto *scripting{ scripting::ScriptingService::GetPtr() } ) {
@@ -4268,7 +4612,7 @@ namespace mikoto::scene {
         mEntityCommands.clear();
     }
 
-    Scene::~Scene() {
+    World::~World() {
         MKT_BEGIN_PROFILER();
         Clear();
 
@@ -4278,32 +4622,32 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::GetPhysicsWorld() const -> physics::PhysicsWorld * {
+    auto World::GetPhysicsWorld() const -> physics::PhysicsWorld * {
         MKT_BEGIN_PROFILER();
         return mPhysicsWorld;
     }
 
-    auto Scene::GetRootEntities() const -> const ankerl::unordered_dense::set<Entity *> & {
+    auto World::GetRootActors() const -> const ankerl::unordered_dense::set<Actor *> & {
         MKT_BEGIN_PROFILER();
         return mRootEntities;
     }
 
 
-    auto Scene::GetEntityCount() const -> core::usize {
+    auto World::GetActorCount() const -> core::usize {
         MKT_BEGIN_PROFILER();
         return mEntities.size();
     }
 
 
-    auto Scene::GetRegistry() -> entt::registry & {
+    auto World::GetRegistry() -> entt::registry & {
         return mRegistry;
     }
 
-    auto Scene::GetRegistry() const -> const entt::registry & {
+    auto World::GetRegistry() const -> const entt::registry & {
         return mRegistry;
     }
 
-    auto Scene::DispatchPhysicsEvents() -> void {
+    auto World::DispatchPhysicsEvents() -> void {
         if ( !mPhysicsWorld ) {
             return;
         }
@@ -4331,13 +4675,13 @@ namespace mikoto::scene {
                 // A callback may queue deletion of either participant or a parent.
                 // Resolve again for each recipient and never hold registry references
                 // across user code. The retained script handle outlives the invocation.
-                const auto pendingRemoval{ [&]( Entity *candidate ) {
+                const auto pendingRemoval{ [&]( Actor *candidate ) {
                     std::lock_guard lock{ mCommandQueueMutex };
                     for ( core::usize remaining{ mEntities.size() }; candidate && remaining; --remaining ) {
                         const auto candidateID{ candidate->GetComponent<TagComponent>().GetGuid() };
                         for ( const auto *commands: { &mEntityCommands, &mPendingEntityCommands } ) {
                             for ( const auto &command: *commands ) {
-                                if ( command.mType == EntityCommand::Type::eDestroy && command.mEntityID == candidateID ) {
+                                if ( command.mType == ActorCommand::Type::eDestroy && command.mEntityID == candidateID ) {
                                     return true;
                                 }
                             }
@@ -4360,7 +4704,7 @@ namespace mikoto::scene {
         UpdateWorldTransformations();
     }
 
-    auto Scene::UpdatePlaying( core::f64 timeStep ) -> void {
+    auto World::UpdatePlaying( core::f64 timeStep ) -> void {
         MKT_BEGIN_PROFILER();
 
         // Script callbacks can add components or queue entity removal. Snapshot
@@ -4395,15 +4739,15 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::IsPlaying() const -> bool {
+    auto World::IsPlaying() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mSceneState == SceneState::ePlaying;
+        return mSceneState == WorldState::ePlaying;
     }
 
-    auto Scene::SetState( SceneState state ) -> void {
+    auto World::SetState( WorldState state ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( state == SceneState::eIdle ) {
+        if ( state == WorldState::eIdle ) {
             mVolumeTime = 0;
             // Workspace changes also request Idle on an already-idle scene.
             // Restore previews before it is hidden or used as the Play source.
@@ -4416,7 +4760,7 @@ namespace mikoto::scene {
             }
         }
 
-        if ( state == SceneState::eIdle || state != mSceneState ) {
+        if ( state == WorldState::eIdle || state != mSceneState ) {
             // Also stop editor-owned audio when the workspace is hidden or
             // cloned for Play; only the destination scene should remain audible.
             for ( auto [entity, video]: mRegistry.view<VideoComponent>().each() ) {
@@ -4428,7 +4772,7 @@ namespace mikoto::scene {
             return;
         }
 
-        if ( mSceneState == SceneState::ePlaying ) {
+        if ( mSceneState == WorldState::ePlaying ) {
 
             for ( auto [entity, script]: mRegistry.view<ScriptComponent>().each() ) {
                 if ( auto handle{ script.GetHandle() } ) {
@@ -4445,17 +4789,17 @@ namespace mikoto::scene {
             if ( auto *entity{ FindByHandle( handle ) } ) {
                 animation.Stop( *entity );
 
-                if ( state == SceneState::ePlaying && animation.mClip.mPlayOnStart ) {
+                if ( state == WorldState::ePlaying && animation.mClip.mPlayOnStart ) {
                     animation.Play( *entity, false );
                 }
             }
         }
 
-        if ( state != SceneState::eIdle ) {
+        if ( state != WorldState::eIdle ) {
             physics::PhysicSystem::Get()->SetSimulationTarget( this );
         }
 
-        if ( state != SceneState::ePlaying ) {
+        if ( state != WorldState::ePlaying ) {
             return;
         }
 
@@ -4496,7 +4840,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::UpdateAudioListenerAndSources( core::f32 timeStep ) -> void {
+    auto World::UpdateAudioListenerAndSources( core::f32 timeStep ) -> void {
         MKT_BEGIN_PROFILER();
         auto *device{ audio::AudioService::Get()->GetDevice() };
         auto mixers{ mRegistry.view<AudioMixerComponent, TagComponent>() };
@@ -4592,7 +4936,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::Update( renderer::ISceneRenderer *renderer ) -> void {
+    auto World::Update( renderer::ISceneRenderer *renderer ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !renderer ) {
@@ -4609,7 +4953,7 @@ namespace mikoto::scene {
         renderer->SetAmbientScale( GetEnvironmentIntensity() );
     }
 
-    auto Scene::SetToneMapping( renderer::ToneMapper type ) -> void {
+    auto World::SetToneMapping( renderer::ToneMapper type ) -> void {
         MKT_BEGIN_PROFILER();
         const core::i32 value{ static_cast<core::i32>( type ) };
         mToneMapping = value >= 0 && value < static_cast<core::i32>( renderer::ToneMapper::eCount )
@@ -4617,12 +4961,12 @@ namespace mikoto::scene {
                            : renderer::ToneMapper::eAces;
     }
 
-    auto Scene::GetToneMapping() const -> renderer::ToneMapper {
+    auto World::GetToneMapping() const -> renderer::ToneMapper {
         MKT_BEGIN_PROFILER();
         return mToneMapping;
     }
 
-    auto Scene::GetEnvironmentLightingSource() const -> EnvironmentLightingSource {
+    auto World::GetEnvironmentLightingSource() const -> EnvironmentLightingSource {
         MKT_BEGIN_PROFILER();
         if ( const auto *sky{ GetSkyLight() } ) {
             return sky->GetSource() == SkyLightSource::eAtmosphere ? EnvironmentLightingSource::eAtmosphere : EnvironmentLightingSource::eEnvironmentMap;
@@ -4631,16 +4975,16 @@ namespace mikoto::scene {
         return mEnvironmentLightingSource;
     }
 
-    auto Scene::SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void {
+    auto World::SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void {
         mAtmosphereSettings = settings;
         mAtmosphereSettings.Sanitize();
     }
 
-    auto Scene::GetAtmosphereSettings() const -> const renderer::AtmosphereSettings & {
+    auto World::GetAtmosphereSettings() const -> const renderer::AtmosphereSettings & {
         return mAtmosphereSettings;
     }
 
-    auto Scene::OnViewPortResize( const core::f32 width, const core::f32 height ) -> void {
+    auto World::OnViewPortResize( const core::f32 width, const core::f32 height ) -> void {
         MKT_BEGIN_PROFILER();
         // Resize non-fixed aspect ratio cameras
         for ( const auto &entity: mRegistry.view<CameraComponent>() ) {
@@ -4649,12 +4993,12 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::IsSimulating() const -> bool {
+    auto World::IsSimulating() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mSceneState == SceneState::eSimulating;
+        return mSceneState == WorldState::eSimulating;
     }
 
-    auto Scene::HasGpuParticleSimulators() const -> bool {
+    auto World::HasGpuParticleSimulators() const -> bool {
         for ( const auto entity: mRegistry.view<ParticleSimulatorComponent>() ) {
             if ( mRegistry.get<ParticleSimulatorComponent>( entity ).GetSimulationMode() == renderer::ParticleSimulationMode::eGpu ) {
                 return true;
@@ -4663,7 +5007,7 @@ namespace mikoto::scene {
         return false;
     }
 
-    auto Scene::UpdateParticles( core::f32 timeStep ) -> void {
+    auto World::UpdateParticles( core::f32 timeStep ) -> void {
         MKT_BEGIN_PROFILER();
         if ( !IsPlaying() && !IsSimulating() ) {
             return;
@@ -4680,7 +5024,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::Update( core::f32 timeStep ) -> void {
+    auto World::Update( core::f32 timeStep ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         ProcessPendingCommands();
@@ -4696,12 +5040,12 @@ namespace mikoto::scene {
             }
         }
 
-        if ( mSceneState != SceneState::eIdle ) {
+        if ( mSceneState != WorldState::eIdle ) {
             // One scene clock keeps wind identical in Game and Scene viewports.
             mVolumeTime += glm::max( timeStep, 0.0f );
             physics::PhysicSystem::Get()->SetSimulationTarget( this );
 
-            if ( mSceneState == SceneState::ePlaying ) {
+            if ( mSceneState == WorldState::ePlaying ) {
                 UpdatePlaying( timeStep );
             }
         }
@@ -4711,7 +5055,7 @@ namespace mikoto::scene {
         // Play; it never schedules a second update through AnimationSystem.
         for ( auto [handle, animation, tag]:
             mRegistry.view<KeyframeAnimationComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() && ( IsPlaying() || ( mSceneState == SceneState::eIdle && animation.IsPreviewing() ) ) ) {
+            if ( tag.IsActive() && ( IsPlaying() || ( mSceneState == WorldState::eIdle && animation.IsPreviewing() ) ) ) {
                 if ( auto *entity{ FindByHandle( handle ) } ) {
                     animation.Update( *entity, timeStep );
                 }
@@ -4787,7 +5131,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::GetEnvironmentIntensity() const -> core::f32 {
+    auto World::GetEnvironmentIntensity() const -> core::f32 {
         const auto *sky{ GetSkyLight() };
         const core::f32 intensity{ sky ? ( sky->IsEnabled() ? sky->GetIntensity() : 0.0f ) : 1.0f };
         const auto source{ GetEnvironmentLightingSource() };
@@ -4798,7 +5142,7 @@ namespace mikoto::scene {
         return intensity * ( environment ? environment.As<material::SkyboxMaterial>()->GetAmbientScale() : 1.0f );
     }
 
-    auto Scene::GetSkyLight() const -> const SkyLightComponent * {
+    auto World::GetSkyLight() const -> const SkyLightComponent * {
         const SkyLightComponent *selected{};
         core::u64 selectedID{};
         for ( const auto [entity, sky, tag]: mRegistry.view<SkyLightComponent, TagComponent>().each() ) {
@@ -4811,12 +5155,12 @@ namespace mikoto::scene {
         return selected;
     }
 
-    auto Scene::SetEnvironmentLightingSource( EnvironmentLightingSource source ) -> void {
+    auto World::SetEnvironmentLightingSource( EnvironmentLightingSource source ) -> void {
         MKT_BEGIN_PROFILER();
         mEnvironmentLightingSource = source;
     }
 
-    auto Scene::GetEnvironmentMaterial() const -> material::MaterialHandle {
+    auto World::GetEnvironmentMaterial() const -> material::MaterialHandle {
         MKT_BEGIN_PROFILER();
         if ( const auto *sky{ GetSkyLight() }; sky && sky->GetSource() == SkyLightSource::eEnvironmentMap && sky->GetEnvironmentMaterial() ) {
             return sky->GetEnvironmentMaterial();
@@ -4846,12 +5190,12 @@ namespace mikoto::scene {
         return selected;
     }
 
-    auto Scene::SetupModelNode( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void {
+    auto World::SetupModelNode( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void {
         const auto& node{ model->GetMeshNode( index ) };
         entity->GetComponent<TransformComponent>().SetTransform( node.GetTransform() );
 
         if ( node.HasGeometry() ) {
-            entity->SetType( EntityType::eMesh );
+            entity->SetType( ActorType::eMesh );
             SetupMeshComponent( entity, model, index );
         }
 
@@ -4859,7 +5203,7 @@ namespace mikoto::scene {
             SetupCameraComponent( entity, *node.GetCameraDescription() );
 
             if ( !node.HasGeometry() ) {
-                entity->SetType( EntityType::eCamera );
+                entity->SetType( ActorType::eCamera );
             }
         }
 
@@ -4871,7 +5215,7 @@ namespace mikoto::scene {
         auto& component{ entity->AddComponent<LightComponent>( imported.mLightType ) };
 
         if ( !node.HasGeometry() ) {
-            entity->SetType( EntityType::eLight );
+            entity->SetType( ActorType::eLight );
         }
 
         // glTF directions are local -Z; keep them local so later entity/parent
@@ -4916,7 +5260,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::SetupCameraComponent( Entity *entity, const asset::ModelCameraDescription &description ) -> void {
+    auto World::SetupCameraComponent( Actor *entity, const asset::ModelCameraDescription &description ) -> void {
         bool hasMainCamera{};
 
         for ( const auto [handle, camera, tag]: mRegistry.view<CameraComponent, TagComponent>().each() ) {
@@ -4951,7 +5295,7 @@ namespace mikoto::scene {
         camera.SetRenderPose( Camera::ExtractRenderPose( entity->GetComponent<TransformComponent>().GetTransform() ) );
     }
 
-    auto Scene::SetupMeshComponent( Entity *entity, asset::ModelHandle model, core::i32 index ) -> void {
+    auto World::SetupMeshComponent( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void {
         MKT_BEGIN_PROFILER();
 
         MKT_ASSERT( index > -1, "Index must be a positive integer" );
@@ -4983,14 +5327,14 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::FindByID( const core::u64 uniqueID ) -> Entity * {
+    auto World::FindByID( const core::u64 uniqueID ) -> Actor * {
         MKT_BEGIN_PROFILER();
 
         const auto it{ mEntities.find( uniqueID ) };
         return it != mEntities.end() ? it->second.get() : nullptr;
     }
 
-    auto Scene::FindFirstByName( const eastl::string_view name ) -> Entity * {
+    auto World::FindFirstByName( const eastl::string_view name ) -> Actor * {
         MKT_BEGIN_PROFILER();
         const auto it{ eastl::find_if( mEntities.begin(), mEntities.end(), [&]( auto &pair ) -> bool {
             const auto &entity{ pair.second };
@@ -5004,7 +5348,7 @@ namespace mikoto::scene {
         return it != mEntities.end() ? it->second.get() : nullptr;
     }
 
-    auto Scene::FindFirstByName( const eastl::string_view name ) const -> const Entity * {
+    auto World::FindFirstByName( const eastl::string_view name ) const -> const Actor * {
         MKT_BEGIN_PROFILER();
 
         const auto it{ eastl::find_if( mEntities.begin(), mEntities.end(), [&]( auto &pair ) -> bool {
@@ -5019,23 +5363,23 @@ namespace mikoto::scene {
         return it != mEntities.end() ? it->second.get() : nullptr;
     }
 
-    auto Scene::ExistsByName( const eastl::string_view name ) -> bool {
+    auto World::ExistsByName( const eastl::string_view name ) -> bool {
         MKT_BEGIN_PROFILER();
         return FindFirstByName( name ) != nullptr;
     }
 
-    auto Scene::CreateEntityDefault( const EntityCreateInfo &info ) -> Entity * {
+    auto World::CreateActorDefault( const ActorCreateInfo &info ) -> Actor * {
         MKT_BEGIN_PROFILER();
 
         if ( info.mRoot && info.mRoot->mRegistry != &mRegistry ) {
             MKT_THROW_RUNTIME_ERROR( "Entity parent belongs to another scene" );
         }
 
-        Entity *parent{ info.mRoot && !info.mRoot->HasComponent<GroupComponent>() ? info.mRoot : nullptr };
+        Actor *parent{ info.mRoot && !info.mRoot->HasComponent<GroupComponent>() ? info.mRoot : nullptr };
 
-        eastl::unique_ptr<Entity> entity{ new Entity{ mRegistry, info.mEntityType } };
+        eastl::unique_ptr<Actor> entity{ new Actor{ mRegistry, info.mEntityType } };
 
-        Entity *result{ entity.get() };
+        Actor *result{ entity.get() };
         const entt::entity handle{ result->Get() };
 
         core::u64 id{};
@@ -5072,7 +5416,7 @@ namespace mikoto::scene {
             relation.mScene = this;
             relation.mEntityID = id;
 
-            if ( info.mEntityType == EntityType::eGrouping ) {
+            if ( info.mEntityType == ActorType::eGrouping ) {
                 auto &group{ result->AddComponent<GroupComponent>() };
                 group.mScene = this;
                 group.mEntityID = id;
@@ -5104,7 +5448,7 @@ namespace mikoto::scene {
             }
 
             if ( info.mRoot && !parent ) {
-                ( void )SetEntityGroup( id, info.mRoot->GetComponent<TagComponent>().GetGuid() );
+                ( void )SetActorGroup( id, info.mRoot->GetComponent<TagComponent>().GetGuid() );
             }
 
             // Creation already maintains highlight membership incrementally.
@@ -5118,7 +5462,7 @@ namespace mikoto::scene {
             }
 
             if ( registered ) {
-                ( void )SetEntityGroup( id, 0 );
+                ( void )SetActorGroup( id, 0 );
             }
 
             mRootEntities.erase( result );
@@ -5133,7 +5477,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::CreateEntitySingle( const EntityCreateInfo &createInfo ) -> Entity * {
+    auto World::CreateActorSingle( const ActorCreateInfo &createInfo ) -> Actor * {
         MKT_BEGIN_PROFILER_NAMED();
 
         if ( !createInfo.mModel.IsEmpty() && createInfo.mModel->GetMeshNodeCount() == 0 ) {
@@ -5141,13 +5485,13 @@ namespace mikoto::scene {
             return nullptr;
         }
 
-        Entity *result{ CreateEntityDefault( createInfo ) };
+        Actor *result{ CreateActorDefault( createInfo ) };
 
         const core::u64 guid{ result->GetComponent<TagComponent>().GetGuid() };
 
         try {
 
-            if ( createInfo.mEntityType == EntityType::eLight ) {
+            if ( createInfo.mEntityType == ActorType::eLight ) {
                 if ( createInfo.mLightType == renderer::LightType::eSkyLight ) {
                     // Sky lighting has its own authoring component; the punctual-light
                     // component cannot expose its atmosphere, HDRI or occlusion settings.
@@ -5157,20 +5501,20 @@ namespace mikoto::scene {
                 }
             }
 
-            if ( createInfo.mEntityType == EntityType::eCanvas ) {
+            if ( createInfo.mEntityType == ActorType::eCanvas ) {
                 result->AddComponent<CanvasComponent>();
             }
 
-            if ( createInfo.mEntityType == EntityType::eWater ) {
+            if ( createInfo.mEntityType == ActorType::eWater ) {
                 result->AddComponent<WaterRenderComponent>();
                 result->AddComponent<WaterSimulationComponent>();
             }
 
-            if ( createInfo.mEntityType == EntityType::eTerrain ) {
+            if ( createInfo.mEntityType == ActorType::eTerrain ) {
                 result->AddComponent<LandscapeComponent>();
             }
 
-            if ( createInfo.mEntityType == EntityType::eText ) {
+            if ( createInfo.mEntityType == ActorType::eText ) {
                 auto &text{ result->AddComponent<TextComponent>(
                     createInfo.mInitialContents,
                     createInfo.mTextSize,
@@ -5185,7 +5529,7 @@ namespace mikoto::scene {
 
             // in root model is not empty, we create the children for this entity each children well hold a mesh
             if ( !createInfo.mModel.IsEmpty() ) {
-                result->SetType( EntityType::eMesh );
+                result->SetType( ActorType::eMesh );
 
                 if ( createInfo.mModel->GetMeshNodeCount() > 1 ) {
                     core::u64 animatorID{};
@@ -5196,7 +5540,7 @@ namespace mikoto::scene {
                     }
 
                     for ( core::usize index{}; index < createInfo.mModel->GetMeshNodeCount(); index++ ) {
-                        AddSingleEntityWithRoot( result, createInfo.mModel, index, animatorID );
+                        AddSingleActorWithRoot( result, createInfo.mModel, index, animatorID );
                     }
                 }
                 else {
@@ -5212,37 +5556,37 @@ namespace mikoto::scene {
                 }
             }
         } catch ( ... ) {
-            ( void )DestroyEntitySingle( guid );
+            ( void )DestroyActorSingle( guid );
             throw;
         }
 
         return result;
     }
 
-    auto Scene::PushEntity( eastl::string_view name ) -> void {
+    auto World::PushActor( eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
-        const EntityCreateInfo info{
+        const ActorCreateInfo info{
             .mRoot = nullptr,
             .mName = eastl::string{ name },
         };
 
-        PushEntity( info );
+        PushActor( info );
     }
 
-    auto Scene::CreateEntity( eastl::string_view name ) -> Entity * {
+    auto World::CreateActor( eastl::string_view name ) -> Actor * {
         MKT_BEGIN_PROFILER();
-        const EntityCreateInfo info{
+        const ActorCreateInfo info{
             .mRoot{ nullptr },
             .mName{ name },
             .mModel{ asset::ModelHandle::CreateEmpty() }
         };
 
-        return CreateEntity( info );
+        return CreateActor( info );
     }
 
-    auto Scene::DestroyEntitySingle( core::u64 entityID ) -> bool {
+    auto World::DestroyActorSingle( core::u64 entityID ) -> bool {
         MKT_BEGIN_PROFILER();
-        Entity *entity{ FindByID( entityID ) };
+        Actor *entity{ FindByID( entityID ) };
 
         if ( !entity ) {
             return false;
@@ -5251,14 +5595,14 @@ namespace mikoto::scene {
         // Deleting an organizational folder dissolves it, not its contents.
         if ( entity->HasComponent<GroupComponent>() ) {
             const auto members{ entity->GetComponent<GroupComponent>().GetChildren() };
-            const auto enclosingGroup{ GetEntityGroup( entityID ) };
+            const auto enclosingGroup{ GetActorGroup( entityID ) };
 
             for ( const auto member: members ) {
-                ( void )SetEntityGroup( member, enclosingGroup );
+                ( void )SetActorGroup( member, enclosingGroup );
             }
         }
 
-        ( void )SetEntityGroup( entityID, 0 );
+        ( void )SetActorGroup( entityID, 0 );
 
         const auto &relation{ entity->GetComponent<RelationComponent>() };
         const auto parentID{ relation.GetParent() };
@@ -5266,7 +5610,7 @@ namespace mikoto::scene {
         const auto children{ relation.GetChildren() };
 
         for ( const core::u64 childID: children ) {
-            ( void )DestroyEntitySingle( childID );
+            ( void )DestroyActorSingle( childID );
         }
 
         if ( parentID ) {
@@ -5297,7 +5641,7 @@ namespace mikoto::scene {
         return true;
     }
 
-    auto Scene::ReparentEntity( const core::u64 entityID, const core::u64 parentID ) -> bool {
+    auto World::ReparentActor( const core::u64 entityID, const core::u64 parentID ) -> bool {
         auto *entity{ FindByID( entityID ) };
         auto *parent{ parentID ? FindByID( parentID ) : nullptr };
 
@@ -5343,20 +5687,20 @@ namespace mikoto::scene {
         return true;
     }
 
-    auto Scene::CreateGroup( eastl::string_view name, Entity *container ) -> Entity * {
-        EntityCreateInfo info{};
+    auto World::CreateGroup( eastl::string_view name, Actor *container ) -> Actor * {
+        ActorCreateInfo info{};
         info.mName = name;
         info.mRoot = container;
-        info.mEntityType = EntityType::eGrouping;
-        return CreateEntity( info );
+        info.mEntityType = ActorType::eGrouping;
+        return CreateActor( info );
     }
 
-    auto Scene::GetEntityGroup( core::u64 entityID ) const -> core::u64 {
+    auto World::GetActorGroup( core::u64 entityID ) const -> core::u64 {
         const auto *entity{ FindByID( entityID ) };
         return entity ? entity->GetComponent<RelationComponent>().mGroup.value_or( 0 ) : 0;
     }
 
-    auto Scene::GetHierarchyParent( core::u64 entityID ) const -> core::u64 {
+    auto World::GetHierarchyParent( core::u64 entityID ) const -> core::u64 {
         const auto *entity{ FindByID( entityID ) };
 
         if ( !entity ) {
@@ -5367,7 +5711,7 @@ namespace mikoto::scene {
         return relation.mGroup.value_or( relation.mParent.value_or( 0 ) );
     }
 
-    auto Scene::WouldCreateHierarchyCycle( core::u64 entityID, core::u64 parentID ) const -> bool {
+    auto World::WouldCreateHierarchyCycle( core::u64 entityID, core::u64 parentID ) const -> bool {
         eastl::vector<core::u64> pending{ parentID };
         ankerl::unordered_dense::set<core::u64> visited;
 
@@ -5403,7 +5747,7 @@ namespace mikoto::scene {
         return false;
     }
 
-    auto Scene::SetEntityGroup( core::u64 entityID, core::u64 groupID ) -> bool {
+    auto World::SetActorGroup( core::u64 entityID, core::u64 groupID ) -> bool {
         auto *entity{ FindByID( entityID ) };
         auto *group{ groupID ? FindByID( groupID ) : nullptr };
 
@@ -5432,7 +5776,7 @@ namespace mikoto::scene {
         return true;
     }
 
-    auto Scene::MoveEntityInHierarchy( core::u64 entityID, core::u64 targetID ) -> bool {
+    auto World::MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> bool {
         auto *entity{ FindByID( entityID ) };
         auto *target{ targetID ? FindByID( targetID ) : nullptr };
 
@@ -5441,12 +5785,12 @@ namespace mikoto::scene {
         }
 
         if ( target && target->HasComponent<GroupComponent>() ) {
-            return SetEntityGroup( entityID, targetID );
+            return SetActorGroup( entityID, targetID );
         }
         // Un-grouping an item at the root only removes its folder membership.
         // Its independently authored transform parent remains intact.
-        if ( !targetID && GetEntityGroup( entityID ) ) {
-            return SetEntityGroup( entityID, 0 );
+        if ( !targetID && GetActorGroup( entityID ) ) {
+            return SetActorGroup( entityID, 0 );
         }
 
         UpdateWorldTransformations();
@@ -5461,16 +5805,16 @@ namespace mikoto::scene {
         local[0][3] = local[1][3] = local[2][3] = 0.0f;
         local[3][3] = 1.0f;
 
-        if ( !ReparentEntity( entityID, targetID ) ) {
+        if ( !ReparentActor( entityID, targetID ) ) {
             return false;
         }
 
-        ( void )SetEntityGroup( entityID, 0 );
+        ( void )SetActorGroup( entityID, 0 );
         entity->GetComponent<TransformComponent>().SetTransform( local );
         return true;
     }
 
-    auto Scene::SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren ) -> bool {
+    auto World::SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren ) -> bool {
         auto *entity{ FindByID( entityID ) };
 
         if ( !entity ) {
@@ -5525,21 +5869,21 @@ namespace mikoto::scene {
         return true;
     }
 
-    auto Scene::GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal> {
+    auto World::GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal> {
         return mHierarchySignal;
     }
 
-    auto Scene::NotifyHierarchyChanged( bool structureChanged ) -> void {
+    auto World::NotifyHierarchyChanged( bool structureChanged ) -> void {
         mHighlightsDirty |= structureChanged;
         mTransformOrderDirty |= structureChanged;
         mHierarchySignal->publish( structureChanged );
     }
 
-    auto Scene::SetHighlightRoot( const core::u64 uniqueID ) -> void {
+    auto World::SetHighlightRoot( const core::u64 uniqueID ) -> void {
         SetHighlightRoots( uniqueID ? eastl::vector<core::u64>{ uniqueID } : eastl::vector<core::u64>{} );
     }
 
-    auto Scene::SetHighlightRoots( const eastl::vector<core::u64> &roots ) -> void {
+    auto World::SetHighlightRoots( const eastl::vector<core::u64> &roots ) -> void {
         MKT_BEGIN_PROFILER();
         const auto uniqueID{ roots.empty() ? 0 : roots.front() };
         if ( mHighlightRoots == roots && !mHighlightsDirty ) {
@@ -5595,12 +5939,12 @@ namespace mikoto::scene {
         mHighlightsDirty = false;
     }
 
-    auto Scene::WorkerDestroyEntity( core::u64 entityID ) -> void {
+    auto World::WorkerDestroyActor( core::u64 entityID ) -> void {
         MKT_BEGIN_PROFILER();
-        RemoveEntity( entityID );
+        RemoveActor( entityID );
     }
 
-    auto Scene::AddSingleEntityWithRoot( Entity *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID ) -> void {
+    auto World::AddSingleActorWithRoot( Actor *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID ) -> void {
         MKT_BEGIN_PROFILER();
         eastl::string name{ model->GetMeshNode( index ).GetName() };
 
@@ -5608,12 +5952,12 @@ namespace mikoto::scene {
             name = string::Format( "{} ({})", model->GetName(), index );
         }
 
-        const EntityCreateInfo entityCreateInfo{
+        const ActorCreateInfo entityCreateInfo{
             .mRoot = root,
             .mName = name.c_str()
         };
 
-        if ( Entity * child{ CreateEntity( entityCreateInfo ) } ) {
+        if ( Actor * child{ CreateActor( entityCreateInfo ) } ) {
             if ( !model.IsEmpty() && model->IsSkinned() && model->GetMeshNode( index ).HasGeometry() ) {
                 child->AddComponent<SkinnedMeshRenderer>( animatorID );
             }
@@ -5622,13 +5966,13 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::RemoveEntity( core::u64 uniqueID ) -> void {
+    auto World::RemoveActor( core::u64 uniqueID ) -> void {
         MKT_BEGIN_PROFILER();
         const std::lock_guard lock{ mCommandQueueMutex };
-        mEntityCommands.push_back( { .mType = EntityCommand::Type::eDestroy, .mEntityID = uniqueID } );
+        mEntityCommands.push_back( { .mType = ActorCommand::Type::eDestroy, .mEntityID = uniqueID } );
     }
 
-    auto Scene::FindByHandle( entt::entity handle ) -> Entity * {
+    auto World::FindByHandle( entt::entity handle ) -> Actor * {
         MKT_BEGIN_PROFILER();
         // Resolve through the registry's sparse set and GUID hash table instead
         // of scanning every entity for script and physics callbacks.
@@ -5640,18 +5984,18 @@ namespace mikoto::scene {
         return tag ? FindByID( tag->GetGuid() ) : nullptr;
     }
 
-    auto Scene::FindByID( const core::u64 uniqueID ) const -> const Entity * {
+    auto World::FindByID( const core::u64 uniqueID ) const -> const Actor * {
         MKT_BEGIN_PROFILER();
         const auto it{ mEntities.find( uniqueID ) };
         return it != mEntities.end() ? it->second.get() : nullptr;
     }
 
-    auto Scene::ExistsByID( const core::u64 uniqueID ) -> bool {
+    auto World::ExistsByID( const core::u64 uniqueID ) -> bool {
         MKT_BEGIN_PROFILER();
         return FindByID( uniqueID ) != nullptr;
     }
 
-    auto Scene::DuplicateEntity( Entity *other ) -> Entity * {
+    auto World::DuplicateActor( Actor *other ) -> Actor * {
         MKT_BEGIN_PROFILER();
 
         if ( !other || other->mRegistry != &mRegistry || !other->IsValid() ) {
@@ -5659,7 +6003,7 @@ namespace mikoto::scene {
         }
 
         const auto parentID{ other->GetComponent<RelationComponent>().GetParent() };
-        Entity *parent{ parentID ? FindByID( *parentID ) : nullptr };
+        Actor *parent{ parentID ? FindByID( *parentID ) : nullptr };
         ankerl::unordered_dense::map<core::u64, core::u64> animatorIDs{};
         ankerl::unordered_dense::map<core::u64, core::u64> entityIDs{};
         // Capture the original closure before creating anything. A grouped member
@@ -5688,19 +6032,19 @@ namespace mikoto::scene {
             }
         }
 
-        auto duplicate{ [&]( auto &&self, Entity *source, Entity *root ) -> Entity * {
+        auto duplicate{ [&]( auto &&self, Actor *source, Actor *root ) -> Actor * {
             const auto sourceID{ source->GetComponent<TagComponent>().GetGuid() };
 
             if ( const auto found{ entityIDs.find( sourceID ) }; found != entityIDs.end() ) {
                 return FindByID( found->second );
             }
 
-            EntityCreateInfo info{};
+            ActorCreateInfo info{};
             info.mName = source->GetComponent<TagComponent>().GetTag();
             info.mRoot = root;
             info.mEntityType = source->GetType();
 
-            Entity *result{ CreateEntityDefault( info ) };
+            Actor *result{ CreateActorDefault( info ) };
             const core::u64 id{ result->GetComponent<TagComponent>().GetGuid() };
 
             try {
@@ -5883,7 +6227,7 @@ namespace mikoto::scene {
 
                 return result;
             } catch ( ... ) {
-                ( void )DestroyEntitySingle( id );
+                ( void )DestroyActorSingle( id );
                 throw;
             }
         } };
@@ -5895,10 +6239,14 @@ namespace mikoto::scene {
                 const auto originalParent{ FindByID( source )->GetComponent<RelationComponent>().GetParent().value_or( 0 ) };
 
                 if ( const auto found{ entityIDs.find( originalParent ) }; found != entityIDs.end() ) {
-                    ( void )ReparentEntity( destination, found->second );
+                    ( void )ReparentActor( destination, found->second );
                 }
 
                 auto *copy{ FindByID( destination ) };
+                if ( const auto *sourceActor{ FindByID( source ) }; sourceActor->HasComponent<PrefabInstanceComponent>() ) {
+                    copy->AddComponent<PrefabInstanceComponent>( sourceActor->GetComponent<PrefabInstanceComponent>() );
+                }
+
                 RemapPhysicsEntities( *copy, [&]( core::u64 id ) {
                     const auto found{ entityIDs.find( id ) };
                     return found == entityIDs.end() ? id : found->second;
@@ -5962,18 +6310,18 @@ namespace mikoto::scene {
             }
 
             for ( const auto &[source, destination]: entityIDs ) {
-                const auto originalGroup{ GetEntityGroup( source ) };
+                const auto originalGroup{ GetActorGroup( source ) };
 
                 if ( originalGroup ) {
                     const auto found{ entityIDs.find( originalGroup ) };
-                    ( void )SetEntityGroup( destination, found != entityIDs.end() ? found->second : originalGroup );
+                    ( void )SetActorGroup( destination, found != entityIDs.end() ? found->second : originalGroup );
                 }
             }
 
             return result;
         } catch ( ... ) {
             for ( const auto &[source, destination]: entityIDs ) {
-                ( void )DestroyEntitySingle( destination );
+                ( void )DestroyActorSingle( destination );
             }
 
             throw;
@@ -5981,15 +6329,15 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::CreateEntity( const EntityCreateInfo &createInfo ) -> Entity * {
+    auto World::CreateActor( const ActorCreateInfo &createInfo ) -> Actor * {
         MKT_BEGIN_PROFILER();
-        return CreateEntitySingle( createInfo );
+        return CreateActorSingle( createInfo );
     }
 
 
-    auto Scene::PushEntity( const EntityCreateInfo &createInfo ) -> void {
+    auto World::PushActor( const ActorCreateInfo &createInfo ) -> void {
         MKT_BEGIN_PROFILER();
-        EntityCommand command{ .mCreateInfo = createInfo };
+        ActorCommand command{ .mCreateInfo = createInfo };
 
         // The caller keeps the parent alive while enqueueing. Only its ID crosses
         // the deferred boundary; resolve it again when the scene drains the queue.
@@ -6007,19 +6355,19 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::CreateEntity( Entity *root, eastl::string_view name ) -> Entity * {
+    auto World::CreateActor( Actor *root, eastl::string_view name ) -> Actor * {
         MKT_BEGIN_PROFILER();
-        const EntityCreateInfo info{
+        const ActorCreateInfo info{
             .mRoot{ root },
             .mName{ name },
             .mModel{ asset::ModelHandle::CreateEmpty() }
         };
 
-        return CreateEntity( info );
+        return CreateActor( info );
     }
 
 
-    auto Scene::UpdateStreamingView( const void *owner, const Camera &camera, bool retainDistant ) const -> void {
+    auto World::UpdateStreamingView( const void *owner, const Camera &camera, bool retainDistant ) const -> void {
         MKT_BEGIN_PROFILER();
 
         auto view{ eastl::find_if( mStreamingViews.begin(), mStreamingViews.end(),
@@ -6044,7 +6392,7 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::IsMeshResidencyRequired( entt::entity entity, const MeshComponent &mesh,
+    auto World::IsMeshResidencyRequired( entt::entity entity, const MeshComponent &mesh,
         const TransformComponent &transform, const TagComponent &tag ) const -> bool {
         // Without a live view, retain meshes. Physics and animation also need
         // their data independently of visibility, including inactive entities.
@@ -6087,7 +6435,7 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::UpdateMeshResidency() -> void {
+    auto World::UpdateMeshResidency() -> void {
         MKT_BEGIN_PROFILER();
 
         constexpr std::chrono::milliseconds updateInterval{ 250 };
@@ -6158,7 +6506,7 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress> {
+    auto World::GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress> {
         MKT_BEGIN_PROFILER();
 
         // Workers only append to the incoming queue. Active commands belong to
@@ -6167,7 +6515,7 @@ namespace mikoto::scene {
 
         for ( const auto *commands: { &mPendingEntityCommands, &mEntityCommands } ) {
             for ( const auto &command: *commands ) {
-                if ( command.mType != EntityCommand::Type::eCreate || command.mModelRootID != rootID ) {
+                if ( command.mType != ActorCommand::Type::eCreate || command.mModelRootID != rootID ) {
                     continue;
                 }
 
@@ -6190,10 +6538,10 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::ResumeModelCreation( core::u64 rootID, const asset::AssetRef<asset::Model> &reference, core::usize nextMesh ) -> void {
+    auto World::ResumeModelCreation( core::u64 rootID, const asset::AssetRef<asset::Model> &reference, core::usize nextMesh ) -> void {
         MKT_BEGIN_PROFILER();
 
-        EntityCommand command{};
+        ActorCommand command{};
         command.mCreateInfo.mModelAsset = reference;
         command.mModelRootID = rootID;
         command.mNextMesh = nextMesh;
@@ -6203,7 +6551,7 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::CollectEntityCommands() -> void {
+    auto World::CollectEntityCommands() -> void {
         MKT_BEGIN_PROFILER();
 
         // Drain new work every frame, even while older imports are waiting.
@@ -6219,20 +6567,20 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::ProcessDestroyCommands() -> void {
+    auto World::ProcessDestroyCommands() -> void {
         MKT_BEGIN_PROFILER();
         const auto generation{ mCommandGeneration };
 
         // Deletions must not wait behind an import or its entity creation budget.
         for ( core::usize index{}; index < mPendingEntityCommands.size(); ) {
-            if ( mPendingEntityCommands[index].mType != EntityCommand::Type::eDestroy ) {
+            if ( mPendingEntityCommands[index].mType != ActorCommand::Type::eDestroy ) {
                 ++index;
                 continue;
             }
 
             const auto id{ mPendingEntityCommands[index].mEntityID };
             mPendingEntityCommands.erase( mPendingEntityCommands.begin() + index );
-            ( void )DestroyEntitySingle( id );
+            ( void )DestroyActorSingle( id );
 
             if ( generation != mCommandGeneration ) {
                 return;
@@ -6242,13 +6590,13 @@ namespace mikoto::scene {
         // Drop requests and model references for deleted roots or parents now,
         // even if this frame has no time left for creating entities.
         eastl::erase_if( mPendingEntityCommands,
-            [this]( const EntityCommand &command ) {
+            [this]( const ActorCommand &command ) {
                 return command.mModelRootID ? !FindByID( command.mModelRootID ) : command.mParentID && !FindByID( command.mParentID );
             } );
     }
 
 
-    auto Scene::ResolveCommandModel( EntityCommand &command ) -> asset::ModelHandle {
+    auto World::ResolveCommandModel( ActorCommand &command ) -> asset::ModelHandle {
         MKT_BEGIN_PROFILER();
 
         if ( command.mCreateInfo.mModel ) {
@@ -6271,7 +6619,7 @@ namespace mikoto::scene {
     }
 
 
-    auto Scene::ProcessCreateCommand( EntityCommand &command, core::usize &created ) -> bool {
+    auto World::ProcessCreateCommand( ActorCommand &command, core::usize &created ) -> bool {
         MKT_BEGIN_PROFILER();
 
         const bool expandModel{
@@ -6284,7 +6632,7 @@ namespace mikoto::scene {
             info.mRoot = command.mParentID ? FindByID( command.mParentID ) : nullptr;
 
             if ( !command.mParentID || info.mRoot ) {
-                ( void )CreateEntitySingle( info );
+                ( void )CreateActorSingle( info );
                 ++created;
             }
 
@@ -6302,7 +6650,7 @@ namespace mikoto::scene {
             }
 
             info.mModel.Reset();
-            auto *root{ CreateEntitySingle( info ) };
+            auto *root{ CreateActorSingle( info ) };
 
             command.mModelRootID = root->GetComponent<TagComponent>().GetGuid();
 
@@ -6322,7 +6670,7 @@ namespace mikoto::scene {
             return false;
         }
 
-        root->SetType( EntityType::eMesh );
+        root->SetType( ActorType::eMesh );
 
         if ( model->IsSkinned() ) {
             if ( !root->HasComponent<AnimatorComponent>() ) {
@@ -6334,7 +6682,7 @@ namespace mikoto::scene {
 
         // Create one child per visit so ready imports share the frame budget.
         if ( command.mNextMesh < model->GetMeshNodeCount() ) {
-            AddSingleEntityWithRoot( root, model, core::as<core::i32>( command.mNextMesh ), command.mAnimatorID );
+            AddSingleActorWithRoot( root, model, core::as<core::i32>( command.mNextMesh ), command.mAnimatorID );
             ++command.mNextMesh;
             ++created;
         }
@@ -6342,7 +6690,7 @@ namespace mikoto::scene {
         return command.mNextMesh >= model->GetMeshNodeCount();
     }
 
-    auto Scene::ProcessPendingCommands() -> void {
+    auto World::ProcessPendingCommands() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         if ( mProcessingEntityCommands ) {
@@ -6389,7 +6737,7 @@ namespace mikoto::scene {
                     mPendingEntityCommands.erase( mPendingEntityCommands.begin() + index );
 
                     if ( rootID && generation == mCommandGeneration ) {
-                        ( void )DestroyEntitySingle( rootID );
+                        ( void )DestroyActorSingle( rootID );
                     }
 
                     if ( generation != mCommandGeneration ) {
@@ -6422,30 +6770,30 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::WorkerCreateEntity( const EntityCreateInfo &info ) -> void {
+    auto World::WorkerCreateActor( const ActorCreateInfo &info ) -> void {
         MKT_BEGIN_PROFILER();
-        PushEntity( info );
+        PushActor( info );
     }
 
-    auto EntityCreateInfo::SetName( eastl::string_view name ) -> EntityCreateInfo & {
+    auto ActorCreateInfo::SetName( eastl::string_view name ) -> ActorCreateInfo & {
         MKT_BEGIN_PROFILER();
         this->mName = name;
         return *this;
     }
 
-    auto EntityCreateInfo::SetRoot( Entity *root ) -> EntityCreateInfo & {
+    auto ActorCreateInfo::SetRoot( Actor *root ) -> ActorCreateInfo & {
         MKT_BEGIN_PROFILER();
         this->mRoot = root;
         return *this;
     }
 
-    auto EntityCreateInfo::SetModel( asset::ModelHandle modelMesh ) -> EntityCreateInfo & {
+    auto ActorCreateInfo::SetModel( asset::ModelHandle modelMesh ) -> ActorCreateInfo & {
         MKT_BEGIN_PROFILER();
         this->mModel = modelMesh;
         return *this;
     }
 
-    auto Scene::BindGeometryChanges( entt::registry &registry, entt::entity entity ) -> void {
+    auto World::BindGeometryChanges( entt::registry &registry, entt::entity entity ) -> void {
         // Bind freshly constructed/replaced components without retaining addresses
         // into EnTT storage. Storage moves carry the binding with the component.
         const auto bind = [&]<typename Component>() {
@@ -6460,12 +6808,12 @@ namespace mikoto::scene {
         bind.template operator()<HighlightComponent>();
     }
 
-    auto Scene::OnGeometryDataChanged( entt::registry &registry, entt::entity entity ) -> void {
+    auto World::OnGeometryDataChanged( entt::registry &registry, entt::entity entity ) -> void {
         BindGeometryChanges( registry, entity );
         mGeometryChanges->Notify( entity, false );
     }
 
-    auto Scene::OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void {
+    auto World::OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void {
         BindGeometryChanges( registry, entity );
         mGeometryChanges->Notify( entity, true );
         if ( mGeometryCache ) {
@@ -6473,11 +6821,11 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::OnTransformStorageChanged( entt::registry &, entt::entity ) -> void {
+    auto World::OnTransformStorageChanged( entt::registry &, entt::entity ) -> void {
         mTransformOrderDirty = true;
     }
 
-    auto Scene::RebuildTransformOrder() -> void {
+    auto World::RebuildTransformOrder() -> void {
         MKT_BEGIN_PROFILER();
         mTransformEntities.clear();
         mTransformParents.clear();
@@ -6496,7 +6844,7 @@ namespace mikoto::scene {
         // and GUID lookups only happen when its structure changes.
         ankerl::unordered_dense::set<entt::entity> visited{};
         visited.reserve( count );
-        const auto append = [&]( Entity *entity, core::usize parent ) {
+        const auto append = [&]( Actor *entity, core::usize parent ) {
             if ( !entity || !mRegistry.valid( entity->Get() ) || !visited.insert( entity->Get() ).second ) {
                 return;
             }
@@ -6524,7 +6872,7 @@ namespace mikoto::scene {
         mTransformOrderDirty = false;
     }
 
-    auto Scene::UpdateWorldTransformations() -> void {
+    auto World::UpdateWorldTransformations() -> void {
         MKT_BEGIN_PROFILER();
         const bool rebuilt{ mTransformOrderDirty };
 
@@ -6578,11 +6926,11 @@ namespace mikoto::scene {
         }
     }
 
-    auto Scene::GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> & {
+    auto World::GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> & {
         return mGeometryChanges;
     }
 
-    auto Scene::GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> & {
+    auto World::GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> & {
         return mGeometryCache;
     }
 }// namespace mikoto::scene

@@ -29,7 +29,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::physics {
 
@@ -150,7 +150,7 @@ namespace mikoto::physics {
         }
     }
 
-    auto PhysicSystem::SetSimulationTarget( scene::Scene *scene ) -> void {
+    auto PhysicSystem::SetSimulationTarget( scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !scene ) {
@@ -172,7 +172,7 @@ namespace mikoto::physics {
         return mPhysicsDebugRenderer.get();
     }
 
-    auto PhysicSystem::RemovePhysicsWorld( scene::Scene *scene ) -> void {
+    auto PhysicSystem::RemovePhysicsWorld( scene::World *scene ) -> void {
         const auto it = mWorlds.find( scene );
 
         if ( it == mWorlds.end() ) {
@@ -192,7 +192,7 @@ namespace mikoto::physics {
         return mPhysicsDebugRendererSimple.get();
     }
 
-    auto PhysicSystem::GetSimulationTarget() const -> scene::Scene * {
+    auto PhysicSystem::GetSimulationTarget() const -> scene::World * {
         return mActiveWorld ? mActiveWorld->GetScene() : nullptr;
     }
 

@@ -29,7 +29,7 @@
 #include <Renderer/Core/SceneRenderer.hh>
 
 #include <Scene/Component.hh>
-#include <Scene/Entity.hh>
+#include <Scene/Actor.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -43,7 +43,7 @@ namespace mikoto::editor {
 
     class InspectorPanel final : public Panel {
     public:
-        using ComponentUIFunc = void ( InspectorPanel::* )( scene::Entity & );
+        using ComponentUIFunc = void ( InspectorPanel::* )( scene::Actor & );
 
         explicit InspectorPanel( const InspectorPanelCreateInfo &createInfo );
 
@@ -55,50 +55,51 @@ namespace mikoto::editor {
         template<typename ComponentType>
         auto RegisterComponent( eastl::string label, ComponentUIFunc callback, core::cstr group ) -> void;
 
-        auto DrawComponents( scene::Entity *entity ) -> void;
-        auto DrawNameTextInput( scene::Entity *entity ) -> void;
+        auto DrawComponents( scene::Actor *entity ) -> void;
+        auto DrawNameTextInput( scene::Actor *entity ) -> void;
 
-        auto DrawTransformComponentTab( scene::Entity &entity ) -> void;
-        auto DrawScriptingComponentTab( scene::Entity &entity ) -> void;
-        auto DrawAnimatorComponentTab( scene::Entity &entity ) -> void;
-        auto DrawSkinMeshComponentTab( scene::Entity &entity ) -> void;
-        auto DrawCanvasComponentTab( scene::Entity &entity ) -> void;
-        auto DrawMaterialComponentTab( scene::Entity &entity ) -> void;
-        auto DrawVehicleComponentTab( scene::Entity &entity ) -> void;
+        auto DrawPrefabComponentTab( scene::Actor &actor ) -> void;
+        auto DrawTransformComponentTab( scene::Actor &entity ) -> void;
+        auto DrawScriptingComponentTab( scene::Actor &entity ) -> void;
+        auto DrawAnimatorComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSkinMeshComponentTab( scene::Actor &entity ) -> void;
+        auto DrawCanvasComponentTab( scene::Actor &entity ) -> void;
+        auto DrawMaterialComponentTab( scene::Actor &entity ) -> void;
+        auto DrawVehicleComponentTab( scene::Actor &entity ) -> void;
         template<typename Component>
-        auto DrawExtendedPhysicsComponentTab( scene::Entity &entity ) -> void;
-        auto DrawWindAreaComponentTab( scene::Entity &entity ) -> void;
-        auto DrawCloudInteractionComponentTab( scene::Entity &entity ) -> void;
-        auto DrawSkyLightComponentTab( scene::Entity &entity ) -> void;
-        auto DrawWaterComponentTab( scene::Entity &entity ) -> void;
-        auto DrawLandscapeComponentTab( scene::Entity &entity ) -> void;
-        auto DrawWaterSimulationComponentTab( scene::Entity &entity ) -> void;
-        auto DrawVehicleWheelComponentTab( scene::Entity &entity ) -> void;
-        auto AssignScriptPayload( scene::Entity &entity, const ImGuiPayload &payload ) -> void;
+        auto DrawExtendedPhysicsComponentTab( scene::Actor &entity ) -> void;
+        auto DrawWindAreaComponentTab( scene::Actor &entity ) -> void;
+        auto DrawCloudInteractionComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSkyLightComponentTab( scene::Actor &entity ) -> void;
+        auto DrawWaterComponentTab( scene::Actor &entity ) -> void;
+        auto DrawLandscapeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawWaterSimulationComponentTab( scene::Actor &entity ) -> void;
+        auto DrawVehicleWheelComponentTab( scene::Actor &entity ) -> void;
+        auto AssignScriptPayload( scene::Actor &entity, const ImGuiPayload &payload ) -> void;
 
-        auto DrawPhysicsComponentTab( scene::Entity &entity ) -> void;
-        auto DrawRenderComponentTab( scene::Entity &entity ) -> void;
+        auto DrawPhysicsComponentTab( scene::Actor &entity ) -> void;
+        auto DrawRenderComponentTab( scene::Actor &entity ) -> void;
         auto DrawMeshInfo( scene::MeshComponent &component ) -> void;
-        auto DrawLightComponentTab( scene::Entity &entity ) -> void;
+        auto DrawLightComponentTab( scene::Actor &entity ) -> void;
         auto DrawAreaLightOptions( scene::LightComponent &component ) -> void;
-        auto DrawTextComponentTab( scene::Entity &entity ) -> void;
-        auto DrawAudioListenerComponentTab( scene::Entity &entity ) -> void;
-        auto DrawAudioComponentTab( scene::Entity &entity ) -> void;
-        auto DrawVideoComponentTab( scene::Entity &entity ) -> void;
-        auto DrawAudioMixerComponentTab( scene::Entity &entity ) -> void;
-        auto DrawAudioMixerGroupComponentTab( scene::Entity &entity ) -> void;
-        auto DrawParticleSimulatorComponentTab( scene::Entity &entity ) -> void;
+        auto DrawTextComponentTab( scene::Actor &entity ) -> void;
+        auto DrawAudioListenerComponentTab( scene::Actor &entity ) -> void;
+        auto DrawAudioComponentTab( scene::Actor &entity ) -> void;
+        auto DrawVideoComponentTab( scene::Actor &entity ) -> void;
+        auto DrawAudioMixerComponentTab( scene::Actor &entity ) -> void;
+        auto DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void;
+        auto DrawParticleSimulatorComponentTab( scene::Actor &entity ) -> void;
         template<typename Component>
-        auto DrawVolumeComponentTab( scene::Entity &entity ) -> void;
-        auto DrawCameraComponentTab( scene::Entity &entity ) -> void;
-        auto DrawTextureRenderComponentTab( scene::Entity &entity ) -> void;
-        auto DrawSkyboxComponentTab( scene::Entity &entity ) -> void;
-        auto DrawPostProcessComponentTab( scene::Entity &entity ) -> void;
-        auto DrawPostProcessVolumeComponentTab( scene::Entity &entity ) -> void;
-        auto DrawMeshColliderComponentTab( scene::Entity &entity ) -> void;
-        auto DrawBoxColliderComponentTab( scene::Entity &entity ) -> void;
-        auto DrawSphereColliderComponentTab( scene::Entity &entity ) -> void;
-        auto DrawCapsuleColliderComponentTab( scene::Entity &entity ) -> void;
+        auto DrawVolumeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawCameraComponentTab( scene::Actor &entity ) -> void;
+        auto DrawTextureRenderComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSkyboxComponentTab( scene::Actor &entity ) -> void;
+        auto DrawPostProcessComponentTab( scene::Actor &entity ) -> void;
+        auto DrawPostProcessVolumeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawMeshColliderComponentTab( scene::Actor &entity ) -> void;
+        auto DrawBoxColliderComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSphereColliderComponentTab( scene::Actor &entity ) -> void;
+        auto DrawCapsuleColliderComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioRoutingField( const char *label, core::u64 &output, core::u64 mixer = 0, core::u64 self = 0, bool mixerOnly = false ) -> bool;
 
     private:
@@ -112,7 +113,7 @@ namespace mikoto::editor {
         eastl::array<asset::AssetHandle<asset::Texture>, 3> mTerrainLayerPreviews{};
         bool mMeshInfoDrawn{};
 
-        const scene::Scene *mParticleScene{};
+        const scene::World *mParticleScene{};
         core::u64 mParticleEntity{};
         core::usize mParticleEmitter{};
 
@@ -121,15 +122,15 @@ namespace mikoto::editor {
             renderer::SceneRenderSettings mSettings{};
         };
 
-        const scene::Scene *mTextureRenderScene{};
+        const scene::World *mTextureRenderScene{};
         eastl::vector<TextureRenderOptions> mTextureRenderOptions{};
 
         struct ComponentUiInfo {
             eastl::string mLabel{};
             core::cstr mGroup{};
-            bool ( *mPresent )( const scene::Entity & ){};
+            bool ( *mPresent )( const scene::Actor & ){};
             ComponentUIFunc mCallback{};
-            void ( *mDraw )( InspectorPanel &, scene::Entity &, eastl::string_view, ComponentUIFunc ){};
+            void ( *mDraw )( InspectorPanel &, scene::Actor &, eastl::string_view, ComponentUIFunc ){};
         };
         eastl::fixed_vector<ComponentUiInfo, 20> mComponentUis{};
 

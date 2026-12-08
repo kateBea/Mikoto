@@ -533,7 +533,7 @@ namespace mikoto::renderer {
         mDevice = nullptr;
     }
 
-    auto ForwardRenderer::Render( const scene::Scene *scene ) -> void {
+    auto ForwardRenderer::Render( const scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         if ( scene != mRequestedScene ) {
@@ -581,7 +581,7 @@ namespace mikoto::renderer {
         mRequirementBindingCount = 0;
     }
 
-    auto ForwardRenderer::GetSubsurfaceRequirement( const scene::Scene *scene ) -> bool {
+    auto ForwardRenderer::GetSubsurfaceRequirement( const scene::World *scene ) -> bool {
         const auto cache{ scene ? scene->GetGeometryCache() : nullptr };
         if ( mRequirementScene != scene || mRequirementCache != cache ) {
             ClearMaterialRequirementCache();
@@ -668,7 +668,7 @@ namespace mikoto::renderer {
         return needsSubsurface;
     }
 
-    auto ForwardRenderer::UpdateRenderRequirements( const scene::Scene *scene ) -> void {
+    auto ForwardRenderer::UpdateRenderRequirements( const scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER();
 
         const bool rayTracingPipelines{
@@ -858,7 +858,7 @@ namespace mikoto::renderer {
         mGpuParticlesAllocated = mState->mParticleSimulation.IsGpuSimulationEnabled();
     }
 
-    auto ForwardRenderer::BindSceneToPasses( const scene::Scene *scene ) -> bool {
+    auto ForwardRenderer::BindSceneToPasses( const scene::World *scene ) -> bool {
         MKT_BEGIN_PROFILER();
 
         if ( !mState->mFrameGraph ) {
@@ -916,7 +916,7 @@ namespace mikoto::renderer {
         return textures;
     }
 
-    auto ForwardRenderer::PreparePathTracingFrame( const scene::Scene *scene,
+    auto ForwardRenderer::PreparePathTracingFrame( const scene::World *scene,
         const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool {
         if ( !mMainCamera ) {
             return false;
@@ -947,7 +947,7 @@ namespace mikoto::renderer {
         return true;
     }
 
-    auto ForwardRenderer::PrepareRasterFrame( const scene::Scene *scene,
+    auto ForwardRenderer::PrepareRasterFrame( const scene::World *scene,
         const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -996,7 +996,7 @@ namespace mikoto::renderer {
         PrepareSurfaceEnvironmentFrame( scene, atmosphereChanged );
     }
 
-    auto ForwardRenderer::PrepareSurfaceEnvironmentFrame( const scene::Scene *scene, bool atmosphereChanged ) -> void {
+    auto ForwardRenderer::PrepareSurfaceEnvironmentFrame( const scene::World *scene, bool atmosphereChanged ) -> void {
         const bool atmosphereEnabled{ mState->mAtmosModule.IsEnabled() };
         if ( mCloudVolumeCapacity ) {
             mState->mCloudsModule.SetSettings( mSettings.mClouds );

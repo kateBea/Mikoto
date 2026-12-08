@@ -22,7 +22,7 @@
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -36,11 +36,11 @@ namespace mikoto::renderer {
 
         auto RegisterWindSimulation( FrameGraph &graph ) -> void;
 
-        auto SetScene( const scene::Scene *scene ) -> void;
+        auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
     private:
-        const scene::Scene *mScene{ nullptr };
+        const scene::World *mScene{ nullptr };
         const scene::Camera *mCamera{ nullptr };
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };

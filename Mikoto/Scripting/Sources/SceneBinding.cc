@@ -23,7 +23,7 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
-#include <Scene/Entity.hh>
+#include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 
 #include <Scripting/Lua/LuaBindings.hh>
@@ -58,9 +58,9 @@ namespace mikoto::scripting {
 
     auto SceneBinding::Init( sol::state& state ) -> void {
         MKT_BEGIN_PROFILER();
-        auto entity{ state.new_usertype<scene::Entity>( "Entity" ) };
+        auto entity{ state.new_usertype<scene::Actor>( "Entity" ) };
 
-        entity.set_function( "GetCanvas", []( scene::Entity& value ) -> renderer::Canvas* {
+        entity.set_function( "GetCanvas", []( scene::Actor& value ) -> renderer::Canvas* {
             return value.HasComponent<scene::CanvasComponent>() ? &value.GetComponent<scene::CanvasComponent>().GetCanvas() : nullptr;
         } );
         auto canvas = state.new_usertype<renderer::Canvas>( "Canvas", sol::no_constructor );
@@ -140,14 +140,14 @@ namespace mikoto::scripting {
 
         // Return the active light payload, or nil for an absent/different type.
         // Scripts update authored ECS data; renderer uploads happen normally.
-        entity.set_function( "GetPointLight", []( scene::Entity& value ) -> renderer::PointLight* {
+        entity.set_function( "GetPointLight", []( scene::Actor& value ) -> renderer::PointLight* {
             if ( !value.HasComponent<scene::LightComponent>() || !value.GetComponent<scene::LightComponent>().IsTypeActive( renderer::LightType::ePoint ) ) {
                 return nullptr;
             }
 
             return &value.GetComponent<scene::LightComponent>().Get<renderer::PointLight>();
         } );
-        entity.set_function( "GetSpotLight", []( scene::Entity& value ) -> renderer::SpotLight* {
+        entity.set_function( "GetSpotLight", []( scene::Actor& value ) -> renderer::SpotLight* {
             if ( !value.HasComponent<scene::LightComponent>() || !value.GetComponent<scene::LightComponent>().IsTypeActive( renderer::LightType::eSpot ) ) {
                 return nullptr;
             }
@@ -168,7 +168,7 @@ namespace mikoto::scripting {
         spot.set_function( "SetOuterConeAngle", &renderer::SpotLight::SetOuterConeAngle );
         spot.set_function( "SetConeAngles", &renderer::SpotLight::SetConeAngles );
 
-        entity.set_function( "GetRigidBody", []( scene::Entity& entity ) -> scene::RigidBodyComponent* {
+        entity.set_function( "GetRigidBody", []( scene::Actor& entity ) -> scene::RigidBodyComponent* {
             if ( !entity.HasComponent<scene::RigidBodyComponent>() ) {
                 return nullptr;
             }
@@ -187,7 +187,7 @@ namespace mikoto::scripting {
             body.SetAngularVelocity( velocity );
         } );
 
-        entity.set_function( "GetTag", []( scene::Entity& e ) -> scene::TagComponent& {
+        entity.set_function( "GetTag", []( scene::Actor& e ) -> scene::TagComponent& {
             return e.GetComponent<scene::TagComponent>();
         } );
         auto tag{ state.new_usertype<scene::TagComponent>( "TagComponent", sol::constructors<
@@ -212,7 +212,7 @@ namespace mikoto::scripting {
         } );
 
 
-        entity.set_function( "GetComponent", []( scene::Entity& entity, const std::string& name, sol::this_state lua ) -> sol::object {
+        entity.set_function( "GetComponent", []( scene::Actor& entity, const std::string& name, sol::this_state lua ) -> sol::object {
             sol::state_view state{ lua };
 
             if ( name == "TransformComponent" && entity.HasComponent<scene::TransformComponent>() ) {
@@ -234,7 +234,7 @@ namespace mikoto::scripting {
             return sol::make_object( state, sol::nil );
         } );
 
-        entity.set_function( "GetTransform", []( scene::Entity& e ) -> scene::TransformComponent& {
+        entity.set_function( "GetTransform", []( scene::Actor& e ) -> scene::TransformComponent& {
             return e.GetComponent<scene::TransformComponent>();
         } );
         auto transform{ state.new_usertype<scene::TransformComponent>( "TransformComponent", sol::constructors<

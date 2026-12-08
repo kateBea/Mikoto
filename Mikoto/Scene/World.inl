@@ -12,17 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_SCENE_SCENE_INL
-#define MIKOTO_SCENE_SCENE_INL
+#ifndef MIKOTO_SCENE_WORLD_INL
+#define MIKOTO_SCENE_WORLD_INL
 
 #include <Core/Profiler.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::scene {
 
-    template<typename EntityFunction>
-    auto Scene::ApplyToChildren( Entity* parent, const EntityFunction& callable ) -> void {
+    template<typename ActorFunction>
+    auto World::ApplyToChildren( Actor* parent, const ActorFunction& callable ) -> void {
         MKT_BEGIN_PROFILER();
         if ( !parent ) {
             return;
@@ -31,7 +31,7 @@ namespace mikoto::scene {
         RelationComponent& relation{ parent->GetComponent<RelationComponent>() };
         for ( const auto& childID: relation.GetChildren() ) {
 
-            if ( Entity * child{ FindByID( childID ) } ) {
+            if ( Actor * child{ FindByID( childID ) } ) {
                 callable( child, parent );
 
                 ApplyToChildren( child, callable );
@@ -40,7 +40,7 @@ namespace mikoto::scene {
     }
 
     template<typename Callback, typename... ComponentTypes>
-    auto Scene::ForAll(const Callback& c) -> void {
+    auto World::ForAll(const Callback& c) -> void {
         MKT_BEGIN_PROFILER();
         auto view{ mRegistry.view<ComponentTypes...>() };
         for ( const auto& entity: view ) {
@@ -50,4 +50,4 @@ namespace mikoto::scene {
 
 }
 
-#endif// MIKOTO_SCENE_SCENE_INL
+#endif// MIKOTO_SCENE_WORLD_INL

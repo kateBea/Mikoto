@@ -18,7 +18,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Wind.hh>
 
 namespace mikoto::scene {
@@ -57,7 +57,7 @@ namespace mikoto::scene {
         return result;
     }
 
-    auto Scene::GetWindField() const -> WindField {
+    auto World::GetWindField() const -> WindField {
         WindField field{};
         field.mTime = core::as<core::f32>( mVolumeTime );
         eastl::vector<entt::entity> entities{};

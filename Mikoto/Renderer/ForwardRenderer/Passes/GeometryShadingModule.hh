@@ -31,7 +31,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Camera.hh>
 
 namespace mikoto::renderer {
@@ -135,7 +135,7 @@ namespace mikoto::renderer {
         /** @brief Supplies isolated skin diffuse lighting to the subsurface module. */
         auto RegisterSubsurfaceLighting( FrameGraph& graph ) -> void;
 
-        auto SetScene( const scene::Scene* scene ) -> void;
+        auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetGeometryManager( GeometryCullModule& geom ) -> void;
 
@@ -207,7 +207,7 @@ namespace mikoto::renderer {
         };
 
     private:
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
         GeometryCullModule* mGeometryManagement{};

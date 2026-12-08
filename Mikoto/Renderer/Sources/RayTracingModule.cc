@@ -43,7 +43,7 @@
 #include <Renderer/Video/Video.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 #include <Scene/Wind.hh>
 
 namespace mikoto::renderer {
@@ -154,7 +154,7 @@ namespace mikoto::renderer {
     // PBRT attaches radiance to the shape, independently of its scattering material.
     // A model-root light covers its descendant meshes; a nearer light overrides that binding.
     // https://pbr-book.org/4ed/Light_Sources/Area_Lights
-    static auto FindMeshAreaLight( const Scene &scene, entt::entity entity ) -> const AreaLight * {
+    static auto FindMeshAreaLight( const World &scene, entt::entity entity ) -> const AreaLight * {
         const auto &registry{ scene.GetRegistry() };
 
         while ( entity != entt::null ) {
@@ -939,7 +939,7 @@ namespace mikoto::renderer {
         mPathMaxSamples = glm::clamp( mPathMaxSamples, 1u, 1048576u );
     }
 
-    auto RayTracingModule::Prepare( FrameGraph &, const scene::Scene *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
+    auto RayTracingModule::Prepare( FrameGraph &, const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
         rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void {
         mCanTraceFrame = false;
         // Ordinary camera motion keeps the previous rendered view. A different
@@ -1133,7 +1133,7 @@ namespace mikoto::renderer {
         mViewEffects.mControl.w = camera.GetFarPlane();
     }
 
-    auto RayTracingModule::PrepareScene( const scene::Scene *scene, const TextureHandle &environment ) -> void {
+    auto RayTracingModule::PrepareScene( const scene::World *scene, const TextureHandle &environment ) -> void {
         SceneInputs inputs{};
         CollectEnvironment( environment, inputs );
 
@@ -1218,7 +1218,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto RayTracingModule::CollectMeshes( const scene::Scene &scene, SceneInputs &inputs ) const -> void {
+    auto RayTracingModule::CollectMeshes( const scene::World &scene, SceneInputs &inputs ) const -> void {
         if ( !mMeshesVisible ) {
             return;
         }
@@ -1442,7 +1442,7 @@ namespace mikoto::renderer {
         return result;
     }
 
-    auto RayTracingModule::CollectLights( const scene::Scene &scene, SceneInputs &inputs ) const -> void {
+    auto RayTracingModule::CollectLights( const scene::World &scene, SceneInputs &inputs ) const -> void {
         const auto &registry{ scene.GetRegistry() };
 
         for ( const auto [entity, tag, transform, component]:

@@ -31,7 +31,7 @@ namespace mikoto::asset {
 }
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
 }
 
 namespace mikoto::renderer::rhi {
@@ -71,7 +71,7 @@ namespace mikoto::renderer {
 
     /** Read-only publication of a scene's common preparation for one frame. */
     struct SceneFrameState {
-        const scene::Scene* mScene{};
+        const scene::World* mScene{};
         core::u64 mFrameIndex{};
         core::u64 mRevision{}; // Content changes, independent of the frame counter.
 
@@ -121,11 +121,11 @@ namespace mikoto::renderer {
          * ray-tracing request adds missing work without repeating extraction/skinning.
          * Returns nullptr until the requested preparation can be published.
          */
-        MKT_NODISCARD auto PrepareScene( const scene::Scene& scene,
+        MKT_NODISCARD auto PrepareScene( const scene::World& scene,
             ScenePreparationRequirements requirements = {} ) -> const SceneFrameState*;
 
         /** Queries already published state for the current frame without preparing it. */
-        MKT_NODISCARD auto FindSceneState( const scene::Scene& scene ) const -> const SceneFrameState*;
+        MKT_NODISCARD auto FindSceneState( const scene::World& scene ) const -> const SceneFrameState*;
 
         /** Ends CPU consumption of published state; persistent scene allocations survive.
          * Borrowed SceneFrameState pointers expire here. GPU readers retain their resources.
@@ -135,7 +135,7 @@ namespace mikoto::renderer {
         /** Notify before destroying a scene, preventing reuse of its cache identity.
          * Future retirement must account for every submitted view's GPU readers.
          */
-        auto ReleaseScene( const scene::Scene& scene ) -> void;
+        auto ReleaseScene( const scene::World& scene ) -> void;
 
         MKT_NODISCARD auto GetFrameIndex() const -> core::u64;
 
@@ -146,7 +146,7 @@ namespace mikoto::renderer {
         // before the device/library. Scene pointers are keys, never ownership.
         rhi::IGpuDevice* mDevice{};
         asset::ShaderLibrary* mShaderLibrary{};
-        eastl::hash_map<const scene::Scene*, eastl::unique_ptr<SceneEntry>> mScenes{};
+        eastl::hash_map<const scene::World*, eastl::unique_ptr<SceneEntry>> mScenes{};
 
         core::u64 mFrameIndex{};
         bool mFrameActive{};

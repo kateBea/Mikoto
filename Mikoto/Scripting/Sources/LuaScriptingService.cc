@@ -100,7 +100,7 @@ namespace mikoto::scripting {
         }
     }
 
-    auto LuaScriptingService::LoadScript( const filesystem::Path& path, scene::Entity* entity, bool watch ) -> ScriptHandle {
+    auto LuaScriptingService::LoadScript( const filesystem::Path& path, scene::Actor* entity, bool watch ) -> ScriptHandle {
         MKT_BEGIN_PROFILER();
 
         if ( !mIsInitialized || !entity || path.IsEmpty() || path.GetNormalizedExtension() != "lua" ) {
@@ -190,7 +190,7 @@ namespace mikoto::scripting {
         mScripts.push_back( eastl::move( slot ) );
     }
 
-    auto LuaScriptingService::ReleaseEntityScripts( scene::Entity* entity ) -> void {
+    auto LuaScriptingService::ReleaseEntityScripts( scene::Actor* entity ) -> void {
         for ( auto it{ mScripts.begin() }; it != mScripts.end(); ) {
             if ( ( *it )->mScript->GetEntity() == entity ) {
                 ( *it )->mActive = false;

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_SCENE_ENTITY_HH
-#define MIKOTO_SCENE_ENTITY_HH
+#ifndef MIKOTO_SCENE_ACTOR_HH
+#define MIKOTO_SCENE_ACTOR_HH
 
 #include <EASTL/utility.h>
 #include <EASTL/string_view.h>
@@ -28,7 +28,7 @@
 
 namespace mikoto::scene {
 
-    enum class EntityType {
+    enum class ActorType {
         eEmpty,
         eSound,
         eMaterial,
@@ -44,20 +44,20 @@ namespace mikoto::scene {
         eCount,
     };
 
-    class Entity {
+    class Actor {
     public:
 
         /**
          * Sets the specific entity classification type
-         * @param type the new EntityType enum value to assign to this entity
+         * @param type the new ActorType enum value to assign to this entity
          * */
-        auto SetType( EntityType type ) -> void;
+        auto SetType( ActorType type ) -> void;
 
         /**
          * Retrieves the current classification type of the entity
-         * @returns the active EntityType configuration enum of this entity
+         * @returns the active ActorType configuration enum of this entity
          * */
-        MKT_NODISCARD auto GetType() const -> EntityType;
+        MKT_NODISCARD auto GetType() const -> ActorType;
 
         /**
          * Provides access to the underlying registry handle managing this entity
@@ -69,20 +69,20 @@ namespace mikoto::scene {
          * Returns a string view representation of the current entity type
          * @returns an eastl::string_view containing the name of the entity type
          * */
-        MKT_NODISCARD static constexpr auto GetTypeString( EntityType type ) -> eastl::string_view {
+        MKT_NODISCARD static constexpr auto GetTypeString( ActorType type ) -> eastl::string_view {
             switch ( type ) {
-                case EntityType::eEmpty: return "Empty";
-                case EntityType::eSound: return "Sound";
-                case EntityType::eMaterial: return "Material";
-                case EntityType::eLight: return "Light";
-                case EntityType::eText: return "Text";
-                case EntityType::eMesh: return "Mesh";
-                case EntityType::eCamera: return "Camera";
-                case EntityType::eCanvas: return "Canvas";
-                case EntityType::eGrouping: return "Group";
-                case EntityType::eScript: return "Script";
-                case EntityType::eWater: return "Water";
-                case EntityType::eTerrain: return "Terrain";
+                case ActorType::eEmpty: return "Empty";
+                case ActorType::eSound: return "Sound";
+                case ActorType::eMaterial: return "Material";
+                case ActorType::eLight: return "Light";
+                case ActorType::eText: return "Text";
+                case ActorType::eMesh: return "Mesh";
+                case ActorType::eCamera: return "Camera";
+                case ActorType::eCanvas: return "Canvas";
+                case ActorType::eGrouping: return "Group";
+                case ActorType::eScript: return "Script";
+                case ActorType::eWater: return "Water";
+                case ActorType::eTerrain: return "Terrain";
                 default: return "Unknown";
             }
         }
@@ -201,12 +201,12 @@ namespace mikoto::scene {
          * same handle and are part of the same scene
          * @param other entity to compare the implicit parameter to
          * */
-        auto operator==(const Entity& other) const -> bool;
+        auto operator==(const Actor& other) const -> bool;
 
-        ~Entity();
+        ~Actor();
 
     private:
-        explicit Entity(entt::registry& registry, EntityType type );
+        explicit Actor(entt::registry& registry, ActorType type );
 
         /**
          * Puts this entity into an invalid state. Other methods are not recommended to be called
@@ -215,14 +215,14 @@ namespace mikoto::scene {
          * */
         auto Invalidate() -> void;
 
-        friend class Scene;
+        friend class World;
 
     private:
         entt::entity mHandle{ entt::null };
         entt::registry* mRegistry{ nullptr };
 
-        EntityType mType{ EntityType::eEmpty };
+        ActorType mType{ ActorType::eEmpty };
     };
 }
 
-#endif// MIKOTO_SCENE_ENTITY_HH
+#endif// MIKOTO_SCENE_ACTOR_HH

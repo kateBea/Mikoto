@@ -55,8 +55,8 @@
 #include <Renderer/Core/ThumbnailRenderer.hh>
 #include <Renderer/Rhi/Types.hh>
 
-#include <Scene/Entity.hh>
-#include <Scene/Scene.hh>
+#include <Scene/Actor.hh>
+#include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
 namespace mikoto::platform {
@@ -191,9 +191,9 @@ namespace mikoto::editor {
         eastl::function<bool()> mGetTextureCompression{};
         eastl::function<void( bool )> mSetTextureCompression{};
 
-        scene::Scene *mActiveScene{};
+        scene::World *mActiveScene{};
         filesystem::Path mActiveScenePath{};
-        scene::Entity *mSelectedEntity{};
+        scene::Actor *mSelectedEntity{};
         core::u64 mSelectedEntityID{};
         eastl::vector<core::u64> mSelectedEntityIDs{};
 
@@ -236,7 +236,7 @@ namespace mikoto::editor {
 
         auto ValidateSelection() -> void;
         auto RefreshHighlights() -> void;
-        auto SelectEntity( scene::Entity *entity ) -> void;
+        auto SelectEntity( scene::Actor *entity ) -> void;
         auto SelectEntities( const eastl::vector<core::u64> &ids, bool append = false ) -> void;
 
         MKT_NODISCARD auto HasWorkspace() const -> bool;
@@ -497,13 +497,13 @@ namespace mikoto::editor {
         auto StartPlay() -> void;
         auto StopPlay() -> void;
         auto ApplyTextureCompression( bool enabled ) -> void;
-        auto ActivateProject( project::ProjectHandle project, scene::Scene *scene ) -> void;
-        auto ActivateScene( scene::Scene *scene, const filesystem::Path &path ) -> void;
-        auto ApplySceneEnvironment( scene::Scene &scene ) -> void;
+        auto ActivateProject( project::ProjectHandle project, scene::World *scene ) -> void;
+        auto ActivateScene( scene::World *scene, const filesystem::Path &path ) -> void;
+        auto ApplySceneEnvironment( scene::World &scene ) -> void;
         auto HandleUploadAsset() -> void;
 
         // Sandbox showcase and new-project starter scene.
-        auto CreateStarterScene( const project::Project &project ) -> scene::Scene *;
+        auto CreateStarterScene( const project::Project &project ) -> scene::World *;
 
     private:
         eastl::string mName{};
@@ -531,8 +531,8 @@ namespace mikoto::editor {
 
         project::ProjectHandle mProject{};
         project::ProjectSerializer mProjectSerializer{};
-        scene::Scene *mEditScene{};
-        scene::SceneHandle mRuntimeScene{};
+        scene::World *mEditScene{};
+        scene::WorldHandle mRuntimeScene{};
         eastl::string mWorkflowError{};
         WorkspaceOperation mWorkspaceOperation{};
         WorldSelector mWorldSelector{};

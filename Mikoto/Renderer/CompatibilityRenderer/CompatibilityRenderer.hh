@@ -30,7 +30,7 @@ namespace mikoto::renderer {
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
-        auto Render( const scene::Scene* scene ) -> void override;
+        auto Render( const scene::World* scene ) -> void override;
 
         auto SetMainCamera( const scene::SceneCamera* camera ) -> void override;
         auto SetCullingDebugCamera( const scene::Camera* camera ) -> void override;
@@ -96,7 +96,7 @@ namespace mikoto::renderer {
         struct Passes;
 
         auto UpdateTargets() -> void;
-        MKT_NODISCARD auto RecordScenePass( rhi::ICommandList* commands, const scene::Scene* scene ) -> bool;
+        MKT_NODISCARD auto RecordScenePass( rhi::ICommandList* commands, const scene::World* scene ) -> bool;
         MKT_NODISCARD auto RecordOutputPasses( rhi::ICommandList* commands, bool drawOutline ) -> rhi::TextureHandle;
 
         FrameGraphStatistics mRendererStatistics{};

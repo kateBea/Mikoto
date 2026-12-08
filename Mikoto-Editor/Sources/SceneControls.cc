@@ -20,7 +20,7 @@
 #include <Core/Types.hh>
 #include <Core/LocalizationService.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -89,7 +89,7 @@ namespace mikoto::editor {
             }
 
             if ( button( 1 ) ) {
-                state.mActiveScene->SetState( scene::SceneState::eSimulating );
+                state.mActiveScene->SetState( scene::WorldState::eSimulating );
             }
 
             imgui::SetCursorHandOnLastItemHovered();
@@ -113,7 +113,7 @@ namespace mikoto::editor {
                     state.mRequestStop();
                 }
                 else if ( hasScene ) {
-                    state.mActiveScene->SetState( scene::SceneState::eIdle );
+                    state.mActiveScene->SetState( scene::WorldState::eIdle );
                 }
             }
 

@@ -21,7 +21,7 @@
 #include <Scripting/Dotnet/DotnetInterop.hh>
 
 namespace mikoto::scene {
-    class Scene;
+    class World;
 }
 
 namespace mikoto::scripting {
@@ -50,12 +50,12 @@ namespace mikoto::scripting {
              * @param scene Scene whose entities may be accessed.
              * @param session Managed session identifier for this scene.
              */
-            explicit CallbackScope( scene::Scene& scene, core::u64 session );
+            explicit CallbackScope( scene::World& scene, core::u64 session );
 
             ~CallbackScope();
 
         private:
-            scene::Scene* mPreviousScene{};
+            scene::World* mPreviousScene{};
             core::u64 mPreviousSession{};
         };
 

@@ -37,7 +37,7 @@ namespace mikoto::renderer {
 
         auto SetSettings( DenoiserSettings settings ) -> void;
         auto RegisterPasses( FrameGraph &graph, rhi::IGpuDevice *device, bool pathTracing ) -> void;
-        auto Prepare( const scene::Scene *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void;
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void;
 
         MKT_NODISCARD auto GetOutput() const -> FGTextureHandle;
         MKT_NODISCARD auto IsActive() const -> bool;

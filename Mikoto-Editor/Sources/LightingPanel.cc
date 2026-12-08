@@ -32,7 +32,7 @@
 
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -164,7 +164,7 @@ namespace mikoto::editor {
                     }
                     else {
                         if ( !environment ) {
-                            auto* entity{ scene.CreateEntity( "Environment" ) };
+                            auto* entity{ scene.CreateActor( "Environment" ) };
                             environment = entity->AddComponent<scene::SkyboxMaterialComponent>().GetMaterial().As<material::SkyboxMaterial>();
                         }
 

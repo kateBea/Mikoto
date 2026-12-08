@@ -140,7 +140,7 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
-    auto WaterSimulationModule::SetScene( const scene::Scene *scene ) -> void {
+    auto WaterSimulationModule::SetScene( const scene::World *scene ) -> void {
         if ( mScene != scene ) {
             mPlanes.clear();
             mUploadedSpectra.clear();

@@ -83,7 +83,7 @@ namespace mikoto::scripting {
         "endif()\n"
     };
 
-    auto NativeScriptingService::LoadScript( const filesystem::Path &path, scene::Entity *entity ) -> ScriptHandle {
+    auto NativeScriptingService::LoadScript( const filesystem::Path &path, scene::Actor *entity ) -> ScriptHandle {
         if ( !mIsInitialized || path.IsEmpty() || !path.IsExtension( { "cpp", "cc" } ) ) {
             return {};
         }

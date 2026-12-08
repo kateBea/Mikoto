@@ -24,7 +24,7 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
 #include <Scene/Camera.hh>
-#include <Scene/Scene.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -93,7 +93,7 @@ namespace mikoto::renderer {
         auto RegisterModelPasses( FrameGraph &graph ) -> void;
         auto RegisterLightingPasses( FrameGraph &graph ) -> void;
         auto RegisterViewPasses( FrameGraph &graph ) -> void;
-        auto Prepare( const scene::Scene *scene, const scene::Camera *camera,
+        auto Prepare( const scene::World *scene, const scene::Camera *camera,
             const AtmosphereData *atmosphere, bool aerialPerspective ) -> void;
 
         MKT_NODISCARD auto GetSettings() const -> const CloudsSettings &;
@@ -143,7 +143,7 @@ namespace mikoto::renderer {
         eastl::vector<core::u64> mFieldHashes{};
         eastl::vector<bool> mModelDirty{};
         eastl::vector<bool> mDistanceDirty{};
-        const scene::Scene *mScene{};
+        const scene::World *mScene{};
         const scene::Camera *mCamera{};
         core::u64 mHistoryHash{};
         core::u64 mTerrainHash{};

@@ -18,6 +18,7 @@
 #include <imgui.h>
 
 #include <EASTL/array.h>
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/optional.h>
 #include <EASTL/unique_ptr.h>
@@ -154,7 +155,8 @@ namespace mikoto::imgui {
 
         auto AddFont( const filesystem::Path& path ) -> void;
         auto AddInterfaceFont( const filesystem::Path& path, core::u32 faceIndex ) -> ImFont*;
-        auto AddIconFont( const filesystem::Path& path, const eastl::array<ImWchar, 3>& iconRanges, ImFont* target ) -> void;
+        /** Glyph-range storage is borrowed and must outlive the font atlas. */
+        auto AddIconFont( const filesystem::Path& path, eastl::span<const ImWchar> iconRanges, ImFont* target ) -> void;
 
     private:
         static constexpr float kFontBaseSize{ 17.0f };

@@ -362,7 +362,16 @@ namespace mikoto::imgui {
 
         AddIconFont( materialIconsRegular, iconRanges2, font );
 
-        static constexpr eastl::array<ImWchar, 3> iconRanges3{ ICON_MIN_MDI, ICON_MAX_16_MDI, 0 };
+        // The entity cube and reserved prefab package live above the BMP.
+        // Add these two glyphs without eagerly expanding the entire MDI range.
+        static constexpr ImWchar kEntityCubeGlyph{ 0xF01A7 };
+        static constexpr ImWchar kPrefabPackageGlyph{ 0xF03D7 };
+        static constexpr eastl::array<ImWchar, 7> iconRanges3{
+            ICON_MIN_MDI, ICON_MAX_16_MDI,
+            kEntityCubeGlyph, kEntityCubeGlyph,
+            kPrefabPackageGlyph, kPrefabPackageGlyph,
+            0
+        };
         static const auto materialDesign{
             filesystem::PathBuilder()
                 .SetPath( fontPath.GetC_Str() )
@@ -383,7 +392,7 @@ namespace mikoto::imgui {
         }
     }
 
-    auto ImGuiService::AddIconFont( const filesystem::Path& path, const eastl::array<ImWchar, 3>& iconRanges, ImFont* target ) -> void {
+    auto ImGuiService::AddIconFont( const filesystem::Path& path, eastl::span<const ImWchar> iconRanges, ImFont* target ) -> void {
         MKT_BEGIN_PROFILER();
         ImFontConfig config{};
         config.MergeMode = true;

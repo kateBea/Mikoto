@@ -94,12 +94,13 @@ namespace mikoto::editor {
             core::cstr mGlyph;
             core::cstr mLabel;
             bool mPresent;
+            bool mUseMergedFont{};
         };
 
         // The hierarchy already shows the entity name, nesting and visibility.
         // Use this cell for authored components beyond the common transform and bookkeeping.
         const ComponentIcon icons[]{
-            { ICON_MD_VIEW_IN_AR, "component_menu_mesh", entity.HasComponent<scene::MeshComponent>() },
+            { ICON_MDI_CUBE_OUTLINE, "component_menu_mesh", entity.HasComponent<scene::MeshComponent>(), true },
             { ICON_MD_LIGHT_MODE, "editor_layer_light", entity.HasComponent<scene::LightComponent>() },
             { ICON_MD_CAMERA_ALT, "hierarchy_camera", entity.HasComponent<scene::CameraComponent>() },
             { ICON_MD_PALETTE, "content_browser_material", entity.HasComponent<scene::MaterialComponent>() },
@@ -168,6 +169,7 @@ namespace mikoto::editor {
         core::f32 totalWidth{};
         for ( const auto &icon: icons ) {
             if ( icon.mPresent ) {
+                const imgui::ImGuiScopedTextFont glyphFont{ icon.mUseMergedFont ? interfaceFont : nullptr };
                 totalWidth += ImGui::CalcTextSize( icon.mGlyph ).x + spacing;
             }
         }
@@ -189,6 +191,9 @@ namespace mikoto::editor {
                 continue;
             }
 
+            // Supplementary-plane cube glyphs come from the merged icon face;
+            // other component icons retain the explicit Material Icons face.
+            const imgui::ImGuiScopedTextFont glyphFont{ icon.mUseMergedFont ? interfaceFont : nullptr };
             const core::f32 width{ ImGui::CalcTextSize( icon.mGlyph ).x };
             if ( useOverflow && usedWidth + width + spacing + overflowWidth > available ) {
                 break;
@@ -229,6 +234,7 @@ namespace mikoto::editor {
                 for ( ; next < eastl::size( icons ); ++next ) {
                     const auto &icon{ icons[next] };
                     if ( icon.mPresent ) {
+                        const imgui::ImGuiScopedTextFont glyphFont{ icon.mUseMergedFont ? interfaceFont : nullptr };
                         ImGui::TextUnformatted( icon.mGlyph );
                         ImGui::SameLine();
                         const imgui::ImGuiScopedTextFont textFont{ interfaceFont };
@@ -565,12 +571,11 @@ namespace mikoto::editor {
         static const eastl::string materialIcon{ imgui::GetStringFromUnicode( 59248 ) };
         static const eastl::string lightIcon{ imgui::GetStringFromUnicode( 58414 ) };
         static const eastl::string textIcon{ imgui::GetStringFromUnicode( 59618 ) };
-        static const eastl::string meshIcon{ imgui::GetStringFromUnicode( 59289 ) };
         static const eastl::string cameraIcon{ imgui::GetStringFromUnicode( 58386 ) };
         static const eastl::string canvasIcon{ imgui::GetStringFromUnicode( 58295 ) };
         static const eastl::string terrainIcon{ imgui::GetStringFromUnicode( 58359 ) };
 
-        core::cstr icon{ ICON_FA_CUBE };
+        core::cstr icon{ ICON_MDI_CUBE_OUTLINE };
 
         switch ( entity->GetType() ) {
             case scene::EntityType::eSound:
@@ -589,7 +594,7 @@ namespace mikoto::editor {
                 icon = canvasIcon.c_str();
                 break;
             case scene::EntityType::eMesh:
-                icon = meshIcon.c_str();
+                icon = ICON_MDI_CUBE_OUTLINE;
                 break;
             case scene::EntityType::eCamera:
                 icon = cameraIcon.c_str();

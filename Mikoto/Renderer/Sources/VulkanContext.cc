@@ -81,6 +81,7 @@ namespace mikoto::renderer::vulkan {
         // https://docs.vulkan.org/samples/latest/samples/performance/swapchain_images/README.html
         mMaxFramesInFlight = kMaxFramesInFlight;
 
+        // TODO: NBo pulling this from environment variables or at least give a default value.
         const eastl::string deviceTypeString{ core::CVarRegistry::Get()->GetValue<eastl::string>( "device_type" ) };
         const renderer::rhi::GpuDeviceType deviceType{ rhi::InferGpuDeviceType( deviceTypeString ) };
 

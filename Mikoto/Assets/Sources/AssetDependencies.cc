@@ -1,0 +1,352 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <vector>
+#include <set>
+
+#include <assimp/DefaultIOSystem.h>
+#include <assimp/Importer.hpp>
+#include <assimp/material.h>
+#include <assimp/scene.h>
+#include <fastgltf/core.hpp>
+#include <nlohmann/json.hpp>
+
+#include <Assets/Utility.hh>
+#include <Core/Exception.hh>
+
+namespace mikoto::asset {
+
+    static auto DependencyKey( const std::filesystem::path &path ) -> eastl::string {
+        auto text{ path.generic_u8string() };
+        std::replace( text.begin(), text.end(), u8'\\', u8'/' );
+        const auto normalized{ std::filesystem::path{ text }.lexically_normal().generic_u8string() };
+        return eastl::string{ reinterpret_cast<const char *>( normalized.data() ), normalized.size() };
+    }
+
+    AssetDependencyResolver::AssetDependencyResolver( const filesystem::Path &source )
+        : mSource{ source.ToAbsolute() } {
+        const auto sidecar{ mSource.GetPathTyped<std::filesystem::path>().concat( ".mktdeps" ) };
+        if ( std::ifstream stream{ sidecar }; stream ) {
+            const auto document{ nlohmann::json::parse( stream ) };
+            for ( const auto &[reference, local]: document.at( "Files" ).items() ) {
+                const auto relative{ std::filesystem::u8path( local.get<std::string>() ) };
+                mRemappedFiles.emplace( DependencyKey( std::filesystem::u8path( reference ) ),
+                    filesystem::Path{ mSource.GetDirectory().GetPathTyped<std::filesystem::path>() / relative } );
+            }
+        }
+    }
+
+    auto AssetDependencyResolver::GetPath( const filesystem::Path &reference ) const -> filesystem::Path {
+        const auto native{ reference.GetPathTyped<std::filesystem::path>() };
+        if ( const auto found{ mRemappedFiles.find( DependencyKey( native ) ) }; found != mRemappedFiles.end() ) {
+            return found->second;
+        }
+        const auto directory{ mSource.GetDirectory().GetPathTyped<std::filesystem::path>() };
+        const filesystem::Path resolved{ ( native.is_absolute() ? native : directory / native ).lexically_normal() };
+        if ( resolved.IsFile() ) {
+            return resolved;
+        }
+        // Match the existing Assimp texture fallback for exports carrying an
+        // obsolete workstation path. Never search unrelated folders recursively.
+        const filesystem::Path beside{ directory / native.filename() };
+        return beside.IsFile() ? beside : resolved;
+    }
+
+    class DependencyTrackingIO final : public Assimp::IOSystem {
+    public:
+        DependencyTrackingIO( const filesystem::Path &source, std::set<std::filesystem::path> &files );
+        auto Exists( const char *path ) const -> bool override;
+        auto getOsSeparator() const -> char override;
+        auto Close( Assimp::IOStream *stream ) -> void override;
+        auto Open( const char *path, const char *mode ) -> Assimp::IOStream * override;
+
+    private:
+        Assimp::DefaultIOSystem mDefault{};
+        AssetDependencyResolver mResolver;
+        std::set<std::filesystem::path> &mFiles;
+    };
+
+    DependencyTrackingIO::DependencyTrackingIO( const filesystem::Path &source, std::set<std::filesystem::path> &files )
+        : mResolver{ source },
+          mFiles{ files } {
+    }
+
+    auto DependencyTrackingIO::getOsSeparator() const -> char {
+        return mDefault.getOsSeparator();
+    }
+
+    auto DependencyTrackingIO::Close( Assimp::IOStream *stream ) -> void {
+        mDefault.Close( stream );
+    }
+
+    auto DependencyTrackingIO::Exists( const char *path ) const -> bool {
+        return mResolver.GetPath( filesystem::Path{ path } ).IsFile();
+    }
+
+    auto DependencyTrackingIO::Open( const char *path, const char *mode ) -> Assimp::IOStream * {
+        const auto resolved{ mResolver.GetPath( filesystem::Path{ path } ) };
+        auto *stream{ mDefault.Open( resolved.GetC_Str(), mode ) };
+        if ( stream ) {
+            mFiles.insert( std::filesystem::weakly_canonical( resolved.GetPathTyped<std::filesystem::path>() ) );
+        }
+        return stream;
+    }
+
+    static auto AddDependency( std::set<std::filesystem::path> &files, const filesystem::Path &path ) -> void {
+        if ( !path.IsFile() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Asset dependency is missing: {}", path.GetC_Str() ) );
+        }
+        files.insert( std::filesystem::canonical( path.GetPathTyped<std::filesystem::path>() ) );
+    }
+
+    auto GetAssetDependencies( const filesystem::Path &path ) -> eastl::vector<filesystem::Path> {
+        if ( !path.IsFile() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Asset source is missing: {}", path.GetC_Str() ) );
+        }
+        std::set<std::filesystem::path> files{};
+        const auto &extension{ path.GetNormalizedExtension() };
+        const AssetDependencyResolver resolver{ path };
+        if ( extension == "gltf" || extension == "glb" ) {
+            // Leave external payloads as URIs: discovery needs references, not
+            // decoded geometry. Data URIs and GLB buffer views are self-contained.
+            // https://fastgltf.readthedocs.io/latest/options.html
+            fastgltf::Parser parser{ static_cast<fastgltf::Extensions>( ~core::u64{} ) };
+            auto data{ fastgltf::GltfDataBuffer::FromPath( path.GetPathTyped<std::filesystem::path>() ) };
+            if ( data.error() != fastgltf::Error::None ) {
+                MKT_THROW_RUNTIME_ERROR( "Cannot read glTF dependencies." );
+            }
+            auto document{ parser.loadGltf( data.get(), path.GetDirectory().GetPathTyped<std::filesystem::path>() ) };
+            if ( document.error() != fastgltf::Error::None ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "glTF dependency scan: {}", fastgltf::getErrorMessage( document.error() ) ) );
+            }
+            const auto collect{ [&]( const fastgltf::DataSource &source ) {
+                if ( const auto *uri{ std::get_if<fastgltf::sources::URI>( &source ) } ) {
+                    if ( !uri->uri->isLocalPath() ) {
+                        MKT_THROW_RUNTIME_ERROR( "Project-local imports require local glTF buffer and image URIs." );
+                    }
+                    AddDependency( files, resolver.GetPath( filesystem::Path{ uri->uri->fspath() } ) );
+                }
+            } };
+            for ( const auto &buffer: document->buffers ) {
+                collect( buffer.data );
+            }
+            for ( const auto &image: document->images ) {
+                collect( image.data );
+            }
+        }
+        else if ( IsFileModel( path ) || extension == "dae" || extension == "bvh" ) {
+            // Track parser IO as well as textures: OBJ material libraries and
+            // similar sidecars are dependencies even though they are not images.
+            // https://github.com/assimp/assimp/blob/master/include/assimp/IOSystem.hpp
+            Assimp::Importer parser{};
+            parser.SetIOHandler( new DependencyTrackingIO{ path, files } );
+            const auto *scene{ parser.ReadFile( path.ToAbsolute().GetC_Str(), 0 ) };
+            if ( !scene ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "Asset dependency scan: {}", parser.GetErrorString() ) );
+            }
+            for ( core::u32 material{}; material < scene->mNumMaterials; ++material ) {
+                for ( int type{ aiTextureType_NONE + 1 }; type <= AI_TEXTURE_TYPE_MAX; ++type ) {
+                    const auto textureType{ static_cast<aiTextureType>( type ) };
+                    const auto &source{ *scene->mMaterials[material] };
+                    for ( core::u32 index{}; index < source.GetTextureCount( textureType ); ++index ) {
+                        aiString reference{};
+                        if ( source.GetTexture( textureType, index, &reference ) == AI_SUCCESS && !scene->GetEmbeddedTexture( reference.C_Str() ) ) {
+                            AddDependency( files, resolver.GetPath( filesystem::Path{ reference.C_Str() } ) );
+                        }
+                    }
+                }
+            }
+        }
+        files.erase( std::filesystem::canonical( path.GetPathTyped<std::filesystem::path>() ) );
+        eastl::vector<filesystem::Path> dependencies{};
+        dependencies.reserve( files.size() );
+        for ( const auto &file: files ) {
+            dependencies.emplace_back( file );
+        }
+        return dependencies;
+    }
+
+    static auto IsInsideAssetDirectory( const std::filesystem::path &path, const std::filesystem::path &directory ) -> bool {
+        const auto relative{ path.lexically_relative( directory ) };
+        return !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
+    }
+
+    static auto GetAssetTypeDirectory( AssetType type ) -> const char * {
+        switch ( type ) {
+            case AssetType::eModel:
+                return "Models";
+            case AssetType::eAnimation:
+                return "Animations";
+            case AssetType::eAudio:
+                return "Audio";
+            case AssetType::eTexture:
+                return "Textures";
+            case AssetType::eFont:
+                return "Fonts";
+            case AssetType::eVideo:
+                return "Videos";
+            default:
+                MKT_THROW_INVALID_ARGUMENT( "Unsupported project-local asset category." );
+        }
+    }
+
+    static auto RewriteLocalGltfReferences( const std::filesystem::path &source, const std::filesystem::path &destination,
+        const std::map<std::filesystem::path, std::filesystem::path> &copies ) -> void {
+        const filesystem::File file{ filesystem::Path{ source } };
+        const auto &bytes{ file.GetContentsString() };
+        constexpr core::usize kGlbHeaderBytes{ 12 };
+        constexpr core::usize kGlbChunkHeaderBytes{ 8 };
+        constexpr core::u32 kGlbJsonChunk{ 0x4e4f534a };
+        const bool binary{ filesystem::Path{ source }.GetNormalizedExtension() == "glb" };
+        core::u32 jsonLength{};
+        if ( binary ) {
+            if ( bytes.size() < kGlbHeaderBytes + kGlbChunkHeaderBytes ) {
+                MKT_THROW_RUNTIME_ERROR( "Truncated GLB header." );
+            }
+            std::memcpy( &jsonLength, bytes.data() + kGlbHeaderBytes, sizeof( jsonLength ) );
+            if ( jsonLength > bytes.size() - kGlbHeaderBytes - kGlbChunkHeaderBytes ) {
+                MKT_THROW_RUNTIME_ERROR( "Truncated GLB JSON chunk." );
+            }
+        }
+        const auto offset{ binary ? kGlbHeaderBytes + kGlbChunkHeaderBytes : 0 };
+        auto document{ nlohmann::json::parse( bytes.data() + offset, bytes.data() + ( binary ? offset + jsonLength : bytes.size() ) ) };
+        const AssetDependencyResolver resolver{ filesystem::Path{ source } };
+        for ( const char *group: { "buffers", "images" } ) {
+            if ( !document.contains( group ) ) {
+                continue;
+            }
+            for ( auto &entry: document[group] ) {
+                if ( !entry.contains( "uri" ) ) {
+                    continue;
+                }
+                const fastgltf::URI uri{ entry["uri"].get<std::string>() };
+                if ( !uri.isLocalPath() ) {
+                    continue;
+                }
+                const auto original{ std::filesystem::canonical( resolver.GetPath( filesystem::Path{ uri.fspath() } ).GetPathTyped<std::filesystem::path>() ) };
+                const auto relative{ copies.at( original ).lexically_relative( destination.parent_path() ) };
+                const auto uriPath{ DependencyKey( relative ) };
+                entry["uri"] = fastgltf::encodePercents( std::string_view{ uriPath.data(), uriPath.size() } );
+            }
+        }
+        auto json{ document.dump() };
+        std::ofstream output{ destination, std::ios::binary | std::ios::trunc };
+        if ( binary ) {
+            while ( json.size() % 4 != 0 ) {
+                json.push_back( ' ' );
+            }
+            const auto tail{ bytes.size() - offset - jsonLength };
+            const core::u32 length{ static_cast<core::u32>( offset + json.size() + tail ) };
+            const core::u32 chunkLength{ static_cast<core::u32>( json.size() ) };
+            output.write( bytes.data(), 8 );
+            output.write( reinterpret_cast<const char *>( &length ), sizeof( length ) );
+            output.write( reinterpret_cast<const char *>( &chunkLength ), sizeof( chunkLength ) );
+            output.write( reinterpret_cast<const char *>( &kGlbJsonChunk ), sizeof( kGlbJsonChunk ) );
+            output.write( json.data(), json.size() );
+            output.write( bytes.data() + offset + jsonLength, tail );
+        }
+        else {
+            output << json;
+        }
+        if ( !output ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot write project-local glTF references." );
+        }
+    }
+
+    auto MakeAssetProjectLocal( const filesystem::Path &path, const filesystem::Path &assetsDirectory, AssetType type ) -> filesystem::Path {
+        if ( assetsDirectory.IsEmpty() ) {
+            MKT_THROW_INVALID_ARGUMENT( "Project-local imports require an Assets directory." );
+        }
+        const auto dependencies{ GetAssetDependencies( path ) };
+        const auto source{ std::filesystem::canonical( path.GetPathTyped<std::filesystem::path>() ) };
+        const auto assets{ std::filesystem::weakly_canonical( assetsDirectory.GetPathTyped<std::filesystem::path>() ) };
+        bool alreadyLocal{ IsInsideAssetDirectory( source, assets ) };
+        std::vector<std::filesystem::path> files{ source };
+        for ( const auto &dependency: dependencies ) {
+            files.push_back( dependency.GetPathTyped<std::filesystem::path>() );
+            alreadyLocal &= IsInsideAssetDirectory( files.back(), assets );
+        }
+        if ( alreadyLocal ) {
+            return filesystem::Path{ source };
+        }
+        // Copy only the dependency closure, never the source's entire parent
+        // folder (which may be Desktop or contain the destination project itself).
+        auto root{ source.parent_path() };
+        for ( const auto &file: files ) {
+            while ( !root.empty() && !IsInsideAssetDirectory( file, root ) ) {
+                const auto parent{ root.parent_path() };
+                root = parent == root ? std::filesystem::path{} : parent;
+            }
+        }
+        const auto category{ assets / GetAssetTypeDirectory( type ) };
+        std::filesystem::create_directories( category );
+        auto bundle{ category / source.stem() };
+        for ( core::u32 suffix{ 1 }; !std::filesystem::create_directory( bundle ); ++suffix ) {
+            bundle = category / ( source.stem().string() + "_" + std::to_string( suffix ) );
+        }
+        try {
+            std::map<std::filesystem::path, std::filesystem::path> copies{};
+            for ( core::usize index{}; index < files.size(); ++index ) {
+                const auto relative{ root.empty() ? std::filesystem::path{ "Files" } / std::to_string( index ) / files[index].filename() : files[index].lexically_relative( root ) };
+                const auto target{ bundle / relative };
+                std::filesystem::create_directories( target.parent_path() );
+                std::filesystem::copy_file( files[index], target );
+                copies.emplace( files[index], target );
+            }
+            const auto destination{ copies.at( source ) };
+            if ( path.GetNormalizedExtension() == "gltf" || path.GetNormalizedExtension() == "glb" ) {
+                RewriteLocalGltfReferences( source, destination, copies );
+            }
+            if ( ( IsFileModel( path ) && path.GetNormalizedExtension() != "gltf" && path.GetNormalizedExtension() != "glb" ) ||
+                 path.GetNormalizedExtension() == "dae" || path.GetNormalizedExtension() == "bvh" ) {
+                // Binary FBX cannot be rewritten safely. Store authored references beside
+                // the copied source; the Assimp import resolver prefers these local files.
+                nlohmann::json remappings{ { "Files", nlohmann::json::object() } };
+                for ( const auto &[original, copied]: copies ) {
+                    const auto local{ std::string{ DependencyKey( copied.lexically_relative( destination.parent_path() ) ).c_str() } };
+                    remappings["Files"][std::string{ DependencyKey( original ).c_str() }] = local;
+                    const auto relative{ original.lexically_relative( source.parent_path() ) };
+                    if ( !relative.empty() ) {
+                        remappings["Files"][std::string{ DependencyKey( relative ).c_str() }] = local;
+                    }
+                }
+                if ( std::ifstream previous{ std::filesystem::path{ source }.concat( ".mktdeps" ) }; previous ) {
+                    const AssetDependencyResolver resolver{ path };
+                    const auto prior{ nlohmann::json::parse( previous ) };
+                    for ( const auto &[reference, unused]: prior.at( "Files" ).items() ) {
+                        const auto resolved{ std::filesystem::canonical( resolver.GetPath( filesystem::Path{ reference.c_str() } ).GetPathTyped<std::filesystem::path>() ) };
+                        if ( const auto found{ copies.find( resolved ) }; found != copies.end() ) {
+                            remappings["Files"][reference] = std::string{ DependencyKey( found->second.lexically_relative( destination.parent_path() ) ).c_str() };
+                        }
+                    }
+                }
+                std::ofstream sidecar{ std::filesystem::path{ destination }.concat( ".mktdeps" ) };
+                sidecar << remappings.dump( 2 );
+                if ( !sidecar ) {
+                    MKT_THROW_RUNTIME_ERROR( "Cannot write project-local dependency mappings." );
+                }
+            }
+            return filesystem::Path{ destination };
+        } catch ( ... ) {
+            std::error_code cleanupError{};
+            std::filesystem::remove_all( bundle, cleanupError );
+            throw;
+        }
+    }
+}

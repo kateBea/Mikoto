@@ -23,7 +23,7 @@ fonts = "Fonts" # Path to the fonts
 logs = "Logs" # Log directory
 
 [renderer]
-api = "vulkan"                     # Rendering API (vulkan)
+api = "d3d12"                     # Rendering API (vulkan)
 gpu_validation = true              # Expensive D3D12 GPU validation; Debug CPU validation remains enabled
 vsync = true                       # Enable/disable VSync
 

@@ -23,6 +23,7 @@
 
 #include <EASTL/algorithm.h>
 #include <EASTL/chrono.h>
+#include <EASTL/fixed_vector.h>
 #include <EASTL/memory.h>
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
@@ -71,6 +72,8 @@
 #include <Physics/Shape.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
@@ -2151,6 +2154,9 @@ namespace mikoto::scene {
                 node["Clip"] = clip->GetName().c_str();
             }
 
+            if ( !animator->GetAnimationReference().GetPath().IsEmpty() ) {
+                node["AnimationPath"] = animator->GetAnimationReference().GetPath().GetC_Str();
+            }
             node["Playing"] = animator->IsPlaying();
             node["ControllerPlaying"] = animator->GetControllerPlayback().IsPlaying();
             node["Controller"] = animator->GetController().EncodeController().dump();
@@ -2648,7 +2654,7 @@ namespace mikoto::scene {
                     const auto key{ entry.first.as<std::string>() };
                     const eastl::string_view name{ key.c_str() };
 
-                    if ( name == "MaterialPath" || name == "ModelPath" ||
+                    if ( name == "MaterialPath" || name == "ModelPath" || name == "AnimationPath" ||
                          name == "FontPath" || name == "ClipPath" || name == "ScriptPath" ||
                          name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" ) {
                         const auto text{ entry.second.as<std::string>( "" ) };
@@ -3956,7 +3962,16 @@ namespace mikoto::scene {
                         }
                     }
 
-                    if ( record.mAnimatorNode["Clip"] ) {
+                    if ( record.mAnimatorNode["AnimationPath"] ) {
+                        const filesystem::Path path{ record.mAnimatorNode["AnimationPath"].as<std::string>().c_str() };
+                        auto clip{ asset::AssetRegistryService::Get()->LoadAsset<asset::Animation>( path ) };
+                        animator->SetAnimation( clip, asset::AssetRef<asset::Animation>{ path } );
+                        if ( !clip || animator->GetCurrentAnimation() != clip->GetResource() ) {
+                            MKT_THROW_RUNTIME_ERROR( "Saved animation uses an incompatible skeleton." );
+                        }
+                        animator->StopCurrentAnimation();
+                    }
+                    else if ( record.mAnimatorNode["Clip"] ) {
                         animator->SetCurrentAnimation( record.mAnimatorNode["Clip"].as<std::string>().c_str() );
                     }
 
@@ -4271,8 +4286,10 @@ namespace mikoto::scene {
 
             for ( core::usize index{}; index < records.size(); ++index ) {
                 if ( groupParents[index] >= 0 ) {
-                    if ( !scene.SetActorGroup( entities[index]->GetComponent<TagComponent>().GetGuid(),
-                             entities[groupParents[index]]->GetComponent<TagComponent>().GetGuid() ) ) {
+                    const auto entityID{ entities[index]->GetComponent<TagComponent>().GetGuid() };
+                    const auto groupID{ entities[groupParents[index]]->GetComponent<TagComponent>().GetGuid() };
+                    scene.SetActorGroup( entityID, groupID );
+                    if ( scene.GetActorGroup( entityID ) != groupID ) {
                         MKT_THROW_RUNTIME_ERROR( "Cannot restore group membership." );
                     }
                 }
@@ -4528,10 +4545,10 @@ namespace mikoto::scene {
         const filesystem::Path path{ registry.get<ScriptComponent>( handle ).GetFilePath() };
 
         if ( entity ) {
-            if ( path.IsEmpty() && mSceneState != WorldState::ePlaying ) {
-                script = scripting::ScriptingService::Get()->CreateScript( language, entity, mSceneState != WorldState::ePlaying );
+            if ( path.IsEmpty() && mWorldState != WorldState::ePlaying ) {
+                script = scripting::ScriptingService::Get()->CreateScript( language, entity, mWorldState != WorldState::ePlaying );
             }
-            else if ( !path.IsEmpty() && mSceneState == WorldState::ePlaying ) {
+            else if ( !path.IsEmpty() && mWorldState == WorldState::ePlaying ) {
                 script = scripting::ScriptingService::Get()->LoadScript( language, path, entity, false );
             }
         }
@@ -4591,6 +4608,9 @@ namespace mikoto::scene {
         mLocalTransforms.clear();
         mWorldTransforms.clear();
         mTransformDirty.clear();
+        // Old views retain their state/resources; the next view of this cleared
+        // world gets a fresh state rather than reusing the previous actor slots.
+        mRenderState.Reset();
         mGeometryCache.reset();
         mImportedMaterials.clear();
 
@@ -4740,8 +4760,11 @@ namespace mikoto::scene {
     }
 
     auto World::IsPlaying() const -> bool {
-        MKT_BEGIN_PROFILER();
-        return mSceneState == WorldState::ePlaying;
+        return mWorldState == WorldState::ePlaying;
+    }
+
+    auto World::GetVolumeTime() const -> core::f64 {
+        return mVolumeTime;
     }
 
     auto World::SetState( WorldState state ) -> void {
@@ -4760,7 +4783,7 @@ namespace mikoto::scene {
             }
         }
 
-        if ( state == WorldState::eIdle || state != mSceneState ) {
+        if ( state == WorldState::eIdle || state != mWorldState ) {
             // Also stop editor-owned audio when the workspace is hidden or
             // cloned for Play; only the destination scene should remain audible.
             for ( auto [entity, video]: mRegistry.view<VideoComponent>().each() ) {
@@ -4768,11 +4791,11 @@ namespace mikoto::scene {
             }
         }
 
-        if ( state == mSceneState ) {
+        if ( state == mWorldState ) {
             return;
         }
 
-        if ( mSceneState == WorldState::ePlaying ) {
+        if ( mWorldState == WorldState::ePlaying ) {
 
             for ( auto [entity, script]: mRegistry.view<ScriptComponent>().each() ) {
                 if ( auto handle{ script.GetHandle() } ) {
@@ -4783,7 +4806,7 @@ namespace mikoto::scene {
             scripting::ScriptingService::Get()->GetDotnetScriptingService()->Stop( *this );
         }
 
-        mSceneState = state;
+        mWorldState = state;
 
         for ( auto [handle, animation]: mRegistry.view<KeyframeAnimationComponent>().each() ) {
             if ( auto *entity{ FindByHandle( handle ) } ) {
@@ -4995,7 +5018,7 @@ namespace mikoto::scene {
 
     auto World::IsSimulating() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mSceneState == WorldState::eSimulating;
+        return mWorldState == WorldState::eSimulating;
     }
 
     auto World::HasGpuParticleSimulators() const -> bool {
@@ -5040,12 +5063,12 @@ namespace mikoto::scene {
             }
         }
 
-        if ( mSceneState != WorldState::eIdle ) {
+        if ( mWorldState != WorldState::eIdle ) {
             // One scene clock keeps wind identical in Game and Scene viewports.
             mVolumeTime += glm::max( timeStep, 0.0f );
             physics::PhysicSystem::Get()->SetSimulationTarget( this );
 
-            if ( mSceneState == WorldState::ePlaying ) {
+            if ( mWorldState == WorldState::ePlaying ) {
                 UpdatePlaying( timeStep );
             }
         }
@@ -5055,7 +5078,7 @@ namespace mikoto::scene {
         // Play; it never schedules a second update through AnimationSystem.
         for ( auto [handle, animation, tag]:
             mRegistry.view<KeyframeAnimationComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() && ( IsPlaying() || ( mSceneState == WorldState::eIdle && animation.IsPreviewing() ) ) ) {
+            if ( tag.IsActive() && ( IsPlaying() || ( mWorldState == WorldState::eIdle && animation.IsPreviewing() ) ) ) {
                 if ( auto *entity{ FindByHandle( handle ) } ) {
                     animation.Update( *entity, timeStep );
                 }
@@ -5084,6 +5107,11 @@ namespace mikoto::scene {
             }
         }
 
+        // Publish synchronized world changes before any view prepares rendering.
+        // This revision belongs to this world update, independent of render ticks
+        // and of how many views execute or skip rendering.
+        BumpRevision();
+
         // Once everything is synchronized, capture additional views without advancing the scene.
         auto captures{ mRegistry.view<TextureRenderComponent, TagComponent>() };
 
@@ -5099,6 +5127,15 @@ namespace mikoto::scene {
                 cameras.emplace( &camera.GetCamera(), entity );
             }
         }
+
+        struct CaptureView {
+            TextureRenderComponent *mCapture{};
+            const CameraComponent *mCamera{};
+            core::float4x4 mCameraWorld{};
+            material::MaterialHandle mSource{};
+        };
+        constexpr core::usize kInlineCaptureViews{ 4 };
+        eastl::fixed_vector<CaptureView, kInlineCaptureViews> views{};
 
         for ( auto [entity, capture, tag]: captures.each() ) {
             if ( !tag.IsActive() || ( !capture.GetCamera() && !capture.GetCameraEntityID() ) ) {
@@ -5126,8 +5163,21 @@ namespace mikoto::scene {
             capture.SetCamera( &camera.GetCamera(), cameraEntity->GetComponent<TagComponent>().GetGuid() );
 
             const auto *material{ mRegistry.try_get<MaterialComponent>( entity ) };
-            capture.Update( *this, camera, cameraEntity->GetComponent<TransformComponent>().GetWorldTransform(),
-                material ? material->GetMaterial() : material::MaterialHandle{}, timeStep );
+            const auto source{ material ? material->GetMaterial() : material::MaterialHandle{} };
+            capture.PrepareMaterial( source );
+            views.push_back( CaptureView{
+                .mCapture = &capture,
+                .mCamera = &camera,
+                .mCameraWorld = cameraEntity->GetComponent<TransformComponent>().GetWorldTransform(),
+                .mSource = source,
+            } );
+        }
+
+        // Every capture's identity exists before the first view prepares shared
+        // world data. Capture order and individual refresh rates cannot select a
+        // temporary authored material for all other views.
+        for ( const auto &view: views ) {
+            view.mCapture->Update( *this, *view.mCamera, view.mCameraWorld, view.mSource, timeStep );
         }
     }
 
@@ -5448,7 +5498,7 @@ namespace mikoto::scene {
             }
 
             if ( info.mRoot && !parent ) {
-                ( void )SetActorGroup( id, info.mRoot->GetComponent<TagComponent>().GetGuid() );
+                SetActorGroup( id, info.mRoot->GetComponent<TagComponent>().GetGuid() );
             }
 
             // Creation already maintains highlight membership incrementally.
@@ -5462,7 +5512,7 @@ namespace mikoto::scene {
             }
 
             if ( registered ) {
-                ( void )SetActorGroup( id, 0 );
+                SetActorGroup( id, 0 );
             }
 
             mRootEntities.erase( result );
@@ -5598,11 +5648,11 @@ namespace mikoto::scene {
             const auto enclosingGroup{ GetActorGroup( entityID ) };
 
             for ( const auto member: members ) {
-                ( void )SetActorGroup( member, enclosingGroup );
+                SetActorGroup( member, enclosingGroup );
             }
         }
 
-        ( void )SetActorGroup( entityID, 0 );
+        SetActorGroup( entityID, 0 );
 
         const auto &relation{ entity->GetComponent<RelationComponent>() };
         const auto parentID{ relation.GetParent() };
@@ -5747,19 +5797,19 @@ namespace mikoto::scene {
         return false;
     }
 
-    auto World::SetActorGroup( core::u64 entityID, core::u64 groupID ) -> bool {
+    auto World::SetActorGroup( core::u64 entityID, core::u64 groupID ) -> void {
         auto *entity{ FindByID( entityID ) };
         auto *group{ groupID ? FindByID( groupID ) : nullptr };
 
         if ( !entity || ( groupID && ( !group || !group->HasComponent<GroupComponent>() ) ) ||
              WouldCreateHierarchyCycle( entityID, groupID ) ) {
-            return false;
+            return;
         }
 
         auto &relation{ entity->GetComponent<RelationComponent>() };
 
         if ( relation.mGroup.value_or( 0 ) == groupID ) {
-            return true;
+            return;
         }
 
         if ( group ) {
@@ -5773,24 +5823,25 @@ namespace mikoto::scene {
         relation.mGroup = groupID ? eastl::make_optional( groupID ) : eastl::nullopt;
         // Organizational edits do not invalidate the transform traversal.
         mHierarchySignal->publish( true );
-        return true;
     }
 
-    auto World::MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> bool {
+    auto World::MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> void {
         auto *entity{ FindByID( entityID ) };
         auto *target{ targetID ? FindByID( targetID ) : nullptr };
 
         if ( !entity || ( targetID && !target ) || WouldCreateHierarchyCycle( entityID, targetID ) ) {
-            return false;
+            return;
         }
 
         if ( target && target->HasComponent<GroupComponent>() ) {
-            return SetActorGroup( entityID, targetID );
+            SetActorGroup( entityID, targetID );
+            return;
         }
         // Un-grouping an item at the root only removes its folder membership.
         // Its independently authored transform parent remains intact.
         if ( !targetID && GetActorGroup( entityID ) ) {
-            return SetActorGroup( entityID, 0 );
+            SetActorGroup( entityID, 0 );
+            return;
         }
 
         UpdateWorldTransformations();
@@ -5798,7 +5849,7 @@ namespace mikoto::scene {
         const auto determinant{ glm::determinant( parentWorld ) };
 
         if ( glm::abs( determinant ) <= 1e-6f ) {
-            return false;
+            return;
         }
 
         auto local{ glm::inverse( parentWorld ) * entity->GetComponent<TransformComponent>().GetWorldTransform() };
@@ -5806,29 +5857,28 @@ namespace mikoto::scene {
         local[3][3] = 1.0f;
 
         if ( !ReparentActor( entityID, targetID ) ) {
-            return false;
+            return;
         }
 
-        ( void )SetActorGroup( entityID, 0 );
+        SetActorGroup( entityID, 0 );
         entity->GetComponent<TransformComponent>().SetTransform( local );
-        return true;
     }
 
-    auto World::SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren ) -> bool {
+    auto World::SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren ) -> void {
         auto *entity{ FindByID( entityID ) };
 
         if ( !entity ) {
-            return false;
+            return;
         }
 
         if ( local[0][3] != 0.0f || local[1][3] != 0.0f || local[2][3] != 0.0f || local[3][3] != 1.0f ) {
-            return false;
+            return;
         }
 
         auto &transform{ entity->GetComponent<TransformComponent>() };
 
         if ( transform.GetTransform() == local ) {
-            return true;
+            return;
         }
 
         eastl::vector<eastl::pair<TransformComponent *, core::float4x4>> children;
@@ -5838,7 +5888,7 @@ namespace mikoto::scene {
             const auto determinant{ glm::determinant( local ) };
 
             if ( determinant == 0.0f ) {
-                return false;
+                return;
             }
             // Ancestor transforms cancel out, so no possibly stale world cache is needed.
             const auto compensation{ glm::inverse( local ) * transform.GetTransform() };
@@ -5848,7 +5898,7 @@ namespace mikoto::scene {
                 auto *child{ FindByID( childID ) };
 
                 if ( !child ) {
-                    return false;
+                    return;
                 }
 
                 auto &childTransform{ child->GetComponent<TransformComponent>() };
@@ -5865,8 +5915,6 @@ namespace mikoto::scene {
         for ( auto &[child, corrected]: children ) {
             child->SetTransform( corrected );
         }
-
-        return true;
     }
 
     auto World::GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal> {
@@ -6164,6 +6212,11 @@ namespace mikoto::scene {
                                 }
                             }
 
+                            if ( auto external{ original->GetAnimationAsset() } ) {
+                                animator->SetAnimation( external, original->GetAnimationReference() );
+                                animator->StopCurrentAnimation();
+                            }
+
                             if ( original->GetControllerPlayback().IsPlaying() ) {
                                 ( void )animator->PlayController();
                             }
@@ -6314,7 +6367,7 @@ namespace mikoto::scene {
 
                 if ( originalGroup ) {
                     const auto found{ entityIDs.find( originalGroup ) };
-                    ( void )SetActorGroup( destination, found != entityIDs.end() ? found->second : originalGroup );
+                    SetActorGroup( destination, found != entityIDs.end() ? found->second : originalGroup );
                 }
             }
 
@@ -6932,5 +6985,13 @@ namespace mikoto::scene {
 
     auto World::GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> & {
         return mGeometryCache;
+    }
+
+    auto World::GetRenderState() const -> core::Ref<renderer::WorldRenderState> {
+        if ( mRenderState.IsEmpty() ) {
+            mRenderState = core::Ref<renderer::WorldRenderState>::New( this );
+        }
+
+        return mRenderState;
     }
 }// namespace mikoto::scene

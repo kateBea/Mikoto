@@ -780,6 +780,11 @@ namespace mikoto::asset {
         MKT_THROW_RUNTIME_ERROR( "Missing particle effect data." );
     }
 
+    auto AssetRegistryService::SaveAnimation( const Animation &animation, const filesystem::Path &path ) -> void {
+        animation.Save( path );
+        mStreamingSystem->GetRegistry<Animation>().Invalidate( path );
+    }
+
     auto AssetRegistryService::SaveParticleEffect( const ParticleEffect& effect, const filesystem::Path& path ) -> void {
         MKT_BEGIN_PROFILER();
 

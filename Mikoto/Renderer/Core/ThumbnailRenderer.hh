@@ -121,6 +121,8 @@ namespace mikoto::renderer {
         eastl::unique_ptr<PostProcessPreview> mPostProcessPreview{};
 
         asset::ModelHandle mPreviewModel{};
+        core::Ref<asset::Animation> mPreviewAnimation{};
+        core::f32 mPreviewAnimationRatio{};
         asset::ImageHandle mCompletedImage{};
 
         core::u32 mWidth{};

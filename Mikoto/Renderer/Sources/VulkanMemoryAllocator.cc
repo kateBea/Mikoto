@@ -276,6 +276,8 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GpuMemoryAllocator::GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory {
+        MKT_BEGIN_PROFILER();
+
         if ( !mAllocator ) {
             return {};
         }

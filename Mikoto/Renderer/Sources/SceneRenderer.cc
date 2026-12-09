@@ -169,11 +169,4 @@ namespace mikoto::renderer {
         }
     }
 
-    auto ISceneRenderer::GetTraceDimensions() const -> core::uint2 {
-        return rhi::GetRenderDimensions( GetRenderResolution() );
-    }
-
-    auto ISceneRenderer::GetFinalImageType() const -> FinalImageType {
-        return FinalImageType::eTonemap_Output;
-    }
 }// namespace mikoto::renderer

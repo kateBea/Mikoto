@@ -27,6 +27,22 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
+    FGResourcePreparationContext::FGResourcePreparationContext( FGResourceManager &resources )
+        : mResources{ resources } {
+    }
+
+    auto FGResourcePreparationContext::ReplaceBufferStorage( FGBufferHandle buffer, core::usize bytes ) -> void {
+        mResources.ReplaceBufferStorage( buffer, bytes );
+    }
+
+    auto FGResourcePreparationContext::EnsureBufferCapacity( FGBufferHandle buffer, core::usize bytes ) -> bool {
+        return mResources.GrowBuffer( buffer, bytes );
+    }
+
+    auto FGResourcePreparationContext::GetDeviceBufferAddress( FGBufferHandle buffer ) -> rhi::DeviceAddress {
+        return mResources.GetGpuDeviceAddress( buffer );
+    }
+
     FGResourceManager::FGResourceManager( renderer::rhi::IGpuDevice *device )
         : mDevice{ device } {
         MKT_BEGIN_PROFILER();
@@ -82,17 +98,84 @@ namespace mikoto::renderer {
         const std::lock_guard lock{ mResourceMutex };
         auto &entry{ *mResources.at( handle ) };
 
-        if ( entry.mType == FGResourceType::eBuffer && entry.mResource.GetPtr() != resource.GetPtr() ) {
-            ++mBufferRevision;
+        if ( entry.mSharedAcceleration ) {
+            entry.mSharedAcceleration->mStructure = resource;
+        }
+        if ( entry.mSharedBuffer ) {
+            entry.mSharedBuffer->mBuffer = resource;
+        }
+        RefreshImportedResource( entry, eastl::move( resource ) );
+        entry.GetBarrierHistory() = {};
+        entry.mNeedsRebuild = false;
+    }
+
+    auto FGResourceManager::ImportBuffer( FGBufferImportSource source ) -> FGBufferHandle {
+        if ( !source ) {
+            MKT_THROW_INVALID_ARGUMENT( "A deferred buffer import requires a resource source." );
         }
 
-        if ( entry.mResource && entry.mResource.GetPtr() != resource.GetPtr() ) {
+        auto &entry{ Allocate( FGResourceType::eBuffer ) };
+        entry.mIsDeferredImport = true;
+        entry.mNeedsRebuild = false;
+        mBufferImports.emplace( entry.mResourceID, eastl::move( source ) );
+        return { entry.mResourceID };
+    }
+
+    auto FGResourceManager::ImportAccelerationStructure( FGAccelerationImportSource source ) -> FGAccelerationStructureHandle {
+        if ( !source ) {
+            MKT_THROW_INVALID_ARGUMENT( "A deferred acceleration import requires a resource source." );
+        }
+
+        auto &entry{ Allocate( FGResourceType::eAccelerationStructure ) };
+        entry.mIsDeferredImport = true;
+        entry.mNeedsRebuild = false;
+        mAccelerationImports.emplace( entry.mResourceID, eastl::move( source ) );
+        return { entry.mResourceID };
+    }
+
+    auto FGResourceManager::RefreshImportedResource( FGResource &entry, core::Ref<core::Resource> resource ) -> void {
+        if ( entry.mResource.GetPtr() == resource.GetPtr() ) {
+            return;
+        }
+
+        if ( entry.mResource ) {
+            const auto imported{ mImportedResources.find( entry.mResource.GetPtr() ) };
+            if ( imported != mImportedResources.end() && imported->second == entry.mResourceID ) {
+                mImportedResources.erase( imported );
+            }
             mReplacedResources.push_back( entry.mResource );
         }
 
         entry.mResource = eastl::move( resource );
-        entry.mBarrierHistory = {};
-        entry.mNeedsRebuild = false;
+        if ( entry.mResource ) {
+            mImportedResources.try_emplace( entry.mResource.GetPtr(), entry.mResourceID );
+        }
+
+        if ( entry.mType == FGResourceType::eBuffer ) {
+            ++mBufferRevision;
+        }
+    }
+
+    auto FGResourceManager::ResolveImports() -> void {
+        // Providers select the current world's storage. Creation is lazy and occurs
+        // on the render thread, including for backends requiring context affinity.
+        for ( const auto &[handle, source]: mBufferImports ) {
+            auto storage{ source() };
+            if ( storage && !storage->mBuffer ) {
+                storage->mBuffer = mDevice->CreateBuffer( storage->mDescription );
+            }
+
+            auto &entry{ Get( handle ) };
+            RefreshImportedResource( entry, storage ? core::Ref<core::Resource>{ storage->mBuffer } : core::Ref<core::Resource>{} );
+            entry.mSharedBuffer = eastl::move( storage );
+        }
+
+        for ( const auto &[handle, source]: mAccelerationImports ) {
+            auto storage{ source() };
+            auto &entry{ Get( handle ) };
+            RefreshImportedResource( entry, storage ? core::Ref<core::Resource>{ storage->mStructure } : core::Ref<core::Resource>{} );
+            entry.mSharedAcceleration = eastl::move( storage );
+        }
     }
 
     auto FGResourceManager::IsResourceReferenced( const core::Resource *resource ) const -> bool {
@@ -126,9 +209,14 @@ namespace mikoto::renderer {
             mReplacedResources.push_back( found->second->mResource );
         }
 
-        mImportedResources.erase( found->second->mResource.GetPtr() );
+        const auto imported{ mImportedResources.find( found->second->mResource.GetPtr() ) };
+        if ( imported != mImportedResources.end() && imported->second == handle ) {
+            mImportedResources.erase( imported );
+        }
 
         // Descriptor lifetime is managed separately from this virtual resource record.
+        mBufferImports.erase( handle );
+        mAccelerationImports.erase( handle );
         mResources.erase( found );
         return true;
     }
@@ -157,11 +245,11 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
             .SetByteSize( eastl::max<core::usize>( bytes, 65536 ) ) ) };
 
-        mReplacedResources.push_back( resource.mResource );
-        resource.mResource = replacement;
-        resource.mBarrierHistory = {};
-
-        ++mBufferRevision;
+        RefreshImportedResource( resource, replacement );
+        if ( resource.mSharedBuffer ) {
+            resource.mSharedBuffer->mBuffer = replacement;
+        }
+        resource.GetBarrierHistory() = {};
     }
 
     auto FGResourceManager::GrowBuffer( FGBufferHandle handle, core::usize bytes ) -> bool {
@@ -220,8 +308,8 @@ namespace mikoto::renderer {
         auto &resource{ Allocate( FGResourceType::eTexture, handle.GetPtr() ) };
 
         resource.mResource = handle;
-        if ( !resource.mBarrierHistory.mIsValid ) {
-            resource.mBarrierHistory = {
+        if ( !resource.GetBarrierHistory().mIsValid ) {
+            resource.GetBarrierHistory() = {
                 .mStages = rhi::PipelineStageFlagsBits::AllCommands,
                 .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
                 .mLayout = rhi::TextureLayoutBits::ShaderResource,

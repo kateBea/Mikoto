@@ -1,0 +1,17 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Prefab Instruction Wall",
+  "Material": {
+    "BaseColorFactor": [
+      0.004,
+      0.005,
+      0.007,
+      1
+    ],
+    "MetallicFactor": 0,
+    "RoughnessFactor": 0.95,
+    "DoubleSided": 0,
+    "AlphaMask": 0
+  }
+}

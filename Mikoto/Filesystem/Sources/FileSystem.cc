@@ -235,6 +235,8 @@ namespace mikoto::filesystem {
             case FileType::eDae:
                 return "Collada";
 
+            case FileType::eMikoto_Animation:
+                return "MikotoAnimation";
             case FileType::eMikoto_Prefab:
                 return "MikotoPrefab";
             case FileType::eMikoto_Scene:
@@ -425,6 +427,8 @@ namespace mikoto::filesystem {
             case FileType::eDae:
                 return "Collada File";
 
+            case FileType::eMikoto_Animation:
+                return "Animation";
             case FileType::eMikoto_Prefab:
                 return "Prefab";
             case FileType::eMikoto_Scene:
@@ -813,6 +817,10 @@ namespace mikoto::filesystem {
 
         if ( extension == "pdf" ) {
             return FileType::ePdf;
+        }
+
+        if ( extension == "mktanim" ) {
+            return FileType::eMikoto_Animation;
         }
 
         if ( extension == "mktprefab" ) {

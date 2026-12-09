@@ -21,6 +21,7 @@
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
+#include <Core/ReferenceCounted.hh>
 #include <Core/Types.hh>
 
 #include <Material/SurfaceMaterial.hh>
@@ -53,12 +54,57 @@ namespace mikoto::renderer {
         bool mTraceOutputsReady{};
     };
 
+    class WorldRenderState;
+
+    /** Current world tracing geometry. Previous rendered poses and camera-dependent
+     * histories remain in RayTracingModule, so skipped views retain their own history.
+     */
+    struct WorldRayTracingData {
+        WorldRayTracingData();
+
+        struct Vertex {
+            core::float4 mPosition{};
+            core::float4 mNormal{};// unit normal, conservative position error
+            core::float4 mUV{};
+            core::float4 mColor{};
+        };
+
+        struct CachedMeshGeometry {
+            core::u64 mHash{};
+            eastl::vector<Vertex> mVertices{};
+            eastl::vector<core::float3> mBuildPositions{};
+            eastl::vector<core::u32> mIndices{};
+        };
+
+        struct GeometryData {
+            eastl::vector<Vertex> mVertices{};
+            eastl::vector<core::float3> mBuildPositions{};
+            eastl::vector<core::u32> mIndices{};
+            eastl::vector<core::ubyte> mSceneData{};
+            eastl::vector<rhi::TextureHandle> mTextures{};
+            eastl::vector<FGAccelerationGeometry> mMeshes{};
+            core::u32 mLightDistribution{};
+        };
+
+        GeometryData mPackedScene{};
+        eastl::vector<CachedMeshGeometry> mPackedMeshCache{};
+        core::u64 mPackedSceneHash{};
+        core::u64 mGeometryRevision{};
+        core::u64 mUploadedRevision{};
+        core::u64 mBuiltRevision{};
+        eastl::shared_ptr<FGSharedBufferStorage> mVertices{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mBuildPositions{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mIndices{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedAccelerationStorage> mAcceleration{ eastl::make_shared<FGSharedAccelerationStorage>() };
+    };
+
     // Shared transport for hybrid lighting and the full path-tracing view.
     // GPU resources and descriptor ownership belong to the frame graph.
     class RayTracingModule final {
     public:
         explicit RayTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
         explicit RayTracingModule( core::uint2 dimensions );
+        ~RayTracingModule();
 
         // Register in this order so trace consumers see uploaded scene data and a built TLAS.
         auto RegisterUploadPass( FrameGraph &graph ) -> void;
@@ -68,7 +114,7 @@ namespace mikoto::renderer {
         auto RegisterHistoryPass( FrameGraph &graph ) -> void;
 
         // Refresh view constants and invalidate the packed scene only when its inputs change.
-        auto Prepare( FrameGraph &graph, const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
             rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void;
 
         auto SetMeshesVisible( bool visible ) -> void;
@@ -130,15 +176,8 @@ namespace mikoto::renderer {
             core::u64 mDenoiser{};
             core::u64 mReconstruction{};
         };
-        static_assert( sizeof( FrameConstants ) == 256 );
-        static_assert( offsetof( FrameConstants, mReconstruction ) == 248 );
 
-        struct Vertex {
-            core::float4 mPosition{};
-            core::float4 mNormal{};// unit normal, conservative position error
-            core::float4 mUV{};
-            core::float4 mColor{};
-        };
+        using Vertex = WorldRayTracingData::Vertex;
 
         struct SceneHeader {
             core::u32 mMaterialCount{};
@@ -168,12 +207,7 @@ namespace mikoto::renderer {
         };
 
         // Cached per mesh slot. The hash includes world-space shading and packed offsets.
-        struct CachedMeshGeometry {
-            core::u64 mHash{};
-            eastl::vector<Vertex> mVertices{};
-            eastl::vector<core::float3> mBuildPositions{};
-            eastl::vector<core::u32> mIndices{};
-        };
+        using CachedMeshGeometry = WorldRayTracingData::CachedMeshGeometry;
 
         // Remember the last traced pose separately from whether its bytes have
         // reached the GPU. Camera history can advance without copying this array.
@@ -184,15 +218,7 @@ namespace mikoto::renderer {
             bool mUploadPending{};
         };
 
-        struct GeometryData {
-            eastl::vector<Vertex> mVertices{};
-            eastl::vector<core::float3> mBuildPositions{};
-            eastl::vector<core::u32> mIndices{};
-            eastl::vector<core::ubyte> mSceneData{};
-            eastl::vector<rhi::TextureHandle> mTextures{};
-            eastl::vector<FGAccelerationGeometry> mMeshes{};
-            core::u32 mLightDistribution{};
-        };
+        using GeometryData = WorldRayTracingData::GeometryData;
 
         static auto HashBytes( core::u64 &hash, const void *data, core::usize bytes ) -> void;
 
@@ -304,8 +330,8 @@ namespace mikoto::renderer {
         BufferUploadBatch mFrameUploads{};
 
         // CPU scene snapshot, retained across frames until its inputs change.
-        GeometryData mPackedScene{};
-        eastl::vector<CachedMeshGeometry> mPackedMeshCache{};
+        core::Ref<WorldRenderState> mWorldState{};
+        WorldRayTracingData *mSharedRay{};
 
         FrameConstants mFrameConstants{};
         ViewEffects mViewEffects{};
@@ -317,7 +343,6 @@ namespace mikoto::renderer {
         core::uint2 mDimensions{};
 
         // Scene changes can require a GPU upload. View changes only invalidate accumulation.
-        core::u64 mPackedSceneHash{};
         core::u64 mAccumulationViewHash{};
         core::u32 mAccumulatedRadianceSamples{};
         core::u32 mActivePathSamples{ 1 };
@@ -328,6 +353,7 @@ namespace mikoto::renderer {
         core::u32 mTraceFrameIndex{};
 
         // Keep the scene dirty until the acceleration structure build has been recorded.
+        core::u64 mPreparedGeometryRevision{};
         bool mGeometryUploadPending{};
         bool mAccelerationBuildPending{};
         bool mTracePassUsesPathTracing{};

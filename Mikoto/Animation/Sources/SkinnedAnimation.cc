@@ -42,4 +42,7 @@ namespace mikoto::animation {
         MKT_BEGIN_PROFILER();
         return mAnimation.get();
     }
+    auto SkinnedAnimation::GetOzzAnimation() const -> const ozz::animation::Animation* {
+        return mAnimation.get();
+    }
 }// namespace mikoto::animation

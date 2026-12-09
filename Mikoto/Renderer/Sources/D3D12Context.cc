@@ -51,13 +51,11 @@ namespace mikoto::renderer::d3d12 {
     using namespace mikoto::renderer::rhi;
 
     auto ShaderCompileDescription::SetSource( eastl::string_view value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mSource = value;
         return *this;
     }
 
     auto ShaderCompileDescription::SetSourceName( eastl::string_view value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mSourceName = value;
         return *this;
     }
@@ -68,64 +66,54 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto ShaderCompileDescription::SetEntryPoint( eastl::string_view value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mEntryPoint = value;
         return *this;
     }
 
     auto ShaderCompileDescription::SetProfile( renderer::rhi::ShaderType value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mShaderType = value;
         return *this;
     }
 
-    auto ShaderCompileDescription::AddDefinition(
-        eastl::string_view key,
-        eastl::string_view value )
-        -> ShaderCompileDescription& {
+    auto ShaderCompileDescription::AddDefinition( eastl::string_view key, eastl::string_view value ) -> ShaderCompileDescription& {
         MKT_BEGIN_PROFILER();
         mDefinitions[eastl::string{ key }] = eastl::string{ value };
         return *this;
     }
 
     auto ShaderCompileDescription::EnableDebug( bool value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mEnableDebug = value;
         return *this;
     }
 
     auto ShaderCompileDescription::SkipOptimizations( bool value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mSkipOptimizations = value;
         return *this;
     }
 
     auto ShaderCompileDescription::OptimizationLevel3( bool value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mOptimizationLevel3 = value;
         return *this;
     }
 
     auto ShaderCompileDescription::StripReflection( bool value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mStripReflection = value;
         return *this;
     }
 
     auto ShaderCompileDescription::StripDebug( bool value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mStripDebug = value;
         return *this;
     }
 
     auto ShaderCompileDescription::WarningsAsErrors( bool value ) -> ShaderCompileDescription& {
-        MKT_BEGIN_PROFILER();
         mWarningsAsErrors = value;
         return *this;
     }
 
     auto ShaderCompiler::Initialize() -> void {
         MKT_BEGIN_PROFILER();
+
         ThrowIfFailed( DxcCreateInstance( CLSID_DxcCompiler, IID_PPV_ARGS( &mCompiler ) ) );
         ThrowIfFailed( DxcCreateInstance( CLSID_DxcUtils, IID_PPV_ARGS( &mCompilerUtils ) ) );
 
@@ -152,12 +140,14 @@ namespace mikoto::renderer::d3d12 {
 
     auto ShaderCompiler::Compile( const ShaderCompileDescription& desc ) -> Microsoft::WRL::ComPtr<IDxcBlob> {
         MKT_BEGIN_PROFILER();
+
         // DXC objects must be created and used on the compiling thread.
         // The context-owned compiler is reserved for callers on the owner thread.
         // https://github.com/microsoft/DirectXShaderCompiler/wiki/Using-dxc.exe-and-dxcompiler.dll#dxcompiler-dll-interface
         Microsoft::WRL::ComPtr<IDxcCompiler3> compiler{};
         Microsoft::WRL::ComPtr<IDxcUtils> utilities{};
         Microsoft::WRL::ComPtr<IDxcIncludeHandler> includeHandler{};
+
         ThrowIfFailed( DxcCreateInstance( CLSID_DxcCompiler, IID_PPV_ARGS( &compiler ) ) );
         ThrowIfFailed( DxcCreateInstance( CLSID_DxcUtils, IID_PPV_ARGS( &utilities ) ) );
         ThrowIfFailed( utilities->CreateDefaultIncludeHandler( &includeHandler ) );
@@ -280,9 +270,9 @@ namespace mikoto::renderer::d3d12 {
             ThrowIfFailed( result->GetOutput( DXC_OUT_PDB, IID_PPV_ARGS( &symbols ), &symbolsName ) );
 
             if ( symbols && symbolsName ) {
-                const auto symbolsPath{ Path{ desc.mDebugSymbolsDirectory }.GetPathTyped<std::filesystem::path>() /
-                    std::filesystem::path{ symbolsName->GetStringPointer() }.filename() };
                 std::error_code error{};
+                const auto symbolsPath{ Path{ desc.mDebugSymbolsDirectory }.GetPathTyped<std::filesystem::path>() / std::filesystem::path{ symbolsName->GetStringPointer() }.filename() };
+                
                 std::filesystem::create_directories( symbolsPath.parent_path(), error );
                 std::ofstream file{ symbolsPath, std::ios::binary | std::ios::trunc };
                 file.write( static_cast<const char*>( symbols->GetBufferPointer() ), static_cast<std::streamsize>( symbols->GetBufferSize() ) );
@@ -298,17 +288,14 @@ namespace mikoto::renderer::d3d12 {
     }
 
     ShaderCompiler::operator IDxcUtils*() const {
-        MKT_BEGIN_PROFILER();
         return mCompilerUtils.Get();
     }
 
     ShaderCompiler::operator IDxcCompiler3*() const {
-        MKT_BEGIN_PROFILER();
         return mCompiler.Get();
     }
 
     ShaderCompiler::operator IDxcIncludeHandler*() const {
-        MKT_BEGIN_PROFILER();
         return mCompilerIncHeader.Get();
     }
 
@@ -369,6 +356,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto Context::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
+
         // Do a wait idle
         mDevice->WaitIdle();
 
@@ -575,9 +563,7 @@ namespace mikoto::renderer::d3d12 {
                     } )
                     .SetAfterStage( rhi::PipelineStageFlagsBits::Copy ) ) );
 
-            mCommandList->Copy(
-                mPresentTarget.GetPtr(), srcSlice,
-                colorImage.GetPtr(), dstSlice );
+            mCommandList->Copy( mPresentTarget.GetPtr(), srcSlice, colorImage.GetPtr(), dstSlice );
 
             mCommandList->SetBarrier( rhi::BarrierDescription{}
                 .AddTexture( rhi::GetTextureBarrier(
@@ -624,12 +610,12 @@ namespace mikoto::renderer::d3d12 {
 
     auto Context::PrepareFrame() -> void {
         MKT_BEGIN_PROFILER();
+
         // If it is the first frame we don't need to wait for anything
         // Otherwise mCurrentFrameIndex has advanced and we just wait for this frame to be done
         auto& frame{ mFrameContexts[mCurrentFrameIndex] };
 
         Fence* pFence{ core::checked_cast<Fence*>( frame.mFence.GetPtr() ) };
-
         if ( !pFence->Wait( frame.mFenceValue, eastl::numeric_limits<core::u64>::max() ) ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 frame fence wait failed." );
         }
@@ -638,16 +624,25 @@ namespace mikoto::renderer::d3d12 {
 
         if ( mWindow && mWindow->GetWidth() > 0 && mWindow->GetHeight() > 0 ) {
             if ( mSwapChain->GetWidth() != mWindow->GetWidth() || mSwapChain->GetHeight() != mWindow->GetHeight() ) {
+                // ResizeBuffers requires every back-buffer reference to be released,
+                // including references retained by completed presentation recordings.
+                // Wait for all slots, then retire those caller-owned resources.
+                // https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-resizebuffers#remarks
+                mDevice->WaitIdle();
+
+                core::checked_cast<CommandList*>( mCommandList.GetPtr() )->ReleaseCompletedResources();
                 mSwapChain->OnResize( mWindow->GetWidth(), mWindow->GetHeight() );
             }
         }
     }
 
     auto Context::Update() -> void {
+
     }
 
     auto Context::Present() -> void {
         MKT_BEGIN_PROFILER();
+
         // Nothing to present if there is no window
         if ( !mWindow ) {
             return;
@@ -662,12 +657,10 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Context::SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void {
-        MKT_BEGIN_PROFILER();
         mPresentTarget = texture;
     }
 
     auto Context::SetRefreshRate( renderer::rhi::RefreshRate rate ) -> void {
-        MKT_BEGIN_PROFILER();
         mRefreshRate = rate;
         mSwapChain->SetRefreshRate( mRefreshRate );
     }
@@ -683,32 +676,26 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Context::GetSwapChain() const -> D3D12SwapChainHandle {
-        MKT_BEGIN_PROFILER();
         return mSwapChain;
     }
 
     auto Context::GetDxGIFactory4() const -> IDXGIFactory4* {
-        MKT_BEGIN_PROFILER();
         return mDxgiFactory4.Get();
     }
 
     auto Context::GetDxGIFactory6() const -> IDXGIFactory6* {
-        MKT_BEGIN_PROFILER();
         return mDxgiFactory6.Get();
     }
 
     auto Context::GetShaderCompiler() const -> ShaderCompiler* {
-        MKT_BEGIN_PROFILER();
         return mShaderCompiler.get();
     }
 
     auto Context::GetBackBufferCount() const -> UINT {
-        MKT_BEGIN_PROFILER();
         return kBackBufferCount;
     }
 
     auto Context::GetDxGIDebug() const -> IDXGIDebug1* {
-        MKT_BEGIN_PROFILER();
 #if !defined( NDEBUG )
         return mDxGIDebug.Get();
 #else
@@ -717,7 +704,6 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Context::GetDebugController() const -> ID3D12Debug6* {
-        MKT_BEGIN_PROFILER();
 #if !defined( NDEBUG )
         return mDebugController.Get();
 #else

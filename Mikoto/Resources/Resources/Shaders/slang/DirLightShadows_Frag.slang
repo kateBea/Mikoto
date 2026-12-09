@@ -37,13 +37,10 @@ float main( ShadowVertexOutput input, bool frontFacing : SV_IsFrontFace ) : SV_D
     // BLEND assets can contain fully opaque cloth as well as transparent texels.
     // Match the depth prepass: only opaque coverage casts a depth-map shadow.
     if ( input.mAlphaMode != PBR_ALPHA_OPAQUE ) {
-        MaterialParameters material =
-                ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[input.mMaterialIndex];
+        MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[input.mMaterialIndex];
         int index = MaterialAlphaTexture( material );
-        float alpha = ( index == INVALID_TEXTURE_INDEX ) ? 1.0 :
-            textures[NonUniformResourceIndex( index )]
-                .Sample( samplers[parameters.mSampler],
-                MaterialAlphaUV( material, input.mUv0, input.mUv1 ) ).a;
+        float alpha = ( index == INVALID_TEXTURE_INDEX ) ? 
+            1.0 : textures[NonUniformResourceIndex( index )].Sample( samplers[parameters.mSampler], MaterialAlphaUV( material, input.mUv0, input.mUv1 ) ).a;
 
         if ( MaterialSurfaceDiscard( material, MaterialAlpha( material, alpha, input.mVertexAlpha ), false ) ) {
             discard;

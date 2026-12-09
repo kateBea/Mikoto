@@ -29,6 +29,8 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
@@ -240,14 +242,12 @@ namespace mikoto::renderer {
     auto PrepassModule::RegisterLightCulling( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        mLights.resize( kMaxActiveLights );
-
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
 
         auto gpuBufferDesc{ FGBufferDescription{}
             .SetName( "LightCulling_Clusters" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetElementsSize( kMaxActiveLights, MKT_SIZEOF( LightParameters ) )
+            .SetSizeBytes( MKT_SIZEOF( LightParameters ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         info.mLightsBuffer = graph.Create( gpuBufferDesc );
         info.mAreaEmissionSampler = graph.Create( FGSamplerDescription{}
@@ -264,7 +264,7 @@ namespace mikoto::renderer {
         info.mLightCullingPipeline = graph.Create( pipelineBuilder );
 
         graph.RegisterPass(
-            "LightCulling_Upload",
+            "LightCulling_Prepare",
             FGPassType::eTransfer,
             []( FGNodeBuilder &b, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<PrepassModuleInfo>() };
@@ -283,6 +283,20 @@ namespace mikoto::renderer {
                     if ( mLights[i].mShadowIndex >= 0 ) {
                         ++data.mShadowRecordCount;
                     }
+                }
+            } );
+
+        graph.RegisterPass(
+            "LightCulling_Upload",
+            FGPassType::eTransfer,
+            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
+                builder.UseResource( blackboard.Get<PrepassModuleInfo>().mLightsBuffer,
+                    FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            },
+            [this]( CommandContext &context, core::Blackboard &blackboard ) {
+                if ( mActiveLights != 0 ) {
+                    const auto &info{ blackboard.Get<PrepassModuleInfo>() };
+                    context.Copy( info.mLightsBuffer, 0, mLights.data(), mActiveLights * MKT_SIZEOF( LightParameters ) );
                 }
             } );
 
@@ -336,19 +350,61 @@ namespace mikoto::renderer {
             } );
     }
 
-    auto PrepassModule::SetupLightList( 
-        CommandContext &ctx, FGBufferHandle lightBuffer, 
-        FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        mActiveLights = 0;
-
+    auto PrepassModule::PrepareWorld() -> void {
         if ( !mScene ) {
             return;
         }
-
+        auto state{ mScene->GetRenderState() };
+        auto &common{ state->GetLights() };
+        const auto worldRevision{ mScene->GetRevision() };
+        const auto geometryRevision{ state->GetGeometry().mPreparationRevision };
         auto &registry{ mScene->GetRegistry() };
         const auto lightsView{ registry.view<scene::TagComponent, scene::TransformComponent, scene::LightComponent>() };
+        bool inputsChanged{};
+        core::usize sourceIndex{};
+        // Light setters carry revisions too: edits after World::Update must be
+        // visible immediately, without repacking unchanged light records per view.
+        for ( const auto &[entity, tag, transform, component]: lightsView.each() ) {
+            const LightObject *light{};
+            switch ( component.GetActiveType() ) {
+                case LightType::eDirectional:
+                    light = &component.Get<DirectionalLight>();
+                    break;
+                case LightType::ePoint:
+                    light = &component.Get<PointLight>();
+                    break;
+                case LightType::eSpot:
+                    light = &component.Get<SpotLight>();
+                    break;
+                case LightType::eAreaLight:
+                    light = &component.Get<AreaLight>();
+                    break;
+                default:
+                    break;
+            }
+            const WorldLightSourceRevision revision{
+                .mActorID = tag.GetGuid(),
+                .mLightRevision = light ? light->GetRevision() : 0,
+                .mTransformRevision = transform.GetWorldRevision(),
+                .mType = core::as<core::u32>( component.GetActiveType() ),
+                .mActive = tag.IsActive(),
+            };
+            if ( sourceIndex == common.mSources.size() ) {
+                common.mSources.push_back( revision );
+                inputsChanged = true;
+            }
+            else if ( common.mSources[sourceIndex] != revision ) {
+                common.mSources[sourceIndex] = revision;
+                inputsChanged = true;
+            }
+            ++sourceIndex;
+        }
+        inputsChanged |= sourceIndex != common.mSources.size();
+        common.mSources.resize( sourceIndex );
+        if ( !inputsChanged && common.mPreparedWorldRevision == worldRevision &&
+             common.mPreparedGeometryRevision == geometryRevision && common.mPreparedSettingsRevision == state->GetRevision() ) {
+            return;
+        }
 
         core::i32 lightsCount{};
         core::u32 shadowCount{};
@@ -363,7 +419,14 @@ namespace mikoto::renderer {
             const scene::LightComponent &lightComp{ registry.get<scene::LightComponent>( lightEntity ) };
             const scene::TransformComponent &transformCom{ registry.get<scene::TransformComponent>( lightEntity ) };
 
-            auto &uboLight{ mLights[lightsCount] };
+            if ( core::as<core::usize>( lightsCount ) == common.mLights.size() ) {
+                common.mLights.emplace_back();
+                common.mEmissionTextures.emplace_back();
+                common.mActorIDs.emplace_back();
+            }
+            common.mEmissionTextures[lightsCount] = {};
+            common.mActorIDs[lightsCount] = tag.GetGuid();
+            auto &uboLight{ common.mLights[lightsCount] };
             uboLight = {};
             const auto world = transformCom.GetWorldTransform();
             const auto position = float3( world[3] );
@@ -382,8 +445,7 @@ namespace mikoto::renderer {
 
                     uboLight.mPadding = glm::tan( glm::radians( dir.GetAngularRadius() ) );
                     uboLight.mIntensity = dir.GetIntensity();
-                    const bool isSun{ sunLight && tag.GetGuid() == *sunLight };
-                    uboLight.mDirection = core::float4{ dir.GetWorldDirection( world ), isSun ? 1.0f : 0.0f };
+                    uboLight.mDirection = core::float4{ dir.GetWorldDirection( world ), 0.0f };
                     uboLight.mPosition = float4( position, 1.0f );
                     uboLight.mDiffuse = float4( dir.GetColor() * dir.GetIntensity(), 1.0f );
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::eDirectional );
@@ -460,7 +522,7 @@ namespace mikoto::renderer {
                     uboLight.mPadding = area.GetRadius() * sourceScale;
                     uboLight.mAreaAxisX = float4{ right, 0.5f * area.GetSize().x * lengthX };
                     uboLight.mAreaAxisY = float4{ up, 0.5f * area.GetSize().y * glm::abs( glm::dot( axisY, up ) ) };
-                    
+
                     if ( area.GetShape() == AreaLightShape::eRectangle && area.IsMaterialEmissionEnabled() ) {
                         const auto *selected{ mScene->FindByID( area.GetEmissionSourceEntityID() ) };
                         const auto sourceEntity{ area.GetEmissionSourceEntityID() ? ( selected ? selected->Get() : entt::null ) : lightEntity };
@@ -490,12 +552,13 @@ namespace mikoto::renderer {
                             if ( texture && texture->GetDimension() == TextureDimension::eTexture2D ) {
                                 const auto &format{ rhi::GetFormatInfo( texture->GetFormat() ) };
                                 const bool decodeSrgb{ !format.mIsSRGB && format.mKind != rhi::FormatKind::Float };
-                                
-                                uboLight.mAreaEmission = { ctx.UseImportedTexture( ctx.ImportSampledTexture( texture ) ), ctx.PushSampler( emissionSampler ), decodeSrgb ? 1u : 0u, texture->GetMipLevelCount() };
+
+                                common.mEmissionTextures[lightsCount] = texture;
+                                uboLight.mAreaEmission = { 0xffffffffu, 0xffffffffu, decodeSrgb ? 1u : 0u, texture->GetMipLevelCount() };
                                 uboLight.mAreaEmissionUv = sourceMaterial->GetUvTransform();
-                                
+
                                 const float3 tint{ map == material::MapType::eEmissive ? sourceMaterial->GetEmissiveFactor() * sourceMaterial->GetEmissiveStrength() : float3{ sourceMaterial->GetBaseColorFactor() } };
-                                
+
                                 uboLight.mDiffuse *= float4{ tint, 1 };
                             }
                         }
@@ -535,7 +598,14 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            auto &light{ mLights[lightsCount++] };
+            if ( core::as<core::usize>( lightsCount ) == common.mLights.size() ) {
+                common.mLights.emplace_back();
+                common.mEmissionTextures.emplace_back();
+                common.mActorIDs.emplace_back();
+            }
+            common.mEmissionTextures[lightsCount] = {};
+            common.mActorIDs[lightsCount] = tag.GetGuid();
+            auto &light{ common.mLights[lightsCount++] };
             light = {};
             light.mPosition = { float3{ flash.mPositionRadius }, 1.0f };
             light.mDiffuse = { float3{ flash.mColorIntensity }, 0.0f };
@@ -547,10 +617,45 @@ namespace mikoto::renderer {
             light.mIntensity = flash.mColorIntensity.w * flash.mPositionRadius.w * flash.mPositionRadius.w * .01f;
         }
 
-        mActiveLights = lightsCount;
+        common.mLights.resize( lightsCount );
+        common.mEmissionTextures.resize( lightsCount );
+        common.mActorIDs.resize( lightsCount );
+        common.mPreparedWorldRevision = worldRevision;
+        common.mPreparedGeometryRevision = geometryRevision;
+        common.mPreparedSettingsRevision = state->GetRevision();
+    }
+
+    auto PrepassModule::SetupLightList(
+        CommandContext &ctx, FGBufferHandle lightBuffer,
+        FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        mActiveLights = 0;
+
+        if ( !mScene ) {
+            return;
+        }
+
+        auto state{ mScene->GetRenderState() };
+        const auto &common{ state->GetLights() };
+
+        // Only descriptor-bearing records are view-local. Transform extraction,
+        // area-emitter geometry, shadow slot assignment and lightning run once.
+        mLights = common.mLights;
+        mActiveLights = core::as<core::u32>( mLights.size() );
+        for ( core::u32 index{}; index < mActiveLights; ++index ) {
+            auto &light{ mLights[index] };
+            if ( light.mActiveLightType == core::as<core::i32>( LightType::eDirectional ) ) {
+                light.mDirection.w = sunLight && common.mActorIDs[index] == *sunLight ? 1.0f : 0.0f;
+            }
+            if ( const auto &texture{ common.mEmissionTextures[index] } ) {
+                light.mAreaEmission.x = ctx.UseImportedTexture( ctx.ImportSampledTexture( texture ) );
+                light.mAreaEmission.y = ctx.PushSampler( emissionSampler );
+            }
+        }
 
         if ( mActiveLights != 0 ) {
-            ctx.Copy( lightBuffer, 0, mLights.data(), mActiveLights * MKT_SIZEOF( LightParameters ) );
+            ctx.EnsureBufferCapacity( lightBuffer, mActiveLights * MKT_SIZEOF( LightParameters ) );
         }
     }
 

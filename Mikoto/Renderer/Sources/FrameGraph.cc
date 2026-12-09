@@ -397,6 +397,15 @@ namespace mikoto::renderer {
 #endif
     }
 
+    auto FrameGraph::PrepareResources( const FGResourcePreparationCallback &prepare ) -> void {
+        if ( !mExecutionPlan ) {
+            MKT_THROW_RUNTIME_ERROR( "Frame graph must be compiled before resource preparation." );
+        }
+        mResourceManager->ResolveImports();
+        FGResourcePreparationContext context{ *mResourceManager };
+        prepare( context, mBlackboard );
+    }
+
     auto FrameGraph::Execute() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -410,6 +419,9 @@ namespace mikoto::renderer {
         mGraphicsRecordedThisFrame = false;
         mVideoRecordedThisFrame = false;
 
+        // Resolve once before declarations inspect concrete addresses or recording
+        // starts. No renderer-side slot rebinding or pipeline recompilation is needed.
+        mResourceManager->ResolveImports();
         PrepareFrameResources();
 
         // Reset stats
@@ -518,12 +530,9 @@ namespace mikoto::renderer {
             mGraphicsCommands->BeginGpuProfileZone( pass.mName, pass.mSourceLocation );
 #endif
             mGpuProfiler->BeginPass( *mGraphicsCommands, pass.mName );
-            const auto &barriers{ mExecutionPlan->mBarriers.at( passName ) };
 
             ctx.ResetCallCounts();
-            ctx.SubmitBarriers( barriers );
-            
-            SubmitFrameResourceBarriers( pass, ctx );
+            SubmitResourceBarriers( pass, ctx );
 
             Timer timer{ false };
 
@@ -936,6 +945,27 @@ namespace mikoto::renderer {
         };
 
         return FGBufferHandle{ .mHandle = resource.mResourceID };
+    }
+
+    auto FrameGraph::ImportBuffer( eastl::string_view name, FGBufferImportSource source ) -> FGBufferHandle {
+        const auto handle{ mResourceManager->ImportBuffer( eastl::move( source ) ) };
+        mNodeControl->mResources.emplace( handle.mHandle, FGNodeResource{
+            .mName = eastl::string{ name.data(), name.size() },
+            .mVersions = { ResourceVersion{} },
+            .mIsImported = true,
+        } );
+        return handle;
+    }
+
+    auto FrameGraph::ImportAccelerationStructure( eastl::string_view name,
+        FGAccelerationImportSource source ) -> FGAccelerationStructureHandle {
+        const auto handle{ mResourceManager->ImportAccelerationStructure( eastl::move( source ) ) };
+        mNodeControl->mResources.emplace( handle.mHandle, FGNodeResource{
+            .mName = eastl::string{ name.data(), name.size() },
+            .mVersions = { ResourceVersion{} },
+            .mIsImported = true,
+        } );
+        return handle;
     }
 
     auto FrameGraph::ImportTexture( const filesystem::Path &path ) -> FGTextureHandle {

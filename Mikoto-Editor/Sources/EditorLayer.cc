@@ -99,6 +99,8 @@
 #include <Renderer/Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
+#include <Threading/TaskService.hh>
+
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 
@@ -485,6 +487,8 @@ namespace mikoto::editor {
 
     auto EditorLayer::UpdateEditorServices() -> void {
         MKT_BEGIN_PROFILER();
+        mEditorState->mAnimationAssignments.Update( mEditorState->mActiveScene,
+            mEditorState->mRuntimeActive, mEditorState->mHasUnsavedChanges );
         mPanelRegistry.Get<PreferencesPanel>()->ApplyPending();
 
         for ( const auto &[name, visible]: mPendingPanelVisibility ) {
@@ -574,7 +578,7 @@ namespace mikoto::editor {
         UpdateGameViewport();
         RenderScene( timeStep );
 
-        RenderGamePreview();
+        RenderGamePreview( timeStep );
     }
 
     auto EditorLayer::DrawEditorOverlays() -> void {
@@ -841,6 +845,9 @@ namespace mikoto::editor {
     auto EditorLayer::InitEditorState() -> void {
         MKT_BEGIN_PROFILER();
         mEditorState = eastl::make_unique<EditorState>();
+        mEditorState->mGetProjectAssets = [this] {
+            return mProject ? mProject->GetAssetsDirectory() : filesystem::Path{};
+        };
 
         mEditorState->mOpenParticle = [this]( const filesystem::Path &path ) {
             mPanelRegistry.Get<ParticleSimulationPanel>()->OpenAsset( path );
@@ -2759,7 +2766,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorLayer::RenderScene( float ) -> void {
+    auto EditorLayer::RenderScene( float timeStep ) -> void {
         MKT_BEGIN_PROFILER();
         // Only a submitted Scene image needs this renderer; maximized Game uses its own camera/render graph.
         const bool requested{ mEditorState->mScenePreviewRequested };
@@ -2780,7 +2787,8 @@ namespace mikoto::editor {
             volumes.mGameViewport = mEditorState->mGamePreviewSize;
             volumes.mLineWidth = view.mLineWidth;
             mEditorRenderer->SetOutputForPreview( true );
-            mEditorRenderer->Render( mEditorState->mActiveScene );
+            mEditorRenderer->PrepareWorld( mEditorState->mActiveScene );
+            mEditorRenderer->Render( timeStep );
             mEditorState->mFinalComposition = mEditorRenderer->GetFinalImage();
         }
 
@@ -2842,7 +2850,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorLayer::RenderGamePreview() -> void {
+    auto EditorLayer::RenderGamePreview( core::f32 timeStep ) -> void {
         const bool requested{ mEditorState->mGamePreviewRequested };
         mEditorState->mGamePreviewRequested = false;
 
@@ -2867,7 +2875,8 @@ namespace mikoto::editor {
         // This overload synchronizes renderer environment data, not simulation.
         // Scene simulation advances once in UpdateSceneState().
         mEditorState->mActiveScene->Update( mGameRenderer.get() );
-        mGameRenderer->Render( mEditorState->mActiveScene );
+        mGameRenderer->PrepareWorld( mEditorState->mActiveScene );
+        mGameRenderer->Render( timeStep );
     }
 
     auto EditorLayer::UpdateViewportState( float ) -> void {
@@ -3912,6 +3921,9 @@ namespace mikoto::editor {
 
         if ( !upload.mPopupOpened ) {
             upload.mSettings = {};
+            upload.mMakeProjectLocal = false;
+            upload.mLocalPrepared = false;
+            upload.mPreparation.reset();
             upload.mSelectedPath = 0;
             upload.mError.clear();
 
@@ -3927,6 +3939,20 @@ namespace mikoto::editor {
             upload.mPopupOpened = true;
         }
 
+        bool importPrepared{};
+        if ( auto preparation{ upload.mPreparation } ) {
+            const std::lock_guard lock{ preparation->mMutex };
+            if ( preparation->mReady ) {
+                upload.mError = preparation->mError;
+                if ( upload.mError.empty() ) {
+                    upload.mDroppedPaths = eastl::move( preparation->mPaths );
+                    upload.mLocalPrepared = true;
+                    importPrepared = true;
+                }
+                upload.mPreparation.reset();
+            }
+        }
+
         const auto *viewport{ ImGui::GetMainViewport() };
         const float unit{ ImGui::GetFontSize() };
         const float maximumWidth{ std::max( 1.0f, viewport->WorkSize.x - unit * 2.0f ) };
@@ -3939,20 +3965,29 @@ namespace mikoto::editor {
         const PopupStyle popupStyle{};
         bool open{ true };
 
-        if ( ImGui::BeginPopupModal( popupTitle.c_str(), &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
-            const auto action{ DrawAssetImportContents( upload, mEditorState->mActiveScene != nullptr ) };
+        if ( ImGui::BeginPopupModal( popupTitle.c_str(), upload.mPreparation ? nullptr : &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
+            const bool preparing{ upload.mPreparation != nullptr };
+            ImGui::BeginDisabled( preparing );
+            const auto action{ importPrepared ? AssetImportDialogAction::eImport :
+                DrawAssetImportContents( upload, mEditorState->mActiveScene != nullptr ) };
+            ImGui::EndDisabled();
+            if ( preparing ) {
+                ImGui::TextDisabled( "Copying source files and dependencies into project Assets..." );
+            }
 
             if ( action == AssetImportDialogAction::eImport ) {
                 try {
                     ImportDroppedAssets();
-                    upload.mUploadOnGoing = false;
-                    ImGui::CloseCurrentPopup();
+                    if ( !upload.mPreparation ) {
+                        upload.mUploadOnGoing = false;
+                        ImGui::CloseCurrentPopup();
+                    }
                 } catch ( const std::exception &error ) {
                     upload.mError = error.what();
                 }
             }
 
-            if ( action == AssetImportDialogAction::eCancel || !open ) {
+            if ( !preparing && ( action == AssetImportDialogAction::eCancel || !open ) ) {
                 upload.mUploadOnGoing = false;
                 ImGui::CloseCurrentPopup();
             }
@@ -3976,9 +4011,37 @@ namespace mikoto::editor {
         auto &settings{ upload.mSettings };
         // Validate every input before scheduling. Cancel never creates scene entities.
         for ( const auto &path: upload.mDroppedPaths ) {
-            if ( !path.Exists() || ( !asset::IsFileModel( path ) && !asset::IsFileImage( path ) ) ) {
+            if ( !path.Exists() || ( !asset::IsFileModel( path ) && !asset::IsFileImage( path ) && !asset::IsFileAudio( path ) ) ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Unsupported import: {}", path.GetC_Str() ) );
             }
+        }
+
+        if ( upload.mMakeProjectLocal && !upload.mLocalPrepared ) {
+            if ( !mProject ) {
+                MKT_THROW_RUNTIME_ERROR( "Open a project before making imported assets project local." );
+            }
+            auto preparation{ eastl::make_shared<AssetImportPreparation>() };
+            const auto paths{ upload.mDroppedPaths };
+            const auto assetsDirectory{ mProject->GetAssetsDirectory() };
+            threading::TaskService::Get()->ExecuteWorkerTask( [preparation, paths, assetsDirectory] {
+                eastl::vector<filesystem::Path> localPaths{};
+                eastl::string error{};
+                try {
+                    for ( const auto &path: paths ) {
+                        const auto type{ asset::IsFileModel( path ) ? asset::AssetType::eModel :
+                            asset::IsFileAudio( path ) ? asset::AssetType::eAudio : asset::AssetType::eTexture };
+                        localPaths.push_back( asset::MakeAssetProjectLocal( path, assetsDirectory, type ) );
+                    }
+                } catch ( const std::exception &exception ) {
+                    error = exception.what();
+                }
+                const std::lock_guard lock{ preparation->mMutex };
+                preparation->mPaths = eastl::move( localPaths );
+                preparation->mError = eastl::move( error );
+                preparation->mReady = true;
+            } );
+            upload.mPreparation = eastl::move( preparation );
+            return;
         }
 
         while ( !upload.mDroppedPaths.empty() ) {
@@ -3994,6 +4057,9 @@ namespace mikoto::editor {
                 }
 
                 mEditorState->mActiveScene->PushActor( { .mName = eastl::string{ path.GetStem() }, .mModelAsset = reference } );
+            }
+            else if ( asset::IsFileAudio( path ) ) {
+                asset::AssetRegistryService::Get()->LoadAssetAsync<asset::AudioClip>( path );
             }
             else {
                 asset::AssetRegistryService::Get()->LoadAssetAsync<renderer::rhi::ITexture>( path, renderer::rhi::TextureDimension::eTexture2D );

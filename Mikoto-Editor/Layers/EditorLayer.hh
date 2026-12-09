@@ -26,6 +26,7 @@
 
 #include <Theme/Theme.hh>
 
+#include <Application/AnimationAssignment.hh>
 #include <Application/AssetImportDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/WorkspaceOperation.hh>
@@ -180,6 +181,11 @@ namespace mikoto::editor {
         // Only the file identity is shared; the Audio panel owns its playback device and listener.
         asset::AssetRef<asset::AudioClip> mPreviewAudio{};
         bool mRequestAudioPanel{};
+        AnimationAssignments mAnimationAssignments{};
+        eastl::function<void( const filesystem::Path &, core::u64 )> mImportAnimationForActor{};
+        filesystem::Path mBrowseAnimation{};
+        bool mRequestAnimationsBrowser{};
+        eastl::function<filesystem::Path()> mGetProjectAssets{};
 
         eastl::function<void()> mRequestPlay{};
         eastl::function<void()> mRequestStop{};
@@ -333,7 +339,7 @@ namespace mikoto::editor {
         auto DrawRenderingUnavailableNotice() -> void;
         auto UpdateDockSpacePanels( float ts ) -> void;
         auto RenderScene( float ts ) -> void;
-        auto RenderGamePreview() -> void;
+        auto RenderGamePreview( core::f32 timeStep ) -> void;
         auto UpdateGameCamera() -> void;
         auto UpdateGameViewport() -> void;
         auto UpdateViewportState( float ts ) -> void;

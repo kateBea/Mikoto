@@ -26,24 +26,60 @@ namespace mikoto::asset {
         LoadPriority mPriority{ LoadPriority::eNormal };
     };
 
-    /** Retains the imported model that owns this immutable sub-asset. */
+    struct AnimationImportDescription {
+        filesystem::Path mSource{};
+        filesystem::Path mSkeletonModel{};
+        eastl::string mName{};
+        core::u32 mClipIndex{};
+        core::u32 mRigIndex{};
+        core::f32 mSampleRate{ 30.0f };
+        core::f32 mStartTime{};
+        core::f32 mEndTime{ -1.0f }; // Negative selects the source clip's end, in seconds.
+    };
+
+    /** Immutable runtime clip. Saved .mktanim assets own their Ozz payload and
+     * skeleton identity; loading them never imports or uploads a model.
+     * Legacy model sub-assets retain their existing shared model ownership.
+     */
     class Animation final : public core::ReferenceCounted<Animation> {
     public:
-        Animation( ModelHandle model, const AnimationLoadDescription& description );
-        MKT_NODISCARD auto GetResource() const -> const animation::SkinnedAnimation*;
+        explicit Animation( const AnimationLoadDescription &description );
+        Animation( ModelHandle model, const AnimationLoadDescription &description );
+        Animation( ozz::unique_ptr<ozz::animation::Animation> data,
+            const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels );
+
+        /** Saves source settings and the baked runtime clip in one asset file.
+         * @param path Destination .mktanim file; source files are never modified.
+         */
+        auto Save( const filesystem::Path &path ) const -> void;
+
+        /** Retrieves the immutable clip, retained by this asset.
+         * @return Borrowed runtime animation, valid while this asset is retained.
+         */
+        MKT_NODISCARD auto GetResource() const -> const animation::SkinnedAnimation *;
         MKT_NODISCARD auto GetModel() const -> ModelHandle;
+        MKT_NODISCARD auto GetImportDescription() const -> const AnimationImportDescription &;
+        MKT_NODISCARD auto GetChannelCount() const -> core::u32;
+        MKT_NODISCARD auto GetTrackCount() const -> core::u32;
+        MKT_NODISCARD auto IsCompatible( const animation::Skeleton &skeleton ) const -> bool;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
+
+        ~Animation() override;
     private:
         ModelHandle mModel{};
-        const animation::SkinnedAnimation* mResource{};
+        eastl::unique_ptr<animation::SkinnedAnimation> mOwnedResource{};
+        const animation::SkinnedAnimation *mResource{};
+        AnimationImportDescription mImport{};
+        core::u64 mSkeletonSignature{};
+        core::u32 mChannelCount{};
     };
 
     template<>
     struct AssetTraits<Animation> {
         using Asset = Animation;
         using Description = AnimationLoadDescription;
-
         static constexpr AssetType kType{ AssetType::eAnimation };
     };
 }// namespace mikoto::asset
+
 #endif// MIKOTO_ASSETS_ASSET_ANIMATION_HH

@@ -39,6 +39,7 @@
 
 #include <Panels/AnimatorPanel.hh>
 
+#include <Application/AnimationAssignment.hh>
 #include <Layers/EditorLayer.hh>
 
 namespace mikoto::editor {
@@ -107,6 +108,12 @@ namespace mikoto::editor {
                 ImGui::TextUnformatted( entity->GetComponent<scene::TagComponent>().GetTag().c_str() );
                 ImGui::Separator();
                 ImGui::BeginDisabled( mEditorState->mRuntimeActive );
+
+                if ( GetActorAnimator( *scene, selected ) ) {
+                    ImGui::SeparatorText( "Skeletal animation" );
+                    DrawActorAnimationSlot( *mEditorState, selected );
+                    ImGui::SeparatorText( "Property animation" );
+                }
 
                 if ( !entity->HasComponent<scene::KeyframeAnimationComponent>() ) {
                     ImGui::TextWrapped( "%s", MKT_LOC( "animator_animate_local_position_rotation_scale_and_light_properties_keys_are" ).c_str() );

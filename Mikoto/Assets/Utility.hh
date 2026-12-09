@@ -16,6 +16,7 @@
 #define MIKOTO_ASSETS_UTILITY_HH
 
 #include <EASTL/functional.h>
+#include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -26,6 +27,45 @@
 #include <Assets/Asset.hh>
 
 namespace mikoto::asset {
+
+    /**
+     * Finds external files needed to import an asset, without creating runtime resources.
+     * glTF uses fastgltf buffer/image URIs; Assimp models include opened sidecars and textures.
+     * Embedded data and the source itself are excluded. Single-file assets return an empty list.
+     * @param path Asset source to inspect. Missing dependencies fail the query.
+     * @return Unique absolute dependency paths, sorted for deterministic copying.
+     */
+    MKT_NODISCARD auto GetAssetDependencies( const filesystem::Path &path ) -> eastl::vector<filesystem::Path>;
+
+    /**
+     * Copies a source and its dependency closure into a type-specific project asset folder.
+     * Relative layout is preserved; absolute model references receive local remappings.
+     * Existing files are never overwritten. An already self-contained project asset is reused.
+     * Call from an import worker: discovery and copying perform blocking file IO.
+     * @param path Source asset to copy.
+     * @param assetsDirectory Project Assets directory.
+     * @param type Destination category, such as Models, Animations, Audio or Textures.
+     * @return Absolute path of the project-local source.
+     */
+    MKT_NODISCARD auto MakeAssetProjectLocal( const filesystem::Path &path,
+        const filesystem::Path &assetsDirectory, AssetType type ) -> filesystem::Path;
+
+    /** Resolves source references, including project-local remappings of authored absolute paths. */
+    class AssetDependencyResolver final {
+    public:
+        explicit AssetDependencyResolver( const filesystem::Path &source );
+
+        /**
+         * Resolves a model's external reference; missing textures can fall back beside the model.
+         * @param reference Authored relative or absolute file path.
+         * @return Resolved absolute file path; existence remains the caller's responsibility.
+         */
+        MKT_NODISCARD auto GetPath( const filesystem::Path &reference ) const -> filesystem::Path;
+
+    private:
+        filesystem::Path mSource{};
+        ankerl::unordered_dense::map<eastl::string, filesystem::Path> mRemappedFiles{};
+    };
 
     /**
      * @brief Configures the shared import/texture-compression CPU budget before its first use.

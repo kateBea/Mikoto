@@ -18,6 +18,8 @@
 #include <EASTL/memory.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
+#include <cstring>
+
 #include <EASTL/string_view.h>
 
 #include <ozz/animation/runtime/skeleton.h>
@@ -30,6 +32,7 @@
 #include <Logging/Assert.hh>
 
 #include <Animation/Skeleton.hh>
+#include <Animation/Utility.hh>
 
 namespace mikoto::animation {
 
@@ -54,7 +57,13 @@ namespace mikoto::animation {
             const auto id{ static_cast<core::i32>( index ) };
             mJoints.emplace_back( eastl::string{ names[index] }, id ).SetParentID( parents[index] );
             mJointIndices.try_emplace( eastl::string_view{ names[index] }, id );
+            mSignature = HashAnimationData( mSignature, names[index], std::strlen( names[index] ) + 1 );
+            mSignature = HashAnimationData( mSignature, &parents[index], sizeof( parents[index] ) );
         }
+    }
+
+    auto Skeleton::GetSignature() const -> core::u64 {
+        return mSignature;
     }
 
     auto Skeleton::HasJoint( eastl::string_view name ) const -> bool {

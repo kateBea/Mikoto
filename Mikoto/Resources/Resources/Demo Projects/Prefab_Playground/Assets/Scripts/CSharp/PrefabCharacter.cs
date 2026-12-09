@@ -31,21 +31,15 @@ public sealed class PrefabCharacter : EntityScript
     private const float DegreesToRadians = MathF.PI / 180.0f;
     private CharacterControllerComponent _character = null!;
     private AnimatorComponent _animator = null!;
-    private TransformComponent _camera = null!;
+    private PrefabOrbitCamera _orbit = null!;
     private PrefabCharacterFeet _feet = null!;
     private Vector3 _spawn;
-    private Vector3 _focus;
-    private Vector2 _previousMouse;
-    private bool _trackingMouse;
     private bool _previousToggle;
     private bool _previousJump;
     private bool _jumping;
     private bool _leftGround;
     private float _jumpElapsed;
     private bool _footIkEnabled = true;
-    private float _yaw;
-    private float _pitch = -20.0f;
-    private float _distance = 5.5f;
     private float _speed;
     private string _clip = string.Empty;
 
@@ -55,21 +49,21 @@ public sealed class PrefabCharacter : EntityScript
         Entity visual = Entity.FindChild("Player visual") ?? throw new InvalidOperationException("Player visual is missing.");
         _animator = visual.GetComponent<AnimatorComponent>();
         Entity camera = Entity.Find("Orbit camera") ?? throw new InvalidOperationException("Orbit camera is missing.");
-        _camera = camera.GetComponent<TransformComponent>();
+        TransformComponent cameraTransform = camera.GetComponent<TransformComponent>();
         _cameraId = camera.Id;
         _feet = new PrefabCharacterFeet(Entity, visual, _animator);
         _spawn = Position;
-        _focus = Position + new Vector3(0, 1.15f, 0);
         SetClip("Idle");
 
         // One selection per shared camera keeps separate worlds independent.
         // OnDestroy releases these references when Play ends or a copy is removed.
         if (!_selections.TryGetValue(_cameraId, out _selection))
         {
-            _selection = new PrefabCharacterSelection();
+            _selection = new PrefabCharacterSelection(cameraTransform);
             _selections.Add(_cameraId, _selection);
         }
         _selection.Register(this);
+        _orbit = _selection.GetCamera();
     }
 
     public override void OnDestroy()
@@ -99,7 +93,6 @@ public sealed class PrefabCharacter : EntityScript
         if (!controlled)
         {
             _wasControlled = false;
-            _trackingMouse = false;
             _speed = 0;
             _jumping = false;
             _leftGround = false;
@@ -110,21 +103,21 @@ public sealed class PrefabCharacter : EntityScript
             return;
         }
 
+        _orbit.SetTarget(EntityId, Position + new Vector3(0, 1.15f, 0));
         if (!_wasControlled)
         {
-            _focus = Position + new Vector3(0, 1.15f, 0);
-            _trackingMouse = false;
             _previousJump = Input.IsKeyPressed(KeyCode.Space);
             _previousToggle = Input.IsKeyPressed(KeyCode.I);
             _wasControlled = true;
         }
 
-        UpdateOrbit(focused);
+        _orbit.UpdateInput(focused);
 
         float x = focused ? Axis(KeyCode.A, KeyCode.D) : 0;
         float z = focused ? Axis(KeyCode.S, KeyCode.W) : 0;
-        Vector3 forward = new(-MathF.Sin(_yaw * DegreesToRadians), 0, -MathF.Cos(_yaw * DegreesToRadians));
-        Vector3 right = new(MathF.Cos(_yaw * DegreesToRadians), 0, -MathF.Sin(_yaw * DegreesToRadians));
+        float yaw = _orbit.GetYaw() * DegreesToRadians;
+        Vector3 forward = new(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
+        Vector3 right = new(MathF.Cos(yaw), 0, -MathF.Sin(yaw));
         Vector3 direction = right * x + forward * z;
         bool moving = direction.Length() > 0.01f;
         float targetSpeed = moving ? (Input.IsKeyPressed(KeyCode.LeftShift) ? 4.3f : 1.65f) : 0;
@@ -184,39 +177,7 @@ public sealed class PrefabCharacter : EntityScript
         }
 
         _feet.Update(dt, _footIkEnabled && grounded && !_jumping);
-        _focus += (Position + new Vector3(0, 1.15f, 0) - _focus) * (1.0f - MathF.Exp(-16.0f * dt));
-        float yaw = _yaw * DegreesToRadians;
-        float pitch = _pitch * DegreesToRadians;
-        Vector3 offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * _distance;
-
-        // Keep the orbit out of the stairs and gallery walls, without changing the look target.
-        if (Entity.RaycastStatic(_focus, offset, out Vector3 hit, out _))
-        {
-            float safeDistance = MathF.Max(0.25f, (hit - _focus).Length() - 0.15f);
-            offset = offset.Normalized() * safeDistance;
-        }
-
-        _camera.Position = _focus + offset;
-        _camera.Rotation = new Vector3(_pitch, _yaw, 0);
-    }
-
-    private void UpdateOrbit(bool focused)
-    {
-        bool active = focused && Input.IsPointerOver;
-        bool rotating = active && Input.IsMouseButtonPressed(MouseButton.Right);
-        Vector2 mouse = Input.MousePosition;
-        if (rotating && _trackingMouse)
-        {
-            Vector2 delta = mouse - _previousMouse;
-            _yaw = MathF.IEEERemainder(_yaw - delta.X * 0.16f, 360.0f);
-            // Allow looking above and below the horizon; the orbit raycast
-            // still stops the camera at solid floors and walls.
-            _pitch = Math.Clamp(_pitch - delta.Y * 0.12f, -80.0f, 80.0f);
-        }
-        _trackingMouse = rotating;
-        _previousMouse = mouse;
-        if (active)
-            _distance = Math.Clamp(_distance - Input.MouseScrollDelta.Y * 0.5f, 2.0f, 10.0f);
+        _orbit.Update(Entity, Position + new Vector3(0, 1.15f, 0), dt);
     }
 
     private void SetClip(string clip)
@@ -231,12 +192,116 @@ public sealed class PrefabCharacter : EntityScript
         (Input.IsKeyPressed(positive) ? 1 : 0) - (Input.IsKeyPressed(negative) ? 1 : 0);
 }
 
+/// <summary>One persistent orbit and focus blend for all characters sharing a camera.</summary>
+internal sealed class PrefabOrbitCamera
+{
+    private const float DegreesToRadians = MathF.PI / 180.0f;
+    private const float SwitchDurationSeconds = 0.75f;
+    private const float FollowResponse = 16.0f;
+    private readonly TransformComponent _camera;
+    private ulong? _targetId;
+    private Vector3 _focus;
+    private Vector3 _switchStartFocus;
+    private Vector2 _previousMouse;
+    private bool _trackingMouse;
+    private bool _switching;
+    private float _switchElapsed;
+    private float _yaw;
+    private float _pitch = -20.0f;
+    private float _distance = 5.5f;
+
+    internal PrefabOrbitCamera(TransformComponent camera)
+    {
+        _camera = camera;
+    }
+
+    internal void SetTarget(ulong actorId, Vector3 focus)
+    {
+        if (_targetId == actorId)
+        {
+            return;
+        }
+
+        // Start from the currently displayed focus, including an interrupted
+        // switch. Orbit angles and zoom belong to the camera and stay unchanged.
+        _switching = _targetId.HasValue;
+        _switchStartFocus = _focus;
+        _switchElapsed = 0;
+        _targetId = actorId;
+        _trackingMouse = false;
+        if (!_switching)
+        {
+            _focus = focus;
+        }
+    }
+
+    internal float GetYaw() => _yaw;
+
+    internal void UpdateInput(bool focused)
+    {
+        bool active = focused && Input.IsPointerOver;
+        bool rotating = active && Input.IsMouseButtonPressed(MouseButton.Right);
+        Vector2 mouse = Input.MousePosition;
+        if (rotating && _trackingMouse)
+        {
+            Vector2 delta = mouse - _previousMouse;
+            _yaw = MathF.IEEERemainder(_yaw - delta.X * 0.16f, 360.0f);
+            _pitch = Math.Clamp(_pitch - delta.Y * 0.12f, -80.0f, 80.0f);
+        }
+        _trackingMouse = rotating;
+        _previousMouse = mouse;
+        if (active)
+        {
+            _distance = Math.Clamp(_distance - Input.MouseScrollDelta.Y * 0.5f, 2.0f, 10.0f);
+        }
+    }
+
+    internal void Update(Entity character, Vector3 targetFocus, float dt)
+    {
+        if (_switching)
+        {
+            // Time-based smoothstep eases into and out of the handoff. Sampling
+            // the new focus every update also follows a character already moving.
+            _switchElapsed = MathF.Min(_switchElapsed + dt, SwitchDurationSeconds);
+            float progress = _switchElapsed / SwitchDurationSeconds;
+            float blend = progress * progress * (3.0f - 2.0f * progress);
+            _focus = _switchStartFocus + (targetFocus - _switchStartFocus) * blend;
+            _switching = _switchElapsed < SwitchDurationSeconds;
+        }
+        else
+        {
+            _focus += (targetFocus - _focus) * (1.0f - MathF.Exp(-FollowResponse * dt));
+        }
+
+        float yaw = _yaw * DegreesToRadians;
+        float pitch = _pitch * DegreesToRadians;
+        Vector3 offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * _distance;
+
+        // Keep the existing obstruction check after focus blending, so walls
+        // still shorten the orbit without changing its orientation or look target.
+        if (character.RaycastStatic(_focus, offset, out Vector3 hit, out _))
+        {
+            float safeDistance = MathF.Max(0.25f, (hit - _focus).Length() - 0.15f);
+            offset = offset.Normalized() * safeDistance;
+        }
+
+        _camera.Position = _focus + offset;
+        _camera.Rotation = new Vector3(_pitch, _yaw, 0);
+    }
+}
+
 /// <summary>Shared camera ownership and edge-triggered cycling for the demo's prefab instances.</summary>
 internal sealed class PrefabCharacterSelection
 {
     private readonly List<PrefabCharacter> _characters = [];
+    private readonly PrefabOrbitCamera _camera;
     private PrefabCharacter? _controlled;
     private bool _previousSwitch;
+
+    internal PrefabCharacterSelection(TransformComponent camera)
+    {
+        _camera = new PrefabOrbitCamera(camera);
+    }
 
     internal bool IsEmpty => _characters.Count == 0;
 
@@ -279,6 +344,8 @@ internal sealed class PrefabCharacterSelection
         }
         _previousSwitch = switchPressed;
     }
+
+    internal PrefabOrbitCamera GetCamera() => _camera;
 
     internal PrefabCharacter? GetControlledCharacter() => _controlled;
 }

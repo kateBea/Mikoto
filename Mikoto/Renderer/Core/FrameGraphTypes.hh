@@ -17,6 +17,7 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/shared_ptr.h>
 #include <EASTL/fixed_hash_map.h>
 #include <EASTL/fixed_vector.h>
 #include <EASTL/functional.h>
@@ -375,11 +376,54 @@ namespace mikoto::renderer {
             rhi::PipelineStageFlags stages, rhi::BarrierAccessFlags accesses ) const -> FGBarrierHistory;
     };
 
+    /** Retained local-shape BLAS metadata, independent of any camera. */
+    struct FGCachedBottomLevel {
+        core::u64 mRevision{};
+        core::u32 mFirstIndex{};
+        core::u32 mIndexCount{};
+        core::u32 mVertexCount{};
+        core::u32 mVertexStride{};
+
+        rhi::BufferHandle mVertices{};
+        rhi::BufferHandle mIndices{};
+
+        rhi::AccelStructureHandle mStructure{};
+
+        MKT_NODISCARD auto CanReuse( const FGAccelerationGeometry &geometry, const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool;
+    };
+
+    /** World-owned acceleration data; graph handles/descriptors remain local. */
+    struct FGSharedAccelerationStorage {
+        rhi::AccelStructureHandle mStructure{};
+        eastl::vector<FGCachedBottomLevel> mBottomLevels{};
+    };
+
+    /** Backing allocation and recorded access scopes shared by sequential view graphs.
+     * All readers/writers use the graphics queue; concurrent queue ownership requires
+     * an explicit submission dependency before using this binding.
+     */
+    struct FGSharedBufferStorage {
+        // Creation metadata follows the world-owned allocation, not any view graph.
+        rhi::BufferCreateDescription mDescription{};
+        rhi::BufferHandle mBuffer{};
+        FGBarrierHistory mBarrierHistory{};
+    };
+
+    using FGBufferImportSource = eastl::function<eastl::shared_ptr<FGSharedBufferStorage>()>;
+    using FGAccelerationImportSource = eastl::function<eastl::shared_ptr<FGSharedAccelerationStorage>()>;
+
     struct FGResource {
         core::Ref<core::Resource> mResource{};
         FGResourceHandle mResourceID{};
         FGResourceType mType{ FGResourceType::eInvalid };
         FGBarrierHistory mBarrierHistory{};
+        bool mIsDeferredImport{};
+        eastl::shared_ptr<FGSharedBufferStorage> mSharedBuffer{};
+        eastl::shared_ptr<FGSharedAccelerationStorage> mSharedAcceleration{};
+
+        MKT_NODISCARD auto GetBarrierHistory() -> FGBarrierHistory &;
+        MKT_NODISCARD auto GetBarrierHistory() const -> const FGBarrierHistory &;
+
         // Registration allocates only this slot; compilation creates its GPU object.
         bool mNeedsRebuild{ true };
     };

@@ -82,16 +82,19 @@ void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID,
         float4x4 viewProjection = LoadBufferValue<float4x4>( parameters.mRecords, offset );
         visible = IsGeometryMeshLightVisible( record, work, viewProjection );
     }
+
     if ( !visible ) {
         work.mMeshlet.mVertexCount = 0;
         work.mMeshlet.mTriangleCount = 0;
     }
+
     SetMeshOutputCounts( work.mMeshlet.mVertexCount, work.mMeshlet.mTriangleCount );
 
     if ( thread < work.mMeshlet.mVertexCount ) {
         uint vertex = GetGeometryMeshVertexIndex( record, work, thread );
         vertices[thread] = GetGeometryVertex( vertex, work.mInstance, record.mGeometry );
     }
+
     for ( uint triangle = thread; triangle < work.mMeshlet.mTriangleCount; triangle += kMeshletGroupSize ) {
         triangles[triangle] = GetGeometryMeshTriangle( record, work, triangle );
     }

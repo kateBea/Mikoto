@@ -138,6 +138,7 @@ namespace mikoto::editor {
         auto UpdateTerrainTool() -> void;
         auto ReleaseTerrainStroke() -> void;
         auto ReleaseSoftBodyGrab() -> void;
+        auto UpdateAnimationDrop() -> void;
         auto UpdateTextureDrop() -> void;
         auto UpdateMaterialDrop() -> void;
         auto UpdateSceneContextMenu() -> void;
@@ -231,6 +232,11 @@ namespace mikoto::editor {
         core::u64 mContextEntityID{};
         ImVec2 mContextPopupPosition{};
         bool mContextReady{};
+
+        filesystem::Path mAnimationDropPath{};
+        scene::WorldHandle mAnimationDropWorld{};
+        renderer::ReadPixelViewportInfo mAnimationDropViewport{};
+        bool mPickForAnimation{};
 
         filesystem::Path mTextureDropPath{};
         const scene::World *mTextureDropScene{};

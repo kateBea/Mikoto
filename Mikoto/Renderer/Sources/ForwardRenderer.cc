@@ -26,6 +26,7 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/ForwardRenderer.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -71,28 +72,29 @@ namespace mikoto::renderer {
         : mDevice{ createInfo.mDevice },
           mTargetResolution{ createInfo.mResolution },
           mViewportConvention{ createInfo.mViewportConvention },
-          mState{ eastl::make_shared<RenderState>( createInfo.mResolution ) } {
+          mState{ eastl::make_shared<WorldViewState>( createInfo.mResolution ) } {
         mSettings.mResolution = createInfo.mResolution;
         mSettings.mMultisampling = createInfo.mMultisampling;
 
         ApplySettings( mSettings );
 
-        mState = eastl::make_shared<RenderState>( mTargetResolution );
+        mState = eastl::make_shared<WorldViewState>( mTargetResolution );
         mRebuildPending = false;
     }
 
     auto ForwardRenderer::Initialize() -> void {
-
         MKT_BEGIN_PROFILER();
 
         RegisterRenderState();
         mState->mFrameGraph->Compile();
         CompleteRenderState();
+
         const auto dimensions{ GetRequestedTraceDimensions() };
         mRebuildPending = !dimensions || *dimensions != mState->mTraceDimensions;
     }
 
     auto ForwardRenderer::RegisterRenderState() -> void {
+        MKT_BEGIN_PROFILER();
 
         const bool rayTracingPipelines{
             mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
@@ -100,6 +102,7 @@ namespace mikoto::renderer {
         };
 
         ConfigureRenderState();
+
         // Mesh draw registration captures geometry references. Bind each new
         // state's consumers before registration, including asynchronous rebuilds.
         BindGeometryManagers();
@@ -186,6 +189,8 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::RegisterPathTracingPasses() -> void {
+        MKT_BEGIN_PROFILER();
+
         // Geometry/depth remain at viewport resolution for picking, diagnostics
         // and hybrid overlays; only the transport/denoiser use trace dimensions.
         mState->mWeatherModule.RegisterWindSimulation( *mState->mFrameGraph );
@@ -199,6 +204,7 @@ namespace mikoto::renderer {
         mState->mRenderPrepass.RegisterDepthPrepass( *mState->mFrameGraph );
         mState->mRenderPrepass.RegisterGBuffer( *mState->mFrameGraph );
         mState->mTerrainGenerationModule.RegisterTerrainGeneration( *mState->mFrameGraph );
+        
         if ( mCloudVolumeCapacity ) {
             // Only the cloud lighting/model products are needed by grass. The
             // camera still sees the traced volumes, so do not raster-composite
@@ -207,6 +213,7 @@ namespace mikoto::renderer {
             mState->mCloudsModule.RegisterResources( *mState->mFrameGraph, mCloudVolumeCapacity );
             mState->mCloudsModule.RegisterModelPasses( *mState->mFrameGraph );
         }
+
         mState->mTerrainGenerationModule.RegisterGrassPreparation( *mState->mFrameGraph );
         mState->mMousePickingModule.RegisterSelectionBuffer( *mState->mFrameGraph );
 
@@ -250,6 +257,7 @@ namespace mikoto::renderer {
         mState->mTerrainGenerationModule.RegisterTerrainRendering( *mState->mFrameGraph );
         mState->mGeometryShading.RegisterContours( *mState->mFrameGraph, false );
         mState->mTextRendering.RegisterTextRender( *mState->mFrameGraph );
+
         // Water needs linear scene radiance/depth for object reflections and
         // water-to-air refraction. Composite before tone mapping, outside the
         // tracer/denoiser histories, just like the other raster-lit overlays.
@@ -295,14 +303,18 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::RegisterRasterPasses() -> void {
+        MKT_BEGIN_PROFILER();
+
         const bool rayTracingPipelines{
             mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
             mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
         };
 
         mState->mWeatherModule.RegisterWindSimulation( *mState->mFrameGraph );
+        
         // Cloud sunlight queries the generated terrain independently of CSMs.
         mState->mTerrainGenerationModule.RegisterTerrainGeneration( *mState->mFrameGraph );
+
         // Cloud light grids precede surface lighting; view reconstruction is
         // registered after the last opaque/fog resolve so MSAA cannot erase it.
         if ( mCloudVolumeCapacity ) {
@@ -327,6 +339,7 @@ namespace mikoto::renderer {
         mState->mRenderPrepass.RegisterDepthPrepass( *mState->mFrameGraph );
         mState->mGeometryManagement.RegisterOcclusionCullPass( *mState->mFrameGraph, mTargetResolution );
         mState->mRenderPrepass.RegisterGBuffer( *mState->mFrameGraph );
+
         // Terrain/blade depth precedes shadows and lighting; colour stays in
         // the later HDR pass. This also gives Hi-Z the actual terrain surface.
         mState->mTerrainGenerationModule.RegisterGrassPreparation( *mState->mFrameGraph );
@@ -486,6 +499,8 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::BindGeometryManagers() -> void {
+        MKT_BEGIN_PROFILER();
+
         // Bind consumers that need CPU geometry metadata in addition to graph resources.
         mState->mRenderPrepass.SetGeometryManager( mState->mGeometryManagement );
         mState->mOutlineModule.SetGeometryManager( mState->mGeometryManagement );
@@ -501,9 +516,12 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::ConfigureSharedExecutionPolicies() -> void {
+        MKT_BEGIN_PROFILER();
+
         // The BRDF lookup is static; environment products refresh when their source changes.
         mState->mFrameGraph->SetExecutionPolicy( "BRDFLut", FGExecutionPolicy::eOnce );
 
+        // TODO: Project has a compute shader fallback not used yet.
         mState->mFrameGraph->SetExecutionPolicy( "PrefilterPass", FGExecutionPolicy::eOnWake );
         mState->mFrameGraph->SetExecutionPolicy( "IrradiancePass", FGExecutionPolicy::eOnWake );
         mState->mFrameGraph->SetExecutionPolicy( "SkyboxProjection", FGExecutionPolicy::eOnWake );
@@ -529,26 +547,54 @@ namespace mikoto::renderer {
         mState->mMousePickingModule.Invalidate();
         mLastRenderedScene = nullptr;
         mRequestedScene = nullptr;
+        mWorldPrepared = false;
         mHasSceneOutput = false;
         mDevice = nullptr;
     }
 
-    auto ForwardRenderer::Render( const scene::World *scene ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
+    auto ForwardRenderer::PrepareWorld( const scene::World *world ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        mWorldPrepared = false;
+        const auto *scene{ world };
 
         if ( scene != mRequestedScene ) {
             mRequestedScene = scene;
             InvalidateSceneOutput();
         }
+
         UpdateRenderRequirements( scene );
         if ( !RebuildRenderState() ) {
             // Retain a completed image only for a rebuild within the same scene.
             return;
         }
+
         ApplyFrameSettings();
 
         if ( !BindSceneToPasses( scene ) ) {
             return;
+        }
+
+        mState->mFrameGraph->PrepareResources(
+            [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
+                mState->mGeometryManagement.PrepareWorld( context, blackboard );
+            } );
+
+        mState->mRenderPrepass.PrepareWorld();
+        mWorldPrepared = true;
+    }
+
+    auto ForwardRenderer::Render( core::f32 ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mWorldPrepared || !mState || !mState->mFrameGraph ) {
+            return;
+        }
+        const auto *scene{ mRequestedScene };
+        mState->SetCamera( mMainCamera );
+        if ( mState->mVolumeModule.Prepare( scene, mMainCamera, mEnvironmentEnabled ? mAmbientScale : 0.0f, mState->mPathMode ) ) {
+            mState->mPathTracing.GetRayTracingModule().ResetAccumulation();
+            mState->mRayTracingPass.ResetAccumulation();
         }
 
         const auto environment{ mState->mSkyboxType == material::SkyboxType::eEquirectangular ? mState->mSkyboxTextures[0] : rhi::TextureHandle::CreateEmpty() };
@@ -566,6 +612,7 @@ namespace mikoto::renderer {
 
         mState->mFrameGraph->Execute();
         mState->mFrameGraph->ExecuteReadbacks();
+
         mHasSceneOutput = true;
     }
 
@@ -656,15 +703,18 @@ namespace mikoto::renderer {
                 entry = mMaterialRequirements.erase( entry );
                 continue;
             }
+
             const auto *surface{ dynamic_cast<const material::SurfaceMaterial *>( requirement.mSource.GetPtr() ) };
             if ( surface && !surface->IsRevision( requirement.mRevision ) ) {
                 requirement.mRevision = surface->GetRevision();
                 requirement.mNeedsSubsurface = surface->GetShadingModel() == material::ShadingModel::eSubsurfaceScattering &&
                                               surface->GetAlphaMask() != material::AlphaMode::eBlend;
             }
+
             needsSubsurface |= requirement.mNeedsSubsurface;
             ++entry;
         }
+
         return needsSubsurface;
     }
 
@@ -701,6 +751,7 @@ namespace mikoto::renderer {
             mCloudVolumeCapacity = cloudCapacity;
             mRebuildPending = true;
         }
+
         if ( mFogAllocated != needsFog ) {
             mFogAllocated = needsFog;
             mRebuildPending = true;
@@ -784,6 +835,7 @@ namespace mikoto::renderer {
                 mState->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
                 mState->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
                 SetOutlineStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
+
                 ( void )GetFinalImage( mFinalImageType );
 
                 mState->mDebugOverlayModule.GetPhysicsSettings() = previous->mDebugOverlayModule.GetPhysicsSettings();
@@ -791,7 +843,9 @@ namespace mikoto::renderer {
             } catch ( const std::exception &error ) {
                 mState = previous;
                 mHasSceneOutput = previousHasOutput;
+
                 RestoreRenderStateSettings();
+                
                 MKT_CORE_LOGGER_ERROR( "Cannot activate scene render targets: {}. Keeping the previous targets.", error.what() );
             }
             mRebuildPending = false;
@@ -810,7 +864,7 @@ namespace mikoto::renderer {
             if ( !dimensions ) {
                 return false;
             }
-            mState = eastl::make_shared<RenderState>( mTargetResolution, *dimensions );
+            mState = eastl::make_shared<WorldViewState>( mTargetResolution, *dimensions );
             RegisterRenderState();
 
             auto pending{ eastl::make_unique<PendingRenderState>() };
@@ -830,7 +884,9 @@ namespace mikoto::renderer {
             mRebuildPending = false;
         } catch ( const std::exception &error ) {
             mState = previous;
+            
             RestoreRenderStateSettings();
+
             mRebuildPending = false;
             MKT_CORE_LOGGER_ERROR( "Cannot prepare scene render targets: {}. Keeping the previous targets.", error.what() );
             return true;
@@ -840,6 +896,8 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::RestoreRenderStateSettings() -> void {
+        MKT_BEGIN_PROFILER();
+
         mSubsurfaceAllocated = mState->mFrameGraph->GetBlackBoard().Contains<SubsurfaceScatteringInfo>();
         mFogAllocated = mState->mFrameGraph->GetBlackBoard().Contains<FogModuleInfo>();
         const auto *clouds{ mState->mFrameGraph->GetBlackBoard().TryGet<CloudsModuleInfo>() };
@@ -875,6 +933,7 @@ namespace mikoto::renderer {
         mState->mWeatherModule.SetScene( scene );
         mState->mWaterSimulation.SetScene( scene );
         mState->mPostEffectsPasses.SetScene( scene );
+        mState->SetWorldState( scene ? scene->GetRenderState() : core::Ref<WorldRenderState>{} );
         mState->mGeometryManagement.SetScene( scene );
         mState->mDebugOverlayModule.SetScene( scene );
         mState->mDebugPasses.SetScene( scene );
@@ -884,6 +943,7 @@ namespace mikoto::renderer {
         mState->mParticleSimulation.SetScene( scene );
         mState->mDisplayEffectsModule.SetScene( scene );
         mState->mGeometryShading.SetScene( scene );
+
         // Shadow maps serve raster-lit landscapes/grass, not the path-traced
         // meshes. Avoid redrawing a dense traced scene into every map when it
         // has no landscape receiver at all.
@@ -891,10 +951,6 @@ namespace mikoto::renderer {
         mState->mShadowMapping.SetScene( mState->mPathMode && !landscapes ? nullptr : scene );
 
         mState->mOutlineModule.SetEnabled( mOverlaysEnabled && scene != nullptr );
-        if ( mState->mVolumeModule.Prepare( scene, mMainCamera, mEnvironmentEnabled ? mAmbientScale : 0.0f, mState->mPathMode ) ) {
-            mState->mPathTracing.GetRayTracingModule().ResetAccumulation();
-            mState->mRayTracingPass.ResetAccumulation();
-        }
 
         return true;
     }
@@ -940,7 +996,7 @@ namespace mikoto::renderer {
         denoiser.mEnabled &= denoiser.mBackend != DenoiserBackend::eNrd ||
                              !( mMainCamera->GetDepthOfFieldSettings().mEnabled && !mMainCamera->IsOrthographic() );
         mState->mPathTracing.GetRayTracingModule().SetDenoiserSettings( denoiser );
-        mState->mPathTracing.Prepare( *mState->mFrameGraph, scene, mMainCamera, mSettings.mRayTracing, environment, environmentScale, mExposure, mGamma );
+        mState->mPathTracing.Prepare( scene, mMainCamera, mSettings.mRayTracing, environment, environmentScale, mExposure, mGamma );
         mState->mDenoiserModule.SetSettings( denoiser );
         mState->mDenoiserModule.Prepare( scene, mMainCamera, mState->mPathTracing.GetRayTracingModule() );
 
@@ -988,7 +1044,7 @@ namespace mikoto::renderer {
             auto denoiser{ mSettings.mDenoiser };
             denoiser.mValidation = mFinalImageType == FinalImageType::eDenoiserValidation;
             mState->mRayTracingPass.SetDenoiserSettings( denoiser );
-            mState->mRayTracingPass.Prepare( *mState->mFrameGraph, scene, mMainCamera, raySettings, environment, environmentScale, mExposure, mGamma );
+            mState->mRayTracingPass.Prepare( scene, mMainCamera, raySettings, environment, environmentScale, mExposure, mGamma );
             mState->mDenoiserModule.SetSettings( denoiser );
             mState->mDenoiserModule.Prepare( scene, mMainCamera, mState->mRayTracingPass );
         }
@@ -1377,7 +1433,9 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::InvalidateSceneOutput() -> void {
-        ISceneRenderer::InvalidateSceneOutput();
+        mHasSceneOutput = false;
+        CancelPick();
+        ResetPathAccumulation();
         mState->mRayTracingPass.ResetAccumulation();
         mState->mPathTracing.GetRayTracingModule().ResetReconstructionHistory();
         mState->mRayTracingPass.ResetReconstructionHistory();
@@ -1618,6 +1676,14 @@ namespace mikoto::renderer {
         return mState->mFrameGraph->GetNodeControl();
     }
 
+    auto ForwardRenderer::SetOutputForPreview( bool ) -> void {
+        // Forward previews use the same presentation output as ordinary views.
+    }
+
+    auto ForwardRenderer::IsRenderAvailable() const -> bool {
+        return HasFrameGraph();
+    }
+
     auto ForwardRenderer::HasFrameGraph() const -> bool {
         MKT_BEGIN_PROFILER();
         return mState->mFrameGraph != nullptr;
@@ -1667,11 +1733,4 @@ namespace mikoto::renderer {
         return GetFinalImage( mFinalImageType );
     }
 
-    ForwardRenderer::RenderState::RenderState( rhi::RenderResolution resolution )
-        : RenderState{ resolution, GetRenderDimensions( resolution ) } {
-    }
-
-    ForwardRenderer::RenderState::RenderState( rhi::RenderResolution viewportResolution, core::uint2 traceDimensions )
-        : mTargetResolution{ viewportResolution }, mTraceDimensions{ traceDimensions } {
-    }
 }// namespace mikoto::renderer

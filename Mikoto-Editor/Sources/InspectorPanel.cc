@@ -60,6 +60,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
+#include <Application/AnimationAssignment.hh>
 #include <Layers/EditorLayer.hh>
 
 #include <Logging/Logger.hh>
@@ -1595,13 +1596,35 @@ namespace mikoto::editor {
     static auto DrawAnimatorSettings( animation::Animator &animator ) -> void {
         MKT_BEGIN_PROFILER();
         const auto current{ animator.GetCurrentAnimation() };
-        const bool hasClips{ !animator.GetAnimationList().empty() };
+        const auto assignedAsset{ animator.GetAnimationAsset() };
+        const auto &modelClips{ animator.GetAnimationList() };
+        const bool hasClips{ assignedAsset || !modelClips.empty() };
         ImGui::BeginDisabled( !hasClips );
 
         if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "animator_inspector_animation", "Animation" ).c_str(), current ? current->GetName().c_str() : ( hasClips ? MKT_LOC( "animator_inspector_choose_clip" ).c_str() : MKT_LOC( "animator_inspector_no_animation_clips" ).c_str() ) ) ) {
-            // Read names directly from the model: no temporary strings or vector
-            // allocations every frame just to display the animation dropdown.
-            for ( const auto &entry: animator.GetAnimationList() ) {
+            // Assigned .mktanim clips belong to this animator, not the shared
+            // model's embedded clip list. Include both without building a copy.
+            if ( assignedAsset ) {
+                ImGui::SeparatorText( "Assigned asset" );
+                ImGui::PushID( "AssignedAnimationAsset" );
+                const auto *clip{ assignedAsset->GetResource() };
+                const bool selected{ current == clip };
+                if ( ImGui::Selectable( clip->GetName().c_str(), selected ) ) {
+                    const bool playing{ animator.IsPlaying() };
+                    animator.SetAnimation( assignedAsset, animator.GetAnimationReference() );
+                    if ( !playing ) {
+                        animator.StopCurrentAnimation();
+                    }
+                }
+                if ( selected ) {
+                    ImGui::SetItemDefaultFocus();
+                }
+                ImGui::PopID();
+                if ( !modelClips.empty() ) {
+                    ImGui::SeparatorText( "Model clips" );
+                }
+            }
+            for ( const auto &entry: modelClips ) {
                 const auto &name{ entry.first };
                 const auto &clip{ entry.second };
 
@@ -1618,6 +1641,8 @@ namespace mikoto::editor {
             ImGui::EndCombo();
         }
 
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled( !current && !hasClips );
         core::f32 duration{ animator.GetTransitionDuration() };
 
         if ( DrawFloatProperty( imgui::widget::LocalizedLabel( "animator_inspector_default_blend", "Default blend" ).c_str(), &duration, { 0.0f, 30.0f }, "%.2f s", true ) ) {
@@ -1641,7 +1666,7 @@ namespace mikoto::editor {
 
         ImGui::EndDisabled();
 
-        if ( !hasClips ) {
+        if ( !hasClips && !current ) {
             ImGui::TextWrapped( MKT_LOC( "animator_inspector_this_model_has_a_skeleton_but_no_animation_clips_its" ).c_str() );
         }
 
@@ -2723,8 +2748,9 @@ namespace mikoto::editor {
             editedTransform.SetScale( newScale );
         }
 
-        mState->mTransformEditRejected = !mState->mActiveScene->SetLocalTransform(
+        mState->mActiveScene->SetLocalTransform(
             entity.GetComponent<scene::TagComponent>().GetGuid(), editedTransform.GetTransform(), mState->mTransformChildren );
+        mState->mTransformEditRejected = transformComponent.GetTransform() != editedTransform.GetTransform();
 
         if ( !mState->mTransformEditRejected ) {
             // Keep the Euler branch entered in the Inspector (for example 370 degrees).
@@ -3005,6 +3031,7 @@ namespace mikoto::editor {
         const auto id{ entity.GetComponent<scene::AnimatorComponent>().GetAnimatorID() };
 
         if ( auto animator{ animation::AnimationSystem::Get()->GetAnimator( id ) } ) {
+            DrawActorAnimationSlot( *mState, entity.GetComponent<scene::TagComponent>().GetGuid() );
             DrawAnimatorSettings( *animator );
         }
         else {
@@ -3106,6 +3133,7 @@ namespace mikoto::editor {
             mState->SelectEntity( selectedOwner );
         }
 
+        DrawActorAnimationSlot( *mState, entity.GetComponent<scene::TagComponent>().GetGuid() );
         ImGui::TextDisabled( "Rig index: %u | Animator: %llu", rig, skinnedMeshRendererComp.GetAnimatorID() );
         ImGui::TextWrapped( "Only animators from this mesh's imported model are compatible. The armature and inverse bind poses belong to the imported skin." );
     }
@@ -5931,7 +5959,7 @@ namespace mikoto::editor {
 
         RegisterComponent<scene::ScriptComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "component_menu_script" ) ), &InspectorPanel::DrawScriptingComponentTab, "Scripting" );
 
-        RegisterComponent<scene::AnimatorComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_animator" ).c_str() ), ICON_MD_ANIMATION ), &InspectorPanel::DrawAnimatorComponentTab, "Rendering" );
+        RegisterComponent<scene::AnimatorComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_animator" ).c_str() ), ICON_FA_PERSON_RUNNING ), &InspectorPanel::DrawAnimatorComponentTab, "Rendering" );
 
         RegisterComponent<scene::SkinnedMeshRenderer>( string::Format( fmt::runtime( MKT_LOC( "inspector_skinrenderer" ).c_str() ), ICON_MD_COOKIE ), &InspectorPanel::DrawSkinMeshComponentTab, "Rendering" );
 

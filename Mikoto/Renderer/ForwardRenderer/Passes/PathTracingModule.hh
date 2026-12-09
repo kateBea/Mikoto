@@ -53,7 +53,6 @@ namespace mikoto::renderer {
         auto SetEnvironmentFaces( const eastl::array<rhi::TextureHandle, 6>& textures ) -> void;
 
         auto Prepare(
-            FrameGraph& graph,
             const scene::World* scene,
             const scene::Camera* camera,
             const RayTracingConfiguration& settings,

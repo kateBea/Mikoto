@@ -132,6 +132,7 @@ namespace mikoto::renderer {
         mPostProcessPreview.reset();
         mShowPostProcessPreview = false;
         mPreviewModel.Reset();
+        mPreviewAnimation.Reset();
         mCompletedImage.Reset();
         mFlatPreview.Reset();
         mBusy = mCompleted = false;
@@ -192,7 +193,8 @@ namespace mikoto::renderer {
 
         mFlatPreview.Reset();
 
-        if ( !mGraph || mPreviewModel != model || width != mWidth || height != mHeight ) {
+        if ( !mGraph || mPreviewModel != model || width != mWidth || height != mHeight ||
+             mPreviewAnimation != settings.mAnimation || mPreviewAnimationRatio != settings.mAnimationRatio ) {
             auto pending{ eastl::make_shared<Preparation>() };
             pending->mModel = model;
             pending->mSettings = settings;
@@ -207,7 +209,8 @@ namespace mikoto::renderer {
 
                 try {
                     RunImportJobs( 1, [&]( core::usize ) {
-                        passes = eastl::make_unique<ThumbnailPasses>( pending->mModel, pending->mWidth, pending->mHeight );
+                        passes = eastl::make_unique<ThumbnailPasses>( pending->mModel, pending->mWidth, pending->mHeight,
+                            pending->mSettings.mAnimation, pending->mSettings.mAnimationRatio );
                     } );
                 } catch ( const std::exception &exception ) {
                     error = exception.what();
@@ -335,6 +338,8 @@ namespace mikoto::renderer {
                     mGraph->Compile();
 
                     mPreviewModel = pending->mModel;
+                    mPreviewAnimation = pending->mSettings.mAnimation;
+                    mPreviewAnimationRatio = pending->mSettings.mAnimationRatio;
                     mWidth = pending->mWidth;
                     mHeight = pending->mHeight;
                     SubmitPreview( pending->mSettings, eastl::move( pending->mMaterial ) );

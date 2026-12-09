@@ -74,7 +74,7 @@ namespace mikoto::renderer::d3d12 {
             return;
         }
 
-        mDevice->WaitIdle();
+        // Context has waited for presentation and released its recording references.
         auto* device{ core::checked_cast<Device*>( mDevice ) };
         auto* ctx{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() ) };
         DXGI_SWAP_CHAIN_DESC1 description{};

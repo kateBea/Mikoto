@@ -55,6 +55,7 @@ namespace mikoto::editor {
     // Thumbnail info
     struct Thumbnail {
         renderer::rhi::TextureHandle mThumbnail{};
+        bool mAnimationSource{};
     };
 
     class ThumbnailCache {

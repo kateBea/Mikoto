@@ -248,20 +248,7 @@ namespace mikoto::renderer {
         }
 
     private:
-        struct CachedBottomLevel {
-            core::u64 mRevision{};
-            core::u32 mFirstIndex{};
-            core::u32 mIndexCount{};
-            core::u32 mVertexCount{};
-            core::u32 mVertexStride{};
-
-            rhi::BufferHandle mVertices{};
-            rhi::BufferHandle mIndices{};
-            
-            rhi::AccelStructureHandle mStructure{};
-
-            MKT_NODISCARD auto CanReuse( const FGAccelerationGeometry &geometry, const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool;
-        };
+        using CachedBottomLevel = FGCachedBottomLevel;
 
         friend class FrameGraph;
 
@@ -309,9 +296,11 @@ namespace mikoto::renderer {
     public:
         auto Clear() -> void;
         auto Copy( FGBufferHandle buffer, core::usize offset, const void *data, core::usize sizeBytes ) -> void;
+       
         auto Copy( FGBufferHandle buffer, const auto &value, core::usize offset ) -> void {
             Copy( buffer, offset, MKT_ADDRESSOF( value ), sizeof( value ) );
         }
+
         auto Submit( CommandContext &context ) -> void;
 
     private:

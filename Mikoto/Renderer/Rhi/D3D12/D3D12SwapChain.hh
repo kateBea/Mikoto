@@ -45,6 +45,7 @@ namespace mikoto::renderer::d3d12 {
 
         auto Present() -> void;
 
+        /** Resize after GPU completion and release of caller-owned back-buffer references. */
         auto OnResize( core::u32 width, core::u32 height ) -> void;
         auto SetRefreshRate( rhi::RefreshRate type ) -> void;
 

@@ -30,6 +30,7 @@
 #include <Core/Types.hh>
 
 #include <Assets/AssetModel.hh>
+#include <Assets/AssetAnimation.hh>
 
 #include <Animation/SkinnedAnimation.hh>
 #include <Animation/AnimationController.hh>
@@ -110,10 +111,16 @@ namespace mikoto::animation {
         auto SetTransitionDuration( core::f32 seconds ) -> void;
         auto SetCurrentAnimation( eastl::string_view name ) -> void;
 
+        auto SetAnimation( core::Ref<asset::Animation> animation, asset::AssetRef<asset::Animation> reference = {} ) -> void;
+        auto SetAnimationTime( core::f32 seconds ) -> void;
+
+        MKT_NODISCARD auto GetAnimationAsset() const -> core::Ref<asset::Animation>;
+        MKT_NODISCARD auto GetAnimationReference() const -> const asset::AssetRef<asset::Animation> &;
+        MKT_NODISCARD auto GetAnimationTime() const -> core::f32;
+
         MKT_NODISCARD auto GetTransitionDuration() const -> core::f32;
         MKT_NODISCARD auto CrossFadeAnimation( eastl::string_view name, core::f32 seconds ) -> bool;
 
-        /** IK indices are local to the selected rig; rig must exist in the model. */
         MKT_NODISCARD auto GetAimConstraints( core::u32 rig = 0 ) -> eastl::vector<AimIKConstraint>&;
         MKT_NODISCARD auto GetAimConstraints( core::u32 rig = 0 ) const -> const eastl::vector<AimIKConstraint>&;
         MKT_NODISCARD auto GetTwoBoneConstraints( core::u32 rig = 0 ) -> eastl::vector<TwoBoneIKConstraint>&;
@@ -133,7 +140,7 @@ namespace mikoto::animation {
         MKT_NODISCARD auto InitializeOzzAnimation() -> bool;
         MKT_NODISCARD auto EvaluateRig( core::u32 rig ) -> bool;
 
-        MKT_NODISCARD auto BeginClip( SkinnedAnimation* clip, core::f32 seconds ) -> bool;
+        MKT_NODISCARD auto BeginClip( const SkinnedAnimation* clip, core::f32 seconds ) -> bool;
 
         auto StartCurrentClip() -> void;
         auto UpdateOzzAnimation( core::f32 ts ) -> void;
@@ -154,8 +161,8 @@ namespace mikoto::animation {
             ozz::unique_ptr<ozz::animation::SamplingJob::Context> mContext{};
             ozz::unique_ptr<ozz::animation::SamplingJob::Context> mFadeContext{};
 
-            SkinnedAnimation* mClip{};
-            SkinnedAnimation* mFadeAnimation{};
+            const SkinnedAnimation* mClip{};
+            const SkinnedAnimation* mFadeAnimation{};
 
             bool mFadeFromSnapshot{};
             bool mHadIKConstraints{};
@@ -174,7 +181,9 @@ namespace mikoto::animation {
 
         core::f32 mCurrentTime{};
 
-        SkinnedAnimation* mCurrentAnimation{};
+        const SkinnedAnimation* mCurrentAnimation{};
+        core::Ref<asset::Animation> mExternalAnimation{};
+        asset::AssetRef<asset::Animation> mAnimationReference{};
 
         eastl::vector<RigPose> mPoses{};
 

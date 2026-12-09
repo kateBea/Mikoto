@@ -37,11 +37,12 @@ namespace mikoto::renderer {
     };
 
     // Base class for shared light data (color)
-    class LightObject {
+    class LightObject : public core::RevisionTracked {
     public:
         template<typename... Args>
         auto SetColor( Args &&...args ) -> void {
-            mColor = core::float3( eastl::forward<Args>( args )... );
+            const core::float3 color{ eastl::forward<Args>( args )... };
+            SetColor( color );
         }
 
         auto SetColor( const core::float3 &color ) -> void;

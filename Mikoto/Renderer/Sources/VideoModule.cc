@@ -204,7 +204,9 @@ namespace mikoto::renderer {
             if ( stages.empty() ) {
                 continue;
             }
-            graph.SetFrameResourceSetup( name,
+            // Video reads supplement each consumer's own declarations, including
+            // shared skinning's per-frame write/read selection.
+            graph.AddFrameResourceSetup( name,
                 [this, stages]( FGNodeBuilder &builder, Blackboard & ) {
                     for ( const auto &snapshot: mFrames ) {
                         if ( !snapshot.mOutput ) {

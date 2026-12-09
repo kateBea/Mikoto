@@ -559,6 +559,12 @@ namespace mikoto::scene {
         auto SetCamera( const scene::Camera *camera, core::u64 entityID = 0 ) -> void;
         auto SetResolution( renderer::rhi::RenderResolution resolution ) -> void;
 
+        /** Prepares the stable rendering material before any capture extracts the world.
+         *
+         * @param source Authored material to clone; the asset itself remains unchanged.
+         */
+        auto PrepareMaterial( const material::MaterialHandle &source ) -> void;
+
         auto Update( World &scene, const CameraComponent &camera, const core::float4x4 &cameraWorld,
             const material::MaterialHandle &source, core::f32 timeStep ) -> void;
 
@@ -568,7 +574,16 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetCamera() const -> const scene::Camera *;
         MKT_NODISCARD auto GetCameraEntityID() const -> core::u64;
         MKT_NODISCARD auto GetRenderOutput() const -> TextureRenderOutput;
+        /** Retrieves the canonical capture material, independent of the current view.
+         *
+         * @return Rendering-only material, or empty when no capture material is available.
+         */
         MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
+        /** Retrieves the material visible in the currently rendered view.
+         *
+         * @return Capture material, or empty during self-capture to use the authored fallback.
+         */
+        MKT_NODISCARD auto GetViewMaterial() const -> material::MaterialHandle;
         MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetTextureRevision() const -> core::u64;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;

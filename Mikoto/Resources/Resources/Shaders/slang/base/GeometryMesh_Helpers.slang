@@ -158,16 +158,20 @@ bool IsGeometryMeshLightVisible( GeometryMeshDrawRecord record, GeometryMeshWork
     if ( work.mDraw.mInstanceCount == 0 ) {
         return false;
     }
+
     if ( record.mTriangleStride == 0 ) {
         return true;
     }
+
     MeshGeometryInfo mesh = LoadMeshGeometry( record.mGeometry, work.mInstance );
     if ( !CanCullMeshlet( mesh ) ) {
         return true;
     }
+
     // Shadow visibility is evaluated in this light/face/cascade. Camera Hi-Z
     // cannot reject a caster which can shadow something inside the camera view.
     OcclusionBounds bounds = GetMeshletBounds( mesh, work.mMeshlet );
+    
     // Slang indexes matrix rows; unlike GLM column indexing on the CPU,
     // extracting clip planes here must not transpose the view-projection.
     float4x4 rows = viewProjection;

@@ -16,6 +16,23 @@
 
 namespace mikoto::renderer {
 
+    auto FGCachedBottomLevel::CanReuse( const FGAccelerationGeometry &geometry,
+        const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool {
+        return geometry.mRevision && mRevision == geometry.mRevision && mStructure &&
+               mFirstIndex == geometry.mFirstIndex && mIndexCount == geometry.mIndexCount &&
+               mVertexCount == geometry.mVertexCount && mVertexStride == geometry.mVertexStride &&
+               mVertices.GetPtr() == vertices.GetPtr() && mIndices.GetPtr() == indices.GetPtr();
+    }
+
+    auto FGResource::GetBarrierHistory() -> FGBarrierHistory & {
+        return mSharedBuffer ? mSharedBuffer->mBarrierHistory : mBarrierHistory;
+    }
+
+    auto FGResource::GetBarrierHistory() const -> const FGBarrierHistory & {
+        return mSharedBuffer ? mSharedBuffer->mBarrierHistory : mBarrierHistory;
+    }
+
+
     auto GetTextureLayout( const FGPipelineStage state, const FGResourceAccess access ) -> renderer::rhi::TextureLayoutFlags {
         switch ( state ) {
             case FGPipelineStage::eUnknown:

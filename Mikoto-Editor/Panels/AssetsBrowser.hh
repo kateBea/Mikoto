@@ -15,12 +15,17 @@
 #ifndef MIKOTO_EDITOR_ASSETS_BROWSER_HH
 #define MIKOTO_EDITOR_ASSETS_BROWSER_HH
 
+#include <mutex>
+
 #include <imgui.h>
 
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+
+#include <Assets/AnimationFactory.hh>
+#include <Scene/World.hh>
 
 #include <Application/ThumbnailCache.hh>
 
@@ -54,14 +59,69 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    struct AnimationBrowserEntry {
+        filesystem::Path mPath{};
+        asset::AssetHandle<asset::Animation> mRequest{};
+    };
+
+    // Workers retain these mailboxes, never a panel or an editor-world pointer.
+    struct AnimationLibraryScan {
+        std::mutex mMutex{};
+        eastl::vector<filesystem::Path> mPaths{};
+        eastl::string mError{};
+        bool mReady{};
+    };
+
+    struct AnimationImportJob {
+        std::mutex mMutex{};
+        eastl::vector<asset::AnimationSourceClip> mClips{};
+        filesystem::Path mOutput{};
+        eastl::string mError{};
+        bool mReady{};
+        bool mImporting{};
+        bool mCompleted{};
+    };
+
     class AnimationsBrowserPanel final : public Panel {
     public:
-        explicit AnimationsBrowserPanel( const AnimationsBrowserPanelCreateInfo& info );
-
+        explicit AnimationsBrowserPanel( const AnimationsBrowserPanelCreateInfo &info );
         auto OnRender( core::f32 timeStep ) -> void override;
+        ~AnimationsBrowserPanel() override;
 
     private:
-        EditorState* mEditorState{};
+        auto RefreshLibrary() -> void;
+        auto UpdateJobs() -> void;
+        auto FilterLibrary() -> void;
+        auto BeginImport( const filesystem::Path &source, const filesystem::Path &existing = {}, core::u64 targetActor = 0 ) -> void;
+        auto DrawImport() -> void;
+        auto ImportSelectedClip() -> void;
+        auto PlaySelectedClip() -> void;
+
+        EditorState *mEditorState{};
+        eastl::unique_ptr<ThumbnailCache> mThumbnailCache{};
+        eastl::shared_ptr<AnimationLibraryScan> mScan{};
+        eastl::shared_ptr<AnimationImportJob> mImportJob{};
+        eastl::vector<AnimationBrowserEntry> mEntries{};
+        eastl::vector<core::usize> mFiltered{};
+        eastl::vector<core::usize> mVisibleEntries{};
+        eastl::vector<core::usize> mPreviousVisibleEntries{};
+        asset::AssetHandle<asset::Model> mSkeletonRequest{};
+        asset::AnimationImportDescription mImport{};
+        filesystem::Path mRoot{};
+        filesystem::Path mExistingAsset{};
+        filesystem::Path mSelectAfterRefresh{};
+        scene::WorldHandle mImportTargetWorld{};
+        core::u64 mImportTargetActor{};
+        core::u64 mImportTargetAnimator{};
+        ImGuiTextFilter mFilter{};
+        core::i32 mSelected{ -1 };
+        core::i32 mTakeIndex{};
+        char mImportName[160]{};
+        eastl::string mMessage{};
+        bool mOpenImport{};
+        bool mImportRequested{};
+        bool mMakeProjectLocal{};
+        bool mImportInitialized{};
     };
 
     struct PrefabsBrowserPanelCreateInfo {

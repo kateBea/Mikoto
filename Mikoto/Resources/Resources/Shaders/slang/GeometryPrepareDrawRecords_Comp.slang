@@ -22,6 +22,7 @@ struct DrawRecordParameters {
     BufferReference<uint2> mDrawInstances;
     RWBufferReference<MeshGeometryInfo> mOutput;
     uint mCount;
+    uint mFoliageWindEnabled;
 };
 MKT_DECLARE_PUSH_CONSTANT( DrawRecordParameters, parameters );
 
@@ -41,5 +42,12 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     uint2 draw = parameters.mDrawInstances[index];
     MeshGeometryInfo mesh = parameters.mInstances[draw.x];
     mesh.mFaceFlags |= draw.y;
+    // Wind settings belong to a view; changing them must not rewrite the world's
+    // stable instance data while another view still uses that deformation.
+    if ( parameters.mFoliageWindEnabled == 0 ) {
+        mesh.mFoliageMotion = 0;
+        mesh.mFoliageShape = 0;
+        mesh.mFoliageWind = 0;
+    }
     parameters.mOutput[index] = mesh;
 }

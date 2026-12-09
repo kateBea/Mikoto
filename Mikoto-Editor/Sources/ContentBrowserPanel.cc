@@ -51,6 +51,7 @@
 
 #include <Panels/ContentBrowserPanel.hh>
 
+#include <Application/AnimationAssignment.hh>
 #include <Layers/EditorLayer.hh>
 
 namespace mikoto::editor {
@@ -926,12 +927,15 @@ namespace mikoto::editor {
 
         renderer::rhi::TextureHandle iconTexture{ csharp || prefabAsset ? renderer::rhi::TextureHandle{} : mIconTextures.at( iconType ) };
         renderer::rhi::TextureHandle thumbnail{};
+        bool animationSource{};
 
         // Use the file icon until a generated preview is available.
         if ( image || model || audio || material || entry.mType == filesystem::FileType::eMp4 ||
-             entry.mType == filesystem::FileType::eMikoto_Particle ) {
+             entry.mType == filesystem::FileType::eMikoto_Particle || entry.mType == filesystem::FileType::eMikoto_Animation ) {
             if ( mThumbnailCache->Contains( entry.mPath ) ) {
-                thumbnail = mThumbnailCache->GetThumbnail( entry.mPath ).mThumbnail;
+                const auto preview{ mThumbnailCache->GetThumbnail( entry.mPath ) };
+                thumbnail = preview.mThumbnail;
+                animationSource = preview.mAnimationSource;
             }
             else {
                 mThumbnailCache->CreateThumbnailAsync( entry.mPath );
@@ -999,7 +1003,7 @@ namespace mikoto::editor {
             DrawCardName( drawList, { minimum.x + kCardLabelGap, dividerY + kCardDividerHeight + kCardLabelGap }, labelWidth, entry.mPath.GetFilename() );
 
             if ( mShowFileTypeHint ) {
-                eastl::string_view type{ filesystem::GetFileTypeDisplayName( entry.mType ) };
+                eastl::string_view type{ animationSource ? "Animation source" : filesystem::GetFileTypeDisplayName( entry.mType ) };
                 if ( entry.mType == filesystem::FileType::eMikoto_Material ) {
                     type = MKT_LOC( "content_browser_material" );
                 }
@@ -1041,6 +1045,10 @@ namespace mikoto::editor {
                 mEditorState->mPreviewAudio = asset::AssetRef<asset::AudioClip>{ entry.mPath };
                 mEditorState->mRequestAudioPanel = true;
             }
+            else if ( ( animationSource || entry.mType == filesystem::FileType::eMikoto_Animation ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mBrowseAnimation = entry.mPath;
+                mEditorState->mRequestAnimationsBrowser = true;
+            }
             else if ( entry.mType == filesystem::FileType::eMikoto_Particle && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 if ( mEditorState->mOpenParticle ) {
                     mEditorState->mOpenParticle( entry.mPath );
@@ -1073,17 +1081,21 @@ namespace mikoto::editor {
         const bool scene{ entry.mType == filesystem::FileType::eMikoto_Scene };
         const bool project{ entry.mType == filesystem::FileType::eMikoto_Project };
         const bool video{ entry.mType == filesystem::FileType::eMp4 };
+        const bool animation{ animationSource || entry.mType == filesystem::FileType::eMikoto_Animation };
 
-        if ( ( image || model || material || prefab || scene || project || video ) && ImGui::BeginDragDropSource() ) {
+        if ( ( animation || image || model || material || prefab || scene || project || video ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
-            const core::cstr payloadType{ image ? "CONTENT_BROWSER_TEXT_IMAGE" : model  ? "CONTENT_BROWSER_TEXT_MODEL"
-                                                                             : material ? "CONTENT_BROWSER_TEXT_MATERIAL"
-                                                                             : prefab   ? "CONTENT_BROWSER_TEXT_PREFAB"
-                                                                             : scene    ? "CONTENT_BROWSER_TEXT_SCENE"
-                                                                             : video    ? "CONTENT_BROWSER_VIDEO"
-                                                                                        : "CONTENT_BROWSER_TEXT_PROJECT" };
+            const core::cstr payloadType{
+                animation ? kAnimationDragPayload :
+                image ? "CONTENT_BROWSER_TEXT_IMAGE" :
+                model ? "CONTENT_BROWSER_TEXT_MODEL" :
+                material ? "CONTENT_BROWSER_TEXT_MATERIAL" :
+                prefab ? "CONTENT_BROWSER_TEXT_PREFAB" :
+                scene ? "CONTENT_BROWSER_TEXT_SCENE" :
+                video ? "CONTENT_BROWSER_VIDEO" : "CONTENT_BROWSER_TEXT_PROJECT"
+            };
             ImGui::SetDragDropPayload( payloadType, path.data(), path.size() + 1 );
 
             const auto filename{ entry.mPath.GetFilename() };
@@ -1323,6 +1335,15 @@ namespace mikoto::editor {
 
             if ( !mSelectedItem.IsEmpty() ) {
                 ImGui::Separator();
+
+                // Explicit import is available before background thumbnails have
+                // identified animation-only files, and also supports clips in models.
+                if ( mSelectedItem.IsFile() && asset::IsFileModel( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( ICON_MD_DIRECTIONS_RUN " Import animation..." ) ) {
+                        mEditorState->mBrowseAnimation = mSelectedItem;
+                        mEditorState->mRequestAnimationsBrowser = true;
+                    }
+                }
 
                 if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_copy_path", "Copy path" ).c_str() ) ) {
                     ImGui::SetClipboardText( mSelectedItem.GetC_Str() );

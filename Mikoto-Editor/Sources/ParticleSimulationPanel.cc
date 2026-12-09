@@ -476,7 +476,8 @@ namespace mikoto::editor {
             mStep = false;
         }
 
-        mRenderer->Render( mScene.get() );
+        mRenderer->PrepareWorld( mScene.get() );
+        mRenderer->Render( step );
 
         if ( const auto output{ mRenderer->GetFinalImage() } ) {
             ImGui::GetWindowDrawList()->AddImage( imgui::ImGuiService::Get()->GetTextureID( output ), origin, { origin.x + width, origin.y + height } );

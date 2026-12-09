@@ -15,7 +15,7 @@
       "MaterialPath": "../../Animation_Playground/Assets/Materials/Exhibit Plinth.mktmtl"
     },
     {
-      "MaterialPath": "../../Animation_Playground/Assets/Materials/Sign Background.mktmtl"
+      "MaterialPath": "../Assets/Materials/Instruction Wall.mktmtl"
     },
     {
       "MaterialPath": "../../Animation_Playground/Assets/Materials/Safety Stripe.mktmtl"
@@ -156,7 +156,7 @@
           0
         ],
         "Scale": [
-          36,
+          44,
           0.5,
           32
         ],
@@ -818,7 +818,7 @@
           "TransformComponent": {
             "Position": [
               0,
-              2.75,
+              2.85,
               -4.1
             ],
             "Rotation": [
@@ -827,8 +827,8 @@
               0
             ],
             "Scale": [
-              25.0,
-              5.3,
+              33.0,
+              5.5,
               0.32
             ],
             "Uniform Scale": false
@@ -910,8 +910,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -7.4,
-              4.75,
+              -11.1,
+              4.55,
               -3.9
             ],
             "Rotation": [
@@ -931,8 +931,8 @@
             "Contents": "01 / A PREFAB IS A HIERARCHY",
             "Color": [
               1,
-              1,
-              1,
+              0.22,
+              0.18,
               1
             ],
             "OutlineColor": [
@@ -962,8 +962,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -7.4,
-              4.05,
+              -11.1,
+              3.95,
               -3.9
             ],
             "Rotation": [
@@ -1014,8 +1014,8 @@
           },
           "TransformComponent": {
             "Position": [
-              0.0,
-              4.75,
+              -3.7,
+              4.55,
               -3.9
             ],
             "Rotation": [
@@ -1035,8 +1035,8 @@
             "Contents": "02 / CREATE, SAVE AND SPAWN",
             "Color": [
               1,
-              1,
-              1,
+              0.22,
+              0.18,
               1
             ],
             "OutlineColor": [
@@ -1066,8 +1066,8 @@
           },
           "TransformComponent": {
             "Position": [
-              0.0,
-              4.05,
+              -3.7,
+              3.95,
               -3.9
             ],
             "Rotation": [
@@ -1118,8 +1118,8 @@
           },
           "TransformComponent": {
             "Position": [
-              7.4,
-              4.75,
+              3.7,
+              4.55,
               -3.9
             ],
             "Rotation": [
@@ -1139,8 +1139,8 @@
             "Contents": "03 / DRIVE AND INSPECT",
             "Color": [
               1,
-              1,
-              1,
+              0.22,
+              0.18,
               1
             ],
             "OutlineColor": [
@@ -1165,13 +1165,13 @@
           "ID": 5005,
           "Type": 4,
           "TagComponent": {
-            "Name": "03 / Instance workflow",
+            "Name": "04 / INSTANCE WORKFLOW / Guide",
             "Visibility": true
           },
           "TransformComponent": {
             "Position": [
-              7.4,
-              2.15,
+              11.1,
+              3.95,
               -3.9
             ],
             "Rotation": [
@@ -1205,8 +1205,8 @@
             "Alignment": 1,
             "Backend": 1,
             "IsWorldText": true,
-            "Size": 0.21,
-            "WorldSize": 0.21,
+            "Size": 0.24,
+            "WorldSize": 0.24,
             "Spacing": 0,
             "WorldSpacing": 0,
             "LineSpacing": 1.35,
@@ -1222,8 +1222,8 @@
           },
           "TransformComponent": {
             "Position": [
-              7.4,
-              4.05,
+              3.7,
+              3.95,
               -3.9
             ],
             "Rotation": [
@@ -1269,13 +1269,13 @@
           "ID": 5011,
           "Type": 4,
           "TagComponent": {
-            "Name": "03 / Instance workflow heading",
+            "Name": "04 / INSTANCE WORKFLOW",
             "Visibility": true
           },
           "TransformComponent": {
             "Position": [
-              7.4,
-              2.72,
+              11.1,
+              4.55,
               -3.9
             ],
             "Rotation": [
@@ -1292,11 +1292,11 @@
           },
           "Children": [],
           "TextComponent": {
-            "Contents": "INSTANCE WORKFLOW",
+            "Contents": "04 / INSTANCE WORKFLOW",
             "Color": [
               1,
-              1,
-              1,
+              0.22,
+              0.18,
               1
             ],
             "OutlineColor": [
@@ -1309,8 +1309,60 @@
             "Alignment": 1,
             "Backend": 1,
             "IsWorldText": true,
-            "Size": 0.26,
-            "WorldSize": 0.26,
+            "Size": 0.32,
+            "WorldSize": 0.32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5012,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "PREFAB PLAYGROUND / Main heading",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              5.12,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "PREFAB PLAYGROUND",
+            "Color": [
+              0.55,
+              1,
+              0.65,
+              1
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "Backend": 1,
+            "IsWorldText": true,
+            "Size": 0.34,
+            "WorldSize": 0.34,
             "Spacing": 0,
             "WorldSpacing": 0,
             "LineSpacing": 1.35,

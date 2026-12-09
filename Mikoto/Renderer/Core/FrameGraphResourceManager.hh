@@ -41,6 +41,8 @@ namespace mikoto::renderer {
         auto ReplaceBufferStorage( FGBufferHandle handle, core::usize bytes ) -> void;
 
         auto SetResource( FGResourceHandle handle, core::Ref<core::Resource> resource ) -> void;
+        /** Resolves external allocations before recording; unchanged sources preserve history. */
+        auto ResolveImports() -> void;
 
         /** Returns and clears the replaced allocations for fence-based descriptor retirement. */
         MKT_NODISCARD auto GetReplacedResources() -> eastl::vector<core::Ref<core::Resource>>;
@@ -66,6 +68,8 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto ImportTexture( renderer::rhi::TextureHandle handle ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportBuffer( renderer::rhi::BufferHandle handle ) -> FGBufferHandle;
+        MKT_NODISCARD auto ImportBuffer( FGBufferImportSource source ) -> FGBufferHandle;
+        MKT_NODISCARD auto ImportAccelerationStructure( FGAccelerationImportSource source ) -> FGAccelerationStructureHandle;
 
         /** Imports a runtime sampled dependency, deduplicated within this graph.
          * Upload completion and shader-readable state remain the caller's responsibility.
@@ -73,6 +77,9 @@ namespace mikoto::renderer {
          * remains valid until explicitly freed or this manager is destroyed.
          */
         MKT_NODISCARD auto ImportSampledTexture( renderer::rhi::TextureHandle texture ) -> FGTextureHandle;
+
+    private:
+        auto RefreshImportedResource( FGResource &entry, core::Ref<core::Resource> resource ) -> void;
 
     private:
         renderer::rhi::IGpuDevice *mDevice{};
@@ -85,6 +92,24 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::map<core::Resource *, FGResourceHandle> mImportedResources{};
         ankerl::unordered_dense::map<FGResourceHandle, eastl::unique_ptr<FGResource>> mResources{};
         eastl::vector<core::Ref<core::Resource>> mReplacedResources{};
+        ankerl::unordered_dense::map<FGResourceHandle, FGBufferImportSource> mBufferImports{};
+        ankerl::unordered_dense::map<FGResourceHandle, FGAccelerationImportSource> mAccelerationImports{};
+    };
+    /** CPU resource preparation only; GPU writes remain declared graph passes. */
+    class FGResourcePreparationContext final {
+    public:
+        explicit FGResourcePreparationContext( FGResourceManager &resources );
+        auto ReplaceBufferStorage( FGBufferHandle buffer, core::usize bytes ) -> void;
+        auto EnsureBufferCapacity( FGBufferHandle buffer, core::usize bytes ) -> bool;
+
+        /** Retrieves the current allocation's device address after sizing.
+         * @param buffer Graph-local handle resolved by the owning graph.
+         * @return Device address, valid until the backing allocation is replaced.
+         */
+        MKT_NODISCARD auto GetDeviceBufferAddress( FGBufferHandle buffer ) -> rhi::DeviceAddress;
+
+    private:
+        FGResourceManager &mResources;
     };
 }// namespace mikoto::renderer
 

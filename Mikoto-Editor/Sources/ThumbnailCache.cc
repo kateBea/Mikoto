@@ -50,6 +50,7 @@
 
 #include <Video/VideoPreview.hh>
 
+#include <Application/AnimationPreview.hh>
 #include <Application/ThumbnailCache.hh>
 
 namespace mikoto::editor {
@@ -138,6 +139,8 @@ namespace mikoto::editor {
         filesystem::Path mCachePath{};
         filesystem::Path mMaterialPath{};
         asset::AssetHandle<asset::Model> mRequest{};
+        core::Ref<asset::Animation> mAnimation{};
+        bool mAnimationPreview{};
     };
 
     static auto SavePreview( const asset::ImageHandle& image, const filesystem::Path& cached, bool compress ) -> asset::ImageHandle {
@@ -166,14 +169,28 @@ namespace mikoto::editor {
 
         hash ^= static_cast<core::u64>( std::filesystem::last_write_time( native ).time_since_epoch().count() );
         hash ^= std::filesystem::file_size( native );
+        const bool isAnimation{ source.GetNormalizedExtension() == "mktanim" };
+        auto animation{ isAnimation ? asset::AssetRegistryService::Get()->LoadAsset<asset::Animation>( source ) : core::Ref<asset::Animation>{} };
+        if ( isAnimation && !animation ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot load the animation thumbnail source." );
+        }
+        if ( animation ) {
+            const auto &model{ animation->GetImportDescription().mSkeletonModel };
+            if ( model.Exists() ) {
+                hash ^= static_cast<core::u64>( std::filesystem::last_write_time( model.GetPathTyped<std::filesystem::path>() ).time_since_epoch().count() );
+                hash ^= std::filesystem::file_size( model.GetPathTyped<std::filesystem::path>() );
+            }
+        }
         const bool isModel{ asset::IsFileModel( source ) };
+        const bool animationSource{ isModel && IsAnimationPreviewSource( source ) };
+        const bool animationPreview{ isAnimation || animationSource };
         const bool isMaterial{ native.extension() == ".mktmtl" };
         const bool isParticle{ native.extension() == ".mktpart" };
         const bool isAudio{ asset::IsFileAudio( source ) };
         const bool isVideo{ source.GetNormalizedExtension() == "mp4" };
         // Regenerate material spheres and models with the tighter camera framing.
-        const core::u32 version{ isMaterial ? 8u : isModel ? 7u : isParticle ? 3u : 2u };
-        const core::cstr category{ isVideo ? "video" : isAudio ? "audio" : isParticle ? "particle" : isMaterial ? "material" : isModel ? "gpu" : "texture" };
+        const core::u32 version{ animationPreview ? 3u : isMaterial ? 8u : isModel ? 7u : isParticle ? 3u : 2u };
+        const core::cstr category{ animationPreview ? "animation" : isVideo ? "video" : isAudio ? "audio" : isParticle ? "particle" : isMaterial ? "material" : isModel ? "gpu" : "texture" };
         const auto filename{ string::Format( "{}-{}-v{}-{:016x}.ktx2", category, compress ? "bc7" : "rgba8", version, hash ) };
         const filesystem::Path cached{ directory.GetPathTyped<std::filesystem::path>() / filename.c_str() };
 
@@ -182,11 +199,26 @@ namespace mikoto::editor {
                 auto image{ asset::ProcessImageCompressed( filesystem::FileHandle::New( cached ) ) };
 
                 if ( !image.IsEmpty() && image->mWidth == 512 && image->mHeight == 512 && !image->mBufferSpan.IsEmpty() ) {
-                    return { image, asset::ModelHandle::CreateEmpty(), cached };
+                    LoadedPreview preview{};
+                    preview.mImage = image;
+                    preview.mCachePath = cached;
+                    preview.mAnimationPreview = animationPreview;
+                    return preview;
                 }
             } catch ( const std::exception& ) {
                 // An interrupted or corrupt cache file can always be rebuilt.
             }
+        }
+
+        if ( animationPreview ) {
+            LoadedPreview preview{};
+            preview.mCachePath = cached;
+            preview.mRequest = asset::AssetRegistryService::Get()->Request<asset::Model>(
+                asset::AssetRef<asset::Model>{ GetAnimationPreviewModelPath() },
+                asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } );
+            preview.mAnimation = eastl::move( animation );
+            preview.mAnimationPreview = true;
+            return preview;
         }
 
         if ( isVideo ) {
@@ -259,6 +291,8 @@ namespace mikoto::editor {
             asset::ImageHandle mReady{};
             asset::ModelHandle mReadyModel{};
             asset::AssetHandle<asset::Model> mRequest{};
+            core::Ref<asset::Animation> mAnimation{};
+            bool mPrepareAnimation{};
             eastl::vector<asset::AssetHandle<asset::Texture>> mTextureRequests{};
             bool mAwaitingModel{};
             std::chrono::steady_clock::time_point mLastRequested{ std::chrono::steady_clock::now() };
@@ -524,7 +558,7 @@ namespace mikoto::editor {
         }
 
         if ( asset::IsFileAudio( path ) || path.GetNormalizedExtension() == "mp4" ||
-             asset::IsFileModel( path ) || path.GetPathTyped<std::filesystem::path>().extension() == ".mktmtl" ) {
+             asset::IsFileModel( path ) || path.GetNormalizedExtension() == "mktanim" || path.GetPathTyped<std::filesystem::path>().extension() == ".mktmtl" ) {
             // Audio/video decoding stays on workers. GPU model submissions are batched
             // at frame end, so waiting here would deadlock their submission.
             CreateThumbnailAsync( path );
@@ -621,6 +655,9 @@ namespace mikoto::editor {
 
                     if ( found != state->mEntries.end() && found->second.mGeneration == generation ) {
                         found->second.mRequest = eastl::move( loaded.mRequest );
+                        found->second.mAnimation = eastl::move( loaded.mAnimation );
+                        found->second.mPrepareAnimation = loaded.mAnimationPreview;
+                        found->second.mThumbnail.mAnimationSource = loaded.mAnimationPreview && path.GetNormalizedExtension() != "mktanim";
                         found->second.mReady = eastl::move( loaded.mImage );
                         found->second.mReadyModel = eastl::move( loaded.mModel );
                         found->second.mCachePath = loaded.mCachePath;
@@ -719,7 +756,50 @@ namespace mikoto::editor {
                             entry.mRequest = {};
                             entry.mAwaitingModel = false;
                             --mState->mPendingModels;
-                            mState->mModelQueue.push_back( it->first );
+                            if ( entry.mPrepareAnimation ) {
+                                entry.mPrepareAnimation = false;
+                                const auto state{ mState };
+                                const auto path{ it->first };
+                                const auto generation{ entry.mGeneration };
+                                const auto previewModel{ entry.mReadyModel };
+                                const auto animation{ entry.mAnimation };
+                                ++state->mActiveJobs;
+                                // This replaces the pending-model slot, so the existing
+                                // two-job thumbnail budget still bounds pose preparation.
+                                threading::TaskService::Get()->ExecuteWorkerTask( [state, path, generation, previewModel, animation] {
+                                    core::Ref<asset::Animation> pose{};
+                                    eastl::string error{};
+                                    try {
+                                        const auto *skeleton{ previewModel->GetSkeleton() };
+                                        if ( !skeleton ) {
+                                            MKT_THROW_RUNTIME_ERROR( "The Xbot preview model has no skeleton." );
+                                        }
+                                        pose = GetAnimationPreview( path, *skeleton, animation );
+                                    } catch ( const std::exception &exception ) {
+                                        error = exception.what();
+                                    }
+                                    const std::lock_guard lock{ state->mMutex };
+                                    --state->mActiveJobs;
+                                    const auto found{ state->mEntries.find( path ) };
+                                    if ( found == state->mEntries.end() || found->second.mGeneration != generation ) {
+                                        return;
+                                    }
+                                    if ( pose ) {
+                                        found->second.mAnimation = eastl::move( pose );
+                                        state->mModelQueue.push_back( path );
+                                    }
+                                    else {
+                                        found->second.mReadyModel.Reset();
+                                        found->second.mTextureRequests.clear();
+                                        found->second.mFailed = true;
+                                        found->second.mRetryAfter = std::chrono::steady_clock::now() + std::chrono::seconds{ 30 };
+                                        MKT_CORE_LOGGER_WARN( "Animation thumbnail '{}': {}", path.GetC_Str(), error.c_str() );
+                                    }
+                                } );
+                            }
+                            else {
+                                mState->mModelQueue.push_back( it->first );
+                            }
                         }
                     }
                     else if ( status == asset::AssetState::eFailed || status == asset::AssetState::eUnloaded ) {
@@ -739,6 +819,7 @@ namespace mikoto::editor {
             const auto state{ mState };
             filesystem::Path path{}, cached{}, materialPath{};
             asset::ModelHandle model{};
+            core::Ref<asset::Animation> animation{};
             core::u64 generation{};
             {
                 std::lock_guard lock{ state->mMutex };
@@ -750,6 +831,7 @@ namespace mikoto::editor {
 
                     if ( found != state->mEntries.end() ) {
                         model = eastl::move( found->second.mReadyModel );
+                        animation = found->second.mAnimation;
                         cached = found->second.mCachePath;
                         materialPath = eastl::move( found->second.mMaterialPath );
                         generation = found->second.mGeneration;
@@ -817,6 +899,7 @@ namespace mikoto::editor {
                     // lighting regardless of the open scene. Load it once on the
                     // import worker; image/file thumbnails never need it.
                     ThumbnailPreviewSettings settings{};
+                    settings.mAnimation = animation;
                     {
                         const std::lock_guard lock{ state->mMutex };
                         settings.mEnvironment = state->mEnvironment;

@@ -2965,5 +2965,9 @@
     "fx_volume_source_help": "A referenced scene material keeps its global effect. Inside a volume, priority and blend weight override the scene stack without applying it twice.",
     "fx_stop_position": "Position (0–1)",
     "fx_stop_color": "Linear RGBA",
-    "fx_aperture": "Aperture (shared physical lens)"
+    "fx_aperture": "Aperture (shared physical lens)",
+  "asset_import_other_options": "Other options",
+  "asset_import_project_local": "Make Project Local",
+  "asset_import_audio": "Audio",
+  "asset_import_project_local_help": "Copy the source and its required files into the project Assets folder. Models go to Models, animation sources to Animations, audio to Audio, and images to Textures. Required buffers, materials and textures stay with their source, preserving references. Unrelated files are not copied. Unchecked imports keep their original paths."
 }

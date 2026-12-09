@@ -37,6 +37,7 @@ namespace mikoto::animation {
 
         MKT_NODISCARD auto GetName() const -> const eastl::string&;
         MKT_NODISCARD auto GetOzzAnimation() -> ozz::animation::Animation*;
+        MKT_NODISCARD auto GetOzzAnimation() const -> const ozz::animation::Animation*;
 
     private:
         // Runtime clip metadata; offline builders belong to the importer.

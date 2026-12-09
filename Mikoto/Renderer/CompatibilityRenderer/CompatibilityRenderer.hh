@@ -30,7 +30,8 @@ namespace mikoto::renderer {
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
-        auto Render( const scene::World* scene ) -> void override;
+        auto PrepareWorld( const scene::World *world ) -> void override;
+        auto Render( core::f32 timeStep ) -> void override;
 
         auto SetMainCamera( const scene::SceneCamera* camera ) -> void override;
         auto SetCullingDebugCamera( const scene::Camera* camera ) -> void override;
@@ -43,6 +44,8 @@ namespace mikoto::renderer {
         auto ApplySettings( SceneRenderSettings settings ) -> void override;
         MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
         MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution override;
+        MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
+        MKT_NODISCARD auto GetFinalImageType() const -> FinalImageType override;
 
         auto SetTonemapType( ToneMapper type ) -> void override;
         auto SetGamma( core::f32 gamma ) -> void override;
@@ -60,6 +63,9 @@ namespace mikoto::renderer {
         auto SetEnablePolygonComplexity( bool enabled ) -> void override;
 
         auto ResetPathAccumulation() -> void override;
+        auto InvalidateSceneOutput() -> void override;
+        MKT_NODISCARD auto IsPreparing() const -> bool override;
+        MKT_NODISCARD auto IsDenoiserActive() const -> bool override;
         MKT_NODISCARD auto GetPathSampleCount() const -> core::u32 override;
         MKT_NODISCARD auto GetRayTracingError() const -> const eastl::string& override;
 
@@ -93,6 +99,11 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler* override;
 
     private:
+        // A completed target can still hold the outgoing world's last image.
+        const scene::World *mRequestedScene{};
+        bool mHasSceneOutput{};
+        bool mWorldPrepared{};
+
         struct Passes;
 
         auto UpdateTargets() -> void;

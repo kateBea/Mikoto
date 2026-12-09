@@ -46,6 +46,9 @@ namespace mikoto::animation {
         MKT_NODISCARD auto FindJointByID( core::u32 ID ) -> Joint*;
         MKT_NODISCARD auto FindJointByID( core::u32 ID ) const -> const Joint*;
 
+        /** Stable joint-name/order/parent signature, cached at skeleton construction. */
+        MKT_NODISCARD auto GetSignature() const -> core::u64;
+
         MKT_NODISCARD auto IsArmaturePresent() const -> bool;
         MKT_NODISCARD auto GetOzzBoneIndex( core::u32 ID ) const -> core::i32;
         MKT_NODISCARD auto GetOzzSkeleton() -> ozz::animation::Skeleton*;
@@ -55,6 +58,7 @@ namespace mikoto::animation {
     private:
         // IDs are Ozz runtime joint indices,
         // shared by lookup, IK and palettes.
+        core::u64 mSignature{};
         eastl::vector<Joint> mJoints{};
 
         eastl::vector<core::float4x4> mInverseBindMats{};

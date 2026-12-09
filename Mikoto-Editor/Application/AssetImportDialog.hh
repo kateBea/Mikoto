@@ -15,6 +15,9 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_ASSET_IMPORT_DIALOG_HH
 #define MIKOTO_EDITOR_APPLICATION_ASSET_IMPORT_DIALOG_HH
 
+#include <mutex>
+
+#include <EASTL/shared_ptr.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
@@ -24,9 +27,19 @@
 
 namespace mikoto::editor {
 
+    struct AssetImportPreparation {
+        std::mutex mMutex{};
+        eastl::vector<filesystem::Path> mPaths{};
+        eastl::string mError{};
+        bool mReady{};
+    };
+
     struct EditorUploadContext {
         bool mUploadOnGoing{};
         bool mPopupOpened{};
+        bool mMakeProjectLocal{};
+        bool mLocalPrepared{};
+        eastl::shared_ptr<AssetImportPreparation> mPreparation{};
         asset::ImportConfiguration mSettings{};
         eastl::string mError{};
         eastl::vector<filesystem::Path> mDroppedPaths{};
@@ -38,6 +51,9 @@ namespace mikoto::editor {
         eImport,
         eCancel,
     };
+
+    /** Draws the shared Other options section, with a help tooltip and a right-aligned checkbox. */
+    auto DrawProjectLocalImportOption( bool &enabled ) -> void;
 
     /** Draws the source queue, shared model options and action footer inside an open modal.
      * Removing a source changes only the pending queue. File imports and modal lifetime

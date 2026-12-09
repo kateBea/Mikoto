@@ -23,6 +23,8 @@
 #include <Assets/AssetModel.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Assets/AssetAnimation.hh>
+
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
@@ -54,6 +56,8 @@ namespace mikoto::renderer {
         bool mShadows{ true };
         rhi::TextureHandle mEnvironment{};
         BloomSettings mBloom{};
+        core::Ref<asset::Animation> mAnimation{};
+        core::f32 mAnimationRatio{ 0.35f };
     };
 
     // A compact preview scene: no editor entities, physics world, selection,
@@ -61,7 +65,8 @@ namespace mikoto::renderer {
     // resources and passes are declared here and in ThumbnailPasses.cc.
     class ThumbnailPasses final {
     public:
-        ThumbnailPasses( asset::ModelHandle model, core::u32 width, core::u32 height );
+        ThumbnailPasses( asset::ModelHandle model, core::u32 width, core::u32 height,
+            core::Ref<asset::Animation> animation = {}, core::f32 animationRatio = 0.35f );
 
         auto RegisterUpload( FrameGraph& graph ) -> void;
         auto RegisterShadows( FrameGraph& graph ) -> void;

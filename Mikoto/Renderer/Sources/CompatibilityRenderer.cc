@@ -72,6 +72,7 @@ namespace mikoto::renderer {
     auto CompatibilityRenderer::Shutdown() -> void {
         mHasSceneOutput = false;
         mRequestedScene = nullptr;
+        mWorldPrepared = false;
         mPasses.reset();
         mSceneColor.Reset();
         mDepth.Reset();
@@ -188,13 +189,24 @@ namespace mikoto::renderer {
         return finalImage;
     }
 
-    auto CompatibilityRenderer::Render( const scene::World* scene ) -> void {
+    auto CompatibilityRenderer::PrepareWorld( const scene::World *world ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto *scene{ world };
 
         if ( scene != mRequestedScene ) {
             mRequestedScene = scene;
             InvalidateSceneOutput();
         }
+
+        mWorldPrepared = true;
+    }
+
+    auto CompatibilityRenderer::Render( core::f32 ) -> void {
+        MKT_BEGIN_PROFILER();
+        if ( !mWorldPrepared ) {
+            return;
+        }
+        const auto *scene{ mRequestedScene };
 
         if ( !mPasses ) {
             return;
@@ -308,6 +320,28 @@ namespace mikoto::renderer {
     }
 
     auto CompatibilityRenderer::SetEnablePolygonComplexity( bool ) -> void {
+    }
+
+    auto CompatibilityRenderer::InvalidateSceneOutput() -> void {
+        mHasSceneOutput = false;
+        CancelPick();
+        ResetPathAccumulation();
+    }
+
+    auto CompatibilityRenderer::IsPreparing() const -> bool {
+        return false;
+    }
+
+    auto CompatibilityRenderer::IsDenoiserActive() const -> bool {
+        return false;
+    }
+
+    auto CompatibilityRenderer::GetTraceDimensions() const -> core::uint2 {
+        return rhi::GetRenderDimensions( GetRenderResolution() );
+    }
+
+    auto CompatibilityRenderer::GetFinalImageType() const -> FinalImageType {
+        return FinalImageType::eTonemap_Output;
     }
 
     auto CompatibilityRenderer::ResetPathAccumulation() -> void {

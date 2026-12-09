@@ -126,7 +126,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto TextDebugLayer::OnUpdate( core::f32 ) -> void {
+    auto TextDebugLayer::OnUpdate( core::f32 timeStep ) -> void {
         if ( !mVisible ) {
             return;
         }
@@ -171,7 +171,8 @@ namespace mikoto::editor {
             ImGui::TextWrapped( MKT_LOC( "text_debug_layer_font_coverage_differs_inter_may_show_replacements_for_japanese_general" ).c_str() );
 
             try {
-                mRenderer->Render( mScene.get() );
+                mRenderer->PrepareWorld( mScene.get() );
+                mRenderer->Render( timeStep );
                 const auto output{ mRenderer->GetFinalImage() };
                 const auto available{ ImGui::GetContentRegionAvail() };
                 const core::f32 width{ eastl::min( available.x, available.y * 16.0f / 9.0f ) };

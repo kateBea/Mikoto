@@ -27,8 +27,10 @@ namespace mikoto::scene {
     /** Serialized actors and shared assets, without a live world or simulation systems. */
     struct ActorArchive {
         YAML::Node mDocument{};
+
         /** Updated after a successful save so subsequent instances link to that asset. */
         mutable filesystem::Path mSourcePath{};
+
         eastl::vector<material::MaterialHandle> mMaterials{};
         core::u64 mRootActorID{};
         core::usize mActorCount{};

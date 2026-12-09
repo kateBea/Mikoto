@@ -39,21 +39,16 @@ namespace mikoto::editor {
     using namespace renderer::rhi;
 
 
-    static auto PrefabName( PrefabModelType type ) -> cstr {
-        switch ( type ) {
-            case PrefabModelType::eCube:
-                return MKT_LOC( "prefabs_browser_cube" ).c_str();
-            case PrefabModelType::eSphere:
-                return MKT_LOC( "prefabs_browser_sphere" ).c_str();
-            case PrefabModelType::eCone:
-                return MKT_LOC( "prefabs_browser_cone" ).c_str();
-            case PrefabModelType::eCylinder:
-                return MKT_LOC( "prefabs_browser_cylinder" ).c_str();
+    static auto GetPrefabModelName( const EditorState::Prefab &prefab ) -> eastl::string {
+        if ( const auto model{ prefab.mRequest.GetIfReady() }; model && !model->GetName().empty() ) {
+            return eastl::string{ model->GetName() };
         }
-
-        return MKT_LOC( "prefabs_browser_prefab" ).c_str();
+        const auto &path{ prefab.mReference.GetPath() };
+        // scene.gltf is a common export filename; its folder identifies the model
+        // while it is loading, without forcing a load just to label a browser entry.
+        const auto stem{ path.GetStem() };
+        return eastl::string{ stem == "scene" ? path.GetDirectory().GetFilename() : stem };
     }
-
 
     MaterialsBrowserPanel::MaterialsBrowserPanel( const MaterialsBrowserPanelCreateInfo& info )
         : Panel{ "Materials Browser", "Panel", info.mGroup, info.mIsToggleable },
@@ -74,30 +69,6 @@ namespace mikoto::editor {
             // Placeholder until the material browser's data source and interactions are defined.
             ImGui::TextDisabled( MKT_LOC( "materials_browser_materials_browser" ).c_str() );
             ImGui::TextWrapped( MKT_LOC( "materials_browser_material_tracking_is_not_implemented_yet" ).c_str() );
-        }
-
-        ImGui::End();
-    }
-
-    AnimationsBrowserPanel::AnimationsBrowserPanel( const AnimationsBrowserPanelCreateInfo& info )
-        : Panel{ "Animations Browser", "Panel", info.mGroup, info.mIsToggleable },
-          mEditorState{ info.mState } {
-        MKT_BEGIN_PROFILER();
-        mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_MOVIE, mPanelName );
-        mPanelIsVisible = false;
-    }
-
-    auto AnimationsBrowserPanel::OnRender( core::f32 ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mPanelIsVisible ) {
-            return;
-        }
-
-        if ( imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible, ImGuiWindowFlags_NoCollapse ) ) {
-            // Placeholder until the editor exposes its animation collection.
-            ImGui::TextDisabled( MKT_LOC( "animations_browser_animations_browser" ).c_str() );
-            ImGui::TextWrapped( MKT_LOC( "animations_browser_animation_tracking_is_not_implemented_yet" ).c_str() );
         }
 
         ImGui::End();
@@ -177,13 +148,14 @@ namespace mikoto::editor {
         for ( const auto& prefabEntry: prefabs ) {
             const auto& type{ prefabEntry.first };
 
-            if ( mFilter.PassFilter( PrefabName( type ) ) ) {
+            const auto searchText{ string::Format( "{} {}", GetPrefabModelName( prefabEntry.second ), prefabEntry.second.mReference.GetPath().GetPath() ) };
+            if ( mFilter.PassFilter( searchText.c_str() ) ) {
                 filtered.push_back( type );
             }
         }
 
-        eastl::sort( filtered.begin(), filtered.end(), []( PrefabModelType lhs, PrefabModelType rhs ) {
-            return eastl::string_view{ PrefabName( lhs ) } < eastl::string_view{ PrefabName( rhs ) };
+        eastl::sort( filtered.begin(), filtered.end(), [&prefabs]( PrefabModelType lhs, PrefabModelType rhs ) {
+            return GetPrefabModelName( prefabs.at( lhs ) ) < GetPrefabModelName( prefabs.at( rhs ) );
         } );
 
         if ( ImGui::BeginChild( "PrefabGrid", ImVec2{ 0.0f, 0.0f } ) ) {
@@ -204,6 +176,8 @@ namespace mikoto::editor {
 
                         const auto& prefab{ prefabs.at( type ) };
                         const auto& modelPath{ prefab.mReference.GetPath() };
+                        const auto modelName{ GetPrefabModelName( prefab ) };
+                        const auto model{ prefab.mRequest.GetIfReady() };
                         renderer::rhi::TextureHandle thumbnail{};
 
                         if ( mThumbnailCache && prefab.mRequest.GetState() == asset::AssetState::eReady && !modelPath.IsEmpty() ) {
@@ -237,14 +211,14 @@ namespace mikoto::editor {
                             mSelectedPrefab = static_cast<core::i32>( type );
                         }
 
-                        mikoto::imgui::widget::ItemTooltip( MKT_LOC( "prefabs_browser_drag_into_the_scene_panel_to_add_an_instance" ).c_str(), PrefabName( type ), modelPath.GetC_Str() );
+                        mikoto::imgui::widget::ItemTooltip( MKT_LOC( "prefabs_browser_drag_into_the_scene_panel_to_add_an_instance" ).c_str(), modelName.c_str(), modelPath.GetC_Str() );
 
                         if ( ImGui::IsItemHovered() ) {
                             if ( prefab.mRequest.GetState() == asset::AssetState::eFailed ) {
                                 ImGui::SetTooltip( "%s", prefab.mRequest.GetError().c_str() );
                             }
                             else if ( prefab.mRequest.GetState() != asset::AssetState::eReady ) {
-                                ImGui::SetTooltip( "%s: loading...", PrefabName( type ) );
+                                ImGui::SetTooltip( "%s: loading...", modelName.c_str() );
                             }
                         }
 
@@ -256,7 +230,7 @@ namespace mikoto::editor {
                                 ImGui::Image( image, ImVec2{ 48.0f, 48.0f } );
                             }
 
-                            ImGui::TextUnformatted( PrefabName( type ) );
+                            ImGui::TextUnformatted( modelName.c_str() );
                             ImGui::EndDragDropSource();
                         }
 
@@ -271,7 +245,22 @@ namespace mikoto::editor {
                         const core::f32 labelWidth{ size + 2.0f * style.FramePadding.x };
                         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{} );
                         ImGui::PushStyleVar( ImGuiStyleVar_ButtonTextAlign, ImVec2{ 0.5f, 0.5f } );
-                        imgui::CenteredText( PrefabName( type ), labelWidth, ImGui::GetTextLineHeight() );
+                        ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + labelWidth );
+                        ImGui::TextWrapped( "%s", modelName.c_str() );
+                        ImGui::PopTextWrapPos();
+                        if ( model ) {
+                            ImGui::TextDisabled( "%zu nodes / %zu rigs", model->GetMeshNodeCount(), model->GetRigs().size() );
+                            core::usize clips{};
+                            for ( core::u32 rig{}; rig < model->GetRigs().size(); ++rig ) {
+                                clips += model->GetAnimations( rig ).size();
+                            }
+                            ImGui::TextDisabled( "%zu clips", clips );
+                        }
+                        else {
+                            ImGui::TextDisabled( "%s", prefab.mRequest.GetState() == asset::AssetState::eFailed ? "Load failed" : "Loading..." );
+                        }
+                        const auto filename{ modelPath.GetFilename() };
+                        ImGui::TextDisabled( "%.*s", core::as<int>( filename.size() ), filename.data() );
                         ImGui::PopStyleVar( 2 );
                         ImGui::PopID();
                     }

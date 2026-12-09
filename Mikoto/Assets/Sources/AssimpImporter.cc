@@ -21,6 +21,7 @@
 
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
+#include <assimp/DefaultIOSystem.h>
 #include <assimp/postprocess.h>
 #include <assimp/GltfMaterial.h>
 
@@ -30,6 +31,7 @@
 
 #include <ozz/base/maths/transform.h>
 #include <ozz/animation/offline/raw_skeleton.h>
+#include <ozz/animation/runtime/skeleton_utils.h>
 #include <ozz/animation/offline/raw_animation.h>
 #include <ozz/animation/offline/tools/import2ozz.h>
 
@@ -45,6 +47,10 @@
 #include <Filesystem/FileService.hh>
 
 #include <Assets/AssimpImporter.hh>
+#include <Assets/Utility.hh>
+#include <Assets/AnimationFactory.hh>
+
+#include <ozz/animation/offline/animation_builder.h>
 #include <Assets/AssetRegistryService.hh>
 
 #include <Animation/Utility.hh>
@@ -52,6 +58,39 @@
 #include <Animation/SkinningPalette.hh>
 
 namespace mikoto::asset {
+
+    class ProjectLocalModelIO final : public Assimp::IOSystem {
+    public:
+        explicit ProjectLocalModelIO( const AssetDependencyResolver &resolver );
+        auto Exists( const char *path ) const -> bool override;
+        auto getOsSeparator() const -> char override;
+        auto Close( Assimp::IOStream *stream ) -> void override;
+        auto Open( const char *path, const char *mode ) -> Assimp::IOStream * override;
+
+    private:
+        Assimp::DefaultIOSystem mDefault{};
+        const AssetDependencyResolver &mResolver;
+    };
+
+    ProjectLocalModelIO::ProjectLocalModelIO( const AssetDependencyResolver &resolver )
+        : mResolver{ resolver } {
+    }
+
+    auto ProjectLocalModelIO::getOsSeparator() const -> char {
+        return mDefault.getOsSeparator();
+    }
+
+    auto ProjectLocalModelIO::Close( Assimp::IOStream *stream ) -> void {
+        mDefault.Close( stream );
+    }
+
+    auto ProjectLocalModelIO::Exists( const char *path ) const -> bool {
+        return mResolver.GetPath( filesystem::Path{ path } ).IsFile();
+    }
+
+    auto ProjectLocalModelIO::Open( const char *path, const char *mode ) -> Assimp::IOStream * {
+        return mDefault.Open( mResolver.GetPath( filesystem::Path{ path } ).GetC_Str(), mode );
+    }
 
     using namespace core;
     using namespace filesystem;
@@ -73,6 +112,8 @@ namespace mikoto::asset {
         auto Import( core::cstr, core::cstr, core::cstr, NodeProperty::Type, core::f32, ozz::animation::offline::RawFloat3Track* ) -> bool override;
         auto Import( core::cstr, core::cstr, core::cstr, NodeProperty::Type, core::f32, ozz::animation::offline::RawFloat4Track* ) -> bool override;
 
+        auto SetTargetSkeleton( const ozz::animation::Skeleton &skeleton, const aiAnimation &clip ) -> void;
+        auto SetTimeRange( core::f32 start, core::f32 end ) -> void;
         auto GetNodeName( const aiNode* node ) const -> const eastl::string&;
         auto FindNode( core::cstr name ) const -> const aiNode*;
 
@@ -83,6 +124,8 @@ namespace mikoto::asset {
         ankerl::unordered_dense::map<eastl::string, const aiNode*> mSourceNodes{};
         ankerl::unordered_dense::map<eastl::string, const aiNode*> mRuntimeNodes{};
         AnimationNames mClipNames{};
+        core::f32 mStartTime{};
+        core::f32 mEndTime{ -1.0f };
     };
 
     static auto ValidateRotation( const aiQuaternion& rotation ) -> void {
@@ -310,7 +353,7 @@ namespace mikoto::asset {
     };
 
     static auto Textures( const aiScene& scene, const aiMaterial& source, const filesystem::Path& path,
-        material::SurfaceMaterialDescription& target, ankerl::unordered_dense::map<const aiTexture*, filesystem::Path>& embedded ) -> void {
+        const AssetDependencyResolver &resolver, material::SurfaceMaterialDescription& target, ankerl::unordered_dense::map<const aiTexture*, filesystem::Path>& embedded ) -> void {
         // Prefer PBR names, then legacy aliases. UV index is returned by
         // GetTexture; texture-stack index and UV-channel index are unrelated.
         const eastl::array slots{
@@ -356,21 +399,7 @@ namespace mikoto::asset {
                 texturePath = found->second;
             }
             else {
-                texturePath = filesystem::PathBuilder{}
-                    .SetPath( path.GetDirectory() )
-                    .SetPath( uri.C_Str() )
-                    .Build();
-                texturePath = filesystem::Path{ texturePath.GetAbsolute() };
-
-                if ( !texturePath.IsFile() ) {
-                    // Exporters may retain an absolute path from the author's
-                    // machine. A texture beside the model is a useful fallback.
-                    texturePath = filesystem::PathBuilder{}
-                        .SetPath( path.GetDirectory() )
-                        .SetPath( filesystem::Path{ uri.C_Str() }.GetFilename() )
-                        .Build();
-                    texturePath = filesystem::Path{ texturePath.GetAbsolute() };
-                }
+                texturePath = resolver.GetPath( filesystem::Path{ uri.C_Str() } );
 
                 if ( !texturePath.IsFile() ) {
                     MKT_CORE_LOGGER_WARN( "Assimp texture is missing: {}", texturePath.GetC_Str() );
@@ -460,6 +489,65 @@ namespace mikoto::asset {
         }
     }
 
+    auto AssimpAnimationImporter::SetTimeRange( core::f32 start, core::f32 end ) -> void {
+        mStartTime = start;
+        mEndTime = end;
+    }
+
+    auto AssimpAnimationImporter::SetTargetSkeleton( const ozz::animation::Skeleton &skeleton, const aiAnimation &clip ) -> void {
+        // Reuse a selected Skeleton, as in UE animation-only imports. Bind exact
+        // authored names; only Mikoto's own disambiguation suffix may be removed.
+        // This is compatible-rig import, not automatic retargeting between rigs.
+        // https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-animations-using-fbx-in-unreal-engine
+        eastl::vector<const aiNode *> nodes{};
+        ankerl::unordered_dense::set<const aiNode *> bound{};
+        nodes.reserve( skeleton.num_joints() );
+        for ( const auto *name: skeleton.joint_names() ) {
+            eastl::string sourceName{ name };
+            const auto suffix{ sourceName.rfind( "__node_" ) };
+            if ( suffix != eastl::string::npos ) {
+                sourceName.resize( suffix );
+            }
+            const auto found{ mSourceNodes.find( sourceName ) };
+            const aiNode *node{};
+            if ( found != mSourceNodes.end() ) {
+                node = FindNode( sourceName.c_str() );
+                bound.insert( node );
+            }
+            nodes.push_back( node );
+            mRuntimeNodes[name] = node;
+        }
+        // Missing target mesh/attachment nodes may keep their authored rest pose.
+        // Terminal source helpers (for example HumanF's spineProxy) may be
+        // absent from the model. Animated branching bones must still bind, so a
+        // different rig cannot silently produce a rest-pose-only clip.
+        core::u32 animatedBindings{};
+        for ( core::u32 channel{}; channel < clip.mNumChannels; ++channel ) {
+            const auto *node{ FindNode( clip.mChannels[channel]->mNodeName.C_Str() ) };
+            if ( bound.contains( node ) ) {
+                ++animatedBindings;
+            }
+            else if ( node->mNumChildren != 0 ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format(
+                    "The selected skeleton has no animated joint '{}'. Choose the matching character model; different rigs require retargeting. Xbot thumbnails do not select the import skeleton.",
+                    node->mName.C_Str() ) );
+            }
+        }
+        if ( animatedBindings == 0 ) {
+            MKT_THROW_RUNTIME_ERROR( "The selected skeleton shares no animated joints with this clip. Choose the matching character model or retarget it." );
+        }
+        for ( core::i32 joint{}; joint < skeleton.num_joints(); ++joint ) {
+            if ( !nodes[joint] ) {
+                continue;
+            }
+            const auto parent{ skeleton.joint_parents()[joint] };
+            if ( parent >= 0 && ( !nodes[parent] || nodes[joint]->mParent != nodes[parent] ) ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format(
+                    "Animation hierarchy differs at joint '{}'. Choose its matching skeleton model or retarget the animation.", skeleton.joint_names()[joint] ) );
+            }
+        }
+    }
+
     auto AssimpAnimationImporter::GetNodeName( const aiNode* node ) const -> const eastl::string& {
         const auto found{ mNames.find( node ) };
 
@@ -473,8 +561,11 @@ namespace mikoto::asset {
     auto AssimpAnimationImporter::FindNode( core::cstr name ) const -> const aiNode* {
         const auto found{ mSourceNodes.find( name ) };
 
-        if ( found == mSourceNodes.end() || !found->second ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Missing or ambiguous Assimp animation node '{}'", name ).c_str() );
+        if ( found == mSourceNodes.end() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Animation source is missing node '{}'.", name ) );
+        }
+        if ( !found->second ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Animation source contains multiple nodes named '{}'; the channel cannot be bound unambiguously.", name ) );
         }
 
         return found->second;
@@ -542,9 +633,21 @@ namespace mikoto::asset {
         }
 
         output->name = name;
-        output->duration = static_cast<core::f32>( eastl::max( durationTicks / ticksPerSecond, 1.0 / 30.0 ) );
+        const core::f32 sourceDuration{ static_cast<core::f32>( glm::max( durationTicks / ticksPerSecond, 1.0 / 30.0 ) ) };
+        const core::f32 endTime{ mEndTime < 0 ? sourceDuration : mEndTime };
+        if ( mStartTime < 0 || endTime <= mStartTime || endTime > sourceDuration ) {
+            MKT_THROW_INVALID_ARGUMENT( "Animation time range must lie within the source clip." );
+        }
+        // Keep sampling in the source's double-precision tick domain. A float
+        // duration converted back to ticks can pass the last key (22 becomes
+        // 22.00000048), making DEFAULT post behavior bake a rest pose at the end.
+        const core::f64 startTicks{ glm::min( core::f64{ mStartTime } * ticksPerSecond, durationTicks ) };
+        const core::f64 endTicks{ endTime == sourceDuration ? durationTicks :
+            glm::min( core::f64{ endTime } * ticksPerSecond, durationTicks ) };
+        const core::f64 duration{ endTicks > startTicks ? ( endTicks - startTicks ) / ticksPerSecond : endTime - mStartTime };
+        output->duration = static_cast<core::f32>( duration );
         const core::f32 sampleRate{ rate > 0 ? rate : 30.0f };
-        const core::f64 intervalCount{ glm::ceil( core::f64{ output->duration } * sampleRate ) };
+        const core::f64 intervalCount{ glm::ceil( duration * sampleRate ) };
 
         if ( intervalCount > 1000000.0 ) {
             MKT_THROW_RUNTIME_ERROR( "Assimp animation sampling exceeds one million intervals." );
@@ -555,17 +658,25 @@ namespace mikoto::asset {
 
         for ( core::i32 joint{}; joint < skeleton.num_joints(); ++joint ) {
             const auto* node{ mRuntimeNodes.at( skeleton.joint_names()[joint] ) };
-            aiVector3D scale{}, translation{};
-            aiQuaternion rotation{};
-            node->mTransformation.Decompose( scale, rotation, translation );
+            const auto rest{ ozz::animation::GetJointRestPoseLocalSpace( skeleton, joint ) };
+            aiVector3D scale{ rest.scale.x, rest.scale.y, rest.scale.z };
+            aiVector3D translation{ rest.translation.x, rest.translation.y, rest.translation.z };
+            aiQuaternion rotation{ rest.rotation.w, rest.rotation.x, rest.rotation.y, rest.rotation.z };
             auto& track{ output->tracks[joint] };
             const auto found{ channels.find( node ) };
             const auto* channel{ found != channels.end() ? found->second : nullptr };
+            // Static ancestors belong to the selected model's bind space. An
+            // animation-only FBX can omit its root axis/unit conversion; using
+            // that file's static root would rotate the whole skinned character.
+            if ( channel ) {
+                node->mTransformation.Decompose( scale, rotation, translation );
+            }
             const core::u32 samples{ channel ? intervals + 1 : 1 };
 
             for ( core::u32 sample{}; sample < samples; ++sample ) {
-                const core::f32 time{ sample == intervals ? output->duration : output->duration * ( static_cast<core::f32>( sample ) / intervals ) };
-                const core::f64 ticks{ time * ticksPerSecond };
+                const core::f64 ratio{ static_cast<core::f64>( sample ) / intervals };
+                const core::f32 time{ sample == intervals ? output->duration : static_cast<core::f32>( duration * ratio ) };
+                const core::f64 ticks{ sample == intervals ? endTicks : glm::mix( startTicks, endTicks, ratio ) };
                 auto position{ translation };
                 auto orientation{ rotation };
                 auto scaling{ scale };
@@ -616,6 +727,59 @@ namespace mikoto::asset {
     }
 
 
+    auto AnimationFactory::GetSourceClips( const filesystem::Path &source ) -> eastl::vector<AnimationSourceClip> {
+        const AssetDependencyResolver dependencies{ source };
+        Assimp::Importer parser{};
+        parser.SetIOHandler( new ProjectLocalModelIO{ dependencies } );
+        const auto *scene{ parser.ReadFile( source.GetAbsolute().c_str(), 0 ) };
+        if ( !scene || !scene->HasAnimations() ) {
+            MKT_THROW_RUNTIME_ERROR( scene ? "Source contains no animation takes." : parser.GetErrorString() );
+        }
+        eastl::vector<AnimationSourceClip> clips{};
+        clips.reserve( scene->mNumAnimations );
+        for ( core::u32 index{}; index < scene->mNumAnimations; ++index ) {
+            const auto &clip{ *scene->mAnimations[index] };
+            const core::f64 rate{ clip.mTicksPerSecond > 0 ? clip.mTicksPerSecond : 25.0 };
+            clips.push_back( AnimationSourceClip{
+                .mName = clip.mName.length ? eastl::string{ clip.mName.C_Str() } : string::Format( "Take {}", index + 1 ),
+                .mIndex = index,
+                .mChannels = clip.mNumChannels,
+                .mDuration = static_cast<core::f32>( glm::max( clip.mDuration / rate, 1.0 / 30.0 ) ),
+            } );
+        }
+        return clips;
+    }
+
+    auto AnimationFactory::Import( const AnimationImportDescription &description,
+        const animation::Skeleton &skeleton ) -> core::Ref<Animation> {
+        if ( !skeleton.GetOzzSkeleton() || description.mSampleRate < 1.0f || description.mSampleRate > 240.0f ) {
+            MKT_THROW_INVALID_ARGUMENT( "Animation import requires a target skeleton and a sample rate between 1 and 240 Hz." );
+        }
+        const AssetDependencyResolver dependencies{ description.mSource };
+        Assimp::Importer parser{};
+        parser.SetIOHandler( new ProjectLocalModelIO{ dependencies } );
+        const auto *scene{ parser.ReadFile( description.mSource.GetAbsolute().c_str(), 0 ) };
+        if ( !scene || description.mClipIndex >= scene->mNumAnimations ) {
+            MKT_THROW_RUNTIME_ERROR( scene ? "Selected animation take no longer exists." : parser.GetErrorString() );
+        }
+        AssimpAnimationImporter importer{ *scene };
+        importer.SetTargetSkeleton( *skeleton.GetOzzSkeleton(), *scene->mAnimations[description.mClipIndex] );
+        importer.SetTimeRange( description.mStartTime, description.mEndTime );
+        const auto names{ importer.GetAnimationNames() };
+        ozz::animation::offline::RawAnimation raw{};
+        if ( !importer.Import( names[description.mClipIndex].c_str(), *skeleton.GetOzzSkeleton(), description.mSampleRate, &raw ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Animation source could not be sampled against the selected skeleton." );
+        }
+        raw.name = description.mName.empty() ? names[description.mClipIndex] : description.mName.c_str();
+        ozz::animation::offline::AnimationBuilder builder{};
+        auto runtime{ builder( raw ) };
+        if ( !runtime ) {
+            MKT_THROW_RUNTIME_ERROR( "Could not build the runtime animation." );
+        }
+        return core::Ref<Animation>::New( eastl::move( runtime ), description, skeleton.GetSignature(),
+            scene->mAnimations[description.mClipIndex]->mNumChannels );
+    }
+
     AssimpImporter::AssimpImporter( renderer::rhi::IGpuDevice* device )
         : ModelImporter{ device } {
     }
@@ -630,7 +794,9 @@ namespace mikoto::asset {
         const filesystem::Path path{ description.mFile->GetPath() };
         // Parser lifetime is scoped to this call; exceptions cannot strand a
         // busy pool slot and parallel imports never share mutable Assimp state.
+        const AssetDependencyResolver dependencies{ path };
         Assimp::Importer parser{};
+        parser.SetIOHandler( new ProjectLocalModelIO{ dependencies } );
         const auto* scene{ parser.ReadFile( path.GetAbsolute().c_str(),
             aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_FlipUVs | aiProcess_PopulateArmatureData ) };
 
@@ -651,7 +817,8 @@ namespace mikoto::asset {
             auto skinning{ animation::SkinningBuilder{}
                 .SetPath( path )
                 .SetImporter( animationImporter )
-                .SetSourceFingerprint( 0x415353494d503031ull )
+                // Invalidate embedded clips baked before the tick-precision fix.
+                .SetSourceFingerprint( 0x415353494d503032ull )
                 .SetImportAnimations( scene->HasAnimations() )
                 .Build() };
 
@@ -669,7 +836,7 @@ namespace mikoto::asset {
             auto material{ ImportMaterial( *scene->mMaterials[index] ) };
 
             if ( description.mExtractTextures ) {
-                Textures( *scene, *scene->mMaterials[index], path, material, embedded );
+                Textures( *scene, *scene->mMaterials[index], path, dependencies, material, embedded );
             }
 
             result.mMaterials.push_back( eastl::move( material ) );

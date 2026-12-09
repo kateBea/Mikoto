@@ -39,7 +39,7 @@ namespace mikoto::animation {
 
 
     static auto SampleClip(
-        SkinnedAnimation& clip, core::f32 time,
+        const SkinnedAnimation& clip, core::f32 time,
         ozz::animation::SamplingJob::Context& context,
         ozz::vector<ozz::math::SoaTransform>& output ) -> bool 
     {
@@ -186,18 +186,24 @@ namespace mikoto::animation {
         }
     }
 
-    auto Animator::BeginClip( SkinnedAnimation* clip, core::f32 seconds ) -> bool {
+    auto Animator::BeginClip( const SkinnedAnimation* clip, core::f32 seconds ) -> bool {
         MKT_BEGIN_PROFILER();
 
+        const bool external{ mExternalAnimation && mExternalAnimation->GetResource() == clip };
         if ( !clip || mModel.IsEmpty() || !mModel->HasArmature() || !clip->GetOzzAnimation() ||
-             clip->GetOzzAnimation()->num_tracks() != mModel->GetSkeleton()->GetOzzSkeleton()->num_joints() ) {
+             ( !external && clip->GetOzzAnimation()->num_tracks() != mModel->GetSkeleton()->GetOzzSkeleton()->num_joints() ) ) {
             return false;
         }
 
         // Validate every rig before changing playback; a partially switched
         // character would leave its attachments following a different clip.
         for ( core::u32 rig{}; rig < mPoses.size(); ++rig ) {
-            auto* target{ mModel->FindAnimation( clip->GetName(), rig ) };
+            const auto *skeleton{ mModel->GetSkeleton( rig ) };
+            const auto *target{ external ? ( mExternalAnimation->IsCompatible( *skeleton ) ? clip : nullptr ) :
+                                          mModel->FindAnimation( clip->GetName(), rig ) };
+            if ( external && !target ) {
+                continue;
+            }
 
             if ( !target || !target->GetOzzAnimation() ||
                  target->GetOzzAnimation()->num_tracks() != mModel->GetSkeleton( rig )->GetOzzSkeleton()->num_joints() ||
@@ -214,9 +220,9 @@ namespace mikoto::animation {
             auto& pose{ mPoses[rig] };
 
             if ( fade ) {
-                pose.mFadeFromSnapshot = mFadeDuration > 0 || !mIsPlaying;
+                pose.mFadeFromSnapshot = mFadeDuration > 0 || !mIsPlaying || static_cast<bool>( mExternalAnimation );
                 pose.mFadeLocals = pose.mLocalMatrices;
-                pose.mFadeAnimation = pose.mClip;
+                pose.mFadeAnimation = pose.mFadeFromSnapshot ? nullptr : pose.mClip;
 
                 const core::i32 joints{ mModel->GetSkeleton( rig )->GetOzzSkeleton()->num_joints() };
 
@@ -230,9 +236,19 @@ namespace mikoto::animation {
                 pose.mSampledLocals.resize( pose.mLocalMatrices.size() );
             }
 
-            pose.mClip = mModel->FindAnimation( clip->GetName(), rig );
+            pose.mClip = external ? ( mExternalAnimation->IsCompatible( *mModel->GetSkeleton( rig ) ) ? clip : nullptr ) :
+                                    mModel->FindAnimation( clip->GetName(), rig );
+            if ( !pose.mClip ) {
+                const auto rest{ mModel->GetSkeleton( rig )->GetOzzSkeleton()->joint_rest_poses() };
+                pose.mLocalMatrices.assign( rest.begin(), rest.end() );
+            }
         }
 
+        if ( !external ) {
+            // Fade snapshots own their pose; no raw clip pointer outlives the asset.
+            mExternalAnimation.Reset();
+            mAnimationReference = {};
+        }
         mFadeTime = mCurrentTime;
         mCurrentAnimation = clip;
         mCurrentTime = 0;
@@ -291,6 +307,54 @@ namespace mikoto::animation {
         if ( BeginClip( clip, 0 ) ) {
             StopCurrentAnimation();
         }
+    }
+
+    auto Animator::SetAnimation( core::Ref<asset::Animation> animation, asset::AssetRef<asset::Animation> reference ) -> void {
+        if ( !animation || !mModel ) {
+            return;
+        }
+        bool compatible{};
+        for ( core::u32 rig{}; rig < mPoses.size(); ++rig ) {
+            compatible |= animation->IsCompatible( *mModel->GetSkeleton( rig ) );
+        }
+        if ( !compatible ) {
+            return;
+        }
+        StopCurrentAnimation();
+        mCurrentAnimation = nullptr;
+        for ( auto &pose: mPoses ) {
+            pose.mClip = nullptr;
+        }
+        mExternalAnimation = eastl::move( animation );
+        mAnimationReference = eastl::move( reference );
+        ( void )BeginClip( mExternalAnimation->GetResource(), 0.0f );
+    }
+
+    auto Animator::SetAnimationTime( core::f32 seconds ) -> void {
+        if ( !mCurrentAnimation ) {
+            return;
+        }
+        mCurrentTime = glm::clamp( seconds, 0.0f, mCurrentAnimation->GetDuration() );
+        mFadeDuration = 0;
+        for ( auto &pose: mPoses ) {
+            pose.mFadeAnimation = nullptr;
+            if ( pose.mClip ) {
+                ( void )SampleClip( *pose.mClip, mCurrentTime, *pose.mContext, pose.mLocalMatrices );
+            }
+        }
+        EvaluatePose();
+    }
+
+    auto Animator::GetAnimationAsset() const -> core::Ref<asset::Animation> {
+        return mExternalAnimation;
+    }
+
+    auto Animator::GetAnimationReference() const -> const asset::AssetRef<asset::Animation> & {
+        return mAnimationReference;
+    }
+
+    auto Animator::GetAnimationTime() const -> core::f32 {
+        return mCurrentTime;
     }
 
     auto Animator::StartCurrentClip() -> void {
@@ -540,6 +604,9 @@ namespace mikoto::animation {
             auto& pose{ mPoses[rig] };
             const auto skeleton{ mModel->GetSkeleton( rig )->GetOzzSkeleton() };
             auto& output{ mFadeDuration > 0 ? pose.mSampledLocals : pose.mLocalMatrices };
+            if ( !pose.mClip ) {
+                continue;
+            }
 
             if ( !SampleClip( *pose.mClip, mCurrentTime, *pose.mContext, output ) ) {
                 StopCurrentAnimation();

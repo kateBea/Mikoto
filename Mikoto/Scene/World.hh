@@ -55,6 +55,7 @@ namespace mikoto::physics {
 
 namespace mikoto::renderer {
     class ISceneRenderer;
+    class WorldRenderState;
     struct SceneGeometryCache;
 }// namespace mikoto::renderer
 
@@ -127,7 +128,7 @@ namespace mikoto::scene {
     // Parents precede children. Dirty flags enter as local changes and leave as
     // world changes; the caller supplies fresh local flags before each update.
     // This pass touches only contiguous arrays, without ECS or hierarchy lookups.
-    class World final : public core::ISerializable {
+    class World final : public core::ISerializable, public core::RevisionTracked {
     public:
         // Observers retain the signal, not the scene. Connections can therefore
         // be released safely after a workspace destroys its previous scene.
@@ -135,8 +136,6 @@ namespace mikoto::scene {
 
         /** New scenes save as raw YAML unless compression is requested; loading adopts the file's encoding. */
         explicit World( eastl::string_view name = "New World", bool compressOnSave = false );
-
-        MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
         auto Update( core::f32 timeStep ) -> void;
 
@@ -155,9 +154,42 @@ namespace mikoto::scene {
         // destruction maintain membership without scanning the scene each frame.
         auto SetHighlightRoot( core::u64 uniqueID ) -> void;
         auto SetHighlightRoots( const eastl::vector<core::u64> &roots ) -> void;
-        MKT_NODISCARD auto SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren = true ) -> bool;
+        auto SetCompressionEnabled( bool enabled ) -> void override;
 
-        MKT_NODISCARD auto SetActorGroup( core::u64 entityID, core::u64 groupID ) -> bool;
+        template<typename ActorFunction>
+        auto ApplyToChildren( Actor *parent, const ActorFunction &callable ) -> void;
+
+        template<typename Callback, typename... ComponentTypes>
+        auto ForAll( const Callback &c ) -> void;
+
+        template<typename Callback, typename... ComponentTypes>
+        auto ForEachGroup( const Callback &c ) -> void;
+
+        auto PushActor( eastl::string_view name ) -> void;
+        auto PushActor( const ActorCreateInfo &createInfo = {} ) -> void;
+
+        auto OnViewPortResize( core::f32 width, core::f32 height ) -> void;
+
+        auto Deserialize( const filesystem::Path &filename ) -> void override;
+        auto Serialize( const filesystem::Path &filename ) const -> void override;
+
+        auto Deserialize( filesystem::FileHandle file ) -> void override;
+        auto Serialize( filesystem::FileHandle file ) const -> void override;
+
+        auto MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> void;
+
+        auto DispatchPhysicsEvents() -> void;
+
+        auto RemoveActor( core::u64 uniqueID ) -> void;
+
+        auto NotifyHierarchyChanged( bool structureChanged ) -> void;
+
+        auto Clear() -> void;
+
+        auto SetActorGroup( core::u64 entityID, core::u64 groupID ) -> void;
+        auto SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren = true ) -> void;
+
+        MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
         MKT_NODISCARD auto GetEnvironmentLightingSource() const -> EnvironmentLightingSource;
         MKT_NODISCARD auto GetSkyLight() const -> const SkyLightComponent *;
@@ -167,22 +199,11 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetToneMapping() const -> renderer::ToneMapper;
         MKT_NODISCARD auto GetEnvironmentMaterial() const -> material::MaterialHandle;
 
-        /** Selects storage for subsequent saves; does not rewrite an existing file. */
-        auto SetCompressionEnabled( bool enabled ) -> void override;
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
         /** Canonical save destination: .mktscn or .mktscn.zst according to this scene's setting. */
         MKT_NODISCARD auto GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path;
-
-        /** Always returns uncompressed YAML, including when disk saves use Zstd. */
         MKT_NODISCARD auto SerializeText( const filesystem::Path &filename, bool copyMaterials = false ) const -> eastl::string;
-
-        auto Deserialize( const filesystem::Path &filename ) -> void override;
-        auto Serialize( const filesystem::Path &filename ) const -> void override;
-
-        auto Deserialize( filesystem::FileHandle file ) -> void override;
-        /** Saves at GetSavePath(file->GetPath()); may target a sibling with the chosen extension. */
-        auto Serialize( filesystem::FileHandle file ) const -> void override;
 
         /**
          * Captures a connected hierarchy without allocating another world or writing assets.
@@ -204,32 +225,29 @@ namespace mikoto::scene {
          * @param rootTransform Optional replacement local transform relative to parent.
          * @return Root owned by this world, valid until it is destroyed.
          */
-        MKT_NODISCARD auto InstantiateHierarchy( const ActorArchive &archive, Actor *parent = nullptr,
-            const eastl::optional<core::float4x4> &rootTransform = {} ) -> Actor *;
-
-        static auto ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
-
-        /** Delivers completed physics events to live scripts; called by ScriptingService. */
-        auto DispatchPhysicsEvents() -> void;
-
-        auto RemoveActor( core::u64 uniqueID ) -> void;
+        MKT_NODISCARD auto InstantiateHierarchy( const ActorArchive &archive, Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {} ) -> Actor *;
 
         MKT_NODISCARD auto GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal>;
         MKT_NODISCARD auto GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> &;
 
-        auto NotifyHierarchyChanged( bool structureChanged ) -> void;
+        /** Retrieves this world's persistent render data, creating CPU caches on first use.
+         * Call on the render thread after world updates are synchronized; GPU allocation stays lazy.
+         * Clear/reload replaces the state, while retained references keep the old resources alive.
+         *
+         * @return Owning reference shared by all renderers viewing this world.
+         */
+        MKT_NODISCARD auto GetRenderState() const -> core::Ref<renderer::WorldRenderState>;
 
         MKT_NODISCARD auto ReparentActor( core::u64 entityID, core::u64 parentID ) -> bool;
 
         MKT_NODISCARD auto IsPlaying() const -> bool;
-        MKT_NODISCARD auto GetVolumeTime() const -> core::f64 {
-            return mVolumeTime;
-        }
+        MKT_NODISCARD auto GetVolumeTime() const -> core::f64;
+
         /** Collects active wind areas in stable entity order; independent of the renderer. */
         MKT_NODISCARD auto GetWindField() const -> WindField;
         MKT_NODISCARD auto IsSimulating() const -> bool;
 
-        MKT_NODISCARD auto GetWorldStats() const -> const WorldStatistics &;
+        MKT_NODISCARD auto GetWorldStats() const -> const WorldStatistics&;
 
         MKT_NODISCARD auto FindByID( core::u64 uniqueID ) -> Actor *;
         MKT_NODISCARD auto FindByHandle( entt::entity handle ) -> Actor *;
@@ -243,11 +261,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto ExistsByID( core::u64 uniqueID ) -> bool;
         MKT_NODISCARD auto ExistsByName( eastl::string_view name ) -> bool;
 
-        MKT_NODISCARD auto CreateGroup( eastl::string_view name, Actor *container = nullptr ) -> Actor *;
         MKT_NODISCARD auto GetActorGroup( core::u64 entityID ) const -> core::u64;
         MKT_NODISCARD auto GetHierarchyParent( core::u64 entityID ) const -> core::u64;
-
-        MKT_NODISCARD auto MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> bool;
+        MKT_NODISCARD auto CreateGroup( eastl::string_view name, Actor *container = nullptr ) -> Actor *;
 
         MKT_NODISCARD auto CreateActor( eastl::string_view name ) -> Actor *;
         MKT_NODISCARD auto CreateActor( Actor *root, eastl::string_view name ) -> Actor *;
@@ -257,20 +273,6 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetRootActors() const -> const ankerl::unordered_dense::set<Actor *> &;
 
-        template<typename ActorFunction>
-        auto ApplyToChildren( Actor *parent, const ActorFunction &callable ) -> void;
-
-        template<typename Callback, typename... ComponentTypes>
-        auto ForAll( const Callback &c ) -> void;
-
-        template<typename Callback, typename... ComponentTypes>
-        auto ForEachGroup( const Callback &c ) -> void;
-
-        auto PushActor( eastl::string_view name ) -> void;
-        auto PushActor( const ActorCreateInfo &createInfo = {} ) -> void;
-
-        auto OnViewPortResize( core::f32 width, core::f32 height ) -> void;
-
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetActorCount() const -> core::usize;
         MKT_NODISCARD auto GetRegistry() const -> const entt::registry &;
@@ -278,8 +280,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;
         MKT_NODISCARD auto GetActors() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> &;
 
-        auto Clear() -> void;
         MKT_NODISCARD auto GetRegistry() -> entt::registry &;
+
+        static auto ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
 
         ~World() override;
 
@@ -383,7 +386,7 @@ namespace mikoto::scene {
         // Outlives registry storage; detached component copies hold weak bindings.
         eastl::shared_ptr<GeometryChanges> mGeometryChanges{ eastl::make_shared<GeometryChanges>() };
         entt::registry mRegistry{};
-        WorldState mSceneState{ WorldState::eIdle };
+        WorldState mWorldState{ WorldState::eIdle };
 
         // Keep entity IDs that configure the scene
 
@@ -423,6 +426,7 @@ namespace mikoto::scene {
 
         bool mTransformOrderDirty{ true };
         mutable eastl::shared_ptr<renderer::SceneGeometryCache> mGeometryCache{};
+        mutable core::Ref<renderer::WorldRenderState> mRenderState{};
 
         // Asset streaming
         mutable eastl::vector<StreamingView> mStreamingViews{};

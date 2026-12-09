@@ -64,6 +64,8 @@ namespace mikoto::renderer {
         : mWindow{ options.mWindow }, mApi{ options.mApi }, mRefreshRate{ options.mRefreshRate }, mEnableImGui{ options.mEnableImGui } {
     }
 
+    RenderSystem::~RenderSystem() = default;
+
     auto RenderSystem::Initialize() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -73,6 +75,7 @@ namespace mikoto::renderer {
         // lazily when they acquire a lease.
         InitializeSlang();
         InitContext();
+
 
         mIsInitialized = true;
     }
@@ -161,9 +164,12 @@ namespace mikoto::renderer {
         const auto beforeAcquire{ std::chrono::steady_clock::now() };
         mCpuPrepareMilliseconds = std::chrono::duration<core::f64, std::milli>( beforeAcquire - prepareStart ).count();
         mCpuFrameActive = false;
+
         // Waiting for a reusable GPU slot/swapchain image is backpressure, not
         // CPU rendering work. Keep it out of the CPU-vs-GPU comparison.
         mContext->PrepareFrame();
+
+
         mCpuFrameStart = std::chrono::steady_clock::now();
         mCpuFrameActive = true;
 
@@ -187,12 +193,13 @@ namespace mikoto::renderer {
     auto RenderSystem::PresentFrame() -> void {
         MKT_BEGIN_PROFILER();
         if ( mCpuFrameActive ) {
-            mCpuFrameMilliseconds = mCpuPrepareMilliseconds + std::chrono::duration<core::f64, std::milli>(
-                std::chrono::steady_clock::now() - mCpuFrameStart ).count();
+            mCpuFrameMilliseconds = mCpuPrepareMilliseconds + std::chrono::duration<core::f64, std::milli>( std::chrono::steady_clock::now() - mCpuFrameStart ).count();
             mCpuFrameActive = false;
         }
+
         mContext->Present();
     }
+
 
     auto RenderSystem::GetCpuFrameMilliseconds() const -> core::f64 {
         return mCpuFrameMilliseconds;

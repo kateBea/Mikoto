@@ -37,6 +37,8 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
@@ -56,6 +58,29 @@ namespace mikoto::renderer {
             .SetName( name )
             .SetSizeBytes( size )
             .SetUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopyDest | extraUsage ) );
+    }
+
+    WorldRayTracingData::WorldRayTracingData() {
+        mVertices->mDescription = rhi::BufferCreateDescription{}
+            .SetName( "RayTracing_Vertices" )
+            .SetByteSize( sizeof( Vertex ) )
+            .SetBufferUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopySource | BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( HeapType::eDeviceLocal )
+            .SetCpuAccessType( AccessType::eRead );
+        mBuildPositions->mDescription = rhi::BufferCreateDescription{}
+            .SetName( "RayTracing_BuildPositions" )
+            .SetByteSize( kTriangleIndexCount * kPositionStreamStride )
+            .SetBufferUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopySource |
+                BufferUsageFlagsBits::CopyDest | BufferUsageFlagsBits::AccelStructureBuildInput )
+            .SetHeapType( HeapType::eDeviceLocal )
+            .SetCpuAccessType( AccessType::eRead );
+        mIndices->mDescription = rhi::BufferCreateDescription{}
+            .SetName( "RayTracing_Indices" )
+            .SetByteSize( kTriangleIndexCount * sizeof( u32 ) )
+            .SetBufferUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopySource |
+                BufferUsageFlagsBits::CopyDest | BufferUsageFlagsBits::AccelStructureBuildInput )
+            .SetHeapType( HeapType::eDeviceLocal )
+            .SetCpuAccessType( AccessType::eRead );
     }
 
     static auto AppendSceneBytes( eastl::vector<ubyte> &data, const void *source, usize size ) -> void {
@@ -255,18 +280,29 @@ namespace mikoto::renderer {
         : mDimensions{ dimensions } {
     }
 
+    RayTracingModule::~RayTracingModule() = default;
+
     auto RayTracingModule::RegisterUploadPass( FrameGraph &graph ) -> void {
         RegisterGeometryPreparePass( graph );
         RegisterGeometryTransferPass( graph );
     }
 
     auto RayTracingModule::RegisterGeometryPreparePass( FrameGraph &graph ) -> void {
-        // Allocate an initial buffer for each stream. The upload grows them to fit the scene.
-        mShadingVertexBuffer = CreateUploadBuffer( graph, "RayTracing_Vertices", sizeof( Vertex ) );
-        mAccelerationBuildPositionBuffer = CreateUploadBuffer( graph, "RayTracing_BuildPositions", kTriangleIndexCount * kPositionStreamStride,
-            BufferUsageFlagsBits::AccelStructureBuildInput );
-        mIndexBuffer = CreateUploadBuffer( graph, "RayTracing_Indices", kTriangleIndexCount * sizeof( u32 ),
-            BufferUsageFlagsBits::AccelStructureBuildInput );
+        mShadingVertexBuffer = graph.ImportBuffer(
+            "RayTracing_Vertices",
+            [this] {
+                return mSharedRay ? mSharedRay->mVertices : eastl::shared_ptr<FGSharedBufferStorage>{};
+            } );
+        mAccelerationBuildPositionBuffer = graph.ImportBuffer(
+            "RayTracing_BuildPositions",
+            [this] {
+                return mSharedRay ? mSharedRay->mBuildPositions : eastl::shared_ptr<FGSharedBufferStorage>{};
+            } );
+        mIndexBuffer = graph.ImportBuffer(
+            "RayTracing_Indices",
+            [this] {
+                return mSharedRay ? mSharedRay->mIndices : eastl::shared_ptr<FGSharedBufferStorage>{};
+            } );
 
         graph.RegisterPass(
             "RayTracing_PrepareGeometry",
@@ -278,6 +314,7 @@ namespace mikoto::renderer {
             },
             [this]( CommandContext &context, core::Blackboard & ) {
                 mGeometryUploads.Clear();
+                mPreparedGeometryRevision = 0;
 
                 if ( !mCanTraceFrame || !mGeometryUploadPending ) {
                     return;
@@ -285,8 +322,15 @@ namespace mikoto::renderer {
 
                 try {
                     PrepareGeometryUpload( context );
+                    mPreparedGeometryRevision = mSharedRay->mGeometryRevision;
                 } catch ( const std::exception &error ) {
                     RecordTraceError( error.what() );
+                }
+            } );
+        graph.SetFrameResourceSetup( "RayTracing_PrepareGeometry",
+            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
+                for ( const auto handle: { mShadingVertexBuffer, mAccelerationBuildPositionBuffer, mIndexBuffer } ) {
+                    builder.UseResource( handle, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 }
             } );
     }
@@ -301,17 +345,30 @@ namespace mikoto::renderer {
                 }
             },
             [this]( CommandContext &context, core::Blackboard & ) {
-                if ( !mCanTraceFrame || !mGeometryUploadPending ) {
+                if ( !mCanTraceFrame || !mGeometryUploadPending || mPreparedGeometryRevision != mSharedRay->mGeometryRevision ) {
                     return;
                 }
 
                 mGeometryUploads.Submit( context );
+                mSharedRay->mUploadedRevision = mSharedRay->mGeometryRevision;
                 mAccelerationBuildPending = true;
+            } );
+        graph.SetFrameResourceSetup( "RayTracing_UploadGeometry",
+            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
+                for ( const auto handle: { mShadingVertexBuffer, mAccelerationBuildPositionBuffer, mIndexBuffer } ) {
+                    const bool upload{ mCanTraceFrame && mGeometryUploadPending };
+                    builder.UseResource( handle, upload ? FGPipelineStage::eCopy : FGPipelineStage::eComputeShader,
+                        upload ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
+                }
             } );
     }
 
     auto RayTracingModule::RegisterBuildPass( FrameGraph &graph ) -> void {
-        mSceneAccelerationStructure = graph.Create( FGAccelerationStructureDescription{ "RayTracing_AccelerationStructure" } );
+        mSceneAccelerationStructure = graph.ImportAccelerationStructure(
+            "RayTracing_AccelerationStructure",
+            [this] {
+                return mSharedRay ? mSharedRay->mAcceleration : eastl::shared_ptr<FGSharedAccelerationStorage>{};
+            } );
 
         graph.RegisterPass(
             "RayTracing_BuildAccelerationStructures",
@@ -322,7 +379,7 @@ namespace mikoto::renderer {
                 builder.UseResource( mSceneAccelerationStructure, FGPipelineStage::eAccelStructWrite, FGResourceAccess::eWrite );
             },
             [this]( CommandContext &context, core::Blackboard & ) {
-                if ( !mCanTraceFrame || !mAccelerationBuildPending ) {
+                if ( !mCanTraceFrame || !mAccelerationBuildPending || mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision ) {
                     return;
                 }
 
@@ -330,7 +387,8 @@ namespace mikoto::renderer {
                 // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html#_vk_khr_acceleration_structure
                 try {
                     context.BuildAccelerationStructures( mSceneAccelerationStructure, mAccelerationBuildPositionBuffer,
-                        mIndexBuffer, mPackedScene.mMeshes );
+                        mIndexBuffer, mSharedRay->mPackedScene.mMeshes );
+                    mSharedRay->mBuiltRevision = mSharedRay->mGeometryRevision;
                     mAccelerationBuildPending = false;
                     mGeometryUploadPending = false;
                 } catch ( const std::exception &error ) {
@@ -680,9 +738,9 @@ namespace mikoto::renderer {
             mGeometryUploads.Copy( handle, 0, values.data(), bytes );
         } };
 
-        upload( mShadingVertexBuffer, mPackedScene.mVertices );
-        upload( mAccelerationBuildPositionBuffer, mPackedScene.mBuildPositions );
-        upload( mIndexBuffer, mPackedScene.mIndices );
+        upload( mShadingVertexBuffer, mSharedRay->mPackedScene.mVertices );
+        upload( mAccelerationBuildPositionBuffer, mSharedRay->mPackedScene.mBuildPositions );
+        upload( mIndexBuffer, mSharedRay->mPackedScene.mIndices );
     }
 
     auto RayTracingModule::PrepareFrameUpload( CommandContext &context ) -> void {
@@ -719,9 +777,9 @@ namespace mikoto::renderer {
 
         // Camera movement never repacks the scene. Avoid gathering millions of
         // unchanged world positions just to update the previous camera matrix.
-        history.mPositions.resize( mPackedScene.mVertices.size() );
-        for ( core::usize index{}; index < mPackedScene.mVertices.size(); ++index ) {
-            history.mPositions[index] = mPackedScene.mVertices[index].mPosition;
+        history.mPositions.resize( mSharedRay->mPackedScene.mVertices.size() );
+        for ( core::usize index{}; index < mSharedRay->mPackedScene.mVertices.size(); ++index ) {
+            history.mPositions[index] = mSharedRay->mPackedScene.mVertices[index].mPosition;
         }
         history.mGeometryRevision = mGeometryRevision;
         history.mTopologyRevision = mTopologyRevision;
@@ -796,14 +854,14 @@ namespace mikoto::renderer {
     auto RayTracingModule::ResolveSceneTextures( CommandContext &context ) const -> eastl::vector<ubyte> {
         // Keep local texture indices in the cached scene. Resolve graph descriptors each frame.
         eastl::vector<u32> textureIndices{};
-        textureIndices.reserve( mPackedScene.mTextures.size() );
+        textureIndices.reserve( mSharedRay->mPackedScene.mTextures.size() );
 
-        for ( const auto &texture: mPackedScene.mTextures ) {
+        for ( const auto &texture: mSharedRay->mPackedScene.mTextures ) {
             const auto handle{ context.ImportSampledTexture( texture ) };
             textureIndices.push_back( context.UseImportedTexture( handle ) );
         }
 
-        auto data{ mPackedScene.mSceneData };
+        auto data{ mSharedRay->mPackedScene.mSceneData };
         SceneHeader header{};
         std::memcpy( &header, data.data(), sizeof( header ) );
 
@@ -866,7 +924,7 @@ namespace mikoto::renderer {
         mFrameConstants.mOcclusion = glm::uvec4{ IsOcclusionActive(),
             mConfiguration.mAoSamplesPerFrame, mAccumulatedOcclusionSamples, mConfiguration.mUseCosineWeightedAoSampling };
         mFrameConstants.mOcclusionMaxDistance = mConfiguration.mAoMaxDistance > 0.0f ? mConfiguration.mAoMaxDistance : 1e30f;
-        mFrameConstants.mLightDistribution = mPackedScene.mLightDistribution;
+        mFrameConstants.mLightDistribution = mSharedRay->mPackedScene.mLightDistribution;
         mFrameConstants.mMaterialSampler = context.PushSampler( mMaterialSampler );
         mFrameConstants.mAtmosphereSampler = context.PushSampler( mAtmosphereSampler );
         mFrameConstants.mSceneIndex = context.PushSRV( mSceneAccelerationStructure );
@@ -939,7 +997,7 @@ namespace mikoto::renderer {
         mPathMaxSamples = glm::clamp( mPathMaxSamples, 1u, 1048576u );
     }
 
-    auto RayTracingModule::Prepare( FrameGraph &, const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
+    auto RayTracingModule::Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
         rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void {
         mCanTraceFrame = false;
         // Ordinary camera motion keeps the previous rendered view. A different
@@ -973,7 +1031,22 @@ namespace mikoto::renderer {
 
         try {
             PrepareView( *camera, environmentScale, exposure, gamma );
+            auto state{ scene ? scene->GetRenderState() :
+                                mWorldState && !mWorldState->GetGeometry().mSharedCache ? mWorldState : core::Ref<WorldRenderState>::New() };
+            if ( mWorldState != state ) {
+                mWorldState = eastl::move( state );
+                mSharedRay = &mWorldState->GetRayTracing();
+                mPreviousPositions = {};
+                mReconstructionPositions = {};
+                mReconstructionHistoryValid = false;
+                mGeometryRevision = 0;
+                ++mTopologyRevision;
+            }
+            // ForwardRenderer records this view immediately after preparation.
+            // Current geometry is shared; previous rendered positions stay per view.
             PrepareScene( scene, environment );
+            mGeometryUploadPending = mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision;
+            mAccelerationBuildPending = mSharedRay->mBuiltRevision != mSharedRay->mGeometryRevision;
             mCanTraceFrame = true;
             mLastTraceError.clear();
         } catch ( const std::exception &error ) {
@@ -1178,23 +1251,25 @@ namespace mikoto::renderer {
             Hash( inputs.mHash, texture.GetPtr() );
         }
 
-        if ( !mPackedScene.mIndices.empty() && inputs.mHash == mPackedSceneHash ) {
-            return;
+        if ( mSharedRay->mPackedScene.mIndices.empty() || inputs.mHash != mSharedRay->mPackedSceneHash ) {
+            mSharedRay->mPackedScene = PackScene( inputs );
+            ++mSharedRay->mGeometryRevision;
+            mSharedRay->mPackedSceneHash = inputs.mHash;
         }
 
+        // A newly executing view must observe current geometry even when another
+        // view already packed/uploaded it. Previous-position history remains local.
+        if ( mGeometryRevision == mSharedRay->mGeometryRevision ) {
+            return;
+        }
         const bool topologyChanged{ inputs.mTopologyHash != mTopologyHash || scene != mDenoiserScene };
-        mPackedScene = PackScene( inputs );
-        // This revision advances on a repack, independently of camera/history
-        // resets, so static views keep their existing previous-position buffers.
-        ++mGeometryRevision;
+        mGeometryRevision = mSharedRay->mGeometryRevision;
         if ( topologyChanged ) {
             mReconstructionHistoryValid = false;
             ++mTopologyRevision;
         }
         mTopologyHash = inputs.mTopologyHash;
         mDenoiserScene = scene;
-        mGeometryUploadPending = true;
-        mPackedSceneHash = inputs.mHash;
 
         ResetAccumulation();
     }
@@ -1238,7 +1313,7 @@ namespace mikoto::renderer {
             const auto videoData{ videoComponent ? videoComponent->GetRenderData() : VideoRenderDataHandle{} };
             const auto videoMaterial{ videoData ? videoData->GetMaterial() : material::MaterialHandle{} };
             const auto *capture{ registry.try_get<scene::TextureRenderComponent>( entity ) };
-            const auto capturedMaterial{ capture ? capture->GetMaterial() : material::MaterialHandle{} };
+            const auto capturedMaterial{ capture ? capture->GetViewMaterial() : material::MaterialHandle{} };
             auto renderMaterial{ capturedMaterial ? capturedMaterial : videoMaterial ? videoMaterial
                                                                                      : material.GetMaterialReference() };
             auto *physical{ dynamic_cast<material::SurfaceMaterial *>( renderMaterial.GetPtr() ) };
@@ -1543,7 +1618,7 @@ namespace mikoto::renderer {
     auto RayTracingModule::PackSceneMeshes( GeometryData &next, eastl::span<const MeshInstance> instances,
         eastl::vector<Material> &materials ) -> void {
         ankerl::unordered_dense::map<const material::SurfaceMaterial *, u32> materialSlots{};
-        mPackedMeshCache.resize( instances.size() );
+        mSharedRay->mPackedMeshCache.resize( instances.size() );
 
         usize meshSlot{};
 
@@ -1581,7 +1656,7 @@ namespace mikoto::renderer {
                 }
             }
 
-            auto &cached{ mPackedMeshCache[meshSlot++] };
+            auto &cached{ mSharedRay->mPackedMeshCache[meshSlot++] };
             u64 vertexHash{ instance.mShapeRevision };
             Hash( vertexHash, instance.mTransform );
             Hash( vertexHash, materialIndex );

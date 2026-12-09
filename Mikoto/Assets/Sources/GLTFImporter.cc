@@ -1207,8 +1207,7 @@ namespace mikoto::asset {
             const auto& image{ model.images[i] };
 
             if ( const auto* uri{ std::get_if<fastgltf::sources::URI>( &image.data ) } ) {
-                const auto path{ uri->uri->path() };
-                paths[i] = filesystem::Path{ eastl::string_view{ path.data(), path.size() } };
+                paths[i] = filesystem::Path{ uri->uri->fspath() };
                 continue;
             }
 

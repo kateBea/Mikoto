@@ -31,14 +31,6 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
-    auto CommandContext::CachedBottomLevel::CanReuse( const FGAccelerationGeometry &geometry,
-        const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool {
-        return geometry.mRevision && mRevision == geometry.mRevision && mStructure &&
-               mFirstIndex == geometry.mFirstIndex && mIndexCount == geometry.mIndexCount &&
-               mVertexCount == geometry.mVertexCount && mVertexStride == geometry.mVertexStride &&
-               mVertices.GetPtr() == vertices.GetPtr() && mIndices.GetPtr() == indices.GetPtr();
-    }
-
     /**
      * @brief Maps a graph stage to synchronization stages.
      * @param state Frame-graph pipeline stage.
@@ -135,7 +127,9 @@ namespace mikoto::renderer {
             case FGPipelineStage::eRenderTarget:
                 return BAccessFlags::ColorAttachmentRead | BAccessFlags::ColorAttachmentWrite;
             case FGPipelineStage::eDepthTarget:
-                return BAccessFlags::DepthStencilRead | BAccessFlags::DepthStencilWrite;
+                // Read-only depth attachments test existing depth without writing it.
+                // Their access mask must agree with DepthStencilReadOnly layout.
+                return writes ? BAccessFlags::DepthStencilRead | BAccessFlags::DepthStencilWrite : BAccessFlags::DepthStencilRead;
             case FGPipelineStage::eCopy:
                 return writes ? BAccessFlags::TransferWrite : BAccessFlags::TransferRead;
             case FGPipelineStage::eResolve:
@@ -353,7 +347,9 @@ namespace mikoto::renderer {
             indexBuffer = mResourceManager->Get( indices.mHandle ).mResource;
         }
 
-        auto &cached{ mBottomLevelCache[handle.mHandle] };
+        auto &resource{ mResourceManager->Get( handle.mHandle ) };
+        auto &cached{ resource.mSharedAcceleration ? resource.mSharedAcceleration->mBottomLevels :
+                                                    mBottomLevelCache[handle.mHandle] };
         cached.resize( geometries.size() );
 
         rhi::AccelStructureCreateDescription top{
@@ -469,7 +465,7 @@ namespace mikoto::renderer {
             }
 
             auto *deviceResource{ core::checked_cast<renderer::rhi::DeviceObject *>( resource.mResource.GetPtr() ) };
-            const auto &history{ resource.mBarrierHistory };
+            const auto &history{ resource.GetBarrierHistory() };
             auto layoutBefore{ history.mLayout };
             auto stageBefore{ history.mStages };
             auto accessBefore{ history.mAccess };
@@ -559,7 +555,7 @@ namespace mikoto::renderer {
         // Publish only after recording. Compilation and skipped passes must not
         // advance either the layout or its access history.
         for ( auto &pending: pendingStates ) {
-            pending.mResource->mBarrierHistory = pending.mHistory;
+            pending.mResource->GetBarrierHistory() = pending.mHistory;
         }
     }
 
@@ -892,13 +888,20 @@ namespace mikoto::renderer {
 
     auto CommandContext::Copy( FGTextureHandle source, const renderer::rhi::TextureSlice &sourceSlice, FGTextureHandle destination, const renderer::rhi::TextureSlice &destinationSlice ) -> void {
         MKT_BEGIN_PROFILER();
+
         MKT_ASSERT( source.mHandle != destination.mHandle, "Whole-resource copy barriers require distinct textures" );
-        MKT_ASSERT( sourceSlice.mWidth == destinationSlice.mWidth && sourceSlice.mHeight == destinationSlice.mHeight && sourceSlice.mDepth == destinationSlice.mDepth,
+
+        MKT_ASSERT(
+            sourceSlice.mWidth == destinationSlice.mWidth &&
+            sourceSlice.mHeight == destinationSlice.mHeight &&
+            sourceSlice.mDepth == destinationSlice.mDepth,
             "Texture copies require equally sized regions; resampling belongs in a shader pass" );
+
         mCommands->Copy( CacheResource( source ), sourceSlice, CacheResource( destination ), destinationSlice );
     }
 
     auto CommandContext::BuildAccelerationStructure( rhi::AccelStructureHandle structure ) -> void {
+        MKT_BEGIN_PROFILER();
         mCommands->Build( structure.GetPtr() );
     }
 
@@ -919,6 +922,8 @@ namespace mikoto::renderer {
 
     auto CommandContext::CacheGpuDeviceAddress( FGBufferHandle handle ) -> rhi::DeviceAddress {
         MKT_BEGIN_PROFILER();
+        // PrepareWorld and other views can replace storage before recording.
+        RefreshBufferCaches();
 
         MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
 
@@ -935,6 +940,7 @@ namespace mikoto::renderer {
 
     auto CommandContext::CacheResource( FGBufferHandle handle ) -> renderer::rhi::IBuffer * {
         MKT_BEGIN_PROFILER();
+        RefreshBufferCaches();
 
         MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
 

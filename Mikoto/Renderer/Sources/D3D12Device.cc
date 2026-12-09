@@ -2757,9 +2757,17 @@ namespace mikoto::renderer::d3d12 {
 
         // Depth stencil. Provide it if available
         Texture* pDepthTexture{ core::checked_cast<Texture*>( state.mDepthTarget.mRenderTarget.GetPtr() ) };
-        D3D12_CPU_DESCRIPTOR_HANDLE dsvHandler{ pDepthTexture ? deviceResources->mDepthStencilViewHeap->GetCpuHandle( pDepthTexture->GetDsvDescriptorIndex( state.mDepthTarget.mSubresourceSet ) ) : D3D12_CPU_DESCRIPTOR_HANDLE{} };
+        D3D12_CPU_DESCRIPTOR_HANDLE dsvHandler{};
 
         if ( pDepthTexture ) {
+            // GBuffer, shading and overlays reuse depth without writing it.
+            // Match the graph's recorded layout with a read-only DSV as well.
+            // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#layout-access-compatibility
+            const auto depthUsage{ GetTextureUsage( pDepthTexture, state.mDepthTarget.mSubresourceSet ) };
+            const bool readOnly{ depthUsage && depthUsage->mLayout == rhi::TextureLayoutBits::DepthStencilReadOnly };
+            dsvHandler = deviceResources->mDepthStencilViewHeap->GetCpuHandle(
+                pDepthTexture->GetDsvDescriptorIndex( state.mDepthTarget.mSubresourceSet, readOnly ) );
+
             if ( state.mDepthTarget.mLoadOp == renderer::rhi::LoadOp::eClear || state.mDepthTarget.mLoadOp == renderer::rhi::LoadOp::eDontCare ) {
                 const bool partial{ isPartialClear( pDepthTexture, state.mDepthTarget.mSubresourceSet.mBaseMipLevel ) };
                 const auto flags{ rhi::GetFormatInfo( pDepthTexture->GetFormat() ).mHasStencil

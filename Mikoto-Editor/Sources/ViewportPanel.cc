@@ -52,6 +52,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
+#include <Application/AnimationAssignment.hh>
 #include <Layers/EditorLayer.hh>
 
 #include <Logging/Logger.hh>
@@ -407,6 +408,7 @@ namespace mikoto::editor {
             return;
         }
 
+        UpdateAnimationDrop();
         ApplyPickingResult();
         DrawSceneAnnotations();
 
@@ -808,6 +810,9 @@ namespace mikoto::editor {
         mBoxScene = nullptr;
         mBoxDragged = mPickRectangle = mPickAppend = false;
 
+        mAnimationDropPath = {};
+        mAnimationDropWorld = {};
+        mPickForAnimation = false;
         mTexturePickPending = mPickForTexture = false;
         mMaterialPickPending = mPickForMaterial = mMaterialDelivered = false;
 
@@ -834,6 +839,20 @@ namespace mikoto::editor {
                 mPickScene == mEditorState->mActiveScene &&
                 mPickRevision == mEditorState->GetRevision() ) {
                 auto *selected{ *result ? mEditorState->mActiveScene->FindByID( *result ) : nullptr };
+                if ( mPickForAnimation ) {
+                    const auto path{ mAnimationDropPath };
+                    mAnimationDropPath = {};
+                    mAnimationDropWorld = {};
+                    mPickForAnimation = false;
+                    mPickScene = nullptr;
+                    if ( selected ) {
+                        ApplyActorAnimationDrop( *mEditorState, selected->GetComponent<scene::TagComponent>().GetGuid(), path );
+                    }
+                    else {
+                        mEditorState->mAnimationAssignments.SetMessage( "Drop the animation onto a character." );
+                    }
+                    return;
+                }
                 if ( mPickForMaterial ) {
                     mMaterialPickPending = mPickForMaterial = false;
                     mMaterialTargetID = selected && selected->HasComponent<scene::MeshComponent>() ? *result : 0;
@@ -1291,6 +1310,50 @@ namespace mikoto::editor {
             draw->AddRectFilled( minimum, maximum, ImGui::GetColorU32( ImVec4{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 0.18f * mBoxOpacity } ), 4.0f );
             draw->AddRect( minimum, maximum, ImGui::GetColorU32( ImVec4{ 0.0f, 0.0f, 0.0f, mBoxOpacity } ), 4.0f, 1.5f );
             draw->PopClipRect();
+        }
+    }
+
+    auto ViewportPanel::UpdateAnimationDrop() -> void {
+        const auto *payload{ ImGui::GetDragDropPayload() };
+        if ( mAnimationDropWorld && ( mAnimationDropWorld.GetPtr() != mEditorState->mActiveScene ||
+             mEditorState->mRuntimeActive || mPickRevision != mEditorState->GetRevision() ||
+             ImGui::IsKeyPressed( ImGuiKey_Escape ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) ||
+             ( payload && !payload->IsDataType( kAnimationDragPayload ) ) ) ) {
+            CancelPicking();
+        }
+        if ( !mEditorState->HasWorkspace() || mEditorState->mRuntimeActive || !mEditorState->mEditorRenderer ) {
+            return;
+        }
+        const ImRect image{
+            { mViewport.mX, mViewport.mY },
+            { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight },
+        };
+        if ( !mPickingBlockedByOverlay && ImGui::BeginDragDropTargetCustom( image, ImGui::GetID( "ViewportAnimationTarget" ) ) ) {
+            if ( const auto *drop{ ImGui::AcceptDragDropPayload( kAnimationDragPayload ) };
+                 drop && drop->Data && drop->DataSize > 1 &&
+                 static_cast<const char *>( drop->Data )[drop->DataSize - 1] == 0 ) {
+                CancelPicking();
+                mAnimationDropPath = filesystem::Path{ static_cast<const char *>( drop->Data ) };
+                mAnimationDropWorld = scene::WorldHandle{ mEditorState->mActiveScene };
+                const auto mouse{ ImGui::GetMousePos() };
+                mAnimationDropViewport = renderer::ReadPixelViewportInfo{
+                    .mX = mouse.x,
+                    .mY = mouse.y,
+                    .mViewportX = mViewport.mX,
+                    .mViewportY = mViewport.mY,
+                    .mViewportWidth = mViewport.mWidth,
+                    .mViewportHeight = mViewport.mHeight,
+                };
+                mPickRevision = mEditorState->GetRevision();
+            }
+            ImGui::EndDragDropTarget();
+        }
+        // Freeze the release position and use the normal asynchronous GPU pick.
+        // Retry a busy readback slot without a CPU wait or changing selection.
+        if ( mAnimationDropWorld && !mPickForAnimation &&
+             mEditorState->mEditorRenderer->RequestPick( mAnimationDropViewport ) ) {
+            mPickForAnimation = true;
+            mPickScene = mAnimationDropWorld.GetPtr();
         }
     }
 
@@ -2333,8 +2396,9 @@ namespace mikoto::editor {
                     text::SetScreenTextModel( screenText->GetScreenPlacement(), local );
                 }
                 else {
-                    mEditorState->mTransformEditRejected = !mEditorState->mActiveScene->SetLocalTransform(
+                    mEditorState->mActiveScene->SetLocalTransform(
                         currentSelection->GetComponent<scene::TagComponent>().GetGuid(), local, mEditorState->mTransformChildren );
+                    mEditorState->mTransformEditRejected = currentSelection->GetComponent<scene::TransformComponent>().GetTransform() != local;
                 }
             }
         }

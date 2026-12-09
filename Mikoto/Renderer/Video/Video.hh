@@ -29,8 +29,7 @@ namespace mikoto::renderer {
         rhi::BufferHandle mBuffer{};
         eastl::vector<rhi::BufferRange> mPictures{};
 
-        MKT_NODISCARD static auto Create( const core::Ref<asset::VideoClip>& clip,
-            rhi::IVideoDecoder* decoder ) -> core::Ref<VideoBitstream>;
+        MKT_NODISCARD static auto Create( const core::Ref<asset::VideoClip>& clip, rhi::IVideoDecoder* decoder ) -> core::Ref<VideoBitstream>;
     };
 
     struct DecodedVideoFrame final : public core::ReferenceCounted<DecodedVideoFrame> {

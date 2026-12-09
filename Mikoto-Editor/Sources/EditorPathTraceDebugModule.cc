@@ -136,7 +136,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorPathTraceDebugModule::OnUpdate( float ) -> void {
+    auto EditorPathTraceDebugModule::OnUpdate( float timeStep ) -> void {
         if ( !imgui::BeginWindow( imgui::widget::LocalizedLabel( "editor_path_trace_debug_module_path_tracing_showcase", "Path Tracing Showcase" ).c_str() ) ) {
             ImGui::End();
             return;
@@ -162,7 +162,8 @@ namespace mikoto::editor {
             ImGui::Text( MKT_LOC( "editor_path_trace_debug_module_samples" ).c_str(), mRenderer->GetPathSampleCount() );
 
             try {
-                mRenderer->Render( mScene.get() );
+                mRenderer->PrepareWorld( mScene.get() );
+                mRenderer->Render( timeStep );
                 const auto& error{ mRenderer->GetRayTracingError() };
 
                 if ( !error.empty() ) {

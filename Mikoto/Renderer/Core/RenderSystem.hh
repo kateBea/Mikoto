@@ -68,7 +68,6 @@ namespace mikoto::renderer {
 
         auto PrepareFrame() -> void;
         auto SubmitFrame() -> void;
-
         auto PresentFrame() -> void;
 
         auto PrepareSlangSession( SlangCompilerContext &context ) -> void;
@@ -96,6 +95,7 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto AcquireVideoBitstream( const core::Ref<asset::VideoClip> &clip, rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
 
+        ~RenderSystem() override;
     private:
         // [Internal usage]
         auto InitContext() -> void;
@@ -110,8 +110,11 @@ namespace mikoto::renderer {
         renderer::rhi::RefreshRate mRefreshRate{ renderer::rhi::RefreshRate::eSync };
 
         eastl::unique_ptr<RenderContext> mContext{};
-        ankerl::unordered_dense::map<const asset::VideoClip*, core::Ref<VideoBitstream>> mVideoBitstreams{};
         eastl::unique_ptr<imgui::ImGuiService> mImguiService{};
+        ankerl::unordered_dense::map<const asset::VideoClip*, core::Ref<VideoBitstream>> mVideoBitstreams{};
+
+        // TODO: Offload slang stuff to the application not everyone will be using it, GLSL and HLSL are
+        // often used.
 
         // Shared Slang object graphs are non-reentrant. Every leased slot owns
         // its own global session, including the normal and precise vertex sessions.
@@ -119,15 +122,15 @@ namespace mikoto::renderer {
         eastl::vector<eastl::unique_ptr<SlangCompilerContext>> mSlangCompilers{};
 
         std::mutex mSlangMutex{};
-        static constexpr core::usize kMaximumCompilerContexts{ 15 };
         core::usize mSlangSessionLimit{ 1 };
         std::condition_variable mSlangAvailable{};
+        static constexpr core::usize kMaximumCompilerContexts{ 15 };
 
-        std::chrono::steady_clock::time_point mCpuFrameStart{};
-        core::f64 mCpuPrepareMilliseconds{};
         core::f64 mCpuFrameMilliseconds{};
-        bool mCpuFrameActive{};
+        core::f64 mCpuPrepareMilliseconds{};
+        std::chrono::steady_clock::time_point mCpuFrameStart{};
 
+        bool mCpuFrameActive{ false };
         bool mSlangStopping{ true };
         bool mEnableImGui{ false };
     };

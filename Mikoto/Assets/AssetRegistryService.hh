@@ -150,6 +150,8 @@ namespace mikoto::asset {
         auto ReloadScriptSource( const filesystem::Path& path ) -> void;
         auto ReloadModel( const AssetRef<Model>& reference ) -> void;
         auto SaveParticleEffect( const ParticleEffect& effect, const filesystem::Path& path ) -> void;
+        /** Saves a baked animation and invalidates cached requests for its previous revision. */
+        auto SaveAnimation( const Animation &animation, const filesystem::Path &path ) -> void;
  
         MKT_NODISCARD auto GetMetadata( AssetID id ) const -> const AssetMetadata *;
 
@@ -352,6 +354,11 @@ namespace mikoto::asset {
                 return resource ? core::Ref<T>::New( eastl::move( resource ) ) : core::Ref<T>{};
             } 
             else if constexpr ( eastl::is_same_v<T, Animation> || eastl::is_same_v<T, Skeleton> ) {
+                if constexpr ( eastl::is_same_v<T, Animation> ) {
+                    if ( description.mPath.GetNormalizedExtension() == "mktanim" ) {
+                        return core::Ref<T>::New( description );
+                    }
+                }
                 auto model{ LoadAsset<Model>( description.mPath ) };
                 return core::Ref<T>::New( eastl::move( model ), description );
             } 

@@ -218,9 +218,18 @@ namespace mikoto::renderer {
         bool mFrameResources{};
     };
 
+    using FGResourcePreparationCallback = eastl::function<void( FGResourcePreparationContext &, core::Blackboard & )>;
+
     class FrameGraph final {
     public:
         explicit FrameGraph( rhi::IGpuDevice *device, asset::ShaderLibrary *shaderLibrary );
+
+        /** Resolves imports and cooks CPU data before rendering, without GPU commands.
+         * Buffer replacements retain the graph's normal retirement and access history.
+         * @param prepare Callback for CPU extraction and resource sizing. Uploads and
+         * compute work must remain in passes executed by Execute().
+         */
+        auto PrepareResources( const FGResourcePreparationCallback &prepare ) -> void;
 
         auto Compile() -> void;
         auto Execute() -> void;
@@ -235,8 +244,24 @@ namespace mikoto::renderer {
         /** Refreshes only concrete resource declarations before each Execute().
          * The callback must not allocate graph pipelines or record GPU commands.
          * Imports are retained through the graph submission and retired by fence.
+         * A frame declaration overrides the static access for the same handle;
+         * static dependency edges remain, including CPU preparation ordering.
+         * This registers the initial setup; use AddFrameResourceSetup to extend it.
+         *
+         * @param passName Existing pass with no frame-resource setup registered yet.
+         * @param setup Nonempty callback declaring this pass's per-frame resource uses.
          */
         auto SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
+
+        /** Appends per-frame declarations while preserving existing setup callbacks.
+         * Callbacks run in registration order with one builder, so their resource
+         * uses are combined before dependency ordering and barrier generation.
+         * The same declaration-only restrictions as SetFrameResourceSetup apply.
+         *
+         * @param passName Existing pass whose per-frame declarations are extended.
+         * @param setup Nonempty callback; it may be the first setup for the pass.
+         */
+        auto AddFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
 
         auto DumpHierarchy() -> void;
 
@@ -262,6 +287,27 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ImportTexture( const filesystem::Path &path ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle handle ) -> FGBufferHandle;
+
+        /** Imports world-owned backing through a source resolved before each Execute.
+         * The handle and pass declarations remain stable across world changes and arena
+         * growth. Descriptors retire by this graph's fence; access history stays shared.
+         * Sources must not register graph work. An empty source result represents an
+         * inactive feature; its passes must skip resource access until it becomes ready.
+         *
+         * @param name Label for graph diagnostics.
+         * @param source Returns current backing and its creation metadata; storage is created lazily.
+         * @return Graph-local handle whose backing is refreshed automatically.
+         */
+        MKT_NODISCARD auto ImportBuffer( eastl::string_view name, FGBufferImportSource source ) -> FGBufferHandle;
+
+        /** Imports shared traversal data, including its retained BLAS cache.
+         *
+         * @param name Label for graph diagnostics.
+         * @param source Returns current traversal storage; its build pass publishes the TLAS.
+         * @return Graph-local handle refreshed before execution, without creating an AS.
+         */
+        MKT_NODISCARD auto ImportAccelerationStructure( eastl::string_view name,
+            FGAccelerationImportSource source ) -> FGAccelerationStructureHandle;
 
         // TODO: Explore multilayered textures, this could be interesting for bloom which
         // due to resource usage limitations it implies multiple passes on same resources but different usages.
@@ -375,7 +421,7 @@ namespace mikoto::renderer {
         auto RecordGraphicsCommands() -> void;
         auto PrepareFrameResources() -> void;
         auto BuildFramePassOrder() -> void;
-        auto SubmitFrameResourceBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void;
+        auto SubmitResourceBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void;
         auto RetireFrameImports() -> void;
 
         auto SubmitRecordedCommands() -> void;

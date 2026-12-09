@@ -869,12 +869,13 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::Write( renderer::rhi::ITexture *target, const void *data, core::usize byteSize ) -> void {
+        MKT_BEGIN_PROFILER();
+
         RetainResource( target );
 
-        MKT_BEGIN_PROFILER();
         //https://eatplayhate.me/2013/09/29/d3d11-texture-update-costs/
-
         ID3D11Resource *texture{ *core::checked_cast<Texture *>( target ) };
+        
         for ( const auto &region: rhi::GetTextureUploadRegions( *target, byteSize ) ) {
             const UINT subresource{ region.mLayer * target->GetMipLevelCount() + region.mMip };
             mDeviceContextDeferred->UpdateSubresource( texture, subresource, nullptr,
@@ -884,6 +885,7 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::Copy( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void {
+    
     }
 
     auto CommandList::Resolve( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void {

@@ -17,16 +17,15 @@
 
 #pragma once
 
-#include "base/Animation_Helpers.slang"
 #include "base/Base.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/Animation_Helpers.slang"
 #include "base/ShadowMap_Helpers.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( ShadowDrawParams, parameters );
 
 [shader( "vertex" )]
 ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID, uint baseInstance : SV_StartInstanceLocation ) {
-
     uint instance = instanceID + baseInstance;
     MeshGeometryInfo mesh = LoadMeshGeometry( parameters.mGeometry, instance );
 

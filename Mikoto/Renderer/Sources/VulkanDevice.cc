@@ -1071,7 +1071,7 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Device::GetAllocator() -> GpuMemoryAllocator * {
-        return core::checked_cast<GpuMemoryAllocator *>( mGpuAllocator.get() );
+        return core::checked_cast<GpuMemoryAllocator*>( mGpuAllocator.get() );
     }
 
     auto Device::GetQueue( renderer::rhi::QueueType type ) -> renderer::rhi::IQueue * {

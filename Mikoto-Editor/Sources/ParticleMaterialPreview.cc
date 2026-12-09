@@ -181,7 +181,8 @@ namespace mikoto::editor {
         mCamera.LookAt( target + settings.mDistance * cameraOffset, target );
 
         simulator.Update( glm::clamp( timeStep, 0.0f, 0.1f ), emitterWorld, 1 );
-        mRenderer->Render( mScene.get() );
+        mRenderer->PrepareWorld( mScene.get() );
+        mRenderer->Render( timeStep );
 
         return mRenderer->GetFinalImage();
     }

@@ -27,38 +27,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
-#include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
-#include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
-#include <Renderer/ForwardRenderer/Passes/CpuPathTraceModule.hh>
-#include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
-#include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
-#include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
-#include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GuiModule.hh>
-#include <Renderer/ForwardRenderer/Passes/HelperModule.hh>
-#include <Renderer/ForwardRenderer/Passes/IndirectLightingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/MaterialModule.hh>
-#include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/OutlineModule.hh>
-#include <Renderer/ForwardRenderer/Passes/ParticleSimulationModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PathTracingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
-#include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/ShaderToyModule.hh>
-#include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
-#include <Renderer/ForwardRenderer/Passes/VideoModule.hh>
-#include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
-#include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
-#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
+#include <Renderer/Core/WorldViewState.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -72,12 +41,14 @@ namespace mikoto::renderer {
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
 
-        auto Render( const scene::World *scene ) -> void override;
+        auto PrepareWorld( const scene::World *world ) -> void override;
+        auto Render( core::f32 timeStep ) -> void override;
 
         auto SetMainCamera( const scene::SceneCamera *camera ) -> void override;
         auto SetCullingDebugCamera( const scene::Camera *camera ) -> void override;
         auto SetEditorOverlaysEnabled( bool enabled ) -> void override;
         auto SetInfoOverlayEnabled( bool enabled ) -> void override;
+        auto SetOutputForPreview( bool preview ) -> void override;
         auto SetClearColor( const rhi::Color &color ) -> void override;
 
         auto SetTonemapType( ToneMapper type ) -> void override;
@@ -100,9 +71,6 @@ namespace mikoto::renderer {
 
         auto SetRenderBackground( SceneBackgroundType bg ) -> void override;
 
-        /** @brief Selects the highest supported scene sample count at or below the request.
-         * Construction and settings changes use the same device capability check.
-         */
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
         auto SetRenderResolution( rhi::RenderResolution resolution ) -> void;
 
@@ -111,21 +79,21 @@ namespace mikoto::renderer {
         auto SetArmatureDebugMode( ArmatureDebugMode mode ) -> void override;
         auto SetOutlineStyle( const core::float4 &color, core::f32 width ) -> void;
         auto SetTextureDropHover( core::u32 id ) -> void override;
-        MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics override;
-
-        MKT_NODISCARD auto GetBloomSettings() -> BloomSettings & override;
 
         auto ResetPathAccumulation() -> void override;
         auto InvalidateSceneOutput() -> void override;
         auto ApplySettings( SceneRenderSettings settings ) -> void override;
 
-        MKT_NODISCARD auto GetPhysicsDebugSettings() -> physics::PhysicsDebugDrawSettings & override;
-        MKT_NODISCARD auto GetSceneVolumeSettings() -> SceneVolumeSettings & override;
-
         auto DisablePass( eastl::string_view passName ) -> void;
         auto EnablePass( eastl::string_view passName ) -> void;
 
         auto CancelPick() -> void override;
+
+        MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics override;
+        MKT_NODISCARD auto GetBloomSettings() -> BloomSettings & override;
+
+        MKT_NODISCARD auto GetPhysicsDebugSettings() -> physics::PhysicsDebugDrawSettings & override;
+        MKT_NODISCARD auto GetSceneVolumeSettings() -> SceneVolumeSettings & override;
 
         MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
         MKT_NODISCARD auto GetPathSampleCount() const -> core::u32 override;
@@ -163,6 +131,7 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl & override;
         MKT_NODISCARD auto HasFrameGraph() const -> bool override;
+        MKT_NODISCARD auto IsRenderAvailable() const -> bool override;
 
         MKT_NODISCARD auto GetPassList() const -> const ankerl::unordered_dense::map<eastl::string, FrameGraphPass> &;
         MKT_NODISCARD auto GetPassStatistics() const -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & override;
@@ -176,22 +145,15 @@ namespace mikoto::renderer {
         auto RestoreRenderStateSettings() -> void;
 
         auto RegisterPathTracingPasses() -> void;
-
         auto RegisterRasterPasses() -> void;
 
         auto BindGeometryManagers() -> void;
 
         auto ConfigureSharedExecutionPolicies() -> void;
-
         auto ClearMaterialRequirementCache() -> void;
 
-        // Refreshes binding membership, then queries each unique material only
-        // when its existing RevisionTracked revision changes.
-        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
         auto UpdateRenderRequirements( const scene::World *scene ) -> void;
-        MKT_NODISCARD auto RebuildRenderState() -> bool;
         auto BindSceneToPasses( const scene::World *scene ) -> bool;
-        MKT_NODISCARD auto GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6>;
         auto PreparePathTracingFrame( const scene::World *scene, const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool;
         auto PrepareRasterFrame( const scene::World *scene, const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void;
 
@@ -199,93 +161,21 @@ namespace mikoto::renderer {
         auto ApplyFrameSettings() -> void;
         auto PrepareSurfaceEnvironmentFrame( const scene::World *scene, bool atmosphereChanged ) -> void;
 
+        // Refreshes binding membership, then queries each unique material only
+        // when its existing RevisionTracked revision changes.
+        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
+        MKT_NODISCARD auto GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6>;
+        MKT_NODISCARD auto RebuildRenderState() -> bool;
+
         // A missing size means NGX is still warming/busy; retain the current
         // image and retry without blocking the render thread.
         MKT_NODISCARD auto GetRequestedTraceDimensions() -> eastl::optional<core::uint2>;
 
     private:
-        rhi::IGpuDevice *mDevice{};
-        const scene::World *mLastRenderedScene{};
-        core::u64 mVideoRevision{};
-        asset::ShaderLibrary *mShaderLibrary{};
-
-        rhi::RenderResolution mTargetResolution{ rhi::RenderResolution::e1080P };
-        rhi::ViewportConvention mViewportConvention{ rhi::ViewportConvention::eRightHanded_OriginBottomLeft };
-
-        struct RenderState {
-            explicit RenderState( rhi::RenderResolution resolution );
-            RenderState( rhi::RenderResolution viewportResolution, core::uint2 traceDimensions );
-
-            rhi::RenderResolution mTargetResolution;
-            // Only transport and its denoiser use the SDK-selected input size.
-            // Picking, overlays, prepass and presentation keep viewport dimensions.
-            core::uint2 mTraceDimensions;
-            rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
-            ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
-            bool mCascadedShadowsEnabled{ true };
-            DenoiserSettings mDenoiserSettings{};
-
-            // Scene prepass
-            GeometryCullModule mGeometryManagement{};
-            CameraModule mCameraPass{ mTargetResolution };
-            PrepassModule mRenderPrepass{ mTargetResolution };
-            ShadowMappingModule mShadowMapping{};
-            TerrainGenerationModule mTerrainGenerationModule{ mTargetResolution };
-            MousePickingModule mMousePickingModule{ mTargetResolution };
-            OutlineModule mOutlineModule{ mTargetResolution };
-            IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
-            DenoiserModule mDenoiserModule{ mTraceDimensions, rhi::GetRenderDimensions( mTargetResolution ) };
-
-            // Simulations
-            WeatherModule mWeatherModule{ mTargetResolution };
-            WaterSimulationModule mWaterSimulation{ mTargetResolution };
-            ParticleSimulationModule mParticleSimulation{ mTargetResolution };
-
-            // Scene shading
-            AtmosphereModule mAtmosModule{ mTargetResolution };
-            VolumeModule mVolumeModule{ mTargetResolution };
-            CloudsModule mCloudsModule{ mTargetResolution };
-            VideoModule mVideoModule{};
-            GeometryShadingModule mGeometryShading{ mTargetResolution };
-            SubsurfaceScatteringModule mSubsurfaceScattering{};
-            material::MaterialHandle mSkyboxMaterial{};
-            eastl::array<rhi::TextureHandle, 6> mSkyboxTextures;
-            material::SkyboxType mSkyboxType{ material::SkyboxType::eEquirectangular };
-            bool mSkyboxStateInitialized{};
-
-            // Special effects
-            GuiModule mGuiModule{ mTargetResolution };
-            TonemapModule mTonemapModule{ mTargetResolution };
-            TextRenderModule mTextRendering{ mTargetResolution };
-            PostEffectsPass mPostEffectsPasses{ mTargetResolution };
-            GtaoSettings mGtaoGraphSettings{};
-            bool mSsaoGraphEnabled{ true };
-            ShaderToyModule mShaderToyModule{ mTargetResolution };
-            DisplayEffectsModule mDisplayEffectsModule{ mTargetResolution };
-
-            HelperModule mHelperModule{};
-            PresentationModule mPresentationModule{ mTargetResolution };
-
-            // Raytracing
-            bool mPathMode{};
-            PathTracingModule mPathTracing{ mTraceDimensions };
-            RayTracingModule mRayTracingPass{ mTargetResolution };
-            CpuPathTraceModule mCpuPathTraceModule{ rhi::RenderResolution::e720P };// For now, it uses its own resolution this is very expensive
-
-            // Debug Passes
-            bool mArmatureMeshesHidden{};
-            eastl::array<bool, 4> mArmatureHiddenPasses{};
-            DebugModule mDebugPasses{ mTargetResolution };
-            MaterialModule mMaterialModule{ mTargetResolution };
-            DebugOverlayModule mDebugOverlayModule{ mTargetResolution };
-
-            eastl::unique_ptr<FrameGraph> mFrameGraph{};
-        };
-
         // Graph compilation and denoiser initialization run on the worker. Scene access
         // and publication stay on the render thread; the active graph is untouched.
         struct PendingRenderState {
-            eastl::shared_ptr<RenderState> mState{};
+            eastl::shared_ptr<WorldViewState> mState{};
             SceneRenderSettings mSettings{};
             bool mEnvironmentAllocated{};
             bool mSubsurfaceAllocated{};
@@ -295,7 +185,6 @@ namespace mikoto::renderer {
             std::future<void> mCompilation{};
         };
 
-        rhi::Color mClearColor{ rhi::kColorBlue };
 
         struct MaterialRequirementBinding {
             entt::entity mEntity{ entt::null };
@@ -310,43 +199,62 @@ namespace mikoto::renderer {
             bool mNeedsSubsurface{};
         };
 
+    private:
+        rhi::IGpuDevice *mDevice{};
+
+        const scene::World *mRequestedScene{};
         const scene::World *mRequirementScene{};
-        eastl::shared_ptr<SceneGeometryCache> mRequirementCache{};
-        core::RevisionTracked::Revision mRequirementChangesRevision{};
+        const scene::World *mLastRenderedScene{};
+
+        const scene::SceneCamera* mMainCamera{};
+        const scene::Camera *mCullingDebugCamera{};
+
+        core::u64 mVideoRevision{};
+        asset::ShaderLibrary *mShaderLibrary{};
+
+        rhi::RenderResolution mTargetResolution{ rhi::RenderResolution::e1080P };
+        rhi::ViewportConvention mViewportConvention{ rhi::ViewportConvention::eRightHanded_OriginBottomLeft };
+
+        rhi::Color mClearColor{ rhi::kColorBlue };
+        
         core::u64 mRequirementFrame{};
         core::usize mRequirementBindingCount{};
+        core::RevisionTracked::Revision mRequirementChangesRevision{};
         eastl::vector<MaterialRequirementBinding> mRequirementBindings{};
-        ankerl::unordered_dense::map<const material::IMaterial *, MaterialRequirement> mMaterialRequirements{};
+        ankerl::unordered_dense::map<const material::IMaterial*, MaterialRequirement> mMaterialRequirements{};
 
         SceneRenderSettings mSettings{};
-        eastl::shared_ptr<RenderState> mState{};
-        eastl::unique_ptr<PendingRenderState> mPendingRenderState{};
 
-        const scene::SceneCamera *mMainCamera{};
-        const scene::Camera *mCullingDebugCamera{};
+        eastl::shared_ptr<WorldViewState> mState{};
+        eastl::shared_ptr<SceneGeometryCache> mRequirementCache{};
+        eastl::unique_ptr<PendingRenderState> mPendingRenderState{};
 
         core::f32 mGamma{ 1.0f };
         core::f32 mExposure{ 1.0f };
         core::f32 mSkyboxBlur{ 0.05f };
         core::f32 mAmbientScale{ 1.0f };
 
-        bool mGpuParticlesAllocated{};
-
-        bool mEnvironmentAllocated{};
-        bool mSubsurfaceAllocated{};
-        bool mFogAllocated{};
         core::u32 mCloudVolumeCapacity{};
+
+        bool mWorldPrepared{ false };
+        bool mHasSceneOutput{ false };
+
+        bool mInfiniteGrid{ false };
+        bool mFogAllocated{ false };
         bool mRebuildPending{ false };
         bool mOverlaysEnabled{ true };
-        bool mInfoOverlayEnabled{};
-        ArmatureDebugMode mArmatureDebugMode{ ArmatureDebugMode::eDisabled };
-        bool mEnvironmentEnabled{ true };
-        bool mInfiniteGrid{ false };
         bool mPolygonComplexity{ false };
+        bool mEnvironmentEnabled{ true };
+        bool mInfoOverlayEnabled{ false };
+        bool mSubsurfaceAllocated{ false };
+        bool mEnvironmentAllocated{ false };
+
+        bool mGpuParticlesAllocated{ false };
 
         ToneMapper mToneMapping{ ToneMapper::eAces };
         SceneBackgroundType mBackground{ SceneBackgroundType::eSkybox };
         FinalImageType mFinalImageType{ FinalImageType::eTonemap_Output };
+        ArmatureDebugMode mArmatureDebugMode{ ArmatureDebugMode::eDisabled };
     };
 }// namespace mikoto::renderer
 

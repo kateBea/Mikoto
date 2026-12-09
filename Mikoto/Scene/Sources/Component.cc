@@ -1036,7 +1036,11 @@ namespace mikoto::scene {
     }
 
     auto GroupComponent::AddEntity( core::u64 entityID ) -> bool {
-        return mScene ? mScene->SetActorGroup( entityID, mEntityID ) : mChildren.insert( entityID ).second;
+        if ( mScene ) {
+            mScene->SetActorGroup( entityID, mEntityID );
+            return Contains( entityID );
+        }
+        return mChildren.insert( entityID ).second;
     }
 
     auto GroupComponent::RemoveActor( core::u64 entityID ) -> void {
@@ -1045,7 +1049,7 @@ namespace mikoto::scene {
         }
 
         if ( mScene ) {
-            ( void )mScene->SetActorGroup( entityID, 0 );
+            mScene->SetActorGroup( entityID, 0 );
         }
         else {
             mChildren.erase( entityID );
@@ -1306,6 +1310,50 @@ namespace mikoto::scene {
         return mRuntime ? mRuntime->mRenderer.get() : nullptr;
     }
 
+    auto TextureRenderComponent::PrepareMaterial( const material::MaterialHandle &source ) -> void {
+        // Use a rendering-only material clone: authored assets remain shared.
+        // Viewport-texture reference: https://docs.godotengine.org/en/stable/tutorials/shaders/using_viewport_as_texture.html
+        const auto *physical{ dynamic_cast<const material::SurfaceMaterial *>( source.GetPtr() ) };
+        if ( !physical ) {
+            if ( mRuntime ) {
+                mRuntime->mSource.Reset();
+                mRuntime->mMaterial.Reset();
+            }
+            return;
+        }
+
+        if ( !mRuntime ) {
+            mRuntime = eastl::make_unique<Runtime>();
+        }
+
+        auto &runtime{ *mRuntime };
+
+        if ( !runtime.mMaterial || runtime.mSource.GetPtr() != physical || runtime.mSourceRevision != physical->GetRevision() ||
+             runtime.mOutput != mRenderOutput ) {
+            mCaptureDirty = true;
+            runtime.mSource = source;
+            runtime.mSourceRevision = physical->GetRevision();
+            runtime.mOutput = mRenderOutput;
+            runtime.mMaterial = material::SurfaceMaterialHandle::New( *physical );
+
+            if ( mRenderOutput == TextureRenderOutput::eEmissive ) {
+                runtime.mMaterial->SetEmissiveFactor( core::float3{ 1.0f } );
+                runtime.mMaterial->SetEmissiveStrength( 1.0f );
+            }
+        }
+
+        if ( !runtime.mTexture ) {
+            return;
+        }
+
+        const auto map{
+            mRenderOutput == TextureRenderOutput::eEmissive ? material::MapType::eEmissive :
+            physical->GetWorkflow() == material::Workflow::eSpecularGlossiness ? material::MapType::eDiffuse : material::MapType::eBaseColor
+        };
+        runtime.mMaterial->SetTexture( map, runtime.mTexture );
+        runtime.mMaterial->UseTexture( map );
+    }
+
     auto TextureRenderComponent::Update(
         World &scene, const CameraComponent &camera,
         const core::float4x4 &cameraWorld,
@@ -1319,6 +1367,8 @@ namespace mikoto::scene {
         if ( !mCamera || !device || ( !device->IsGraphicsApi( rhi::GraphicsAPI::eVulkan ) && !device->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) ) ) {
             return;
         }
+
+        PrepareMaterial( source );
 
         if ( !mRuntime ) {
             mRuntime = eastl::make_unique<Runtime>();
@@ -1382,7 +1432,8 @@ namespace mikoto::scene {
         // renderer's output while writing it would create an attachment feedback loop.
         runtime.mCapturing = true;
         const TextureCaptureGuard capture{ runtime.mCapturing };
-        renderer.Render( &scene );
+        renderer.PrepareWorld( &scene );
+        renderer.Render( timeStep );
         runtime.mTexture = renderer.GetFinalImage();
 
         if ( !runtime.mTexture ) {
@@ -1393,33 +1444,7 @@ namespace mikoto::scene {
         runtime.mElapsed = std::fmod( runtime.mElapsed, interval );
         mCaptureDirty = false;
 
-        // Use a rendering-only material clone: authored assets remain shared.
-        // Viewport-texture reference: https://docs.godotengine.org/en/stable/tutorials/shaders/using_viewport_as_texture.html
-        const auto *physical{ dynamic_cast<const material::SurfaceMaterial *>( source.GetPtr() ) };
-
-        if ( !physical ) {
-            runtime.mSource.Reset();
-            runtime.mMaterial.Reset();
-            return;
-        }
-
-        if ( !runtime.mMaterial || runtime.mSource.GetPtr() != physical || runtime.mSourceRevision != physical->GetRevision() ||
-             runtime.mOutput != mRenderOutput ) {
-            runtime.mSource = source;
-            runtime.mSourceRevision = physical->GetRevision();
-            runtime.mOutput = mRenderOutput;
-            runtime.mMaterial = material::SurfaceMaterialHandle::New( *physical );
-
-            if ( mRenderOutput == TextureRenderOutput::eEmissive ) {
-                runtime.mMaterial->SetEmissiveFactor( core::float3{ 1.0f } );
-                runtime.mMaterial->SetEmissiveStrength( 1.0f );
-            }
-        }
-
-        const auto map{ mRenderOutput == TextureRenderOutput::eEmissive ? material::MapType::eEmissive : physical->GetWorkflow() == material::Workflow::eSpecularGlossiness ? material::MapType::eDiffuse
-                                                                                                                                                                            : material::MapType::eBaseColor };
-        runtime.mMaterial->SetTexture( map, runtime.mTexture );
-        runtime.mMaterial->UseTexture( map );
+        PrepareMaterial( source );
     }
 
     auto TextureRenderComponent::GetRenderRate() const -> TextureRenderRate {
@@ -1443,11 +1468,15 @@ namespace mikoto::scene {
     }
 
     auto TextureRenderComponent::GetMaterial() const -> material::MaterialHandle {
-        if ( mCamera && mRuntime && !mRuntime->mCapturing ) {
+        if ( mCamera && mRuntime ) {
             return mRuntime->mMaterial;
         }
 
         return {};
+    }
+
+    auto TextureRenderComponent::GetViewMaterial() const -> material::MaterialHandle {
+        return mRuntime && mRuntime->mCapturing ? material::MaterialHandle{} : GetMaterial();
     }
 
     auto TextureRenderComponent::GetTexture() const -> renderer::rhi::TextureHandle {

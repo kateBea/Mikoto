@@ -12,14 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <EASTL/algorithm.h>
-
 #include <Renderer/Core/Light.hh>
 
 namespace mikoto::renderer {
     auto LightObject::SetColor( const core::float3 &color ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto previousColor{ mColor };
+
         mColor = color;
+
+        if ( mColor != previousColor ) {
+            BumpRevision();
+        }
     }
 
 
@@ -31,7 +35,12 @@ namespace mikoto::renderer {
 
     auto LightObject::SetIntensity( float intensity ) -> void {
         MKT_BEGIN_PROFILER();
-        mIntensity = eastl::max( intensity, 0.0f );
+        const auto previousIntensity{ mIntensity };
+
+        mIntensity = glm::max( intensity, 0.0f );
+        if ( mIntensity != previousIntensity ) {
+            BumpRevision();
+        }
     }
 
 
@@ -43,7 +52,12 @@ namespace mikoto::renderer {
 
     auto LightObject::SetIsShadowCaster( bool value ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto previousIsShadowCaster{ mIsShadowCaster };
+
         mIsShadowCaster = value;
+        if ( mIsShadowCaster != previousIsShadowCaster ) {
+            BumpRevision();
+        }
     }
 
 
@@ -55,7 +69,12 @@ namespace mikoto::renderer {
 
     auto PointLight::SetRadius( float radius ) -> void {
         MKT_BEGIN_PROFILER();
-        mRadius = eastl::max( radius, .02f );
+        const auto previousRadius{ mRadius };
+
+        mRadius = glm::max( radius, .02f );
+        if ( mRadius != previousRadius ) {
+            BumpRevision();
+        }
     }
 
 
@@ -65,7 +84,12 @@ namespace mikoto::renderer {
     }
 
     auto PointLight::SetSourceRadius( float radius ) -> void {
+        const auto previousSourceRadius{ mSourceRadius };
+
         mSourceRadius = glm::max( radius, 0.0f );
+        if ( mSourceRadius != previousSourceRadius ) {
+            BumpRevision();
+        }
     }
 
     auto PointLight::GetSourceRadius() const -> float {
@@ -73,7 +97,12 @@ namespace mikoto::renderer {
     }
 
     auto DirectionalLight::SetAngularRadius( float degrees ) -> void {
+        const auto previousAngularRadius{ mAngularRadius };
+
         mAngularRadius = glm::clamp( degrees, 0.0f, 10.0f );
+        if ( mAngularRadius != previousAngularRadius ) {
+            BumpRevision();
+        }
     }
 
     auto DirectionalLight::GetAngularRadius() const -> float {
@@ -94,11 +123,17 @@ namespace mikoto::renderer {
 
 
     auto SpotLight::SetConeAngles( float innerDegrees, float outerDegrees ) -> void {
+        const auto previousOuterConeAngle{ mOuterConeAngle };
+        const auto previousInnerConeAngle{ mInnerConeAngle };
+
         // Apply pairs together so imported inner angles are not clamped against
         // the previous outer angle. Equal angles retain a hard-edged cone.
         mOuterConeAngle = glm::clamp( outerDegrees, 0.0f, GetMaxConeAngle() );
         mInnerConeAngle = glm::clamp( innerDegrees, 0.0f, mOuterConeAngle );
         UpdateCutoffs();
+        if ( mOuterConeAngle != previousOuterConeAngle || mInnerConeAngle != previousInnerConeAngle ) {
+            BumpRevision();
+        }
     }
 
     auto SpotLight::SetInnerConeAngle( float degrees ) -> void {
@@ -111,7 +146,12 @@ namespace mikoto::renderer {
 
     auto SpotLight::SetRadius( float radius ) -> void {
         MKT_BEGIN_PROFILER();
-        mRadius = eastl::max( radius, .02f );
+        const auto previousRadius{ mRadius };
+
+        mRadius = glm::max( radius, .02f );
+        if ( mRadius != previousRadius ) {
+            BumpRevision();
+        }
     }
 
 
@@ -162,12 +202,22 @@ namespace mikoto::renderer {
 
     auto DirectionalLight::SetNormalizedDirection( core::float3 direction ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto previousDirection{ mDirection };
+
         mDirection = NormalizeDirection( direction );
+        if ( mDirection != previousDirection ) {
+            BumpRevision();
+        }
     }
 
     auto SpotLight::SetNormalizedDirection( core::float3 direction ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto previousDirection{ mDirection };
+
         mDirection = NormalizeDirection( direction );
+        if ( mDirection != previousDirection ) {
+            BumpRevision();
+        }
     }
 
     auto LightObject::NormalizeDirection( core::float3 direction ) -> core::float3 {
@@ -184,8 +234,13 @@ namespace mikoto::renderer {
     }
 
     auto AreaLight::SetSize( const core::float2 &size ) -> void {
+        const auto previousSize{ mSize };
+
         for ( int axis{}; axis < 2; ++axis ) {
-            mSize[axis] = eastl::max( size[axis], 0.0f );
+            mSize[axis] = glm::max( size[axis], 0.0f );
+        }
+        if ( mSize != previousSize ) {
+            BumpRevision();
         }
     }
 
@@ -194,7 +249,12 @@ namespace mikoto::renderer {
     }
 
     auto AreaLight::SetRadius( float radius ) -> void {
-        mRadius = eastl::max( radius, 0.0f );
+        const auto previousRadius{ mRadius };
+
+        mRadius = glm::max( radius, 0.0f );
+        if ( mRadius != previousRadius ) {
+            BumpRevision();
+        }
     }
 
     auto AreaLight::GetRadius() const -> float {
@@ -202,7 +262,12 @@ namespace mikoto::renderer {
     }
 
     auto AreaLight::SetRange( float range ) -> void {
-        mRange = eastl::max( range, 0.0f );
+        const auto previousRange{ mRange };
+
+        mRange = glm::max( range, 0.0f );
+        if ( mRange != previousRange ) {
+            BumpRevision();
+        }
     }
 
     auto AreaLight::GetRange() const -> float {
@@ -210,7 +275,12 @@ namespace mikoto::renderer {
     }
 
     auto AreaLight::SetTwoSided( bool twoSided ) -> void {
+        const auto previousIsTwoSided{ mIsTwoSided };
+
         mIsTwoSided = twoSided;
+        if ( mIsTwoSided != previousIsTwoSided ) {
+            BumpRevision();
+        }
     }
 
     auto AreaLight::IsTwoSided() const -> bool {
@@ -218,15 +288,30 @@ namespace mikoto::renderer {
     }
 
     auto AreaLight::SetShape( AreaLightShape shape ) -> void {
+        const auto previousShape{ mShape };
+
         mShape = shape <= AreaLightShape::eTube ? shape : AreaLightShape::eRectangle;
+        if ( mShape != previousShape ) {
+            BumpRevision();
+        }
     }
 
     auto AreaLight::SetMaterialEmissionEnabled( bool enabled ) -> void {
+        const auto previousMaterialEmissionEnabled{ mMaterialEmissionEnabled };
+
         mMaterialEmissionEnabled = enabled;
+        if ( mMaterialEmissionEnabled != previousMaterialEmissionEnabled ) {
+            BumpRevision();
+        }
     }
 
     auto AreaLight::SetEmissionSourceEntityID( core::u64 entityID ) -> void {
+        const auto previousEmissionSourceEntityID{ mEmissionSourceEntityID };
+
         mEmissionSourceEntityID = entityID;
+        if ( mEmissionSourceEntityID != previousEmissionSourceEntityID ) {
+            BumpRevision();
+        }
     }
 
     auto AreaLight::GetEmissionSourceEntityID() const -> core::u64 {

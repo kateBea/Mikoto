@@ -41,8 +41,11 @@ namespace mikoto::renderer {
     using namespace mikoto::material;
     using namespace mikoto::renderer::rhi;
 
-    ThumbnailPasses::ThumbnailPasses( asset::ModelHandle model, core::u32 width, core::u32 height )
-        : mModel{ eastl::move( model ) }, mWidth{ width }, mHeight{ height } {
+    ThumbnailPasses::ThumbnailPasses( asset::ModelHandle model, core::u32 width, core::u32 height,
+        core::Ref<asset::Animation> animation, core::f32 animationRatio )
+        : mModel{ eastl::move( model ) },
+          mWidth{ width },
+          mHeight{ height } {
 
         if ( !mModel || !width || !height || width > 4096 || height > 4096 ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid GPU preview model or dimensions." );
@@ -52,9 +55,18 @@ namespace mikoto::renderer {
         core::float3 minimum{};
         core::float3 maximum{};
 
-        // A local animator evaluates Ozz's rest pose without registering with
-        // AnimationSystem or starting any clips. Skeleton-only models work too.
-        animation::Animator restPose{ mModel };
+        // Evaluate a private pose without registering a runtime animator. Model
+        // previews keep the rest pose; animation thumbnails sample a baked clip.
+        animation::Animator previewAnimator{ mModel };
+        if ( animation ) {
+            previewAnimator.SetAnimation( animation );
+            if ( previewAnimator.GetCurrentAnimation() != animation->GetResource() ) {
+                MKT_THROW_RUNTIME_ERROR( "Animation thumbnail model has an incompatible skeleton." );
+            }
+            // Sample one deterministic pose, then fit bounds to the skinned mesh.
+            // The thumbnail uses the ordinary skinning palette and frame graph.
+            previewAnimator.SetAnimationTime( glm::clamp( animationRatio, 0.0f, 1.0f ) * animation->GetResource()->GetDuration() );
+        }
 
         for ( core::usize index{}; index < mModel->GetMeshNodeCount(); ++index ) {
             const auto& mesh{ mModel->GetMeshNode( index ) };
@@ -68,7 +80,7 @@ namespace mikoto::renderer {
             auto& previewMesh{ mMeshes.back() };
             previewMesh.mPaletteOffset = mPalettes.size();
 
-            const auto& joints{ restPose.GetJointModelMatrices( mesh.GetSkinBinding().mRigIndex ) };
+            const auto& joints{ previewAnimator.GetJointModelMatrices( mesh.GetSkinBinding().mRigIndex ) };
             const core::usize count{ mesh.GetSkinBinding().mJoints.size() };
 
             if ( count && !joints.empty() && !mesh.GetSkinningVertices().empty() ) {
@@ -144,7 +156,7 @@ namespace mikoto::renderer {
         mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
 
         mPaletteBuffer = graph.Create( FGBufferDescription{}
-            .SetName( "Preview.RestPose" )
+            .SetName( "Preview.Pose" )
             .SetSizeBytes( mPalettes.size() * sizeof( core::float4x4 ) )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );

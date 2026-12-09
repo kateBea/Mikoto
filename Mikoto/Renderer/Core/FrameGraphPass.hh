@@ -20,6 +20,7 @@
 #include <EASTL/string.h>
 #include <EASTL/functional.h>
 #include <EASTL/fixed_vector.h>
+#include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
 
@@ -61,8 +62,9 @@ namespace mikoto::renderer {
         eastl::fixed_vector<eastl::string, kMaxSuccessors> mSuccessors{};
 
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mResourceUsages{};
-        // Re-evaluated before recording, independently of persistent GPU creation.
-        FGFrameResourceSetup mFrameResourceSetup{};
+        // Registered once and evaluated in order before recording. Feature modules
+        // append declarations without replacing the pass's own frame setup.
+        eastl::vector<FGFrameResourceSetup> mFrameResourceSetups{};
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mFrameResourceUsages{};
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mPreviousFrameResourceUsages{};
 

@@ -27,6 +27,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
+#include <Core/ReferenceCounted.hh>
 #include <Core/Types.hh>
 
 #include <Material/SurfaceMaterial.hh>
@@ -218,7 +219,6 @@ namespace mikoto::renderer {
         MeshletStreams mMeshlets{};
     };
 
-
     // Shared with MeshletDebug_Helpers.slang. Dispatch and culling use the same
     // arena addresses and stable geometry/primitive identities.
     struct MeshletDrawParameters {
@@ -249,16 +249,24 @@ namespace mikoto::renderer {
         core::u32 mStreamOffset{};
     };
 
+    struct GeometryCullModuleInfo;
+
     class GeometryAllocator {
     public:
         MKT_NODISCARD auto Get( core::u32 index ) const -> const MeshAllocation &;
         MKT_NODISCARD auto GetOrAllocate( const MeshRenderDataHandle &mesh ) -> const MeshAllocation &;
 
-        // Allocate storage in the preparation pass; record uploads in the next pass.
+        // Size allocations during world preparation; record uploads in graph passes.
         // Returns true when new meshes/repacking require refreshing direct offsets
         // and the indexed commands that address the shared index arena.
-        MKT_NODISCARD auto Prepare( CommandContext &ctx, core::Blackboard &blackboard ) -> bool;
+        MKT_NODISCARD auto Prepare( FGResourcePreparationContext &ctx, core::Blackboard &blackboard ) -> bool;
         auto Flush( CommandContext &ctx, core::Blackboard &blackboard ) -> void;
+        // A later mesh-shader view can request the optional arena after raster preparation.
+        auto PrepareMeshlets( FGResourcePreparationContext &context, const GeometryCullModuleInfo &info ) -> void;
+        /** Reports pending arena writes, including preparation by a view that skipped rendering.
+         * @return True until a meshlet consumer records the pending arena upload.
+         */
+        MKT_NODISCARD auto IsMeshletUploadRequired() const -> bool;
         auto Clear() -> void;
 
         /** Mark allocations used by this view; inactive ranges are compacted after a grace period. */
@@ -267,6 +275,8 @@ namespace mikoto::renderer {
 
     private:
         bool mRepack{};
+        bool mUploadMeshlets{};
+        rhi::DeviceAddress mMeshletAddress{};
 
         eastl::vector<core::u64> mLastSeen{};
         eastl::vector<core::u32> mFreeSlots{};
@@ -349,15 +359,163 @@ namespace mikoto::renderer {
         eastl::array<FGTextureHandle, kGeometryHiZMaxLevels> mHiZLevels{};
         core::u32 mHiZLevelCount{};
 
-        // CPU command counts refreshed by GeometryPrepare, including unchanged frames.
+        // CPU command counts refreshed by GeometryPrepareView, including unchanged frames.
         // Hidden meshes publish zero counts without retiring their GPU allocations.
         // These are maximum command counts; visible counts remain GPU-owned.
         core::u32 mDrawCount{};
         core::u32 mOpaqueDrawCount{};
     };
 
+    class WorldRenderState;
+
+    /** World-owned extraction, stable slots and deformation caches.
+     * Views retain only their binding records, draw order and visibility/history.
+     * Adapted from Wicked's Scene ownership, with Mikoto graph-local bindings:
+     * https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiScene.h
+     */
+    struct WorldGeometryData {
+        WorldGeometryData();
+
+        static constexpr core::u32 kInvalidSlot{ ~core::u32{} };
+        struct SkinningPalette {
+            eastl::array<core::float4x4, asset::kMaxBonesPerMesh> mBoneTransforms{};
+        };
+        struct SkinningSlot {
+            core::RefConst<asset::Model> mModel{};
+            core::u64 mRevision{};
+            core::u64 mLastSeen{};
+            bool mValid{};
+        };
+        struct SkinningJob {
+            core::u32 mGeometryIndex{};
+            core::u32 mPaletteIndex{};
+            core::u32 mMaterialIndex{};
+            core::u32 mVertexCount{};
+            rhi::DeviceAddress mPositions{};
+            rhi::DeviceAddress mNormals{};
+        };
+
+        struct TransparentDraw {
+            core::u64 mKey{};
+            DrawIndexedIndirectCommand mCommand{};
+        };
+
+        struct InstanceBounds {
+            core::float3 mCenter{};
+            core::float3 mExtent{};
+            bool mCullable{};
+        };
+
+        struct MeshBatchInfo {
+            core::usize mInstanceCount{};
+            bool mBoundsDirty{};
+            core::u32 mGeometryIndex{};
+            core::u64 mMeshRevision{};
+            eastl::vector<core::u32> mSlots{};
+        };
+
+        struct MaterialSlot {
+            material::MaterialHandle mSource{};
+            core::u64 mRevision{};
+            core::u64 mLastSeen{};
+            core::u64 mResidencyRevision{ ~core::u64{} };
+            MeshMaterialInfo mParameters{};
+            bool mParametersReady{};
+            bool mHasContours{};
+            core::u64 mClassificationRevision{};
+            core::u32 mAlphaMode{};
+            core::u32 mFaceFlags{};
+            bool mClassificationValid{};
+            const material::SurfaceMaterial *mSurface{};
+            bool mUsesFoliageWind{};
+            bool mUsesDisplacement{};
+        };
+
+        struct InstanceSlot {
+            entt::entity mEntity{ entt::null };
+            core::u64 mLastSeen{};
+            InstanceBounds mBounds{};
+            core::u32 mMaterialSlot{ kInvalidSlot };
+            core::u32 mGeometryIndex{ kInvalidSlot };
+            const MeshRenderData *mMesh{};// Pinned by GeometryAllocator.
+            core::u64 mDerivedRevision{};
+            core::RevisionTracked::Revision mMaterialRevision{};
+            core::RevisionTracked::Revision mSettingsRevision{};
+            bool mUploaded{};
+        };
+
+        struct DrawInstance {
+            core::u32 mSlot{};
+            core::u32 mDebugFlags{};
+        };
+
+        struct alignas( 16 ) DrawBounds {
+            core::float4 mCenter{};
+            core::float4 mExtent{};// w == 1 only if every instance is safely bounded.
+        };
+
+        scene::WindField mFoliageWindField{};
+        GeometryAllocator mGeometryAllocator{};
+        // Advances only when shared world data is cooked; views reuse this generation.
+        core::u64 mPreparationRevision{};
+        eastl::shared_ptr<SceneGeometryCache> mSharedCache{};
+        core::RevisionTracked::Revision mChangesRevision{};
+        core::RevisionTracked::Revision mPreparedSettingsRevision{};
+        bool mRefreshMembership{ true };
+        // Full handles distinguish recycled actor generations when deduplicating edits.
+        eastl::vector<entt::entity> mQueuedEntities{};
+        eastl::vector<entt::entity> mChangedInstances{};
+        eastl::vector<entt::entity> mDynamicInstances{};
+        eastl::vector<core::u32> mChangedBounds{};
+        // Sparse actor-index lookup; InstanceSlot checks the full handle generation.
+        eastl::vector<core::u32> mInstanceSlots{};
+        eastl::vector<InstanceSlot> mInstanceStates{};
+        eastl::vector<MaterialSlot> mMaterialStates{};
+        ankerl::unordered_dense::map<const material::IMaterial *, core::u32> mMaterialSlots{};
+        eastl::vector<core::u32> mFreeInstances{};
+        eastl::vector<core::u32> mFreeMaterials{};
+        SparseBufferUpload<MeshGeometryInfo> mInstanceUpload{};
+        eastl::vector<MeshGeometryInfo> mGeometryList{};
+        // Indexed by persistent geometry allocation, independently of any camera.
+        eastl::vector<MeshBatchInfo> mMeshBatchInfos{};
+        rhi::DeviceAddress mSkinningCacheAddress{};
+        eastl::vector<SkinningPalette> mSkinningInfo{};
+        ankerl::unordered_dense::map<std::pair<core::u64, const asset::MeshNode *>, core::u32> mSkinningSlots{};
+        eastl::vector<SkinningSlot> mSkinningStates{};
+        eastl::vector<core::u32> mFreeSkinningSlots{};
+        eastl::vector<core::u32> mDirtySkinningSlots{};
+        eastl::vector<SkinningJob> mSkinningJobs{};
+        ankerl::unordered_dense::map<std::pair<core::u32, core::u64>, core::u32> mSkinningJobIndices{};
+        core::usize mSkinningCacheBytes{};
+        bool mWarnedSkinningCacheCapacity{};
+
+        core::u64 mPreparedWorldRevision{ ~core::u64{} };
+        core::u64 mStagedRevision{ ~core::u64{} };
+        core::u64 mUploadedRevision{ ~core::u64{} };
+        core::u64 mSkinnedRevision{ ~core::u64{} };
+        core::u64 mMembershipRevision{};
+        core::u64 mContentRevision{};
+        core::u64 mDrawRevision{};
+        core::u64 mPreparedDrawContent{ ~core::u64{} };
+        core::u64 mPreparedDrawMembership{ ~core::u64{} };
+        rhi::DeviceAddress mPreparedDrawAddress{};
+        core::usize mPreparedDrawCount{};
+        bool mMembershipDirty{ true };
+
+        eastl::shared_ptr<FGSharedBufferStorage> mAttributes{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mIndices{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mMeshlets{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mDrawGeometry{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mInstances{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mPalettes{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mDeformation{ eastl::make_shared<FGSharedBufferStorage>() };
+    };
+
     class GeometryCullModule final : public core::RevisionTracked {
     public:
+        GeometryCullModule();
+        ~GeometryCullModule();
+
         auto RegisterGeometryFilterPass( FrameGraph &graph ) -> void;
         auto RegisterSceneUploadPass( FrameGraph &graph ) -> void;
         auto RegisterSkinningPass( FrameGraph &graph ) -> void;
@@ -368,6 +526,7 @@ namespace mikoto::renderer {
         auto RegisterOcclusionCullPass( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
 
         auto SetScene( const scene::World *scene ) -> void;
+        auto PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
         auto SetFoliageWindEnabled( bool enabled ) -> void;
 
         auto SetCamera( const scene::Camera *camera ) -> void;
@@ -419,10 +578,24 @@ namespace mikoto::renderer {
         auto UpdateDrawDebugFlags() -> void;
         auto UpdateStreamOffsets( core::u32 slot ) -> void;
 
+        MKT_NODISCARD auto IsSceneUploadRequired() const -> bool;
+        MKT_NODISCARD auto IsSkinningRequired() const -> bool;
+        /** Selects shared draw storage or a private view override, invalidating changed selections.
+         *
+         * @return Retained backing for this view's imported draw records.
+         */
+        MKT_NODISCARD auto GetDrawGeometryStorage() -> eastl::shared_ptr<FGSharedBufferStorage>;
         auto ResetGeometryData() -> void;
         auto InitGeometryData( CommandContext &ctx, core::Blackboard &b ) -> void;
+        auto PrepareSceneGeometry( FGResourcePreparationContext &ctx, core::Blackboard &b ) -> void;
 
         auto UpdateMaterialClassification( core::u32 slot ) -> void;
+        auto PrepareCaptureMaterials() -> void;
+        /** Selects parameter storage without changing the world's material identity.
+         *
+         * @return Shared parameters, or private fallback parameters during self-capture.
+         */
+        MKT_NODISCARD auto GetViewMaterialState( core::u32 slot ) -> WorldGeometryData::MaterialSlot &;
         auto UpdateMaterials( CommandContext &ctx ) -> void;
         auto UpdateInstance( core::u32 slot, const SceneGeometryCache::Entry &derived,
             core::u32 objectID, bool highlighted, core::i32 skinningPalette ) -> void;
@@ -437,7 +610,7 @@ namespace mikoto::renderer {
         auto ResolveMesh( core::u32 instanceSlot, const MeshRenderDataHandle &mesh ) -> void;
 
         auto CacheSkinning( MeshGeometryInfo &geometry, const MeshRenderData &mesh, core::u32 geometryIndex ) -> void;
-        auto PrepareSkinningData( CommandContext &context, core::Blackboard &b ) -> void;
+        auto PrepareSkinningData( FGResourcePreparationContext &context, core::Blackboard &b ) -> void;
         auto UploadSkinningData( CommandContext &context, core::Blackboard &b ) -> void;
         auto RetireSkinningSlots() -> void;
 
@@ -451,83 +624,18 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ResolveSkinningPalette( core::u64 animatorID, const asset::MeshNode &mesh, core::RefConst<asset::Model> model ) -> core::i32;
 
     private:
-        scene::WindField mFoliageWindField{};
         bool mFoliageWindEnabled{ true };
 
-        struct SkinningPalette {
-            eastl::array<core::float4x4, asset::kMaxBonesPerMesh> mBoneTransforms{};
-        };
-        struct SkinningSlot {
-            core::RefConst<asset::Model> mModel{};
-            core::u64 mRevision{};
-            core::u64 mLastSeen{};
-            bool mValid{};
-        };
-        struct SkinningJob {
-            core::u32 mGeometryIndex{};
-            core::u32 mPaletteIndex{};
-            core::u32 mMaterialIndex{};
-            core::u32 mVertexCount{};
-            rhi::DeviceAddress mPositions{};
-            rhi::DeviceAddress mNormals{};
-        };
-
-        struct TransparentDraw {
-            core::u64 mKey{};
-            DrawIndexedIndirectCommand mCommand{};
-        };
-
-        struct InstanceBounds {
-            core::float3 mCenter{};
-            core::float3 mExtent{};
-            bool mCullable{};
-        };
-
-        struct MeshBatchInfo {
-            core::usize mInstanceCount{};
-            bool mBoundsDirty{};
-            core::u32 mGeometryIndex{};
-            core::u64 mMeshRevision{};
-            eastl::vector<core::u32> mSlots{};
-        };
-
-        struct MaterialSlot {
-            material::MaterialHandle mSource{};
-            core::u64 mRevision{};
-            core::u64 mLastSeen{};
-            bool mUploaded{};
-            core::u64 mClassificationRevision{};
-            core::u32 mAlphaMode{};
-            core::u32 mFaceFlags{};
-            bool mClassificationValid{};
-            const material::SurfaceMaterial *mSurface{};
-            bool mUsesFoliageWind{};
-            bool mUsesDisplacement{};
-        };
-
-        struct InstanceSlot {
-            entt::entity mEntity{ entt::null };
-            core::u64 mLastSeen{};
-            InstanceBounds mBounds{};
-            core::u32 mMaterialSlot{ kInvalidSlot };
-            core::u32 mGeometryIndex{ kInvalidSlot };
-            const MeshRenderData *mMesh{};// Pinned by GeometryAllocator.
-            core::u64 mDerivedRevision{};
-            core::RevisionTracked::Revision mMaterialRevision{};
-            core::RevisionTracked::Revision mSettingsRevision{};
-            bool mUploaded{};
-            core::u32 mDrawIndex{ kInvalidSlot };
-        };
-
-        struct DrawInstance {
-            core::u32 mSlot{};
-            core::u32 mDebugFlags{};
-        };
-
-        struct alignas( 16 ) DrawBounds {
-            core::float4 mCenter{};
-            core::float4 mExtent{};// w == 1 only if every instance is safely bounded.
-        };
+        using SkinningPalette = WorldGeometryData::SkinningPalette;
+        using SkinningSlot = WorldGeometryData::SkinningSlot;
+        using SkinningJob = WorldGeometryData::SkinningJob;
+        using TransparentDraw = WorldGeometryData::TransparentDraw;
+        using InstanceBounds = WorldGeometryData::InstanceBounds;
+        using MeshBatchInfo = WorldGeometryData::MeshBatchInfo;
+        using MaterialSlot = WorldGeometryData::MaterialSlot;
+        using InstanceSlot = WorldGeometryData::InstanceSlot;
+        using DrawInstance = WorldGeometryData::DrawInstance;
+        using DrawBounds = WorldGeometryData::DrawBounds;
 
         // Draw commands index the packed draw-instance list, not persistent slots.
         MKT_NODISCARD auto GetInstanceBounds( core::u32 drawInstance ) const -> const InstanceBounds &;
@@ -539,38 +647,42 @@ namespace mikoto::renderer {
         // Storage still grows with the active payload rather than reserving the full budget.
         static constexpr core::usize kSkinningCacheSizeMB{ 512 };
 
+        core::Ref<WorldRenderState> mWorldState{};
+        WorldGeometryData *mShared{};
+        core::u64 mSeenMembershipRevision{ ~core::u64{} };
+        core::u64 mSeenContentRevision{ ~core::u64{} };
+        core::u64 mSeenBoundsRevision{ ~core::u64{} };
+        bool mUploadShared{};
+        bool mSkinShared{};
+        bool mUsingSharedDrawRecords{};
+        eastl::shared_ptr<FGSharedBufferStorage> mPrivateDrawGeometry{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mActiveDrawGeometry{};
+        eastl::vector<core::u32> mInstanceDrawIndices{};
+
+        struct MaterialBinding {
+            material::MaterialHandle mSource{};
+            core::u64 mRevision{};
+        };
+        eastl::vector<MaterialBinding> mMaterialBindings{};
+
+        struct CaptureMaterialState {
+            WorldGeometryData::MaterialSlot mMaterial{};
+            bool mActive{};
+        };
+        // Only self-captures need private parameter caches. World material slots
+        // and instance indices remain identical for every view.
+        ankerl::unordered_dense::map<core::u32, CaptureMaterialState> mCaptureMaterials{};
+
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
-        GeometryAllocator mGeometryAllocator{};
-
-        core::u64 mFrame{};
         SheenModule mSheenModule{};
         FGTextureHandle mSheenAlbedo{};
-        eastl::shared_ptr<SceneGeometryCache> mSharedCache{};
-        core::RevisionTracked::Revision mChangesRevision{};
-        core::RevisionTracked::Revision mPreparedSettingsRevision{};
-        bool mRefreshMembership{ true };
-        // Full entity handles deduplicate queued edits without confusing reused indices.
-        eastl::vector<entt::entity> mQueuedEntities{};
-        eastl::vector<entt::entity> mChangedInstances{};
-        eastl::vector<entt::entity> mDynamicInstances{};
-        eastl::vector<core::u32> mChangedBounds{};
+        // Deduplicate bounds uploads for this view's command ordering.
         eastl::vector<core::u8> mQueuedBounds{};
 
-        // Sparse entity-index -> GPU slot lookup. FindInstance also checks the
-        // full entity generation in mInstanceStates before accepting a hit.
-        // These slots belong to this view, never to a shared scene component.
-        eastl::vector<core::u32> mInstanceSlots{};
-        eastl::vector<InstanceSlot> mInstanceStates{};
-        eastl::vector<MaterialSlot> mMaterialStates{};
-        ankerl::unordered_dense::map<const material::IMaterial *, core::u32> mMaterialSlots{};
-
-        eastl::vector<core::u32> mFreeInstances{};
-        eastl::vector<core::u32> mFreeMaterials{};
         eastl::vector<DrawInstance> mDrawInstances{};
 
-        SparseBufferUpload<MeshGeometryInfo> mInstanceUpload{};
         SparseBufferUpload<MeshMaterialInfo> mMaterialUpload{};
         SparseBufferUpload<material::SubsurfaceKernel> mSubsurfaceUpload{};
 
@@ -582,12 +694,8 @@ namespace mikoto::renderer {
         FGBufferHandle mMaterialScratch{};
         FGBufferHandle mDrawInstanceScratch{};
 
-        eastl::vector<MeshGeometryInfo> mGeometryList{};
         bool mHasStylizedContours{};
         eastl::vector<MeshMaterialInfo> mMaterialsList{};
-
-        // Indexed by the allocator's persistent geometry index.
-        eastl::vector<MeshBatchInfo> mMeshBatchInfos{};
 
         // Indirect draw
         core::u32 mOpaqueDrawCount{};
@@ -616,16 +724,6 @@ namespace mikoto::renderer {
         bool mCommandsDirty{ true };
         bool mHadCullingDebugCamera{};
 
-        rhi::DeviceAddress mSkinningCacheAddress{};
-        eastl::vector<SkinningPalette> mSkinningInfo{};
-        ankerl::unordered_dense::map<std::pair<core::u64, const asset::MeshNode *>, core::u32> mSkinningSlots{};
-        eastl::vector<SkinningSlot> mSkinningStates{};
-        eastl::vector<core::u32> mFreeSkinningSlots{};
-        eastl::vector<core::u32> mDirtySkinningSlots{};
-        eastl::vector<SkinningJob> mSkinningJobs{};
-        ankerl::unordered_dense::map<std::pair<core::u32, core::u64>, core::u32> mSkinningJobIndices{};
-        core::usize mSkinningCacheBytes{};
-        bool mWarnedSkinningCacheCapacity{};
     };
 }// namespace mikoto::renderer
 

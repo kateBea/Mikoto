@@ -82,6 +82,29 @@ namespace mikoto::renderer {
         core::float4 mAreaEmissionUv{ 1, 1, 0, 0 };
     };
 
+    /** World-space light extraction shared by views of a prepared world revision.
+     * Descriptor indices and the selected atmosphere sun are resolved per view.
+     */
+    struct WorldLightSourceRevision {
+        core::u64 mActorID{};
+        core::u64 mLightRevision{};
+        core::u64 mTransformRevision{};
+        core::u32 mType{};
+        bool mActive{};
+
+        MKT_NODISCARD auto operator==( const WorldLightSourceRevision & ) const -> bool = default;
+    };
+
+    struct WorldLightData {
+        eastl::vector<WorldLightSourceRevision> mSources{};
+        eastl::vector<LightParameters> mLights{};
+        eastl::vector<rhi::TextureHandle> mEmissionTextures{};
+        eastl::vector<core::u32> mActorIDs{};
+        core::u64 mPreparedWorldRevision{ ~core::u64{} };
+        core::u64 mPreparedGeometryRevision{ ~core::u64{} };
+        core::u64 mPreparedSettingsRevision{ ~core::u64{} };
+    };
+
     /** Parameters for the normalized sum of successive Perlin noise octaves. */
     struct FractalBrownianMotionParameters {
         core::u32 mOctaves{ 7 };         // Number of noise layers, [1, 12].
@@ -132,6 +155,7 @@ namespace mikoto::renderer {
         explicit PrepassModule( renderer::rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;
+        auto PrepareWorld() -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         auto SetGeometryManager( GeometryCullModule &geom ) -> void;

@@ -72,7 +72,8 @@ namespace mikoto::editor {
                     imgui::widget::TooltipText( path.GetPath() );
                     ImGui::TableNextColumn();
                     const char *type{ asset::IsFileModel( path ) ? "asset_import_model" :
-                        asset::IsFileImage( path ) ? "asset_import_texture" : "asset_import_unsupported" };
+                        asset::IsFileImage( path ) ? "asset_import_texture" :
+                        asset::IsFileAudio( path ) ? "asset_import_audio" : "asset_import_unsupported" };
                     ImGui::TextDisabled( "%s", MKT_LOC( type ).c_str() );
                     ImGui::PopID();
                 }
@@ -166,22 +167,47 @@ namespace mikoto::editor {
         ImGui::PopStyleVar();
     }
 
+    auto DrawProjectLocalImportOption( bool &enabled ) -> void {
+        ImGui::SeparatorText( MKT_LOC( "asset_import_other_options" ).c_str() );
+        ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, { ImGui::GetFontSize() * .4f, ImGui::GetFontSize() * .1f } );
+        if ( ImGui::BeginTable( "##OtherImportOptions", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_project_local" ).c_str() );
+            ImGui::SameLine();
+            ImGui::TextDisabled( "(?)" );
+            imgui::widget::TooltipText( MKT_LOC( "asset_import_project_local_help" ) );
+            ImGui::TableNextColumn();
+            imgui::CheckBox( "##MakeProjectLocal", enabled );
+            ImGui::EndTable();
+        }
+        ImGui::PopStyleVar();
+    }
+
     auto DrawAssetImportContents( EditorUploadContext &upload, bool hasScene ) -> AssetImportDialogAction {
         core::usize modelCount{};
         core::usize textureCount{};
         bool hasUnsupportedSources{};
+        core::usize audioCount{};
 
         for ( const auto &path: upload.mDroppedPaths ) {
             const bool model{ asset::IsFileModel( path ) };
             const bool texture{ asset::IsFileImage( path ) };
             modelCount += model ? 1 : 0;
             textureCount += texture ? 1 : 0;
-            hasUnsupportedSources |= !model && !texture;
+            audioCount += asset::IsFileAudio( path ) ? 1 : 0;
+            hasUnsupportedSources |= !model && !texture && !asset::IsFileAudio( path );
         }
 
         ImGui::TextUnformatted( MKT_LOC( "asset_import_review" ).c_str() );
         const auto summary{ string::Format( fmt::runtime( MKT_LOC( "asset_import_summary" ).c_str() ), modelCount, textureCount ) };
         ImGui::TextDisabled( "%s", summary.c_str() );
+        if ( audioCount > 0 ) {
+            ImGui::TextDisabled( "%s: %zu", MKT_LOC( "asset_import_audio" ).c_str(), audioCount );
+        }
         const float buttonHeight{ GetImportButtonHeight() };
         const auto importText{ string::Format( fmt::runtime( MKT_LOC( "asset_import_import_count" ).c_str() ), upload.mDroppedPaths.size() ) };
         const auto importLabel{ string::Format( ICON_MD_FILE_DOWNLOAD " {}###ImportAssets", importText ) };
@@ -236,6 +262,8 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_texture_help" ).c_str() );
             }
 
+            DrawProjectLocalImportOption( upload.mMakeProjectLocal );
+
             ImGui::EndChild();
             ImGui::EndTable();
         }
@@ -247,7 +275,7 @@ namespace mikoto::editor {
         for ( const auto &path: upload.mDroppedPaths ) {
             const bool model{ asset::IsFileModel( path ) };
             hasModels |= model;
-            hasUnsupported |= !model && !asset::IsFileImage( path );
+            hasUnsupported |= !model && !asset::IsFileImage( path ) && !asset::IsFileAudio( path );
         }
 
         const char *validation{ upload.mDroppedPaths.empty() ? "asset_import_empty" :
@@ -273,6 +301,7 @@ namespace mikoto::editor {
         if ( hasModels ) {
             if ( ImGui::Button( resetLabel.c_str(), { resetWidth, buttonHeight } ) ) {
                 upload.mSettings = {};
+                upload.mMakeProjectLocal = false;
             }
 
             ImGui::SameLine();

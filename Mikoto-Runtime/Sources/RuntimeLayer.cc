@@ -166,7 +166,8 @@ namespace mikoto::runtime {
 
         // Render from the pose produced by this frame's scripts and physics.
         mScene->Update( mRenderer.get() );
-        mRenderer->Render( mScene );
+        mRenderer->PrepareWorld( mScene );
+        mRenderer->Render( timeStep );
         renderer::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
     }
 

@@ -46,6 +46,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
+#include <Application/AnimationAssignment.hh>
 #include <Layers/EditorLayer.hh>
 
 #include <Memory/Allocator.hh>
@@ -125,7 +126,7 @@ namespace mikoto::editor {
             { ICON_MD_EQUALIZER, "audio_mixer_title", entity.HasComponent<scene::AudioMixerComponent>() },
             { ICON_MD_TUNE, "audio_group_component", entity.HasComponent<scene::AudioMixerGroupComponent>() },
             { ICON_MD_CODE, "component_menu_script", entity.HasComponent<scene::ScriptComponent>() },
-            { ICON_MD_ANIMATION, "component_menu_animator", entity.HasComponent<scene::AnimatorComponent>() },
+            { ICON_FA_PERSON_RUNNING, "component_menu_animator", entity.HasComponent<scene::AnimatorComponent>(), true },
             { ICON_MD_KEY, "KeyframeAnimation", entity.HasComponent<scene::KeyframeAnimationComponent>() },
             { ICON_MD_ACCESSIBILITY_NEW, "SkinnedMeshRenderer", entity.HasComponent<scene::SkinnedMeshRenderer>() },
             { ICON_MD_FITNESS_CENTER, "RigidBody", entity.HasComponent<scene::RigidBodyComponent>() },
@@ -667,6 +668,7 @@ namespace mikoto::editor {
 
         if ( rowSubmitted && !renaming && ImGui::BeginDragDropTarget() ) {
             AcceptEntityDrop( entityID );
+            AcceptActorAnimationDrop( *mEditorState, entityID );
             ImGui::EndDragDropTarget();
         }
 
@@ -832,7 +834,7 @@ namespace mikoto::editor {
 
             if ( mEditorState->mActiveScene->GetActorGroup( entityID ) &&
                  ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_remove_from_group" ).c_str() ) ) {
-                ( void )mEditorState->mActiveScene->SetActorGroup( entityID, 0 );
+                mEditorState->mActiveScene->SetActorGroup( entityID, 0 );
             }
 
             DrawPrefabMenu( entity );
@@ -1834,7 +1836,13 @@ namespace mikoto::editor {
             if ( mReparentEntity ) {
                 auto *scene{ mEditorState->mActiveScene };
 
-                if ( scene->MoveActorInHierarchy( mReparentEntity, mReparentTarget ) ) {
+                const bool ungrouping{ !mReparentTarget && scene->GetActorGroup( mReparentEntity ) != 0 };
+                scene->MoveActorInHierarchy( mReparentEntity, mReparentTarget );
+                const bool moved{ scene->FindByID( mReparentEntity ) &&
+                    ( ungrouping ? scene->GetActorGroup( mReparentEntity ) == 0 :
+                                   scene->GetHierarchyParent( mReparentEntity ) == mReparentTarget ) };
+
+                if ( moved ) {
                     if ( mReparentTarget ) {
                         mExpandedEntities.insert( mReparentTarget );
                     }

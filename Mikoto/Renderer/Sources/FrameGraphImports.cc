@@ -41,10 +41,10 @@ namespace mikoto::renderer {
         if ( mNodeControl->mFrameImports.contains( resource.mResourceID ) ) {
             mNodeControl->mUsedFrameImports.insert( resource.mResourceID );
         }
-        if ( !resource.mBarrierHistory.mIsValid && initialUsage.mLayout != rhi::TextureLayoutBits::Unknown ) {
+        if ( !resource.GetBarrierHistory().mIsValid && initialUsage.mLayout != rhi::TextureLayoutBits::Unknown ) {
             // External producers supply their established layout on first import.
             // A later consumer must never overwrite this graph's newer history.
-            resource.mBarrierHistory = {
+            resource.GetBarrierHistory() = {
                 .mStages = initialUsage.mStages,
                 .mAccess = initialUsage.mAccess,
                 .mLayout = initialUsage.mLayout,
@@ -100,11 +100,22 @@ namespace mikoto::renderer {
     }
 
     auto FrameGraph::SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void {
-        const auto pass{ mNodeControl->mNodes.find( passName.data() ) };
-        if ( pass == mNodeControl->mNodes.end() || !setup || pass->second.mFrameResourceSetup ) {
-            MKT_THROW_INVALID_ARGUMENT( "Frame resource setup requires an existing pass without another frame setup." );
+        const auto pass{ mNodeControl->mNodes.find( eastl::string{ passName } ) };
+        if ( pass == mNodeControl->mNodes.end() || !pass->second.mFrameResourceSetups.empty() ) {
+            MKT_THROW_INVALID_ARGUMENT( string::Format(
+                "Cannot set frame resource setup for pass '{}': the pass must exist and have no setup. Use AddFrameResourceSetup to extend an existing setup.",
+                passName ).c_str() );
         }
-        pass->second.mFrameResourceSetup = eastl::move( setup );
+        AddFrameResourceSetup( passName, eastl::move( setup ) );
+    }
+
+    auto FrameGraph::AddFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void {
+        const auto pass{ mNodeControl->mNodes.find( eastl::string{ passName } ) };
+        if ( pass == mNodeControl->mNodes.end() || !setup ) {
+            MKT_THROW_INVALID_ARGUMENT( string::Format(
+                "Frame resource setup for pass '{}' requires an existing pass and a nonempty callback.", passName ).c_str() );
+        }
+        pass->second.mFrameResourceSetups.push_back( eastl::move( setup ) );
         mHasFrameResourceSetup = true;
         mFrameOrderDirty = true;
     }
@@ -135,14 +146,16 @@ namespace mikoto::renderer {
         mNodeControl->mUsedFrameImports.clear();
         for ( const auto &name: mNodeControl->mPassOrder ) {
             auto &pass{ mNodeControl->mNodes.at( name ) };
-            if ( !pass.mFrameResourceSetup ) {
+            if ( pass.mFrameResourceSetups.empty() ) {
                 continue;
             }
             pass.mPreviousFrameResourceUsages.swap( pass.mFrameResourceUsages );
             pass.mFrameResourceUsages.clear();
             if ( pass.mIsAlive ) {
                 FGNodeBuilder builder{ pass, *mNodeControl, mResourceManager.get(), true };
-                pass.mFrameResourceSetup( builder, mBlackboard );
+                for ( const auto &setup: pass.mFrameResourceSetups ) {
+                    setup( builder, mBlackboard );
+                }
             }
             mFrameOrderDirty |= !HaveMatchingResourceUses( pass.mPreviousFrameResourceUsages, pass.mFrameResourceUsages );
         }
@@ -225,11 +238,25 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FrameGraph::SubmitFrameResourceBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void {
+    auto FrameGraph::SubmitResourceBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void {
         eastl::vector<eastl::pair<FGResource *, FGBarrier>> barriers{};
-        barriers.reserve( pass.mFrameResourceUsages.size() );
+        const auto &staticBarriers{ mExecutionPlan->mBarriers.at( pass.mName ) };
+        barriers.reserve( staticBarriers.size() + pass.mFrameResourceUsages.size() );
+        for ( const auto &[handle, namedBarrier]: staticBarriers ) {
+            if ( !pass.mFrameResourceUsages.contains( handle ) ) {
+                auto &resource{ mResourceManager->Get( handle ) };
+                if ( !resource.mIsDeferredImport || resource.mResource ) {
+                    barriers.emplace_back( &resource, namedBarrier.second );
+                }
+            }
+        }
         for ( const auto &[handle, usage]: pass.mFrameResourceUsages ) {
-            barriers.emplace_back( &mResourceManager->Get( handle ), FGBarrier{
+            auto &resource{ mResourceManager->Get( handle ) };
+            if ( resource.mIsDeferredImport && !resource.mResource ) {
+                // Inactive optional imports have no native allocation to transition.
+                continue;
+            }
+            barriers.emplace_back( &resource, FGBarrier{
                 .mResourceID = handle,
                 .mNewStages = usage.mStages,
                 .mNewAccess = usage.mAccess,

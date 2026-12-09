@@ -148,11 +148,19 @@ namespace mikoto::renderer {
 
 
         /**
-         * @brief Renders the scene's synchronized state using the selected camera and settings.
-         * @param scene Borrowed scene to render; keep it alive while used by this renderer.
-         * Configure the main camera first; the caller remains responsible for World::Update().
+         * @brief Binds a world and prepares its shared rendering data after synchronization.
+         * Unchanged world revisions reuse their preparation across views. Call after
+         * World::Update() or edits and before Render(); changing worlds rebinds the view.
+         * @param world Borrowed world; keep it alive while bound. nullptr detaches it.
          */
-        virtual auto Render( const scene::World *scene ) -> void = 0;
+        virtual auto PrepareWorld( const scene::World *world ) -> void = 0;
+
+        /**
+         * @brief Renders the prepared world using this view's current camera and settings.
+         * Shared world preparation is performed by PrepareWorld(), not this call.
+         * @param timeStep Elapsed seconds for this view; rendering does not advance the world.
+         */
+        virtual auto Render( core::f32 timeStep ) -> void = 0;
 
 
         /**
@@ -179,8 +187,7 @@ namespace mikoto::renderer {
         virtual auto SetInfoOverlayEnabled( bool enabled ) -> void = 0;
 
         /** Selects the image orientation used when sampling the output in an editor preview. */
-        virtual auto SetOutputForPreview( bool ) -> void {
-        }
+        virtual auto SetOutputForPreview( bool preview ) -> void = 0;
 
 
         /**
@@ -291,7 +298,7 @@ namespace mikoto::renderer {
          * @brief Replaces the stored scene-rendering configuration.
          * @param settings Requested settings, copied into the renderer.
          * ForwardRenderer sanitizes values, limits features to device support and defers
-         * required graph rebuilds until Render().
+         * required graph rebuilds until PrepareWorld().
          */
         virtual auto ApplySettings( SceneRenderSettings settings ) -> void = 0;
 
@@ -311,13 +318,13 @@ namespace mikoto::renderer {
         MKT_NODISCARD virtual auto GetRenderResolution() const -> rhi::RenderResolution = 0;
 
         /** Returns the active transport size, which can differ from display size. */
-        MKT_NODISCARD virtual auto GetTraceDimensions() const -> core::uint2;
-        MKT_NODISCARD virtual auto GetFinalImageType() const -> FinalImageType;
+        MKT_NODISCARD virtual auto GetTraceDimensions() const -> core::uint2 = 0;
+        MKT_NODISCARD virtual auto GetFinalImageType() const -> FinalImageType = 0;
 
 
         /**
          * @brief Provides editable bloom configuration.
-         * @return Borrowed renderer-owned settings; ForwardRenderer applies edits on Render().
+         * @return Borrowed renderer-owned settings; ForwardRenderer applies edits on PrepareWorld().
          */
         MKT_NODISCARD virtual auto GetBloomSettings() -> BloomSettings & = 0;
 
@@ -330,11 +337,7 @@ namespace mikoto::renderer {
         /** Hides the outgoing scene's image until a frame of the new scene is submitted.
          * Keeps its GPU resources alive while background pipeline preparation completes.
          */
-        virtual auto InvalidateSceneOutput() -> void {
-            mHasSceneOutput = false;
-            CancelPick();
-            ResetPathAccumulation();
-        }
+        virtual auto InvalidateSceneOutput() -> void = 0;
 
 
         /**
@@ -344,13 +347,9 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD virtual auto GetPathSampleCount() const -> core::u32 = 0;
         /** Reports pending renderer preparation; only a frame of the same scene may remain visible. */
-        MKT_NODISCARD virtual auto IsPreparing() const -> bool {
-            return false;
-        }
+        MKT_NODISCARD virtual auto IsPreparing() const -> bool = 0;
 
-        MKT_NODISCARD virtual auto IsDenoiserActive() const -> bool {
-            return false;
-        }
+        MKT_NODISCARD virtual auto IsDenoiserActive() const -> bool = 0;
 
 
         /**
@@ -478,9 +477,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD virtual auto HasFrameGraph() const -> bool = 0;
 
         /** @brief Returns whether the renderer is initialized and can produce a scene image. */
-        MKT_NODISCARD virtual auto IsRenderAvailable() const -> bool {
-            return HasFrameGraph();
-        }
+        MKT_NODISCARD virtual auto IsRenderAvailable() const -> bool = 0;
 
 
         /**
@@ -505,11 +502,6 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD virtual auto GetGpuProfiler() const -> GpuQueryProfiler * = 0;
 
-    protected:
-        // Presentation belongs to a scene as well as to a render target. A
-        // completed graph can still contain the outgoing project's last frame.
-        const scene::World *mRequestedScene{};
-        bool mHasSceneOutput{};
     };
 }// namespace mikoto::renderer
 

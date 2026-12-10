@@ -86,7 +86,7 @@ namespace mikoto::scripting {
         eastl::string mMessage{};
     };
 
-    /** Editor-independent authoring document. No runtime execution or scene ownership. */
+    /** Actor-independent graph document, lowered to runtime lifecycle code when loaded. */
     class ScriptGraph {
     public:
 
@@ -106,7 +106,8 @@ namespace mikoto::scripting {
 
         // Transactional load: leaves the current document untouched on failure.
         MKT_NODISCARD auto Deserialize( const YAML::Node& document, eastl::string& error ) -> bool;
-        auto InitializeDemo() -> void;
+        /** Starts an empty actor graph with Create and Update event entry points. */
+        auto InitializeDefault() -> void;
 
     private:
         eastl::vector<ScriptNode> mNodes{};

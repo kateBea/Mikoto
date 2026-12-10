@@ -41,6 +41,10 @@ SubsurfaceCompositeVertex main( VSInput input ) {
     output.mUv0 = vertex.mUv0;
     output.mUv1 = vertex.mUv1;
     output.mVertexAlpha = vertex.mColor.a;
+    output.mGraphPosition = worldPosition.xyz;
+    output.mGraphColor = vertex.mColor;
+    output.mGraphNormal = ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
+        ApplySkinning( vertex, mesh, parameters.mSkinning ).mNormal : float3( 0, 1, 0 );
     output.mMaterialIndex = mesh.mMaterialIndex;
     output.mFaceFlags = mesh.mFaceFlags;
     output.mDrawIdentity = instanceIndex + 1;

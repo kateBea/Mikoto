@@ -64,11 +64,12 @@ namespace mikoto::renderer {
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mGrassReceiverData{};
         FGBufferHandle mRecordsBuffer{};
         FGBufferHandle mIndirectBuffer{};
-        GeometryMeshDrawStream mMeshDraws{};
         GeometryMeshDrawStream mUnculledMeshDraws{};
         FGPipelineHandle mPipeline{};
         FGPipelineHandle mStaticOpaquePipeline{};
         FGPipelineHandle mCachedOpaquePipeline{};
+        FGPipelineHandle mDirectionalStaticPipeline{};
+        FGPipelineHandle mDirectionalCachedPipeline{};
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mSpot{};
 
         eastl::fixed_vector<FGTextureHandle, kMaxShadowViews, false> mMaps{};
@@ -91,6 +92,14 @@ namespace mikoto::renderer {
         auto SetGeometryManager( GeometryCullModule& geometry ) -> void;
 
         auto SetShadowMappDistance( core::f32 distance = 200 ) -> void;
+        /** Sets the maximum rigid-caster simplification error in shadow texels.
+         * @param texels Error budget; zero keeps full-resolution geometry.
+         */
+        auto SetShadowLodMaxError( core::f32 texels ) -> void;
+        /** Gets the shadow-space simplification budget.
+         * @return Maximum projected position error in texels.
+         */
+        MKT_NODISCARD auto GetShadowLodMaxError() const -> core::f32;
 
         // Configure before graph registration, just like the renderer's resolution.
         auto RegisterUploadPass( FrameGraph& graph ) -> void;
@@ -111,6 +120,7 @@ namespace mikoto::renderer {
             core::u32 mTextureIDs[6]{};
             core::u32 mFaceCount{};
             core::i32 mLightType{};
+
             // Constant/slope offsets: meters for directional lights, normalized
             // radial distance for local lights. The shader converts per cascade.
             core::float4 mBias{};
@@ -123,11 +133,13 @@ namespace mikoto::renderer {
 
         struct View {
             FGTextureHandle mTarget{};
+
             core::u32 mRecord{};
             core::u32 mFace{};
             core::u32 mSize{};
             core::u32 mFirstDraw{};
             core::u32 mDrawCount{};
+            
             bool mUseUnculled{};
             eastl::array<DrawRange, kGeometryShadowDrawPathCount> mDrawRanges{};
         };
@@ -160,15 +172,15 @@ namespace mikoto::renderer {
         auto GroupShadowDraws( View &view ) -> void;
 
     private:
-
-        eastl::vector<DrawIndexedIndirectCommand> mShadowCommands{};
-        eastl::vector<GeometryShadowDrawPath> mShadowDrawPaths{};
-        eastl::vector<DrawIndexedIndirectCommand> mShadowDrawScratch{};
-        eastl::vector<View> mViews{};
-
-        eastl::array<ShadowMapParameters, kMaxShadowRecords> mRecords{};
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
+
+        eastl::vector<View> mViews{};
+        eastl::vector<GeometryShadowDrawPath> mShadowDrawPaths{};
+        eastl::vector<DrawIndexedIndirectCommand> mShadowCommands{};
+        eastl::vector<DrawIndexedIndirectCommand> mShadowDrawScratch{};
+
+        eastl::array<ShadowMapParameters, kMaxShadowRecords> mRecords{};
 
         GeometryCullModule* mGeometryManagement{};
 
@@ -177,6 +189,7 @@ namespace mikoto::renderer {
         core::u32 mSpotSize{ 1024 };
         core::u32 mPointSize{ 512 };
         core::f32 mCascadesDistance{ 200 };
+        core::f32 mShadowLodMaxError{ .5f };
 
         bool mSoftShadowsEnabled{ true };
         bool mRegistered{};

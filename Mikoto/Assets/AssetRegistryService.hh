@@ -67,6 +67,7 @@ namespace mikoto::asset {
     struct AssetRegistryServiceDescription {
         filesystem::Path mShadersPath{};
         bool mCompressTextures{ false };
+
         // Zero uses the hardware-derived shared model/texture import budget.
         core::u32 mTextureCompressionWorkerCount{};
     };
@@ -147,20 +148,18 @@ namespace mikoto::asset {
         auto UpdateStreaming() -> void;
         auto SetCompressTextures( bool enabled ) -> void;
 
-        auto ReloadScriptSource( const filesystem::Path& path ) -> void;
         auto ReloadModel( const AssetRef<Model>& reference ) -> void;
-        auto SaveParticleEffect( const ParticleEffect& effect, const filesystem::Path& path ) -> void;
-        /** Saves a baked animation and invalidates cached requests for its previous revision. */
+        auto ReloadScriptSource( const filesystem::Path& path ) -> void;
         auto SaveAnimation( const Animation &animation, const filesystem::Path &path ) -> void;
+        auto SaveParticleEffect( const ParticleEffect& effect, const filesystem::Path& path ) -> void;
  
         MKT_NODISCARD auto GetMetadata( AssetID id ) const -> const AssetMetadata *;
+        MKT_NODISCARD auto FindMetadata( AssetID id ) const -> eastl::optional<AssetMetadata>;
 
         MKT_NODISCARD auto GetRegisteredScripts() const -> eastl::vector<AssetMetadata>;
 
-        MKT_NODISCARD auto FindMetadata( AssetID id ) const -> eastl::optional<AssetMetadata>;
-        MKT_NODISCARD auto GetStreamingStatistics() const -> AssetStreamingStatistics;
-
         MKT_NODISCARD auto GetLoadingProgress() const -> AssetLoadingProgress;
+        MKT_NODISCARD auto GetStreamingStatistics() const -> AssetStreamingStatistics;
 
         MKT_NODISCARD auto IsTextureCompressionEnabled() const -> bool;
 

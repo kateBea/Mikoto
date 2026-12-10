@@ -20,6 +20,7 @@
 #include <EASTL/vector.h>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
 
 #include <Scene/Camera.hh>
@@ -29,6 +30,7 @@ namespace mikoto::renderer {
 
     struct ParticleSimulationInfo {
         FGBufferHandle mParticlesBuffer{};
+        FGBufferHandle mAppearanceBuffer{};
         FGPipelineHandle mGraphicsPipeline{};
         FGSamplerHandle mSampler{};
 
@@ -69,6 +71,7 @@ namespace mikoto::renderer {
         core::f32 mFadeIn{};
         core::f32 mFadeOut{};
         material::ColorGradientSettings mColorGradient{};
+        core::uint4 mGraph{};
     };
 
     struct EmitterSlot {
@@ -109,6 +112,7 @@ namespace mikoto::renderer {
         auto RegisterSimulationPass( FrameGraph &graph ) -> void;
         auto RegisterSortPass( FrameGraph &graph ) -> void;
 
+        auto UploadAppearance( CommandContext& context, FGBufferHandle buffer ) -> void;
         auto GatherCpuParticles( CommandContext &ctx ) -> void;
         auto GatherGpuEmitters( CommandContext &ctx ) -> void;
 
@@ -120,6 +124,8 @@ namespace mikoto::renderer {
 
         // CPU billboard snapshot and its overflow count.
         eastl::vector<ParticleRenderData> mRenderData{};
+        MaterialGraphPayload mGraphPayload{};
+        eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
         core::u32 mDroppedCount{};
 
         static constexpr core::u32 kMaxGpuEmitters{ 256 };

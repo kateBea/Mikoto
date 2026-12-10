@@ -45,6 +45,12 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
 
     // Reapply cutout coverage: depth testing alone could fill alpha holes when
     // a different surface is behind them in one of the MSAA samples.
+    float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
+        normalize( input.mGraphNormal ), input.mGraphColor,
+        ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
+        samplers[parameters.mSampler], GraphOpacity ) );
     if ( material.mAlphaMask == PBR_ALPHA_MASK ) {
         int textureIndex = MaterialAlphaTexture( material );
         float alpha = textureIndex == INVALID_TEXTURE_INDEX ? 1.0 :

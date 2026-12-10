@@ -24,7 +24,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 
 #include <Logging/Logger.hh>
 
@@ -339,7 +339,7 @@ namespace mikoto::scripting {
             .mStage = report.mReserved
         };
 
-        if ( auto* console{ core::RuntimeConsole::GetPtr() }; console && report.mStatus != 0 && !record.mDiagnostics.empty() ) {
+        if ( auto* console{ engine::RuntimeConsole::GetPtr() }; console && report.mStatus != 0 && !record.mDiagnostics.empty() ) {
             const eastl::string message{ eastl::string{ "C#: " } + record.mSource + "\n" + record.mDiagnostics };
 
             if ( report.mStatus == 3 ) {

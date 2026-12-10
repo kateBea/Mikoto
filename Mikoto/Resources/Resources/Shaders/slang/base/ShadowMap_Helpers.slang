@@ -92,6 +92,8 @@ struct ShadowDrawParams {
 };
 
 struct ShadowVertexOutput {
+    float3 mGraphNormal : TEXCOORD10;
+    float4 mGraphColor : TEXCOORD11;
     float4 mPosition : SV_Position;
     nointerpolation uint mMaterialIndex : TEXCOORD0;
     float2 mUv0 : TEXCOORD1;

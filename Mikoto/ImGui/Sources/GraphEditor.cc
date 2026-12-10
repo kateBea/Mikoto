@@ -29,6 +29,64 @@
 namespace mikoto::imgui {
     namespace ed = ax::NodeEditor;
 
+    auto GraphNodeSearch::Open( core::u64 originPin, ImVec2 position ) -> void {
+        mOriginPin = originPin;
+        mPosition = position;
+        mFilter.Clear();
+        mRequested = true;
+    }
+
+    auto GraphNodeSearch::Reset() -> void {
+        mOriginPin = 0;
+        mRequested = false;
+        mFilter.Clear();
+    }
+
+    auto GraphNodeSearch::Begin( core::cstr id ) -> bool {
+        const bool focus{ mRequested };
+        if ( mRequested ) {
+            // Popups use ordinary ImGui screen coordinates, outside the canvas.
+            mPopupPosition = ImGui::GetMousePos();
+            ImGui::OpenPopup( id );
+            mRequested = false;
+        }
+        
+        ImGui::SetNextWindowPos( mPopupPosition, ImGuiCond_Appearing );
+        ImGui::SetNextWindowSizeConstraints( { 300.0f, 160.0f }, { 520.0f, 520.0f } );
+        
+        if ( !ImGui::BeginPopup( id ) ) {
+            return false;
+        }
+
+        ImGui::TextUnformatted( mOriginPin ? "Compatible nodes" : "Add node" );
+        
+        if ( focus ) {
+            ImGui::SetKeyboardFocusHere();
+        }
+
+        mFilter.Draw( "##Search nodes", -1.0f );
+        
+        ImGui::Separator();
+        
+        return true;
+    }
+
+    auto GraphNodeSearch::End() -> void {
+        ImGui::EndPopup();
+    }
+
+    auto GraphNodeSearch::IsMatch( core::cstr label ) const -> bool {
+        return mFilter.PassFilter( label );
+    }
+
+    auto GraphNodeSearch::GetOriginPin() const -> core::u64 {
+        return mOriginPin;
+    }
+
+    auto GraphNodeSearch::GetPosition() const -> ImVec2 {
+        return mPosition;
+    }
+
 
     static auto DrawGraphSocket( ed::PinId id, ed::PinKind kind ) -> void {
         ed::BeginPin( id, kind );

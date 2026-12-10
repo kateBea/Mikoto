@@ -23,7 +23,7 @@
 #include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 #include <Core/Types.hh>
 
 #include <Platform/Event.hh>
@@ -48,7 +48,7 @@ namespace mikoto::editor {
     // The hello world of Graphics programming,
     // features a simple color interpolated triangle
     // No passing resources, everything is handled by the shader
-    class EditorHelloTriangleLayer final : public core::ILayer {
+    class EditorHelloTriangleLayer final : public engine::ILayer {
     public:
         explicit EditorHelloTriangleLayer( platform::IWindow *window );
 

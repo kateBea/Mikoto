@@ -1,0 +1,41 @@
+{
+  "Version": 1,
+  "Project": "Water_Laboratory",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Water_Laboratory.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 100,
+    "BloomEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      14,
+      30
+    ],
+    "Direction": [
+      0,
+      -0.28,
+      -0.96
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 65,
+    "NearPlane": 0.05,
+    "FarPlane": 6000,
+    "MovementSpeed": 14,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

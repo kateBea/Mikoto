@@ -35,6 +35,7 @@ static const uint kCloudDistanceLineDispatchWidth = 16384u;
 static const uint kCloudDistancePackDispatchWidth = 4194304u;
 
 #include "ColorGradient_Helpers.slang"
+#include "MaterialGraph_Helpers.slang"
 
 struct CloudRecord {
     float4x4 mWorldToLocal;
@@ -43,6 +44,7 @@ struct CloudRecord {
     float4 mScatteringPhase;
     float4 mDensityDetail;
     float4 mShape;
+    float4 mSamplingMetrics;
     float4 mWind;
     uint4 mFlags;
     uint4 mGrid;
@@ -53,15 +55,31 @@ struct CloudRecord {
     float4 mLightningPositionRadius;
     float4 mLightningColorIntensity;
     ColorGradientSettings mColorGradient;
+    MaterialGraphBinding mGraph;
+    uint4 mGraphOptions;
 };
 
+MKT_DECLARE_SAMPLERS cloudGraphSamplers;
+
+MaterialGraphResult GetCloudGraph( CloudRecord medium, float3 position, float density, uint outputs ) {
+    float3 local = mul( medium.mWorldToLocal, float4( position, 1 ) ).xyz + .5;
+    MaterialGraphInputs input = GetMaterialGraphInputs( local.xz, position, float3( 0, 1, 0 ), float4( 1 ) );
+    input.mDensity = density;
+    return EvaluateMaterialGraph( medium.mGraph, input, cloudGraphSamplers[medium.mGraphOptions.x], outputs );
+}
+
 float3 GetCloudScattering( CloudRecord medium, float3 position, float density ) {
-    if ( medium.mColorGradient.mOptions.x == 0 ) {
-        return medium.mScatteringPhase.xyz;
+    float3 scattering = medium.mScatteringPhase.xyz;
+    if ( medium.mColorGradient.mOptions.x != 0 ) {
+        float coordinate = GetColorGradientCoordinate( medium.mColorGradient, 0.0, position, 0.0, density, 0.0, 0.0 );
+        float3 tint = saturate( EvaluateColorGradient( medium.mColorGradient, coordinate ).rgb );
+        scattering *= lerp( float3( 1.0 ), tint, medium.mColorGradient.mRange.z );
     }
-    float coordinate = GetColorGradientCoordinate( medium.mColorGradient, 0.0, position, 0.0, density, 0.0, 0.0 );
-    float3 tint = saturate( EvaluateColorGradient( medium.mColorGradient, coordinate ).rgb );
-    return medium.mScatteringPhase.xyz * lerp( float3( 1.0 ), tint, medium.mColorGradient.mRange.z );
+    MaterialGraphResult graph = GetCloudGraph( medium, position, density, GraphColor );
+    if ( ( graph.mMask & GraphColor ) != 0 ) {
+        scattering *= saturate( graph.mColorOpacity.rgb );
+    }
+    return scattering;
 }
 
 
@@ -85,7 +103,7 @@ struct CloudsFrameData {
     uint4 mFiltering;
     uint4 mAtmosphereTextures;
     uint4 mFogTextures;
-    uint4 mNoiseMips;
+    uint4 mNoiseInfo;
     float4 mDetail;
     uint4 mShapeResources;
     uint4 mLightingControl;
@@ -141,9 +159,7 @@ float CloudBoxSdf( float3 p ) {
 // Account for the volume transform when converting local field scale to a world-space distance.
 // Nonuniform scaling changes the conservative step size.
 float3 CloudMetricExtent( CloudRecord cloud ) {
-    float3 extent = float3( length( mul( cloud.mLocalToWorld, float4( 1, 0, 0, 0 ) ).xyz ),
-        length( mul( cloud.mLocalToWorld, float4( 0, 1, 0, 0 ) ).xyz ),
-        length( mul( cloud.mLocalToWorld, float4( 0, 0, 1, 0 ) ).xyz ) );
+    float3 extent = cloud.mSamplingMetrics.xyz;
     return extent / max( min( extent.x, min( extent.y, extent.z ) ), 1e-6 );
 }
 
@@ -166,7 +182,7 @@ float4 CloudField( CloudsFrameData frame, CloudRecord cloud, float3 position ) {
         cloudSamplers[frame.mResources.y], p + 0.5, 0 );
     // A filtered coarse distance can overestimate the true distance by a cell
     // diagonal. Subtract it before skipping; micro-erosion never expands support.
-    float guard = length( CloudMetricExtent( cloud ) / float3( frame.mResolution.xyz ) );
+    float guard = cloud.mSamplingMetrics.w;
     field.r = ( field.r - guard ) * cloud.mShape.z;
     return field;
 }
@@ -175,21 +191,15 @@ float4 CloudField( CloudsFrameData frame, CloudRecord cloud, float3 position ) {
 // height profile create separate banks; detail noise then breaks up their bodies
 // and silhouettes instead of merely trimming a few ellipsoid rims.
 float3 CloudMaterialPosition( CloudRecord cloud, float3 local ) {
-    float3 extent = float3( length( mul( cloud.mLocalToWorld, float4( 1, 0, 0, 0 ) ).xyz ),
-        length( mul( cloud.mLocalToWorld, float4( 0, 1, 0, 0 ) ).xyz ),
-        length( mul( cloud.mLocalToWorld, float4( 0, 0, 1, 0 ) ).xyz ) );
-    return local * extent;
+    return local * cloud.mSamplingMetrics.xyz;
 }
 
 float4 CloudDetailNoise( CloudsFrameData frame, float3 uv, float lod ) {
-    lod = clamp( lod, 0, 4 );
-    uint low = uint( floor( lod ) );
-    uint high = min( low + 1, 4u );
-    uint a = low == 0 ? frame.mResources.x : frame.mNoiseMips[max( low, 1u ) - 1];
-    uint b = high == 0 ? frame.mResources.x : frame.mNoiseMips[max( high, 1u ) - 1];
-    float4 first = cloudVolumes[NonUniformResourceIndex( a )].SampleLevel( cloudSamplers[frame.mResources.z], uv, 0 );
-    float4 second = cloudVolumes[NonUniformResourceIndex( b )].SampleLevel( cloudSamplers[frame.mResources.z], uv, 0 );
-    return lerp( first, second, frac( lod ) );
+    // The generated box-filtered levels live in one 3D mip chain. Hardware
+    // performs spatial filtering and fractional-LOD blending in one sample.
+    // https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-to-samplelevel
+    return cloudVolumes[frame.mResources.x].SampleLevel( cloudSamplers[frame.mResources.z],
+        uv, clamp( lod, 0, float( frame.mNoiseInfo.y - 1 ) ) );
 }
 
 float4 CloudDetailNoise( CloudsFrameData frame, float3 uv ) {
@@ -210,8 +220,7 @@ float CloudBaseDensity( CloudsFrameData frame, CloudRecord cloud, float3 local )
     // Authoring-space wind shear changes the shape without making it camera-dependent.
     float2 wind = cloud.mProfile.zw;
     wind = dot( wind, wind ) > 1e-6 ? normalize( wind ) : float2( 1, 0 );
-    float3 worldExtent = float3( length( mul( cloud.mLocalToWorld, float4( 1, 0, 0, 0 ) ).xyz ),
-        length( mul( cloud.mLocalToWorld, float4( 0, 1, 0, 0 ) ).xyz ), length( mul( cloud.mLocalToWorld, float4( 0, 0, 1, 0 ) ).xyz ) );
+    float3 worldExtent = cloud.mSamplingMetrics.xyz;
     float maximumShear = min( worldExtent.x, worldExtent.z ) * .25;
     local.xz -= wind * clamp( cloud.mProfile.y, -maximumShear, maximumShear ) * pow( saturate( local.y + .5 ), 2.0 ) / max( worldExtent.xz, 1e-5 );
     return CloudSeededProfile( frame, cloud, local );
@@ -266,7 +275,7 @@ float CloudDensity( CloudsFrameData frame, CloudRecord cloud, float3 position, f
         float3 local = mul( cloud.mWorldToLocal, float4( position, 1 ) ).xyz;
         float3 materialPosition = CloudMaterialPosition( cloud, local );
         float distance = length( position - frame.mCamera.xyz );
-        float footprint = distance * cloud.mDensityDetail.z * 128 / max( frame.mScreen.y, 1 );
+        float footprint = distance * cloud.mDensityDetail.z * float( frame.mNoiseInfo.x ) / max( frame.mScreen.y, 1 );
         float lod = max( log2( max( footprint, 1 ) ) + frame.mDetail.z, 0 );
         float4 noise = CloudDetailNoise( frame, materialPosition * cloud.mDensityDetail.z, lod );
         float profile = saturate( field.a );
@@ -288,10 +297,24 @@ float CloudDensity( CloudsFrameData frame, CloudRecord cloud, float3 position, f
         float sharpened = pow( max( density * densityScale, 0.0 ), lerp( .3, .6, densityScale ) );
         float close = 1 - smoothstep( 50, 150, distance );
         sharpened = pow( max( sharpened, 0.0 ), lerp( 1, .5, close ) ) * lerp( 1, .666, close );
-        return lerp( density * field.b, sharpened, amount ) * max( cloud.mDensityDetail.x, 0 ) * CloudInteractionMask( frame, position );
+        density = lerp( density * field.b, sharpened, amount );
+    }
+    else {
+        density *= field.b;
     }
 
-    return density * field.b * max( cloud.mDensityDetail.x, 0 ) * CloudInteractionMask( frame, position );
+    if ( ( cloud.mGraph.mConnectedMask & ( GraphDensity | GraphOpacity ) ) != 0 ) {
+        // Graphs only attenuate existing density. The model's occupied cells,
+        // conservative distance field and empty-space skipping stay valid.
+        MaterialGraphResult graph = GetCloudGraph( cloud, position, density, GraphDensity | GraphOpacity );
+        if ( ( graph.mMask & GraphDensity ) != 0 ) {
+            density *= saturate( graph.mSurface.w );
+        }
+        if ( ( graph.mMask & GraphOpacity ) != 0 ) {
+            density *= saturate( graph.mColorOpacity.a );
+        }
+    }
+    return density * max( cloud.mDensityDetail.x, 0 ) * CloudInteractionMask( frame, position );
 }
 
 float3 CloudExtinction( CloudsFrameData frame, float3 position, bool shadowOnly ) {

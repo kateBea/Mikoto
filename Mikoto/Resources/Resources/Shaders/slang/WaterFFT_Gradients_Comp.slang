@@ -21,8 +21,10 @@
 struct WaterFftGradientParameters {
     BufferReference<float4> mDisplacement;
     RWBufferReference<float4> mGradients;
+    BufferReference<float4> mPrevious;
     uint mSampleOffset;
     float mInverseDoubleSpacing;
+    float mInverseDelta;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( WaterFftGradientParameters, parameters );
@@ -50,9 +52,17 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     uint index = GetWaterFftGradientPatchOffset( parameters.mSampleOffset ) +
         WaterFftIndex( coordinate ) * kWaterFftGradientComponents;
-    // Mips retain both the mean tangent and its vertical second moment. The
+    // Mips retain both mean tangents, vertical second moments and their cross moment. The
     // variance of filtered slopes can then broaden the BRDF instead of creating
     // a perfectly flat mirror when small waves leave the normal representation.
     parameters.mGradients[index] = float4( tangentX, tangentX.y * tangentX.y );
     parameters.mGradients[index + 1] = float4( tangentZ, tangentZ.y * tangentZ.y );
+    float2 velocity = 0;
+    if ( parameters.mInverseDelta > 0 ) {
+        uint sample = GetWaterFftDisplacementPatchOffset( parameters.mSampleOffset ) + WaterFftIndex( coordinate );
+        velocity = ( parameters.mDisplacement[sample].xz - parameters.mPrevious[sample].xz ) * parameters.mInverseDelta;
+    }
+    // The mixed second moment preserves off-axis slope covariance. Orbital
+    // velocities share the same pyramid for foam flow, without another FFT.
+    parameters.mGradients[index + 2] = float4( tangentX.y * tangentZ.y, velocity, 0 );
 }

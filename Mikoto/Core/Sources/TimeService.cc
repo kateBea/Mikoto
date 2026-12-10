@@ -31,74 +31,7 @@
 
 namespace mikoto::core {
 
-    auto Time::GetUnitString() const -> eastl::string_view {
-        MKT_BEGIN_PROFILER();
-        return GetUnitString( this->mUnit );
-    }
-
-    auto Time::Convert( TimeUnit unit ) const -> double {
-        MKT_BEGIN_PROFILER();
-
-        if ( unit == mUnit ) {
-            return mValue;
-        }
-
-        return Convert( this->mUnit, unit, mValue );
-    }
-
-    auto Time::GetUnitString( TimeUnit unit ) -> eastl::string_view {
-        MKT_BEGIN_PROFILER();
-
-        switch ( unit ) {
-            case TimeUnit::eSeconds:
-                return "s";
-            case TimeUnit::eMilliseconds:
-                return "ms";
-            case TimeUnit::eMicroseconds:
-                return "us";
-            case TimeUnit::eNanoseconds:
-                return "ns";
-        }
-
-        return "Unknown";
-    }
-
-    auto Time::Convert( TimeUnit src, TimeUnit dst, double value ) -> double {
-        MKT_BEGIN_PROFILER();
-        // Convert source -> seconds
-        double seconds{};
-
-        switch ( src ) {
-            case TimeUnit::eSeconds:
-                seconds = value;
-                break;
-            case TimeUnit::eMilliseconds:
-                seconds = value / 1'000.0;
-                break;
-            case TimeUnit::eMicroseconds:
-                seconds = value / 1'000'000.0;
-                break;
-            case TimeUnit::eNanoseconds:
-                seconds = value / 1'000'000'000.0;
-                break;
-        }
-
-        // Convert seconds -> destination
-        switch ( dst ) {
-            case TimeUnit::eSeconds:
-                return seconds;
-            case TimeUnit::eMilliseconds:
-                return seconds * 1'000.0;
-            case TimeUnit::eMicroseconds:
-                return seconds * 1'000'000.0;
-            case TimeUnit::eNanoseconds:
-                return seconds * 1'000'000'000.0;
-        }
-
-        return seconds;// fallback
-    }
-
-    auto TimeServiceCreateInfo::WithDefaultUnit( const TimeUnit unit ) -> TimeServiceCreateInfo & {
+    auto TimeServiceCreateInfo::WithDefaultUnit( const core::TimeUnit unit ) -> TimeServiceCreateInfo & {
         MKT_BEGIN_PROFILER();
         this->mDefaultUnit = unit;
         return *this;
@@ -126,69 +59,69 @@ namespace mikoto::core {
         mLastFrameTime = now;
     }
 
-    auto TimeService::GetDefaultUnit() const -> TimeUnit {
+    auto TimeService::GetDefaultUnit() const -> core::TimeUnit {
         MKT_BEGIN_PROFILER();
         return mDefaultUnits;
     }
 
-    auto TimeService::GetTimeStep( const TimeUnit unit ) const -> double {
+    auto TimeService::GetTimeStep( const core::TimeUnit unit ) const -> double {
         MKT_BEGIN_PROFILER();
 
         switch ( unit ) {
-            case TimeUnit::eSeconds:
+            case core::TimeUnit::eSeconds:
                 return mTimeStep;
-            case TimeUnit::eMilliseconds:
+            case core::TimeUnit::eMilliseconds:
                 return mTimeStep * kMilliPerSeconds;
-            case TimeUnit::eMicroseconds:
+            case core::TimeUnit::eMicroseconds:
                 return mTimeStep * kMicroPerSeconds;
-            case TimeUnit::eNanoseconds:
+            case core::TimeUnit::eNanoseconds:
                 return mTimeStep * kNanoPerSeconds;
         }
 
         return mTimeStep;
     }
 
-    auto TimeService::GetTime( const TimeUnit unit ) const -> double {
+    auto TimeService::GetTime( const core::TimeUnit unit ) const -> double {
         MKT_BEGIN_PROFILER();
 
         switch ( unit ) {
-            case TimeUnit::eSeconds:
+            case core::TimeUnit::eSeconds:
                 return eastl::chrono::duration_cast<Sec>( Clock::now() - mInitTimePoint ).count();
-            case TimeUnit::eMilliseconds:
+            case core::TimeUnit::eMilliseconds:
                 return eastl::chrono::duration_cast<Milli>( Clock::now() - mInitTimePoint ).count();
-            case TimeUnit::eMicroseconds:
+            case core::TimeUnit::eMicroseconds:
                 return eastl::chrono::duration_cast<Micro>( Clock::now() - mInitTimePoint ).count();
-            case TimeUnit::eNanoseconds:
+            case core::TimeUnit::eNanoseconds:
                 return eastl::chrono::duration_cast<Nano>( Clock::now() - mInitTimePoint ).count();
         }
 
         return eastl::chrono::duration_cast<Sec>( Clock::now() - mInitTimePoint ).count();
     }
 
-    auto TimeService::ToString( double time, const TimeUnit unit ) -> eastl::string {
+    auto TimeService::ToString( double time, const core::TimeUnit unit ) -> eastl::string {
         MKT_BEGIN_PROFILER();
         using namespace eastl::literals::chrono_literals;
 
-        if ( unit != TimeUnit::eSeconds ) {
+        if ( unit != core::TimeUnit::eSeconds ) {
             time = TransformToSeconds( time, unit );
         }
 
-        std::chrono::hours hours{ as<ull>( time / kSecPerHour ) };
-        std::chrono::minutes minutes{ ( as<ull>( time ) % as<ull>( kSecPerHour ) / kSecPerMin ) };
-        std::chrono::seconds seconds{ ( as<ull>( time ) % as<ull>( kSecPerHour ) % kSecPerMin ) };
+        std::chrono::hours hours{ core::as<core::u64>( time / kSecPerHour ) };
+        std::chrono::minutes minutes{ ( core::as<core::u64>( time ) % core::as<core::u64>( kSecPerHour ) / kSecPerMin ) };
+        std::chrono::seconds seconds{ ( core::as<core::u64>( time ) % core::as<core::u64>( kSecPerHour ) % kSecPerMin ) };
 
         return string::ConvertToEastl( fmt::format( "{:%H:%M:%S}", hours + minutes + seconds ) );
     }
 
-    auto TimeService::TransformToSeconds( const double time, const TimeUnit unit ) -> double {
+    auto TimeService::TransformToSeconds( const double time, const core::TimeUnit unit ) -> double {
         MKT_BEGIN_PROFILER();
 
         switch ( unit ) {
-            case TimeUnit::eMilliseconds:
+            case core::TimeUnit::eMilliseconds:
                 return time / kMilliPerSeconds;
-            case TimeUnit::eMicroseconds:
+            case core::TimeUnit::eMicroseconds:
                 return time / kMicroPerSeconds;
-            case TimeUnit::eNanoseconds:
+            case core::TimeUnit::eNanoseconds:
                 return time / kNanoPerSeconds;
             default:
                 return time;

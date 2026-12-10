@@ -261,6 +261,8 @@ namespace mikoto::renderer {
         // Water needs linear scene radiance/depth for object reflections and
         // water-to-air refraction. Composite before tone mapping, outside the
         // tracer/denoiser histories, just like the other raster-lit overlays.
+        mState->mWaterSimulation.GetRefraction().RegisterPasses( *mState->mFrameGraph,
+            mState->mGeometryShading, mState->mTerrainGenerationModule, mState->mGeometryManagement, mWaterRefractionCapacity );
         mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph, true );
         mState->mParticleSimulation.RegisterRenderPass( *mState->mFrameGraph );
         mState->mGeometryShading.RegisterWireframe( *mState->mFrameGraph );
@@ -452,6 +454,8 @@ namespace mikoto::renderer {
         }
 
         mState->mTextRendering.RegisterTextRender( *mState->mFrameGraph );
+        mState->mWaterSimulation.GetRefraction().RegisterPasses( *mState->mFrameGraph,
+            mState->mGeometryShading, mState->mTerrainGenerationModule, mState->mGeometryManagement, mWaterRefractionCapacity );
         mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph, true );
 
         // Glass composites over opaque geometry and world text before tone mapping.
@@ -578,6 +582,9 @@ namespace mikoto::renderer {
         mState->mFrameGraph->PrepareResources(
             [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
                 mState->mGeometryManagement.PrepareWorld( context, blackboard );
+                if ( !mState->mPathMode ) {
+                    mState->mWaterSimulation.PrepareWorld( context, blackboard );
+                }
             } );
 
         mState->mRenderPrepass.PrepareWorld();
@@ -611,6 +618,9 @@ namespace mikoto::renderer {
         }
 
         mState->mFrameGraph->Execute();
+        if ( !mState->mPathMode ) {
+            mState->mWaterSimulation.CommitSimulation();
+        }
         mState->mFrameGraph->ExecuteReadbacks();
 
         mHasSceneOutput = true;
@@ -741,6 +751,12 @@ namespace mikoto::renderer {
             mRebuildPending = true;
         }
 
+        const auto waterRefractionCapacity{ core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ) };
+        if ( waterRefractionCapacity != mWaterRefractionCapacity ) {
+            mWaterRefractionCapacity = waterRefractionCapacity;
+            mRebuildPending = true;
+        }
+
         const bool needsFog{ scene && !mSettings.mRayTracing.mPathTracingEnabled &&
                              !scene->GetRegistry().view<scene::FogComponent>().empty() };
         const bool rasterCloudLighting{ !mSettings.mRayTracing.mPathTracingEnabled ||
@@ -762,7 +778,7 @@ namespace mikoto::renderer {
             // view. Keep it resident until those paths provide their own demands.
             const auto *sky{ scene->GetSkyLight() };
             const bool skyRays{ sky && sky->IsEnabled() && sky->IsOcclusionEnabled() && rayTracingPipelines };
-            scene->UpdateStreamingView( this, *mMainCamera, mState->mPathMode || skyRays );
+            scene->UpdateStreamingView( this, *mMainCamera, mState->mPathMode || skyRays || waterRefractionCapacity != 0 );
         }
 
         // This is graph allocation only; each component selects its simulation.
@@ -790,7 +806,8 @@ namespace mikoto::renderer {
                                 pending->mState->mTargetResolution == mTargetResolution &&
                                 pending->mEnvironmentAllocated == mEnvironmentAllocated &&
                                 pending->mSubsurfaceAllocated == mSubsurfaceAllocated && pending->mFogAllocated == mFogAllocated &&
-                                pending->mCloudVolumeCapacity == mCloudVolumeCapacity && pending->mGpuParticlesAllocated == mGpuParticlesAllocated };
+                                pending->mCloudVolumeCapacity == mCloudVolumeCapacity &&
+                                pending->mWaterRefractionCapacity == mWaterRefractionCapacity && pending->mGpuParticlesAllocated == mGpuParticlesAllocated };
 
             try {
                 pending->mCompilation.get();
@@ -874,6 +891,7 @@ namespace mikoto::renderer {
             pending->mSubsurfaceAllocated = mSubsurfaceAllocated;
             pending->mFogAllocated = mFogAllocated;
             pending->mCloudVolumeCapacity = mCloudVolumeCapacity;
+            pending->mWaterRefractionCapacity = mWaterRefractionCapacity;
             pending->mGpuParticlesAllocated = mGpuParticlesAllocated;
             mState = previous;
 
@@ -902,6 +920,8 @@ namespace mikoto::renderer {
         mFogAllocated = mState->mFrameGraph->GetBlackBoard().Contains<FogModuleInfo>();
         const auto *clouds{ mState->mFrameGraph->GetBlackBoard().TryGet<CloudsModuleInfo>() };
         mCloudVolumeCapacity = clouds ? core::as<core::u32>( clouds->mVolumes.size() ) : 0u;
+        const auto *refraction{ mState->mFrameGraph->GetBlackBoard().TryGet<WaterRefractionInfo>() };
+        mWaterRefractionCapacity = refraction ? core::as<core::u32>( refraction->mLayers.size() ) : 0u;
         mSettings.mClouds = mState->mCloudsModule.GetSettings();
         mSettings.mGtao = mState->mGtaoGraphSettings;
         mSettings.mSsaoEnabled = mState->mSsaoGraphEnabled;
@@ -944,11 +964,10 @@ namespace mikoto::renderer {
         mState->mDisplayEffectsModule.SetScene( scene );
         mState->mGeometryShading.SetScene( scene );
 
-        // Shadow maps serve raster-lit landscapes/grass, not the path-traced
-        // meshes. Avoid redrawing a dense traced scene into every map when it
-        // has no landscape receiver at all.
+        // Shadow maps serve raster-lit terrain and clipped water backgrounds.
+        // Skip them in a traced world with neither of those receivers.
         const bool landscapes{ scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() };
-        mState->mShadowMapping.SetScene( mState->mPathMode && !landscapes ? nullptr : scene );
+        mState->mShadowMapping.SetScene( mState->mPathMode && !landscapes && mWaterRefractionCapacity == 0 ? nullptr : scene );
 
         mState->mOutlineModule.SetEnabled( mOverlaysEnabled && scene != nullptr );
 
@@ -1143,7 +1162,8 @@ namespace mikoto::renderer {
             mFinalImageType == FinalImageType::eGBuffer_Emissive || mFinalImageType == FinalImageType::eGBuffer_Normals ||
             mFinalImageType == FinalImageType::eGBuffer_Position };
         const bool landscapeReceiver{ mRequestedScene && !mRequestedScene->GetRegistry().view<scene::LandscapeComponent>().empty() };
-        mState->mRenderPrepass.SetGBufferGeometryEnabled( !mState->mPathMode || materialPreview || landscapeReceiver );
+        const bool postProcessNormals{ mState->mPostEffectsPasses.GetSceneNormalsRequired( mRequestedScene ) };
+        mState->mRenderPrepass.SetGBufferGeometryEnabled( !mState->mPathMode || materialPreview || landscapeReceiver || postProcessNormals );
 
         // Geometry visibility and debug visualization.
         mState->mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mCullingDebugCamera : nullptr );
@@ -1354,12 +1374,14 @@ namespace mikoto::renderer {
         // only when their inputs change, including edits to the same material.
         // Ambient strength and camera clear flags do not change these textures.
         if ( mState->mSkyboxStateInitialized && material == mState->mSkyboxMaterial &&
-             type == mState->mSkyboxType && textures == mState->mSkyboxTextures ) {
+             type == mState->mSkyboxType && textures == mState->mSkyboxTextures &&
+             ( !material || material->GetGraph()->GetRevision() == mState->mSkyboxGraphRevision ) ) {
             return;
         }
 
         mState->mSkyboxStateInitialized = true;
         mState->mSkyboxMaterial = material;
+
         // Rebuild only when crossing between absent and present environments.
         // Old targets remain owned by any outstanding command recordings.
         if ( mEnvironmentAllocated != static_cast<bool>( material ) ) {
@@ -1367,6 +1389,7 @@ namespace mikoto::renderer {
             mRebuildPending = true;
         }
 
+        mState->mSkyboxGraphRevision = material ? material->GetGraph()->GetRevision() : 0;
         mState->mSkyboxType = type;
         mState->mSkyboxTextures = textures;
 

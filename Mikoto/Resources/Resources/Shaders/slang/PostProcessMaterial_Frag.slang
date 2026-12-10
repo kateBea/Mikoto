@@ -14,6 +14,7 @@
 
 #include "base/Base.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/MaterialGraph_Helpers.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/ChromaticAberration_Helpers.slang"
 #include "base/ColorGradient_Helpers.slang"
@@ -33,6 +34,7 @@ struct PostProcessMaterialData {
     FilmGrainData mGrain;
     LensDistortionData mLens;
     float4 mBlend;
+    MaterialGraphBinding mGraph;
 };
 
 struct DrawParams {
@@ -47,6 +49,8 @@ struct DrawParams {
     Pointer mCamera;
     uint mDepth;
     uint mHasDepth;
+    uint mNormal;
+    uint mHasNormal;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -54,7 +58,7 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 MKT_DECLARE_SAMPLERS samplers;
 
 float4 EvaluatePostProcessMaterial( float4 color, PostProcessMaterialData material,
-    float2 uv, float2 pixel, float depth ) {
+    float2 uv, float2 pixel, float depth, float3 normal ) {
     color.rgb = ApplyColorCorrection( color.rgb, material.mCorrection );
     color.rgb = ApplyColorGrading( color.rgb, material.mGrading );
     // Preserve the existing legacy material adjustment independently of the new
@@ -67,7 +71,11 @@ float4 EvaluatePostProcessMaterial( float4 color, PostProcessMaterialData materi
         depth, dot( color.rgb, kGradingLuminance ) );
     color = ApplyColorGradient( color, material.mGradient, coordinate );
     color.rgb = ApplyBooleanFilmGrain( color.rgb, pixel, parameters.mElapsedSeconds, material.mGrain );
-    return color;
+    MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, float3( 0 ), normal, color );
+    graphInput.mDepth = depth;
+    graphInput.mUvDx = ddx( uv );
+    graphInput.mUvDy = ddy( uv );
+    return ApplyMaterialGraphColor( color, EvaluateMaterialGraph( material.mGraph, graphInput, samplers[parameters.mSampler] ) );
 }
 
 [shader( "fragment" )]
@@ -122,12 +130,15 @@ float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0
     if ( parameters.mHasDepth != 0 ) {
         float hardwareDepth = textures[parameters.mDepth].SampleLevel( sampler, sampleUv, 0 ).r;
         CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-        float4 view = mul( camera.mInverseProjection, float4( sampleUv * 2.0 - 1.0, hardwareDepth, 1.0 ) );
+        float2 clip = sampleUv * float2( 2, -2 ) + float2( -1, 1 );
+        float4 view = mul( camera.mInverseProjection, float4( clip, hardwareDepth, 1.0 ) );
         depth = abs( view.z / view.w );
     }
     // Preserve the ungraded input for volume overrides. A scene component can
     // also supply a volume's material without being disabled globally or applied
     // twice inside the volume. Both paths evaluate in the same color space.
+    float3 normal = parameters.mHasNormal != 0 ?
+        normalize( textures[parameters.mNormal].SampleLevel( sampler, sampleUv, 0 ).xyz * 2 - 1 ) : float3( 0, 0, 1 );
     float4 ungraded = color;
     // Fully covered views discard the scene stack. Avoid evaluating its grades
     // and grain when their final contribution would be zero.
@@ -135,7 +146,7 @@ float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0
         for ( uint index = 0; index < parameters.mMaterialCount; ++index ) {
             PostProcessMaterialData material = materials[index];
             if ( material.mStage == parameters.mStage && material.mBlend.y == 0 ) {
-                color = EvaluatePostProcessMaterial( color, material, sampleUv, position.xy, depth );
+                color = EvaluatePostProcessMaterial( color, material, sampleUv, position.xy, depth, normal );
             }
         }
     }
@@ -147,7 +158,7 @@ float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0
     for ( uint index = 0; index < parameters.mMaterialCount; ++index ) {
         PostProcessMaterialData material = materials[index];
         if ( material.mStage == parameters.mStage && material.mBlend.y != 0 ) {
-            volumeColor += EvaluatePostProcessMaterial( ungraded, material, sampleUv, position.xy, depth ) * material.mBlend.x;
+            volumeColor += EvaluatePostProcessMaterial( ungraded, material, sampleUv, position.xy, depth, normal ) * material.mBlend.x;
             totalWeight += material.mBlend.x;
         }
     }

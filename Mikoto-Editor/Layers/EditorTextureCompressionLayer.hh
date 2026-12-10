@@ -18,7 +18,7 @@
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 
 namespace mikoto::editor {
 
@@ -29,7 +29,7 @@ namespace mikoto::editor {
      * Reports source decode, encoding, KTX2 write/read and payload sizes. No GPU
      * work is timed. F9 toggles the window; shutdown joins the current codec stage.
      */
-    class EditorTextureCompressionLayer final : public core::ILayer {
+    class EditorTextureCompressionLayer final : public engine::ILayer {
     public:
         EditorTextureCompressionLayer();
         ~EditorTextureCompressionLayer() override;

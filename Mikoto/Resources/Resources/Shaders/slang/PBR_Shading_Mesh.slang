@@ -63,7 +63,6 @@ struct DrawParams {
 MKT_DECLARE_STRUCTURED_SRV buffers;
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
-
 struct GeometryVertexOutput {
     float3 mFragmentViewPos : TEXCOORD0;
     float3 mFragmentWorldPos : TEXCOORD1;
@@ -84,6 +83,7 @@ GeometryVertexOutput GetGeometryVertex( uint vertexIndex, uint instanceIndex, Po
     GeometryVertexOutput o;
 
     MeshGeometryInfo meshInfo = LoadMeshGeometry( geometry, instanceIndex );
+
     // The workgroup remaps to the original mesh-local vertex streams.
     VertexDescription vertex = PullShadingVertex( meshInfo, parameters.mAttributes, vertexIndex );
 
@@ -133,12 +133,14 @@ void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID,
         work.mMeshlet.mVertexCount = 0;
         work.mMeshlet.mTriangleCount = 0;
     }
+
     SetMeshOutputCounts( work.mMeshlet.mVertexCount, work.mMeshlet.mTriangleCount );
 
     if ( thread < work.mMeshlet.mVertexCount ) {
         uint vertex = GetGeometryMeshVertexIndex( record, work, thread );
         vertices[thread] = GetGeometryVertex( vertex, work.mInstance, record.mGeometry );
     }
+
     for ( uint triangle = thread; triangle < work.mMeshlet.mTriangleCount; triangle += kMeshletGroupSize ) {
         triangles[triangle] = GetGeometryMeshTriangle( record, work, triangle );
     }

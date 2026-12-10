@@ -1,0 +1,18 @@
+Beach assets for Water Laboratory
+
+Exotic Palms Lowpoly style by FabinhoSC
+https://opengameart.org/content/exotic-palms-lowpoly-style
+CC0 / public domain: https://creativecommons.org/publicdomain/zero/1.0/
+Source: exoticpalmslowpolystyle.zip; five FBX variants and LowPolyTextureMap.png.
+Converted to GLB, joined per tree, placed at ground origin and scaled to metres.
+The authored palette texture is unchanged and is also embedded in each GLB.
+
+Sand1 by LuminousDragonGames
+https://opengameart.org/content/simple-seamless-tiles-of-dirt-and-sand
+CC0 / public domain: https://creativecommons.org/publicdomain/zero/1.0/
+Source: https://opengameart.org/sites/default/files/Sand1_0.png
+Stored unchanged as LuminousDragonGames_Sand1.png. Wet/dry tint and roughness
+are assigned by the terrain material layers.
+
+Shallow_beach_height.png is a procedurally generated numerical height field
+for this demo: a submerged shelf, sloping shore, dunes and two channels.

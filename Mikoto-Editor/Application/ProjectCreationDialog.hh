@@ -1,0 +1,80 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_EDITOR_APPLICATION_PROJECT_CREATION_DIALOG_HH
+#define MIKOTO_EDITOR_APPLICATION_PROJECT_CREATION_DIALOG_HH
+
+#include <imgui.h>
+
+#include <Application/StarterWorld.hh>
+
+namespace mikoto::editor {
+
+    struct ProjectCreationSettings {
+        eastl::string mName{ "New Project" };
+        eastl::string mLocation{};
+        renderer::SceneRenderSettings mRenderer{};
+        bool mCompressTextures{};
+        bool mCompressScene{};
+
+        /** Resolves the project file under Location/Name, without creating files.
+         * @return Absolute project manifest path.
+         */
+        MKT_NODISCARD auto GetProjectFile() const -> filesystem::Path;
+
+        /** Checks the user-entered name and destination without writing files.
+         * @return A localization key on failure, or an empty string when creation is allowed.
+         */
+        MKT_NODISCARD auto GetValidationError() const -> eastl::string;
+    };
+
+    enum class ProjectCreationAction {
+        eNone,
+        eCreate,
+        eCancel,
+    };
+
+    class ProjectCreationDialog final {
+    public:
+        auto Open( const filesystem::Path &location ) -> void;
+        auto Close() -> void;
+        auto Reset() -> void;
+        auto SetError( eastl::string_view message ) -> void;
+
+        MKT_NODISCARD auto IsOpen() const -> bool;
+        MKT_NODISCARD auto GetSettings() const -> const ProjectCreationSettings &;
+
+        /** Draws the setup modal; project creation remains with the editor layer.
+         * @return The user's action for this frame; failures can keep the form open.
+         */
+        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> ProjectCreationAction;
+
+    private:
+        auto DrawPreview( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> void;
+        auto DrawProperties( renderer::rhi::IGpuDevice *device, bool focusName ) -> void;
+        auto RefreshValidation() -> void;
+
+        ProjectCreationSettings mSettings{};
+        eastl::unique_ptr<StarterWorldPreview> mPreview{};
+        eastl::string mPreviewError{};
+        eastl::string mValidation{};
+        eastl::string mError{};
+        bool mVisible{};
+        bool mPopupOpened{};
+        bool mCloseRequested{};
+        bool mReleasePreview{};
+    };
+}
+
+#endif// MIKOTO_EDITOR_APPLICATION_PROJECT_CREATION_DIALOG_HH

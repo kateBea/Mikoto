@@ -25,6 +25,7 @@
 #include <Text/FontAtlas.hh>
 #include <Text/TextLayout.hh>
 
+#include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/Text/Font.hh>
 #include <Renderer/Core/FrameGraph.hh>
 
@@ -61,6 +62,7 @@ namespace mikoto::renderer {
         core::float4 mOutlineColor{};
         // SlugHorn's unfiltered curve list: texture, first texel, count, reserved.
         core::u32 mSlugStroke[4]{};
+        material::MaterialGraphBinding mGraph{};
     };
 
     struct TextVertexDescription {
@@ -122,6 +124,7 @@ namespace mikoto::renderer {
 
         eastl::vector<DrawBatch> mBatches{};
 
+        MaterialGraphPayload mGraphPayload{};
         text::TextLayout mLayout{};
         eastl::vector<TextItem> mItems{};
 

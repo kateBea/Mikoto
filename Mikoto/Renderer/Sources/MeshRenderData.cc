@@ -73,6 +73,9 @@ namespace mikoto::renderer {
         mSortCenter = ( minimum + maximum ) * .5f;
         mBoundsExtent = ( maximum - minimum ) * .5f;
         UpdateMeshletBounds( positions );
+        // Simplification errors describe the imported rest surface. Keep its
+        // allocation intact, but stop selecting those levels after deformation.
+        mShadowLods.clear();
         BumpRevision();
     }
 
@@ -143,6 +146,95 @@ namespace mikoto::renderer {
 
         mSortCenter = minimum * 0.5f + maximum * 0.5f;
         mBoundsExtent = maximum * 0.5f - minimum * 0.5f;
+        BuildShadowLods( vertices );
+    }
+
+    auto MeshRenderData::BuildShadowLods( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void {
+        constexpr core::usize kMinimumShadowIndices{ 512 * 3 };
+        constexpr core::u32 kMaximumShadowLevels{ 7 };
+        constexpr core::usize kMinimumLodIndices{ 12 * 3 };
+        if ( mSkinned || mIndices.size() < kMinimumShadowIndices || mIndices.size() % 3 != 0 ) {
+            return;
+        }
+
+        // Position-only welding removes UV/normal seams without changing the
+        // rendered surface. These indices are never used for material coverage.
+        // Import jobs build this once; instances and views share the upload.
+        // https://github.com/zeux/meshoptimizer#shadow-indexing
+        const auto *positions{ &vertices.front().mPosition.x };
+        constexpr auto stride{ sizeof( asset::VertexDescription_Std430Alignment ) };
+        eastl::vector<core::u32> original( mIndices.size() );
+        meshopt_generateShadowIndexBuffer( original.data(), mIndices.data(), mIndices.size(),
+            positions, vertices.size(), sizeof( core::float3 ), stride );
+        meshopt_optimizeVertexCache( original.data(), original.data(), original.size(), vertices.size() );
+        mShadowIndices = original;
+        mShadowLods.push_back( ShadowLod{ .mIndexCount = core::as<core::u32>( original.size() ) } );
+
+        const core::f32 errorLimit{ meshopt_simplifyScale( positions, vertices.size(), stride ) * .1f };
+        eastl::vector<core::u32> simplified( original.size() );
+        for ( core::u32 level{ 1 }; level < kMaximumShadowLevels; ++level ) {
+            const auto target{ glm::max( core::usize{ mShadowLods.back().mIndexCount / 12 } * 3, kMinimumLodIndices ) };
+            if ( target >= mShadowLods.back().mIndexCount ) {
+                break;
+            }
+            core::f32 error{};
+            // Each level measures error against the original surface, avoiding
+            // accumulated chain error. Locked boundaries preserve shared seams.
+            // https://github.com/zeux/meshoptimizer#simplification
+            const auto count{ meshopt_simplify( simplified.data(), original.data(), original.size(),
+                positions, vertices.size(), stride, target, errorLimit,
+                meshopt_SimplifyLockBorder | meshopt_SimplifyErrorAbsolute, &error ) };
+            if ( count >= mShadowLods.back().mIndexCount || count == 0 ) {
+                break;
+            }
+            meshopt_optimizeVertexCache( simplified.data(), simplified.data(), count, vertices.size() );
+            mShadowLods.push_back( ShadowLod{
+                .mFirstIndex = core::as<core::u32>( mShadowIndices.size() ),
+                .mIndexCount = core::as<core::u32>( count ),
+                .mError = glm::max( error, mShadowLods.back().mError ),
+            } );
+            mShadowIndices.insert( mShadowIndices.end(), simplified.begin(), simplified.begin() + count );
+        }
+    }
+
+    auto MeshRenderData::GetShadowIndices() const -> eastl::span<const core::u32> {
+        return mShadowIndices;
+    }
+
+    auto MeshRenderData::GetShadowLods() const -> eastl::span<const ShadowLod> {
+        return mShadowLods;
+    }
+
+    auto MeshRenderData::GetShadowLod( const core::float4x4 &localToClip, core::u32 resolution, core::f32 maximumError ) const -> core::u32 {
+        if ( maximumError <= 0 || mShadowLods.size() < 2 ) {
+            return 0;
+        }
+        const auto rows{ glm::transpose( localToClip ) };
+        const auto center{ localToClip * core::float4{ mSortCenter, 1 } };
+        const core::f32 minimumW{ center.w - glm::dot( glm::abs( core::float3{ rows[3] } ), mBoundsExtent ) };
+        if ( minimumW <= 0 ) {
+            return 0;
+        }
+
+        // Bound the perspective divide over the entire object, including shear
+        // and nonuniform scale. Orthographic cascades reduce to texels per meter.
+        // A position error also changes w, so include its denominator derivative.
+        core::f32 projectedScale{};
+        for ( core::u32 axis{}; axis < 2; ++axis ) {
+            const core::float3 row{ rows[axis] };
+            const core::f32 maximumNdc{ ( glm::abs( center[axis] ) + glm::dot( glm::abs( row ), mBoundsExtent ) ) / minimumW };
+            projectedScale = glm::max( projectedScale,
+                ( glm::length( row ) + maximumNdc * glm::length( core::float3{ rows[3] } ) ) / minimumW );
+        }
+        projectedScale *= core::as<core::f32>( resolution ) * .5f;
+        core::u32 selected{};
+        for ( core::u32 level{ 1 }; level < mShadowLods.size(); ++level ) {
+            if ( mShadowLods[level].mError * projectedScale > maximumError ) {
+                break;
+            }
+            selected = level;
+        }
+        return selected;
     }
 
     struct MeshletTriangleHash {

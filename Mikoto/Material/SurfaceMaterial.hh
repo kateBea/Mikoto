@@ -479,15 +479,21 @@ namespace mikoto::material {
         auto ApplySubsurfacePreset( core::u32 preset ) -> void;
         MKT_NODISCARD auto GetSubsurface() const -> const SubsurfaceSettings &;
 
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph *;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph *;
+        auto ReconstructGraph() -> void override;
+        auto SynchronizeGraphProperties() -> void override;
+        auto ApplyGraph() -> void override;
+        MKT_NODISCARD auto GetGraph() -> MaterialGraph * override;
+        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph * override;
         MKT_NODISCARD auto GetName() const -> const eastl::string & override;
 
         ~SurfaceMaterial() override = default;
 
     private:
+        // Avoid reloading resources when compiling an unchanged feature document.
+        eastl::string mAppliedGraphProperties{};
+
         // YAML is an implementation detail of the ISerializable entry points.
-        MKT_NODISCARD auto SerializeProperties() const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
         auto RestoreProperties( const YAML::Node &node ) -> void;
 
         mutable filesystem::Path mSourcePath{};

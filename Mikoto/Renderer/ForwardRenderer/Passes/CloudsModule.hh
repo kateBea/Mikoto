@@ -21,6 +21,7 @@
 #include <Renderer/Clouds/Clouds.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
 #include <Scene/Camera.hh>
@@ -50,7 +51,7 @@ namespace mikoto::renderer {
         FGTextureHandle mNoise{};
         FGTextureHandle mBaseShapeNoise{};
         FGTextureHandle mWeatherMap{};
-        eastl::array<FGTextureHandle, 4> mNoiseMips{};
+        FGTextureHandle mNoiseMipScratch{};
         FGBufferHandle mDistanceFields{};
         FGBufferHandle mDistanceScratchA{};
         FGBufferHandle mDistanceScratchB{};
@@ -138,6 +139,9 @@ namespace mikoto::renderer {
         core::float4x4 mViewProjection{ 1.0f };
         core::float3 mViewDirection{ 0.0f, 0.0f, -1.0f };
         eastl::vector<CloudRecord> mRecords{};
+        eastl::vector<material::VolumeMaterialHandle> mMaterials{};
+        MaterialGraphPayload mGraphPayload{};
+        core::u64 mGraphDensityHash{};
         eastl::vector<core::ubyte> mModelData{};
         eastl::vector<core::u32> mGridOffsets{};
         eastl::vector<core::u64> mFieldHashes{};

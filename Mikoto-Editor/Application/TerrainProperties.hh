@@ -21,6 +21,9 @@
 
 namespace mikoto::editor {
 
+    /** Edits the existing grid description and shows its resulting dimensions and vertex counts. */
+    auto DrawTerrainBasicConfiguration( scene::LandscapeComponent &landscape, eastl::string &error ) -> void;
+
     /** Shared surface-only editor; both panels edit the same landscape and brush layer. */
     auto DrawTerrainSurfaceLayers( scene::LandscapeComponent &landscape, core::u32 &selectedLayer,
         eastl::array<asset::AssetHandle<asset::Texture>, 3> &previews ) -> void;

@@ -107,5 +107,4 @@ namespace mikoto::scripting {
     };
 }// namespace mikoto::scripting
 
-
 #endif// MIKOTO_SCRIPTING_SCRIPTING_SERVICE_HH

@@ -120,7 +120,7 @@ namespace mikoto::core {
         ISOLanguage mDefaultLanguage{ ISOLanguage::EN_US };
     };
 
-    class LocalizationService final : public IService, public Singleton<LocalizationService> {
+    class LocalizationService final : public core::IService, public core::Singleton<LocalizationService> {
     public:
         explicit LocalizationService( const LocalizationServiceCreateInfo& createInfo );
 

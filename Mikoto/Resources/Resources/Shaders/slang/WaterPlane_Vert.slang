@@ -61,6 +61,8 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
     }
     position = rest + ( position - rest ) * WaterWaveWeight( surface, rest.xz ) * fade;
 
+    position.y += WaterInteractionHeight( surface, rest.xz ) * fade;
+
     float4 worldPosition = mul( surface.mWorld, float4( position, 1 ) );
 
     WaterVaryings output;

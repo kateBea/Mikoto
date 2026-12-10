@@ -15,46 +15,38 @@
 #ifndef MIKOTO_MATERIAL_TERRAIN_MATERIAL_HH
 #define MIKOTO_MATERIAL_TERRAIN_MATERIAL_HH
 
-#include <EASTL/string.h>
-#include <EASTL/string_view.h>
-
-#include <Core/Core.hh>
-#include <Core/Types.hh>
-
-#include <Filesystem/File.hh>
-#include <Filesystem/Path.hh>
-
 #include <Material/Material.hh>
-
-#include <Renderer/Core/TerrainGeneration.hh>
+#include <Material/MaterialGraph.hh>
 
 namespace mikoto::material {
-
+    /** Landscape appearance graph, evaluated after the landscape's painted layers. */
     class TerrainMaterial final : public IMaterial {
     public:
+        TerrainMaterial() = default;
+        TerrainMaterial( const TerrainMaterial& other );
+
         auto SetCompressionEnabled( bool enabled ) -> void override;
+        auto SetName( eastl::string_view name ) -> void override;
+        auto ReconstructGraph() -> void override;
+        auto SynchronizeGraphProperties() -> void override;
+        auto ApplyGraph() -> void override;
+
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+        MKT_NODISCARD auto GetName() const -> const eastl::string& override;
+        MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path&;
+        MKT_NODISCARD auto GetGraph() -> MaterialGraph* override;
+        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph* override;
 
-        TerrainMaterial( const TerrainMaterial& other);
-
-        auto Deserialize( const filesystem::Path &filename ) -> void override;
-        auto Serialize( const filesystem::Path &filename ) const -> void override;
-
-        auto Deserialize( filesystem::FileHandle file ) -> void override;
+        auto Serialize( const filesystem::Path& filename ) const -> void override;
+        auto Deserialize( const filesystem::Path& filename ) -> void override;
         auto Serialize( filesystem::FileHandle file ) const -> void override;
-
-        auto SetName( eastl::string_view newName ) -> void override;
-
-        auto RemoveLayer( core::usize index ) -> void;
-
-        MKT_NODISCARD auto AddLayer( /**/ ) -> renderer::TerrainLayerHandle;
-        MKT_NODISCARD auto GetLayer( core::usize index ) const -> renderer::TerrainLayerHandle;
-
-        MKT_NODISCARD auto GetName() const -> const eastl::string & override;
+        auto Deserialize( filesystem::FileHandle file ) -> void override;
 
     private:
-        eastl::string mName{};
-        eastl::fixed_vector<renderer::TerrainLayerHandle, 5> mLayers{};
+        AppearanceMaterialGraph mGraph{ MaterialGraphDomain::eTerrain };
+        eastl::string mName{ "Terrain material" };
+        mutable filesystem::Path mSourcePath{};
     };
 }
-#endif//MIKOTO_MATERIAL_TERRAIN_MATERIAL_HH
+
+#endif// MIKOTO_MATERIAL_TERRAIN_MATERIAL_HH

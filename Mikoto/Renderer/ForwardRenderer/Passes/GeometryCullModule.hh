@@ -42,6 +42,8 @@
 #include <Scene/World.hh>
 #include <Scene/Wind.hh>
 
+#include <Renderer/Core/MaterialGraphPayload.hh>
+
 namespace mikoto::renderer {
 
     inline constexpr core::i32 kInvalidTextureID{ -1 };
@@ -73,6 +75,13 @@ namespace mikoto::renderer {
         eCount
     };
     inline constexpr core::usize kGeometryShadowDrawPathCount{ core::as<core::usize>( GeometryShadowDrawPath::eCount ) };
+
+    struct GeometryViewDrawOptions {
+        core::float4 mClipPlane{};// Optional inward plane; keep its positive half-space.
+        core::u32 mShadowResolution{};
+        core::f32 mShadowError{};// Shadow texels; zero retains original geometry.
+        bool mPositionOnly{};
+    };
     inline constexpr core::usize kGeometryStaticPositionStride{ sizeof( core::float3 ) };
     inline constexpr core::usize kGeometryCachedPositionStride{ sizeof( core::float4 ) };
     // 48-byte mesh starts preserve the packed stream's 16-byte alignment and
@@ -146,6 +155,7 @@ namespace mikoto::renderer {
         // KHR_texture_transform: two affine UV rows per MapType.
         eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
         material::ColorGradientSettings mColorGradient{};
+        material::MaterialGraphBinding mGraph{};
     };
 
     // Geometry information
@@ -205,6 +215,7 @@ namespace mikoto::renderer {
         core::u32 mAllocationIndex{};
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
+        core::u32 mShadowFirstIndex{};
         MeshletStreams mMeshlets{};
         MeshletStreams mOrderedMeshlets{};
         core::u32 mMeshletOffset{};
@@ -336,6 +347,7 @@ namespace mikoto::renderer {
         core::u32 mMeshletDispatchCount{};
         FGBufferHandle mMeshletBuffer{};// Shared by mesh geometry passes and the optional meshlet view.
         bool mUseMeshShaders{};
+        bool mUseShadowTaskShaders{};
         MeshletCullingMode mMeshCullingMode{ MeshletCullingMode::eCompute };
         GeometryMeshDrawStream mMeshDraws{};
         GeometryMeshDrawStream mSeedMeshDraws{};
@@ -551,15 +563,22 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto HasStylizedContours() const -> bool;
 
-        // Appends visible instance runs while preserving the original packed instance IDs.
-        // On capacity exhaustion, discards this view's suffix and returns false for an unculled fallback.
-        // Optional path labels split opaque commands by position storage. Omit them
-        // for consumers such as cloud-lighting maps that use the general shader.
-        auto AppendShadowDraws(
+        /** Appends conservative light/capture-view instance runs with stable packed IDs.
+         * @param viewProjection View's clip transform; main-camera occlusion is never used.
+         * @param commands Destination command arena; its existing prefix is preserved.
+         * @param capacity Maximum total commands, including the existing prefix.
+         * @param testedInstances Receives the number of tested instances.
+         * @param culledInstances Receives the number rejected by conservative bounds.
+         * @param paths Optional parallel classification output for position-only shadow shaders.
+         * @param options Additional clip plane, position-only filtering and shadow LOD budget.
+         * @return True on success. False rolls back this view's suffix for an unculled fallback.
+         */
+        auto AppendViewDraws(
             const core::float4x4 &viewProjection,
             eastl::vector<DrawIndexedIndirectCommand> &commands, core::usize capacity,
             core::u32 &testedInstances, core::u32 &culledInstances,
-            eastl::vector<GeometryShadowDrawPath> *paths = nullptr ) const -> bool;
+            eastl::vector<GeometryShadowDrawPath> *paths = nullptr,
+            const GeometryViewDrawOptions &options = {} ) const -> bool;
 
         auto AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands ) const -> void;
 
@@ -596,7 +615,7 @@ namespace mikoto::renderer {
          * @return Shared parameters, or private fallback parameters during self-capture.
          */
         MKT_NODISCARD auto GetViewMaterialState( core::u32 slot ) -> WorldGeometryData::MaterialSlot &;
-        auto UpdateMaterials( CommandContext &ctx ) -> void;
+        auto UpdateMaterials( CommandContext &ctx, core::Blackboard& blackboard ) -> void;
         auto UpdateInstance( core::u32 slot, const SceneGeometryCache::Entry &derived,
             core::u32 objectID, bool highlighted, core::i32 skinningPalette ) -> void;
 
@@ -696,6 +715,8 @@ namespace mikoto::renderer {
 
         bool mHasStylizedContours{};
         eastl::vector<MeshMaterialInfo> mMaterialsList{};
+        MaterialGraphPayload mGraphPayload{};
+        eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
 
         // Indirect draw
         core::u32 mOpaqueDrawCount{};

@@ -19,7 +19,18 @@
 [shader( "fragment" )]
 void main( PreviewVertex input ) {
     PreviewDraw draw = ( ( BufferReference<PreviewDraw> )preview.mDraws )[preview.mDrawIndex];
-    if ( draw.mFlags.x == 1.0 && PreviewBaseColor( draw, input ).a < draw.mFlags.y ) {
+    if ( draw.mFlags.x != 1.0 ) {
+        return;
+    }
+    float alpha = PreviewBaseColor( draw, input ).a;
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mUv0, input.mWorld, normalize( input.mNormal ),
+        input.mColor, ddx( input.mUv0 ), ddy( input.mUv0 ), ddx( input.mWorld ), ddy( input.mWorld ) );
+    MaterialGraphResult graph = EvaluateMaterialGraph( draw.mGraph, graphInput,
+        previewSamplers[preview.mSampler], GraphOpacity );
+    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
+        alpha = saturate( graph.mColorOpacity.a );
+    }
+    if ( alpha < draw.mFlags.y ) {
         discard;
     }
 }

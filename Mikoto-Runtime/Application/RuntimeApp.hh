@@ -17,8 +17,8 @@
 
 #include <EASTL/unique_ptr.h>
 
-#include <Core/Engine.hh>
-#include <Core/Application.hh>
+#include <Engine/Engine.hh>
+#include <Engine/Application.hh>
 
 #include <Platform/EventSystem.hh>
 
@@ -32,7 +32,7 @@ namespace mikoto::runtime {
      * Owns the engine and game layer. Shutdown releases the game layer while
      * engine services are still alive and also handles a partially completed Init.
      */
-    class RuntimeApp final : public core::Application, public platform::Subscriber {
+    class RuntimeApp final : public engine::Application, public platform::Subscriber {
     public:
         RuntimeApp( platform::IWindow* window, project::Project& project );
 
@@ -46,7 +46,7 @@ namespace mikoto::runtime {
 
         platform::IWindow* mWindow{};
         project::Project* mProject{};
-        eastl::unique_ptr<core::Engine> mEngine{};
+        eastl::unique_ptr<engine::Engine> mEngine{};
         RuntimeLayer* mGame{};
     };
 }// namespace mikoto::runtime

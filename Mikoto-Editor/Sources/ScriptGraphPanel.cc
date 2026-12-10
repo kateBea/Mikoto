@@ -30,24 +30,16 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/ImGuiService.hh>
 
+#include <Layers/EditorLayer.hh>
+#include <Scene/Component.hh>
+#include <Scripting/ScriptingService.hh>
+
 #include <Panels/ScriptGraphPanel.hh>
 
 namespace mikoto::editor {
     using namespace core;
     using namespace scripting;
     namespace ed = ax::NodeEditor;
-
-    struct ScriptGraphTarget {
-        ScriptLanguage mLanguage{};
-        core::cstr mExtension{};
-        core::cstr mDefaultFileName{};
-    };
-
-    static constexpr ScriptGraphTarget kScriptGraphTargets[]{
-        { .mLanguage = ScriptLanguage::eCSharp, .mExtension = "cs", .mDefaultFileName = "GraphScript.cs" },
-        { .mLanguage = ScriptLanguage::eLua, .mExtension = "lua", .mDefaultFileName = "GraphScript.lua" },
-        { .mLanguage = ScriptLanguage::eNative, .mExtension = "cpp", .mDefaultFileName = "GraphScript.cpp" }
-    };
 
     static auto Color( scripting::ScriptGraphValueType type ) -> ImVec4 {
         switch ( type ) {
@@ -81,13 +73,17 @@ namespace mikoto::editor {
     }
 
     ScriptGraphPanel::ScriptGraphPanel( const ScriptGraphPanelCreateInfo& info )
-        : Panel{ "Script Graph", "Script Graph", info.mGroup, info.mIsToggleable } {
+        : Panel{ "Script Graph", "Script Graph", info.mGroup, info.mIsToggleable },
+          mState{ info.mState } {
         mPanelIsVisible = false;
-        mGraph.InitializeDemo();
+        mGraph.InitializeDefault();
+        mGeneratedCode.SetLanguage( imgui::TextLanguage::eLua );
+        mGeneratedCode.SetReadOnly( true );
+        mGeneratedCode.SetShowWhitespaces( false );
     }
 
-    auto ScriptGraphPanel::Open() -> void {
-        const auto path{ filesystem::OpenFileDialog( { { MKT_LOC( "script_graph_mikoto_script_graph" ).c_str(), "mkscriptgraph" } } ) };
+    auto ScriptGraphPanel::Open( const filesystem::Path& requested ) -> void {
+        const auto path{ requested.IsEmpty() ? filesystem::OpenFileDialog( { { MKT_LOC( "script_graph_mikoto_script_graph" ).c_str(), "mkscriptgraph" } } ) : requested };
 
         if ( path.IsEmpty() ) {
             return;
@@ -101,18 +97,22 @@ namespace mikoto::editor {
             }
 
             if ( mGraph.Deserialize( YAML::Load( file ), mMessage ) ) {
+                mPath = path;
+                mNodeSearch.Reset();
                 mContext.Reset();
                 mRestore = mFit = true;
                 mDirty = false;
                 mResult = {};
+                mCodePreviewDirty = true;
             }
         } catch ( const std::exception& e ) {
             mMessage = e.what();
         }
     }
 
-    auto ScriptGraphPanel::Save() -> void {
-        const auto selected{ filesystem::SaveFileDialog( "Script.mkscriptgraph", { { MKT_LOC( "script_graph_mikoto_script_graph" ).c_str(), "mkscriptgraph" } } ) };
+    auto ScriptGraphPanel::Save( bool saveAs ) -> void {
+        const auto selected{ saveAs || mPath.IsEmpty() ?
+            filesystem::SaveFileDialog( "Script.mkscriptgraph", { { MKT_LOC( "script_graph_mikoto_script_graph" ).c_str(), "mkscriptgraph" } } ) : mPath };
 
         if ( selected.IsEmpty() ) {
             return;
@@ -134,6 +134,7 @@ namespace mikoto::editor {
                 MKT_THROW_RUNTIME_ERROR( "Could not save script graph." );
             }
 
+            mPath = filesystem::Path{ path };
             mDirty = false;
             mMessage = MKT_LOC( "script_graph_graph_saved" ).c_str();
         } catch ( const std::exception& e ) {
@@ -141,350 +142,255 @@ namespace mikoto::editor {
         }
     }
 
-    auto ScriptGraphPanel::GenerateScript( eastl::string_view name ) -> bool {
-        mResult = mCompiler.Compile( mGraph, kScriptGraphTargets[mLanguageIndex].mLanguage, name );
-        mMessage = mResult.mSuccess ? MKT_LOC( "script_graph_source_generated" ).c_str() :
-            MKT_LOC( "script_graph_resolve_the_highlighted_graph_errors" ).c_str();
-        return mResult.mSuccess;
+    auto ScriptGraphPanel::Compile() -> void {
+        mResult = mCompiler.Compile( mGraph, scripting::ScriptLanguage::eLua, "GraphScript" );
+        mCodePreviewDirty = true;
+        mMessage = mResult.mSuccess ? "Graph compiled successfully." : "Fix the graph errors before applying it.";
     }
 
-    auto ScriptGraphPanel::ExportScript() -> void {
-        const auto& target{ kScriptGraphTargets[mLanguageIndex] };
-        const auto selected{ filesystem::SaveFileDialog( target.mDefaultFileName,
-            { { MKT_LOC( "script_graph_script_source" ).c_str(), target.mExtension } } ) };
-
-        if ( selected.IsEmpty() ) {
+    auto ScriptGraphPanel::ApplyToSelected() -> void {
+        if ( !mState || !mState->mSelectedEntity || mState->mSandboxMode ) {
             return;
         }
-
+        Compile();
+        if ( !mResult.mSuccess ) {
+            return;
+        }
+        Save();
+        if ( mPath.IsEmpty() || mDirty ) {
+            return;
+        }
         try {
-            auto path{ selected.GetPathTyped<std::filesystem::path>() };
-            if ( path.extension().empty() ) {
-                path += ".";
-                path += target.mExtension;
-            }
-
-            const filesystem::Path scriptPath{ path };
-            if ( !scriptPath.IsExtension( target.mExtension ) ) {
-                mMessage = MKT_LOC( "script_graph_script_extension_mismatch" ).c_str();
+            auto& actor{ *mState->mSelectedEntity };
+            auto script{ scripting::ScriptingService::Get()->LoadScript( scripting::ScriptLanguage::eLua, mPath, &actor ) };
+            if ( !script ) {
+                mMessage = "Could not load the compiled graph.";
                 return;
             }
-
-            if ( !GenerateScript( scriptPath.GetStem() ) ) {
-                return;
-            }
-
-            std::ofstream file{ path, std::ios::binary };
-            file.write( mResult.mSource.data(), static_cast<std::streamsize>( mResult.mSource.size() ) );
-            file.close();
-
-            if ( !file ) {
-                mMessage = MKT_LOC( "script_graph_script_save_failed" ).c_str();
-                return;
-            }
-
-            mMessage = MKT_LOC( "script_graph_script_saved" ).c_str();
-        } catch ( const std::exception& error ) {
+            actor.GetOrEmplace<scene::ScriptComponent>().SetScript( script );
+            mMessage = "Graph assigned. Press Play to run it on the selected actor.";
+        }
+        catch ( const std::exception& error ) {
             mMessage = error.what();
         }
     }
 
     auto ScriptGraphPanel::OnRender( core::f32 ) -> void {
+        if ( mState && mState->mRequestScriptGraph ) {
+            mState->mRequestScriptGraph = false;
+            mPanelIsVisible = true;
+            mPendingPath = mState->mEditScriptGraphPath;
+            if ( mDirty ) {
+                mConfirmOpen = true;
+            }
+            else {
+                Open( mPendingPath );
+                mPendingPath = {};
+            }
+        }
         if ( !mPanelIsVisible ) {
             return;
         }
-
         if ( imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible ) ) {
-            mPanelIsHovered = ImGui::IsWindowHovered();
-            mPanelIsFocused = ImGui::IsWindowFocused();
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_open", "Open..." ).c_str() ) ) {
+            mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
+            mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
+            if ( ImGui::Button( "New" ) ) {
+                ImGui::OpenPopup( "New actor graph" );
+            }
+            if ( ImGui::BeginPopupModal( "New actor graph", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+                ImGui::TextUnformatted( mDirty ? "Discard unsaved changes and start a new graph?" : "Start a new actor graph?" );
+                if ( ImGui::Button( "Create" ) ) {
+                    mGraph.InitializeDefault();
+                    mPath = {};
+                    mContext.Reset();
+                    mNodeSearch.Reset();
+                    mRestore = true;
+                    mFit = true;
+                    mDirty = true;
+                    mMessage.clear();
+                    mResult = {};
+                    mCodePreviewDirty = true;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if ( ImGui::Button( "Cancel" ) ) {
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
+            ImGui::SameLine();
+            if ( ImGui::Button( "Open..." ) ) {
+                mPendingPath = {};
                 if ( mDirty ) {
-                    ImGui::OpenPopup( imgui::widget::LocalizedLabel( "script_graph_discard_changes", "Discard changes?" ).c_str() );
+                    ImGui::OpenPopup( "Open another graph" );
                 }
                 else {
                     Open();
                 }
             }
-
-            if ( ImGui::BeginPopupModal( imgui::widget::LocalizedLabel( "script_graph_discard_changes", "Discard changes?" ).c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
-                ImGui::TextUnformatted( MKT_LOC( "script_graph_open_another_graph_and_discard_unsaved_edits" ).c_str() );
-
-                if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_open_graph", "Open graph" ).c_str() ) ) {
+            if ( mConfirmOpen ) {
+                ImGui::OpenPopup( "Open another graph" );
+                mConfirmOpen = false;
+            }
+            if ( ImGui::BeginPopupModal( "Open another graph", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+                ImGui::TextUnformatted( "Discard unsaved changes and open another graph?" );
+                if ( ImGui::Button( "Open graph" ) ) {
                     ImGui::CloseCurrentPopup();
-                    Open();
+                    Open( mPendingPath );
+                    mPendingPath = {};
                 }
-
                 ImGui::SameLine();
-
-                if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_cancel", "Cancel" ).c_str() ) ) {
+                if ( ImGui::Button( "Cancel" ) ) {
                     ImGui::CloseCurrentPopup();
                 }
-
                 ImGui::EndPopup();
             }
-
             ImGui::SameLine();
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_save_as", "Save as..." ).c_str() ) ) {
+            if ( ImGui::Button( "Save" ) ) {
                 Save();
             }
-
             ImGui::SameLine();
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_add_node", "Add node" ).c_str() ) ) {
-                ImGui::OpenPopup( "Script nodes" );
+            if ( ImGui::Button( "Save as..." ) ) {
+                Save( true );
             }
-
-            if ( ImGui::BeginPopup( "Script nodes" ) ) {
-                const char* names[]{
-                    "EntityScript / OnCreate",
-                    "Float",
-                    MKT_LOC( "script_graph_add" ).c_str(),
-                    MKT_LOC( "script_graph_greater_than" ).c_str(),
-                    MKT_LOC( "script_graph_branch" ).c_str(),
-                    "Log / Info",
-                    MKT_LOC( "script_graph_comment" ).c_str(),
-                    "EntityScript / OnUpdate",
-                    MKT_LOC( "script_graph_transform_get_position" ).c_str(),
-                    MKT_LOC( "script_graph_transform_set_position" ).c_str(),
-                    "Input / IsKeyPressed",
-                    MKT_LOC( "script_graph_transform_get_rotation" ).c_str(),
-                    MKT_LOC( "script_graph_transform_set_rotation" ).c_str(),
-                    MKT_LOC( "script_graph_transform_get_scale" ).c_str(),
-                    MKT_LOC( "script_graph_transform_set_scale" ).c_str(),
-                    "Vector3",
-                    MKT_LOC( "script_graph_add_vector3" ).c_str()
-                };
-
-                for ( int i{}; i < 17; ++i ) {
-                    if ( ImGui::MenuItem( names[i] ) ) {
-                        mGraph.AddNode( static_cast<scripting::ScriptNodeType>( i ), { 200, 100 } );
-                        mRestore = true;
-                        mDirty = true;
-                        mResult = {};
-                    }
-                }
-
-                ImGui::EndPopup();
-            }
-
             ImGui::SameLine();
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_fit_graph", "Fit graph" ).c_str() ) ) {
+            if ( ImGui::Button( "Compile" ) ) {
+                Compile();
+            }
+            ImGui::SameLine();
+            ImGui::BeginDisabled( !mState || !mState->mSelectedEntity || mState->mSandboxMode );
+            if ( ImGui::Button( "Apply to selected" ) ) {
+                ApplyToSelected();
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if ( ImGui::Button( "Add node" ) ) {
+                imgui::NodeEditorScope scope{ mContext };
+                mNodeSearch.Open( 0, ed::ScreenToCanvas( ImGui::GetMousePos() ) );
+            }
+            ImGui::SameLine();
+            if ( ImGui::Button( "Frame all" ) ) {
                 mFit = true;
             }
-
             ImGui::SameLine();
-
-            ImGui::TextDisabled( "%s", mDirty ? MKT_LOC( "script_graph_unsaved" ).c_str() : "" );
-
-            constexpr const char* languages[]{ "C# (.NET)", "Lua", "C++" };
-            ImGui::SetNextItemWidth( ImGui::GetFontSize() * 7.0f );
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_language" ).c_str(), &mLanguageIndex, languages, IM_ARRAYSIZE( languages ) ) ) {
-                mResult = {};
-                mMessage.clear();
-            }
-
-            ImGui::SameLine();
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_generate_source" ).c_str() ) ) {
-                GenerateScript( "GraphScript" );
-            }
-
-            ImGui::SameLine();
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_export_script" ).c_str() ) ) {
-                ExportScript();
-            }
-
-            ImGui::TextDisabled( MKT_LOC( "script_graph_entityscript_api_authoring_transforms_target_the_owning_entity_local_space" ).c_str() );
-
+            imgui::CheckBox( "Generated code", mShowCodePreview );
+            ImGui::TextDisabled( "%s%s", mPath.IsEmpty() ? "Untitled actor graph" : mPath.GetC_Str(), mDirty ? " *" : "" );
+            ImGui::TextDisabled( "Drag a pin into empty space to add a compatible node. Right-click for all nodes." );
             if ( !mMessage.empty() ) {
                 ImGui::TextWrapped( "%s", mMessage.c_str() );
             }
-
-            if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "script_graph_compiler_output", "Compiler output" ).c_str() ) ) {
-                for ( const auto& diagnostic: mResult.mDiagnostics ) {
-                    ImGui::TextWrapped( MKT_LOC( "script_graph_node" ).c_str(), static_cast<unsigned long long>( diagnostic.mNode ), diagnostic.mMessage.c_str() );
-                }
-
-                ImGui::BeginChild( "GeneratedScript", { 0, 140 }, ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar );
-
-                if ( !mResult.mSource.empty() ) {
-                    if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "script_graph_copy_source" ).c_str() ) ) {
-                        ImGui::SetClipboardText( mResult.mSource.c_str() );
-                    }
-
-                    ImGui::TextUnformatted( mResult.mSource.c_str() );
-                }
-
-                ImGui::EndChild();
+            for ( const auto& diagnostic: mResult.mDiagnostics ) {
+                ImGui::TextColored( { 1.0f, 0.4f, 0.35f, 1.0f }, "Node %llu: %s", diagnostic.mNode, diagnostic.mMessage.c_str() );
             }
-
-            const auto paneFlags{ ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp };
-
-            if ( ImGui::BeginTable( "ScriptGraphPanes", mShowScriptPreview ? 3 : 2, paneFlags ) ) {
-                ImGui::TableSetupColumn( MKT_LOC( "script_graph_script_api" ).c_str(), ImGuiTableColumnFlags_WidthFixed, 230.0f );
-                ImGui::TableSetupColumn( MKT_LOC( "script_graph_graph" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 2.0f );
-
-                if ( mShowScriptPreview ) {
-                    ImGui::TableSetupColumn( MKT_LOC( "script_graph_script_preview" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 1.0f );
-                }
-
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex( 0 );
-                ImGui::BeginChild( "ScriptClassPalette", { 0, 0 }, ImGuiChildFlags_Borders );
-                // Apply visibility next frame so this table keeps its original column count.
-                bool showPreview{ mShowScriptPreview };
-                imgui::CheckBox( imgui::widget::LocalizedLabel( "script_graph_script_preview", "Script preview" ).c_str(), showPreview );
-                ImGui::SeparatorText( MKT_LOC( "script_graph_script_api" ).c_str() );
-                ImGui::TextWrapped( MKT_LOC( "script_graph_members_exposed_by_mikoto_s_entityscript_api_click_to_add" ).c_str() );
-                auto member{ [&]( const char* label, scripting::ScriptNodeType type ) {
-                    if ( ImGui::Selectable( label, false ) ) {
-                        mGraph.AddNode( type, { 200, 100 } );
-                        mRestore = true;
-                        mDirty = true;
-                        mResult = {};
-                        mMessage.clear();
-                    }
-                } };
-
-                if ( ImGui::TreeNodeEx( "EntityScript", ImGuiTreeNodeFlags_DefaultOpen ) ) {
-                    member( "OnCreate()", scripting::ScriptNodeType::eBeginPlay );
-                    member( "OnUpdate(float timeStep)", scripting::ScriptNodeType::eOnUpdate );
-
-                    if ( ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "script_graph_transform_properties", "Transform properties" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-                        member( MKT_LOC( "script_graph_get_position_vector3" ).c_str(), scripting::ScriptNodeType::eGetPosition );
-                        member( MKT_LOC( "script_graph_set_position" ).c_str(), scripting::ScriptNodeType::eSetPosition );
-                        member( MKT_LOC( "script_graph_get_rotation_vector3" ).c_str(), scripting::ScriptNodeType::eGetRotation );
-                        member( MKT_LOC( "script_graph_set_rotation" ).c_str(), scripting::ScriptNodeType::eSetRotation );
-                        member( MKT_LOC( "script_graph_get_scale_vector3" ).c_str(), scripting::ScriptNodeType::eGetScale );
-                        member( MKT_LOC( "script_graph_set_scale" ).c_str(), scripting::ScriptNodeType::eSetScale );
-                        ImGui::TreePop();
-                    }
-
-                    ImGui::TreePop();
-                }
-
-                if ( ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "script_graph_input", "Input" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-                    member( "IsKeyPressed(KeyCode)", scripting::ScriptNodeType::eKeyPressed );
-                    ImGui::TreePop();
-                }
-
-                if ( ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "script_graph_log", "Log" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-                    member( "Info(string message)", scripting::ScriptNodeType::ePrint );
-                    ImGui::TreePop();
-                }
-
-                ImGui::EndChild();
-                ImGui::TableSetColumnIndex( 1 );
-                ImGui::BeginChild( "ScriptGraphView", { 0, 0 } );
-                DrawGraph();
-                ImGui::EndChild();
-
-                if ( mShowScriptPreview ) {
-                    ImGui::TableSetColumnIndex( 2 );
-                    ImGui::BeginChild( "ScriptSourcePreview", { 0, 0 }, ImGuiChildFlags_Borders );
-                    DrawScriptPreview();
-                    ImGui::EndChild();
-                }
-
-                ImGui::EndTable();
-                mShowScriptPreview = showPreview;
-            }
+            DrawWorkspace();
         }
-
         ImGui::End();
     }
 
-    auto ScriptGraphPanel::DrawScriptPreview() -> void {
-        ImGui::SeparatorText( MKT_LOC( "script_graph_script_preview" ).c_str() );
-        const auto selectSource{ [&]( const filesystem::Path& path ) {
-            try {
-                mPreviewRequest = asset::AssetRegistryService::Get()->Request<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
-                mPreviewPath = path;
-                mPreviewLoaded = false;
-                mPreviewError.clear();
-            } catch ( const std::exception& error ) {
-                mPreviewError = error.what();
-            }
-        } };
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_load_script", "Load script..." ).c_str() ) ) {
-            const auto path{ filesystem::OpenFileDialog( { { MKT_LOC( "script_graph_script_source" ).c_str(), "lua,cs,cpp" } } ) };
-
-            if ( !path.IsEmpty() ) {
-                selectSource( path );
-            }
-        }
-
-        ImGui::SetNextItemWidth( -1 );
-
-        if ( ImGui::BeginCombo( "##PreviewScript", mPreviewPath.IsEmpty() ? MKT_LOC( "script_graph_select_loaded_script" ).c_str() : mPreviewPath.GetC_Str() ) ) {
-            for ( const auto& metadata: asset::AssetRegistryService::Get()->GetRegisteredScripts() ) {
-                if ( ImGui::Selectable( metadata.GetPath().GetC_Str(), metadata.GetPath() == mPreviewPath ) ) {
-                    selectSource( metadata.GetPath() );
-                }
-            }
-
-            ImGui::EndCombo();
-        }
-
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto* payload{ ImGui::AcceptDragDropPayload( "MIKOTO_SCRIPT_SOURCE" ) } ) {
-                if ( payload->DataSize > 1 && static_cast<const char*>( payload->Data )[payload->DataSize - 1] == '\0' ) {
-                    selectSource( filesystem::Path{ static_cast<const char*>( payload->Data ) } );
-                }
-            }
-
-            ImGui::EndDragDropTarget();
-        }
-
-        if ( !mPreviewError.empty() ) {
-            ImGui::TextWrapped( "%s", mPreviewError.c_str() );
-        }
-
-        if ( mPreviewPath.IsEmpty() ) {
-            ImGui::TextWrapped( MKT_LOC( "script_graph_load_a_source_file_or_select_a_loaded_script_to" ).c_str() );
+    auto ScriptGraphPanel::DrawWorkspace() -> void {
+        if ( !mShowCodePreview ) {
+            DrawGraph();
             return;
         }
-
-        if ( mPreviewRequest.GetState() == asset::AssetState::eUnloaded ) {
-            selectSource( mPreviewPath );
-        }
-
-        if ( mPreviewRequest.GetState() == asset::AssetState::eFailed ) {
-            ImGui::TextWrapped( "%s", mPreviewRequest.GetError().c_str() );
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "script_graph_retry", "Retry" ).c_str() ) ) {
-                asset::AssetRegistryService::Get()->ReloadScriptSource( mPreviewPath );
-                selectSource( mPreviewPath );
+        if ( ImGui::BeginTable( "Script graph workspace", 2,
+                 ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp ) ) {
+            ImGui::TableSetupColumn( "Graph", ImGuiTableColumnFlags_WidthStretch, .65f );
+            ImGui::TableSetupColumn( "Generated Lua", ImGuiTableColumnFlags_WidthStretch, .35f );
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex( 0 );
+            if ( ImGui::BeginChild( "Graph workspace", {}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar ) ) {
+                DrawGraph();
             }
-
-            return;
-        }
-
-        if ( !mPreviewLoaded ) {
-            const auto source{ mPreviewRequest.GetIfReady() };
-
-            if ( !source ) {
-                ImGui::TextDisabled( MKT_LOC( "script_graph_loading" ).c_str() );
-                return;
+            ImGui::EndChild();
+            ImGui::TableSetColumnIndex( 1 );
+            if ( ImGui::BeginChild( "Generated code workspace", {}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar ) ) {
+                DrawCodePreview();
             }
-
-            mScriptPreview.SetLanguage( mPreviewPath.GetNormalizedExtension() == "lua" ? imgui::TextLanguage::eLua : mPreviewPath.GetNormalizedExtension() == "cpp" ? imgui::TextLanguage::eCpp
-                                                                                                                                                                    : imgui::TextLanguage::eCSharp );
-            mScriptPreview.SetText( source->GetFile()->GetContentsString() );
-            mScriptPreview.SetReadOnly( true );
-            mScriptPreview.SetShowWhitespaces( false );
-            mPreviewLoaded = true;
+            ImGui::EndChild();
+            ImGui::EndTable();
         }
+    }
 
-        imgui::ImGuiScopedTextFont codeFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Google_Sans_Code/static/GoogleSansCode-Light.ttf" ) };
-        const auto cursor{ mScriptPreview.GetCursorPosition() };
-        ImGui::Text( MKT_LOC( "script_graph_lines" ).c_str(), cursor.mLine + 1, cursor.mColumn + 1,
-            mScriptPreview.GetTotalLines(), imgui::TextEditor::GetLanguageName( mScriptPreview.GetLanguage() ) );
-        ImGui::Separator();
-        mScriptPreview.Draw( "##ScriptGraphSource", ImGui::GetContentRegionAvail() );
+    auto ScriptGraphPanel::DrawCodePreview() -> void {
+        if ( mCodePreviewDirty ) {
+            // Use the runtime's exact Lua lowering. Refresh only on source edits
+            // or document replacement; dragging and panning do not regenerate it.
+            mPreviewResult = mCompiler.Compile( mGraph, scripting::ScriptLanguage::eLua, "GraphScript" );
+            mGeneratedCode.SetText( mPreviewResult.mSource );
+            mCodePreviewDirty = false;
+        }
+        ImGui::TextDisabled( "Generated Lua (read only)" );
+        ImGui::SameLine();
+        ImGui::BeginDisabled( !mPreviewResult.mSuccess );
+        if ( ImGui::SmallButton( "Copy" ) ) {
+            ImGui::SetClipboardText( mPreviewResult.mSource.c_str() );
+        }
+        ImGui::EndDisabled();
+        for ( const auto& diagnostic: mPreviewResult.mDiagnostics ) {
+            ImGui::TextColored( { 1.0f, .4f, .35f, 1.0f }, "Node %llu: %s", diagnostic.mNode, diagnostic.mMessage.c_str() );
+        }
+        if ( mPreviewResult.mSuccess ) {
+            imgui::ImGuiScopedTextFont codeFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Regular.ttf" ) };
+            mGeneratedCode.Draw( "##GeneratedLua", ImGui::GetContentRegionAvail() );
+        }
+        else {
+            ImGui::TextWrapped( "Generated code will appear when the graph compiles successfully." );
+        }
+    }
+
+    auto ScriptGraphPanel::DrawNodeSearch() -> bool {
+        if ( !mNodeSearch.Begin( "Script nodes" ) ) {
+            return false;
+        }
+        const auto originID{ mNodeSearch.GetOriginPin() };
+        const auto* origin{ originID ? mGraph.FindPin( originID ) : nullptr };
+        bool edited{};
+        bool found{};
+        for ( auto value{ static_cast<int>( scripting::ScriptNodeType::eBeginPlay ) };
+              value <= static_cast<int>( scripting::ScriptNodeType::eVectorAdd ); ++value ) {
+            const auto type{ static_cast<scripting::ScriptNodeType>( value ) };
+            scripting::ScriptGraph prototype{};
+            ( void )prototype.AddNode( type );
+            const auto& node{ prototype.GetNodes().front() };
+            core::usize socket{};
+            if ( origin ) {
+                const auto match{ eastl::find_if( node.mPins.begin(), node.mPins.end(), [&]( const auto& pin ) {
+                    return pin.mInput != origin->mInput && pin.mType == origin->mType;
+                } ) };
+                if ( match == node.mPins.end() ) {
+                    continue;
+                }
+                socket = core::as<core::usize>( match - node.mPins.begin() );
+            }
+            if ( ( type == scripting::ScriptNodeType::eBeginPlay || type == scripting::ScriptNodeType::eOnUpdate ) &&
+                 eastl::any_of( mGraph.GetNodes().begin(), mGraph.GetNodes().end(), [type]( const auto& existing ) {
+                     return existing.mType == type;
+                 } ) ) {
+                continue;
+            }
+            if ( !mNodeSearch.IsMatch( node.mName.c_str() ) ) {
+                continue;
+            }
+            found = true;
+            if ( ImGui::Selectable( node.mName.c_str() ) ) {
+                const auto position{ mNodeSearch.GetPosition() };
+                const auto id{ mGraph.AddNode( type, { position.x, position.y } ) };
+                auto& added{ mGraph.GetNodes().back() };
+                ed::SetNodePosition( id * 16, position );
+                if ( const auto* pin{ mGraph.FindPin( originID ) } ) {
+                    const auto target{ added.mPins[socket].mID };
+                    ( void )mGraph.Connect( pin->mInput ? target : originID, pin->mInput ? originID : target );
+                }
+                edited = true;
+                ImGui::CloseCurrentPopup();
+                break;
+            }
+        }
+        if ( !found ) {
+            ImGui::TextDisabled( "No compatible nodes." );
+        }
+        mNodeSearch.End();
+        return edited;
     }
 
     auto ScriptGraphPanel::DrawGraph() -> void {
@@ -522,6 +428,20 @@ namespace mikoto::editor {
             }
             else {
                 const float left{ ImGui::GetCursorPosX() };
+                float inputWidth{};
+                for ( const auto& pin: node.mPins ) {
+                    if ( !pin.mInput ) {
+                        continue;
+                    }
+                    const bool connected{ eastl::any_of( mGraph.GetLinks().begin(), mGraph.GetLinks().end(), [&]( const auto& link ) {
+                        return link.mDestination == pin.mID;
+                    } ) };
+                    const float labelWidth{ ImGui::CalcTextSize( pin.mName.c_str() ).x + ImGui::GetTextLineHeight() + 16.0f };
+                    const float valueWidth{ pin.mType == scripting::ScriptGraphValueType::eVector3 ? 210.0f : 200.0f };
+                    const bool editable{ !connected && pin.mType != scripting::ScriptGraphValueType::eFlow };
+                    inputWidth = glm::max( inputWidth, editable ? 110.0f + valueWidth : labelWidth );
+                }
+                const float outputColumn{ inputWidth > 0.0f ? inputWidth + 28.0f : 110.0f };
                 ImGui::BeginGroup();
 
                 for ( auto& pin: node.mPins ) {
@@ -531,7 +451,7 @@ namespace mikoto::editor {
                     ed::BeginPin( pin.mID, pin.mInput ? ed::PinKind::Input : ed::PinKind::Output );
 
                     if ( !pin.mInput ) {
-                        ImGui::SetCursorPosX( left + 340 );
+                        ImGui::SetCursorPosX( left + outputColumn );
                         ImGui::AlignTextToFramePadding();
                         ImGui::TextUnformatted( pin.mName.c_str() );
                         ImGui::SameLine();
@@ -551,11 +471,15 @@ namespace mikoto::editor {
 
                     ed::EndPin();
 
-                    if ( ( pin.mInput && !connected ) || ( node.mType == scripting::ScriptNodeType::eFloat || node.mType == scripting::ScriptNodeType::eVector3 ) ) {
+                    if ( ( pin.mInput && !connected && pin.mType != scripting::ScriptGraphValueType::eFlow ) ||
+                         node.mType == scripting::ScriptNodeType::eFloat || node.mType == scripting::ScriptNodeType::eVector3 ) {
                         ImGui::PushID( static_cast<int>( pin.mID ) );
 
                         if ( node.mType != scripting::ScriptNodeType::eFloat && node.mType != scripting::ScriptNodeType::eVector3 ) {
-                            ImGui::SameLine( left + 110 );
+                            // SameLine's explicit offset also adds the current
+                            // group offset. 'left' already includes the node's X.
+                            ImGui::SameLine();
+                            ImGui::SetCursorPosX( left + 110.0f );
                         }
 
                         ImGui::PushItemWidth( pin.mType == scripting::ScriptGraphValueType::eVector3 ? 210.0f : 200.0f );
@@ -639,6 +563,10 @@ namespace mikoto::editor {
                     ed::RejectNewItem( { 1, .2f, .2f, 1 } );
                 }
             }
+            ed::PinId origin{};
+            if ( ed::QueryNewNode( &origin ) && origin && ed::AcceptNewItem() ) {
+                mNodeSearch.Open( origin.Get(), ImGui::GetMousePos() );
+            }
         }
 
         ed::EndCreate();
@@ -664,7 +592,11 @@ namespace mikoto::editor {
         }
 
         ed::EndDelete();
+        if ( ed::ShowBackgroundContextMenu() ) {
+            mNodeSearch.Open( 0, ImGui::GetMousePos() );
+        }
         ed::End();
+        edited |= DrawNodeSearch();
 
         if ( mFit ) {
             ed::NavigateToContent();
@@ -675,6 +607,7 @@ namespace mikoto::editor {
         ed::GetStyle() = previous;
 
         if ( edited ) {
+            mCodePreviewDirty = true;
             mDirty = true;
             mResult = {};
             mMessage.clear();

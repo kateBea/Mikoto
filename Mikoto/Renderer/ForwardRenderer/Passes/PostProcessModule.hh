@@ -32,6 +32,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
 #include <Renderer/Postprocess/Bloom.hh>
 #include <Renderer/Postprocess/Gtao.hh>
@@ -77,6 +78,7 @@ namespace mikoto::renderer {
         core::float4 mGrainSampling{};
         LensDistortionParameters mLens{};
         core::float4 mBlend{ 1.0f, 0.0f, 0.0f, 0.0f };// weight, volume flag.
+        material::MaterialGraphBinding mGraph{};
     };
 
     struct PostProcessMaterialStageInfo {
@@ -88,6 +90,7 @@ namespace mikoto::renderer {
         core::float2 mChromaticOffsetPixels{};
         // This cache belongs to the graph buffer and starts empty after rebuilds.
         eastl::vector<PostProcessMaterialData> mUploadedMaterials{};
+        MaterialGraphPayload mGraphPayload{};
     };
 
     struct PostProcessModuleInfo {
@@ -152,6 +155,12 @@ namespace mikoto::renderer {
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void;
 
+        /** Checks whether active post-process graphs consume geometric normals.
+         * @param world World whose post-process components and volumes are queried.
+         * @return True when a graph needs the view's normal buffer.
+         */
+        MKT_NODISCARD auto GetSceneNormalsRequired( const scene::World* world ) const -> bool;
+
         // Raster scenes can keep their emissive source unless a material supplies full-image bloom.
         auto RegisterBloom( FrameGraph& graph, FGTextureHandle source,
             FGTextureHandle materialSource = {} ) -> void;
@@ -197,6 +206,7 @@ namespace mikoto::renderer {
         auto RegisterSsao( FrameGraph& graph ) -> void;
         auto RegisterGtao( FrameGraph &graph ) -> void;
     private:
+        auto UpdateGraphInputs( material::PostProcessStage stage ) -> void;
         auto SetupPostProcessMaterials( CommandContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void;
 
     private:
@@ -213,6 +223,8 @@ namespace mikoto::renderer {
         eastl::vector<PostProcessMaterialData> mPostProcessMaterials{};
         eastl::vector<scene::PostProcessVolumeContribution> mVolumeContributions{};
         eastl::optional<PostProcessMaterialData> mPreviewMaterial{};
+        material::MaterialGraphProgram mPreviewGraph{};
+        eastl::array<bool, 2> mNeedsSceneNormals{};
         core::float2 mPreviewChromaticOffsetPixels{};
 
         // Editor grid appearance; changes update push constants without rebuilding pipelines.

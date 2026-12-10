@@ -178,7 +178,7 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
         VolumeRecord medium = LoadVolume( Parameters.mVolumes, candidateIndex );
         float3 position = origin + direction * nearest;
         float density = VolumeDensity( Parameters.mVolumes, medium, position, false );
-        if ( medium.mFlags.y <= 1 ) {
+        if ( IsAnalyticVolume( medium ) ) {
             // Analytic height sampling/transmittance use the same unclipped
             // exponential profile; its local majorant already includes density.
             float3 coefficient = medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz;

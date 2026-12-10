@@ -1,0 +1,24 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Beach palms / FabinhoSC",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "MetallicFactor": 0,
+    "RoughnessFactor": 0.82,
+    "DoubleSided": 1,
+    "Textures": [
+      {
+        "Map": 1,
+        "Present": true,
+        "Used": true,
+        "TexturePath": "../Models/Palms/LowPolyTextureMap.png"
+      }
+    ]
+  }
+}

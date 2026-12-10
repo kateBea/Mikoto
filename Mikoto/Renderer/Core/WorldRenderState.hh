@@ -24,6 +24,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 
 namespace mikoto::renderer {
 
@@ -61,9 +62,15 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetRayTracing() -> WorldRayTracingData &;
 
+        /** Retrieves lazily created FFT backing shared by every view of this world.
+         * @return Ocean spectra, displacement and gradient storage; no view history.
+         */
+        MKT_NODISCARD auto GetWater() -> WorldWaterData &;
+
         ~WorldRenderState() override;
 
     private:
+        eastl::optional<WorldWaterData> mWater{};
         WorldLightData mLights{};
         WorldGeometryData mGeometry{};
         eastl::optional<WorldRayTracingData> mRayTracing{};

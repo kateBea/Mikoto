@@ -15,6 +15,8 @@
 #ifndef MIKOTO_IMGUI_IMGUI_WIDGET_HH
 #define MIKOTO_IMGUI_IMGUI_WIDGET_HH
 
+#include <source_location>
+
 #include <EASTL/span.h>
 
 #include <glm/gtc/type_ptr.hpp>
@@ -204,7 +206,7 @@ namespace mikoto::imgui {
                                                            ImGuiTreeNodeFlags_SpanAvailWidth |
                                                            ImGuiTreeNodeFlags_FramePadding };
 
-        const std::string panelName{ fmt::format( "{}{}", __PRETTY_FUNCTION__, label ) };
+        const std::string panelName{ fmt::format( "{}{}", std::source_location::current().function_name(), label ) };
         const bool componentNodeOpen{
             ImGui::TreeNodeEx( reinterpret_cast<const void*>( label.data() ), treeNodeFlags, "%s", label.data() )
         };
@@ -238,7 +240,7 @@ namespace mikoto::imgui {
         EnumType result{ currentSelection };
 
         const std::string &currentChoiceStr{ choices[static_cast<core::u32>( currentSelection )] };
-        const std::string labelName{ fmt::format( "##{}{}", __PRETTY_FUNCTION__, currentChoiceStr ) };
+        const std::string labelName{ fmt::format( "##{}{}", std::source_location::current().function_name(), currentChoiceStr ) };
 
         if ( ImGui::BeginCombo( labelName.data(), currentChoiceStr.c_str() ) ) {
             core::u32 selectionIndex{};

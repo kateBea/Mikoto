@@ -49,7 +49,7 @@
 #include <Core/LocalizationService.hh>
 #include <Core/Platform.hh>
 #include <Core/Profiler.hh>
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 #include <Core/Types.hh>
 
 #include <Filesystem/FileSystem.hh>
@@ -2779,18 +2779,18 @@ namespace mikoto::editor {
             const filesystem::Path path{ bytes };
             const auto extension{ path.GetNormalizedExtension() };
 
-            if ( extension != "lua" && extension != "cs" && extension != "cpp" ) {
+            if ( extension != "lua" && extension != "cs" && extension != "cpp" && extension != "mkscriptgraph" ) {
                 return;
             }
 
-            const auto language{ extension == "lua" ? scripting::ScriptLanguage::eLua : extension == "cpp" ? scripting::ScriptLanguage::eNative
+            const auto language{ extension == "lua" || extension == "mkscriptgraph" ? scripting::ScriptLanguage::eLua : extension == "cpp" ? scripting::ScriptLanguage::eNative
                                                                                                            : scripting::ScriptLanguage::eCSharp };
             // Loading is entity-bound and must stay on the editor thread.
             // Do not create a component until loading has succeeded.
             auto script{ scripting::ScriptingService::Get()->LoadScript( language, path, &entity ) };
 
             if ( !script ) {
-                core::RuntimeConsole::Get()->Error( string::Format( fmt::runtime( MKT_LOC( "inspector_could_not_assign_script" ).c_str() ), path.GetC_Str() ) );
+                engine::RuntimeConsole::Get()->Error( string::Format( fmt::runtime( MKT_LOC( "inspector_could_not_assign_script" ).c_str() ), path.GetC_Str() ) );
                 return;
             }
 
@@ -2803,7 +2803,7 @@ namespace mikoto::editor {
             component.SetScript( script );
             mScriptPreviewPath = {};
         } catch ( const std::exception &error ) {
-            core::RuntimeConsole::Get()->Error( string::Format( fmt::runtime( MKT_LOC( "inspector_could_not_assign_script" ).c_str() ), error.what() ) );
+            engine::RuntimeConsole::Get()->Error( string::Format( fmt::runtime( MKT_LOC( "inspector_could_not_assign_script" ).c_str() ), error.what() ) );
         }
     }
 
@@ -2857,7 +2857,7 @@ namespace mikoto::editor {
                     mScriptPreviewPath = {};
                 }
             } catch ( const std::exception &error ) {
-                core::RuntimeConsole::Get()->Error( error.what() );
+                engine::RuntimeConsole::Get()->Error( error.what() );
             }
         }
 
@@ -2885,6 +2885,15 @@ namespace mikoto::editor {
 
         if ( scriptComponent.GetLanguage() == scripting::ScriptLanguage::eCSharp && scriptComponent.GetFilePath().GetNormalizedExtension() != "cs" ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "inspector_source_preview_is_available_for_cs_files" ).c_str() );
+            return;
+        }
+
+        if ( scriptComponent.GetFilePath().IsExtension( "mkscriptgraph" ) ) {
+            ImGui::TextDisabled( "Actor script graph" );
+            if ( ImGui::Button( "Open graph" ) ) {
+                mState->mEditScriptGraphPath = scriptComponent.GetFilePath();
+                mState->mRequestScriptGraph = true;
+            }
             return;
         }
 
@@ -3188,6 +3197,49 @@ namespace mikoto::editor {
 
     auto InspectorPanel::DrawLandscapeComponentTab( scene::Actor &entity ) -> void {
         auto &landscape{ entity.GetComponent<scene::LandscapeComponent>() };
+        const auto actor{ entity.GetComponent<scene::TagComponent>().GetGuid() };
+        if ( mTerrainConfigurationActor != actor ) {
+            mTerrainConfigurationActor = actor;
+            mTerrainConfigurationError.clear();
+        }
+        DrawTerrainBasicConfiguration( landscape, mTerrainConfigurationError );
+        ImGui::SeparatorText( "Terrain material" );
+        auto material{ landscape.GetMaterial() };
+        const auto assign{ [&]( const filesystem::Path& path ) {
+            try {
+                auto loaded{ material::LoadMaterial( filesystem::FileHandle::New( path ) ) };
+                if ( !dynamic_cast<material::TerrainMaterial*>( loaded.GetPtr() ) ) {
+                    MKT_THROW_RUNTIME_ERROR( "Landscapes require a terrain material." );
+                }
+                landscape.SetMaterial( loaded.As<material::TerrainMaterial>() );
+            }
+            catch ( const std::exception& error ) {
+                MKT_CORE_LOGGER_ERROR( "{}", error.what() );
+            }
+        } };
+        if ( ImGui::Button( material ? material->GetName().c_str() : "No appearance graph", { -1, 0 } ) && material ) {
+            mState->mEditMaterial = core::Ref<asset::Material>::New( material );
+            mState->mRequestMaterialEditor = true;
+        }
+        imgui::widget::ItemTooltip( "The graph changes the painted landscape appearance. Layer painting remains below." );
+        if ( ImGui::BeginDragDropTarget() ) {
+            if ( const auto* payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_MATERIAL" ) } ) {
+                if ( payload->DataSize > 0 && static_cast<const char*>( payload->Data )[payload->DataSize - 1] == '\0' ) {
+                    assign( filesystem::Path{ static_cast<const char*>( payload->Data ) } );
+                }
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if ( ImGui::Button( "Choose material##Terrain" ) ) {
+            const auto path{ filesystem::OpenFileDialog( { { "Mikoto Material", "mktmtl" } } ) };
+            if ( !path.IsEmpty() ) {
+                assign( path );
+            }
+        }
+        ImGui::SameLine();
+        if ( ImGui::Button( "Clear##TerrainMaterial" ) ) {
+            landscape.SetMaterial( {} );
+        }
         DrawTerrainSurfaceLayers( landscape, mState->mTerrainTool.mBrush.mLayer, mTerrainLayerPreviews );
     }
 
@@ -3324,6 +3376,48 @@ namespace mikoto::editor {
         }
     }
 
+    static auto DrawWaterTextureSlot( scene::WaterRenderComponent &water, bool normal, core::cstr label ) -> void {
+        ImGui::PushID( label );
+        ImGui::TextUnformatted( label );
+        const auto &handle{ normal ? water.GetDetailNormalTexture() : water.GetFoamTexture() };
+        const auto image{ handle.GetIfReady() };
+        const auto resource{ image ? image->GetResource() : asset::AssetRegistryService::Get()->GetDummyTexture() };
+        const float side{ ImGui::GetFrameHeight() * 2.0f };
+        bool choose{ imgui::PushImageButton( "##Preview", imgui::ImGuiService::Get()->GetTextureID( resource ), { side, side } ) };
+        filesystem::Path replacement{};
+        bool changed{};
+        if ( ImGui::BeginDragDropTarget() ) {
+            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
+                replacement = filesystem::Path{ static_cast<core::cstr>( payload->Data ) };
+                changed = true;
+            }
+            ImGui::EndDragDropTarget();
+        }
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        const auto &path{ handle.GetRef().GetPath() };
+        const eastl::string caption{ path.IsEmpty() ? eastl::string_view{ "Choose texture..." } : path.GetFilename() };
+        choose |= ImGui::Button( caption.c_str() );
+        if ( !path.IsEmpty() && ImGui::Button( "Clear texture" ) ) {
+            changed = true;
+        }
+        ImGui::EndGroup();
+        if ( choose ) {
+            replacement = filesystem::OpenFileDialog( { { "Image", "png,jpg,jpeg,tga,bmp,exr,hdr,ktx,ktx2" } } );
+            changed = !replacement.IsEmpty();
+        }
+        if ( changed ) {
+            const asset::AssetRef<asset::Texture> reference{ replacement };
+            if ( normal ) {
+                water.SetDetailNormalTexture( reference );
+            }
+            else {
+                water.SetFoamTexture( reference );
+            }
+        }
+        ImGui::PopID();
+    }
+
     auto InspectorPanel::DrawWaterComponentTab( scene::Actor &entity ) -> void {
         auto &water{ entity.GetComponent<scene::WaterRenderComponent>() };
         const auto planeLabel{ MKT_LOC( "water_plane" ) };
@@ -3400,10 +3494,28 @@ namespace mikoto::editor {
         if ( ImGui::CollapsingHeader( MKT_LOC( "water_screen_optics" ).c_str() ) ) {
             auto appearance{ water.GetAppearance() };
             bool changed{};
+            changed |= imgui::CheckBox( "Distant reflection filtering", appearance.mDistantReflectionFiltering );
             changed |= imgui::CheckBox( MKT_LOC( "water_screen_reflections" ), appearance.mScreenSpaceReflectionsEnabled );
             changed |= imgui::CheckBox( MKT_LOC( "water_screen_refraction" ), appearance.mScreenSpaceRefractionEnabled );
             changed |= DrawFloatProperty( MKT_LOC( "water_screen_distance" ), &appearance.mScreenTraceDistance, { 1.0f, 500.0f }, "%.1f m", true );
             changed |= DrawFloatProperty( MKT_LOC( "water_screen_thickness" ), &appearance.mScreenTraceThickness, { .01f, 2.0f }, "%.3f m", true );
+            if ( changed ) {
+                water.SetAppearance( appearance );
+            }
+        }
+
+        if ( ImGui::CollapsingHeader( "Authoring textures" ) ) {
+            DrawWaterTextureSlot( water, false, "Foam mask (R)" );
+            DrawWaterTextureSlot( water, true, "Detail normal (RGB)" );
+            auto appearance{ water.GetAppearance() };
+            bool changed{};
+            changed |= DrawFloatProperty( "Foam tiling", &appearance.mFoamTextureTiling, { .001f, 4.0f }, "%.3f /m", true );
+            changed |= DrawFloatProperty( "Foam mask strength", &appearance.mFoamTextureStrength, { 0.0f, 1.0f }, "%.2f", true );
+            changed |= DrawFloatProperty( "Foam contrast", &appearance.mFoamTextureContrast, { .1f, 4.0f }, "%.2f", true );
+            changed |= DrawFloatProperty( "Normal tiling", &appearance.mDetailNormalTiling, { .001f, 4.0f }, "%.3f /m", true );
+            changed |= DrawFloatProperty( "Normal strength", &appearance.mDetailNormalStrength, { 0.0f, 2.0f }, "%.2f", true );
+            changed |= DrawFloatProperty( "Scroll X", &appearance.mTextureScroll.x, { -2.0f, 2.0f }, "%.2f m/s", true );
+            changed |= DrawFloatProperty( "Scroll Z", &appearance.mTextureScroll.y, { -2.0f, 2.0f }, "%.2f m/s", true );
             if ( changed ) {
                 water.SetAppearance( appearance );
             }
@@ -3416,6 +3528,11 @@ namespace mikoto::editor {
             changed |= imgui::CheckBox( "Shore foam", appearance.mShoreFoamEnabled );
             changed |= DrawFloatProperty( "Shore foam depth", &appearance.mShoreFoamDepth, { .01f, 10.0f }, "%.2f m", true );
             changed |= DrawFloatProperty( "Shore foam amount", &appearance.mShoreFoamAmount, { 0.0f, 1.0f }, "%.3f", true );
+            changed |= imgui::CheckBox( "Local interactions", appearance.mInteractionsEnabled );
+            changed |= DrawFloatProperty( "Ripple speed", &appearance.mRippleSpeed, { .1f, 8.0f }, "%.2f m/s", true );
+            changed |= DrawFloatProperty( "Ripple damping", &appearance.mRippleDamping, { .05f, 8.0f }, "%.2f /s", true );
+            changed |= DrawFloatProperty( "Foam spreading", &appearance.mFoamSpread, { 0.0f, 2.0f }, "%.2f m2/s", true );
+            changed |= DrawFloatProperty( "Wave-driven foam flow", &appearance.mFoamWaveAdvection, { 0.0f, 2.0f }, "%.2f", true );
             changed |= DrawFloatProperty( "Foam lifetime", &appearance.mFoamLifetime, { .1f, 30.0f }, "%.2f s", true );
             changed |= DrawFloatProperty( "Full wave depth", &appearance.mWaveDepth, { .1f, 100.0f }, "%.2f m", true );
             changed |= DrawFloatProperty( "Foam drift speed", &appearance.mShoreWaveSpeed, { 0.0f, 5.0f }, "%.2f", true );
@@ -3462,6 +3579,18 @@ namespace mikoto::editor {
             }
 
         }
+    }
+
+    auto InspectorPanel::DrawWaterInteractorComponentTab( scene::Actor &entity ) -> void {
+        auto &interaction{ entity.GetComponent<scene::WaterInteractorComponent>() };
+        imgui::CheckBox( "Enabled", interaction.mEnabled );
+        DrawFloatProperty( "Contact radius", &interaction.mRadius, { .1f, 8.0f }, "%.2f m", true );
+        DrawFloatProperty( "Wave strength", &interaction.mStrength, { 0.0f, 10.0f }, "%.2f", true );
+        DrawFloatProperty( "Contact foam", &interaction.mFoamAmount, { 0.0f, 1.0f }, "%.2f", true );
+        DrawFloatProperty( "Offset X", &interaction.mOffset.x, { -10.0f, 10.0f }, "%.2f m", true );
+        DrawFloatProperty( "Offset Y", &interaction.mOffset.y, { -10.0f, 10.0f }, "%.2f m", true );
+        DrawFloatProperty( "Offset Z", &interaction.mOffset.z, { -10.0f, 10.0f }, "%.2f m", true );
+        ImGui::TextWrapped( "Move this actor through a water surface to generate ripples, wakes and foam. The sphere radius is in world metres." );
     }
 
     auto InspectorPanel::DrawWaterSimulationComponentTab( scene::Actor &entity ) -> void {
@@ -5264,7 +5393,7 @@ namespace mikoto::editor {
                             auto cubeMap{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) };
                             material->SetFace( kCubeFaces[i].first, cubeMap );
 
-                            core::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
+                            engine::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
                         }
 
                         ImGui::EndDragDropTarget();
@@ -5334,7 +5463,7 @@ namespace mikoto::editor {
                         material->SetEquirectangular( cubeMap );
                         mState->mEditorRenderer->SetSkyboxMaterial( sbComponent.GetMaterial() );
 
-                        core::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
+                        engine::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
                     }
 
                     ImGui::EndDragDropTarget();
@@ -5975,6 +6104,7 @@ namespace mikoto::editor {
         RegisterComponent<scene::PostProcessVolumeComponent>( MKT_LOC( "fx_volume" ).c_str(), &InspectorPanel::DrawPostProcessVolumeComponentTab, "Rendering" );
 
         RegisterComponent<WaterRenderComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_water_rendering" ).c_str() ), ICON_FA_WATER ), &InspectorPanel::DrawWaterComponentTab, "Rendering" );
+        RegisterComponent<WaterInteractorComponent>( string::Format( "{} Water interactor", ICON_FA_WATER ), &InspectorPanel::DrawWaterInteractorComponentTab, "Physics" );
         RegisterComponent<WaterSimulationComponent>( string::Format( "{} {}", ICON_FA_WATER, MKT_LOC( "water_simulation" ) ), &InspectorPanel::DrawWaterSimulationComponentTab, "Rendering" );
         RegisterComponent<scene::LandscapeComponent>( string::Format( "{} {}", imgui::GetStringFromUnicode( 58359 ),
                                                           MKT_LOC( "hierarchy_terrain" ) ),

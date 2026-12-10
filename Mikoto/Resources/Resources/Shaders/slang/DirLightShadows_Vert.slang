@@ -37,7 +37,7 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     // per-instance alpha mode avoids another dependent material-buffer lookup.
     VertexDescription vertex;
     if ( mesh.mAlphaMode != PBR_ALPHA_OPAQUE ) {
-        vertex = PullDepthVertex( mesh, parameters.mAttributes, vertexIndex );
+        vertex = PullCoverageVertex( mesh, parameters.mAttributes, vertexIndex );
     } else {
         vertex = PullPositionVertex( mesh, parameters.mAttributes, vertexIndex );
     }
@@ -57,6 +57,9 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     o.mUv0 = vertex.mUv0;
     o.mUv1 = vertex.mUv1;
     o.mVertexAlpha = vertex.mColor.a;
+    o.mGraphColor = vertex.mColor;
+    o.mGraphNormal = ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
+        ApplySkinning( vertex, mesh, parameters.mSkinning ).mNormal : float3( 0, 1, 0 );
     o.mWorldPosition = worldPosition.xyz;
     o.mLightPositionRange = metadata.mPositionRange;
     o.mLightType = metadata.mLightType;

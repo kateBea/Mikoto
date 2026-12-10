@@ -16,12 +16,14 @@
 #define MIKOTO_RENDERER_FORWARD_RENDERER_WATER_SIMULATION_MODULE_HH
 
 #include <EASTL/vector.h>
+#include <EASTL/unordered_map.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 #include <Renderer/ForwardRenderer/WaterSpectrum.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -34,6 +36,37 @@ namespace mikoto::renderer {
     // https://alextardif.com/Water.html
     // https://keobkeig.dev/tutorials/realistic-water-tutorial
 
+    class WorldRenderState;
+
+    struct WaterFftPatch {
+        entt::entity mEntity{ entt::null };
+        scene::WaterSimulationComponent::FftSettings mSettings{};
+        WaterSpectrumBand mBand{};
+        core::f64 mTime{};
+
+        auto operator==( const WaterFftPatch & ) const -> bool = default;
+    };
+
+    /** World-owned FFT allocations. View-dependent coast/history stay in the module. */
+    struct WorldWaterData {
+        explicit WorldWaterData();
+        /** Tests water identity/settings/time against the last submitted FFT snapshot.
+         * @param patches Ordered water/cascade inputs prepared by a world view.
+         * @return True when a nonempty snapshot needs GPU evaluation.
+         */
+        MKT_NODISCARD auto IsFftUpdateRequired( const eastl::vector<WaterFftPatch> &patches ) const -> bool;
+
+        eastl::shared_ptr<FGSharedBufferStorage> mInitial{};
+        eastl::shared_ptr<FGSharedBufferStorage> mSpectrum{};
+        eastl::shared_ptr<FGSharedBufferStorage> mRows{};
+        eastl::shared_ptr<FGSharedBufferStorage> mDisplacement{};
+        eastl::shared_ptr<FGSharedBufferStorage> mPrevious{};
+        eastl::shared_ptr<FGSharedBufferStorage> mGradients{};
+        eastl::vector<WaterFftPatch> mCompletedPatches{};
+        eastl::vector<WaterFftPatch> mUploadedSpectra{};
+        bool mHasCompletedFft{};
+    };
+
     struct WaterSimulationModuleInfo {
         FGBufferHandle mVertices{};
         FGBufferHandle mIndices{};
@@ -41,15 +74,19 @@ namespace mikoto::renderer {
         FGBufferHandle mSurfaces{};
         FGBufferHandle mCoast{};
         FGBufferHandle mCoastHistory{};
+        FGBufferHandle mCoastScratch{};
+        FGBufferHandle mInteractors{};
         FGBufferHandle mFftInitialSpectrum{};
         FGBufferHandle mFftSpectrum{};
         FGBufferHandle mFftRows{};
         FGBufferHandle mFftDisplacement{};
+        FGBufferHandle mFftPrevious{};
         FGBufferHandle mFftGradients{};
         FGPipelineHandle mFftTransformPipeline{};
         FGTextureHandle mSceneColor{};
         FGTextureHandle mSceneDepth{};
         FGSamplerHandle mSampler{};
+        FGSamplerHandle mArtSampler{};
         FGPipelineHandle mPipeline{};
     };
 
@@ -57,10 +94,21 @@ namespace mikoto::renderer {
     public:
         explicit WaterSimulationModule( rhi::RenderResolution resolution );
 
+        ~WaterSimulationModule();
+
         auto RegisterWaterSimulation( FrameGraph &graph, bool hdr = false ) -> void;
+        /** Sizes shared FFT storage without recording GPU commands. */
+        auto PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
+        /** Publishes results only after the view graph was successfully submitted. */
+        auto CommitSimulation() -> void;
 
         auto SetCamera( const scene::Camera *camera ) -> void;
         auto SetScene( const scene::World *scene ) -> void;
+
+        /** Gets the per-view background capture used by surface refraction.
+         * @return Borrowed module owned by this water simulation view.
+         */
+        MKT_NODISCARD auto GetRefraction() -> WaterRefractionModule &;
 
     private:
         auto FilterWaterSimulators( CommandContext &ctx, core::Blackboard &blackboard ) -> void;
@@ -75,6 +123,7 @@ namespace mikoto::renderer {
             FGBufferHandle input, FGBufferHandle output, bool columns ) -> void;
         auto RegisterFftGradientsPass( FrameGraph &graph ) -> void;
         auto RegisterFftMipPasses( FrameGraph &graph ) -> void;
+        MKT_NODISCARD auto GetFftInverseDelta( core::usize index ) const -> core::f32;
         auto PrepareFftInputs( CommandContext &ctx, const WaterSimulationModuleInfo &info ) -> void;
 
     private:
@@ -90,23 +139,38 @@ namespace mikoto::renderer {
             core::float4x4 mCoastWorld{ 1.0f };
             core::f64 mCoastTime{};
             bool mCoastInitialized{};
+            core::u32 mCoastSteps{ 1 };
+            core::float2 mPendingCoastOrigin{};
+            core::float4x4 mPendingCoastWorld{ 1.0f };
+            core::f64 mPendingCoastTime{};
+            core::f64 mOceanTime{};
+            core::f64 mPendingOceanTime{};
         };
 
     private:
-        struct FftPatch {
-            scene::WaterSimulationComponent::FftSettings mSettings{};
-            WaterSpectrumBand mBand{};
-            core::f64 mTime{};
-        };
-
         BufferUploadBatch mUploads{};
         eastl::vector<Plane> mPlanes{};
-
-        eastl::vector<FftPatch> mFftPatches{};
-        eastl::vector<FftPatch> mUploadedSpectra{};
+        eastl::vector<WaterFftPatch> mFftPatches{};
+        core::Ref<WorldRenderState> mWorldState{};
+        WorldWaterData *mShared{};
+        struct InteractorHistory {
+            core::float3 mPosition{};
+            core::float3 mVelocity{};
+            core::f64 mTime{};
+        };
+        eastl::unordered_map<entt::entity, InteractorHistory> mInteractorHistory{};
+        struct TextureBindings {
+            FGTextureHandle mFoam{};
+            FGTextureHandle mNormal{};
+        };
+        eastl::unordered_map<entt::entity, TextureBindings> mArtBindings{};
+        bool mFftHistoryValid{};
+        bool mSimulateFft{};
+        bool mFftRecorded{};
 
         const scene::World *mScene{ nullptr };
         const scene::Camera *mCamera{ nullptr };
+        WaterRefractionModule mRefraction;
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
     };
 }// namespace mikoto::renderer

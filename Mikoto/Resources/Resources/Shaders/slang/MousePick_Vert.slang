@@ -36,6 +36,9 @@ struct VSOutput {
     float2 mUv0 : TEXCOORD1;
     float2 mUv1 : TEXCOORD2;
     float mVertexAlpha : TEXCOORD3;
+    float3 mGraphNormal : TEXCOORD11;
+    float3 mGraphPosition : TEXCOORD12;
+    float4 mGraphColor : TEXCOORD13;
     float4 mPosition : SV_Position;
 };
 
@@ -63,7 +66,7 @@ VSOutput main( VSInput input ) {
     // The indexed draw supplies the mesh-local index; fetching the index again
     // would both index twice and defeat the intended hardware vertex reuse.
     uint vertexIndex = input.mVertexID;
-    VertexDescription vertex = PullDepthVertex( meshInfo, parameters.mAttributes, vertexIndex );
+    VertexDescription vertex = PullCoverageVertex( meshInfo, parameters.mAttributes, vertexIndex );
 
     // Compute world position
     float4 worldPos = ApplySkinningPosition( vertex, meshInfo, parameters.mSkinningPtr );
@@ -79,6 +82,10 @@ VSOutput main( VSInput input ) {
     o.mUv0 = vertex.mUv0;
     o.mUv1 = vertex.mUv1;
     o.mVertexAlpha = vertex.mColor.a;
+    o.mGraphPosition = worldPos.xyz;
+    o.mGraphColor = vertex.mColor;
+    o.mGraphNormal = ( meshInfo.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
+        ApplySkinning( vertex, meshInfo, parameters.mSkinningPtr ).mNormal : float3( 0, 1, 0 );
 
     return o;
 }

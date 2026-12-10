@@ -27,6 +27,7 @@ MKT_DECLARE_PUSH_CONSTANT( TextDrawParams, parameters );
 
 [shader( "fragment" )]
 float4 main( TextVertexOutput input ) : SV_Target0 {
+    input.mColor = GetTextGraphColor( parameters, input.mGraphRecord, input.mGraphUV, input.mGraphPosition, input.mColor );
     Texture2D atlas = textures[NonUniformResourceIndex( input.mTextureIndex )];
     float4 texel = atlas.Sample( samplers[parameters.mTextSamplerID], input.mTexCoord );
     if ( input.mImageType == 1 ) { // GlyphImageType::eColor

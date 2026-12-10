@@ -28,6 +28,7 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/AssetImportDialog.hh>
+#include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/WorkspaceOperation.hh>
 
@@ -38,7 +39,7 @@
 #include <Assets/ImageProcessing.hh>
 
 #include <Core/Core.hh>
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 #include <Core/Registry.hh>
 
 #include <Panels/Panel.hh>
@@ -177,6 +178,8 @@ namespace mikoto::editor {
         // the shared material graph workspace. Its resource is edited and saved directly.
         core::Ref<asset::Material> mEditMaterial{};
         bool mRequestMaterialEditor{};
+        filesystem::Path mEditScriptGraphPath{};
+        bool mRequestScriptGraph{};
 
         // Only the file identity is shared; the Audio panel owns its playback device and listener.
         asset::AssetRef<asset::AudioClip> mPreviewAudio{};
@@ -263,7 +266,7 @@ namespace mikoto::editor {
         auto UpdatePrefabs() -> void;
     };
 
-    class EditorLayer final : public core::ILayer {
+    class EditorLayer final : public engine::ILayer {
     public:
         explicit EditorLayer( platform::IWindow *window );
 
@@ -486,6 +489,7 @@ namespace mikoto::editor {
         auto SaveProject() -> void;
         auto PersistEditorCamera() -> void;
         auto CreateProject() -> void;
+        auto CreateProjectFromSettings() -> void;
         auto EnterSandbox() -> void;
         auto MatchEditorCameraToScene() -> void;
         MKT_NODISCARD auto GetWorkspaceCacheDirectory() const -> filesystem::Path;
@@ -542,6 +546,7 @@ namespace mikoto::editor {
         eastl::string mWorkflowError{};
         WorkspaceOperation mWorkspaceOperation{};
         WorldSelector mWorldSelector{};
+        ProjectCreationDialog mNewProjectDialog{};
         ImVec2 mWorkspacePosition{};
         ImVec2 mWorkspaceSize{};
         WorkspaceAction mDeferredWorkspaceAction{ WorkspaceAction::eNone };

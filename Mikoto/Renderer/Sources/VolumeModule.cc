@@ -181,6 +181,7 @@ namespace mikoto::renderer {
 
         VolumeRecord result{};
         result.mColorGradient = material.GetColorGradient();
+        result.mGraph = material.GetGraph()->GetProgram().GetBinding();
         result.mWorldToLocal = glm::inverse( world * glm::scale( float4x4{ 1 }, dimensions ) );
         result.mAbsorptionDensity = float4{ s.mAbsorption, s.mDensity * multiplier };
         result.mScatteringPhase = float4{ s.mScattering, s.mAnisotropy };
@@ -270,6 +271,10 @@ namespace mikoto::renderer {
         } );
 
         mCount = as<u32>( entries.size() );
+        mMaterials.clear();
+        for ( const auto& entry: entries ) {
+            mMaterials.push_back( entry.mMaterial );
+        }
         const usize headerBytes{ 16 + entries.size() * sizeof( VolumeRecord ) };
         u64 payloadHash{ entries.size() };
         for ( const auto &entry: entries ) {
@@ -309,7 +314,11 @@ namespace mikoto::renderer {
 
         // Animated placement invalidates accumulation, but does not recopy or
         // rehash immutable voxel payloads or rebuild their majorant grids.
-        const u64 hash{ VolumeHash( mData.data(), headerBytes ) ^ payloadHash };
+        u64 graphRevision{};
+        for ( const auto& material: mMaterials ) {
+            graphRevision = ( graphRevision ^ material->GetGraph()->GetRevision() ) * 1099511628211ull;
+        }
+        const u64 hash{ VolumeHash( mData.data(), headerBytes ) ^ payloadHash ^ graphRevision };
         const bool changed{ hash != mHash };
         mHash = hash;
         mUploadDirty |= changed;
@@ -330,6 +339,11 @@ namespace mikoto::renderer {
             .SetSizeBytes( 16 )
             .SetHeapType( HeapType::eDeviceLocal ) );
 
+        info.mGraphSampler = graph.Create( FGSamplerDescription{}
+            .SetName( "Volume_MaterialGraphSampler" )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
+
         // Allocate before the upload pass records barriers for the new storage.
         graph.RegisterPass(
             "Pass_Volumes_Prepare",
@@ -338,6 +352,39 @@ namespace mikoto::renderer {
                 builder.UseResource( b.Get<VolumeModuleInfo>().mData, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
             },
             [this]( CommandContext &context, Blackboard &b ) {
+                const auto& info{ b.Get<VolumeModuleInfo>() };
+                mGraphPayload.Begin();
+                eastl::vector<material::MaterialGraphBinding> bindings{};
+                for ( const auto& material: mMaterials ) {
+                    bindings.push_back( mGraphPayload.Append( context, material->GetGraph()->GetProgram() ) );
+                }
+                const auto oldAddress{ context.GetDeviceBufferAddress( info.mData ) };
+                const auto address{ mGraphPayload.Prepare( context, info.mData, mData.size() ) };
+                for ( usize index{}; index < bindings.size(); ++index ) {
+                    auto& binding{ bindings[index] };
+                    if ( binding.mProgram != 0 ) {
+                        binding.mProgram += address - 1;
+                    }
+                    const auto offset{ 16 + index * sizeof( VolumeRecord ) };
+                    VolumeRecord record{};
+                    std::memcpy( &record, mData.data() + offset, sizeof( record ) );
+                    // Prepare() rewrites address-free source records each time.
+                    // Compare against the last resolved binding, not that source,
+                    // so static graph volumes do not force an upload every frame.
+                    if ( index >= mResolvedGraphBindings.size() ||
+                         std::memcmp( &mResolvedGraphBindings[index], &binding, sizeof( binding ) ) != 0 ) {
+                        mUploadDirty = true;
+                    }
+                    record.mGraph = binding;
+                    record.mGraphOptions.x = context.PushSampler( info.mGraphSampler );
+                    std::memcpy( mData.data() + offset, &record, sizeof( record ) );
+                }
+                mResolvedGraphBindings = eastl::move( bindings );
+                mUploadDirty |= mGraphPayload.HasChanges();
+                mHistoryValid &= !mGraphPayload.HasChanges();
+                if ( oldAddress != context.GetDeviceBufferAddress( info.mData ) ) {
+                    mPayloadDirty = mUploadDirty = true;
+                }
                 if ( context.EnsureBufferCapacity( b.Get<VolumeModuleInfo>().mData, mData.size() ) ) {
                     mPayloadDirty = mUploadDirty = true;
                 }
@@ -350,6 +397,7 @@ namespace mikoto::renderer {
                 builder.UseResource( b.Get<VolumeModuleInfo>().mData, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
             },
             [this]( CommandContext &context, Blackboard &b ) {
+                mGraphPayload.Upload( context, b.Get<VolumeModuleInfo>().mData, mData.size() );
                 if ( !mUploadDirty ) {
                     return;
                 }

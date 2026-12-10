@@ -59,6 +59,7 @@ struct ParticleEmitterParameters {
     float mFadeIn;
     float mFadeOut;
     ColorGradientSettings mColorGradient;
+    uint4 mGraph;
 };
 
 struct ParticleGpuState {

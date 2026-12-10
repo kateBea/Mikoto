@@ -695,6 +695,34 @@ namespace mikoto::scene {
         SetPlaneResolution( glm::max( mResolution, core::float2{ 256.0f } ) );
     }
 
+    auto WaterRenderComponent::SetFoamTexture( const asset::AssetRef<asset::Texture> &texture ) -> void {
+        if ( mFoamTexture.GetRef().GetPath() == texture.GetPath() &&
+            ( texture.GetPath().IsEmpty() || mFoamTexture.GetState() != asset::AssetState::eUnloaded ) ) {
+            return;
+        }
+        mFoamTexture = texture.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} :
+            asset::AssetRegistryService::Get()->Request<asset::Texture>( asset::TextureLoadDescription{ .mPath = texture.GetPath() } );
+        BumpRevision();
+    }
+
+    auto WaterRenderComponent::SetDetailNormalTexture( const asset::AssetRef<asset::Texture> &texture ) -> void {
+        if ( mDetailNormalTexture.GetRef().GetPath() == texture.GetPath() &&
+            ( texture.GetPath().IsEmpty() || mDetailNormalTexture.GetState() != asset::AssetState::eUnloaded ) ) {
+            return;
+        }
+        mDetailNormalTexture = texture.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} :
+            asset::AssetRegistryService::Get()->Request<asset::Texture>( asset::TextureLoadDescription{ .mPath = texture.GetPath() } );
+        BumpRevision();
+    }
+
+    auto WaterRenderComponent::GetFoamTexture() const -> const asset::AssetHandle<asset::Texture> & {
+        return mFoamTexture;
+    }
+
+    auto WaterRenderComponent::GetDetailNormalTexture() const -> const asset::AssetHandle<asset::Texture> & {
+        return mDetailNormalTexture;
+    }
+
     auto WaterRenderComponent::SetAppearance( const WaterAppearanceSettings &settings ) -> void {
         mAppearance = settings;
         BumpRevision();
@@ -3032,6 +3060,15 @@ namespace mikoto::scene {
         }
 
         return *this;
+    }
+
+    auto LandscapeComponent::SetMaterial( core::Ref<material::TerrainMaterial> material ) -> void {
+        mMaterial = eastl::move( material );
+        BumpRevision();
+    }
+
+    auto LandscapeComponent::GetMaterial() const -> core::Ref<material::TerrainMaterial> {
+        return mMaterial;
     }
 
     auto LandscapeComponent::SetSurfaceSettings( const renderer::TerrainSurfaceSettings &settings ) -> void {

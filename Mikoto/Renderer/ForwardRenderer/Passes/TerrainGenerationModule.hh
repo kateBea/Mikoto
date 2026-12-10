@@ -22,6 +22,8 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
@@ -77,9 +79,12 @@ namespace mikoto::renderer {
         auto RegisterGrassPreparation( FrameGraph &graph ) -> void;
         auto RegisterGrassShadows( FrameGraph &graph ) -> void;
         auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true ) -> void;
+        auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
 
     private:
         auto FilterTerrains() -> void;
+        auto RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
+            const WaterRefractionLayer &layer = {}, core::u32 index = 0 ) -> void;
 
         auto RegisterGrass( FrameGraph &graph ) -> void;
         auto RegisterHeightBounds( FrameGraph &graph ) -> void;
@@ -120,6 +125,7 @@ namespace mikoto::renderer {
 
     private:
         const scene::World *mScene{};
+        MaterialGraphPayload mGraphPayload{};
         const scene::Camera *mCamera{};
 
         BufferUploadBatch mUploads{};

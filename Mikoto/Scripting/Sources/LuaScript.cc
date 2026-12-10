@@ -33,6 +33,7 @@
 #include <Physics/ContactEvents.hh>
 
 #include <Scripting/Lua/LuaScript.hh>
+#include <Scripting/ScriptGraph.hh>
 
 #define MKT_SOL_CALL( fn, ... )                                                    \
     do {                                                                           \
@@ -271,7 +272,34 @@ namespace mikoto::scripting {
         sol::environment environment{ state, sol::create, state.globals() };
         // Retain existing bindings for legacy helpers; lifecycle methods receive self.Entity too.
         environment["Entity"] = mEntity;
-        sol::protected_function_result result{ state.script_file( mFile->GetPath().GetC_Str(), environment, sol::script_default_on_error ) };
+        sol::protected_function_result result{};
+        if ( mFile->GetPath().IsExtension( "mkscriptgraph" ) ) {
+            // Graphs lower to the same EntityScript lifecycle and actor bindings
+            // as handwritten scripts. Compilation happens on load/reload, never
+            // during OnUpdate. Keep the source graph as the watched asset.
+            // A save followed immediately by Apply may reuse FileService's
+            // cached file before the watcher has delivered its notification.
+            mFile->UpdateContentsFromDisk();
+            ScriptGraph graph{};
+            eastl::string error{};
+            const auto contents{ mFile->GetContentsString() };
+            if ( !graph.Deserialize( YAML::Load( std::string{ contents.data(), contents.size() } ), error ) ) {
+                MKT_THROW_RUNTIME_ERROR( error );
+            }
+            const auto compiled{ ScriptGraphCompiler{}.Compile( graph, ScriptLanguage::eLua, "GraphScript" ) };
+            if ( !compiled.mSuccess ) {
+                eastl::string diagnostics{};
+                for ( const auto& diagnostic: compiled.mDiagnostics ) {
+                    diagnostics += string::Format( "Node {}: {}\n", diagnostic.mNode, diagnostic.mMessage );
+                }
+                MKT_THROW_RUNTIME_ERROR( diagnostics );
+            }
+            result = state.script( std::string{ compiled.mSource.data(), compiled.mSource.size() },
+                environment, sol::script_default_on_error );
+        }
+        else {
+            result = state.script_file( mFile->GetPath().GetC_Str(), environment, sol::script_default_on_error );
+        }
 
         if ( !result.valid() ) {
             const sol::error error = result;

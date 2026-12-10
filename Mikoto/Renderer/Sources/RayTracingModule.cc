@@ -486,6 +486,7 @@ namespace mikoto::renderer {
                 }
 
                 mFrameUploads.Submit( context );
+                mGraphPayload.Upload( context, mSceneDataBuffer, mGraphParameterBytes );
                 // Preparation only stages bytes. Keep them dirty if preparation or
                 // transfer fails, and acknowledge residency after recording the copies.
                 mPreviousPositions.mUploadPending = false;
@@ -746,8 +747,36 @@ namespace mikoto::renderer {
     auto RayTracingModule::PrepareFrameUpload( CommandContext &context ) -> void {
         MKT_BEGIN_PROFILER();
 
-        const auto data{ ResolveSceneTextures( context ) };
-        context.EnsureBufferCapacity( mSceneDataBuffer, data.size() );
+        auto data{ ResolveSceneTextures( context ) };
+        mGraphParameterBytes = data.size();
+        mGraphPayload.Begin();
+        eastl::vector<material::MaterialGraphBinding> bindings{};
+        for ( const auto& graph: mSharedRay->mPackedScene.mGraphPrograms ) {
+            auto binding{ mGraphPayload.Append( context, graph ) };
+            // Unconnected surface constants already live in the native factors.
+            binding.mConstantMask &= binding.mConnectedMask;
+            bindings.push_back( binding );
+        }
+        const auto address{ mGraphPayload.Prepare( context, mSceneDataBuffer, data.size() ) };
+        for ( auto& binding: bindings ) {
+            if ( binding.mProgram != 0 ) {
+                binding.mProgram += address - 1;
+            }
+        }
+        SceneHeader header{};
+        std::memcpy( &header, data.data(), sizeof( header ) );
+        for ( u32 index{}; index < header.mMaterialCount; ++index ) {
+            const auto offset{ sizeof( header ) + index * sizeof( Material ) + offsetof( Material, mGraph ) };
+            material::MaterialGraphBinding token{};
+            std::memcpy( &token, data.data() + offset, sizeof( token ) );
+            if ( token.mProgram != 0 ) {
+                const auto& binding{ bindings.at( token.mProgram - 1 ) };
+                std::memcpy( data.data() + offset, &binding, sizeof( binding ) );
+            }
+        }
+        if ( mGraphPayload.HasChanges() ) {
+            ResetAccumulation();
+        }
 
         mFrameUploads.Copy( mSceneDataBuffer, 0, data.data(), data.size() );
         mFrameUploads.Copy( mViewEffectsBuffer, mViewEffects, 0 );
@@ -851,7 +880,7 @@ namespace mikoto::renderer {
         mFrameUploads.Copy( mReconstructionDataBuffer, mReconstructionData, 0 );
     }
 
-    auto RayTracingModule::ResolveSceneTextures( CommandContext &context ) const -> eastl::vector<ubyte> {
+    auto RayTracingModule::ResolveSceneTextures( CommandContext &context ) -> eastl::vector<ubyte> {
         // Keep local texture indices in the cached scene. Resolve graph descriptors each frame.
         eastl::vector<u32> textureIndices{};
         textureIndices.reserve( mSharedRay->mPackedScene.mTextures.size() );
@@ -1440,7 +1469,20 @@ namespace mikoto::renderer {
 
         Material result{};
         result.mColorGradient = source.GetColorGradient();
-        result.mProperties.w = result.mColorGradient.mOptions.x;
+        result.mProperties.w = result.mColorGradient.mOptions.x ? kRayMaterialGradientBit : 0;
+        const auto& program{ source.GetGraph()->GetProgram() };
+        // Unconnected constants have already updated the native factors. Only
+        // connected expressions need a binding lookup in the ray hit shader.
+        if ( program.mHeader.mOptions.w != 0 ) {
+            const auto [graphIndex, added]{ inputs.mGraphIndices.try_emplace( &source, as<u32>( inputs.mGraphPrograms.size() ) ) };
+            if ( added ) {
+                inputs.mGraphPrograms.push_back( &program );
+                Hash( inputs.mHash, source.GetGraph()->GetRevision() );
+            }
+            // CPU-only token, resolved to a view-local binding before frame upload.
+            result.mGraph.mProgram = graphIndex->second + 1;
+            result.mProperties.w |= kRayMaterialGraphBit;
+        }
         const auto shadingModel{ source.GetShadingModel() };
         const bool specularWorkflow{ source.GetWorkflow() == material::Workflow::eSpecularGlossiness &&
                                      shadingModel != material::ShadingModel::eConductor && shadingModel != material::ShadingModel::eUnlit };
@@ -1904,6 +1946,10 @@ namespace mikoto::renderer {
             .mFaceOffset = inputs.mEnvironmentFaceBase,
             .mHasFaces = as<u32>( inputs.mCubeEnvironment )
         };
+
+        for ( const auto* graph: inputs.mGraphPrograms ) {
+            next.mGraphPrograms.push_back( *graph );
+        }
 
         AppendSceneBytes( next.mSceneData, &header, sizeof( header ) );
         AppendSceneBytes( next.mSceneData, materials.data(), materials.size_bytes() );

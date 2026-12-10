@@ -1,0 +1,24 @@
+Forest Island asset credits
+
+Tropical vegetation: Yughues / Nobiax, CC0 1.0 (public domain).
+https://creativecommons.org/publicdomain/zero/1.0/
+https://opengameart.org/content/free-palm-treez-v3
+https://opengameart.org/content/palm-tree-v2
+https://opengameart.org/content/free-bamboo-v1
+https://opengameart.org/content/tropical-plant-02-0
+Selected OBJ meshes were converted to single-mesh GLB files, rooted at ground
+level and scaled to metres. Authored diffuse/normal TGA maps were converted
+losslessly to PNG, preserving leaf alpha. GLBs and materials reference shared
+textures under Assets/Textures/Tropical; no copies are embedded per model.
+
+Water - Batch of 15 Seamless Textures with normalmaps, by Keith333.
+https://opengameart.org/content/water-batch-of-15-seamless-textures-with-normalmaps
+CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+Assets/Textures/Water/Keith333_FoamB_S.jpg (FoamB_S.jpg)
+Assets/Textures/Water/Keith333_SeaDistant_N.jpg (SeaDistant_N.jpg)
+Source images are unchanged. The foam red channel supplies coverage; the normal
+map supplies scrolling detail. These images retain their CC BY 3.0 licence.
+
+Terrain provenance, modifications and numerical encoding are documented in
+Assets/Textures/Forest_Island_Height.attribution.txt.
+Existing shared ground textures retain their original source-demo notices.

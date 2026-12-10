@@ -20,6 +20,7 @@
 
 #include <Application/MaterialGraphEditor.hh>
 #include <Application/ParticleMaterialPreview.hh>
+#include <Application/MaterialWorldPreview.hh>
 #include <Application/PreviewEnvironment.hh>
 
 #include <Panels/Panel.hh>
@@ -73,6 +74,7 @@ namespace mikoto::editor {
         renderer::rhi::IGpuDevice *mDevice{};
         eastl::unique_ptr<renderer::ThumbnailRenderer> mRenderer{};
         eastl::unique_ptr<ParticleMaterialPreview> mParticlePreview{};
+        eastl::unique_ptr<MaterialWorldPreview> mWorldPreview{};
         eastl::shared_ptr<ModelLoad> mModelLoad{};
         core::Ref<material::SurfaceMaterial> mMaterial{};
 
@@ -82,7 +84,7 @@ namespace mikoto::editor {
         material::MaterialHandle mMaterialResource{};
 
         // Retain domain-specific edits while switching within the open document.
-        eastl::array<material::MaterialHandle, 6> mDomainMaterials{};
+        eastl::array<material::MaterialHandle, 7> mDomainMaterials{};
 
         renderer::ThumbnailPreviewSettings mPreview{};
 
@@ -105,6 +107,7 @@ namespace mikoto::editor {
         bool mAutoRotate{};
         bool mPreviewPending{};
         bool mPreviewDirty{ true };
+        core::u64 mGraphPropertyRevision{ ~core::u64{} };
         const scene::World *mParticleTargetScene{};
         core::u64 mParticleTargetEntity{};
         core::usize mParticleTargetEmitter{};

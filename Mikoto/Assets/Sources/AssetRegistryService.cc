@@ -426,10 +426,7 @@ namespace mikoto::asset {
 
         auto compiled{ mMaterialGraphCompiler->Compile( graph ) };
 
-        if ( compiled.mSuccess ) {
-            MKT_CORE_LOGGER_INFO( "Material graph YAML:\n{}", compiled.mSource );
-        }
-        else {
+        if ( !compiled.mSuccess ) {
             for ( const auto& diagnostic: compiled.mDiagnostics ) {
                 MKT_CORE_LOGGER_ERROR( "Material graph: {}", diagnostic.mMessage );
             }

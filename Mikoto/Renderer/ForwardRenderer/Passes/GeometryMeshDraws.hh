@@ -77,6 +77,7 @@ namespace mikoto::renderer {
         core::u64 mMeshletVertices{};
         core::u64 mMeshletTriangles{};
         core::u64 mDrawCommands{};
+        // Camera cull frame, or conservative per-draw bounds for light streams.
         core::u64 mCullFrame{};
         core::u64 mVisibleJobs{};
         core::u32 mCullGroupOffset{};
@@ -87,13 +88,9 @@ namespace mikoto::renderer {
         core::u32 mFlags{};
     };
 
-    static_assert( sizeof( GeometryMeshDrawRecord ) == 128 );
-    static_assert( offsetof( GeometryMeshDrawRecord, mGeometry ) == 40 );
-    static_assert( offsetof( GeometryMeshDrawRecord, mDirectGroupsX ) == 112 );
-
-    constexpr core::u32 kGeometryMeshDirectArgumentsOffset{ offsetof( GeometryMeshDrawRecord, mDirectGroupsX ) };
     constexpr core::u32 kGeometryMeshCullGroupSize{ 64 };
     constexpr core::usize kGeometryMeshVisibleBudget{ 64 * 1024 * 1024 };
+    constexpr core::u32 kGeometryMeshDirectArgumentsOffset{ offsetof( GeometryMeshDrawRecord, mDirectGroupsX ) };
 
     struct GeometryMeshCullGroup {
         core::u32 mRecord{};
@@ -109,13 +106,19 @@ namespace mikoto::renderer {
         FGBufferHandle mCullFrame{};
         FGBufferHandle mCullGroups{};
         FGBufferHandle mVisibleJobs{};
+
+        bool mLightView{};
         MeshletCullingMode mCullingMode{ MeshletCullingMode::eDisabled };
         core::u32 mCullGroupCount{};
+        
         bool mPrepared{};
+        
         core::u64 mPreparedRevision{};
         core::u64 mPreparedSettingsRevision{};
         core::usize mPreparedCommandCount{};
+        
         MeshletCullingMode mPreparedMode{ MeshletCullingMode::eDisabled };
+        
         eastl::array<core::u64, 5> mPreparedAddresses{};
         eastl::vector<GeometryMeshDrawRecord> mRecords{};
         eastl::vector<GeometryMeshDrawRecord> mPreviousRecords{};

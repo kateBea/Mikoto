@@ -328,7 +328,7 @@ namespace mikoto::renderer {
             if ( mGeometryManagement ) {
                 u32 tested{};
                 u32 culled{};
-                view.mUseUnculled = !mGeometryManagement->AppendShadowDraws( shadow.mViewProjection[face], mShadowCommands,
+                view.mUseUnculled = !mGeometryManagement->AppendViewDraws( shadow.mViewProjection[face], mShadowCommands,
                     kCloudShadowCommandCapacity, tested, culled );
                 view.mDrawCount = as<u32>( mShadowCommands.size() ) - view.mFirstDraw;
             }
@@ -404,9 +404,6 @@ namespace mikoto::renderer {
                     for ( const auto &volume: info.mVolumes ) {
                         builder.UseResource( volume.mModel, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                     }
-                    for ( const auto handle: info.mNoiseMips ) {
-                        builder.UseResource( handle, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
                     builder.UseResource( info.mNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                     for ( const auto &faces: info.mLocalMaps ) {
                         for ( const auto handle: faces ) {
@@ -469,9 +466,6 @@ namespace mikoto::renderer {
                 }
                 for ( const auto &volume: info.mVolumes ) {
                     builder.UseResource( volume.mModel, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                for ( const auto handle: info.mNoiseMips ) {
-                    builder.UseResource( handle, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 }
                 builder.UseResource( info.mNoise, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );

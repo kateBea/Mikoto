@@ -40,7 +40,7 @@
 #include <Core/Core.hh>
 #include <Core/LocalizationService.hh>
 #include <Core/Profiler.hh>
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 #include <Core/SystemStats.hh>
 #include <Core/TimeService.hh>
 #include <Core/Types.hh>
@@ -297,7 +297,7 @@ namespace mikoto::editor {
                     mEditorState->mActiveScene->PushActor( info );
                 }
 
-                core::RuntimeConsole::Get()->Debug( "You dropped a model from the content browser" );
+                engine::RuntimeConsole::Get()->Debug( "You dropped a model from the content browser" );
             }
 
             if ( const auto *prefabPayload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_PREFAB" ) };
@@ -309,7 +309,7 @@ namespace mikoto::editor {
                     prefab.Deserialize( filesystem::Path{ core::as<core::cstr>( prefabPayload->Data ) } );
                     mEditorState->SelectEntity( prefab.Instantiate( *mEditorState->mActiveScene ) );
                 } catch ( const std::exception &error ) {
-                    core::RuntimeConsole::Get()->Error( error.what() );
+                    engine::RuntimeConsole::Get()->Error( error.what() );
                 }
             }
 

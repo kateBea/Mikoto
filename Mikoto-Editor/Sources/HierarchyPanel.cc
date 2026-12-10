@@ -33,7 +33,7 @@
 #include <Core/Core.hh>
 #include <Core/LocalizationService.hh>
 #include <Core/Profiler.hh>
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 #include <Core/Types.hh>
 
 #include <Filesystem/FileService.hh>
@@ -790,7 +790,7 @@ namespace mikoto::editor {
                         entity->GetComponent<PrefabInstanceComponent>().SetPrefabName( prefab.GetName() );
                         mEditorState->mActiveScene->NotifyHierarchyChanged( false );
                     } catch ( const std::exception &error ) {
-                        core::RuntimeConsole::Get()->Error( error.what() );
+                        engine::RuntimeConsole::Get()->Error( error.what() );
                     }
                 }
             }
@@ -1352,7 +1352,7 @@ namespace mikoto::editor {
                             OpenScriptEditor( path );
                         }
                     } catch ( const std::exception &error ) {
-                        core::RuntimeConsole::Get()->Error( error.what() );
+                        engine::RuntimeConsole::Get()->Error( error.what() );
                     }
                 }
             }
@@ -1848,7 +1848,7 @@ namespace mikoto::editor {
                     }
                 }
                 else {
-                    core::RuntimeConsole::Get()->Warning( MKT_LOC( "hierarchy_move_rejected" ) );
+                    engine::RuntimeConsole::Get()->Warning( MKT_LOC( "hierarchy_move_rejected" ) );
                 }
 
                 mReparentEntity = 0;

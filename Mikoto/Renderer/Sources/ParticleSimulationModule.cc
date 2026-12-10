@@ -110,6 +110,8 @@ namespace mikoto::renderer {
     }
 
     auto ParticleSimulationModule::GatherCpuParticles( CommandContext &ctx ) -> void {
+        mGraphPayload.Begin();
+        mGraphBindings.clear();
         MKT_BEGIN_PROFILER();
         mRenderData.clear();
         mDroppedCount = 0;
@@ -129,6 +131,8 @@ namespace mikoto::renderer {
 
             for ( const auto &instance: simulator.GetInstances() ) {
                 const auto &material{ instance.GetEmitter()->GetMaterial() };
+                const auto graphIndex{ core::as<core::u32>( mGraphBindings.size() ) };
+                mGraphBindings.push_back( material ? mGraphPayload.Append( ctx, material->GetGraph()->GetProgram() ) : material::MaterialGraphBinding{} );
                 for ( const auto &p: instance.GetParticles() ) {
                     const auto viewPosition{ view * core::float4{ p.mPosition, 1 } };
                     const auto age{ glm::clamp( p.mAge / p.mLifetime, 0.0f, 1.0f ) };
@@ -151,7 +155,7 @@ namespace mikoto::renderer {
                     mRenderData.push_back( { .mPositionSize = { p.mPosition, size },
                         .mColor = color,
                         .mRotationSoftness = { p.mRotation, p.mSoftness, -viewPosition.z, core::as<core::f32>( mRenderData.size() ) },
-                        .mTexture = { GetBillboardDescriptor( ctx, instance.GetParticleTexture( p.mTextureIndex ), descriptors ), std::bit_cast<core::u32>( p.mBloomIntensity ), 0, 0 } } );
+                        .mTexture = { GetBillboardDescriptor( ctx, instance.GetParticleTexture( p.mTextureIndex ), descriptors ), std::bit_cast<core::u32>( p.mBloomIntensity ), graphIndex, std::bit_cast<core::u32>( age ) } } );
                 }
             }
         }
@@ -170,7 +174,27 @@ namespace mikoto::renderer {
         mGpuSimulationEnabled = enabled;
     }
 
+    auto ParticleSimulationModule::UploadAppearance( CommandContext& context, FGBufferHandle buffer ) -> void {
+        const auto bytes{ mGraphBindings.size() * sizeof( material::MaterialGraphBinding ) };
+        const auto address{ mGraphPayload.Prepare( context, buffer, bytes ) };
+        for ( auto& binding: mGraphBindings ) {
+            if ( binding.mProgram != 0 ) {
+                binding.mProgram += address - 1;
+            }
+        }
+        if ( bytes != 0 ) {
+            context.Copy( buffer, 0, mGraphBindings.data(), bytes );
+        }
+        mGraphPayload.Upload( context, buffer, bytes );
+    }
+
     auto ParticleSimulationModule::RegisterSimulationPasses( FrameGraph &graph ) -> void {
+        auto& info{ graph.GetOrCreate<ParticleSimulationInfo>() };
+        info.mAppearanceBuffer = graph.Create( FGBufferDescription{}
+            .SetName( "Particle_MaterialGraphs" )
+            .SetSizeBytes( sizeof( material::MaterialGraphBinding ) )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
+
         if ( mGpuSimulationEnabled ) {
             RegisterParameterUploadPass( graph );
             RegisterSnapshotClearPass( graph );
@@ -198,9 +222,11 @@ namespace mikoto::renderer {
             FGPassType::eTransfer,
             []( FGNodeBuilder &builder, core::Blackboard &b ) {
                 builder.UseResource( b.Get<ParticleSimulationInfo>().mParticlesBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+                builder.UseResource( b.Get<ParticleSimulationInfo>().mAppearanceBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
             },
             [this]( CommandContext &ctx, core::Blackboard &b ) {
                 GatherCpuParticles( ctx );
+                UploadAppearance( ctx, b.Get<ParticleSimulationInfo>().mAppearanceBuffer );
 
                 if ( !mRenderData.empty() ) {
                     ctx.Copy( b.Get<ParticleSimulationInfo>().mParticlesBuffer, 0, mRenderData.data(), mRenderData.size() * MKT_SIZEOF( ParticleRenderData ) );
@@ -234,6 +260,7 @@ namespace mikoto::renderer {
             FGPassType::eGraphics,
             []( FGNodeBuilder &builder, core::Blackboard &b ) {
                 builder.UseResource( b.Get<ParticleSimulationInfo>().mParticlesBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( b.Get<ParticleSimulationInfo>().mAppearanceBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
@@ -251,10 +278,12 @@ namespace mikoto::renderer {
                     SPointer mParticles{};
                     SPointer mCamera{};
                     core::u32 mSampler{};
+                    core::u64 mAppearance{};
                 } params{
                     .mParticles = ctx.GetDeviceBufferAddress( info.mParticlesBuffer ),
                     .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                    .mSampler = ctx.PushSampler( info.mSampler )
+                    .mSampler = ctx.PushSampler( info.mSampler ),
+                    .mAppearance = ctx.GetDeviceBufferAddress( info.mAppearanceBuffer )
                 };
 
                 ctx.PushConstants( params );
@@ -455,7 +484,11 @@ namespace mikoto::renderer {
                     .mFadeIn = s.mFadeEnabled ? s.mFadeIn : 0.0f,
                     .mFadeOut = s.mFadeEnabled ? s.mFadeOut : 0.0f,
                     .mColorGradient = recipe->GetMaterial() ? recipe->GetMaterial()->GetColorGradient() : material::ColorGradientSettings{},
+                    .mGraph = { core::as<core::u32>( mGraphBindings.size() ), 0, 0, 0 },
                 };
+
+                const auto graphMaterial{ recipe->GetMaterial() };
+                mGraphBindings.push_back( graphMaterial ? mGraphPayload.Append( ctx, graphMaterial->GetGraph()->GetProgram() ) : material::MaterialGraphBinding{} );
 
                 mParticleIndices.insert( mParticleIndices.end(), slot->mIndices.begin(), slot->mIndices.end() );
                 slot->mInstanceID = instance.GetID();
@@ -504,6 +537,7 @@ namespace mikoto::renderer {
             FGPassType::eTransfer,
             []( FGNodeBuilder &builder, ParticleSimulationInfo &info ) {
                 builder.UseResource( info.mEmitterParameters, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+                builder.UseResource( info.mAppearanceBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
                 builder.UseResource( info.mParticleIndices, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
                 builder.UseResource( info.mTextureDescriptors, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
             },
@@ -511,6 +545,7 @@ namespace mikoto::renderer {
                 const auto previousDrawCount{ mDrawCount };
                 GatherCpuParticles( ctx );
                 GatherGpuEmitters( ctx );
+                UploadAppearance( ctx, blackboard.Get<ParticleSimulationInfo>().mAppearanceBuffer );
                 const auto snapshotCount{ mGpuDrawCount + core::as<core::u32>( mRenderData.size() ) };
                 mDrawCount = snapshotCount ? std::bit_ceil( snapshotCount ) : 0;
                 for ( auto &particle: mRenderData ) {

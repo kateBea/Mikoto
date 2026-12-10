@@ -23,40 +23,20 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/Time.hh>
 #include <Core/Service.hh>
 #include <Core/Profiler.hh>
 #include <Core/Singleton.hh>
 
 namespace mikoto::core {
 
-    enum class TimeUnit {
-        eSeconds,
-        eMilliseconds,
-        eMicroseconds,
-        eNanoseconds,
-    };
-
-    struct Time {
-        double mValue{};
-        TimeUnit mUnit{ TimeUnit::eSeconds };
-
-        MKT_NODISCARD auto GetUnitString() const -> eastl::string_view;
-        MKT_NODISCARD auto Convert( TimeUnit unit = TimeUnit::eSeconds) const -> double;
-
-        MKT_NODISCARD static auto GetUnitString(TimeUnit unit) -> eastl::string_view;
-
-
-    private:
-        MKT_NODISCARD static auto Convert( TimeUnit src, TimeUnit dst, double value ) -> double;
-    };
-
     struct TimeServiceCreateInfo {
-        TimeUnit mDefaultUnit{ TimeUnit::eSeconds };
+        core::TimeUnit mDefaultUnit{ core::TimeUnit::eSeconds };
 
-        auto WithDefaultUnit(TimeUnit unit) -> TimeServiceCreateInfo&;
+        auto WithDefaultUnit(core::TimeUnit unit) -> TimeServiceCreateInfo&;
     };
 
-    class TimeService final : public IService, public Singleton<TimeService> {
+    class TimeService final : public core::IService, public core::Singleton<TimeService> {
     public:
         explicit TimeService(const TimeServiceCreateInfo& option);
 
@@ -71,19 +51,19 @@ namespace mikoto::core {
         auto SetFrameBudget( core::f64 milliseconds ) -> void;
         MKT_NODISCARD auto GetFrameBudget() const -> core::f64;
 
-        MKT_NODISCARD auto GetDefaultUnit() const -> TimeUnit;
-        MKT_NODISCARD auto GetTimeStep( TimeUnit unit = TimeUnit::eSeconds) const -> double;
-        MKT_NODISCARD auto GetTime( TimeUnit unit = TimeUnit::eSeconds ) const -> double;
-        MKT_NODISCARD static auto ToString(double time, TimeUnit unit = TimeUnit::eSeconds) -> eastl::string;
-        MKT_NODISCARD static auto TransformToSeconds( double time, TimeUnit unit ) -> double;
+        MKT_NODISCARD auto GetDefaultUnit() const -> core::TimeUnit;
+        MKT_NODISCARD auto GetTimeStep( core::TimeUnit unit = core::TimeUnit::eSeconds) const -> double;
+        MKT_NODISCARD auto GetTime( core::TimeUnit unit = core::TimeUnit::eSeconds ) const -> double;
+        MKT_NODISCARD static auto ToString(double time, core::TimeUnit unit = core::TimeUnit::eSeconds) -> eastl::string;
+        MKT_NODISCARD static auto TransformToSeconds( double time, core::TimeUnit unit ) -> double;
 
         // Conversion constants
-        static constexpr u32 kSecPerHour{ 3'600 };        /**< Seconds per hour. */
-        static constexpr u32 kSecPerMin{ 60 };         /**< Minutes per second. */
+        static constexpr core::u32 kSecPerHour{ 3'600 };        /**< Seconds per hour. */
+        static constexpr core::u32 kSecPerMin{ 60 };         /**< Minutes per second. */
 
-        static constexpr u32 kMilliPerSeconds{ 1'000 };            /**< Milliseconds per second. */
-        static constexpr u32 kMicroPerSeconds{ 1'000'000 };        /**< Microseconds per second. */
-        static constexpr u32 kNanoPerSeconds{ 1'000'000'000 };     /**< Nanoseconds per second. */
+        static constexpr core::u32 kMilliPerSeconds{ 1'000 };            /**< Milliseconds per second. */
+        static constexpr core::u32 kMicroPerSeconds{ 1'000'000 };        /**< Microseconds per second. */
+        static constexpr core::u32 kNanoPerSeconds{ 1'000'000'000 };     /**< Nanoseconds per second. */
 
         // Conversion types
         using Nano      = eastl::chrono::duration<double, eastl::ratio<1, 1'000'000'000>>;   /**< Type for nanoseconds. */
@@ -101,7 +81,7 @@ namespace mikoto::core {
         TimePoint mLastFrameTime{};
         TimePoint mInitTimePoint{};
 
-        TimeUnit mDefaultUnits{ TimeUnit::eSeconds };
+        core::TimeUnit mDefaultUnits{ core::TimeUnit::eSeconds };
     };
 }
 

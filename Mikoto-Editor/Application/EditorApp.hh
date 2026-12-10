@@ -17,8 +17,8 @@
 
 #include <EASTL/unique_ptr.h>
 
-#include <Core/Engine.hh>
-#include <Core/Application.hh>
+#include <Engine/Engine.hh>
+#include <Engine/Application.hh>
 
 #include <Platform/Window.hh>
 #include <Platform/EventSystem.hh>
@@ -27,7 +27,7 @@
 
 namespace mikoto::editor {
 
-    class EditorApp final : public core::Application, public platform::Subscriber {
+    class EditorApp final : public engine::Application, public platform::Subscriber {
     public:
         explicit EditorApp( platform::IWindow* window, core::u32 textureCompressionWorkerCount = 0 );
 
@@ -48,7 +48,7 @@ namespace mikoto::editor {
         core::u32 mTextureCompressionWorkerCount{};
 
         eastl::string mOriginalTitle{};
-        eastl::unique_ptr<core::Engine> mEngine{};
+        eastl::unique_ptr<engine::Engine> mEngine{};
         eastl::unique_ptr<ThemeManager> mThemeManager{};
 
         // Time in ms since last time

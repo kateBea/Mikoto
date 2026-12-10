@@ -20,7 +20,7 @@
 #include <SDL3/SDL_loadso.h>
 #include <nlohmann/json.hpp>
 
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 
 #include <Logging/Logger.hh>
 
@@ -71,8 +71,8 @@ namespace mikoto::scripting {
                 platform::InputSystem::HasInstance() && platform::InputSystem::Get()->IsKeyPressed( core::as<platform::KeyCode>( key ) );
         },
         .mLogInfo = []( const char* text ) noexcept {
-            if ( text && core::RuntimeConsole::HasInstance() ) {
-                try { core::RuntimeConsole::Get()->Info( text ); } catch ( ... ) {}
+            if ( text && engine::RuntimeConsole::HasInstance() ) {
+                try { engine::RuntimeConsole::Get()->Info( text ); } catch ( ... ) {}
             }
         },
         .mGetEntityId = []( void* owner ) noexcept -> core::u64 {

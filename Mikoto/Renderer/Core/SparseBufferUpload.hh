@@ -77,7 +77,7 @@ namespace mikoto::renderer {
 
             // The scatter shader copies whole words. Use a sequential transfer for partial words or dense edits.
             if ( sizeof( T ) % sizeof( core::u32 ) != 0 ||
-                 mDirty.size() * 2 >= values.size() || mDirty.size() > kMaxScatterRecords ) {
+                mDirty.size() * 2 >= values.size() || mDirty.size() > kMaxScatterRecords ) {
                 ctx.Copy( target, 0, values.data(), values.size() * sizeof( T ) );
                 mStatistics.mBytes = values.size() * sizeof( T );
                 mStatistics.mCopyCalls = 1;
@@ -121,10 +121,10 @@ namespace mikoto::renderer {
             }
 
             struct Parameters {
-                core::u64 mSource;
-                core::u64 mDestination;
-                core::u32 mCount;
-                core::u32 mWords;
+                core::u64 mSource{};
+                core::u64 mDestination{};
+                core::u32 mCount{};
+                core::u32 mWords{};
             } params{
                 .mSource = ctx.GetDeviceBufferAddress( scratch ),
                 .mDestination = ctx.GetDeviceBufferAddress( target ),

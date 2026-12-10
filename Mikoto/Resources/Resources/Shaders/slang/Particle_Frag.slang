@@ -18,11 +18,13 @@
 #pragma once
 
 #include "base/Particle.slang"
+#include "base/MaterialGraph_Helpers.slang"
 
 struct DrawParams {
     Pointer mParticles;
     Pointer mCamera;
     uint mSampler;
+    uint64_t mAppearance;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -37,6 +39,9 @@ struct FSInput {
     nointerpolation float mSoftness : TEXCOORD1;
     nointerpolation uint mTextureIndex : TEXCOORD2;
     nointerpolation float mBloomIntensity : TEXCOORD3;
+    nointerpolation uint mGraphIndex : TEXCOORD4;
+    nointerpolation float mAge : TEXCOORD5;
+    float3 mWorldPosition : TEXCOORD6;
 };
 
 struct ParticleOutput {
@@ -58,6 +63,15 @@ ParticleOutput main( FSInput input ) {
         float feather = max( input.mSoftness, fwidth( radius ) );
         color.a *= 1.0f - smoothstep( max( 0.0f, 1.0f - feather ), 1.0f, radius );
     }
+
+    float2 graphUV = input.mLocal * float2( .5, -.5 ) + .5;
+    MaterialGraphInputs graphInput = GetMaterialGraphInputs( graphUV, input.mWorldPosition, float3( 0, 0, 1 ), color );
+    graphInput.mParticleAge = input.mAge;
+    graphInput.mUvDx = ddx( graphUV );
+    graphInput.mUvDy = ddy( graphUV );
+    MaterialGraphBinding graph = ( ( BufferReference<MaterialGraphBinding> )parameters.mAppearance )[input.mGraphIndex];
+    MaterialGraphResult graphResult = EvaluateMaterialGraph( graph, graphInput, samplers[parameters.mSampler] );
+    color = ApplyMaterialGraphColor( color, graphResult );
 
     if ( color.a <= 0.001f ) {
         discard;

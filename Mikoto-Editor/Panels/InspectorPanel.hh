@@ -73,6 +73,7 @@ namespace mikoto::editor {
         auto DrawSkyLightComponentTab( scene::Actor &entity ) -> void;
         auto DrawWaterComponentTab( scene::Actor &entity ) -> void;
         auto DrawLandscapeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawWaterInteractorComponentTab( scene::Actor &entity ) -> void;
         auto DrawWaterSimulationComponentTab( scene::Actor &entity ) -> void;
         auto DrawVehicleWheelComponentTab( scene::Actor &entity ) -> void;
         auto AssignScriptPayload( scene::Actor &entity, const ImGuiPayload &payload ) -> void;
@@ -111,6 +112,8 @@ namespace mikoto::editor {
         };
         eastl::vector<MeshTexturePreview> mMeshTexturePreviews{};
         eastl::array<asset::AssetHandle<asset::Texture>, 3> mTerrainLayerPreviews{};
+        eastl::string mTerrainConfigurationError{};
+        core::u64 mTerrainConfigurationActor{};
         bool mMeshInfoDrawn{};
 
         const scene::World *mParticleScene{};

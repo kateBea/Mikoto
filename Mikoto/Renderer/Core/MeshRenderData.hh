@@ -71,6 +71,12 @@ namespace mikoto::renderer {
         core::u32 mCount{};
     };
 
+    struct ShadowLod {
+        core::u32 mFirstIndex{};
+        core::u32 mIndexCount{};
+        core::f32 mError{};// Object-space position error relative to the original mesh.
+    };
+
     // Immutable upload source shared by instances and renderers. Attribute arrays
     // are packed once at import, rather than deinterleaved on the render thread.
     // Retaining CPU data allows a renderer/device to rebuild its arena without
@@ -94,6 +100,21 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetMeshletData() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetAttributes() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetIndices() const -> eastl::span<const core::u32>;
+        /** Gets immutable position-only indices, shared by every caster and view.
+         * @return Shadow LOD indices referencing the original position stream.
+         */
+        MKT_NODISCARD auto GetShadowIndices() const -> eastl::span<const core::u32>;
+        /** Gets the available rigid, opaque shadow levels.
+         * @return Original-to-coarsest levels; empty for skinned/deformed meshes.
+         */
+        MKT_NODISCARD auto GetShadowLods() const -> eastl::span<const ShadowLod>;
+        /** Selects a level using the light projection rather than camera distance.
+         * @param localToClip Object-space to light clip-space transform.
+         * @param resolution Shadow-map width in texels.
+         * @param maximumError Maximum projected position error in texels; zero keeps level zero.
+         * @return Coarsest acceptable level, or zero near a perspective clip singularity.
+         */
+        MKT_NODISCARD auto GetShadowLod( const core::float4x4 &localToClip, core::u32 resolution, core::f32 maximumError ) const -> core::u32;
         MKT_NODISCARD auto GetVertexCount() const -> core::u32;
         // Immutable index ordering, computed once and shared by runtime deformation copies.
         MKT_NODISCARD auto GetTopologyHash() const -> core::u64;
@@ -104,6 +125,7 @@ namespace mikoto::renderer {
 
     private:
         auto BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+        auto BuildShadowLods( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
         auto UpdateMeshletBounds( eastl::span<const core::float3> positions ) -> void;
 
     private:
@@ -111,6 +133,8 @@ namespace mikoto::renderer {
         MeshletStreams mOrderedMeshlets{};
         eastl::vector<core::ubyte> mMeshletData{};
         eastl::vector<core::u32> mIndices{};
+        eastl::vector<core::u32> mShadowIndices{};
+        eastl::vector<ShadowLod> mShadowLods{};
         eastl::vector<core::ubyte> mAttributes{};
         eastl::array<core::u64, kMeshStreamCount> mOffsets{};
 

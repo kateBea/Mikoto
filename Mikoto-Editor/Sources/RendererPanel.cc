@@ -21,7 +21,7 @@
 #include <Core/Core.hh>
 #include <Core/LocalizationService.hh>
 #include <Core/Profiler.hh>
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 #include <Core/TimeService.hh>
 #include <Core/Types.hh>
 

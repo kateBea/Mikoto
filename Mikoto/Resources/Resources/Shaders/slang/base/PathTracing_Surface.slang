@@ -74,6 +74,10 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
     VertexRecord b = LoadBufferValue<VertexRecord>( Parameters.mVertices, indices.y * sizeof( VertexRecord ) );
     VertexRecord c = LoadBufferValue<VertexRecord>( Parameters.mVertices, indices.z * sizeof( VertexRecord ) );
     MaterialRecord material = LoadMaterialRecord( uint( a.mPosition.w ) );
+    MaterialGraphBinding graphBinding = {};
+    if ( ( material.mProperties.w & RayMaterialGraphBit ) != 0 ) {
+        graphBinding = GetRayMaterialGraph( uint( a.mPosition.w ) );
+    }
     float3 weights = float3( 1.0 - barycentrics.x - barycentrics.y, barycentrics );
 
     Surface surface = ( Surface )0;
@@ -118,7 +122,7 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
     float3 worldDy = 0;
     float4 uvDx = 0;
     float4 uvDy = 0;
-    if ( any( material.mMaps >= 0 ) || any( material.mSheenTextureInfo.xy >= 0 ) ||
+    if ( graphBinding.mProgram != 0 || any( material.mMaps >= 0 ) || any( material.mSheenTextureInfo.xy >= 0 ) ||
          any( material.mSpecularTextureInfo.xy >= 0 ) || material.mCheckerboardColorA.w != 0 ) {
         float3 cameraOrigin;
         float3 cameraDirection;
@@ -183,10 +187,26 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
         base.rgb *= CheckerboardColor( surface.mPosition, abs( worldDx ) + abs( worldDy ), surface.mGeometricNormal, material.mCheckerboardColorA.rgb,
             material.mCheckerboardColorB, material.mCheckerboardOffset.xyz );
     }
-    if ( !isVisibilityQuery && material.mProperties.w != 0 ) {
+    if ( !isVisibilityQuery && ( material.mProperties.w & RayMaterialGradientBit ) != 0 ) {
         ColorGradientSettings gradient = GetRayColorGradient( surface.mMaterial );
         float coordinate = GetColorGradientCoordinate( gradient, uv.xy, surface.mPosition, 0.0, 0.0, 0.0, 0.0 );
         base.rgb *= lerp( float3( 1.0 ), EvaluateColorGradient( gradient, coordinate ).rgb, gradient.mRange.z );
+    }
+    float3 graphNormal = normalize( a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z );
+    MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv.xy, surface.mPosition, graphNormal, color );
+    graphInput.mUvDx = uvDx.xy;
+    graphInput.mUvDy = uvDy.xy;
+    graphInput.mPositionDx = worldDx;
+    graphInput.mPositionDy = worldDy;
+    float2 edgeUV1 = uvB.xy - uvA.xy;
+    float2 edgeUV2 = uvC.xy - uvA.xy;
+    SetMaterialGraphTangentFrame( graphInput, edgeUV1, edgeUV2,
+        b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz );
+    MaterialGraphResult graph = EvaluateMaterialGraph( graphBinding, graphInput, GetMaterialSampler(),
+        isVisibilityQuery ? GraphOpacity : GraphAllOutputs );
+    base = ApplyMaterialGraphColor( base, graph );
+    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
+        base.a = saturate( graph.mColorOpacity.a );
     }
     surface.mAlpha = saturate( base.a );
     if ( isVisibilityQuery ) {
@@ -225,6 +245,13 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
                     surface.mNormal = normalize( normal );
                 }
             }
+        }
+    }
+
+    if ( ( graph.mMask & GraphNormal ) != 0 ) {
+        surface.mNormal = normalize( graph.mNormal.xyz );
+        if ( dot( surface.mNormal, surface.mGeometricNormal ) < 0 ) {
+            surface.mNormal = -surface.mNormal;
         }
     }
 
@@ -273,6 +300,20 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
             surface.mDielectricF0 = float3( ratio * ratio );
         }
     }
+
+    if ( ( graph.mMask & GraphMetallic ) != 0 ) {
+        surface.mMetallic = saturate( graph.mSurface.x );
+    }
+    if ( ( graph.mMask & GraphRoughness ) != 0 ) {
+        surface.mRoughness = clamp( graph.mSurface.y, kMinPerceptualRoughness, 1 );
+    }
+    if ( ( graph.mMask & ( GraphEmissionColor | GraphEmissionStrength ) ) != 0 ) {
+        surface.mEmission = max( graph.mEmission.rgb * graph.mSurface.z, 0 );
+        if ( ( graphBinding.mConnectedMask & GraphEmissionColor ) == 0 ) {
+            surface.mEmission *= SrgbToLinear( GetMaterialMap( surface.mMaterial, material.mMaps.z, MaterialMapEmissive, material.mUVSets.z, uv, uvDx, uvDy ).rgb );
+        }
+    }
+    surface.mF0 = lerp( surface.mDielectricF0 * surface.mSpecularStrength, surface.mBase, surface.mMetallic );
 
     // KHR_materials_sheen. Ray stages use the same selected visibility model
     // and directional-albedo table as raster, with explicit texture gradients.

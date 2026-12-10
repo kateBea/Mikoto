@@ -31,6 +31,45 @@
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::material {
+    auto PostProcessMaterial::ReconstructGraph() -> void {
+        if ( !mGraph.GetNodes().empty() ) {
+            return;
+        }
+        const PostProcessMaterial defaults{};
+        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
+    }
+
+    auto PostProcessMaterial::SynchronizeGraphProperties() -> void {
+        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
+    }
+
+    auto PostProcessMaterial::ApplyGraph() -> void {
+        eastl::vector<eastl::string> diagnostics{};
+        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
+            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
+            if ( encoded == mAppliedGraphProperties ) {
+                return;
+            }
+            const auto previous{ SerializeProperties( false ) };
+            try {
+                RestoreProperties( properties );
+            }
+            catch ( ... ) {
+                RestoreProperties( previous );
+                throw;
+            }
+            mAppliedGraphProperties = encoded;
+        } ) ) {
+            eastl::string message{ "Material graph:\n" };
+            for ( const auto& diagnostic: diagnostics ) {
+                message += diagnostic;
+                message += '\n';
+            }
+            MKT_THROW_RUNTIME_ERROR( message );
+        }
+    }
+
+
     auto PostProcessMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
             MKT_THROW_RUNTIME_ERROR( "PostProcessMaterial serialization does not support compression." );
@@ -125,7 +164,7 @@ namespace mikoto::material {
         const auto relativize{ [&]( const auto& self, YAML::Node node ) -> void {
             if ( node.IsMap() ) {
                 for ( const auto& entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" ) {
+                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
                         const auto texture{ std::filesystem::absolute( std::filesystem::path{ entry.second.as<std::string>() } ) };
                         const auto relative{ texture.lexically_relative( directory ) };
                         node["TexturePath"] = ( relative.empty() ? texture : relative ).generic_string();
@@ -204,7 +243,7 @@ namespace mikoto::material {
         const auto resolve{ [&]( const auto& self, YAML::Node node ) -> void {
             if ( node.IsMap() ) {
                 for ( const auto& entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" ) {
+                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
                         std::filesystem::path path{ entry.second.as<std::string>() };
 
                         if ( path.is_relative() && version >= 2 ) {
@@ -233,6 +272,7 @@ namespace mikoto::material {
 
         mSourcePath = file->GetPath();
         mGraph = eastl::move( value->mGraph );
+        mAppliedGraphProperties.clear();
         mName = eastl::move( value->mName );
         mColorGradient = value->mColorGradient;
         mContrast = eastl::move( value->mContrast );
@@ -404,7 +444,7 @@ namespace mikoto::material {
         mName = newName;
     }
 
-    auto PostProcessMaterial::SerializeProperties() const -> YAML::Node {
+    auto PostProcessMaterial::SerializeProperties( bool includeGraph ) const -> YAML::Node {
         MKT_BEGIN_PROFILER();
 
         YAML::Node data{ YAML::NodeType::Map };
@@ -432,7 +472,7 @@ namespace mikoto::material {
         chromaticAberration["Intensity"] = mChromaticAberration.mIntensity;
         chromaticAberration["Direction"] = mChromaticAberration.mDirection;
 
-        if ( !GetGraph()->GetNodes().empty() ) {
+        if ( includeGraph && !GetGraph()->GetNodes().empty() ) {
             data["Graph"] = GetGraph()->Serialize();
         }
 

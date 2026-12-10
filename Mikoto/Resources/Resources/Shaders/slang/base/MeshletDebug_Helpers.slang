@@ -60,12 +60,15 @@ struct MeshletDebugVertex {
     float2 mUv0 : TEXCOORD1;
     float2 mUv1 : TEXCOORD2;
     float mVertexAlpha : TEXCOORD3;
+    float3 mGraphNormal : TEXCOORD11;
+    float3 mGraphPosition : TEXCOORD12;
+    float4 mGraphColor : TEXCOORD13;
     float4 mPosition : SV_Position;
 };
 
 MeshletDebugVertex GetMeshletDebugVertex( MeshletDebugParameters parameters, uint vertexIndex, uint instanceIndex ) {
     MeshGeometryInfo mesh = LoadMeshGeometry( parameters.mGeometry, instanceIndex );
-    VertexDescription vertex = PullDepthVertex( mesh, parameters.mAttributes, vertexIndex );
+    VertexDescription vertex = PullCoverageVertex( mesh, parameters.mAttributes, vertexIndex );
     float4 worldPosition = ApplySkinningPosition( vertex, mesh, parameters.mSkinning );
 
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
@@ -77,5 +80,9 @@ MeshletDebugVertex GetMeshletDebugVertex( MeshletDebugParameters parameters, uin
     output.mUv0 = vertex.mUv0;
     output.mUv1 = vertex.mUv1;
     output.mVertexAlpha = vertex.mColor.a;
+    output.mGraphPosition = worldPosition.xyz;
+    output.mGraphColor = vertex.mColor;
+    output.mGraphNormal = ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
+        ApplySkinning( vertex, mesh, parameters.mSkinning ).mNormal : float3( 0, 1, 0 );
     return output;
 }

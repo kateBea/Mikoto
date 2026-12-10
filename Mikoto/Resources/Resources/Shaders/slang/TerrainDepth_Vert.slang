@@ -12,18 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Pull generated terrain positions and project them into opaque scene depth. This early terrain
-// depth supplies grass occlusion and contact-shadow receiver reconstruction.
+#include "base/TerrainVertex_Helpers.slang"
 
-#include "base/Camera_Helpers.slang"
-#include "base/TerrainRender_Helpers.slang"
-
-// Match TerrainPlane_Vert's position arithmetic exactly. Lighting can use
-// equal-depth terrain surfaces later without seams or a second depth shape.
 [shader( "vertex" )]
-float4 main( uint vertex : SV_VertexID ) : SV_Position {
-    uint local = LoadBufferValue<uint>( parameters.mIndices, ( parameters.mFirstIndex + vertex ) * sizeof( uint ) );
+TerrainVaryings main( uint vertexID : SV_VertexID ) {
+    TerrainSurfaceData surface = LoadBufferValue<TerrainSurfaceData>( parameters.mSurface, 0 );
+    if ( ( surface.mGraph.mConnectedMask & GraphOpacity ) != 0 ) {
+        return GetTerrainVertex( vertexID );
+    }
+    uint local = LoadBufferValue<uint>( parameters.mIndices, ( parameters.mFirstIndex + vertexID ) * sizeof( uint ) );
     float3 point = LoadBufferValue<float4>( parameters.mVertices, ( parameters.mFirstVertex + local ) * sizeof( float4 ) ).xyz;
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    return CameraClipPosition( mul( parameters.mWorld, float4( point, 1 ) ), camera );
+    TerrainVaryings output = {};
+    output.mPosition = CameraClipPosition( mul( parameters.mWorld, float4( point, 1 ) ), camera );
+    return output;
 }

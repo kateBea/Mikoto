@@ -25,6 +25,7 @@
 #include <Core/Types.hh>
 
 #include <Material/SurfaceMaterial.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
@@ -81,6 +82,7 @@ namespace mikoto::renderer {
             eastl::vector<core::float3> mBuildPositions{};
             eastl::vector<core::u32> mIndices{};
             eastl::vector<core::ubyte> mSceneData{};
+            eastl::vector<material::MaterialGraphProgram> mGraphPrograms{};
             eastl::vector<rhi::TextureHandle> mTextures{};
             eastl::vector<FGAccelerationGeometry> mMeshes{};
             core::u32 mLightDistribution{};
@@ -274,7 +276,7 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto IsOcclusionActive() const -> bool;
         MKT_NODISCARD auto PackScene( SceneInputs &inputs ) -> GeometryData;
-        MKT_NODISCARD auto ResolveSceneTextures( CommandContext &context ) const -> eastl::vector<core::ubyte>;
+        MKT_NODISCARD auto ResolveSceneTextures( CommandContext &context ) -> eastl::vector<core::ubyte>;
         MKT_NODISCARD auto PackMaterial( material::SurfaceMaterial &source,
             SceneInputs &inputs ) const -> Material;
 
@@ -328,6 +330,8 @@ namespace mikoto::renderer {
 
         BufferUploadBatch mGeometryUploads{};
         BufferUploadBatch mFrameUploads{};
+        MaterialGraphPayload mGraphPayload{};
+        core::usize mGraphParameterBytes{};
 
         // CPU scene snapshot, retained across frames until its inputs change.
         core::Ref<WorldRenderState> mWorldState{};

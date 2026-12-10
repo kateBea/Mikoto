@@ -107,7 +107,6 @@ namespace mikoto::asset {
         auto Enqueue( eastl::function<void()> job, LoadPriority priority, AssetID id = 0, AssetMemoryUsage reservation = {} ) -> void;
 
         MKT_NODISCARD auto GetStatistics() const -> AssetStreamingStatistics;
-
         MKT_NODISCARD auto GetLoadingProgress() const -> AssetLoadingProgress;
 
         template<typename T>

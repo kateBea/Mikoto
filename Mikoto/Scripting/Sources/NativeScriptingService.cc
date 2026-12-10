@@ -20,7 +20,7 @@
 #include <SDL3/SDL.h>
 
 #include <Core/Exception.hh>
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 
 #include <Logging/Logger.hh>
 
@@ -179,8 +179,8 @@ namespace mikoto::scripting {
         } catch ( const std::exception& failure ) {
             const auto diagnostic{ string::Format( "Native script build failed for '{}': {}", path.GetC_Str(), failure.what() ) };
             MKT_CORE_LOGGER_ERROR( "{}", diagnostic );
-            if ( core::RuntimeConsole::HasInstance() ) {
-                core::RuntimeConsole::Get()->Error( diagnostic );
+            if ( engine::RuntimeConsole::HasInstance() ) {
+                engine::RuntimeConsole::Get()->Error( diagnostic );
             }
         }
     }

@@ -919,7 +919,8 @@ namespace mikoto::editor {
         ImGui::PushID( entry.mPath.GetC_Str() );
         const bool audio{ asset::IsFileAudio( entry.mPath ) };
         const bool prefabAsset{ entry.mType == filesystem::FileType::eMikoto_Prefab };
-        const bool csharp{ entry.mType == filesystem::FileType::eCSharp || entry.mType == filesystem::FileType::eCSharpProject };
+        const bool scriptGraph{ entry.mType == filesystem::FileType::eMikoto_ScriptGraph };
+        const bool csharp{ scriptGraph || entry.mType == filesystem::FileType::eCSharp || entry.mType == filesystem::FileType::eCSharpProject };
         const IconType iconType{ audio ? IconType::eAudioFile : GetFileIcon( entry.mType ) };
         const bool image{ asset::IsFileImage( entry.mType ) };
         const bool model{ asset::IsFileModel( entry.mType ) };
@@ -1031,7 +1032,11 @@ namespace mikoto::editor {
             ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
             mikoto::imgui::widget::ItemTooltip( "%s", entry.mPath.GetC_Str() );
 
-            if ( entry.mType == filesystem::FileType::eMikoto_Material && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+            if ( scriptGraph && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mEditScriptGraphPath = entry.mPath;
+                mEditorState->mRequestScriptGraph = true;
+            }
+            else if ( entry.mType == filesystem::FileType::eMikoto_Material && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 try {
                     if ( auto material{ asset::AssetRegistryService::Get()->LoadAsset<asset::Material>( entry.mPath ) } ) {
                         mEditorState->mEditMaterial = eastl::move( material );
@@ -1083,11 +1088,12 @@ namespace mikoto::editor {
         const bool video{ entry.mType == filesystem::FileType::eMp4 };
         const bool animation{ animationSource || entry.mType == filesystem::FileType::eMikoto_Animation };
 
-        if ( ( animation || image || model || material || prefab || scene || project || video ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
             const core::cstr payloadType{
+                scriptGraph ? "MIKOTO_SCRIPT_SOURCE" :
                 animation ? kAnimationDragPayload :
                 image ? "CONTENT_BROWSER_TEXT_IMAGE" :
                 model ? "CONTENT_BROWSER_TEXT_MODEL" :

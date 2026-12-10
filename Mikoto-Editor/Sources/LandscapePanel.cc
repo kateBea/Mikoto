@@ -188,8 +188,25 @@ namespace mikoto::editor {
                     ImGui::PushStyleColor( ImGuiCol_ButtonHovered, color );
                     ImGui::PushStyleColor( ImGuiCol_ButtonActive, color );
                 }
-                const auto label{ string::Format( "{}\n{}##TerrainTool{}", entry.mIcon, MKT_LOC( entry.mLabel ).c_str(), core::as<int>( entry.mTool ) ) };
-                if ( ImGui::Button( label.c_str(), { -1.0f, ImGui::GetTextLineHeight() * 3.2f } ) ) {
+                const auto &caption{ MKT_LOC( entry.mLabel ) };
+                ImGui::PushID( core::as<int>( entry.mTool ) );
+                const bool pressed{ ImGui::Button( "##TerrainTool", { -1.0f, ImGui::GetTextLineHeight() * 3.2f } ) };
+                const auto minimum{ ImGui::GetItemRectMin() };
+                const auto maximum{ ImGui::GetItemRectMax() };
+                const auto iconSize{ ImGui::CalcTextSize( entry.mIcon ) };
+                const auto textSize{ ImGui::CalcTextSize( caption.c_str() ) };
+                const float gap{ ImGui::GetStyle().ItemInnerSpacing.y };
+                const float top{ ( minimum.y + maximum.y - iconSize.y - gap - textSize.y ) * .5f };
+                const auto color{ ImGui::GetColorU32( ImGuiCol_Text ) };
+                auto *drawList{ ImGui::GetWindowDrawList() };
+                // ImGui centers a multiline block as a whole; center each line so
+                // narrow icons remain directly above captions of different widths.
+                drawList->PushClipRect( minimum, maximum, true );
+                drawList->AddText( { ( minimum.x + maximum.x - iconSize.x ) * .5f, top }, color, entry.mIcon );
+                drawList->AddText( { ( minimum.x + maximum.x - textSize.x ) * .5f, top + iconSize.y + gap }, color, caption.c_str() );
+                drawList->PopClipRect();
+                ImGui::PopID();
+                if ( pressed ) {
                     if ( !selected ) {
                         tool.EndStroke( landscape );
                         tool.mBrush.mSculptTool = entry.mTool;

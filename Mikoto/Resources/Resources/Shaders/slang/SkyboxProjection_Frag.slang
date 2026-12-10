@@ -21,6 +21,7 @@
 #include "base/BoxModel.slang"
 #include "base/Lighting_Helpers.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/MaterialGraph_Helpers.slang"
 
 struct FSInput {
     float3 mPos : TEXCOORD0;
@@ -37,6 +38,7 @@ struct DrawParams {
 
     uint mVertexBufferID;
     uint mIndexBufferID;
+    uint64_t mGraph;
 };
 
 MKT_DECLARE_SAMPLERS Samplers;
@@ -56,6 +58,12 @@ FSOutput main( FSInput input ) {
     float2 uv = SampleSphericalMap( dir );
     float3 color = texture.Sample( sampler, uv ).rgb;
 
-    o.mColor = float4( color, 1.0 );
+    MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, dir, dir, float4( color, 1 ) );
+    graphInput.mNormalDx = ddx( dir );
+    graphInput.mNormalDy = ddy( dir );
+    graphInput.mUvDx = ddx( uv );
+    graphInput.mUvDy = ddy( uv );
+    MaterialGraphBinding graph = LoadBufferValue<MaterialGraphBinding>( Parameters.mGraph, 0 );
+    o.mColor = ApplyMaterialGraphColor( float4( color, 1 ), EvaluateMaterialGraph( graph, graphInput, sampler ) );
     return o;
 }

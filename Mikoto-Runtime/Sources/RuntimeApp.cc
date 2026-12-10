@@ -50,7 +50,7 @@ namespace mikoto::runtime {
     auto RuntimeApp::Init() -> void {
         MKT_BEGIN_PROFILER();
 
-        const core::EngineDescription description{
+        const engine::EngineDescription description{
             .mEnableAllServices = true,
             .mEnableAllSubsystems = true,
             .mWindow = mWindow,
@@ -58,7 +58,7 @@ namespace mikoto::runtime {
             .mCompressTextures = mProject->GetCompressTextures()
         };
 
-        mEngine = eastl::make_unique<core::Engine>( description );
+        mEngine = eastl::make_unique<engine::Engine>( description );
         mEngine->Initialize();
 
         InitEventCallbacks();
@@ -67,7 +67,7 @@ namespace mikoto::runtime {
 
     auto RuntimeApp::InitEventCallbacks() -> void {
         AddHandler<platform::WindowCloseEvent>( [this]( platform::Event& event ) {
-            mState = core::ApplicationStatus::eStopped;
+            mState = engine::ApplicationStatus::eStopped;
             event.SetHandled( true );
             return true;
         } );
@@ -120,7 +120,7 @@ namespace mikoto::runtime {
             return;
         }
 
-        mState = core::ApplicationStatus::eStopped;
+        mState = engine::ApplicationStatus::eStopped;
 
         mEngine->StopBackgroundWork();
 

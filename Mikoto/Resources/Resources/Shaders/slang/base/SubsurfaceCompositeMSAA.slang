@@ -40,6 +40,9 @@ struct SubsurfaceCompositeVertex {
     float2 mUv0 : TEXCOORD0;
     float2 mUv1 : TEXCOORD1;
     float mVertexAlpha : TEXCOORD2;
+    float3 mGraphNormal : TEXCOORD11;
+    float3 mGraphPosition : TEXCOORD12;
+    float4 mGraphColor : TEXCOORD13;
     nointerpolation uint mMaterialIndex : TEXCOORD3;
     nointerpolation uint mFaceFlags : TEXCOORD4;
     nointerpolation uint mDrawIdentity : TEXCOORD5;

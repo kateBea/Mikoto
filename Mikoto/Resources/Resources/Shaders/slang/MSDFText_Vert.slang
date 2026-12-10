@@ -44,5 +44,8 @@ TextVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Instanc
 
     o.mPositionH = mul( p.mProjection, mul( p.mView, mul( p.mModel, float4( local, 1 ) ) ) );
 
+    o.mGraphRecord = parameters.mGlyphOffset + instanceID;
+    o.mGraphUV = kTextVertices[kTextIndices[vertexID]];
+    o.mGraphPosition = mul( p.mModel, float4( local, 1 ) ).xyz;
     return o;
 }

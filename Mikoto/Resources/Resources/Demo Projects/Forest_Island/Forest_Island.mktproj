@@ -35,20 +35,20 @@
   "EditorCamera": {
     "NavigationMode": "Fly",
     "Position": [
-      575.0,
-      44.81628994411902,
-      -2050.0
+      1850.0,
+      640.0,
+      -2250.0
     ],
     "Direction": [
-      -0.3325964362843055,
-      0.13521854517671786,
-      0.9333249999926456
+      -0.7295801376273336,
+      -0.15879097113065496,
+      0.6652054196013925
     ],
     "Projection": "Perspective",
     "FieldOfView": 60,
     "NearPlane": 0.1,
     "FarPlane": 35000,
-    "MovementSpeed": 40,
+    "MovementSpeed": 65,
     "RotationSpeed": 10,
     "SmoothTime": 0.1,
     "AllowPitch": true,

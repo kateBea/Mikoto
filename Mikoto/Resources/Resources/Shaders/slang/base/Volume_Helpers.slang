@@ -25,6 +25,7 @@
 // https://pbr-book.org/4ed/Volume_Scattering/Media
 // CPU layout: Renderer/Passes/VolumeModule.hh; coefficients use inverse world units.
 #include "ColorGradient_Helpers.slang"
+#include "MaterialGraph_Helpers.slang"
 
 struct VolumeRecord {
     float4x4 mWorldToLocal;
@@ -41,15 +42,37 @@ struct VolumeRecord {
     float4 mCloudProfile;
     float4 mCloudWeather;
     ColorGradientSettings mColorGradient;
+    MaterialGraphBinding mGraph;
+    uint4 mGraphOptions;
 };
 
+MKT_DECLARE_SAMPLERS volumeGraphSamplers;
+
+bool IsAnalyticVolume( VolumeRecord medium ) {
+    return medium.mFlags.y <= 1 && ( medium.mGraph.mConnectedMask & ( GraphDensity | GraphOpacity ) ) == 0;
+}
+
+MaterialGraphResult GetVolumeGraph( VolumeRecord medium, float3 position, float density, uint outputs ) {
+    float3 local = mul( medium.mWorldToLocal, float4( position, 1 ) ).xyz + .5;
+    MaterialGraphInputs input = GetMaterialGraphInputs( local.xz, position, float3( 0, 1, 0 ), float4( 1 ) );
+    input.mDensity = density;
+    return EvaluateMaterialGraph( medium.mGraph, input, volumeGraphSamplers[medium.mGraphOptions.x], outputs );
+}
+
 float3 GetVolumeScattering( VolumeRecord medium, float3 position, float density ) {
-    if ( medium.mColorGradient.mOptions.x == 0 ) {
-        return medium.mScatteringPhase.xyz;
+    float3 scattering = medium.mScatteringPhase.xyz;
+    if ( medium.mColorGradient.mOptions.x != 0 ) {
+        float coordinate = GetColorGradientCoordinate( medium.mColorGradient, 0.0, position, 0.0, density, 0.0, 0.0 );
+        float3 tint = saturate( EvaluateColorGradient( medium.mColorGradient, coordinate ).rgb );
+        scattering *= lerp( float3( 1 ), tint, medium.mColorGradient.mRange.z );
     }
-    float coordinate = GetColorGradientCoordinate( medium.mColorGradient, 0.0, position, 0.0, density, 0.0, 0.0 );
-    float3 tint = saturate( EvaluateColorGradient( medium.mColorGradient, coordinate ).rgb );
-    return medium.mScatteringPhase.xyz * lerp( float3( 1.0 ), tint, medium.mColorGradient.mRange.z );
+    MaterialGraphResult graph = GetVolumeGraph( medium, position, density, GraphColor );
+    if ( ( graph.mMask & GraphColor ) != 0 ) {
+        // A medium's graph colors its scattering albedo. Bounding this weight
+        // preserves the extinction majorants used by null-collision tracking.
+        scattering *= saturate( graph.mColorOpacity.rgb );
+    }
+    return scattering;
 }
 
 
@@ -195,7 +218,7 @@ float VolumeSeededCloudProfile( VolumeRecord medium, float3 local ) {
 
 // Select the authored grid or analytic/procedural density profile. All transport queries use
 // this shared density definition.
-float VolumeDensity( uint64_t data, VolumeRecord medium, float3 position, bool checkBounds = true ) {
+float VolumeBaseDensity( uint64_t data, VolumeRecord medium, float3 position, bool checkBounds = true ) {
     if ( checkBounds && !VolumeContains( medium, position ) ) {
         return 0.0;
     }
@@ -237,6 +260,18 @@ float VolumeDensity( uint64_t data, VolumeRecord medium, float3 position, bool c
     }
     return min( density, medium.mExtinctionMajorant.w );
 }
+
+float VolumeDensity( uint64_t data, VolumeRecord medium, float3 position, bool checkBounds = true ) {
+    float density = VolumeBaseDensity( data, medium, position, checkBounds );
+    if ( density > 0 && ( medium.mGraph.mConnectedMask & ( GraphDensity | GraphOpacity ) ) != 0 ) {
+        // Density is a [0,1] modulation of the authored profile/grid. This keeps
+        // voxel and analytic majorants conservative for ray and raster transport.
+        MaterialGraphResult graph = GetVolumeGraph( medium, position, density, GraphDensity | GraphOpacity );
+        density *= saturate( graph.mSurface.w ) * saturate( graph.mColorOpacity.a );
+    }
+    return density;
+}
+
 
 // Analytic height-fog optical depth and inverse follow the plane-parallel
 // exponential medium, equations 34/35. Constant fog is its zero-slope limit.
@@ -371,7 +406,7 @@ float3 VolumeTransmittance( uint64_t data, float3 origin, float3 direction, floa
             continue;
         }
         float integral = 0.0;
-        if ( medium.mFlags.y <= 1 ) {
+        if ( IsAnalyticVolume( medium ) ) {
             integral = medium.mAbsorptionDensity.w * VolumeAnalyticIntegral(
                                                         MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ) );
         }

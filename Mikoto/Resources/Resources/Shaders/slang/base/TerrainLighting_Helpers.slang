@@ -27,7 +27,7 @@ MKT_DECLARE_TEXTURE_SRV( TextureCube<float4> )
 terrainEnvironments;
 MKT_DECLARE_SAMPLERS terrainSamplers;
 
-float TerrainSunShadow( TerrainSurfaceData surface, LightInfo light, float3 world, float3 normal, float viewDepth, float3 screenPosition, bool grassReceiver = false ) {
+float TerrainSunShadow( TerrainSurfaceData surface, LightInfo light, float3 world, float3 normal, float viewDepth, float3 screenPosition, bool grassReceiver = false, bool cameraReceiver = true ) {
     // Derive the receiver plane before per-pixel cascade exits. Rounded grass
     // normals and terrain normal maps affect lighting, not the triangle plane.
     float3 receiverNormal = normalize( cross( ddx( world ), ddy( world ) ) );
@@ -41,7 +41,7 @@ float TerrainSunShadow( TerrainSurfaceData surface, LightInfo light, float3 worl
     if ( record.mFaceCount == 0 || viewDepth <= 0 || viewDepth > record.mCascadeSplits.w ) {
         return 1;
     }
-    float contact = record.TextureID( kDirectionalReceiverSlot ) == 0xffffffffu ? 1 :
+    float contact = !cameraReceiver || record.TextureID( kDirectionalReceiverSlot ) == 0xffffffffu ? 1 :
         GrassContactVisibility( terrainTextures[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )], screenPosition, grassReceiver );
     uint cascade = 0;
     while ( cascade + 1 < record.mFaceCount && viewDepth > record.mCascadeSplits[cascade] ) {

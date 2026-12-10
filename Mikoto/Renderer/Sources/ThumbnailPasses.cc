@@ -649,6 +649,7 @@ namespace mikoto::renderer {
     }
 
     auto ThumbnailPasses::Upload( CommandContext& context ) -> void {
+        mGraphPayload.Begin();
         for ( core::usize index{}; index < mMeshes.size(); ++index ) {
             auto& mesh{ mMeshes[index] };
             auto* physical{ dynamic_cast<material::SurfaceMaterial*>( mOverride.GetPtr() ) };
@@ -669,6 +670,10 @@ namespace mikoto::renderer {
             data.mPalette = context.GetDeviceBufferAddress( mPaletteBuffer ) + mesh.mPaletteOffset * sizeof( core::float4x4 );
             data.mBaseColor = material.GetBaseColorFactor();
             data.mColorGradient = material.GetColorGradient();
+            data.mGraph = mGraphPayload.Append( context, ( mOverride ? mOverride->GetGraph() : material.GetGraph() )->GetProgram() );
+            if ( !mOverride || physical ) {
+                data.mGraph.mConstantMask &= data.mGraph.mConnectedMask;
+            }
             data.mEmission = core::float4{ material.GetEmissiveFactor(), material.GetEmissiveStrength() };
             data.mFactors = { material.GetMetallicFactor(), material.GetRoughnessFactor(), material.GetNormalScale(), material.GetOcclusionStrength() * material.GetAoFactor() };
             
@@ -782,8 +787,15 @@ namespace mikoto::renderer {
         ground.mFactors = { 0.0f, 0.8f, 1.0f, 1.0f };
         ground.mFlags.w = 1.0f;
 
+        const auto programAddress{ mGraphPayload.Prepare( context, mDrawBuffer, mDrawData.size() * sizeof( DrawData ) ) };
+        for ( auto& draw: mDrawData ) {
+            if ( draw.mGraph.mProgram ) {
+                draw.mGraph.mProgram += programAddress - 1;
+            }
+        }
         context.Copy( mSceneBuffer, mSceneData, 0 );
         context.Copy( mDrawBuffer, 0, mDrawData.data(), mDrawData.size() * sizeof( DrawData ) );
+        mGraphPayload.Upload( context, mDrawBuffer, mDrawData.size() * sizeof( DrawData ) );
         context.Copy( mPaletteBuffer, 0, mPalettes.data(), mPalettes.size() * sizeof( core::float4x4 ) );
     }
 

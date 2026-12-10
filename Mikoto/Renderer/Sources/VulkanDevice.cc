@@ -358,26 +358,26 @@ namespace mikoto::renderer::vulkan {
     auto Device::Initialize() -> void {
         MKT_CORE_LOGGER_INFO( "VulkanDevice::Init - Initializing Vulkan Device." );
 
-        // Prepare context info
-        Context *pContext{ core::checked_cast<Context *>( RenderSystem::Get()->GetContext() ) };
-        Instance &pInstance{ pContext->GetInstance() };
+        // Instance info
+        Instance& instanceInfo{ core::checked_cast<Context *>( RenderSystem::Get()->GetContext() )->GetInstance() };
 
-        // Choose primary physical device
+        // Request for support for WSI
         if ( IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) ) {
-            mSurface = pInstance.mSurface;
+            mSurface = instanceInfo.mSurface;
             mExtensions.emplace_back( VK_KHR_SWAPCHAIN_EXTENSION_NAME );
         }
 
+        // Choose primary physical device
         const auto pdIt{
             std::ranges::find_if(
-                pInstance.mPhysicalDevices,
+                instanceInfo.mPhysicalDevices,
                 [this]( PhysicalDevice &dev ) {
                     return IsDeviceSuitable( dev );
                 } )
         };
 
-        if ( pdIt != pInstance.mPhysicalDevices.end() ) {
-            // Once initialized the instance physical device list never mutates
+        if ( pdIt != instanceInfo.mPhysicalDevices.end() ) {
+            // Once initialized the instance, the physical devices list never mutates
             mPhysicalDevice = MKT_ADDRESSOF( *pdIt );
             mSupportedFeatures = mPhysicalDevice->GetSupportedFeatures();
 
@@ -386,8 +386,7 @@ namespace mikoto::renderer::vulkan {
             mDriverVersion = string::Format( "{}", mPhysicalDevice->mProperties.driverVersion );
         }
         else {
-            MKT_CORE_LOGGER_INFO( "No suitable physical device with the desired features." );
-            return;
+            MKT_THROW_RUNTIME_ERROR( "No suitable physical device with the desired features." );
         }
 
         InitLogicalDevice();
@@ -398,8 +397,7 @@ namespace mikoto::renderer::vulkan {
         InitPipelineCache();
         InitDummyResources();
 
-        mDlssContext.Initialize( pInstance.mInstance, mPhysicalDevice->mPhysicalDevice,
-            mLogicalDevice, mDlssExtensionsReady );
+        mDlssContext.Initialize( instanceInfo.mInstance, mPhysicalDevice->mPhysicalDevice, mLogicalDevice, mDlssExtensionsReady );
         mIsInitialized = true;
     }
 
@@ -1129,7 +1127,8 @@ namespace mikoto::renderer::vulkan {
     auto Device::InitLogicalDevice() -> void {
         MKT_BEGIN_PROFILER();
 
-        // Core Vulkan 1.3 features are validated during physical-device selection.
+        // Core Vulkan 1.3 features are validated 
+        // during physical-device selection.
 
         // Slang's SPIR-V 1.6 discard path requires shaderDemoteToHelperInvocation.
         mEnabled13Features = initializers::PhysicalDeviceVulkan13Features();
@@ -1216,8 +1215,7 @@ namespace mikoto::renderer::vulkan {
             IsFeatureRequested( GpuFeatureSupportFlagsBits::DrawIndirectCount ) &&
             IsFeatureSupported( GpuFeatureSupportFlagsBits::DrawIndirectCount );
 
-        // TODO: Enable optionally via GpuFeatureSupportFlagsBits::BindlessDescriptorTables
-        // just like other features
+        // TODO: Enable optionally via GpuFeatureSupportFlagsBits::BindlessDescriptorTables just like other features
         mEnabled12Features.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
         mEnabled12Features.descriptorBindingUniformBufferUpdateAfterBind = VK_TRUE;
         mEnabled12Features.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
@@ -1427,6 +1425,7 @@ namespace mikoto::renderer::vulkan {
         mDeviceFaultReporter.Initialize( mLogicalDevice, mPhysicalDevice->mProperties,
             faultFeatures.deviceFault ? vkGetDeviceFaultInfoEXT : nullptr,
             faultFeatures.deviceFaultVendorBinary == VK_TRUE, {} );
+
         MKT_CORE_LOGGER_INFO( "Vulkan device-fault diagnostics: {} (vendor binary: {}).",
             faultFeatures.deviceFault ? "enabled" : "unavailable or not requested",
             faultFeatures.deviceFaultVendorBinary ? "enabled" : "unavailable" );
@@ -1603,6 +1602,7 @@ namespace mikoto::renderer::vulkan {
             return false;
         }
 
+        // Device supports all features requested
         const auto supported{ device.GetSupportedFeatures() };
         if ( ( supported & mRequestedFeatures ) != mRequestedFeatures ) {
             return false;
@@ -1622,7 +1622,8 @@ namespace mikoto::renderer::vulkan {
             return false;
         }
 
-        // Presentation queues are needed only when this logical device was requested for a window.
+        // Presentation queues are needed only when this 
+        // logical device was requested for a window.
         QueueOpSupportFlags queueSupport{
             QueueOpSupportFlagsBits::Graphics |
             QueueOpSupportFlagsBits::Compute |
@@ -4181,22 +4182,23 @@ namespace mikoto::renderer::vulkan {
 
     auto DescriptorAllocatorPoolImpl::CreatePool( int count, VkDescriptorPoolCreateFlags flags ) -> VkDescriptorPool {
         MKT_BEGIN_PROFILER();
-        eastl::vector<VkDescriptorPoolSize> sizes;
+
+        eastl::vector<VkDescriptorPoolSize> sizes{};
         sizes.reserve( mPoolSizes.mSizes.size() );
 
         for ( auto sz: mPoolSizes.mSizes ) {
             sizes.push_back( { sz.mType, ( u32 )( sz.mMultiplier * count ) } );
         }
 
-        VkDescriptorPoolCreateInfo pool_info = {};
-        pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool_info.flags = flags;
-        pool_info.maxSets = count;
-        pool_info.poolSizeCount = ( u32 )sizes.size();
-        pool_info.pPoolSizes = sizes.data();
+        VkDescriptorPoolCreateInfo poolInfo{};
+        poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        poolInfo.flags = flags;
+        poolInfo.maxSets = count;
+        poolInfo.poolSizeCount = ( u32 )sizes.size();
+        poolInfo.pPoolSizes = sizes.data();
 
         VkDescriptorPool descriptorPool;
-        vkCreateDescriptorPool( mDevice, &pool_info, nullptr, &descriptorPool );
+        vkCreateDescriptorPool( mDevice, &poolInfo, nullptr, &descriptorPool );
 
         return descriptorPool;
     }
@@ -4292,6 +4294,7 @@ namespace mikoto::renderer::vulkan {
                 foundAllocator = true;
             }
         }
+
         //need a new pool
         if ( !foundAllocator ) {
             // Tables retain their allocator until destruction and free their set

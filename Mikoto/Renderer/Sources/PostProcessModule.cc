@@ -52,6 +52,33 @@ namespace mikoto::renderer {
     using namespace mikoto::scene;
     using namespace mikoto::renderer::rhi;
 
+    static auto GetMaterialUsesSceneNormal( const material::MaterialGraphProgram& program ) -> bool {
+        return eastl::any_of( program.mInstructions.begin(), program.mInstructions.end(), []( const auto& instruction ) {
+            return instruction.mOperation.x == core::as<core::u32>( material::MaterialGraphOperation::eWorldNormal );
+        } );
+    }
+
+    auto PostEffectsPass::GetSceneNormalsRequired( const scene::World* world ) const -> bool {
+        if ( !world || mPreviewMaterial ) {
+            return false;
+        }
+        const auto usesNormal{ []( material::MaterialHandle handle ) {
+            const auto* material{ dynamic_cast<const material::PostProcessMaterial*>( handle.GetPtr() ) };
+            return material && GetMaterialUsesSceneNormal( material->GetGraph()->GetProgram() );
+        } };
+        for ( const auto [entity, tag, component]: world->GetRegistry().view<scene::TagComponent, scene::PostProcessMaterialComponent>().each() ) {
+            if ( tag.IsActive() && usesNormal( component.GetMaterial() ) ) {
+                return true;
+            }
+        }
+        for ( const auto [entity, tag, component]: world->GetRegistry().view<scene::TagComponent, scene::PostProcessVolumeComponent>().each() ) {
+            if ( tag.IsActive() && usesNormal( component.GetMaterial() ) ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     MKT_NODISCARD static auto GetMaterialStage(
         PostProcessModuleInfo& info, 
         material::PostProcessStage stage ) -> PostProcessMaterialStageInfo& {
@@ -170,7 +197,7 @@ namespace mikoto::renderer {
         material::PostProcessStage stage,
         core::f32 aspectRatio,
         eastl::vector<PostProcessMaterialData> &materials, core::float2 &chromaticOffsetPixels,
-        eastl::vector<scene::PostProcessVolumeContribution> &volumes ) -> void
+        eastl::vector<scene::PostProcessVolumeContribution> &volumes, CommandContext& context, MaterialGraphPayload& payload ) -> void
     {
         materials.clear();
         chromaticOffsetPixels = {};
@@ -225,7 +252,9 @@ namespace mikoto::renderer {
                 chromaticOffsetPixels = GetChromaticOffsetPixels( *item.mMaterial );
             }
 
-            materials.push_back( GetMaterialData( *item.mMaterial, aspectRatio, item.mGrain ) );
+            auto record{ GetMaterialData( *item.mMaterial, aspectRatio, item.mGrain ) };
+            record.mGraph = payload.Append( context, item.mMaterial->GetGraph()->GetProgram() );
+            materials.push_back( record );
         }
         // Volume contributions evaluate the ungraded input over the scene stack.
         // Higher-priority coverage removes lower-priority coverage before upload,
@@ -244,6 +273,7 @@ namespace mikoto::renderer {
             }
             auto record{ GetMaterialData( *material, aspectRatio ) };
             record.mBlend = core::float4{ volume.mWeight, 1.0f, 0.0f, 0.0f };
+            record.mGraph = payload.Append( context, material->GetGraph()->GetProgram() );
             materials.push_back( record );
             chromaticOffsetPixels += GetChromaticOffsetPixels( *material ) * volume.mWeight;
             coverage += volume.mWeight;
@@ -272,6 +302,7 @@ namespace mikoto::renderer {
 
     auto PostEffectsPass::SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void {
         const auto [width, height]{ InferDimensions( mResolution ) };
+        mPreviewGraph = material.GetGraph()->GetProgram();
         mPreviewMaterial = GetMaterialData( material, core::as<core::f32>( width ) / core::as<core::f32>( height ) );
 
         mPreviewChromaticOffsetPixels = GetChromaticOffsetPixels( material );
@@ -1093,17 +1124,21 @@ namespace mikoto::renderer {
                     core::u64 mCamera{};
                     core::u32 mDepth{};
                     core::u32 mHasDepth{};
+                    core::u32 mNormal{};
+                    core::u32 mHasNormal{};
                 } parameters{
                     .mMaterials = ctx.GetDeviceBufferAddress( info.mMaterials ),
                     .mSceneImage = ctx.PushSRV( input ),
                     .mSampler = ctx.PushSampler( info.mSampler ),
                     .mMaterialCount = effects.mVisualizeDepthOfField ? 0u : info.mMaterialCount,
                     .mStage = core::as<core::u32>( stage ),
-                    .mElapsedSeconds = core::as<core::f32>( TimeService::Get()->GetTime() ),
+                    .mElapsedSeconds = core::as<core::f32>( core::TimeService::Get()->GetTime() ),
                     .mChromaticOffsetPixels = effects.mVisualizeDepthOfField ? core::float2{} : info.mChromaticOffsetPixels,
                     .mCamera = hasDepth ? ctx.GetDeviceBufferAddress( camera->mCameraData ) : 0u,
                     .mDepth = hasDepth ? ctx.PushSRV( prepass->mPrepassDepthTarget ) : 0u,
-                    .mHasDepth = hasDepth ? 1u : 0u
+                    .mHasDepth = hasDepth ? 1u : 0u,
+                    .mNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? ctx.PushSRV( prepass->mGBufferNormalTarget ) : 0u,
+                    .mHasNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? 1u : 0u
                 };
 
                 ctx.BeginRender( RenderBeginDescription{}
@@ -1119,6 +1154,36 @@ namespace mikoto::renderer {
 
                 ctx.EndRender();
             } );
+        graph.AddFrameResourceSetup( string::Format( "{}_Graphics", prefix ),
+            [this, stage]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
+                UpdateGraphInputs( stage );
+                const auto* prepass{ blackboard.TryGet<PrepassModuleInfo>() };
+                if ( mNeedsSceneNormals[stage == material::PostProcessStage::eBeforeToneMapping ? 0 : 1] && prepass && prepass->mGBufferNormalTarget.mHandle ) {
+                    builder.UseResource( prepass->mGBufferNormalTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                }
+            } );
+    }
+
+    auto PostEffectsPass::UpdateGraphInputs( material::PostProcessStage stage ) -> void {
+        auto& needed{ mNeedsSceneNormals[stage == material::PostProcessStage::eBeforeToneMapping ? 0 : 1] };
+        needed = false;
+        if ( mPreviewMaterial ) {
+            // Image previews have no geometric normal buffer.
+            return;
+        }
+        if ( !mScene ) {
+            return;
+        }
+        const auto usesNormal{ [&]( material::MaterialHandle handle ) {
+            const auto* material{ dynamic_cast<const material::PostProcessMaterial*>( handle.GetPtr() ) };
+            return material && material->GetStage() == stage && GetMaterialUsesSceneNormal( material->GetGraph()->GetProgram() );
+        } };
+        for ( const auto [entity, tag, component]: mScene->GetRegistry().view<scene::TagComponent, scene::PostProcessMaterialComponent>().each() ) {
+            needed |= tag.IsActive() && usesNormal( component.GetMaterial() );
+        }
+        for ( const auto [entity, tag, component]: mScene->GetRegistry().view<scene::TagComponent, scene::PostProcessVolumeComponent>().each() ) {
+            needed |= tag.IsActive() && usesNormal( component.GetMaterial() );
+        }
     }
 
     auto PostEffectsPass::SetupPostProcessMaterials( CommandContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void {
@@ -1126,12 +1191,15 @@ namespace mikoto::renderer {
 
         auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
 
+        info.mGraphPayload.Begin();
+
         if ( mPreviewMaterial ) {
             mPostProcessMaterials.clear();
             info.mChromaticOffsetPixels = {};
 
             if ( mPreviewMaterial->mStage == core::as<core::u32>( stage ) ) {
                 mPostProcessMaterials.push_back( *mPreviewMaterial );
+                mPostProcessMaterials.back().mGraph = info.mGraphPayload.Append( ctx, mPreviewGraph );
                 info.mChromaticOffsetPixels = mPreviewChromaticOffsetPixels;
             }
         }
@@ -1139,7 +1207,7 @@ namespace mikoto::renderer {
             const auto [width, height]{ InferDimensions( mResolution ) };
             CollectPostProcessMaterials( mScene, mCamera, stage,
                 core::as<core::f32>( width ) / core::as<core::f32>( height ), mPostProcessMaterials,
-                info.mChromaticOffsetPixels, mVolumeContributions );
+                info.mChromaticOffsetPixels, mVolumeContributions, ctx, info.mGraphPayload );
         }
 
         info.mMaterialCount = core::as<core::u32>( mPostProcessMaterials.size() );
@@ -1148,6 +1216,17 @@ namespace mikoto::renderer {
         // unchanged grades resident rather than allocating/uploading staging data
         // every frame; a new graph has an empty cache and uploads on first use.
         const auto bytes{ MKT_VECTOR_SIZE_BYTES( mPostProcessMaterials ) };
+        const auto previousAddress{ ctx.GetDeviceBufferAddress( info.mMaterials ) };
+        const auto programAddress{ info.mGraphPayload.Prepare( ctx, info.mMaterials, bytes ) };
+        for ( auto& material: mPostProcessMaterials ) {
+            if ( material.mGraph.mProgram != 0 ) {
+                material.mGraph.mProgram += programAddress - 1;
+            }
+        }
+        if ( previousAddress != ctx.GetDeviceBufferAddress( info.mMaterials ) ) {
+            info.mUploadedMaterials.clear();
+        }
+        info.mGraphPayload.Upload( ctx, info.mMaterials, bytes );
         const bool changed{ info.mUploadedMaterials.size() != mPostProcessMaterials.size() ||
             ( bytes != 0 && std::memcmp( info.mUploadedMaterials.data(), mPostProcessMaterials.data(), bytes ) != 0 ) };
         if ( changed ) {
@@ -1198,7 +1277,7 @@ namespace mikoto::renderer {
                     if ( stage == 0 ) {
                         const auto previousMetering{ data.mExposureSettings.mMetering };
                         data.mExposureSettings = scene::GetViewAutoExposure( mScene, mCamera );
-                        const auto time{ TimeService::Get()->GetTime() };
+                        const auto time{ core::TimeService::Get()->GetTime() };
                         data.mExposureDeltaTime = core::as<core::f32>( glm::clamp( time - mLastExposureTime, 0.0, 0.25 ) );
                         const auto revision{ mCamera ? mCamera->GetAutoExposureRevision() : 0 };
                         const auto projection{ mCamera ? mCamera->GetProjection() : core::float4x4{ 1.0f } };

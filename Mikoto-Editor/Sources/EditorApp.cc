@@ -64,9 +64,9 @@ namespace mikoto::editor {
         memory::MemoryProfiler::SetAutomaticCaptureEnabled( core::CVarRegistry::Get()->GetValue<bool>( "profiling.memory_capture", false ) );
 
         const eastl::string_view isoLanguage{ core::CVarRegistry::Get()->GetValue<eastl::string>( "language_iso", "en-us" ) };
-        const ISOLanguage iso{ core::InferIso( isoLanguage ) };
+        const core::ISOLanguage iso{ core::InferIso( isoLanguage ) };
 
-        const core::EngineDescription config{
+        const engine::EngineDescription config{
             .mEnableAllServices = true,
             .mEnableAllSubsystems = true,
             .mWindow = mWindow,
@@ -74,7 +74,7 @@ namespace mikoto::editor {
             .mIsoLanguage = iso,
         };
 
-        mEngine = eastl::make_unique<core::Engine>( config );
+        mEngine = eastl::make_unique<engine::Engine>( config );
         mEngine->Initialize();
 
         mThemeManager = eastl::make_unique<ThemeManager>();
@@ -97,7 +97,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         MKT_CORE_LOGGER_DEBUG( "Shutting down Editor App..." );
 
-        mState = core::ApplicationStatus::eStopped;
+        mState = engine::ApplicationStatus::eStopped;
 
         // Stop callbacks before releasing the editor objects they can access.
         if ( mEngine ) {
@@ -227,7 +227,7 @@ namespace mikoto::editor {
                     return true;
                 }
 
-                mState = core::ApplicationStatus::eStopped;
+                mState = engine::ApplicationStatus::eStopped;
                 event.SetHandled( true );
                 return true;
             } );

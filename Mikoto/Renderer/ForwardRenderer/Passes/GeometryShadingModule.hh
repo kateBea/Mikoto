@@ -28,8 +28,10 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Camera.hh>
@@ -99,6 +101,7 @@ namespace mikoto::renderer {
         core::usize mBoxVerticesCount{};
         FGBufferHandle mBoxIndexBuffer{};
         FGBufferHandle mBoxVertexBuffer{};
+        FGBufferHandle mSkyboxGraph{};
     };
 
     class GeometryShadingModule {
@@ -125,6 +128,7 @@ namespace mikoto::renderer {
         auto RegisterIrradiance( FrameGraph& graph ) -> void;
         auto RegisterSkyboxRender( FrameGraph& graph ) -> void;
         auto RegisterShading( FrameGraph& graph, bool transparent = false, bool subsurface = false, bool contour = false ) -> void;
+        auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
 
         auto SetMultisampling( rhi::Multisampling samples ) -> void;
 
@@ -175,6 +179,15 @@ namespace mikoto::renderer {
         auto SetRenderBackground( SceneBackgroundType bg ) -> void;
 
     private:
+        struct ShadingPass {
+            bool mTransparent{};
+            bool mSubsurface{};
+            bool mContour{};
+            WaterRefractionLayer mRefraction{};
+            core::u32 mRefractionIndex{};
+        };
+        auto RegisterShadingPass( FrameGraph &graph, const ShadingPass &pass ) -> void;
+
         auto RegisterContourShell( FrameGraph &graph ) -> void;
 
         // https://www.sctheblog.com/blog/vulkan-frame/
@@ -236,6 +249,8 @@ namespace mikoto::renderer {
         core::f32 mAbientScale{ 1.0f };
         core::f32 mSkyboxBlur{ .05f };
         material::MaterialHandle mSkyboxMaterial{};
+        MaterialGraphPayload mSkyboxGraphPayload{};
+        material::MaterialGraphBinding mSkyboxGraphBinding{};
         bool mEnvironmentLightingEnabled{ true };
         bool mAtmosphereEnabled{};
         bool mSkyboxPassesDisabled{};

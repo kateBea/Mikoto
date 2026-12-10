@@ -25,6 +25,53 @@
 #include <Material/ParticleMaterial.hh>
 
 namespace mikoto::material {
+    auto ParticleMaterial::ReconstructGraph() -> void {
+        if ( !mGraph.GetNodes().empty() ) {
+            return;
+        }
+        const ParticleMaterial defaults{};
+        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
+    }
+
+    auto ParticleMaterial::SynchronizeGraphProperties() -> void {
+        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
+    }
+
+    auto ParticleMaterial::ApplyGraph() -> void {
+        eastl::vector<eastl::string> diagnostics{};
+        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
+            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
+            if ( encoded == mAppliedGraphProperties ) {
+                return;
+            }
+            const auto previous{ SerializeProperties( false ) };
+            if ( mTexture ) {
+                mGraphTexture = mTexture;
+            }
+            try {
+                RestoreProperties( properties );
+            }
+            catch ( ... ) {
+                RestoreProperties( previous );
+                throw;
+            }
+            mAppliedGraphProperties = encoded;
+        } ) ) {
+            eastl::string message{ "Material graph:\n" };
+            for ( const auto& diagnostic: diagnostics ) {
+                message += diagnostic;
+                message += '\n';
+            }
+            MKT_THROW_RUNTIME_ERROR( message );
+        }
+        const auto& program{ mGraph.GetProgram() };
+        const auto binding{ program.GetBinding() };
+        if ( program.IsConstant( MaterialGraphOutput::eColor ) ) {
+            mColor = core::float4{ core::float3{ binding.mColorOpacity }, mColor.a };
+        }
+    }
+
+
     auto ParticleMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
             MKT_THROW_RUNTIME_ERROR( "ParticleMaterial serialization does not support compression." );
@@ -85,7 +132,8 @@ namespace mikoto::material {
     }
 
     ParticleMaterial::ParticleMaterial( const ParticleMaterial &other )
-        : mName{ other.mName },
+        : mGraphTexture{ other.mGraphTexture },
+          mName{ other.mName },
           mColorGradient{ other.mColorGradient },
           mColor{ other.mColor },
           mBloomEnabled{ other.mBloomEnabled },
@@ -154,7 +202,7 @@ namespace mikoto::material {
         const auto relativize{ [&]( const auto &self, YAML::Node node ) -> void {
             if ( node.IsMap() ) {
                 for ( const auto &entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" ) {
+                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
                         const auto texture{ std::filesystem::absolute( std::filesystem::u8path( entry.second.as<std::string>() ) ) };
                         const auto relative{ texture.lexically_relative( directory ) };
                         const auto utf8{ ( relative.empty() ? texture : relative ).generic_u8string() };
@@ -234,7 +282,7 @@ namespace mikoto::material {
         const auto resolve{ [&]( const auto &self, YAML::Node node ) -> void {
             if ( node.IsMap() ) {
                 for ( const auto &entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" ) {
+                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
                         auto path{ std::filesystem::u8path( entry.second.as<std::string>() ) };
 
                         if ( path.is_relative() && version >= 2 ) {
@@ -269,6 +317,8 @@ namespace mikoto::material {
         mBloomEnabled = value->mBloomEnabled;
         mBloomIntensity = value->mBloomIntensity;
         mGraph = eastl::move( value->mGraph );
+        mAppliedGraphProperties.clear();
+        mGraphTexture = {};
         mTexture = eastl::move( value->mTexture );
     }
 
@@ -283,7 +333,7 @@ namespace mikoto::material {
     }
 
 
-    auto ParticleMaterial::SerializeProperties() const -> YAML::Node {
+    auto ParticleMaterial::SerializeProperties( bool includeGraph ) const -> YAML::Node {
         MKT_BEGIN_PROFILER();
 
         YAML::Node data{ YAML::NodeType::Map };
@@ -295,7 +345,11 @@ namespace mikoto::material {
             data["TexturePath"] = path.GetC_Str();
         }
 
-        if ( !GetGraph()->GetNodes().empty() ) {
+        if ( !includeGraph ) {
+            data["Texture"]["Present"] = static_cast<bool>( mTexture );
+            data["Texture"]["TexturePath"] = GetTexturePath().GetC_Str();
+        }
+        if ( includeGraph && !GetGraph()->GetNodes().empty() ) {
             data["Graph"] = GetGraph()->Serialize();
         }
 
@@ -312,11 +366,26 @@ namespace mikoto::material {
         SetBloomEnabled( node["BloomEnabled"].as<bool>( false ) );
         SetBloomIntensity( node["BloomIntensity"].as<core::f32>( 4.0f ) );
 
-        if ( const auto path{ node["TexturePath"] } ) {
+        if ( const auto path{ node["TexturePath"] }; path && path.as<std::string>() != GetTexturePath().GetC_Str() ) {
             const asset::AssetRef<asset::Texture> reference{ filesystem::Path{ path.as<std::string>().c_str() } };
             SetTexture( asset::AssetRegistryService::Get()->Request<asset::Texture>( reference ) );
         }
 
+        if ( const auto image{ node["Texture"] } ) {
+            const auto path{ image["TexturePath"].as<std::string>( "" ) };
+            if ( !image["Present"].as<bool>( false ) ) {
+                mTexture = {};
+            }
+            else if ( path.empty() ) {
+                if ( !mTexture && mGraphTexture ) {
+                    mTexture = mGraphTexture;
+                }
+            }
+            else if ( path != GetTexturePath().GetC_Str() ) {
+                const asset::AssetRef<asset::Texture> reference{ filesystem::Path{ path.c_str() } };
+                SetTexture( asset::AssetRegistryService::Get()->Request<asset::Texture>( reference ) );
+            }
+        }
         if ( node["Graph"] ) {
             GetGraph()->Deserialize( node["Graph"] );
         }

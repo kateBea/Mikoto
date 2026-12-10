@@ -22,6 +22,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
+#include <Core/String.hh>
 #include <Core/Types.hh>
 
 #include <Logging/Logger.hh>
@@ -267,6 +268,7 @@ namespace mikoto::renderer {
         core::u64 mShadowBuffer{};
         core::u64 mReserved{};
         material::ColorGradientSettings mElevationGradient{};
+        material::MaterialGraphBinding mGraph{};
     };
 
     TerrainGenerationModule::TerrainGenerationModule( rhi::RenderResolution resolution )
@@ -851,6 +853,7 @@ namespace mikoto::renderer {
         const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
         const auto environment{ mScene->GetEnvironmentMaterial() };
         const bool ibl{ hdr && ( atmosphere || ( mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap && environment ) ) };
+        mGraphPayload.Begin();
         eastl::vector<TerrainSurfaceData> surfaces{};
         eastl::vector<eastl::shared_ptr<const TerrainPaintMap>> paintSources{};
         eastl::vector<asset::AssetID> usedTextures{};
@@ -886,6 +889,9 @@ namespace mikoto::renderer {
             const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
             const auto &settings{ landscape.GetSurfaceSettings() };
             TerrainSurfaceData surface{};
+            if ( const auto material{ landscape.GetMaterial() } ) {
+                surface.mGraph = mGraphPayload.Append( ctx, material->GetGraph()->GetProgram() );
+            }
             surface.mElevationGradient = settings.mElevationGradient;
             for ( core::u32 index{}; index < kTerrainSurfaceLayerCount; ++index ) {
                 const auto &source{ settings.mLayers[index] };
@@ -941,7 +947,14 @@ namespace mikoto::renderer {
             surface.mWeightBuffer = ctx.GetDeviceBufferAddress( info.mPaintWeights );
         }
 
-        ctx.EnsureBufferCapacity( info.mSurfaces, surfaces.size() * sizeof( TerrainSurfaceData ) );
+        const auto surfaceBytes{ surfaces.size() * sizeof( TerrainSurfaceData ) };
+        const auto programAddress{ mGraphPayload.Prepare( ctx, info.mSurfaces, surfaceBytes ) };
+        for ( auto& surface: surfaces ) {
+            if ( surface.mGraph.mProgram != 0 ) {
+                surface.mGraph.mProgram += programAddress - 1;
+            }
+        }
+        mGraphPayload.Upload( ctx, info.mSurfaces, surfaceBytes );
         ctx.Copy( info.mSurfaces, 0, surfaces.data(), surfaces.size() * sizeof( TerrainSurfaceData ) );
 
         eastl::erase_if( mLayerRequests, [&]( const auto &request ) {
@@ -978,18 +991,34 @@ namespace mikoto::renderer {
             .PushShader( "TerrainPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "TerrainPlane_Frag.slang", FGStageType::ePixel ) );
 
+        RegisterTerrainDrawPass( graph, color, hdr );
+        if ( hdr ) {
+            RegisterGrass( graph );
+        }
+    }
+
+    auto TerrainGenerationModule::RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void {
+        RegisterTerrainDrawPass( graph, layer.mColor, true, layer, index );
+    }
+
+    auto TerrainGenerationModule::RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
+        const WaterRefractionLayer &layer, core::u32 index ) -> void {
+        const bool refraction{ layer.mFrame.mHandle != 0 };
         graph.RegisterPass(
-            "Terrain_RenderGeometry",
+            refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry",
             FGPassType::eGraphics,
-            [color, hdr]( FGNodeBuilder &builder, core::Blackboard &b ) {
+            [color, hdr, refraction, layer]( FGNodeBuilder &builder, core::Blackboard &b ) {
                 const auto &info{ b.Get<TerrainGenerationInfo>() };
                 builder.UseResource( info.mVertices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( info.mIndices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mElevationColors, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( refraction ? layer.mFrame : info.mElevationColors, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                if ( refraction ) {
+                    builder.UseResource( layer.mFrame, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                }
                 builder.UseResource( info.mSurfaces, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( info.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( info.mPaintWeights, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( refraction ? layer.mFrame : b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 if ( hdr ) {
                     // Register only resources produced by this rendering path.
                     const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
@@ -1024,21 +1053,23 @@ namespace mikoto::renderer {
                     }
                 }
 
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
+                builder.UseResource( refraction ? layer.mFrame : b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( refraction ? layer.mDepth : b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
                 builder.UseResource( color, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
             },
-            [this, color]( CommandContext &ctx, core::Blackboard &b ) {
+            [this, color, refraction, layer]( CommandContext &ctx, core::Blackboard &b ) {
                 if ( !mScene || !mCamera || mTerrains.empty() ) {
                     return;
                 }
 
                 const auto &info{ b.Get<TerrainGenerationInfo>() };
-                const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+                const auto dimensions{ rhi::InferDimensions( mResolution ) };
+                const auto width{ refraction ? core::as<core::f32>( layer.mWidth ) : dimensions.first };
+                const auto height{ refraction ? core::as<core::f32>( layer.mHeight ) : dimensions.second };
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
                     .AddRenderTarget( color, rhi::Color{}, rhi::LoadOp::eLoad )
-                    .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+                    .AddDepthTarget( refraction ? layer.mDepth : b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
 
                 ctx.SetViewportState( rhi::ViewportState{}
                         .AddViewportAndScissorRect( rhi::Viewport( as<float>( width ), as<float>( height ) ) ) );
@@ -1048,10 +1079,11 @@ namespace mikoto::renderer {
                 TerrainParameters parameters{};
                 parameters.mVertices = ctx.GetDeviceBufferAddress( info.mVertices );
                 parameters.mIndices = ctx.GetDeviceBufferAddress( info.mIndices );
-                parameters.mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData );
+                parameters.mCamera = refraction ? ctx.GetDeviceBufferAddress( layer.mFrame ) + sizeof( core::float4 ) :
+                    ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData );
 
                 core::usize paletteIndex{};
-                const auto colorAddress{ ctx.GetDeviceBufferAddress( info.mElevationColors ) };
+                const auto colorAddress{ ctx.GetDeviceBufferAddress( refraction ? layer.mFrame : info.mElevationColors ) };
 
                 for ( const auto &terrain: mTerrains ) {
                     const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
@@ -1061,8 +1093,11 @@ namespace mikoto::renderer {
                     parameters.mColumns = landscape.GetWorldDescription().GetResolutionX();
                     const auto lines{ landscape.IsGridVisible() ? TerrainDebugFlag::eGridLines : TerrainDebugFlag::eNone };
                     const auto vertices{ landscape.AreVerticesVisible() ? TerrainDebugFlag::eVertices : TerrainDebugFlag::eNone };
-                    parameters.mDebugFlags = core::as<core::u32>( lines ) | core::as<core::u32>( vertices );
-                    parameters.mElevationColors = colorAddress + paletteIndex * sizeof( TerrainElevationColors );
+                    // The auxiliary pointer carries the clip plane in this pass, not an
+                    // elevation-debug palette. Match kTerrainWaterRefractionPass.
+                    constexpr core::u32 kWaterRefractionPass{ 1u << 31 };
+                    parameters.mDebugFlags = refraction ? kWaterRefractionPass : core::as<core::u32>( lines ) | core::as<core::u32>( vertices );
+                    parameters.mElevationColors = colorAddress + ( refraction ? 0 : paletteIndex * sizeof( TerrainElevationColors ) );
                     parameters.mSurface = ctx.GetDeviceBufferAddress( info.mSurfaces ) + paletteIndex++ * sizeof( TerrainSurfaceData );
 
                     ctx.PushConstants( parameters );
@@ -1071,10 +1106,6 @@ namespace mikoto::renderer {
 
                 ctx.EndRender();
             } );
-
-        if ( hdr ) {
-            RegisterGrass( graph );
-        }
     }
 
     auto TerrainGenerationModule::UploadGrass( CommandContext &ctx, core::Blackboard &b ) -> void {
@@ -1478,7 +1509,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthFormat( rhi::Format::eD32 )
             .PushShader( "TerrainDepth_Vert.slang", FGStageType::eVertex )
-            .PushShader( "DepthOnly_Frag.slang", FGStageType::ePixel ) );
+            .PushShader( "TerrainDepth_Frag.slang", FGStageType::ePixel ) );
         graph.RegisterPass(
             "Terrain_Depth",
             FGPassType::eGraphics,
@@ -1486,6 +1517,8 @@ namespace mikoto::renderer {
                 const auto &data{ b.Get<TerrainGenerationInfo>() };
                 builder.UseResource( data.mVertices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( data.mIndices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( data.mSurfaces, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( data.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
             },
@@ -1505,8 +1538,11 @@ namespace mikoto::renderer {
                     .mIndices = ctx.GetDeviceBufferAddress( data.mIndices ),
                     .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
                 };
+                core::usize surfaceIndex{};
                 for ( const auto &terrain: mTerrains ) {
                     parameters.mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform();
+                    parameters.mSurface = ctx.GetDeviceBufferAddress( data.mSurfaces ) + surfaceIndex++ * sizeof( TerrainSurfaceData );
+                    parameters.mColumns = terrain.mWorld.GetResolutionX();
                     parameters.mFirstVertex = terrain.mFirstVertex;
                     parameters.mFirstIndex = terrain.mFirstIndex;
                     ctx.PushConstants( parameters );

@@ -99,6 +99,16 @@ namespace mikoto::renderer {
             [this]( CommandContext& ctx, core::Blackboard& b ) {
                 SetupTextRenderData( ctx, b );
 
+                const auto buffer{ b.Get<TextRenderingPassParameters>().mMsdfTextRenderData };
+                const auto bytes{ sizeof( TextDrawParameters ) * mGlyphCount };
+                const auto address{ mGraphPayload.Prepare( ctx, buffer, bytes ) };
+                for ( auto& glyph: mTextInfo ) {
+                    if ( glyph.mGraph.mProgram != 0 ) {
+                        glyph.mGraph.mProgram += address - 1;
+                    }
+                }
+                mGraphPayload.Upload( ctx, buffer, bytes );
+
                 if ( mGlyphCount ) {
                     ctx.Copy( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, 0,
                         mTextInfo.data(), sizeof( TextDrawParameters ) * mGlyphCount );
@@ -110,6 +120,7 @@ namespace mikoto::renderer {
             FGPassType::eGraphics,
             []( FGNodeBuilder& builder, core::Blackboard& b ) {
                 builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
                 builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
             },
@@ -169,6 +180,7 @@ namespace mikoto::renderer {
             FGPassType::eGraphics,
             []( FGNodeBuilder& builder, core::Blackboard& b ) {
                 builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
             },
             [this]( CommandContext& ctx, core::Blackboard& b ) {
@@ -214,6 +226,7 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER_NAMED();
         mGlyphCount = mWorldGlyphCount = 0;
 
+        mGraphPayload.Begin();
         mTextInfo.clear();
         mBatches.clear();
 
@@ -302,6 +315,10 @@ namespace mikoto::renderer {
 
                 truncated |= layout.mTruncated;
 
+                const auto material{ text.GetMaterial() };
+                const auto graph{ material.IsEmpty() ? material::MaterialGraphBinding{} :
+                    mGraphPayload.Append( ctx, material->GetGraph()->GetProgram() ) };
+
                 for ( const auto& quad: layout.mGlyphs ) {
                     const auto& glyph = font.GetGlyph( quad.mCodepoint );
                     const auto atlas = font.GetAtlas( glyph.mAtlasPage );
@@ -344,6 +361,8 @@ namespace mikoto::renderer {
                         .mSlugStroke = { slug && text.GetOutlineWidth() > 0 ? textureID( slugPage.strokeCurves ) : 0,
                             glyph.mSlugStrokeStart, glyph.mSlugStrokeCount, 0 }
                     };
+
+                    p.mGraph = graph;
 
                     if ( mBatches.empty() || mBatches.back().mIsWorld != world || mBatches.back().mIsSlug != slug ) {
                         mBatches.push_back( { core::as<core::u32>( mTextInfo.size() ), 0, world, slug } );

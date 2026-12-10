@@ -21,6 +21,7 @@
 #include <Material/ColorGradient.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
 
 namespace mikoto::scene {
     class World;
@@ -48,12 +49,15 @@ namespace mikoto::renderer {
         core::float4 mCloudProfile{};// Form, profile depth, formation scale, variation.
         core::float4 mCloudWeather{};// Frequency, coverage/type/height variation.
         material::ColorGradientSettings mColorGradient{};
+        material::MaterialGraphBinding mGraph{};
+        core::uint4 mGraphOptions{};
     };
 
-    static_assert( sizeof( VolumeRecord ) == 256 + sizeof( material::ColorGradientSettings ) );
+    static_assert( sizeof( VolumeRecord ) == 256 + sizeof( material::ColorGradientSettings ) + sizeof( material::MaterialGraphBinding ) + sizeof( core::uint4 ) );
 
     struct VolumeModuleInfo {
         FGBufferHandle mData{};
+        FGSamplerHandle mGraphSampler{};
     };
 
     // A tiled 2D atlas stores the camera-aligned volume, like the atmosphere LUTs.
@@ -107,6 +111,9 @@ namespace mikoto::renderer {
         FogFrameData mFogFrame{};
 
         eastl::vector<core::ubyte> mData{};
+        eastl::vector<material::VolumeMaterialHandle> mMaterials{};
+        MaterialGraphPayload mGraphPayload{};
+        eastl::vector<material::MaterialGraphBinding> mResolvedGraphBindings{};
         eastl::vector<core::u32> mGridOffsets{};
         eastl::vector<core::uint4> mMajorantLayouts{};
         core::u64 mPayloadHash{};

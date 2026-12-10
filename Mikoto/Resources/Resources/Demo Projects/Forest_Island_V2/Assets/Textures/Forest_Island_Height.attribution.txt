@@ -1,0 +1,54 @@
+Forest_Island_Height.png is derived from the bundled Tanegashima Highlands
+heightmap, sampled at half the horizontal and vertical dimensions. Original
+elevation provenance and licence notices remain in:
+../../../Tanegashima_Highlands/Assets/Textures/Tanegashima_Mountain_Height.attribution.txt
+The added mountain relief is fictional. Current encoding:
+elevation (metres) = -40 + (uint16 / 65535) * 550.
+
+ERODED MOUNTAIN BAKE (2026-12-06)
+Forest_Island_Eroded_Height.png is the active demo heightmap; the original
+Forest_Island_Height.png is retained. The 513 x 1025 grid and 9 m spacing
+are unchanged. Hydraulic erosion uses Mikoto/Renderer/Sources/TerrainErosion.cc:
+8 passes of 8192 droplets, 96 maximum steps, seeds 721 + pass * 1193,
+2.5 m soil per pass, 9 m radius, rain 1, capacity 4, inertia 0.3,
+erosion/deposition 0.3, evaporation 0.04, gravity 9.81, initial speed 1.
+Thermal relaxation follows: 64 iterations, 35-degree talus, 100 m soil,
+rate 0.2, mobility variation 0.2 at 80 m scale, seed 721.
+The mask fades in from 55 to 125 m altitude, excludes road cells within
+36 m and fades to full strength at 110 m. Coast, lake and road triangles
+retain their original height. Grounded trees, shrubs, flowers and rocks
+are refitted to the final quantized terrain triangles. Peaks: 335.09 ->
+326.05 m. Terrain encoding remains -40 + (uint16 / 65535) * 550 metres.
+This fictional erosion bake adds no runtime simulation or extra geometry.
+Hydraulic references (independent engine implementation):
+https://www.firespark.de/resources/downloads/implementation%20of%20a%20methode%20for%20hydraulic%20erosion.pdf
+https://ranmantaru.com/blog/2011/10/08/water-erosion-on-heightmap-terrain/
+https://github.com/SebLague/Hydraulic-Erosion/blob/master/Assets/Scripts/Erosion.cs
+Thermal reference: Jako & Toth (2011), equations (17)-(18):
+https://old.cescg.org/CESCG-2011/papers/TUBudapest-Jako-Balazs.pdf
+
+MOUNTAIN SURFACE ASSETS
+Rock030 and Rock063 by ambientCG / Lennart Demes, CC0 1.0 Universal.
+https://ambientcg.com/view?id=Rock030
+https://ambientcg.com/view?id=Rock063
+https://docs.ambientcg.com/license/
+Original 2K JPEG color, GL normal, displacement and roughness maps are
+redistributed unchanged in Assets/Textures/Mountain. Rock030 supplies the
+six-metre triplanar cliff layer and plain outcrops; Rock063 supplies mossy
+outcrops. Baked paint weights expose rock by slope, crest elevation and
+erosion channels while preserving protected road verges and meadow/woodland
+coverage. Sand, meadow and woodland ground remain the existing materials.
+
+
+BOUNDARY CORRECTION (2026-12-06)
+Rebaked from the untouched source with corrected open-boundary hydraulic
+erosion: exiting/expired drops export suspended sediment, following the
+linked Seb Lague implementation; they no longer dump it into the final
+four height samples. Thermal transfers still conserve soil internally.
+This removes the artificial boundary walls from the first bake. Road and
+shoreline protection, grid resolution, seeds and simulation settings match
+the bake above. Rock paint now favors steep faces, meadow tint is muted,
+and explicit paint weights blend without displacement-height competition.
+
+Mask permeability attenuates thermal flux and hydraulic removal/deposition;
+normalization no longer cancels weak brush falloff at protected boundaries.

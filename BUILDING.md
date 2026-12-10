@@ -153,6 +153,15 @@ cmake --preset windows-release -DMIKOTO_ENABLE_DOTNET_SCRIPTING=OFF
 | `MIKOTO_SLANG_ROOT=/path/to/slang-sdk` | Override the precompiled Slang SDK directory. |
 | `MIKOTO_MODULES=Networking` | Request additional engine modules, including for application-free builds. |
 
+The `Engine` foundation module owns application/layer lifecycle, engine service
+scheduling and the runtime console.
+Use `<Engine/Engine.hh>` and `mikoto::engine::Engine` to bootstrap an application.
+Core owns TimeService, SystemStats and LocalizationService, alongside the generic
+service contracts/dependency traits and utility types;
+`<Core/Time.hh>` provides time values without starting engine services.
+Each concrete service declares its dependencies beside its class. Initialization
+dependencies also order shutdown; update dependencies only order subsystem ticks.
+
 Each engine module keeps its dependency lookup, source download, and linkage in
 `Mikoto/<module>/Dependencies.cmake`. The module's `CMakeLists.txt` lists its own
 sources. Shared application resource and runtime copying lives in

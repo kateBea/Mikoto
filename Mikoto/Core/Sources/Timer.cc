@@ -18,7 +18,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Timer.hh>
-#include <Core/TimeService.hh>
+#include <Core/Time.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>

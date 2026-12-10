@@ -17,14 +17,14 @@
 
 #include <EASTL/string.h>
 
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 
 #include <Platform/Window.hh>
 
 #include <Renderer/Rhi/GpuDevice.hh>
 
 namespace mikoto::editor {
-    class EditorRayTraceLayer final : public core::ILayer {
+    class EditorRayTraceLayer final : public engine::ILayer {
     public:
         explicit EditorRayTraceLayer( platform::IWindow* window );
         auto OnCreate() -> void override;

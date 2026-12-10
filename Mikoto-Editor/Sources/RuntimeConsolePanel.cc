@@ -23,7 +23,7 @@
 
 #include <Core/LocalizationService.hh>
 #include <Core/Profiler.hh>
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileSystem.hh>
 #include <ImGui/IconsMaterialDesign.h>
@@ -99,30 +99,30 @@ namespace mikoto::editor {
         return selected;
     }
 
-    MKT_NODISCARD static auto GetLogAppearance( core::ConsoleLogLevel level ) -> LogAppearance {
+    MKT_NODISCARD static auto GetLogAppearance( engine::ConsoleLogLevel level ) -> LogAppearance {
         switch ( level ) {
-            case core::ConsoleLogLevel::eError:
+            case engine::ConsoleLogLevel::eError:
                 return LogAppearance{
                     .mIcon = ICON_MD_ERROR,
                     .mColor = { 1.0f, 0.38f, 0.38f, 1.0f },
                     .mLevelKey = "runtime_console_error",
                     .mLevelName = "ERROR",
                 };
-            case core::ConsoleLogLevel::eWarning:
+            case engine::ConsoleLogLevel::eWarning:
                 return LogAppearance{
                     .mIcon = ICON_MD_WARNING,
                     .mColor = { 1.0f, 0.8f, 0.3f, 1.0f },
                     .mLevelKey = "runtime_console_warn",
                     .mLevelName = "WARN",
                 };
-            case core::ConsoleLogLevel::eDebug:
+            case engine::ConsoleLogLevel::eDebug:
                 return LogAppearance{
                     .mIcon = ICON_MD_BUG_REPORT,
                     .mColor = { 0.45f, 0.85f, 0.5f, 1.0f },
                     .mLevelKey = "runtime_console_debug",
                     .mLevelName = "DEBUG",
                 };
-            case core::ConsoleLogLevel::eInfo:
+            case engine::ConsoleLogLevel::eInfo:
                 return LogAppearance{
                     .mIcon = ICON_MD_INFO,
                     .mColor = { 0.72f, 0.72f, 0.72f, 1.0f },
@@ -133,7 +133,7 @@ namespace mikoto::editor {
         return {};
     }
 
-    MKT_NODISCARD static auto GetLogText( const core::ConsoleLogEntry& entry ) -> eastl::string {
+    MKT_NODISCARD static auto GetLogText( const engine::ConsoleLogEntry& entry ) -> eastl::string {
         // Export and clipboard use whole messages, never visual wrap fragments.
         const auto body{ eastl::string_view{ entry.mText }.substr( entry.mMessageOffset ) };
         return string::Format( "[{}] [{}] [{}] [thread {}] [#{:06}] {}",
@@ -249,7 +249,7 @@ namespace mikoto::editor {
     auto RuntimeConsolePanel::UpdateLogCache( bool rebuild ) -> void {
         MKT_BEGIN_PROFILER();
         const auto firstID{ mPaused ? ( mLogs.empty() ? mNextLogID : mLogs.front().mEntry.mID ) :
-            core::RuntimeConsole::Get()->ReadLogUpdates( mNextLogID, mIncomingLogs ) };
+            engine::RuntimeConsole::Get()->ReadLogUpdates( mNextLogID, mIncomingLogs ) };
         while ( !mLogs.empty() && mLogs.front().mEntry.mID < firstID ) {
             --mLevelCounts[static_cast<core::usize>( mLogs.front().mEntry.mLevel )];
             const auto source{ mSources.find( mLogs.front().mEntry.mCategory ) };
@@ -318,7 +318,7 @@ namespace mikoto::editor {
     }
 
     auto RuntimeConsolePanel::ClearConsole() -> void {
-        core::RuntimeConsole::Get()->ExecuteCommand( "clear" );
+        engine::RuntimeConsole::Get()->ExecuteCommand( "clear" );
         mLogs.clear();
         mIncomingLogs.clear();
         mDisplayLines.clear();
@@ -367,7 +367,7 @@ namespace mikoto::editor {
             filesystem::File output{ path, true };
             output.Write( GetVisibleText() );
         } catch ( const std::exception& error ) {
-            core::RuntimeConsole::Get()->Error( string::Format(
+            engine::RuntimeConsole::Get()->Error( string::Format(
                 fmt::runtime( MKT_LOC( "runtime_console_export_failed" ).c_str() ), error.what() ) );
         }
     }
@@ -386,7 +386,7 @@ namespace mikoto::editor {
         if ( ImGui::BeginPopup( "ConsoleFilters" ) ) {
             ImGui::SeparatorText( MKT_LOC( "runtime_console_levels" ).c_str() );
             for ( core::usize index{}; index < mShowLevels.size(); ++index ) {
-                const auto appearance{ GetLogAppearance( static_cast<core::ConsoleLogLevel>( index ) ) };
+                const auto appearance{ GetLogAppearance( static_cast<engine::ConsoleLogLevel>( index ) ) };
                 ImGui::PushID( static_cast<int>( index ) );
                 changed |= ImGui::MenuItem( MKT_LOC( appearance.mLevelKey ).c_str(), nullptr, &mShowLevels[index] );
                 ImGui::PopID();
@@ -466,8 +466,8 @@ namespace mikoto::editor {
             changed |= imgui::widget::SearchFilter( "##ConsoleSearch", mTextFilter,
                 MKT_LOC( "runtime_console_search_include_exclude" ), -1.0f );
         }
-        constexpr core::ConsoleLogLevel levels[]{ core::ConsoleLogLevel::eInfo,
-            core::ConsoleLogLevel::eWarning, core::ConsoleLogLevel::eError, core::ConsoleLogLevel::eDebug };
+        constexpr engine::ConsoleLogLevel levels[]{ engine::ConsoleLogLevel::eInfo,
+            engine::ConsoleLogLevel::eWarning, engine::ConsoleLogLevel::eError, engine::ConsoleLogLevel::eDebug };
         const float rightEdge{ ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x };
         for ( const auto level: levels ) {
             const auto index{ static_cast<core::usize>( level ) };
@@ -557,7 +557,7 @@ namespace mikoto::editor {
             }
             position.x += ImGui::CalcTextSize( "4294967295" ).x + 16.0f;
         }
-        const bool attention{ entry.mLevel == core::ConsoleLogLevel::eWarning || entry.mLevel == core::ConsoleLogLevel::eError };
+        const bool attention{ entry.mLevel == engine::ConsoleLogLevel::eWarning || entry.mLevel == engine::ConsoleLogLevel::eError };
         const auto* begin{ entry.mText.data() + line.mOffset };
         draw->AddText( position, attention ? severityColor : ImGui::GetColorU32( ImGuiCol_Text ), begin, begin + line.mLength );
         ImGui::PopID();
@@ -676,8 +676,8 @@ namespace mikoto::editor {
                     }
                     mCommandHistory.push_back( command );
                 }
-                core::RuntimeConsole::Get()->AddLog( core::ConsoleLogLevel::eInfo, string::Format( "> {}", command ), "Console" );
-                core::RuntimeConsole::Get()->ExecuteCommand( command );
+                engine::RuntimeConsole::Get()->AddLog( engine::ConsoleLogLevel::eInfo, string::Format( "> {}", command ), "Console" );
+                engine::RuntimeConsole::Get()->ExecuteCommand( command );
             }
             mHistoryPosition = -1;
             mCommandDraft.clear();
@@ -764,7 +764,7 @@ namespace mikoto::editor {
             bool matched{};
             // Read the registry instead of maintaining a second hard-coded
             // list, so commands registered by modules appear here as well.
-            for ( const auto& command: core::RuntimeConsole::Get()->GetCommands() ) {
+            for ( const auto& command: engine::RuntimeConsole::Get()->GetCommands() ) {
                 if ( command.mName == "/" ) {
                     continue;
                 }
@@ -906,7 +906,7 @@ namespace mikoto::editor {
 
             eastl::vector<eastl::string> matches{};
 
-            for ( const auto& command: core::RuntimeConsole::Get()->GetCommands() ) {
+            for ( const auto& command: engine::RuntimeConsole::Get()->GetCommands() ) {
                 if ( command.mName.compare( 0, prefix.size(), prefix ) == 0 ) {
                     matches.push_back( command.mName );
                 }
@@ -941,7 +941,7 @@ namespace mikoto::editor {
                     message += " " + match;
                 }
 
-                core::RuntimeConsole::Get()->Info( message );
+                engine::RuntimeConsole::Get()->Info( message );
                 mScrollToBottom = true;
             }
         }

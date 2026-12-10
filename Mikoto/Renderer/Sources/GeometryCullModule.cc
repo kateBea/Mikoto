@@ -147,6 +147,7 @@ namespace mikoto::renderer {
         }
 
         const auto indices{ mesh->GetIndices() };
+        const auto shadowIndices{ mesh->GetShadowIndices() };
         const auto attributes{ mesh->GetAttributes() };
 
         const auto attributeStart{ GetAlignedGeometryOffset( mAttributeBytes ) };
@@ -157,7 +158,7 @@ namespace mikoto::renderer {
         constexpr core::usize indexCapacity{ core::usize{ kIndexBufferSizeMB } * 1024 * 1024 / sizeof( core::u32 ) };
 
         if ( ( mFreeSlots.empty() && mAllocations.size() >= kMaxUniqueModels ) || attributeStart > attributeCapacity || attributes.size() > attributeCapacity - attributeStart ||
-             indices.size() > indexCapacity - mIndexCount ||
+             indices.size() + shadowIndices.size() > indexCapacity - mIndexCount ||
              meshletStart > attributeCapacity || meshletData.size() > attributeCapacity - meshletStart ) {
             MKT_THROW_RUNTIME_ERROR( "Scene geometry arena capacity exceeded. Increase the geometry buffer budgets." );
         }
@@ -168,6 +169,7 @@ namespace mikoto::renderer {
         allocation.mMeshletOffset = core::as<core::u32>( meshletStart );
         allocation.mFirstIndex = core::as<core::u32>( mIndexCount );
         allocation.mIndexCount = core::as<core::u32>( indices.size() );
+        allocation.mShadowFirstIndex = allocation.mFirstIndex + allocation.mIndexCount;
         allocation.mAllocationIndex = mFreeSlots.empty() ? core::as<core::u32>( mAllocations.size() ) : mFreeSlots.back();
 
         const core::usize streamCount{ mesh->IsSkinned() ? kMeshStreamCount : core::as<core::usize>( MeshStream::Joints0 ) };
@@ -193,7 +195,7 @@ namespace mikoto::renderer {
         mAllocationIndices.emplace( mesh.GetPtr(), allocation.mAllocationIndex );
         mAttributeBytes = attributeStart + attributes.size();
         mMeshletBytes = meshletStart + meshletData.size();
-        mIndexCount += indices.size();
+        mIndexCount += indices.size() + shadowIndices.size();
         return mAllocations[allocation.mAllocationIndex];
     }
 
@@ -269,7 +271,8 @@ namespace mikoto::renderer {
                 }
 
                 mAttributeBytes += source->GetAttributes().size();
-                mIndexCount += source->GetIndices().size();
+                allocation.mShadowFirstIndex = allocation.mFirstIndex + allocation.mIndexCount;
+                mIndexCount += source->GetIndices().size() + source->GetShadowIndices().size();
             }
 
             mUploadedCount = 0;
@@ -367,6 +370,11 @@ namespace mikoto::renderer {
 
             ctx.Copy( info.mAttributeBuffer, attributeOffset, attributes.data(), attributes.size() );
             ctx.Copy( info.mIndexBuffer, core::usize{ allocation.mFirstIndex } * sizeof( core::u32 ), indices.data(), indices.size() * sizeof( core::u32 ) );
+            const auto shadowIndices{ source->GetShadowIndices() };
+            if ( !shadowIndices.empty() ) {
+                ctx.Copy( info.mIndexBuffer, core::usize{ allocation.mShadowFirstIndex } * sizeof( core::u32 ),
+                    shadowIndices.data(), shadowIndices.size() * sizeof( core::u32 ) );
+            }
 
             if ( info.mMeshletBuffer.mHandle ) {
                 const auto meshlets{ source->GetMeshletData() };
@@ -563,6 +571,9 @@ namespace mikoto::renderer {
         geometryFilterInfo.mUseMeshShaders = device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
             device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
             ( !registry || registry->GetValue<bool>( "mesh_shader_geometry", true ) );
+        geometryFilterInfo.mUseShadowTaskShaders = geometryFilterInfo.mUseMeshShaders &&
+            device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) &&
+            device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TaskShaders );
         if ( registry ) {
             const auto mode{ registry->GetValue<eastl::string>( "meshlet_culling", eastl::string{ "compute" } ) };
             if ( mode == "off" ) {
@@ -763,6 +774,7 @@ namespace mikoto::renderer {
 
                 mSubsurfaceUpload.Stage( ctx, info.mSubsurfaceKernels, mSubsurfaceScratch, { mSubsurfaceKernels.data(), mSubsurfaceKernels.size() } );
                 mMaterialUpload.Stage( ctx, info.mMaterialsBuffer, mMaterialScratch, { mMaterialsList.data(), mMaterialsList.size() } );
+                mGraphPayload.Upload( ctx, info.mMaterialsBuffer, mMaterialsList.size() * sizeof( MeshMaterialInfo ) );
                 mDrawInstanceUpload.Stage( ctx, info.mDrawInstanceBuffer, mDrawInstanceScratch, { mDrawInstances.data(), mDrawInstances.size() } );
 
                 // Sparse uploads already detect changes, including cache-address
@@ -1895,6 +1907,21 @@ namespace mikoto::renderer {
             state.mUsesDisplacement = source->GetHeightMapping().mMode == material::HeightMappingMode::eDisplacement;
             state.mAlphaMode = core::as<core::u32>( source->GetAlphaMask() );
             state.mFaceFlags = source->IsDoubleSided() ? 1u : 0u;
+
+            // Bits 0/1 are sidedness/mirroring; 2/3 are culling diagnostics.
+            // Match MaterialGraphCoverageAttributesBit in Material_Helpers.slang.
+            constexpr core::u32 graphCoverageAttributesBit{ 1u << 4 };
+            for ( const auto& instruction: source->GetGraph()->GetProgram().mInstructions ) {
+                if ( instruction.mOperation.y != core::as<core::u32>( material::MaterialGraphOutput::eOpacity ) ) {
+                    continue;
+                }
+                const auto operation{ core::as<material::MaterialGraphOperation>( instruction.mOperation.x ) };
+                if ( operation == material::MaterialGraphOperation::eWorldNormal || operation == material::MaterialGraphOperation::eVertexColor ||
+                     operation == material::MaterialGraphOperation::eTangent || operation == material::MaterialGraphOperation::eNormalMap ) {
+                    state.mFaceFlags |= graphCoverageAttributesBit;
+                    break;
+                }
+            }
             state.mClassificationRevision = revision;
             state.mClassificationValid = true;
         }
@@ -1904,6 +1931,7 @@ namespace mikoto::renderer {
         for ( auto &[slot, state]: mCaptureMaterials ) {
             state.mActive = false;
         }
+
         if ( !mScene ) {
             return;
         }
@@ -1914,6 +1942,7 @@ namespace mikoto::renderer {
             if ( !canonical || capture.GetViewMaterial() ) {
                 continue;
             }
+
             const auto found{ mShared->mMaterialSlots.find( canonical.GetPtr() ) };
             if ( found == mShared->mMaterialSlots.end() ) {
                 continue;
@@ -1924,9 +1953,11 @@ namespace mikoto::renderer {
             const auto videoMaterial{ videoData ? videoData->GetMaterial() : material::MaterialHandle{} };
             const auto source{ videoMaterial ? videoMaterial : authored.GetMaterialReference() };
             auto &state{ mCaptureMaterials[found->second] };
+
             if ( state.mMaterial.mSource != source ) {
                 state.mMaterial = { .mSource = source };
             }
+
             state.mActive = true;
         }
     }
@@ -1935,15 +1966,50 @@ namespace mikoto::renderer {
         // Self-capture must not sample its own output. Substitute only this
         // view's material-table row; shared extraction never sees the fallback.
         const auto capture{ mCaptureMaterials.find( slot ) };
-        return capture != mCaptureMaterials.end() && capture->second.mActive ?
-            capture->second.mMaterial : mShared->mMaterialStates[slot];
+        return capture != mCaptureMaterials.end() && capture->second.mActive ? capture->second.mMaterial : mShared->mMaterialStates[slot];
     }
 
-    auto GeometryCullModule::UpdateMaterials( CommandContext &ctx ) -> void {
+    auto GeometryCullModule::UpdateMaterials( CommandContext &ctx, core::Blackboard& blackboard ) -> void {
         PrepareCaptureMaterials();
+
         mHasStylizedContours = false;
         mMaterialsList.resize( mShared->mMaterialStates.size() );
         mMaterialBindings.resize( mShared->mMaterialStates.size() );
+
+        const auto& info{ blackboard.Get<GeometryCullModuleInfo>() };
+        
+        mGraphPayload.Begin();
+        mGraphBindings.assign( mShared->mMaterialStates.size(), material::MaterialGraphBinding{} );
+        
+        for ( core::u32 slot{}; slot < mShared->mMaterialStates.size(); ++slot ) {
+            const auto& state{ GetViewMaterialState( slot ) };
+            if ( state.mSource && mShared->mMaterialStates[slot].mLastSeen == mShared->mPreparationRevision ) {
+                mGraphBindings[slot] = mGraphPayload.Append( ctx, state.mSource->GetGraph()->GetProgram() );
+
+                // Native setters remain authoritative for unconnected surface inputs.
+                mGraphBindings[slot].mConstantMask &= mGraphBindings[slot].mConnectedMask;
+            }
+        }
+
+        const auto previousAddress{ ctx.GetDeviceBufferAddress( info.mMaterialsBuffer ) };
+        const auto programAddress{ mGraphPayload.Prepare( ctx, info.mMaterialsBuffer, mMaterialsList.size() * sizeof( MeshMaterialInfo ) ) };
+        const bool replacedStorage{ previousAddress != ctx.GetDeviceBufferAddress( info.mMaterialsBuffer ) };
+        for ( core::u32 slot{}; slot < mGraphBindings.size(); ++slot ) {
+            if ( mGraphBindings[slot].mProgram ) {
+                mGraphBindings[slot].mProgram += programAddress - 1;
+            }
+
+            if ( replacedStorage ) {
+                mMaterialUpload.MarkDirty( slot );
+            }
+        }
+
+        if ( mGraphPayload.HasChanges() ) {
+            // A newly resident graph texture can change masked coverage even
+            // while its instruction buffer and material object retain identity.
+            ++mShadowCasterRevision;
+        }
+
         // World extraction marks active slots. Share parameter packing/residency;
         // resolve only descriptor-bearing records separately for this graph.
         for ( core::u32 slot{}; slot < mShared->mMaterialStates.size(); ++slot ) {
@@ -1965,25 +2031,27 @@ namespace mikoto::renderer {
             if ( !state.mParametersReady || state.mRevision != pSurfaceMaterial->GetRevision() ) {
                 state.mHasContours = false;
                 MeshMaterialInfo material{};
-                // Materials
+
+                // Factors
                 material.mBaseColorFactor = pSurfaceMaterial->GetBaseColorFactor();
                 material.mColorGradient = pSurfaceMaterial->GetColorGradient();
                 material.mEmissiveFactor = core::float4{ pSurfaceMaterial->GetEmissiveFactor(), 1.0f };
                 material.mDiffuseFactor = pSurfaceMaterial->GetDiffuseFactor();
                 material.mSpecularFactor = pSurfaceMaterial->GetSpecularFactor();
+
                 // Specular is RGB. Reuse its spare component for glossiness so the
                 // raster path receives the imported factor without changing the layout.
                 material.mSpecularFactor.w = pSurfaceMaterial->GetGlossinessFactor();
-
                 material.mWorkflow = core::as<core::i32>( pSurfaceMaterial->GetWorkflow() );
-
                 material.mMetallicFactor = pSurfaceMaterial->GetMetallicFactor();
+
                 if ( pSurfaceMaterial->GetShadingModel() == material::ShadingModel::eConductor ) {
                     // Raster preview keeps its RGB metal BRDF; path tracing uses complex IOR directly.
                     material.mBaseColorFactor *= core::float4{ pSurfaceMaterial->GetConductorReflectance(), 1 };
                     material.mMetallicFactor = 1;
                     material.mWorkflow = core::as<core::i32>( material::Workflow::eMetallicRoughness );
                 }
+
                 material.mRoughnessFactor = pSurfaceMaterial->GetRoughnessFactor();
                 material.mEmissiveStrength = pSurfaceMaterial->GetEmissiveStrength();
                 material.mAlphaMask = core::as<core::f32>( pSurfaceMaterial->GetAlphaMask() );
@@ -1998,11 +2066,13 @@ namespace mikoto::renderer {
                 material.mClearCoatNormalScale = pSurfaceMaterial->GetClearCoatNormalScale();
                 material.mNormalScale = pSurfaceMaterial->GetNormalScale();
                 material.mUvTransform = pSurfaceMaterial->GetUvTransform();
+
                 for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
                     const auto rows{ pSurfaceMaterial->GetTextureTransformRows( core::as<material::MapType>( map ) ) };
                     material.mTextureTransforms[map * 2] = rows[0];
                     material.mTextureTransforms[map * 2 + 1] = rows[1];
                 }
+
                 const auto &height{ pSurfaceMaterial->GetHeightMapping() };
                 material.mHeightMapping = { height.mScale, height.mMidlevel, core::as<float>( height.mMode ), core::as<float>( height.mSteps ) };
                 material.mHeightIndex = kInvalidTextureID;
@@ -2015,18 +2085,16 @@ namespace mikoto::renderer {
 
                 const auto &iridescence{ pSurfaceMaterial->GetIridescence() };
                 material.mIridescence = { iridescence.mFactor, iridescence.mIOR, iridescence.mThicknessMinimum, iridescence.mThicknessMaximum };
-                material.mIridescenceTextureInfo = { kInvalidTextureID,
-                    kInvalidTextureID, iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
+                material.mIridescenceTextureInfo = { kInvalidTextureID, kInvalidTextureID, iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
 
                 const auto &sheen{ pSurfaceMaterial->GetSheen() };
                 material.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
-                material.mSheenTextureInfo = { kInvalidTextureID,
-                    kInvalidTextureID, sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
+                material.mSheenTextureInfo = { kInvalidTextureID, kInvalidTextureID, sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
                 material.mSheenOptions.x = sheen.mUseSimplerVisibilityTerm;
+
                 const auto &customSpecular{ pSurfaceMaterial->GetSpecular() };
                 material.mSpecularColorStrength = { customSpecular.mColorFactor, customSpecular.mFactor };
-                material.mSpecularTextureInfo = { kInvalidTextureID, kInvalidTextureID,
-                    customSpecular.mFactorTextureSet, customSpecular.mColorTextureSet };
+                material.mSpecularTextureInfo = { kInvalidTextureID, kInvalidTextureID, customSpecular.mFactorTextureSet, customSpecular.mColorTextureSet };
                 material.mSpecularOptions.x = customSpecular.mEnabled;
                 material.mSheenOptions.w = 0;
                 material.mClearCoatNormalIndex = kInvalidTextureID;
@@ -2083,7 +2151,8 @@ namespace mikoto::renderer {
                 }
 
                 if ( pSurfaceMaterial->GetShadingModel() == material::ShadingModel::eToonShading ||
-                     pSurfaceMaterial->GetShadingModel() == material::ShadingModel::eCellShading ) {
+                     pSurfaceMaterial->GetShadingModel() == material::ShadingModel::eCellShading ) 
+                {
                     // SSS and stylized models are mutually exclusive; reuse this model-specific lane.
                     material.mSubsurfaceColorOpacity = { shading.mContourColor, shading.mContourWidth };
                     state.mHasContours = shading.mContourWidth > 0 && pSurfaceMaterial->GetAlphaMask() == material::AlphaMode::eOpaque;
@@ -2095,11 +2164,15 @@ namespace mikoto::renderer {
             }
 
             auto material{ state.mParameters };
+            material.mGraph = mGraphBindings[slot];
             mHasStylizedContours |= state.mHasContours;
+
             const auto textureIndex{ [&]( material::MapType type ) -> core::i32 {
                 return pSurfaceMaterial->IsTextureUsed( type ) ?
                     PushTextureID( ctx, pSurfaceMaterial->GetTexture( type ) ) : kInvalidTextureID;
             } };
+
+            // Texture indices
             material.mHeightIndex = textureIndex( material::MapType::eHeight );
             material.mClearCoatNormalIndex = textureIndex( material::MapType::eClearCoatNormal );
             material.mAlbedoIndex = textureIndex( material::MapType::eBaseColor );
@@ -2125,6 +2198,7 @@ namespace mikoto::renderer {
             const auto &previous{ mMaterialsList[slot] };
 
             if ( binding.mSource == state.mSource && binding.mRevision == pSurfaceMaterial->GetRevision() &&
+                 std::memcmp( &material.mGraph, &previous.mGraph, sizeof( material.mGraph ) ) == 0 &&
                  material.mAlbedoIndex == previous.mAlbedoIndex &&
                  material.mDiffuseIndex == previous.mDiffuseIndex &&
                  material.mNormalIndex == previous.mNormalIndex &&
@@ -2565,7 +2639,7 @@ namespace mikoto::renderer {
         if ( mSeenBoundsRevision != mShared->mPreparationRevision && mSeenBoundsRevision + 1 != mShared->mPreparationRevision ) {
             mCommandsDirty = true;
         }
-        UpdateMaterials( ctx );
+        UpdateMaterials( ctx, b );
         if ( !mCamera || !mScene ) {
             mIndirectCmds.clear();
             mDrawInstances.clear();
@@ -3020,120 +3094,109 @@ namespace mikoto::renderer {
         mDirtyDrawBounds.clear();
     }
 
-    auto GeometryCullModule::AppendShadowDraws( const core::float4x4 &viewProjection,
+    auto GeometryCullModule::AppendViewDraws( const core::float4x4 &viewProjection,
         eastl::vector<DrawIndexedIndirectCommand> &commands, core::usize capacity,
         core::u32 &testedInstances, core::u32 &culledInstances,
-        eastl::vector<GeometryShadowDrawPath> *paths ) const -> bool {
+        eastl::vector<GeometryShadowDrawPath> *paths, const GeometryViewDrawOptions &options ) const -> bool {
         MKT_BEGIN_PROFILER();
         const core::usize first{ commands.size() };
         testedInstances = 0;
         culledInstances = 0;
-
         if ( !mMeshesVisible ) {
             return true;
         }
-        // Extract inward planes from matrix rows. Vulkan/D3D clip depth is [0,w],
-        // so the near plane is row 2, not row 3 + row 2 as in OpenGL.
         const auto rows{ glm::transpose( viewProjection ) };
-        const eastl::array<core::float4, 6> planes{
+        // Vulkan/D3D clip depth is [0,w]. The seventh plane optionally clips
+        // captures below water, using the same conservative world-space bounds.
+        const eastl::array<core::float4, 7> planes{
             rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1],
-            rows[3] - rows[1], rows[2], rows[3] - rows[2]
+            rows[3] - rows[1], rows[2], rows[3] - rows[2], options.mClipPlane,
         };
-
-        for ( core::u32 draw{}; draw < mIndirectCmds.size(); ++draw ) {
-            const auto &source{ mIndirectCmds[draw] };
+        for ( const auto &source: mIndirectCmds ) {
             bool continuing{};
             auto previousPath{ GeometryShadowDrawPath::eGeneral };
-            core::i32 previousVertexOffset{};
-
             for ( core::u32 offset{}; offset < source.mInstanceCount; ++offset ) {
-                const core::u32 instance{ source.mFirstInstance + offset };
+                const auto instance{ source.mFirstInstance + offset };
+                const auto slot{ mDrawInstances[instance].mSlot };
+                const auto &geometry{ mShared->mGeometryList[slot] };
+                auto path{ GeometryShadowDrawPath::eGeneral };
+                if ( paths && geometry.mAlphaMode == core::as<core::u32>( material::AlphaMode::eOpaque ) ) {
+                    if ( geometry.mSkinnedPositions != 0 ) {
+                        path = GeometryShadowDrawPath::eCached;
+                    }
+                    else if ( geometry.mSkinningMatricesID <= 0 && geometry.mHasArmature == 0 &&
+                        geometry.mFoliageMotion.y == 0 && geometry.mFoliageMotion.z == 0 && geometry.mFoliageMotion.w == 0 ) {
+                        path = GeometryShadowDrawPath::eStatic;
+                    }
+                }
+                if ( options.mPositionOnly && path == GeometryShadowDrawPath::eGeneral ) {
+                    continuing = false;
+                    continue;
+                }
                 const auto &bounds{ GetInstanceBounds( instance ) };
                 ++testedInstances;
                 bool visible{ true };
-
                 if ( bounds.mCullable ) {
                     for ( const auto &plane: planes ) {
                         const core::float3 normal{ plane };
                         const core::f32 distance{ glm::dot( normal, bounds.mCenter ) + plane.w };
                         const core::f32 radius{ glm::dot( glm::abs( normal ), bounds.mExtent ) };
-                        // AABB support along the plane normal: only reject a box entirely
-                        // outside. Leave a relative rounding margin at cascade/face seams.
                         const core::f32 tolerance{ 1e-5f * ( glm::dot( glm::abs( normal ), glm::abs( bounds.mCenter ) ) +
-                                                               glm::abs( plane.w ) + radius + 1.0f ) };
-
+                            glm::abs( plane.w ) + radius + 1.0f ) };
                         if ( distance + radius < -tolerance ) {
                             visible = false;
                             break;
                         }
                     }
                 }
-
                 if ( !visible ) {
                     ++culledInstances;
                     continuing = false;
                     continue;
                 }
-
-                auto path{ GeometryShadowDrawPath::eGeneral };
-                core::i32 vertexOffset{};
-                if ( paths ) {
-                    const auto slot{ mDrawInstances[instance].mSlot };
-                    const auto &geometry{ mShared->mGeometryList[slot] };
-                    if ( geometry.mAlphaMode == core::as<core::u32>( material::AlphaMode::eOpaque ) ) {
-                        if ( geometry.mSkinnedPositions != 0 ) {
-                            path = GeometryShadowDrawPath::eCached;
-                            vertexOffset = core::as<core::i32>( ( geometry.mSkinnedPositions - mShared->mSkinningCacheAddress ) / kGeometryCachedPositionStride );
-                        }
-                        else if ( geometry.mSkinningMatricesID <= 0 ) {
-                            path = GeometryShadowDrawPath::eStatic;
-                            vertexOffset = core::as<core::i32>( geometry.mPositionOffset / kGeometryStaticPositionStride );
-                        }
+                auto command{ source };
+                command.mFirstInstance = instance;
+                command.mInstanceCount = 1;
+                command.mVertexOffset = 0;
+                if ( path == GeometryShadowDrawPath::eCached ) {
+                    command.mVertexOffset = core::as<core::i32>( ( geometry.mSkinnedPositions - mShared->mSkinningCacheAddress ) / kGeometryCachedPositionStride );
+                }
+                else if ( path == GeometryShadowDrawPath::eStatic ) {
+                    command.mVertexOffset = core::as<core::i32>( geometry.mPositionOffset / kGeometryStaticPositionStride );
+                    const auto *mesh{ mShared->mInstanceStates[slot].mMesh };
+                    if ( bounds.mCullable && options.mShadowResolution != 0 && !mesh->GetShadowLods().empty() ) {
+                        const auto level{ mesh->GetShadowLod( viewProjection * geometry.mTransform,
+                            options.mShadowResolution, options.mShadowError ) };
+                        const auto &lod{ mesh->GetShadowLods()[level] };
+                        const auto &allocation{ mShared->mGeometryAllocator.Get( mShared->mInstanceStates[slot].mGeometryIndex ) };
+                        command.mFirstIndex = allocation.mShadowFirstIndex + lod.mFirstIndex;
+                        command.mIndexCount = lod.mIndexCount;
                     }
                 }
-
-                // Hardware adds this base to each mesh-local index before the
-                // shader starts. Position fetches no longer need a mesh-record
-                // offset/pointer or a per-vertex static-versus-skinned decision.
-                // https://docs.vulkan.org/refpages/latest/refpages/source/VertexIndex.html
-                // https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_draw_indexed_arguments
-                // Distinct animator poses can share a source mesh but not a cache
-                // range. Never merge their instances into a single base-vertex draw.
-                if ( continuing && path == previousPath && vertexOffset == previousVertexOffset ) {
+                // Preserve stable instance IDs and pose-specific base vertices.
+                // Only merge adjacent instances choosing the same index range/LOD.
+                if ( continuing && path == previousPath && commands.back().mVertexOffset == command.mVertexOffset &&
+                    commands.back().mFirstIndex == command.mFirstIndex && commands.back().mIndexCount == command.mIndexCount ) {
                     ++commands.back().mInstanceCount;
+                    continue;
                 }
-                else {
-                    if ( commands.size() >= capacity ) {
-                        commands.resize( first );
-                        if ( paths ) {
-                            paths->resize( first );
-                        }
-                        culledInstances = 0;
-                        // The caller draws the complete original list for this view.
-                        testedInstances = 0;
-
-                        for ( core::u32 original{}; original < mIndirectCmds.size(); ++original ) {
-                            testedInstances += mIndirectCmds[original].mInstanceCount;
-                        }
-
-                        return false;
-                    }
-
-                    auto command{ source };
-                    command.mFirstInstance = instance;
-                    command.mInstanceCount = 1;
-                    command.mVertexOffset = vertexOffset;
-                    commands.push_back( command );
+                if ( commands.size() >= capacity ) {
+                    commands.resize( first );
                     if ( paths ) {
-                        paths->push_back( path );
+                        paths->resize( first );
                     }
-                    previousPath = path;
-                    previousVertexOffset = vertexOffset;
-                    continuing = true;
+                    testedInstances = 0;
+                    culledInstances = 0;
+                    return false;
                 }
+                commands.push_back( command );
+                if ( paths ) {
+                    paths->push_back( path );
+                }
+                previousPath = path;
+                continuing = true;
             }
         }
-
         return true;
     }
 

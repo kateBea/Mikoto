@@ -282,7 +282,7 @@ namespace mikoto::imgui {
         core::i32 selectionIndex{ -1 };
 
         const eastl::string labelName{
-            string::Format( "##{}{}", __PRETTY_FUNCTION__, currentSelection )
+            string::Format( "##{}{}", std::source_location::current().function_name(), currentSelection )
         };
 
         if ( ImGui::BeginCombo( labelName.data(), currentSelection.c_str() ) ) {

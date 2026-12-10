@@ -163,6 +163,12 @@ auto InitCVariables() -> void {
         gConfiguration.Get<bool>( "renderer.device_feature_mesh_shaders", true ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "device_feature_task_shaders",
+        "Request task/amplification shaders for shadow meshlet pre-culling.",
+        gConfiguration.Get<bool>( "renderer.device_feature_task_shaders", true ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
     // Older configurations enabled indirect count automatically when supported.
     // Keep that default while allowing an explicit false to request ordinary indirect draws.
     mikoto::core::CVarRegistry::Get()->Register<bool>(

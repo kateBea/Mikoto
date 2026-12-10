@@ -26,6 +26,58 @@
 #include <Material/TextMaterial.hh>
 
 namespace mikoto::material {
+    auto TextMaterial::ReconstructGraph() -> void {
+        if ( !mGraph.GetNodes().empty() ) {
+            return;
+        }
+        const TextMaterial defaults{};
+        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
+    }
+
+    auto TextMaterial::SynchronizeGraphProperties() -> void {
+        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
+    }
+
+    auto TextMaterial::ApplyGraph() -> void {
+        eastl::vector<eastl::string> diagnostics{};
+        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
+            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
+            if ( encoded == mAppliedGraphProperties ) {
+                return;
+            }
+            const auto previous{ SerializeProperties( false ) };
+            try {
+                RestoreProperties( properties );
+            }
+            catch ( ... ) {
+                RestoreProperties( previous );
+                throw;
+            }
+            mAppliedGraphProperties = encoded;
+        } ) ) {
+            eastl::string message{ "Material graph:\n" };
+            for ( const auto& diagnostic: diagnostics ) {
+                message += diagnostic;
+                message += '\n';
+            }
+            MKT_THROW_RUNTIME_ERROR( message );
+        }
+        const auto& program{ mGraph.GetProgram() };
+        const auto binding{ program.GetBinding() };
+        if ( program.IsConstant( MaterialGraphOutput::eColor ) ) {
+            mColor = core::float4{ core::float3{ binding.mColorOpacity }, mColor.a };
+        }
+    }
+
+    auto TextMaterial::GetGraph() -> MaterialGraph* {
+        return &mGraph;
+    }
+
+    auto TextMaterial::GetGraph() const -> const MaterialGraph* {
+        return &mGraph;
+    }
+
+
     auto TextMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
             MKT_THROW_RUNTIME_ERROR( "TextMaterial serialization does not support compression." );
@@ -69,7 +121,8 @@ namespace mikoto::material {
     }
 
     TextMaterial::TextMaterial( const TextMaterial& other )
-        : mName{ other.mName },
+        : mGraph{ other.mGraph },
+          mName{ other.mName },
           mColor{ other.mColor },
           mOpacity{ other.mOpacity } {
     }
@@ -112,7 +165,7 @@ namespace mikoto::material {
         const auto relativize{ [&]( const auto& self, YAML::Node node ) -> void {
             if ( node.IsMap() ) {
                 for ( const auto& entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" ) {
+                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
                         const auto texture{ std::filesystem::absolute( std::filesystem::path{ entry.second.as<std::string>() } ) };
                         const auto relative{ texture.lexically_relative( directory ) };
                         node["TexturePath"] = ( relative.empty() ? texture : relative ).generic_string();
@@ -192,7 +245,7 @@ namespace mikoto::material {
         const auto resolve{ [&]( const auto& self, YAML::Node node ) -> void {
             if ( node.IsMap() ) {
                 for ( const auto& entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" ) {
+                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
                         std::filesystem::path path{ entry.second.as<std::string>() };
 
                         if ( path.is_relative() && version >= 2 ) {
@@ -221,6 +274,8 @@ namespace mikoto::material {
         value->SetName( root["Name"].as<std::string>( "Material" ).c_str() );
 
         mSourcePath = file->GetPath();
+        mGraph = eastl::move( value->mGraph );
+        mAppliedGraphProperties.clear();
         mName = eastl::move( value->mName );
         mColor = eastl::move( value->mColor );
         mOpacity = eastl::move( value->mOpacity );
@@ -236,17 +291,24 @@ namespace mikoto::material {
         mName = newName;
     }
 
-    auto TextMaterial::SerializeProperties() const -> YAML::Node {
+    auto TextMaterial::SerializeProperties( bool includeGraph ) const -> YAML::Node {
         MKT_BEGIN_PROFILER();
 
         YAML::Node data{ YAML::NodeType::Map };
         data["Color"] = WriteColor( GetColor() );
         data["Opacity"] = GetOpacity();
 
+        if ( includeGraph && !mGraph.GetNodes().empty() ) {
+            data["Graph"] = mGraph.Serialize();
+        }
         return data;
     }
 
     auto TextMaterial::RestoreProperties( const YAML::Node& node ) -> void {
+        if ( node["Graph"] ) {
+            mGraph.Deserialize( node["Graph"] );
+        }
+
         MKT_BEGIN_PROFILER();
 
         if ( node["Color"] ) {

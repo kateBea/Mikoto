@@ -15,6 +15,7 @@
 #ifndef MIKOTO_MATERIAL_MATERIAL_GRAPH_HH
 #define MIKOTO_MATERIAL_MATERIAL_GRAPH_HH
 
+#include <EASTL/functional.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 #include <EASTL/unique_ptr.h>
@@ -23,6 +24,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Material/MaterialGraphRuntime.hh>
 
 namespace mikoto::material {
 
@@ -60,15 +62,19 @@ namespace mikoto::material {
         eTextureCube,
 
         eSurface,
+        eSettings,
     };
 
     enum class MaterialGraphDomain : core::u8 {
         eUnknown,
         eSurface,
+        eSettings,
         eText,
         eSkybox,
         eParticle,
         ePostProcess,
+        eTerrain,
+        eVolume,
     };
 
     enum class MaterialNodeType : core::u16 {
@@ -115,6 +121,14 @@ namespace mikoto::material {
         eParticleColor,
         eParticleAge,
         eParticleOutput,
+        eColorOutput,
+        eDensity,
+        eHeight,
+        eReroute,
+
+        // CPU-authored native features; these add no shader interpreter work.
+        eBuiltInMaterial,
+        eMaterialFeature,
     };
 
     /** Domain contracts belong to graph specializations, not the editor/compiler. */
@@ -158,6 +172,8 @@ namespace mikoto::material {
         core::i32 mIntegerValue{};
         bool mBooleanValue{};
         eastl::string mTexturePath{};
+        // Internal native-property document. Stored as text to keep graph copies independent.
+        eastl::string mProperties{};
 
         eastl::vector<MaterialPin> mInputs{};
         eastl::vector<MaterialPin> mOutputs{};
@@ -175,13 +191,44 @@ namespace mikoto::material {
      * Domain specializations supply immutable rules. Invalid links never mutate
      * the graph; incomplete documents can still be saved while being authored.
      */
-    class MaterialGraph {
+    class MaterialGraph : public core::RevisionTracked {
     public:
         explicit MaterialGraph( MaterialGraphDomain domain );
 
         MKT_PUSH_DEFAULT_MOVE_AND_COPY( MaterialGraph );
 
         auto InitializeDefault() -> void;
+
+        /** Reconstructs an absent graph using the material's native feature settings.
+         * @param properties Current settings, excluding graph and bulk voxel data.
+         * @param defaults Settings restored when a feature is disconnected.
+         * @param includeDefaults Includes unused settings when building the Add node catalogue.
+         * Existing authored graphs are preserved; reconstruction is an explicit authoring operation.
+         */
+        auto InitializeFromMaterial( const YAML::Node& properties, const YAML::Node& defaults, bool includeDefaults = false ) -> void;
+
+        /** Removes default-only entries from the old complete native reconstruction.
+         * Custom graphs, renamed nodes, comments and edited connections remain untouched.
+         */
+        auto RemoveReconstructedDefaults() -> void;
+        
+        /** Reflects Details edits in native nodes and adds newly configured properties.
+         * @param properties Current native settings; expression nodes remain untouched.
+         */
+        auto UpdateMaterialProperties( const YAML::Node& properties ) -> void;
+
+        /** Compiles authored values/connections; failed edits retain the last valid runtime program.
+         * @param diagnostics Receives compilation or native-property publication errors.
+         * @param publishProperties Optional native codec callback, invoked before committing the program.
+         * The owner restores native properties if publication fails.
+         * @return True when compilation and publication succeed; false retains the previous program.
+         */
+        MKT_NODISCARD auto Apply( eastl::vector<eastl::string>& diagnostics, const eastl::function<void( const YAML::Node& )>& publishProperties = {} ) -> bool;
+        
+        /** Retrieves the last successfully compiled program without recompiling the graph.
+         * @return Borrowed program, valid until the next successful Apply or document replacement.
+         */
+        MKT_NODISCARD auto GetProgram() const -> const MaterialGraphProgram&;
 
         MKT_NODISCARD auto GetNodes() const -> const eastl::vector<MaterialNode>&;
         MKT_NODISCARD auto GetNodes() -> eastl::vector<MaterialNode>&;
@@ -241,6 +288,7 @@ namespace mikoto::material {
         eastl::vector<MaterialGraphComment> mComments{};
 
         MaterialGraphDomain mDomain{ MaterialGraphDomain::eSurface };
+        MaterialGraphProgram mProgram{};
     };
 
     /** @brief PBR surface graph with a single surface output. */
@@ -274,21 +322,31 @@ namespace mikoto::material {
         MKT_NODISCARD auto CreateEmpty() const -> eastl::unique_ptr<MaterialGraph> override;
     };
 
+    /** Domain-specific color/density graphs for text, environment, terrain and volumes. */
+    class AppearanceMaterialGraph final : public MaterialGraph {
+    public:
+        explicit AppearanceMaterialGraph( MaterialGraphDomain domain );
+        MKT_NODISCARD auto GetRules() const -> const MaterialGraphRules& override;
+
+    private:
+        MKT_NODISCARD auto CreateEmpty() const -> eastl::unique_ptr<MaterialGraph> override;
+    };
+
     struct MaterialCompilerDiagnostic {
         eastl::string mMessage{};
     };
 
     struct CompileResult {
         bool mSuccess{};
-        /** Validated, readable Mikoto graph YAML; empty on failure. */
-        eastl::string mSource{};
+        MaterialGraphProgram mProgram{};
         eastl::vector<MaterialCompilerDiagnostic> mDiagnostics{};
     };
 
     class MaterialGraphCompiler {
     public:
-        /** @brief Exports typed nodes, named inputs and connections. Does not generate shaders.
-         * Editor persistence remains owned by MaterialGraph::Serialize/Deserialize.
+        /** Lowers reachable typed expressions; constant expressions have no GPU instructions.
+         * @param graph Authoring document to compile without modifying it.
+         * @return Executable program or node diagnostics; persistence remains separate.
          */
         MKT_NODISCARD auto Compile( const MaterialGraph& graph ) const -> CompileResult;
     };

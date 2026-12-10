@@ -14,8 +14,6 @@
 
 #include <cmath>
 
-#include <cmath>
-
 #include <EASTL/algorithm.h>
 #include <EASTL/hash_map.h>
 
@@ -358,7 +356,7 @@ namespace mikoto::scripting {
 
         switch ( type ) {
             case N::eBeginPlay:
-                node.mName = "EntityScript.OnCreate";
+                node.mName = "On Create";
                 node.mBinding = "Mikoto.EntityScript.OnCreate";
                 pin( "Then", V::eFlow, false );
                 break;
@@ -396,7 +394,7 @@ namespace mikoto::scripting {
                 node.mName = "Comment";
                 break;
             case N::eOnUpdate:
-                node.mName = "EntityScript.OnUpdate";
+                node.mName = "On Update";
                 node.mBinding = "Mikoto.EntityScript.OnUpdate";
                 pin( "Then", V::eFlow, false );
                 pin( "Time Step", V::eFloat, false );
@@ -487,11 +485,6 @@ namespace mikoto::scripting {
             return false;
         }
 
-        for ( const auto& link: mLinks ) {
-            if ( link.mDestination == destination || ( a->mType == ScriptGraphValueType::eFlow && link.mSource == source ) ) {
-                return false;
-            }
-        }
         // Explicit loop nodes can be introduced with runtime semantics later.
         // At this stage both data and execution connections must be acyclic.
         eastl::vector<core::u64> pending{ destination / 16 }, visited{};
@@ -511,6 +504,9 @@ namespace mikoto::scripting {
             visited.push_back( id );
 
             for ( const auto& link: mLinks ) {
+                if ( link.mDestination == destination || ( a->mType == ScriptGraphValueType::eFlow && link.mSource == source ) ) {
+                    continue;
+                }
                 if ( link.mSource / 16 == id ) {
                     pending.push_back( link.mDestination / 16 );
                 }
@@ -525,6 +521,10 @@ namespace mikoto::scripting {
             return false;
         }
 
+        const bool flow{ FindPin( source )->mType == ScriptGraphValueType::eFlow };
+        eastl::erase_if( mLinks, [&]( const auto& link ) {
+            return link.mDestination == destination || ( flow && link.mSource == source );
+        } );
         mLinks.push_back( { mNextID++, source, destination } );
         return true;
     }
@@ -572,41 +572,10 @@ namespace mikoto::scripting {
         return errors;
     }
 
-    auto ScriptGraph::InitializeDemo() -> void {
+    auto ScriptGraph::InitializeDefault() -> void {
         *this = {};
-
-        // The startup branch demonstrates data flowing into an execution decision.
-        const auto begin{ AddNode( ScriptNodeType::eBeginPlay, { 0, 0 } ) };
-        const auto value{ AddNode( ScriptNodeType::eFloat, { 0, 190 } ) };
-        mNodes.back().mPins[0].mNumber = 5;
-        const auto compare{ AddNode( ScriptNodeType::eGreater, { 420, 190 } ) };
-        mNodes.back().mPins[1].mNumber = 3;
-        const auto branch{ AddNode( ScriptNodeType::eBranch, { 850, 0 } ) };
-        const auto yes{ AddNode( ScriptNodeType::ePrint, { 1280, 0 } ) };
-        mNodes.back().mPins[1].mText = "Value is greater than three";
-        const auto no{ AddNode( ScriptNodeType::ePrint, { 1280, 230 } ) };
-        mNodes.back().mPins[1].mText = "Value is three or less";
-
-        ( void )Connect( begin * 16 + 1, branch * 16 + 1 );
-        ( void )Connect( value * 16 + 1, compare * 16 + 1 );
-        ( void )Connect( compare * 16 + 3, branch * 16 + 2 );
-        ( void )Connect( branch * 16 + 3, yes * 16 + 1 );
-        ( void )Connect( branch * 16 + 4, no * 16 + 1 );
-
-        // The update branch moves only while its keyboard condition is true.
-        const auto update{ AddNode( ScriptNodeType::eOnUpdate, { 0, 550 } ) };
-        const auto key{ AddNode( ScriptNodeType::eKeyPressed, { 0, 750 } ) };
-        const auto moveBranch{ AddNode( ScriptNodeType::eBranch, { 450, 550 } ) };
-        const auto position{ AddNode( ScriptNodeType::eGetPosition, { 450, 850 } ) };
-        const auto add{ AddNode( ScriptNodeType::eVectorAdd, { 1000, 850 } ) };
-        mNodes.back().mPins[1].mVector = { 0.01f, 0, 0 };
-        const auto set{ AddNode( ScriptNodeType::eSetPosition, { 1500, 550 } ) };
-
-        Connect( update * 16 + 1, moveBranch * 16 + 1 );
-        Connect( key * 16 + 2, moveBranch * 16 + 2 );
-        Connect( moveBranch * 16 + 3, set * 16 + 1 );
-        Connect( position * 16 + 1, add * 16 + 1 );
-        Connect( add * 16 + 3, set * 16 + 2 );
+        ( void )AddNode( ScriptNodeType::eBeginPlay, { 48.0f, 60.0f } );
+        ( void )AddNode( ScriptNodeType::eOnUpdate, { 48.0f, 260.0f } );
     }
 
     auto ScriptGraph::Serialize() const -> YAML::Node {

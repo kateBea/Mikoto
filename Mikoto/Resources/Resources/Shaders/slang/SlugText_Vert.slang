@@ -54,5 +54,8 @@ SlugTextOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceI
     o.mTextures = uint2( p.mCurveTextureID, p.mBandTextureID );
     o.mOutline = p.mOutlineWidth;
     o.mOutlineColor = p.mOutlineColor;
+    o.mGraphRecord = parameters.mGlyphOffset + instanceID;
+    o.mGraphUV = kTextVertices[kTextIndices[vertexID]];
+    o.mGraphPosition = mul( p.mModel, float4( local, 0, 1 ) ).xyz;
     return o;
 }

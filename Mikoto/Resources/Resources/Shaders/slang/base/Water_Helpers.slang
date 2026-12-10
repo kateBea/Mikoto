@@ -25,6 +25,7 @@ struct WaterWave {
     float4 mDirectionAmplitudeFrequency;
     float4 mPhaseHorizontal;
 };
+
 struct WaterSurface {
     float4x4 mWorld;
     float4 mColorRoughness;
@@ -49,9 +50,17 @@ struct WaterSurface {
     float4 mCoastSettings;// Foam lifetime in seconds, full wave depth in metres.
     uint4 mCoastRange;    // First sample, side length.
     uint4 mAirResources;  // Aerial radiance, transmittance, sampler, reserved.
-    float4 mScreenSpace;  // Trace distance/thickness in metres, reserved.
+    float2 mScreenSpace;  // Trace distance/thickness in metres.
+    uint2 mRefractionTextures; // Clipped background color/depth SRVs, or invalid.
+    Pointer mInteractors;
+    uint2 mInteractorRange;
+    float4 mDynamics;// Ripple speed, damping, foam diffusivity and orbital transport.
+    uint4 mArtTextures;// Foam mask, normal map, repeat sampler, reserved.
+    float4 mArtSettings;// Foam tiling/contrast, normal tiling/strength.
+    float4 mArtScroll;// Scroll metres/sec XY, mask strength, reserved.
 
 };
+
 struct WaterParameters {
     Pointer mVertices;
     Pointer mIndices;
@@ -85,6 +94,7 @@ struct WaterVaryings {
 };
 
 static const uint kWaterAdaptiveGeometry = 512u;
+static const uint kWaterDistantReflectionFilter = 1024u;
 static const uint kWaterSimulationFft = 2;// WaterSimulationType::eFastFourierTransform.
 
 // Periodic bilinear lookup in the FFT output. Coordinates use the same rest plane
@@ -163,33 +173,42 @@ float WaterBedDepth( WaterSurface surface, float2 rest ) {
     if ( surface.mTerrainRecords == 0 || surface.mTerrainVertices == 0 ) {
         return result;
     }
+
     uint count = LoadBufferValue<uint>( surface.mTerrainRecords, 0 );
     for ( uint i = 0; i < count; ++i ) {
         WaterTerrainRecord terrain = LoadBufferValue<WaterTerrainRecord>( surface.mTerrainRecords, 16 + i * sizeof( WaterTerrainRecord ) );
+
         // Heightfields are sampled vertically: translation, yaw and scale work;
         // tilted heightfields need a separate general ray/triangle query.
         float3 terrainUp = normalize( mul( ( float3x3 )terrain.mWorld, float3( 0, 1, 0 ) ) );
         if ( dot( terrainUp, up ) < .999 ) {
             continue;
         }
+
         float3 local = mul( terrain.mWorldToLocal, float4( water, 1 ) ).xyz;
         float4 first = LoadBufferValue<float4>( surface.mTerrainVertices, terrain.mGrid.z * 16 );
         float4 last = LoadBufferValue<float4>( surface.mTerrainVertices, ( terrain.mGrid.z + terrain.mGrid.x - 1 ) * 16 );
         float spacing = ( last.x - first.x ) / max( terrain.mGrid.x - 1, 1 );
         float2 grid = ( local.xz - first.xz ) / max( spacing, 1e-5 );
+
         if ( any( grid < 0 ) || any( grid > float2( terrain.mGrid.xy - 1 ) ) ) {
             continue;
         }
+
         uint2 cell = min( uint2( grid ), terrain.mGrid.xy - 2 );
         float2 f = grid - cell;
         uint index = terrain.mGrid.z + cell.y * terrain.mGrid.x + cell.x;
+
         float4 a = LoadBufferValue<float4>( surface.mTerrainVertices, index * sizeof( float4 ) );
         float4 b = LoadBufferValue<float4>( surface.mTerrainVertices, ( index + 1 ) * 16 );
         float4 c = LoadBufferValue<float4>( surface.mTerrainVertices, ( index + terrain.mGrid.x ) * 16 );
         float4 d = LoadBufferValue<float4>( surface.mTerrainVertices, ( index + terrain.mGrid.x + 1 ) * 16 );
+
         float3 point = ( f.x + f.y <= 1 ? a + ( b - a ) * f.x + ( c - a ) * f.y : d + ( c - d ) * ( 1 - f.x ) + ( b - d ) * ( 1 - f.y ) ).xyz;
+
         result = min( result, dot( water - mul( terrain.mWorld, float4( point, 1 ) ).xyz, up ) );
     }
+
     return result;
 }
 
@@ -207,16 +226,27 @@ float4 WaterCoastLookup( Pointer field, WaterSurface surface, float2 rest, float
     float2 f = frac( grid );
     BufferReference<float4> values = ( BufferReference<float4> )field;
     uint offset = surface.mCoastRange.x;
-    return lerp( lerp( values[offset + a.y * side + a.x], values[offset + a.y * side + b.x], f.x ),
-        lerp( values[offset + b.y * side + a.x], values[offset + b.y * side + b.x], f.x ), f.y );
+    return lerp( lerp( values[offset + a.y * side + a.x], values[offset + a.y * side + b.x], f.x ), lerp( values[offset + b.y * side + a.x], values[offset + b.y * side + b.x], f.x ), f.y );
+}
+
+float WaterInteractionHeight( WaterSurface surface, float2 rest ) {
+    float2 grid = ( rest - surface.mCoastPatch.xy ) / surface.mCoastPatch.zw;
+    float edge = min( min( grid.x, grid.y ), min( surface.mCoastRange.y - grid.x, surface.mCoastRange.y - grid.y ) );
+    if ( surface.mDynamics.x == 0 || surface.mCoastField == 0 || edge <= 1 ) {
+        return 0;
+    }
+    float height = WaterCoastLookup( surface.mCoastField, surface, rest, surface.mCoastPatch.xy ).z;
+    return height * smoothstep( 1, 16, edge ) / max( length( mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) ) ), .0001 );
 }
 
 float WaterPersistentFoam( WaterSurface surface, float2 rest, float fallback ) {
     float2 grid = ( rest - surface.mCoastPatch.xy ) / surface.mCoastPatch.zw;
     float edge = min( min( grid.x, grid.y ), min( surface.mCoastRange.y - grid.x, surface.mCoastRange.y - grid.y ) );
+
     if ( edge <= 1 || surface.mCoastField == 0 ) {
         return fallback;
     }
+
     float foam = WaterCoastLookup( surface.mCoastField, surface, rest, surface.mCoastPatch.xy ).y;
     return lerp( fallback, foam, smoothstep( 1, 16, edge ) );
 }
@@ -229,21 +259,28 @@ float WaterPersistentFoam( WaterSurface surface, float2 rest, float fallback ) {
 float3 WaterProjectedOceanRest( WaterSurface surface, CameraInfo camera, float2 uv ) {
     float2 ndc = ( uv * 2 - 1 ) * 1.15;
     ndc.y = -ndc.y;
+
     float4 a = mul( camera.mInverseProjection, float4( ndc, .25, 1 ) );
     float4 b = mul( camera.mInverseProjection, float4( ndc, .75, 1 ) );
+
     float3 pa = a.xyz / a.w;
     float3 pb = b.xyz / b.w;
+
     bool firstNear = dot( pa, pa ) < dot( pb, pb );
+
     float3 nearPoint = firstNear ? pa : pb;
     float3 farPoint = firstNear ? pb : pa;
+
     bool ortho = camera.mProjection[3][3] != 0;
     float3 viewDirection = normalize( ortho ? farPoint - nearPoint : farPoint );
     float3x3 rotation = transpose( ( float3x3 )camera.mViewMatrix );
     float3 direction = normalize( mul( rotation, viewDirection ) );
     float3 origin = camera.mViewPosition.xyz;
+
     if ( ortho ) {
         origin += mul( rotation, nearPoint - viewDirection * dot( nearPoint, viewDirection ) );
     }
+
     float3 up = normalize( mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) ) );
     float3 planeOrigin = mul( surface.mWorld, float4( 0, 0, 0, 1 ) ).xyz;
     float denominator = dot( direction, up );
@@ -251,6 +288,7 @@ float3 WaterProjectedOceanRest( WaterSurface surface, CameraInfo camera, float2 
     float maximum = camera.mPlanes.y * .98;
     float distance = abs( denominator ) > 1e-7 ? height / denominator : -1;
     float3 world;
+
     if ( distance > 0 ) {
         world = origin + direction * min( distance, maximum / max( -viewDirection.z, .1 ) );
         // Clamping a distant ray must still leave the vertex on the water plane.
@@ -261,6 +299,7 @@ float3 WaterProjectedOceanRest( WaterSurface surface, CameraInfo camera, float2 
         horizontal *= rsqrt( max( dot( horizontal, horizontal ), 1e-10 ) );
         world = origin + up * height + horizontal * maximum;
     }
+
     return mul( surface.mWorldToLocal, float4( world, 1 ) ).xyz;
 }
 
@@ -270,16 +309,20 @@ float3 GetWaterFftDisplacementLevel( Pointer field, uint sampleOffset, float2 uv
     uint resolution = kWaterFftResolution >> level;
     uint mask = resolution - 1;
     float shift = .5 * ( 1 - float( resolution ) / kWaterFftResolution );
+
     float2 position = frac( uv ) * resolution - shift;
     uint2 lower = uint2( int2( floor( position ) ) ) & mask;
     uint2 upper = ( lower + 1 ) & mask;
     float2 blend = frac( position );
+
     uint offset = GetWaterFftDisplacementPatchOffset( sampleOffset ) + GetWaterFftGradientMipOffset( level );
     BufferReference<float4> values = ( BufferReference<float4> )field;
+
     float3 a = values[offset + lower.y * resolution + lower.x].xyz;
     float3 b = values[offset + lower.y * resolution + upper.x].xyz;
     float3 c = values[offset + upper.y * resolution + lower.x].xyz;
     float3 d = values[offset + upper.y * resolution + upper.x].xyz;
+
     return lerp( lerp( a, b, blend.x ), lerp( c, d, blend.x ), blend.y );
 }
 
@@ -287,19 +330,21 @@ float3 GetWaterFftDisplacement( WaterSurface surface, Pointer field, float2 rest
     float3 displacement = 0;
     for ( uint cascade = 0; cascade < uint( surface.mFft.w ); ++cascade ) {
         float inverseLength = surface.mFft[cascade];
+
         // Geometry resolves the mean height over its cell, shading resolves the
         // smaller pixel footprint, and the remaining slope variance enters GGX.
         // This adapts the hierarchy in Bruneton et al., not their exact BRDF.
         // https://doi.org/10.1111/j.1467-8659.2009.01618.x
-        float lod = clamp( log2( max( footprint * inverseLength * kWaterFftResolution, 1.0 ) ),
-            0.0, float( kWaterFftGradientMipCount - 1 ) );
+        float lod = clamp( log2( max( footprint * inverseLength * kWaterFftResolution, 1.0 ) ), 0.0, float( kWaterFftGradientMipCount - 1 ) );
         uint low = uint( floor( lod ) );
         uint high = min( low + 1, kWaterFftGradientMipCount - 1 );
         uint offset = surface.mSimulation.w + cascade * kWaterFftSampleCount;
+
         float3 value = GetWaterFftDisplacementLevel( field, offset, rest * inverseLength, low );
         if ( high != low ) {
             value = lerp( value, GetWaterFftDisplacementLevel( field, offset, rest * inverseLength, high ), frac( lod ) );
         }
+
         displacement += value;
     }
     return displacement;
@@ -314,6 +359,7 @@ float3 GetWaterGridRest( WaterSurface surface, CameraInfo camera, float2 uv ) {
     if ( ( surface.mGeometry.w & 64u ) != 0 ) {
         return WaterProjectedOceanRest( surface, camera, uv );
     }
+
     float2 rest = uv * surface.mBounds.xy;
     if ( ( surface.mGeometry.w & kWaterAdaptiveGeometry ) != 0 ) {
         float2 centre = clamp( surface.mGeometryLod.xy, float2( 0 ), surface.mBounds.xy );
@@ -321,9 +367,12 @@ float3 GetWaterGridRest( WaterSurface surface, CameraInfo camera, float2 uv ) {
         float2 low = GetWaterAsinh( -centre / radius );
         float2 high = GetWaterAsinh( ( surface.mBounds.xy - centre ) / radius );
         float2 exponent = lerp( low, high, uv );
+
         rest = centre + radius * .5 * ( exp( exponent ) - exp( -exponent ) );
+
         // Keep authored boundaries exact despite cancellation at the endpoints.
         rest = select( uv <= 0, float2( 0 ), select( uv >= 1, surface.mBounds.xy, rest ) );
     }
+
     return float3( rest.x, 0, rest.y );
 }

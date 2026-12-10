@@ -40,6 +40,22 @@ namespace mikoto::material {
     auto GetMaterialSourcePath( const IMaterial& material ) -> const filesystem::Path&;
 
     /**
+     * Finds the shared material folder for a world or prefab without creating it.
+     * @param ownerFile World/prefab path; Play snapshots inside .cache stay in that cache.
+     * @return Assets/Materials in the owning project, or Assets beside a standalone file.
+     */
+    MKT_NODISCARD auto GetMaterialAssetDirectory( const filesystem::Path& ownerFile ) -> filesystem::Path;
+
+    /**
+     * Selects a material's save destination, rehoming old per-world companion assets.
+     * No files are moved or created; existing world references remain readable.
+     * @param material Material being saved; explicit non-companion source paths are retained.
+     * @param ownerFile World/prefab establishing the project asset directory.
+     * @return Existing source, a stable shared path for a legacy asset, or a fresh .mktmtl path.
+     */
+    MKT_NODISCARD auto GetMaterialSavePath( const IMaterial& material, const filesystem::Path& ownerFile ) -> filesystem::Path;
+
+    /**
      * @brief Allocates a material through its concrete copy constructor without retaining the source file.
      * @param material Material to copy.
      * @return An independent material with no assigned file path.

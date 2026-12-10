@@ -28,6 +28,7 @@ MKT_DECLARE_PUSH_CONSTANT( TextDrawParams, parameters );
 
 [shader( "fragment" )]
 float4 main( SlugTextOutput input ) : SV_Target0 {
+    input.mColor = GetTextGraphColor( parameters, input.mGraphRecord, input.mGraphUV, input.mGraphPosition, input.mColor );
     float coverage = SlugRender( curveTextures[NonUniformResourceIndex( input.mTextures.x )],
                                  bandTextures[NonUniformResourceIndex( input.mTextures.y )], input.mTexcoord,
                                  input.mBanding, input.mGlyph );

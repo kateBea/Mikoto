@@ -20,6 +20,7 @@
 #include <Assets/AssetTexture.hh>
 #include <Assets/AssetLoadRegistry.hh>
 
+#include <Material/Material.hh>
 #include <Material/MaterialGraph.hh>
 
 #include <Renderer/Rhi/Texture.hh>
@@ -28,26 +29,47 @@
 
 
 namespace mikoto::editor {
-    /** @brief Shared material authoring canvas. Returns edits without touching rendered materials. */
+    /** Shared material authoring canvas; the owner applies semantic edits to its material. */
     class MaterialGraphEditor final {
     public:
         /** @brief Discards editor-only selection/layout/texture demand when switching assets. */
         auto Reset() -> void;
+        /** Draws canvas actions in the owner's toolbar.
+         * @param graph Document receiving comment groups and canvas commands.
+         * @return True when an action changes the saved document.
+         */
+        auto DrawToolbar( material::MaterialGraph& graph ) -> bool;
         /** @brief Edits connections, values, texture previews and named comment groups. */
-        auto Render( material::MaterialGraph& graph, core::cstr surfaceLabel = nullptr ) -> bool;
+        auto Render( material::MaterialGraph& graph, core::cstr surfaceLabel = nullptr, const material::IMaterial* owner = nullptr ) -> bool;
 
     private:
+        auto DrawNodeSearch( material::MaterialGraph& graph ) -> bool;
+        auto DrawFeatureParameters( material::MaterialNode& node, const material::IMaterial* owner ) -> bool;
+        auto DrawTexturePreview( material::NodeID node, eastl::string_view binding, const filesystem::Path& path,
+            renderer::rhi::TextureHandle resident = {}, bool committed = true ) -> void;
+        auto DrawFeatureTexturePreviews( material::NodeID node, const YAML::Node& values,
+            const eastl::string& binding, const material::IMaterial* owner, bool committed ) -> void;
+        auto DrawColorPopup( material::MaterialGraph& graph ) -> bool;
+
         imgui::NodeEditorContext mContext{};
+        imgui::GraphNodeSearch mNodeSearch{};
+        material::NodeID mColorNode{ material::kInvalidNodeID };
+        material::PinID mColorPin{ material::kInvalidPinID };
+        bool mOpenColorPopup{};
+        eastl::vector<eastl::string> mColorPropertyPath{};
+        struct FeatureParameters {
+            eastl::string mSource{};
+            YAML::Node mValues{};
+        };
+        eastl::unordered_map<material::NodeID, FeatureParameters> mFeatures{};
         struct TexturePreview {
+            filesystem::Path mPath{};
             asset::AssetHandle<asset::Texture> mRequest{};
             eastl::string mError{};
         };
-        eastl::unordered_map<material::NodeID, TexturePreview> mTextures{};
+        eastl::unordered_map<material::NodeID, eastl::unordered_map<eastl::string, TexturePreview>> mTextures{};
         bool mRestoreLayout{ true };
         material::NodeID mRenamingNode{};
-        eastl::string mStatus{};
-        eastl::string mGeneratedYaml{};
-        bool mShowGeneratedYaml{};
     };
 }// namespace mikoto::editor
 #endif

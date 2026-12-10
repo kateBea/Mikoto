@@ -58,6 +58,7 @@ static const uint kGeometryMeshDispatchLimit = 65535;
 static const uint kGeometryMeshTaskGroupSize = 32;
 static const uint kGeometryMeshCullCompute = 1;
 static const uint kGeometryMeshCullTask = 2;
+
 // Native direct counts follow the two 64-bit addresses and two scratch indices.
 static const uint kGeometryMeshDirectArgumentsOffset = 112;
 
@@ -80,9 +81,10 @@ struct GeometryMeshWork {
     MeshletDescription mMeshlet;
     uint mInstance;
     uint mPart;
+    uint mDrawIndex;
 };
 
-GeometryMeshWork GetGeometryMeshWork( GeometryMeshDrawRecord record, uint group ) {
+GeometryMeshWork GetGeometryMeshDrawWork( GeometryMeshDrawRecord record, uint group ) {
     GeometryMeshWork work = {};
     uint localJob = record.mCullingMode == kGeometryMeshCullCompute ?
         ( ( BufferReference<uint> )record.mVisibleJobs )[group] : group;
@@ -90,13 +92,18 @@ GeometryMeshWork GetGeometryMeshWork( GeometryMeshDrawRecord record, uint group 
     bool multipleCommands = ( record.mFlags & kGeometryMeshMultiDrawBit ) != 0;
     uint instance = uint( job / record.mJobsPerInstance );
     uint drawIndex = record.mDrawIndex + ( multipleCommands ? instance : 0 );
+    work.mDrawIndex = drawIndex;
     work.mDraw = ( ( BufferReference<DrawIndexedIndirectCommand> )record.mDrawCommands )[drawIndex];
     work.mInstance = work.mDraw.mFirstInstance + ( multipleCommands ? 0 : instance );
     work.mPart = uint( job % record.mJobsPerInstance );
+    return work;
+}
+
+void PrepareGeometryMeshlet( GeometryMeshDrawRecord record, inout GeometryMeshWork work ) {
     // Batching preserves each source command's GPU visibility. A rejected job
     // emits no vertices even on direct/shadow paths which bypass compaction.
     if ( work.mDraw.mInstanceCount == 0 ) {
-        return work;
+        return;
     }
     if ( record.mTriangleStride == 0 ) {
         // Non-meshlet fallback for an incomplete triangle-list index stream.
@@ -111,6 +118,11 @@ GeometryMeshWork GetGeometryMeshWork( GeometryMeshDrawRecord record, uint group 
     else {
         work.mMeshlet = ( ( BufferReference<MeshletDescription> )record.mMeshlets )[work.mPart];
     }
+}
+
+GeometryMeshWork GetGeometryMeshWork( GeometryMeshDrawRecord record, uint group ) {
+    GeometryMeshWork work = GetGeometryMeshDrawWork( record, group );
+    PrepareGeometryMeshlet( record, work );
     return work;
 }
 
@@ -152,32 +164,6 @@ bool IsGeometryMeshJobVisible( GeometryMeshDrawRecord record, uint job ) {
     record.mCullingMode = 0;
     GeometryMeshWork work = GetGeometryMeshWork( record, job );
     return IsGeometryMeshWorkVisible( record, work );
-}
-
-bool IsGeometryMeshLightVisible( GeometryMeshDrawRecord record, GeometryMeshWork work, float4x4 viewProjection ) {
-    if ( work.mDraw.mInstanceCount == 0 ) {
-        return false;
-    }
-
-    if ( record.mTriangleStride == 0 ) {
-        return true;
-    }
-
-    MeshGeometryInfo mesh = LoadMeshGeometry( record.mGeometry, work.mInstance );
-    if ( !CanCullMeshlet( mesh ) ) {
-        return true;
-    }
-
-    // Shadow visibility is evaluated in this light/face/cascade. Camera Hi-Z
-    // cannot reject a caster which can shadow something inside the camera view.
-    OcclusionBounds bounds = GetMeshletBounds( mesh, work.mMeshlet );
-    
-    // Slang indexes matrix rows; unlike GLM column indexing on the CPU,
-    // extracting clip planes here must not transpose the view-projection.
-    float4x4 rows = viewProjection;
-    return IsMeshletInsidePlane( bounds, rows[3] + rows[0] ) && IsMeshletInsidePlane( bounds, rows[3] - rows[0] ) &&
-        IsMeshletInsidePlane( bounds, rows[3] + rows[1] ) && IsMeshletInsidePlane( bounds, rows[3] - rows[1] ) &&
-        IsMeshletInsidePlane( bounds, rows[2] ) && IsMeshletInsidePlane( bounds, rows[3] - rows[2] );
 }
 
 #endif

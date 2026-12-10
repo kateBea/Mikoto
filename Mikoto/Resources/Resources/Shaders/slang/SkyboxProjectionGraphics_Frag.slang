@@ -19,11 +19,14 @@
 
 #include "base/Base.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/MaterialGraph_Helpers.slang"
 
 struct DrawParams {
     uint mSamplerID;
     uint mTextureID;
     uint mDimension;
+    uint mFace;
+    uint64_t mGraph;
 };
 
 MKT_DECLARE_SAMPLERS samplers;
@@ -35,5 +38,23 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
     // Framebuffer coordinates give top-left UVs regardless of the backend's
     // clip-space Y convention. The input is already a cube face, not a panorama.
     float2 uv = position.xy / float( parameters.mDimension );
-    return float4( textures[parameters.mTextureID].SampleLevel( samplers[parameters.mSamplerID], uv, 0.0 ).rgb, 1.0 );
+    float2 p = uv * 2 - 1;
+    float3 direction;
+    switch ( parameters.mFace ) {
+        case 0: direction = float3( 1, -p.y, -p.x ); break;
+        case 1: direction = float3( -1, -p.y, p.x ); break;
+        case 2: direction = float3( p.x, 1, p.y ); break;
+        case 3: direction = float3( p.x, -1, -p.y ); break;
+        case 4: direction = float3( p.x, -p.y, 1 ); break;
+        default: direction = float3( -p.x, -p.y, -1 ); break;
+    }
+    direction = normalize( direction );
+    float4 color = float4( textures[parameters.mTextureID].SampleLevel( samplers[parameters.mSamplerID], uv, 0.0 ).rgb, 1 );
+    MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, direction, direction, color );
+    graphInput.mNormalDx = ddx( direction );
+    graphInput.mNormalDy = ddy( direction );
+    graphInput.mUvDx = ddx( uv );
+    graphInput.mUvDy = ddy( uv );
+    return ApplyMaterialGraphColor( color, EvaluateMaterialGraph(
+        LoadBufferValue<MaterialGraphBinding>( parameters.mGraph, 0 ), graphInput, samplers[parameters.mSamplerID] ) );
 }

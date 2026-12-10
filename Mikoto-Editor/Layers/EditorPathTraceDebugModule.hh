@@ -18,7 +18,7 @@
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
 
@@ -27,7 +27,7 @@
 
 namespace mikoto::editor {
     // A self-contained Cornell room using the same module as the editor renderer.
-    class EditorPathTraceDebugModule final : public core::ILayer {
+    class EditorPathTraceDebugModule final : public engine::ILayer {
     public:
         EditorPathTraceDebugModule();
         auto OnCreate() -> void override;

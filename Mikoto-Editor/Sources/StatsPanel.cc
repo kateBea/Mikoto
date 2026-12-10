@@ -197,11 +197,11 @@ namespace mikoto::editor {
             mSnapshot.streamingOverBudget = streaming.mOverBudget;
         }
 
-        mSnapshot.cpu = SystemStats::Get()->GetCpuName();
-        mSnapshot.cpuPercent = SystemStats::Get()->GetCpuUsage();
-        mSnapshot.totalRam = SystemStats::Get()->GetTotalRam();
-        mSnapshot.availableRam = SystemStats::Get()->GetFreeRam();
-        mSnapshot.processRam = SystemStats::Get()->GetProcessRamUsage();
+        mSnapshot.cpu = core::SystemStats::Get()->GetCpuName();
+        mSnapshot.cpuPercent = core::SystemStats::Get()->GetCpuUsage();
+        mSnapshot.totalRam = core::SystemStats::Get()->GetTotalRam();
+        mSnapshot.availableRam = core::SystemStats::Get()->GetFreeRam();
+        mSnapshot.processRam = core::SystemStats::Get()->GetProcessRamUsage();
         mSnapshot.uptime = core::TimeService::Get()->GetTime();
 
         const auto* apiName{ GetGraphicsApiName( RenderSystem::Get()->GetActiveGraphicsApi() ) };

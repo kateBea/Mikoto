@@ -91,6 +91,7 @@ namespace mikoto::editor {
             ComponentMenuItem<scene::FogComponent>( *entity, filter, "Fog", "component_menu_fog" );
             ComponentMenuItem<scene::CloudComponent>( *entity, filter, "Cloud", "volume_cloud" );
             ComponentMenuItem<scene::WaterRenderComponent>( *entity, filter, "Water", "component_menu_water" );
+            ComponentMenuItem<scene::WaterInteractorComponent>( *entity, filter, "Water interactor" );
             ComponentMenuItem<scene::WaterSimulationComponent>( *entity, filter, "Water simulation", "water_simulation" );
             ComponentMenuItem<scene::TextureRenderComponent>( *entity, filter, "Texture Render", "component_menu_texture_render" );
             ComponentMenuItem<scene::ParticleSimulatorComponent>( *entity, filter, "Particle effect", "particle_effect_asset" );

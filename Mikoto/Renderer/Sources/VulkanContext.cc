@@ -81,7 +81,7 @@ namespace mikoto::renderer::vulkan {
         // https://docs.vulkan.org/samples/latest/samples/performance/swapchain_images/README.html
         mMaxFramesInFlight = kMaxFramesInFlight;
 
-        // TODO: NBo pulling this from environment variables or at least give a default value.
+        // TODO: No pulling this from environment variables or at least give a default value.
         const eastl::string deviceTypeString{ core::CVarRegistry::Get()->GetValue<eastl::string>( "device_type" ) };
         const renderer::rhi::GpuDeviceType deviceType{ rhi::InferGpuDeviceType( deviceTypeString ) };
 
@@ -146,7 +146,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Context::SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void {
-        MKT_BEGIN_PROFILER();
         mPresentTarget = texture;
     }
 
@@ -287,14 +286,14 @@ namespace mikoto::renderer::vulkan {
 
             const renderer::rhi::TextureSlice srcSlice{
                 .mWidth = ( core::u32 )mPresentTarget->GetWidth(),
-                    .mHeight = ( core::u32 )mPresentTarget->GetHeight(),
-                        .mDepth = 1
+                .mHeight = ( core::u32 )mPresentTarget->GetHeight(),
+                .mDepth = 1
             };
 
             const renderer::rhi::TextureSlice dstSlice{
                 .mWidth = ( core::u32 )currentSwapChainImage->GetWidth(),
-                    .mHeight = ( core::u32 )currentSwapChainImage->GetHeight(),
-                        .mDepth = 1
+                .mHeight = ( core::u32 )currentSwapChainImage->GetHeight(),
+                .mDepth = 1
             };
 
             mCommandList->SetBarrier( rhi::BarrierDescription{}
@@ -323,9 +322,7 @@ namespace mikoto::renderer::vulkan {
                         .mLayout = rhi::TextureLayoutBits::CopyDest,
                     } ) ) );
 
-            mCommandList->Copy(
-                mPresentTarget.GetPtr(), srcSlice,
-                currentSwapChainImage.GetPtr(), dstSlice );
+            mCommandList->Copy( mPresentTarget.GetPtr(), srcSlice, currentSwapChainImage.GetPtr(), dstSlice );
 
             mCommandList->SetBarrier( rhi::BarrierDescription{}
                 .AddTexture( rhi::GetTextureBarrier(

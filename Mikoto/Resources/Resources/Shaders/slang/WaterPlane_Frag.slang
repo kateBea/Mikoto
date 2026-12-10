@@ -36,11 +36,12 @@ MKT_DECLARE_SAMPLERS samplers;
 
 #include "base/MediumLighting_Helpers.slang"
 #include "base/WaterMedium_Helpers.slang"
+#include "base/WaterRefraction_Helpers.slang"
+#include "base/WaterRefractionFrame_Helpers.slang"
+#include "base/WaterRefractionLayer_Helpers.slang"
 
 // Copied/adapted from the engine's PBR equations. Water and glass have no metallic
 // lobe: F0 comes from the air/material IOR ratio, not hardcoded 4% reflectance.
-// Refraction validates all four footprint corners independently of wave-normal filtering.
-static const uint kWaterRefractionTapCount = 4;
 
 float WaterFresnel( float cosine, float f0 ) {
     return f0 + ( 1 - f0 ) * pow( 1 - saturate( cosine ), 5.0 );
@@ -72,37 +73,8 @@ float3 WaterDirect( float3 n, float3 v, float3 l, float3 radiance,
     return radiance * nl * ( body + specular );
 }
 
-// Wicked oceanSurfacePS.hlsl: validate full distortion first, attenuate it by
-// water depth, and fall back to the undistorted pixel at foreground silhouettes.
-// Reconstruct an opaque depth sample and reject it when it lies in front of the water
-// interface. Refraction must not pull foreground geometry into the underwater background.
-bool WaterReadBottom( Texture2D depth, CameraInfo camera, WaterSurface surface,
-    float2 uv, float waterViewDepth, out float3 point, out float gap ) {
-    point = 0;
-    gap = 1e20;
-    if ( any( uv < 0 ) || any( uv > 1 ) ) {
-        return false;
-    }
-    uint width;
-    uint height;
-    depth.GetDimensions( width, height );
-    int2 pixel = clamp( int2( uv * float2( width, height ) ), int2( 0 ), int2( width, height ) - 1 );
-    float raw = depth.Load( int3( pixel, 0 ) ).r;
-    if ( raw >= 1 ) {
-        return false;
-    }
-    float4 view = mul( camera.mInverseProjection, float4( uv * float2( 2, -2 ) + float2( -1, 1 ), raw, 1 ) );
-    if ( abs( view.w ) < 1e-8 ) {
-        return false;
-    }
-    view /= view.w;
-    point = camera.mViewPosition.xyz + mul( transpose( ( float3x3 )camera.mViewMatrix ), view.xyz );
-    gap = -view.z - waterViewDepth;
-    return gap >= -.01 && WaterDepth( surface, point ) >= -.02;
-}
-
 // Find a depth-valid refracted background sample and estimate its underwater path length.
-// Roughness widens the sample footprint while shoreline validation limits silhouette leaks.
+// Both ordinary transmission and screen-ray hits use the same foreground-safe filtering.
 float3 WaterTransmission( WaterVaryings input, CameraInfo camera, WaterSurface surface,
     float3 normal, float roughness, inout float pathLength, out float depthBelow,
     out float3 bottom, out float shoreGap ) {
@@ -114,63 +86,51 @@ float3 WaterTransmission( WaterVaryings input, CameraInfo camera, WaterSurface s
     }
     Texture2D background = textures[parameters.mSceneColor];
     Texture2D depth = textures[parameters.mSceneDepth];
-    SamplerState sampler = samplers[parameters.mScreenSampler];
     uint width;
     uint height;
     background.GetDimensions( width, height );
-    float2 dimensions = float2( width, height );
-    float2 originalUv = input.mPosition.xy / dimensions;
+    uint2 dimensions = uint2( width, height );
+    float2 originalUv = input.mPosition.xy / float2( dimensions );
     float3 relative = input.mWorldPosition - camera.mViewPosition.xyz;
     float waterViewDepth = -mul( ( float3x3 )camera.mViewMatrix, relative ).z;
-    float3 originalBottom;
-    bool originalValid = WaterReadBottom( depth, camera, surface, originalUv, waterViewDepth, originalBottom, shoreGap );
-    if ( originalValid ) {
-        bottom = originalBottom;
+    WaterRefractionSample original = WaterSampleRefraction( background, depth, camera, surface, originalUv, dimensions, waterViewDepth );
+    shoreGap = original.mGap;
+    if ( original.mBottomCoverage > 0 ) {
+        bottom = original.mBottom;
+        depthBelow = max( dot( input.mWorldPosition - bottom, WaterUp( surface ) ), 0.0 );
     }
 
-    float3 slope = normal - WaterUp( surface ) * dot( normal, WaterUp( surface ) );
-    float2 distortion = mul( ( float3x3 )camera.mViewMatrix, slope ).xy * float2( .1, -.1 );
-    float2 uv = originalUv;
-    float3 candidate;
-    float gap;
-    // Check nearby opaque samples before accepting full perturbation. Wicked's
-    // reversed-depth max search becomes a foreground validity test in Mikoto.
-    bool valid = true;
-    const float2 offsets[kWaterRefractionTapCount] = { float2( -1, -1 ), float2( 1, -1 ), float2( -1, 1 ), float2( 1, 1 ) };
-    for ( uint tap = 0; tap < kWaterRefractionTapCount; ++tap ) {
-        valid = WaterReadBottom( depth, camera, surface, originalUv + distortion + offsets[tap] / dimensions,
-                    waterViewDepth, candidate, gap ) &&
-                valid;
-    }
-    if ( valid ) {
-        float shallow = 1 - exp( -max( WaterDepth( surface, candidate ), 0.0 ) );
-        float2 perturbed = originalUv + distortion * shallow;
-        if ( WaterReadBottom( depth, camera, surface, perturbed, waterViewDepth, candidate, gap ) ) {
-            uv = perturbed;
-            bottom = candidate;
-            originalValid = true;
-        }
-    }
-    if ( originalValid ) {
+    // Attenuate from the undisplaced water-to-bottom depth BEFORE checking the
+    // target. Testing the full offset first dilates foreground silhouettes even
+    // when the shallow-water offset would never have reached that character.
+    float2 distortion = WaterRefractionOffset( camera, surface, normal, depthBelow );
+    float2 uv;
+    WaterRefractionSample sample = WaterResolveRefraction( background, depth, camera, surface,
+        originalUv, distortion, dimensions, waterViewDepth, original, uv );
+    if ( sample.mBottomCoverage > 0 ) {
+        bottom = sample.mBottom;
         depthBelow = max( dot( input.mWorldPosition - bottom, WaterUp( surface ) ), 0.0 );
     }
     if ( ( surface.mGeometry.w & kWaterDepthRefraction ) != 0 ) {
-        pathLength = originalValid ? min( length( bottom - input.mWorldPosition ), surface.mBounds.z * 5 ) : surface.mBounds.z;
+        bool validBottom = sample.mBottomCoverage > 0 || original.mBottomCoverage > 0;
+        pathLength = validBottom ? min( length( bottom - input.mWorldPosition ), surface.mBounds.z * 5 ) : surface.mBounds.z;
     }
 
-    // Roughness taps use the same foreground rejection as the centre sample.
-    float2 blur = roughness * roughness * 4 / dimensions;
-    float3 result = 0;
-    float total = 0;
-    for ( uint tap = 0; tap < kWaterRefractionTapCount; ++tap ) {
-        float2 delta = tap < 2 ? float2( ( tap == 0 ? 1 : -1 ) * blur.x, 0 ) : float2( 0, ( tap == 2 ? 1 : -1 ) * blur.y );
-        float2 sampleUv = clamp( uv + delta, .5 / dimensions, 1 - .5 / dimensions );
-        if ( WaterReadBottom( depth, camera, surface, sampleUv, waterViewDepth, candidate, gap ) || !originalValid ) {
-            result += background.SampleLevel( sampler, sampleUv, 0 ).rgb;
-            total += 1;
+    float3 result = sample.mRadiance;
+    float total = sample.mCoverage > 0 ? 1 : 0;
+    float blur = roughness * roughness * kWaterRefractionBlurPixels;
+    // One bilinear footprint already filters subpixel roughness. Wider footprints
+    // retain the centre and reject foreground separately for each additional tap.
+    if ( blur > .5 ) {
+        for ( uint tap = 0; tap < kWaterRefractionTapCount; ++tap ) {
+            float2 delta = tap < 2 ? float2( ( tap == 0 ? 1 : -1 ) * blur, 0 ) : float2( 0, ( tap == 2 ? 1 : -1 ) * blur );
+            WaterRefractionSample filtered = WaterSampleRefraction( background, depth, camera, surface,
+                uv + delta / float2( dimensions ), dimensions, waterViewDepth );
+            result += filtered.mRadiance * filtered.mCoverage;
+            total += filtered.mCoverage;
         }
     }
-    return total > 0 ? result / total : background.SampleLevel( sampler, uv, 0 ).rgb;
+    return total > 0 ? result / total : float3( .12, .17, .22 );
 }
 
 // Cords (2007) separates the parts of objects on either side of the water:
@@ -282,7 +242,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float3 tangentZ;
     float2 restDx = ddx( input.mRestPosition );
     float2 restDy = ddy( input.mRestPosition );
-    float2 slopeVariance;
+    float3 slopeVariance;
     if ( surface.mSimulation.z == kWaterSimulationFft ) {
         GetWaterFftNormalTangents( surface, parameters.mFftGradients, input.mRestPosition,
             restDx, restDy, tangentX, tangentZ, slopeVariance );
@@ -315,6 +275,25 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     }
     tangentX = float3( 1, 0, 0 ) + ( tangentX - float3( 1, 0, 0 ) ) * weight + displacement * gradient.x;
     tangentZ = float3( 0, 0, 1 ) + ( tangentZ - float3( 0, 0, 1 ) ) * weight + displacement * gradient.y;
+    tangentX.y += ( WaterInteractionHeight( surface, input.mRestPosition + float2( step.x, 0 ) ) -
+        WaterInteractionHeight( surface, input.mRestPosition - float2( step.x, 0 ) ) ) / ( 2 * step.x );
+    tangentZ.y += ( WaterInteractionHeight( surface, input.mRestPosition + float2( 0, step.y ) ) -
+        WaterInteractionHeight( surface, input.mRestPosition - float2( 0, step.y ) ) ) / ( 2 * step.y );
+    // Texture normals add optional high-frequency art direction; FFT/local waves
+    // still provide the geometric surface. Samples use the physical rest plane.
+    if ( surface.mArtTextures.y != 0xffffffffu ) {
+        float2 axisScale = float2( length( mul( ( float3x3 )surface.mWorld, float3( 1, 0, 0 ) ) ),
+            length( mul( ( float3x3 )surface.mWorld, float3( 0, 0, 1 ) ) ) );
+        float2 metres = input.mRestPosition * axisScale;
+        float2 uv = ( metres - surface.mArtScroll.xy * surface.mBounds.w ) * surface.mArtSettings.z;
+        float3 detail = textures[surface.mArtTextures.y].Sample( samplers[surface.mArtTextures.z], uv ).xyz * 2 - 1;
+        float verticalScale = length( mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) ) );
+        // A tangent normal's XY is the negative height gradient. Convert that
+        // world-space tilt back to local derivatives under nonuniform actor scale.
+        float2 slope = -detail.xy / max( detail.z, .2 ) * surface.mArtSettings.w * axisScale / max( verticalScale, .0001 );
+        tangentX.y += slope.x;
+        tangentZ.y += slope.y;
+    }
     float3 worldX = mul( ( float3x3 )surface.mWorld, tangentX );
     float3 worldZ = mul( ( float3x3 )surface.mWorld, tangentZ );
     float3 n = cross( worldZ, worldX );
@@ -343,21 +322,31 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float thickness = surface.mOptics.z;
     // Account only for slope variation actually removed by normal filtering;
     // a flat field keeps its authored roughness at every distance. Convert local
-    // vertical slopes to world slope units before adapting variance to diagonal anisotropic
-    // GGX alpha^2 (perceptual roughness^4), rather than using a distance floor.
+    // vertical slopes to world slope units before adapting the full covariance to
+    // anisotropic GGX alpha^2 (perceptual roughness^4), rather than using a distance floor.
     float3 verticalAxis = mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) );
     float3 horizontalX = mul( ( float3x3 )surface.mWorld, float3( 1, 0, 0 ) );
     float3 horizontalZ = mul( ( float3x3 )surface.mWorld, float3( 0, 0, 1 ) );
     float verticalScaleSquared = dot( verticalAxis, verticalAxis );
     float2 horizontalScaleSquared = float2( dot( horizontalX, horizontalX ), dot( horizontalZ, horizontalZ ) );
-    float2 filteredVariance = slopeVariance * verticalScaleSquared / max( horizontalScaleSquared, 1e-8 ) * weight * weight;
+    float3 filteredVariance = slopeVariance * verticalScaleSquared /
+        max( float3( horizontalScaleSquared, sqrt( horizontalScaleSquared.x * horizontalScaleSquared.y ) ), 1e-8 ) * weight * weight;
     float roughness = surface.mColorRoughness.a;
     float alphaSquared = roughness * roughness * roughness * roughness;
-    float2 waterAlpha = sqrt( saturate( alphaSquared + filteredVariance ) );
+    // Diagonalize the positive-semidefinite covariance and align the highlight
+    // frame with its principal directions, including rotated/nonuniformly scaled water.
+    float angle = .5 * atan2( 2 * filteredVariance.z, filteredVariance.x - filteredVariance.y );
+    float separation = length( float2( filteredVariance.x - filteredVariance.y, 2 * filteredVariance.z ) );
+    float2 principalVariance = max( .5 * float2( filteredVariance.x + filteredVariance.y + separation,
+        filteredVariance.x + filteredVariance.y - separation ), 0 );
+    float2 waterAlpha = sqrt( saturate( alphaSquared + principalVariance ) );
     roughness = sqrt( sqrt( .5 * dot( waterAlpha, waterAlpha ) ) );
     float3 frameX = worldX - n * dot( n, worldX );
     frameX *= rsqrt( max( dot( frameX, frameX ), 1e-10 ) );
     float3 frameZ = cross( frameX, n );
+    float3 unrotatedX = frameX;
+    frameX = cos( angle ) * unrotatedX + sin( angle ) * frameZ;
+    frameZ = -sin( angle ) * unrotatedX + cos( angle ) * frameZ;
     float3 tint = surface.mColorRoughness.rgb;
     float ratio = ( ior - 1 ) / ( ior + 1 );
     float f0 = ratio * ratio;
@@ -379,23 +368,26 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         // cubemap along that ray forms Snell's compressed window even when the
         // sky lies outside the original viewport. Waves distort its boundary.
         // https://graphics.unizar.es/projects/EG24Underwater/
-        behind = underside ? WaterRefractedSky( refracted, camera, roughness )
-            : WaterTransmission( input, camera, surface, n, roughness, pathLength, depthBelow, bottom, shoreGap );
-        if ( ( surface.mGeometry.w & kWaterScreenRefraction ) != 0 ) {
+        bool layerReady = ( surface.mGeometry.w & kWaterScreenRefraction ) != 0 &&
+            all( surface.mRefractionTextures != 0xffffffffu );
+        if ( !underside && layerReady ) {
+            CameraInfo refractionCamera = GetWaterRefractionCamera( camera );
+            behind = WaterLayerTransmission( textures[NonUniformResourceIndex( surface.mRefractionTextures.x )],
+                textures[NonUniformResourceIndex( surface.mRefractionTextures.y )], refractionCamera, surface,
+                input.mWorldPosition, refracted, roughness, pathLength, depthBelow, bottom, shoreGap );
+        }
+        else {
+            // During asynchronous graph allocation, ordinary transmission remains
+            // usable. Above-water refraction never traces the foreground image.
+            behind = underside ? WaterRefractedSky( refracted, camera, roughness )
+                : WaterTransmission( input, camera, surface, n, roughness, pathLength, depthBelow, bottom, shoreGap );
+        }
+        if ( underside && ( surface.mGeometry.w & kWaterScreenRefraction ) != 0 ) {
             WaterScreenHit hit;
             float3 hitWorld;
             if ( GetWaterSceneHit( input, camera, surface, n, refracted, -1, hit, hitWorld ) ) {
-                // GPU Gems 2 ch.19: sample a pre-water scene image, accepting
-                // only depth-valid coverage. Here a refracted ray finds the UV
-                // instead of applying an arbitrary full-screen wobble.
-                // https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation
                 float3 scene = textures[parameters.mSceneColor].SampleLevel( samplers[parameters.mScreenSampler], hit.mUv, 0 ).rgb;
                 behind = lerp( behind, scene, hit.mConfidence );
-                if ( !underside ) {
-                    pathLength = lerp( pathLength, hit.mDistance, hit.mConfidence );
-                    bottom = lerp( bottom, hitWorld, hit.mConfidence );
-                    depthBelow = max( dot( input.mWorldPosition - bottom, WaterUp( surface ) ), 0.0 );
-                }
             }
         }
     }
@@ -418,6 +410,14 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         foam = WickedWaterFoam( saturate( coverage ), input.mRestPosition, surface.mBounds.w, footprint );
     }
     float3 mediumRadiance = 0;
+    if ( surface.mArtTextures.x != 0xffffffffu ) {
+        float2 metres = input.mRestPosition * float2( length( mul( ( float3x3 )surface.mWorld, float3( 1, 0, 0 ) ) ),
+            length( mul( ( float3x3 )surface.mWorld, float3( 0, 0, 1 ) ) ) );
+        float2 uv = ( metres - surface.mArtScroll.xy * surface.mBounds.w ) * surface.mArtSettings.x;
+        float mask = textures[surface.mArtTextures.x].Sample( samplers[surface.mArtTextures.z], uv ).r;
+        foam *= lerp( 1.0, pow( saturate( mask ), surface.mArtSettings.y ), surface.mArtScroll.z );
+    }
+
     float3 causticLight = 0;
 
     float3 color = float3( 0 );
@@ -506,6 +506,23 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     }
     float3 reflectedDirection = reflect( -v, n );
     float3 reflectedRadiance = WaterEnvironmentRadiance( reflectedDirection, roughness );
+    if ( ( surface.mGeometry.w & kWaterDistantReflectionFilter ) != 0 && max( principalVariance.x, principalVariance.y ) > .00001 ) {
+        // A bounded five-point integration filters the environment in slope space.
+        // Use the authored roughness for each tap: unresolved slope variance must
+        // not be counted again through the isotropic prefilter mip.
+        // Bruneton et al., sections 4-5: https://anato-data.inrialpes.fr/Publications/2010/BNH10/article.pdf
+        float authoredRoughness = surface.mColorRoughness.a;
+        reflectedRadiance = .5 * WaterEnvironmentRadiance( reflectedDirection, authoredRoughness );
+        for ( uint axis = 0; axis < 2; ++axis ) {
+            float3 direction = axis == 0 ? frameX : frameZ;
+            float deviation = 2 * sqrt( principalVariance[axis] );
+            for ( uint sign = 0; sign < 2; ++sign ) {
+                float3 sampleNormal = normalize( n + direction * deviation * ( sign == 0 ? -1 : 1 ) );
+                sampleNormal -= 2 * min( dot( sampleNormal, v ), 0.0 ) * v;
+                reflectedRadiance += .125 * WaterEnvironmentRadiance( reflect( -v, sampleNormal ), authoredRoughness );
+            }
+        }
+    }
     float screenReflectionWeight = 1 - smoothstep( kWaterScreenRoughFadeStart, kWaterScreenRoughFadeEnd, roughness );
     if ( ( surface.mGeometry.w & kWaterScreenReflections ) != 0 && screenReflectionWeight > 0 && reflectionWeight > 0 ) {
         WaterScreenHit hit;

@@ -26,6 +26,7 @@
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
+#include "base/WaterRefractionFrame_Helpers.slang"
 #include "base/Clouds_Helpers.slang"
 #include "base/ClusteringLights_Helpers.slang"
 #include "base/Fog_Helpers.slang"
@@ -559,12 +560,13 @@ float LightShadow( LightInfo light, float3 world, float3 normal, float viewDepth
                                                                      : normalize( light.mPosition.xyz - world );
     float bias = record.mBias.x + record.mBias.y * ( 1 - saturate( abs( dot( normal, toLight ) ) ) );
     if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
-        float contact = record.TextureID( kDirectionalReceiverSlot ) == 0xffffffffu ? 1 :
+        bool cameraReceiver = ( parameters.mPrefilterMipLevelsAndSkybox & kPbrWaterRefractionPass ) == 0;
+        float contact = !cameraReceiver || record.TextureID( kDirectionalReceiverSlot ) == 0xffffffffu ? 1 :
             GrassContactVisibility( textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )], screenPosition, false );
         // Tardif's filtered visibility applies only to the camera-depth receiver.
         // Transparent layers and uncovered MSAA samples retain per-surface shadow comparisons.
         // https://alextardif.com/shadowmapping.html
-        if ( record.TextureID( kDirectionalVisibilitySlot ) != 0xffffffffu && record.TextureID( kDirectionalReceiverSlot ) != 0xffffffffu ) {
+        if ( cameraReceiver && record.TextureID( kDirectionalVisibilitySlot ) != 0xffffffffu && record.TextureID( kDirectionalReceiverSlot ) != 0xffffffffu ) {
             int2 pixel = int2( screenPosition.xy );
             float depth = textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )].Load( int3( pixel, 0 ) ).r;
             if ( abs( depth - screenPosition.z ) <= 2e-6 ) {
@@ -682,6 +684,11 @@ FSOutput main( FSInput input ) {
     receiverNormal = receiverNormalLength > 1e-12 ? receiverNormal / receiverNormalLength : normalize( input.mNormal );
 
     float3 flatNormal = SurfaceFaceNormal( ddx( input.mFragmentWorldPos ), ddy( input.mFragmentWorldPos ), input.mNormal );
+    bool waterRefraction = ( parameters.mPrefilterMipLevelsAndSkybox & kPbrWaterRefractionPass ) != 0;
+    if ( waterRefraction ) {
+        float4 plane = buffers[parameters.mRayIndirect].LoadByteOffset<float4>( 0 );
+        ClipWaterRefraction( input.mFragmentWorldPos, plane );
+    }
     if ( MaterialBackfaceDiscard( input.mFaceFlags, input.mIsFrontFace ) ) {
         discard;
     }
@@ -689,7 +696,7 @@ FSOutput main( FSInput input ) {
     uint shadingModel = uint( material.mSubsurface.z );
     // Ray lighting currently evaluates only the base PBR BRDF. These models
     // retain raster lights/shadows and IBL instead of silently losing their lobes.
-    bool useRayLighting = !SurfaceRasterModel( shadingModel ) && shadingModel != 5;
+    bool useRayLighting = !waterRefraction && !SurfaceRasterModel( shadingModel ) && shadingModel != 5;
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCameraPtr )[0];
 
     // Fetch textures and samplers as needed, based on the material properties
@@ -700,6 +707,13 @@ FSOutput main( FSInput input ) {
     Texture2D brdfLUT = textures2D[parameters.mBrdfColorTargetID];
 
     SamplerState samplerBasic = samplers[parameters.mSamplerBasicID];// Normal 2D samplers
+
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mTexCoord0, input.mFragmentWorldPos,
+        normalize( input.mNormal ), float4( input.mVertexColor ), uv0Dx, uv0Dy,
+        ddx( input.mFragmentWorldPos ), ddy( input.mFragmentWorldPos ) );
+    MaterialGraphResult graphResult = EvaluateMaterialGraph( material.mGraph, graphInput, samplerBasic );
+    ApplySurfaceGraphFactors( material, graphResult );
+    graphResult.mMask &= material.mGraph.mConnectedMask;
 
     float3 heightDu = 0;
     float3 heightDv = 0;
@@ -782,6 +796,11 @@ FSOutput main( FSInput input ) {
 
     baseColor.rgb *= GetSurfaceGradientTint( material, input.mTexCoord0, input.mFragmentWorldPos );
     baseColor *= float4( input.mVertexColor );
+    // Explicit graph outputs already include any requested vertex-color node.
+    baseColor = ApplyMaterialGraphColor( baseColor, graphResult );
+    if ( ( graphResult.mMask & GraphOpacity ) != 0 ) {
+        baseColor.a = saturate( graphResult.mColorOpacity.a );
+    }
     baseColor.a = saturate( baseColor.a );
     // Opaque BLEND pixels were depth-tested with the opaque scene. Shade them
     // there once; only fractional coverage belongs in the sorted blend pass.
@@ -809,6 +828,12 @@ FSOutput main( FSInput input ) {
             perceptualRoughness = clamp( perceptualRoughness, MIN_ROUGHNESS, 1.0 );
             metallic = clamp( metallic, 0.0, 1.0 );
         }
+    }
+    if ( ( graphResult.mMask & GraphMetallic ) != 0 && ( material.mGraph.mConnectedMask & GraphMetallic ) != 0 ) {
+        metallic = saturate( graphResult.mSurface.x );
+    }
+    if ( ( graphResult.mMask & GraphRoughness ) != 0 && ( material.mGraph.mConnectedMask & GraphRoughness ) != 0 ) {
+        perceptualRoughness = clamp( graphResult.mSurface.y, MIN_ROUGHNESS, 1.0 );
     }
     // Opaque and surviving cutout fragments fully cover their pixel. Only BLEND
     // materials pass fractional opacity to the transparent pipeline.
@@ -940,6 +965,13 @@ FSOutput main( FSInput input ) {
         n = HeightBumpNormal( textures2D[NonUniformResourceIndex( material.mHeightIndex )], samplerBasic, heightUV,
             n, heightDu, heightDv, material.mHeightMapping.x );
     }
+    if ( ( graphResult.mMask & GraphNormal ) != 0 ) {
+        n = normalize( graphResult.mNormal.xyz );
+        if ( !MaterialFrontFacing( input.mFaceFlags, input.mIsFrontFace ) ) {
+            n = -n;
+        }
+    }
+
     // Finish the world-space shading frame and derive the view/reflection directions. The
     // direct-light and environment terms consume this same normal/roughness convention.
     float3 v = normalize( camera.mViewPosition.xyz - input.mFragmentWorldPos );// Vector from surface point to camera
@@ -1000,11 +1032,20 @@ FSOutput main( FSInput input ) {
     uint clusterIndex = ComputeTileIndex( input.mFragmentViewPos, gridSize, camera.mPlanes.xy, input.mScreenPos,
         camera.mScreenDimensions.xy );
 
-    if ( clusterIndex < parameters.mClusterBufferSize ) {
-        ClusterHeader cluster = LoadClusterHeader( clusterBuffer.address, clusterIndex );
-        ClusterLightIterator lights = GetClusterLightIterator( clusterBuffer.address, clusterIndex, cluster, parameters.mActiveLightCount );
-        uint lightIndex;
-        while ( GetNextClusterLight( lights, lightIndex ) ) {
+    if ( waterRefraction || clusterIndex < parameters.mClusterBufferSize ) {
+        ClusterLightIterator lights = ( ClusterLightIterator )0;
+        if ( !waterRefraction ) {
+            ClusterHeader cluster = LoadClusterHeader( clusterBuffer.address, clusterIndex );
+            lights = GetClusterLightIterator( clusterBuffer.address, clusterIndex, cluster, parameters.mActiveLightCount );
+        }
+        // Main-view depth clusters cannot cover hidden geometry or the expanded
+        // capture frustum. The optional refraction capture tests active lights
+        // directly, retaining each light's existing influence/radius rejection.
+        for ( uint step = 0; step < parameters.mActiveLightCount; ++step ) {
+            uint lightIndex = step;
+            if ( !waterRefraction && !GetNextClusterLight( lights, lightIndex ) ) {
+                break;
+            }
             if ( lightIndex >= parameters.mActiveLightCount ) {
                 continue;
             }

@@ -104,6 +104,7 @@ namespace mikoto::renderer {
         eastl::array<rhi::TextureHandle, 6> mSkyboxTextures;
         material::SkyboxType mSkyboxType{ material::SkyboxType::eEquirectangular };
         bool mSkyboxStateInitialized{};
+        core::u64 mSkyboxGraphRevision{};
 
         // Special effects
         GuiModule mGuiModule{ mTargetResolution };

@@ -31,16 +31,24 @@ namespace mikoto::renderer {
 
     auto RegisterGeometryMeshDraws( FrameGraph &graph, core::cstr name,
         GeometryCullModule &geometry, GeometryMeshDrawStream &stream, FGBufferHandle commands,
-        GeometryMeshStreamGetter getStream, GeometryMeshCommandGetter getCommands, GeometryMeshCullView cullView ) -> void {
+        GeometryMeshStreamGetter getStream, GeometryMeshCommandGetter getCommands, GeometryMeshCullView cullView ) -> void 
+    {
         const bool lightView{ cullView == GeometryMeshCullView::eLight || cullView == GeometryMeshCullView::eUnculledLight };
-        stream.mCullingMode = lightView ? MeshletCullingMode::eDisabled :
-            graph.GetData<GeometryCullModuleInfo>().mMeshCullingMode;
+        const auto &data{ graph.GetData<GeometryCullModuleInfo>() };
+        stream.mLightView = lightView;
+        // Shadow maps need light-local rejection before mesh export. Task parents
+        // filter all coverage classes: depth-only cutouts have no blending order.
+        stream.mCullingMode = lightView ?
+            ( data.mUseShadowTaskShaders && data.mMeshCullingMode != MeshletCullingMode::eDisabled ?
+                MeshletCullingMode::eTask : MeshletCullingMode::eDisabled ) : data.mMeshCullingMode;
+
         stream.mBuffer = graph.Create( FGBufferDescription{}
             .SetName( string::Format( "{}_Records", name ) )
             .SetSizeBytes( sizeof( GeometryMeshDrawRecord ) )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured |
                 rhi::BufferUsageFlagsBits::IndirectDraw | rhi::BufferUsageFlagsBits::CopyDest ) );
-        if ( stream.mCullingMode != MeshletCullingMode::eDisabled ) {
+
+        if ( !lightView && stream.mCullingMode != MeshletCullingMode::eDisabled ) {
             stream.mCullFrame = graph.Create( FGBufferDescription{}
                 .SetName( string::Format( "{}_CullFrame", name ) )
                 .SetSizeBytes( sizeof( GeometryMeshCullFrame ) )
@@ -52,6 +60,7 @@ namespace mikoto::renderer {
                 .SetName( string::Format( "{}_CullGroups", name ) )
                 .SetSizeBytes( sizeof( GeometryMeshCullGroup ) )
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
+
             stream.mVisibleJobs = graph.Create( FGBufferDescription{}
                 .SetName( string::Format( "{}_VisibleJobs", name ) )
                 .SetSizeBytes( sizeof( core::u32 ) )
@@ -68,6 +77,10 @@ namespace mikoto::renderer {
                     builder.UseResource( buffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
                 }
                 
+                if ( output.mLightView ) {
+                    builder.UseResource( data.mDrawBoundsBuffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
+                }
+
                 builder.UseResource( output.mBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
                 if ( output.mCullFrame.mHandle ) {
                     builder.UseResource( output.mCullFrame, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
@@ -83,17 +96,25 @@ namespace mikoto::renderer {
             },
             [&geometry, getStream, getCommands, commands, cullView]( CommandContext &context, core::Blackboard &blackboard ) {
                 auto &output{ getStream( blackboard ) };
-                const auto &data{ blackboard.Get<GeometryCullModuleInfo>() };
                 const auto source{ getCommands() };
-                const auto arena{ context.GetDeviceBufferAddress( data.mMeshletBuffer ) };
-                const auto geometryAddress{ context.GetDeviceBufferAddress( data.mGeometryBuffer ) };
-                const auto indexAddress{ context.GetDeviceBufferAddress( data.mIndexBuffer ) };
+                const auto &data{ blackboard.Get<GeometryCullModuleInfo>() };
+
                 const auto commandAddress{ context.GetDeviceBufferAddress( commands ) };
-                core::u64 frameAddress{};
+                const auto arena{ context.GetDeviceBufferAddress( data.mMeshletBuffer ) };
+                const auto indexAddress{ context.GetDeviceBufferAddress( data.mIndexBuffer ) };
+                const auto geometryAddress{ context.GetDeviceBufferAddress( data.mGeometryBuffer ) };
+                
+                // Filtered light commands have their own ordering. Only the
+                // original stream indexes the camera-independent draw bounds.
+                core::u64 frameAddress{ cullView == GeometryMeshCullView::eUnculledLight ?
+                    context.GetDeviceBufferAddress( data.mDrawBoundsBuffer ) : 0 };
+
                 auto mode{ output.mCullingMode };
                 if ( output.mCullFrame.mHandle ) {
                     const auto frame{ geometry.GetMeshletCullFrame( context, data, cullView == GeometryMeshCullView::eCameraDepth ) };
+                    
                     context.Copy( output.mCullFrame, 0, &frame, sizeof( frame ) );
+
                     frameAddress = context.GetDeviceBufferAddress( output.mCullFrame );
                     if ( mode == MeshletCullingMode::eCompute && frame.mFrustumEnabled == 0 && frame.mOcclusionFrame == 0 ) {
                         mode = MeshletCullingMode::eDisabled;
@@ -102,6 +123,7 @@ namespace mikoto::renderer {
                 const eastl::array<core::u64, 5> addresses{ arena, geometryAddress, indexAddress, commandAddress, frameAddress };
                 const auto revision{ geometry.GetMeshDrawRevision() };
                 const auto settingsRevision{ geometry.GetRevision() };
+
                 // Light-local CPU lists can change independently of the scene's
                 // command revision. Original camera/unculled lists are immutable
                 // between membership/order edits; do not walk 300k static draws
@@ -112,6 +134,7 @@ namespace mikoto::renderer {
                      output.mPreparedAddresses == addresses && output.mPreparedMode == mode ) {
                     return;
                 }
+
                 output.mRecords.swap( output.mPreviousRecords );
                 output.mRecords.clear();
                 output.mCullGroupCount = 0;
@@ -124,14 +147,20 @@ namespace mikoto::renderer {
                     if ( draw.mInstanceCount == 0 || draw.mIndexCount < 3 ) {
                         continue;
                     }
-                    const auto &allocation{ geometry.GetMeshAllocation( draw.mFirstInstance ) };
+
                     const bool ordered{ geometry.IsMeshDrawBlended( draw.mFirstInstance ) };
+                    const auto &allocation{ geometry.GetMeshAllocation( draw.mFirstInstance ) };
                     const auto &meshlets{ ordered ? allocation.mOrderedMeshlets : allocation.mMeshlets };
+                    
                     const bool fallback{ meshlets.mCount == 0 };
                     const auto triangles{ draw.mIndexCount / 3 };
+
                     const auto jobsPerInstance{ fallback ? ( triangles + kGeometryMeshOrderedTriangles - 1 ) / kGeometryMeshOrderedTriangles : meshlets.mCount };
+                    
                     core::u32 commandCount{ 1 };
+
                     const bool instanceCullable{ geometry.IsMeshDrawCullable( draw.mFirstInstance ) };
+
                     // Coalesce only identical mesh/classification runs. Filtered
                     // light lists retain their view boundaries. Each original
                     // command remains addressable, including Hi-Z zero counts.
@@ -153,13 +182,14 @@ namespace mikoto::renderer {
                         }
                     }
                     const bool multipleCommands{ commandCount > 1 };
-                    const core::u64 jobs{ core::u64{ jobsPerInstance } * ( multipleCommands ? commandCount : draw.mInstanceCount ) };
                     const auto meshBase{ arena + allocation.mMeshletOffset };
+                    const core::u64 jobs{ core::u64{ jobsPerInstance } * ( multipleCommands ? commandCount : draw.mInstanceCount ) };
+
                     // Deforming bounds are deliberately conservative. Avoid cull
                     // passes for work which must stay visible, and for a single
                     // meshlet already tested by the existing draw-level culler.
-                    const bool cullable{ !fallback && instanceCullable &&
-                        ( jobsPerInstance > 1 || draw.mInstanceCount > 1 || multipleCommands ) };
+                    const bool cullable{ output.mLightView ||
+                        ( !fallback && instanceCullable && ( jobsPerInstance > 1 || draw.mInstanceCount > 1 || multipleCommands ) ) };
                     for ( core::u64 firstJob{}; firstJob < jobs; firstJob += kGeometryMeshDispatchLimit ) {
                         GeometryMeshDrawRecord record{
                             .mDrawIndex = drawIndex,
@@ -175,11 +205,12 @@ namespace mikoto::renderer {
                             .mMeshletTriangles = meshBase + meshlets.mTriangles,
                             .mDrawCommands = commandAddress,
                             .mCullFrame = frameAddress,
-                            .mFlags = ( ordered || fallback ? kGeometryMeshOrderedBit : 0u ) |
+                            .mFlags = ( !output.mLightView && ( ordered || fallback ) ? kGeometryMeshOrderedBit : 0u ) |
                                 ( ( cullView == GeometryMeshCullView::eLight || cullView == GeometryMeshCullView::eUnculledLight ) &&
                                   data.mMeshCullingMode != MeshletCullingMode::eDisabled ? kGeometryMeshLightCullBit : 0u ) |
                                 ( multipleCommands ? kGeometryMeshMultiDrawBit : 0u ),
                         };
+
                         if ( record.mCullingMode == core::as<core::u32>( MeshletCullingMode::eCompute ) ) {
                             const core::usize bytes{ record.mJobCapacity * sizeof( core::u32 ) };
                             if ( !fallback && bytes <= kGeometryMeshVisibleBudget - visibleBytes ) {
@@ -213,11 +244,13 @@ namespace mikoto::renderer {
                 const bool recordsMoved{ context.EnsureBufferCapacity( output.mBuffer, eastl::max( output.mRecords.size(), core::usize{ 1 } ) * sizeof( GeometryMeshDrawRecord ) ) };
                 const bool changed{ output.mRecords.size() != output.mPreviousRecords.size() ||
                     ( !output.mRecords.empty() && std::memcmp( output.mRecords.data(), output.mPreviousRecords.data(), output.mRecords.size() * sizeof( GeometryMeshDrawRecord ) ) != 0 ) };
+                
                 // GPU counts/masks are refreshed below, but CPU metadata changes only
                 // with command membership/order, material classification or arena addresses.
                 if ( !output.mRecords.empty() && ( changed || recordsMoved ) ) {
                     context.Copy( output.mBuffer, 0, output.mRecords.data(), output.mRecords.size() * sizeof( GeometryMeshDrawRecord ) );
                 }
+
                 if ( changed ) {
                     // Camera motion and GPU visibility do not change this mapping.
                     // Rebuild tile metadata only when the draw/chunk layout changes.
@@ -232,9 +265,11 @@ namespace mikoto::renderer {
                         }
                     }
                 }
+
                 if ( !output.mGroups.empty() && ( changed || groupsMoved ) ) {
                     context.Copy( output.mCullGroups, 0, output.mGroups.data(), output.mGroups.size() * sizeof( GeometryMeshCullGroup ) );
                 }
+
                 output.mPrepared = true;
                 output.mPreparedRevision = revision;
                 output.mPreparedSettingsRevision = settingsRevision;
@@ -247,6 +282,7 @@ namespace mikoto::renderer {
             .SetName( string::Format( "{}_ArgumentsPipeline", name ) )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "GeometryMeshArguments_Comp.slang", FGStageType::eCompute ) ) };
+
         graph.RegisterPass(
             string::Format( "{}_Arguments", name ),
             FGPassType::eCompute,
@@ -259,6 +295,7 @@ namespace mikoto::renderer {
                 if ( data.mRecords.empty() ) {
                     return;
                 }
+                
                 struct Parameters {
                     core::u64 mRecords{};
                     core::u32 mCount{};
@@ -266,6 +303,7 @@ namespace mikoto::renderer {
                     .mRecords = context.GetDeviceBufferAddress( data.mBuffer ),
                     .mCount = core::as<core::u32>( data.mRecords.size() ),
                 };
+
                 context.BindPipeline( argumentsPipeline );
                 context.PushConstants( parameters );
                 context.Dispatch( ( parameters.mCount + kGeometryMeshArgumentGroupSize - 1 ) / kGeometryMeshArgumentGroupSize, 1, 1 );
@@ -353,10 +391,22 @@ namespace mikoto::renderer {
             builder.UseResource( stream.mVisibleJobs, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
         }
 
+        if ( stream.mLightView ) {
+            builder.UseResource( geometry.mDrawBoundsBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
+        }
+
         if ( !direct && stream.mCullingMode == MeshletCullingMode::eTask ) {
-            for ( auto buffer: { geometry.mGeometryBuffer, geometry.mMeshletBuffer, commands, stream.mBuffer, stream.mCullFrame } ) {
+            if ( stream.mLightView ) {
+                builder.UseResource( geometry.mDrawBoundsBuffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
+            }
+            for ( auto buffer: { geometry.mGeometryBuffer, geometry.mMeshletBuffer, commands, stream.mBuffer } ) {
                 builder.UseResource( buffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
             }
+            if ( stream.mLightView ) {
+                return;
+            }
+
+            builder.UseResource( stream.mCullFrame, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
             // Ordered materials and conservative fallbacks use a mesh-only PSO
             // in task mode; its inline culler reads the same per-view data.
             builder.UseResource( stream.mCullFrame, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );

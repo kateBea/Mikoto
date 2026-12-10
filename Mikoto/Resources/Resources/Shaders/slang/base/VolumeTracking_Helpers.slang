@@ -124,7 +124,7 @@ bool SampleVolumeCandidate( uint64_t data, VolumeRecord medium, float3 origin, f
     if ( extinction <= 0 || exit <= entry ) {
         return false;
     }
-    if ( medium.mFlags.y <= 1 ) {
+    if ( IsAnalyticVolume( medium ) ) {
         float integral = -log( max( 1 - Random( random ), 1e-7 ) ) / extinction;
         float local;
         if ( !SampleVolumeAnalytic( MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ), integral, local ) ) {
@@ -159,7 +159,7 @@ bool SampleVolumeCandidate( uint64_t data, VolumeRecord medium, float3 origin, f
 // candidate multiplies the residual transmission relative to its conservative bound.
 float3 TrackVolumeTransmittance( uint64_t data, VolumeRecord medium, float3 origin, float3 direction,
     float entry, float exit, inout uint random ) {
-    if ( medium.mFlags.y <= 1 ) {
+    if ( IsAnalyticVolume( medium ) ) {
         float integral = VolumeAnalyticIntegral( MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ) );
         return exp( -medium.mExtinctionMajorant.xyz * integral );
     }

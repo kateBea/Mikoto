@@ -29,6 +29,8 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 
+#include <Renderer/Core/MaterialGraphPayload.hh>
+
 namespace mikoto::renderer {
 
     // Keep preview grounds and subjects above the editor grid's Y=0 plane.
@@ -137,6 +139,7 @@ namespace mikoto::renderer {
             // KHR_texture_transform: two affine UV rows per MapType.
             eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
             material::ColorGradientSettings mColorGradient{};
+            material::MaterialGraphBinding mGraph{};
         };
         struct Mesh {
             const asset::MeshNode* mMesh{};
@@ -181,6 +184,7 @@ namespace mikoto::renderer {
 
         eastl::vector<Mesh> mMeshes{};
         eastl::vector<DrawData> mDrawData{};
+        MaterialGraphPayload mGraphPayload{};
         eastl::vector<core::float4x4> mPalettes{};
 
         bool mReadback{};

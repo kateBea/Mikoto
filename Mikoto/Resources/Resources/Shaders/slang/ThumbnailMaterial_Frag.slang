@@ -70,6 +70,13 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         discard;
     }
     float4 base = PreviewBaseColor( draw, input );
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mUv0, input.mWorld, normalize( input.mNormal ),
+        input.mColor, ddx( input.mUv0 ), ddy( input.mUv0 ), ddx( input.mWorld ), ddy( input.mWorld ) );
+    MaterialGraphResult graph = EvaluateMaterialGraph( draw.mGraph, graphInput, previewSamplers[preview.mSampler] );
+    base = ApplyMaterialGraphColor( base, graph );
+    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
+        base.a = saturate( graph.mColorOpacity.a );
+    }
     if ( draw.mFlags.x == 1.0 && base.a < draw.mFlags.y ) {
         discard;
     }
@@ -78,7 +85,12 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         return PreviewResult( base, float3( 0 ) );
     }
     if ( draw.mUv1.z == 2 || draw.mUv1.z == 3 ) {
-        return PreviewResult( float4( PreviewSkyColor( draw, normal ), 1 ), float3( 0 ) );
+        float4 sky = float4( PreviewSkyColor( draw, normal ), 1 );
+        graphInput.mInputColor = sky;
+        graphInput.mWorldNormal = normal;
+        graphInput.mWorldPosition = normal;
+        return PreviewResult( ApplyMaterialGraphColor( sky, EvaluateMaterialGraph( draw.mGraph, graphInput,
+            previewSamplers[preview.mSampler] ) ), float3( 0 ) );
     }
     float3 view = normalize( scene.mCamera.xyz - input.mWorld );
     if ( draw.mFlags.z > 0.5 && dot( normal, view ) < 0 ) {
@@ -135,6 +147,15 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
                    0.045, 1.0 );
     float ao = lerp( 1.0, PreviewTexture( draw.mTextures1.x, PreviewUv( draw, input, draw.mUv1.x, MaterialMapOcclusion ), float4( 1 ) ).r,
                      saturate( draw.mFactors.w ) );
+    if ( ( graph.mMask & GraphMetallic ) != 0 ) {
+        metallic = saturate( graph.mSurface.x );
+    }
+    if ( ( graph.mMask & GraphRoughness ) != 0 ) {
+        roughness = clamp( graph.mSurface.y, .045, 1 );
+    }
+    if ( ( graph.mMask & GraphNormal ) != 0 ) {
+        normal = normalize( graph.mNormal.xyz );
+    }
     float3 light = scene.mLightDirection.xyz;
     float3 halfVector = normalize( view + light );
     float nv = max( dot( normal, view ), 0.001 );
@@ -237,6 +258,12 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
                                                           .rgb,
                                                   0.0 ),
                                              float3( 2.2 ) );
+    if ( ( graph.mMask & ( GraphEmissionColor | GraphEmissionStrength ) ) != 0 ) {
+        emission = graph.mEmission.rgb * graph.mSurface.z;
+        if ( ( draw.mGraph.mConnectedMask & GraphEmissionColor ) == 0 ) {
+            emission *= PreviewTexture( draw.mTextures0.w, PreviewUv( draw, input, draw.mUv0.w, MaterialMapEmissive ), float4( 1 ) ).rgb;
+        }
+    }
     if ( model == SURFACE_CLEAR_COAT ) {
         emission *= 1 - draw.mSurfaceShading.x * SurfaceCoatFresnel( max( dot( coatNormal, view ), 0.001 ) );
     }

@@ -20,7 +20,7 @@
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 
 #include <Math/Math.hh>
 
@@ -40,7 +40,7 @@ namespace mikoto::editor {
     // Debug layer that renders objects instanced
     // and feature bindless textures
     // Broken need to review vertex description layout
-    class EditorDebugLayer final : public core::ILayer {
+    class EditorDebugLayer final : public engine::ILayer {
     public:
 
         explicit EditorDebugLayer( platform::IWindow* window );

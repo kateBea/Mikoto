@@ -73,17 +73,24 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
 
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph *;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph *;
+        auto ReconstructGraph() -> void override;
+        auto SynchronizeGraphProperties() -> void override;
+        auto ApplyGraph() -> void override;
+        MKT_NODISCARD auto GetGraph() -> MaterialGraph * override;
+        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph * override;
 
         MKT_NODISCARD auto GetName() const -> const eastl::string & override;
 
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
 
     private:
+        // Avoid reloading resources when compiling an unchanged feature document.
+        eastl::string mAppliedGraphProperties{};
+        asset::AssetHandle<asset::Texture> mGraphTexture{};
+
         // [Internal usage]
         auto RestoreProperties( const YAML::Node &node ) -> void;
-        MKT_NODISCARD auto SerializeProperties() const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
 
     private:
         eastl::string mName{};

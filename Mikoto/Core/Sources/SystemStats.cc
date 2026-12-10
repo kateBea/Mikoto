@@ -50,7 +50,7 @@ namespace mikoto::core {
     MKT_NODISCARD static auto ReadCpuName() -> eastl::string {
         MKT_BEGIN_PROFILER();
         // https://stackoverflow.com/questions/4443864/how-do-i-get-hardware-info-such-as-cpu-name-total-ram-etc-with-vb6
-        i32 cpuInfo[4]{ -1 };
+        core::i32 cpuInfo[4]{ -1 };
 
         // 0x40 + 1 because some strings are
         // not guaranteed to be null terminated
@@ -81,7 +81,7 @@ namespace mikoto::core {
 
         // GetProcessMemoryInfo is a macro
         if ( GetProcessMemoryInfo( GetCurrentProcess(), &pmc, sizeof( pmc ) ) ) {
-            return as<f64>( pmc.WorkingSetSize );
+            return core::as<core::f64>( pmc.WorkingSetSize );
         }
 
         return 0.0;
@@ -271,8 +271,8 @@ namespace mikoto::core {
         };
 
         if ( GlobalMemoryStatusEx( MKT_ADDRESSOF( memStatus ) ) ) {
-            mTotalRam = as<f64>( memStatus.ullTotalPhys );
-            mFreeRam = as<f64>( memStatus.ullAvailPhys );
+            mTotalRam = core::as<core::f64>( memStatus.ullTotalPhys );
+            mFreeRam = core::as<core::f64>( memStatus.ullAvailPhys );
             mSharedRam = 0.0;// Windows does not expose shared memory like Linux
         }
 
@@ -318,22 +318,22 @@ namespace mikoto::core {
         mElapsedSinceUpdate = 0;
     }
 
-    auto SystemStats::SetUpdateFrequency( f32 seconds ) -> void {
+    auto SystemStats::SetUpdateFrequency( core::f32 seconds ) -> void {
         MKT_BEGIN_PROFILER();
         mUpdateFrequency = eastl::clamp( seconds, 0.1f, 10.0f );
     }
 
-    auto SystemStats::GetSharedRam() const -> f64 {
+    auto SystemStats::GetSharedRam() const -> core::f64 {
         MKT_BEGIN_PROFILER();
         return mSharedRam;
     }
 
-    auto SystemStats::GetFreeRam() const -> f64 {
+    auto SystemStats::GetFreeRam() const -> core::f64 {
         MKT_BEGIN_PROFILER();
         return mFreeRam;
     }
 
-    auto SystemStats::GetTotalRam() const -> f64 {
+    auto SystemStats::GetTotalRam() const -> core::f64 {
         MKT_BEGIN_PROFILER();
         return mTotalRam;
     }
@@ -343,12 +343,12 @@ namespace mikoto::core {
         return mCpuName;
     }
 
-    auto SystemStats::GetCpuUsage() const -> f64 {
+    auto SystemStats::GetCpuUsage() const -> core::f64 {
         MKT_BEGIN_PROFILER();
         return mCpuUsage;
     }
 
-    auto SystemStats::GetProcessRamUsage() const -> f64 {
+    auto SystemStats::GetProcessRamUsage() const -> core::f64 {
         MKT_BEGIN_PROFILER();
         return mProcessRamUsage;
     }

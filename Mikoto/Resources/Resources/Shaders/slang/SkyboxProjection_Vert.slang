@@ -41,6 +41,7 @@ struct DrawParams {
 
     uint mVertexBufferID;
     uint mIndexBufferID;
+    uint64_t mGraph;
 };
 
 MKT_DECLARE_STRUCTURED_SRV buffers;

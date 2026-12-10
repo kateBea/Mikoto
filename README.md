@@ -41,7 +41,7 @@ bloom, depth of field, tone mapping and various other display effects.
 
 Some of the features availables include:
 
-**Core**
+**Engine systems**
 
 * **Entity Component System:** Scene and game object management with [skypjack/entt](https://github.com/skypjack/entt).
 * **3D Model Loading:** glTF support through [spnda/fastgltf](https://github.com/spnda/fastgltf), with [assimp/assimp](https://github.com/assimp/assimp) used for support for other formats.

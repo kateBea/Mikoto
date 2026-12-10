@@ -66,6 +66,11 @@ float WaterExitDistance( WaterSurface surface, float3 origin, float3 direction )
     float3 upper = float3( surface.mBounds.x, 0, surface.mBounds.y );
     float exit = 1e30;
     for ( uint axis = 0; axis < 3; ++axis ) {
+        // Projected oceans have no lateral box boundary. Only their surface and
+        // authored bottom terminate the medium, including outside the rest mesh.
+        if ( ( surface.mGeometry.w & 64u ) != 0 && axis != 1 ) {
+            continue;
+        }
         if ( abs( ray[axis] ) > 1e-8 ) {
             exit = min( exit, ( ( ray[axis] > 0 ? upper[axis] : lower[axis] ) - local[axis] ) / ray[axis] );
         }

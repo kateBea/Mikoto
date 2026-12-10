@@ -26,36 +26,36 @@
 
 namespace mikoto::core {
 
-    class SystemStats final : public ISubsystem, public Singleton<SystemStats> {
+    class SystemStats final : public core::ISubsystem, public core::Singleton<SystemStats> {
     public:
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
 
         // Can be called by background thread every x time
         // to avoid overhead spinning cpu
-        auto Update( f32 ts ) -> void override;
+        auto Update( core::f32 ts ) -> void override;
 
         // Tells how often we fetch system stats (in seconds)
         auto SetUpdateFrequency( core::f32 seconds ) -> void;
 
         // CPU
-        MKT_NODISCARD auto GetCpuUsage() const -> f64;
+        MKT_NODISCARD auto GetCpuUsage() const -> core::f64;
         MKT_NODISCARD auto GetCpuName() const -> eastl::string_view;
-        MKT_NODISCARD auto GetProcessRamUsage() const -> f64;
+        MKT_NODISCARD auto GetProcessRamUsage() const -> core::f64;
 
         // In bytes
-        MKT_NODISCARD auto GetSharedRam() const -> f64;
-        MKT_NODISCARD auto GetFreeRam() const -> f64;
-        MKT_NODISCARD auto GetTotalRam() const -> f64;
+        MKT_NODISCARD auto GetSharedRam() const -> core::f64;
+        MKT_NODISCARD auto GetFreeRam() const -> core::f64;
+        MKT_NODISCARD auto GetTotalRam() const -> core::f64;
 
 
     private:
-        f64 mSharedRam{ 0.0 };
-        f64 mFreeRam{ 0.0 };
-        f64 mTotalRam{ 0.0 };
-        f64 mCpuUsage{ 0.0 };
+        core::f64 mSharedRam{ 0.0 };
+        core::f64 mFreeRam{ 0.0 };
+        core::f64 mTotalRam{ 0.0 };
+        core::f64 mCpuUsage{ 0.0 };
 
-        f64 mProcessRamUsage{ 0.0 };
+        core::f64 mProcessRamUsage{ 0.0 };
 
         eastl::string mCpuName{};
         eastl::string mGpuName{ "Unknown GPU" };
@@ -66,8 +66,8 @@ namespace mikoto::core {
         ULARGE_INTEGER mLastUserTime{};
 #endif
 
-        f32 mUpdateFrequency{ 0.5f };
-        f32 mElapsedSinceUpdate{};
+        core::f32 mUpdateFrequency{ 0.5f };
+        core::f32 mElapsedSinceUpdate{};
     };
 }// namespace mikoto::core
 

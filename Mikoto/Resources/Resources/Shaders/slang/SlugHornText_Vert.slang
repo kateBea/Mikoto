@@ -58,5 +58,8 @@ SlugHornTextOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     o.mOutline = p.mOutlineWidth;
     o.mOutlineColor = p.mOutlineColor;
     o.mStroke = p.mSlugStroke.xyz;
+    o.mGraphRecord = parameters.mGlyphOffset + instanceID;
+    o.mGraphUV = kTextVertices[kTextIndices[vertexID]];
+    o.mGraphPosition = mul( p.mModel, float4( local, 0, 1 ) ).xyz;
     return o;
 }

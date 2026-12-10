@@ -24,7 +24,7 @@ static const uint kWaterFftMask = kWaterFftResolution - 1;
 static const uint kWaterFftTile = 8;
 static const float kWaterFftTau = 6.28318530718;
 static const uint kWaterFftSampleCount = kWaterFftResolution * kWaterFftResolution;
-static const uint kWaterFftGradientComponents = 2;
+static const uint kWaterFftGradientComponents = 3;
 static const uint kWaterFftGradientMipCount = kWaterFftLogResolution + 1;
 static const uint kWaterFftMipReductionSamples = 4;// One 2x2 source footprint.
 // Sum of the square power-of-two levels, including the 1x1 mean tangents.

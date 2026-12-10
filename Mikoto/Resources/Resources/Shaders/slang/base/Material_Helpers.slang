@@ -20,6 +20,7 @@
 #include "TextureTransform_Helpers.slang"
 #include "Checkerboard_Helpers.slang"
 #include "Memory_Helpers.slang"
+#include "MaterialGraph_Helpers.slang"
 #include "SurfaceCoverage_Helpers.slang"
 
 // ============================================================================
@@ -115,6 +116,7 @@ struct MaterialParameters {
     // KHR_texture_transform: two affine UV rows per MapType.
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
     ColorGradientSettings mColorGradient;
+    MaterialGraphBinding mGraph;
 };
 
 // Surface gradients tint albedo only. Coverage stays with authored material/
@@ -245,6 +247,48 @@ bool MaterialBackfaceDiscard( uint faceFlags, bool rasterFrontFacing ) {
 
 // Opacity stays linear and uses the same texture, UV set, factor, and vertex alpha
 // in the depth, selection, and color passes.
+
+// Graph results replace authored factors. A connected socket owns the whole
+// property, including its texture lookup; do not multiply its value a second time.
+void ApplySurfaceGraphFactors( inout MaterialParameters material, MaterialGraphResult graph ) {
+    if ( ( graph.mMask & GraphColor ) != 0 ) {
+        material.mBaseColorFactor.rgb = graph.mColorOpacity.rgb;
+        material.mDiffuseFactor.rgb = graph.mColorOpacity.rgb;
+    }
+    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
+        material.mBaseColorFactor.a = saturate( graph.mColorOpacity.a );
+        material.mDiffuseFactor.a = material.mBaseColorFactor.a;
+    }
+    if ( ( graph.mMask & GraphMetallic ) != 0 ) {
+        material.mMetallicFactor = saturate( graph.mSurface.x );
+    }
+    if ( ( graph.mMask & GraphRoughness ) != 0 ) {
+        material.mRoughnessFactor = saturate( graph.mSurface.y );
+    }
+    if ( ( graph.mMask & GraphEmissionStrength ) != 0 ) {
+        material.mEmissiveStrength = max( graph.mSurface.z, 0 );
+    }
+    if ( ( graph.mMask & GraphEmissionColor ) != 0 ) {
+        material.mEmissiveFactor.rgb = graph.mEmission.rgb;
+    }
+    if ( ( material.mGraph.mConnectedMask & GraphEmissionColor ) != 0 ) {
+        material.mEmissiveIndex = INVALID_TEXTURE_INDEX;
+    }
+}
+
+MaterialGraphInputs GetSurfaceGraphInputs( float2 uv, float3 position, float3 normal, float4 color,
+    float2 uvDx, float2 uvDy, float3 positionDx, float3 positionDy ) {
+    MaterialGraphInputs input = GetMaterialGraphInputs( uv, position, normal, color );
+    input.mNormalDx = ddx( normal );
+    input.mNormalDy = ddy( normal );
+    input.mUvDx = uvDx;
+    input.mUvDy = uvDy;
+    input.mPositionDx = positionDx;
+    input.mPositionDy = positionDy;
+    SetMaterialGraphTangentFrame( input, uvDx, uvDy, positionDx, positionDy );
+    return input;
+}
+
 int MaterialAlphaTexture( MaterialParameters material ) {
     return material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? material.mDiffuseIndex : material.mAlbedoIndex;
 }
@@ -259,6 +303,9 @@ float2 MaterialAlphaUV( MaterialParameters material, float2 uv0, float2 uv1 ) {
 float MaterialAlpha( MaterialParameters material, float textureAlpha, float vertexAlpha ) {
     float factor = material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? material.mDiffuseFactor.a
                                                                          : material.mBaseColorFactor.a;
+    if ( ( material.mGraph.mConnectedMask & GraphOpacity ) != 0 ) {
+        return saturate( factor );
+    }
     return saturate( factor * textureAlpha * vertexAlpha );
 }
 
@@ -371,4 +418,15 @@ VertexDescription PullShadingVertex( MeshGeometryInfo mesh, Pointer attributes, 
     vertex.mUv1 = ( ( BufferReference<float2> )( attributes + mesh.mUv1Offset ) )[vertexID];
 
     return vertex;
+}
+
+static const uint MaterialGraphCoverageAttributesBit = 1u << 4;
+
+VertexDescription PullCoverageVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
+    // Keep ordinary depth/shadow bandwidth unchanged. Only graphs whose opacity
+    // reads normals, tangents or vertex RGB need the complete attribute streams.
+    if ( ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ) {
+        return PullShadingVertex( mesh, attributes, vertexID );
+    }
+    return PullDepthVertex( mesh, attributes, vertexID );
 }

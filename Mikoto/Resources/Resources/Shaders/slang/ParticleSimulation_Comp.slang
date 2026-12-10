@@ -201,7 +201,7 @@ void Emit( ParticleEmitterParameters emitter, uint count ) {
             if ( p.mTexture.x != kInvalidParticleTextureIndex ) {
                 descriptor = parameters.mTextureDescriptors[emitter.mTextureOffset + p.mTexture.x];
             }
-            output.mTexture = uint4( descriptor, asuint( p.mRotationFade.w ), 0, 0 );
+            output.mTexture = uint4( descriptor, asuint( p.mRotationFade.w ), emitter.mGraph.x, asuint( age ) );
             parameters.mOutput[slot] = output;
         }
     }

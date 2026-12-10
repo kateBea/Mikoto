@@ -25,6 +25,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <SDL3/SDL_filesystem.h>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/hash_map.h>
@@ -37,6 +39,9 @@
 
 #include <Animation/AnimationSystem.hh>
 
+#include <Application/ProjectCreationDialog.hh>
+#include <Application/StarterWorld.hh>
+
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/Utility.hh>
@@ -44,7 +49,7 @@
 #include <Core/Core.hh>
 #include <Core/CVar.hh>
 #include <Core/DateTime.hh>
-#include <Core/Engine.hh>
+#include <Engine/Engine.hh>
 #include <Core/Exception.hh>
 #include <Core/LocalizationService.hh>
 #include <Core/Profiler.hh>
@@ -349,6 +354,7 @@ namespace mikoto::editor {
             mDevice->WaitIdle();
         }
 
+        mNewProjectDialog.Reset();
         mWorkspaceOperation.Reset();
         StopPlay();
 
@@ -640,7 +646,7 @@ namespace mikoto::editor {
 
     auto EditorLayer::IsWorkspaceBusy() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mWorkspaceOperation.IsVisible() || mPendingWorkspaceAction != WorkspaceAction::eNone ||
+        return mNewProjectDialog.IsOpen() || mWorkspaceOperation.IsVisible() || mPendingWorkspaceAction != WorkspaceAction::eNone ||
                mDeferredWorkspaceAction != WorkspaceAction::eNone;
     }
 
@@ -1125,6 +1131,7 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mPanelRegistry.Register<ScriptGraphPanel>( ScriptGraphPanelCreateInfo{
+            .mState = mEditorState.get(),
             .mGroup = "Scripting",
             .mIsToggleable = true } );
 
@@ -1470,8 +1477,8 @@ namespace mikoto::editor {
 
             DrawStatusDivider();
 
-            const auto counts{ core::RuntimeConsole::Get()->GetLogCounts() };
-            constexpr eastl::array levels{ core::ConsoleLogLevel::eInfo, core::ConsoleLogLevel::eWarning, core::ConsoleLogLevel::eError };
+            const auto counts{ engine::RuntimeConsole::Get()->GetLogCounts() };
+            constexpr eastl::array levels{ engine::ConsoleLogLevel::eInfo, engine::ConsoleLogLevel::eWarning, engine::ConsoleLogLevel::eError };
             constexpr eastl::array icons{ ICON_MD_INFO, ICON_MD_WARNING, ICON_MD_ERROR };
 
             constexpr eastl::array keys{
@@ -2255,13 +2262,13 @@ namespace mikoto::editor {
                     core::ISOLanguage::JA_JP,
                     core::ISOLanguage::ZH_CN
                 };
-                const core::ISOLanguage current{ LocalizationService::Get()->GetCurrentLanguage() };
+                const core::ISOLanguage current{ core::LocalizationService::Get()->GetCurrentLanguage() };
 
                 for ( const core::ISOLanguage lang: languages ) {
                     const bool isSelected{ ( lang == current ) };
 
-                    if ( EditorMenuItem( GetIsoName( lang ).data(), nullptr, isSelected ) ) {
-                        LocalizationService::Get()->SetLanguage( lang );
+                    if ( EditorMenuItem( core::GetIsoName( lang ).data(), nullptr, isSelected ) ) {
+                        core::LocalizationService::Get()->SetLanguage( lang );
                     }
                 }
 
@@ -2971,7 +2978,7 @@ namespace mikoto::editor {
             return;
         }
 
-        core::Engine::Get()->WaitForBackgroundTasks();
+        engine::Engine::Get()->WaitForBackgroundTasks();
 
         mDevice->WaitIdle();
         assets->SetCompressTextures( enabled );
@@ -3108,54 +3115,70 @@ namespace mikoto::editor {
 
     auto EditorLayer::CreateProject() -> void {
         MKT_BEGIN_PROFILER();
-
-        if ( mEditorState->mSandboxMode ) {
+        if ( mEditorState->mSandboxMode || mEditorState->mRuntimeActive ) {
             return;
         }
-
         if ( !ConfirmWorkspaceChange( WorkspaceAction::eCreateProject ) ) {
             return;
         }
+        filesystem::Path location{};
+        if ( mProject ) {
+            location = filesystem::Path{ mProject->GetLocation().GetPathTyped<std::filesystem::path>().parent_path().parent_path() };
+        }
+        else if ( const char *documents{ SDL_GetUserFolder( SDL_FOLDER_DOCUMENTS ) } ) {
+            location = filesystem::Path{ filesystem::Path{ documents }.GetPathTyped<std::filesystem::path>() / "Mikoto Projects" };
+        }
+        else {
+            location = filesystem::Path{ std::filesystem::current_path() / "Projects" };
+        }
+        mWorldSelector.Close();
+        mNewProjectDialog.Open( location );
+    }
 
-        if ( mEditorState->mRuntimeActive ) {
+    auto EditorLayer::CreateProjectFromSettings() -> void {
+        const auto settings{ mNewProjectDialog.GetSettings() };
+        const auto validation{ settings.GetValidationError() };
+        if ( !validation.empty() ) {
+            mNewProjectDialog.SetError( MKT_LOC( validation.c_str() ) );
             return;
         }
-
-        const filesystem::Path chosen{ filesystem::SaveFileDialog( "New Project.mktproj", { { MKT_LOC( "editor_layer_mikoto_project" ).c_str(), "mktproj" } } ) };
-
-        if ( chosen.IsEmpty() ) {
-            return;
-        }
-
+        scene::World *createdScene{};
+        const bool previousCompression{ asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() };
         try {
-            auto target{ chosen.GetPathTyped<std::filesystem::path>() };
-
-            if ( target.extension().empty() ) {
-                target.replace_extension( ".mktproj" );
+            const auto target{ settings.GetProjectFile() };
+            const auto folder{ target.GetPathTyped<std::filesystem::path>().parent_path() };
+            std::filesystem::create_directories( folder.parent_path() );
+            if ( !std::filesystem::create_directory( folder ) && !std::filesystem::is_empty( folder ) ) {
+                MKT_THROW_RUNTIME_ERROR( MKT_LOC( "project_setup_destination_exists" ).c_str() );
             }
-
-            if ( std::filesystem::exists( target ) ) {
-                MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_a_project_already_exists_there_choose_open_project_or_a" ).c_str() );
-            }
-
-            auto project{ project::ProjectHandle::New( filesystem::Path{ target }.GetStem() ) };
-            project->SetLocation( filesystem::Path{ target } );
-
+            auto project{ project::ProjectHandle::New( settings.mName ) };
+            project->SetLocation( target );
+            project->SetCompressTextures( settings.mCompressTextures );
+            project->SetSceneRendererSettings( settings.mRenderer );
             std::filesystem::create_directories( project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" );
             std::filesystem::create_directories( project->GetCacheDirectory().GetPathTyped<std::filesystem::path>() );
-
-            project->Serialize( project->GetLocation() );
-
-            ApplyTextureCompression( project->GetCompressTextures() );
-            ActivateProject( project, CreateStarterScene( *project ) );
-
-            // Used by the APP to display in the window header
-            auto &cVars{ core::CVarRegistry::Get() };
-            cVars.SetValue<eastl::string>( "project_name", project->GetName().data() );
-
+            ApplyTextureCompression( settings.mCompressTextures );
+            createdScene = CreateStarterScene( *project );
+            createdScene->SetCompressionEnabled( settings.mCompressScene );
+            const filesystem::Path scenePath{ project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" /
+                ( settings.mCompressScene ? "Starter Scene.mktscn.zst" : "Starter Scene.mktscn" ) };
+            createdScene->Serialize( scenePath );
+            project->SetScenePath( scenePath );
+            scene::SceneCamera initialCamera{};
+            SetStarterWorldCamera( initialCamera );
+            project->SetMainCamera( &initialCamera, createdScene );
+            // Persist the starter world and its initial view before replacing the
+            // current workspace. Canceling the form never creates project files.
+            project->Serialize( target );
+            ActivateProject( project, createdScene );
+            core::CVarRegistry::Get().SetValue<eastl::string>( "project_name", settings.mName );
+            mNewProjectDialog.Close();
         } catch ( const std::exception &error ) {
-            ApplyTextureCompression( mProject ? mProject->GetCompressTextures() : false );
-            mWorkflowError = error.what();
+            if ( createdScene && createdScene != mEditorState->mActiveScene ) {
+                scene::SceneManager::Get()->Unload( createdScene );
+            }
+            ApplyTextureCompression( mProject ? mProject->GetCompressTextures() : previousCompression );
+            mNewProjectDialog.SetError( error.what() );
         }
     }
 
@@ -3465,13 +3488,18 @@ namespace mikoto::editor {
         if ( mEditorState->mRuntimeActive ) {
             mWorldSelector.Close();
         }
-        else if ( !mEditorState->HasWorkspace() && !mWorldSelector.IsOpen() ) {
+        else if ( !mEditorState->HasWorkspace() && !mWorldSelector.IsOpen() && !mNewProjectDialog.IsOpen() ) {
             DrawWelcomeWindow();
         }
 
         auto project{ mWorldSelector.Draw( mDevice, mWorkspacePosition, mWorkspaceSize, mEditorState->HasWorkspace() ) };
         if ( !project.IsEmpty() ) {
             OpenProject( eastl::move( project ) );
+        }
+
+        const auto creation{ mNewProjectDialog.Draw( mDevice, mNewProjectDialog.IsOpen() ? mEditorState->GetPrefab( PrefabModelType::eCube ) : asset::ModelHandle{} ) };
+        if ( creation == ProjectCreationAction::eCreate ) {
+            CreateProjectFromSettings();
         }
 
         DrawSandboxNotice();
@@ -4111,33 +4139,6 @@ namespace mikoto::editor {
 
     auto EditorLayer::CreateStarterScene( const project::Project &project ) -> scene::World * {
         MKT_BEGIN_PROFILER();
-        const auto cube{ mEditorState->GetPrefab( PrefabModelType::eCube ) };
-
-        if ( !cube || cube->GetMeshNodeCount() != 1 ) {
-            MKT_THROW_RUNTIME_ERROR( "The starter scene requires the built-in cube prefab." );
-        }
-
-        const auto &vertices{ cube->GetMeshNode( 0 ).GetCollisionVertices() };
-
-        if ( vertices.empty() ) {
-            MKT_THROW_RUNTIME_ERROR( "The cube prefab has no collider geometry." );
-        }
-
-        core::float3 minimum{ vertices.front() };
-        core::float3 maximum{ vertices.front() };
-
-        for ( const auto &vertex: vertices ) {
-            minimum = glm::min( minimum, vertex );
-            maximum = glm::max( maximum, vertex );
-        }
-
-        const core::float3 size{ maximum - minimum };
-        const core::float3 center{ ( minimum + maximum ) * 0.5f };
-
-        if ( !glm::all( glm::greaterThan( size, core::float3{ 0.0001f } ) ) ) {
-            MKT_THROW_RUNTIME_ERROR( "The cube prefab has invalid bounds." );
-        }
-
         // Project-owned scripts remain editable. Distinct names preserve older
         // user-authored WASD box controllers when a new scene is created.
         const auto installController{ [&]( core::cstr language, core::cstr name ) {
@@ -4156,195 +4157,18 @@ namespace mikoto::editor {
         const auto cubeController{ installController( "Lua", "StarterCubesController.lua" ) };
         const auto characterController{ installController( "CSharp", "PlaygroundCharacterController.cs" ) };
 
-        scene::World *scene{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };
-
+        const filesystem::Path cloudPath{ project.GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Materials/Procedural_Cumulus_Sky.mktmtl" };
+        auto *world{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };
         try {
-            const auto makeBox = [&]( core::cstr name, const core::float3 &position, const core::float3 &dimensions,
-                                     const core::float4 &color, scene::RigidBodyComponent::BodyType type ) {
-                scene::Actor *entity{ scene->CreateActor( scene::ActorCreateInfo{ .mName = name, .mModel = cube } ) };
-                const core::float3 scale{ dimensions / size };
-
-                auto &transform{ entity->GetComponent<scene::TransformComponent>() };
-
-                // Normalize the imported prefab to world-space dimensions and
-                // keep its mesh-space collider offset aligned with the visual.
-                transform.SetTransform( core::float4x4{ 1.0f } );
-                transform.SetUniformSale( false );
-                transform.SetScale( scale );
-                
-                // Lift the starter ground and boxes 10 cm above the editor grid at Y = 0.
-                transform.SetTranslation( position + core::float3{ 0.0f, 0.1f, 0.0f } - center * scale );
-
-                auto &collider{ entity->AddComponent<scene::BoxColliderComponent>() };
-                collider.SetHalfExtents( size * 0.5f );
-                collider.SetOffset( center );
-
-                auto &body{ entity->AddComponent<scene::RigidBodyComponent>() };
-                body.SetBodyType( type );
-                body.SetMass( 1.0f );
-                body.SetUseGravity( type == scene::RigidBodyComponent::BodyType::eDynamic );
-                body.SetFriction( 0.65f );
-                body.SetRestitution( 0.1f );
-
-                // The prefab importer shares materials; each starter object needs
-                // its own tint and checkerboard settings.
-                auto material{ core::Ref<material::SurfaceMaterial>::New(
-                    *entity->GetComponent<scene::MaterialComponent>().GetMaterial().As<material::SurfaceMaterial>().GetPtr() ) };
-                entity->GetComponent<scene::MaterialComponent>().SetMaterial( material );
-                material->RemoveTexture( material::MapType::eBaseColor );
-                material->SetBaseColorFactor( color );
-                material->SetMetallicFactor( 0.0f );
-                material->SetRoughnessFactor( 0.75f );
-                material->SetAlphaMask( material::AlphaMode::eOpaque );
-                return entity;
-            };
-
-            auto *ground{ makeBox( "Checkerboard ground (Static)", { 0.0f, -0.5f, 0.0f }, { 32.0f, 1.0f, 28.0f },
-                { 1.0f, 1.0f, 1.0f, 1.0f }, scene::RigidBodyComponent::BodyType::eStatic ) };
-            auto checkerboard{ material::CheckerboardSettings{} };
-            checkerboard.mEnabled = true;
-            checkerboard.mCellSize = 1.0f;
-            ground->GetComponent<scene::MaterialComponent>().GetMaterial().As<material::SurfaceMaterial>()->SetCheckerboard( checkerboard );
-
-            const core::float4 wallColor{ 0.075f, 0.11f, 0.16f, 1.0f };
-            makeBox( "Back wall / controls", { 0.0f, 1.5f, -13.7f }, { 32.0f, 3.0f, 0.6f }, wallColor, scene::RigidBodyComponent::BodyType::eStatic );
-            makeBox( "Left wall", { -15.7f, 1.5f, 0.0f }, { 0.6f, 3.0f, 28.0f }, wallColor, scene::RigidBodyComponent::BodyType::eStatic );
-            makeBox( "Right wall", { 15.7f, 1.5f, 0.0f }, { 0.6f, 3.0f, 28.0f }, wallColor, scene::RigidBodyComponent::BodyType::eStatic );
-            makeBox( "Front low wall", { 0.0f, 0.45f, 13.7f }, { 32.0f, 0.9f, 0.6f }, wallColor, scene::RigidBodyComponent::BodyType::eStatic );
-
-            const auto fallingCube{ [&]( core::cstr name, const core::float3 &position, const core::float4 &color ) {
-                auto *box{ makeBox( name, position, core::float3{ 1.6f }, color, scene::RigidBodyComponent::BodyType::eDynamic ) };
-                box->AddComponent<scene::ScriptComponent>( cubeController );
-            } };
-            fallingCube( "Blue cube (IJKL / U / R)", { -5.0f, 3.0f, -1.0f }, { 0.12f, 0.4f, 0.9f, 1.0f } );
-            fallingCube( "Amber falling cube", { -2.0f, 5.0f, -1.0f }, { 0.95f, 0.45f, 0.12f, 1.0f } );
-            fallingCube( "Green falling cube", { 1.0f, 7.0f, -1.0f }, { 0.2f, 0.75f, 0.35f, 1.0f } );
-            fallingCube( "Red falling cube", { 4.0f, 9.0f, -1.0f }, { 0.85f, 0.08f, 0.07f, 1.0f } );
-
-            // Use the same animated Xbot, capsule, and visual normalization as
-            // Animation_Playground. The capsule owner must retain unit scale.
-            auto *player{ scene->CreateActor( "Player" ) };
-            player->GetComponent<scene::TransformComponent>().SetTranslation( { 0.0f, 0.15f, 6.0f } );
-            player->GetComponent<scene::TransformComponent>().SetRotation( { 0.0f, 180.0f, 0.0f } );
-
-            auto &character{ player->AddComponent<scene::CharacterControllerComponent>() };
-            character.SetRadius( 0.26f );
-            character.SetHalfHeight( 0.62f );
-            character.SetMaxSlopeAngle( 0.85f );
-            character.SetMaxStepHeight( 0.3f );
-            character.SetMaxStrength( 120.0f );
-            
-            const auto model{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>(
-                filesystem::Path{ "Resources/Demo Projects/Animation_Playground/Assets/Models/PlayerXbot.gltf" } ) };
-            if ( !model || !model->IsSkinned() ) {
-                MKT_THROW_RUNTIME_ERROR( "The starter scene requires the Animation_Playground character." );
-            }
-
-            auto *visual{ scene->CreateActor( scene::ActorCreateInfo{ .mRoot = player, .mName = "Player visual", .mModel = model } ) };
-            const core::float4x4 meshTransform{
-                core::float4{ 0.0099487075f, 0.0f, 0.0f, 0.0f },
-                core::float4{ 0.0f, 0.0099487075f, 2.209056826e-18f, 0.0f },
-                core::float4{ 0.0f, -2.209056826e-18f, 0.0099487075f, 0.0f },
-                core::float4{ -2.665541311e-08f, 0.00321455934f, -0.01652417146f, 1.0f }
-            };
-
-            for ( const auto childID: visual->GetComponent<scene::RelationComponent>().GetChildren() ) {
-                if ( auto *child{ scene->FindByID( childID ) } ) {
-                    child->GetComponent<scene::TransformComponent>().SetTransform( meshTransform );
-                }
-            }
-
-            if ( auto *animator{ animation::AnimationSystem::Get()->GetAnimator( visual->GetComponent<scene::AnimatorComponent>().GetAnimatorID() ) } ) {
-                animator->PlayAnimation( "Idle" );
-            }
-
-            player->AddComponent<scene::ScriptComponent>( characterController, scripting::ScriptLanguage::eCSharp, "PlaygroundCharacterController" );
-
-            auto *controls{ scene->CreateActor( "Wall instructions" ) };
-            auto &text{ controls->AddComponent<scene::TextComponent>(
-                "WASD: character | Shift: run | Space: jump\nIJKL: move all cubes | U: toss cubes\nRMB: orbit | Wheel: zoom | F: foot IK\nR: reset character and cubes", 0.44f, 0.0f, true ) };
-            text.SetFont( asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" } ) );
-            text.SetAlignment( scene::TextAlignment::eCenter );
-            text.SetLineSpacing( 1.3f );
-            text.SetColor( 1.0f, 0.95f, 0.82f, 1.0f );
-            text.SetOutlineWidth( 0.025f );
-            controls->GetComponent<scene::TransformComponent>().SetTranslation( { 0.0f, 2.7f, -13.34f } );
-
-            auto *cameraEntity{ scene->CreateActor( "Orbit camera" ) };
-            auto &camera{ cameraEntity->AddComponent<scene::CameraComponent>() };
-            camera.SetMainCamera( true );
-            camera.SetClearFlags( scene::CameraClearFlags::eSkybox );
-            camera.SetClearColor( renderer::rhi::Color{ 0.16f, 0.19f, 0.24f, 1.0f } );
-            camera.SetGamma( 2.2f );
-            camera.SetExposure( 0.85f );
-            camera.GetCamera().SetClipPlanes( 0.1f, 60000.0f );
-            cameraEntity->GetComponent<scene::TransformComponent>().SetTransform(
-                glm::inverse( glm::lookAt( core::float3{ 10.0f, 8.0f, 14.0f }, core::float3{ 0.0f, 1.0f, 0.0f }, core::float3{ 0.0f, 1.0f, 0.0f } ) ) );
-
-            auto *sun{ scene->CreateActor( "Sun" ) };
-            auto &light{ sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>() };
-            light.SetDirection( core::float3{ -0.65f, -0.44f, -0.62f } );
-            light.SetColor( core::float3{ 1.0f, 0.95f, 0.85f } );
-            light.SetIntensity( 3.0f );
-            light.SetIsShadowCaster( true );
-
-            auto atmosphere{ scene->GetAtmosphereSettings() };
-            atmosphere.mSunElevation = 26.0f;
-            atmosphere.mSunAzimuth = 135.0f;
-
-            // This is a multiplier on the directional light's intensity.
-            // A neutral value avoids amplifying the starter sun twice.
-            atmosphere.mSunIlluminance = 1.0f;
-            atmosphere.mAerialDistance = 80.0f;
-            atmosphere.mUseDirectionalLight = true;
-            scene->SetAtmosphereSettings( atmosphere );
-            scene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eAtmosphere );
-
-            auto *skyEntity{ scene->CreateActor( "Sky light - atmosphere IBL" ) };
-            auto &sky{ skyEntity->AddComponent<scene::SkyLightComponent>() };
-            sky.SetSource( scene::SkyLightSource::eAtmosphere );
-            sky.SetIntensity( 0.5f );
-            sky.SetOcclusionEnabled( true );
-
-            // Procedural_Cumulus is the seeded preview preset (21, nine formations,
-            // scale .52) in a 4 x 1.6 x 4 km box. It contains no density grid;
-            // authored-sky materials remain separately available.
-            // Keep an editable project-owned material. Later New Scene actions
-            // reuse the user's changes to it rather than resetting the asset.
-            const filesystem::Path cloudPath{ project.GetAssetsDirectory().GetPathTyped<std::filesystem::path>() /
-                                              "Materials/Procedural_Cumulus_Sky.mktmtl" };
-            auto cloudMaterial{ material::VolumeMaterialHandle::New( "Procedural cumulus sky" ) };
-
-            if ( cloudPath.Exists() ) {
-                cloudMaterial->Deserialize( cloudPath );
-            }
-            else {
-                cloudMaterial->Deserialize( filesystem::Path{ "Resources/Clouds/Procedural_Cumulus.mktmtl" } );
-                cloudMaterial->Serialize( cloudPath );
-            }
-
-            // Older generated materials used the entity GUID as their seed.
-            // Give this preset a repeatable pattern while preserving other edits.
-            if ( cloudMaterial->GetSettings().mCloudSeed == 0 ) {
-                auto settings{ cloudMaterial->GetSettings() };
-                settings.mCloudSeed = 21;
-                cloudMaterial->SetSettings( settings );
-            }
-
-            auto *cloudEntity{ scene->CreateActor( "High cumulus sky" ) };
-            auto &clouds{ cloudEntity->AddComponent<scene::CloudComponent>() };
-            clouds.SetShape( scene::CloudShape::eSkyLayer );
-            clouds.SetMaterial( cloudMaterial );
-            clouds.SetBottomAltitude( 1400.0f );
-            clouds.SetLayerThickness( 1600.0f );
-
-            // Match the procedural preview's 4 x 1.6 x 4 km authoring domain.
-            clouds.SetHorizonRadius( 2000.0f );
-            clouds.SetWindDirection( core::float2{ 1.0f, 0.2f } );
-            clouds.SetWindSpeed( 18.0f );
-            return scene;
+            PopulateStarterWorld( *world, StarterWorldResources{
+                .mCube = mEditorState->GetPrefab( PrefabModelType::eCube ),
+                .mCubeController = cubeController,
+                .mCharacterController = characterController,
+                .mCloudMaterial = GetStarterCloudMaterial( cloudPath ),
+            } );
+            return world;
         } catch ( ... ) {
-            scene::SceneManager::Get()->Unload( scene );
+            scene::SceneManager::Get()->Unload( world );
             throw;
         }
     }

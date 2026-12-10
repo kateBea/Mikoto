@@ -20,7 +20,7 @@
 #include <EASTL/map.h>
 #include <imgui.h>
 
-#include <Core/RuntimeConsole.hh>
+#include <Engine/RuntimeConsole.hh>
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
@@ -55,7 +55,7 @@ namespace mikoto::editor {
         };
 
         struct CachedLog {
-            core::ConsoleLogEntry mEntry{};
+            engine::ConsoleLogEntry mEntry{};
             eastl::vector<MeasuredLine> mLines{};
             eastl::string mCopyText{};
             eastl::string mThreadText{};
@@ -122,7 +122,7 @@ namespace mikoto::editor {
         eastl::map<eastl::string, SourceFilter> mSources{};
 
         core::u64 mNextLogID{};
-        eastl::vector<core::ConsoleLogEntry> mIncomingLogs{};
+        eastl::vector<engine::ConsoleLogEntry> mIncomingLogs{};
         eastl::deque<CachedLog> mLogs{};
         eastl::deque<DisplayLine> mDisplayLines{};
         eastl::deque<WidthCandidate> mWidthCandidates{};
@@ -134,7 +134,7 @@ namespace mikoto::editor {
 
         eastl::array<core::usize, 4> mLevelCounts{};
         core::usize mVisibleMessageCount{};
-        core::ConsoleLogEntry mSelectedEntry{};
+        engine::ConsoleLogEntry mSelectedEntry{};
         eastl::string mSelectedText{};
 
         ImFont* mLogFont{};

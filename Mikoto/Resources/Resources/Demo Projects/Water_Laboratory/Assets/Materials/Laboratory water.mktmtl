@@ -1,0 +1,28 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Laboratory water",
+  "Material": {
+    "BaseColorFactor": [
+      0.035,
+      0.16,
+      0.22,
+      1
+    ],
+    "MetallicFactor": 0,
+    "RoughnessFactor": 0.07,
+    "DoubleSided": 1,
+    "Dielectric": {
+      "IndexOfRefraction": 1.333,
+      "Transmission": 1,
+      "Thickness": 8,
+      "AttenuationColor": [
+        0.12,
+        0.55,
+        0.68
+      ],
+      "AttenuationDistance": 6
+    },
+    "ShadingModel": 6
+  }
+}

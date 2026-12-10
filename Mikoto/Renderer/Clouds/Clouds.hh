@@ -17,6 +17,7 @@
 
 #include <Core/Types.hh>
 #include <Material/ColorGradient.hh>
+#include <Material/MaterialGraphRuntime.hh>
 
 namespace mikoto::renderer {
 
@@ -141,6 +142,9 @@ namespace mikoto::renderer {
         core::float4 mColor{};
     };
 
+    inline constexpr core::u32 kCloudDetailNoiseSide{ 128 };
+    inline constexpr core::u32 kCloudDetailNoiseMipCount{ 5 };
+
     // These records mirror Clouds_Helpers.slang. The cached field is authored in
     // local space so moving/wind-advected clouds retain their voxel data.
     struct CloudRecord {
@@ -150,6 +154,7 @@ namespace mikoto::renderer {
         core::float4 mScatteringPhase{};
         core::float4 mDensityDetail{};           // density multiplier, base/detail frequency, erosion.
         core::float4 mShape{};                   // coverage, detail type, conservative world scale, profile depth.
+        core::float4 mSamplingMetrics{};         // Physical XYZ extents and conservative field-cell guard.
         core::float4 mWind{};                    // World velocity; temporal reprojection follows this motion.
         core::uint4 mFlags{};                    // Shape/model/seed; flags: cast, receive, authored cloud channels.
         core::uint4 mGrid{};                     // Imported density dimensions and byte offset.
@@ -160,6 +165,8 @@ namespace mikoto::renderer {
         core::float4 mLightningPositionRadius{};
         core::float4 mLightningColorIntensity{};
         material::ColorGradientSettings mColorGradient{};
+        material::MaterialGraphBinding mGraph{};
+        core::uint4 mGraphOptions{};
     };
 
     struct CloudsFrameData {
@@ -182,7 +189,7 @@ namespace mikoto::renderer {
         core::uint4 mFiltering{};         // View march budget, light-grid reset, atmosphere enabled, aerial enabled.
         core::uint4 mAtmosphereTextures{};// Sun transmittance, aerial radiance, aerial transmittance, sampler.
         core::uint4 mFogTextures{};       // Integrated local-fog radiance, transmission, sampler, reserved.
-        core::uint4 mNoiseMips{};         // Filtered noise at 64, 32, 16 and 8 cubed.
+        core::uint4 mNoiseInfo{};         // Detail-noise base side, mip count, reserved.
         core::float4 mDetail{};           // Edge darkening, inner glow, mip bias, animated-jitter range.
         core::uint4 mShapeResources{};    // Base-shape noise and 2D weather map SRVs, reserved.
         core::uint4 mLightingControl{};   // Local lights, bolt segments, active sun maps, interactions.

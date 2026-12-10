@@ -4,13 +4,13 @@
   "Name": "Coastal water",
   "Material": {
     "BaseColorFactor": [
-      0.032,
-      0.21,
-      0.25,
+      0.025,
+      0.16,
+      0.19,
       1
     ],
     "MetallicFactor": 0,
-    "RoughnessFactor": 0.14,
+    "RoughnessFactor": 0.1,
     "AlphaMask": 0,
     "ShadingModel": 6,
     "Dielectric": {
@@ -18,11 +18,11 @@
       "Transmission": 1,
       "ThinWalled": false,
       "AttenuationColor": [
-        0.1,
-        0.5,
-        0.65
+        0.18,
+        0.62,
+        0.75
       ],
-      "AttenuationDistance": 9
+      "AttenuationDistance": 20
     }
   }
 }

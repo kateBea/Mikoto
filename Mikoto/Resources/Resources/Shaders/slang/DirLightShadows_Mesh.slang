@@ -12,90 +12,48 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Pull mesh geometry and transform it into the selected shadow-map view. Instance transforms,
-// skinning and foliage deformation must agree with the color/depth passes.
-
-
-#include "base/Animation_Helpers.slang"
-#include "base/Base.slang"
-#include "base/Memory_Helpers.slang"
-#include "base/ShadowMap_Helpers.slang"
+#include "base/ShadowMesh_Helpers.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( ShadowDrawParams, parameters );
 
+groupshared GeometryMeshDrawRecord mDraw;
+groupshared GeometryMeshWork mWork;
+groupshared MeshGeometryInfo mMesh;
+groupshared float4x4 mViewProjection;
+groupshared ShadowMetadata mLight;
 
-ShadowVertexOutput GetGeometryVertex( uint vertexIndex, uint instance, Pointer geometry ) {
-
-    MeshGeometryInfo mesh = LoadMeshGeometry( geometry, instance );
-
-    // The workgroup remaps to the original mesh-local vertex streams.
-
-    // Opaque casters need positions and optional skinning only. Reusing the
-    // per-instance alpha mode avoids another dependent material-buffer lookup.
-    VertexDescription vertex;
-    if ( mesh.mAlphaMode != PBR_ALPHA_OPAQUE ) {
-        vertex = PullDepthVertex( mesh, parameters.mAttributes, vertexIndex );
-    } else {
-        vertex = PullPositionVertex( mesh, parameters.mAttributes, vertexIndex );
-    }
-
-    float4 worldPosition = ApplySkinningPosition( vertex, mesh, parameters.mSkinning );
-    uint recordOffset = parameters.mRecord * sizeof( ShadowRecord );
-
-    float4x4 viewProjection = LoadBufferValue<float4x4>( parameters.mRecords, recordOffset + parameters.mFace * sizeof( float4x4 ) );
-    ShadowMetadata metadata = LoadBufferValue<ShadowMetadata>( parameters.mRecords, recordOffset + ShadowMetadataOffset );
-
-    ShadowVertexOutput o;
-
-    o.mPosition = mul( viewProjection, worldPosition );
-    o.mMaterialIndex = mesh.mMaterialIndex;
-    o.mAlphaMode = mesh.mAlphaMode;
-    o.mFaceFlags = mesh.mFaceFlags;
-    o.mUv0 = vertex.mUv0;
-    o.mUv1 = vertex.mUv1;
-    o.mVertexAlpha = vertex.mColor.a;
-    o.mWorldPosition = worldPosition.xyz;
-    o.mLightPositionRange = metadata.mPositionRange;
-    o.mLightType = metadata.mLightType;
-
-    return o;
-}
-
-#include "base/GeometryMesh_Helpers.slang"
-
-// Local vertex remaps and packed micro-indices follow Foundation's mesh shader;
-// Mikoto keeps its material, camera, skinning, wind and shadow-view calculations.
-// https://github.com/lukasino1214/foundation/blob/e59485fd8d89beca76d2677655171bd366d5912e/src/graphics/virtual_geometry/tasks/draw_meshlets.slang
+// Load draw/instance/light state once per group. The mesh-only path retains
+// conservative light culling when task shaders are unavailable or disabled.
 [shader( "mesh" )]
 [outputtopology( "triangle" )]
 [numthreads( kMeshletGroupSize, 1, 1 )]
 void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID,
     OutputVertices<ShadowVertexOutput, kMeshletMaxVertices> vertices,
     OutputIndices<uint3, kMeshletMaxTriangles> triangles ) {
-    // This push slot points to a draw record for mesh pipelines, and to the
-    // geometry array for indexed pipelines. Pixel shaders do not read this slot.
-    GeometryMeshDrawRecord record = LoadBufferValue<GeometryMeshDrawRecord>( parameters.mGeometry, 0 );
-    GeometryMeshWork work = GetGeometryMeshWork( record, group.x );
-    bool visible = true;
-    if ( ( record.mFlags & kGeometryMeshLightCullBit ) != 0 ) {
-        uint offset = parameters.mRecord * sizeof( ShadowRecord ) + parameters.mFace * sizeof( float4x4 );
-        float4x4 viewProjection = LoadBufferValue<float4x4>( parameters.mRecords, offset );
-        visible = IsGeometryMeshLightVisible( record, work, viewProjection );
+    if ( thread == 0 ) {
+        mDraw = LoadBufferValue<GeometryMeshDrawRecord>( parameters.mGeometry, 0 );
+        mWork = GetGeometryMeshDrawWork( mDraw, group.x );
+        uint offset = parameters.mRecord * sizeof( ShadowRecord );
+        mViewProjection = LoadBufferValue<float4x4>( parameters.mRecords, offset + parameters.mFace * sizeof( float4x4 ) );
+        if ( IsShadowCasterVisible( mDraw, mWork, mViewProjection ) ) {
+            PrepareGeometryMeshlet( mDraw, mWork );
+            mMesh = LoadMeshGeometry( mDraw.mGeometry, mWork.mInstance );
+            if ( ( ( parameters.mPadding & kShadowIndexedPositionBit ) != 0 && IsPositionOnlyShadow( mMesh ) ) ||
+                !IsShadowMeshletVisible( mDraw, mWork, mMesh, mViewProjection ) ) {
+                mWork.mMeshlet.mVertexCount = 0;
+                mWork.mMeshlet.mTriangleCount = 0;
+            }
+            mLight = LoadBufferValue<ShadowMetadata>( parameters.mRecords, offset + ShadowMetadataOffset );
+        }
     }
+    GroupMemoryBarrierWithGroupSync();
+    SetMeshOutputCounts( mWork.mMeshlet.mVertexCount, mWork.mMeshlet.mTriangleCount );
 
-    if ( !visible ) {
-        work.mMeshlet.mVertexCount = 0;
-        work.mMeshlet.mTriangleCount = 0;
+    if ( thread < mWork.mMeshlet.mVertexCount ) {
+        uint vertex = GetGeometryMeshVertexIndex( mDraw, mWork, thread );
+        vertices[thread] = GetShadowVertex( vertex, mMesh, mViewProjection, mLight, parameters );
     }
-
-    SetMeshOutputCounts( work.mMeshlet.mVertexCount, work.mMeshlet.mTriangleCount );
-
-    if ( thread < work.mMeshlet.mVertexCount ) {
-        uint vertex = GetGeometryMeshVertexIndex( record, work, thread );
-        vertices[thread] = GetGeometryVertex( vertex, work.mInstance, record.mGeometry );
-    }
-
-    for ( uint triangle = thread; triangle < work.mMeshlet.mTriangleCount; triangle += kMeshletGroupSize ) {
-        triangles[triangle] = GetGeometryMeshTriangle( record, work, triangle );
+    for ( uint triangle = thread; triangle < mWork.mMeshlet.mTriangleCount; triangle += kMeshletGroupSize ) {
+        triangles[triangle] = GetGeometryMeshTriangle( mDraw, mWork, triangle );
     }
 }

@@ -25,6 +25,53 @@
 #include <Material/VolumeMaterial.hh>
 
 namespace mikoto::material {
+    auto VolumeMaterial::ReconstructGraph() -> void {
+        if ( !mGraph.GetNodes().empty() ) {
+            return;
+        }
+        const VolumeMaterial defaults{};
+        mGraph.InitializeFromMaterial( SerializeProperties(), defaults.SerializeProperties() );
+    }
+
+    auto VolumeMaterial::SynchronizeGraphProperties() -> void {
+        mGraph.UpdateMaterialProperties( SerializeProperties() );
+    }
+
+    auto VolumeMaterial::ApplyGraph() -> void {
+        eastl::vector<eastl::string> diagnostics{};
+        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
+            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
+            if ( encoded == mAppliedGraphProperties ) {
+                return;
+            }
+            const auto previous{ SerializeProperties() };
+            try {
+                RestoreProperties( properties );
+            }
+            catch ( ... ) {
+                RestoreProperties( previous );
+                throw;
+            }
+            mAppliedGraphProperties = encoded;
+        } ) ) {
+            eastl::string message{ "Material graph:\n" };
+            for ( const auto& diagnostic: diagnostics ) {
+                message += diagnostic;
+                message += '\n';
+            }
+            MKT_THROW_RUNTIME_ERROR( message );
+        }
+    }
+
+    auto VolumeMaterial::GetGraph() -> MaterialGraph* {
+        return &mGraph;
+    }
+
+    auto VolumeMaterial::GetGraph() const -> const MaterialGraph* {
+        return &mGraph;
+    }
+
+
     auto VolumeMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
             MKT_THROW_RUNTIME_ERROR( "VolumeMaterial serialization does not support compression." );
@@ -189,7 +236,8 @@ namespace mikoto::material {
     }
 
     VolumeMaterial::VolumeMaterial( const VolumeMaterial &other )
-        : mName{ other.mName },
+        : mGraph{ other.mGraph },
+          mName{ other.mName },
           mColorGradient{ other.mColorGradient },
           mSettings{ other.mSettings },
           mCloudAuthoring{ other.mCloudAuthoring },
@@ -364,13 +412,9 @@ namespace mikoto::material {
         }
     }
 
-    auto VolumeMaterial::Serialize( const filesystem::Path &filename ) const -> void {
-        const auto &s{ mSettings };
-        YAML::Node root{};
-        root["Version"] = mCloudGrid.empty() ? 1 : 2;
-        root["Type"] = "VolumeMaterial";
-        root["Name"] = mName.c_str();
-        auto node{ root["Material"] };
+    auto VolumeMaterial::SerializeProperties() const -> YAML::Node {
+        const auto& s{ mSettings };
+        YAML::Node node{};
         node["ColorGradient"] = SerializeColorGradient( mColorGradient );
         node["DensityModel"] = as<u32>( s.mDensityModel );
         node["Absorption"] = VolumeVector( s.mAbsorption );
@@ -396,8 +440,7 @@ namespace mikoto::material {
         node["WindShear"] = s.mWindShear;
         node["CloudProfileDepth"] = s.mCloudProfileDepth;
 
-        // Save the recipe as well as its baked result. Imported references are
-        // relative to this asset so Save As and moving the project remain usable.
+
         auto authoring{ node["CloudAuthoring"] };
         authoring["Resolution"] = mCloudAuthoring.mResolution;
         if ( mCloudAuthoring.mDimensions != uint3{} ) {
@@ -428,10 +471,7 @@ namespace mikoto::material {
             import["ProfileDepth"] = layer.mImport.mProfileDepth;
             import["SliceLayout"] = as<u32>( layer.mImport.mSliceLayout );
             if ( !layer.mAssetPath.empty() ) {
-                const auto source{ filesystem::Path{ layer.mAssetPath }.GetPathTyped<std::filesystem::path>() };
-                const auto relative{ source.lexically_relative( filename.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() ) };
-                const auto text{ ( relative.empty() ? source : relative ).generic_u8string() };
-                entry["Asset"] = std::string{ reinterpret_cast<const char *>( text.data() ), text.size() };
+                entry["Asset"] = layer.mAssetPath.c_str();
             }
             auto fluid{ entry["Fluid"] };
             fluid["CloudForm"] = as<u32>( layer.mFluid.mCloudForm );
@@ -449,6 +489,148 @@ namespace mikoto::material {
             fluid["DetailType"] = layer.mFluid.mDetailType;
             fluid["ProfileDepth"] = layer.mFluid.mProfileDepth;
             authoring["Layers"].push_back( entry );
+        }
+
+        return node;
+    }
+
+    auto VolumeMaterial::RestoreProperties( const YAML::Node& node ) -> void {
+        SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
+        auto s{ mSettings };
+        s.mDensityModel = as<VolumeDensityModel>( node["DensityModel"].as<u32>( 0 ) );
+        s.mAbsorption = ReadVolumeVector( node["Absorption"], s.mAbsorption );
+        s.mScattering = ReadVolumeVector( node["Scattering"], s.mScattering );
+        s.mAnisotropy = node["Anisotropy"].as<f32>( s.mAnisotropy );
+        s.mDensity = node["Density"].as<f32>( s.mDensity );
+        s.mHeightFalloff = node["HeightFalloff"].as<f32>( s.mHeightFalloff );
+        s.mNoiseScale = node["NoiseScale"].as<f32>( s.mNoiseScale );
+        s.mErosionScale = node["ErosionScale"].as<f32>( s.mErosionScale );
+        s.mErosion = node["Erosion"].as<f32>( s.mErosion );
+        s.mCoverage = node["Coverage"].as<f32>( s.mCoverage );
+        s.mCloudDetailType = node["CloudDetailType"].as<f32>( s.mCloudDetailType );
+        s.mCloudSeed = node["CloudSeed"].as<u32>( 0 );
+        s.mCloudFormationCount = node["CloudFormationCount"].as<u32>( s.mCloudFormationCount );
+        s.mCloudFormationScale = node["CloudFormationScale"].as<f32>( s.mCloudFormationScale );
+        s.mCloudFormationVariation = node["CloudFormationVariation"].as<f32>( s.mCloudFormationVariation );
+        s.mOctaves = node["Octaves"].as<u32>( s.mOctaves );
+        s.mCloudForm = as<renderer::CloudForm>( node["CloudForm"].as<u32>( as<u32>( s.mCloudForm ) ) );
+        s.mWeatherScale = node["WeatherScale"].as<f32>( s.mWeatherScale );
+        s.mCoverageVariation = node["CoverageVariation"].as<f32>( s.mCoverageVariation );
+        s.mCloudTypeVariation = node["CloudTypeVariation"].as<f32>( s.mCloudTypeVariation );
+        s.mCloudHeightVariation = node["CloudHeightVariation"].as<f32>( s.mCloudHeightVariation );
+        s.mWindShear = node["WindShear"].as<f32>( s.mWindShear );
+        s.mCloudProfileDepth = node["CloudProfileDepth"].as<f32>( s.mCloudProfileDepth );
+        SetSettings( s );
+
+        if ( const auto authoring{ node["CloudAuthoring"] } ) {
+            renderer::CloudAuthoringDescription recipe{};
+            recipe.mResolution = authoring["Resolution"].as<u32>( recipe.mResolution );
+            if ( const auto size{ authoring["Dimensions"] } ) {
+                if ( !size.IsSequence() || size.size() != 3 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Cloud authoring dimensions require three axes." );
+                }
+                recipe.mDimensions = { size[0].as<u32>(), size[1].as<u32>(), size[2].as<u32>() };
+            }
+            recipe.mDomainAspect = ReadVolumeVector( authoring["DomainAspect"], recipe.mDomainAspect );
+            recipe.mProfileDepth = authoring["ProfileDepth"].as<f32>( recipe.mProfileDepth );
+            const auto layers{ authoring["Layers"] };
+            if ( layers && ( !layers.IsSequence() || layers.size() > 32 ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Cloud authoring layer stack must contain at most 32 entries." );
+            }
+            for ( const auto &entry: layers ) {
+                renderer::CloudAuthoringLayer layer{};
+                layer.mEnabled = entry["Enabled"].as<bool>( true );
+                layer.mSource = as<renderer::CloudLayerSource>( entry["Source"].as<u32>( 0 ) );
+                layer.mOperation = as<renderer::CloudLayerOperation>( entry["Operation"].as<u32>( 0 ) );
+                layer.mOffset = ReadVolumeVector( entry["Offset"], layer.mOffset );
+                layer.mScale = ReadVolumeVector( entry["Scale"], layer.mScale );
+                layer.mRotation = ReadVolumeVector( entry["Rotation"], layer.mRotation );
+                layer.mOpacity = entry["Opacity"].as<f32>( layer.mOpacity );
+                layer.mErosion = entry["Erosion"].as<f32>( layer.mErosion );
+                layer.mSoftness = entry["Softness"].as<f32>( layer.mSoftness );
+                layer.mPointRadius = entry["PointRadius"].as<f32>( layer.mPointRadius );
+                if ( const auto import{ entry["Import"] } ) {
+                    layer.mImport.mProfileGrid = import["ProfileGrid"].as<std::string>( "" ).c_str();
+                    layer.mImport.mDetailGrid = import["DetailGrid"].as<std::string>( "" ).c_str();
+                    layer.mImport.mDensityGrid = import["DensityGrid"].as<std::string>( "" ).c_str();
+                    layer.mImport.mMaxResolution = import["Resolution"].as<u32>( 256 );
+                    layer.mImport.mDetailType = import["DetailType"].as<f32>( .75f );
+                    layer.mImport.mProfileDepth = import["ProfileDepth"].as<f32>( .08f );
+                    layer.mImport.mSliceLayout = as<renderer::CloudSliceLayout>( import["SliceLayout"].as<u32>( 0 ) );
+                }
+                const auto asset{ entry["Asset"].as<std::string>( "" ) };
+                if ( !asset.empty() ) {
+                    const auto resolved{ ( mSourcePath.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() /
+                                           std::filesystem::path{ asset } )
+                            .lexically_normal() };
+                    layer.mAssetPath = filesystem::Path{ resolved }.GetC_Str();
+                }
+                if ( const auto fluid{ entry["Fluid"] } ) {
+                    layer.mFluid.mCloudForm = as<renderer::CloudForm>( fluid["CloudForm"].as<u32>( as<u32>( layer.mFluid.mCloudForm ) ) );
+                    layer.mFluid.mResolution = fluid["Resolution"].as<u32>( layer.mFluid.mResolution );
+                    layer.mFluid.mSteps = fluid["Steps"].as<u32>( layer.mFluid.mSteps );
+                    layer.mFluid.mSeed = fluid["Seed"].as<u32>( layer.mFluid.mSeed );
+                    layer.mFluid.mBuoyancy = fluid["Buoyancy"].as<f32>( layer.mFluid.mBuoyancy );
+                    layer.mFluid.mVorticity = fluid["Vorticity"].as<f32>( layer.mFluid.mVorticity );
+                    layer.mFluid.mHumidity = fluid["Humidity"].as<f32>( layer.mFluid.mHumidity );
+                    layer.mFluid.mCooling = fluid["Cooling"].as<f32>( layer.mFluid.mCooling );
+                    layer.mFluid.mCondensation = fluid["Condensation"].as<f32>( layer.mFluid.mCondensation );
+                    layer.mFluid.mEvaporation = fluid["Evaporation"].as<f32>( layer.mFluid.mEvaporation );
+                    layer.mFluid.mWindShear = fluid["WindShear"].as<f32>( layer.mFluid.mWindShear );
+                    layer.mFluid.mPressureIterations = fluid["PressureIterations"].as<u32>( layer.mFluid.mPressureIterations );
+                    layer.mFluid.mDetailType = fluid["DetailType"].as<f32>( layer.mFluid.mDetailType );
+                    layer.mFluid.mProfileDepth = fluid["ProfileDepth"].as<f32>( layer.mFluid.mProfileDepth );
+                }
+                recipe.mLayers.push_back( eastl::move( layer ) );
+            }
+            SetCloudAuthoring( recipe );
+        }
+
+    }
+
+    auto VolumeMaterial::Serialize( const filesystem::Path &filename ) const -> void {
+        YAML::Node root{};
+        root["Version"] = mCloudGrid.empty() ? 1 : 2;
+        root["Type"] = "VolumeMaterial";
+        if ( !mGraph.GetNodes().empty() ) {
+            auto graph{ mGraph.Serialize() };
+            const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
+            const auto relativize{ [&]( const auto& self, YAML::Node value ) -> void {
+                if ( value.IsMap() ) {
+                    for ( auto entry: value ) {
+                        const auto key{ entry.first.as<std::string>() };
+                        if ( ( key == "TexturePath" || key == "Asset" ) && !entry.second.as<std::string>().empty() ) {
+                            const auto path{ std::filesystem::absolute( std::filesystem::path{ entry.second.as<std::string>() } ) };
+                            const auto relative{ path.lexically_relative( directory ) };
+                            value[key] = ( relative.empty() ? path : relative ).generic_string();
+                        }
+                        else {
+                            self( self, entry.second );
+                        }
+                    }
+                }
+                else if ( value.IsSequence() ) {
+                    for ( auto entry: value ) {
+                        self( self, entry );
+                    }
+                }
+            } };
+            relativize( relativize, graph );
+            root["Material"]["Graph"] = graph;
+        }
+        root["Name"] = mName.c_str();
+        auto node{ root["Material"] };
+        const auto graph{ YAML::Clone( node["Graph"] ) };
+        node = SerializeProperties();
+        if ( !mGraph.GetNodes().empty() ) {
+            node["Graph"] = graph;
+        }
+        for ( auto layer: node["CloudAuthoring"]["Layers"] ) {
+            if ( const auto asset{ layer["Asset"] } ) {
+                const auto source{ filesystem::Path{ asset.as<std::string>().c_str() }.GetPathTyped<std::filesystem::path>() };
+                const auto relative{ source.lexically_relative( filename.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() ) };
+                layer["Asset"] = ( relative.empty() ? source : relative ).generic_string();
+            }
         }
 
         if ( !mDensityGrid.empty() ) {
@@ -503,96 +685,8 @@ namespace mikoto::material {
 
         // Restore into a candidate; a malformed grid must not partially replace an asset.
         auto candidate{ Ref<VolumeMaterial>::New( root["Name"].as<std::string>( "Volume Material" ).c_str() ) };
-        candidate->SetColorGradient( DeserializeColorGradient( node["ColorGradient"], candidate->mColorGradient ) );
-        auto s{ candidate->mSettings };
-        s.mDensityModel = as<VolumeDensityModel>( node["DensityModel"].as<u32>( 0 ) );
-        s.mAbsorption = ReadVolumeVector( node["Absorption"], s.mAbsorption );
-        s.mScattering = ReadVolumeVector( node["Scattering"], s.mScattering );
-        s.mAnisotropy = node["Anisotropy"].as<f32>( s.mAnisotropy );
-        s.mDensity = node["Density"].as<f32>( s.mDensity );
-        s.mHeightFalloff = node["HeightFalloff"].as<f32>( s.mHeightFalloff );
-        s.mNoiseScale = node["NoiseScale"].as<f32>( s.mNoiseScale );
-        s.mErosionScale = node["ErosionScale"].as<f32>( s.mErosionScale );
-        s.mErosion = node["Erosion"].as<f32>( s.mErosion );
-        s.mCoverage = node["Coverage"].as<f32>( s.mCoverage );
-        s.mCloudDetailType = node["CloudDetailType"].as<f32>( s.mCloudDetailType );
-        s.mCloudSeed = node["CloudSeed"].as<u32>( 0 );
-        s.mCloudFormationCount = node["CloudFormationCount"].as<u32>( s.mCloudFormationCount );
-        s.mCloudFormationScale = node["CloudFormationScale"].as<f32>( s.mCloudFormationScale );
-        s.mCloudFormationVariation = node["CloudFormationVariation"].as<f32>( s.mCloudFormationVariation );
-        s.mOctaves = node["Octaves"].as<u32>( s.mOctaves );
-        s.mCloudForm = as<renderer::CloudForm>( node["CloudForm"].as<u32>( as<u32>( s.mCloudForm ) ) );
-        s.mWeatherScale = node["WeatherScale"].as<f32>( s.mWeatherScale );
-        s.mCoverageVariation = node["CoverageVariation"].as<f32>( s.mCoverageVariation );
-        s.mCloudTypeVariation = node["CloudTypeVariation"].as<f32>( s.mCloudTypeVariation );
-        s.mCloudHeightVariation = node["CloudHeightVariation"].as<f32>( s.mCloudHeightVariation );
-        s.mWindShear = node["WindShear"].as<f32>( s.mWindShear );
-        s.mCloudProfileDepth = node["CloudProfileDepth"].as<f32>( s.mCloudProfileDepth );
-        candidate->SetSettings( s );
-
-        if ( const auto authoring{ node["CloudAuthoring"] } ) {
-            renderer::CloudAuthoringDescription recipe{};
-            recipe.mResolution = authoring["Resolution"].as<u32>( recipe.mResolution );
-            if ( const auto size{ authoring["Dimensions"] } ) {
-                if ( !size.IsSequence() || size.size() != 3 ) {
-                    MKT_THROW_RUNTIME_ERROR( "Cloud authoring dimensions require three axes." );
-                }
-                recipe.mDimensions = { size[0].as<u32>(), size[1].as<u32>(), size[2].as<u32>() };
-            }
-            recipe.mDomainAspect = ReadVolumeVector( authoring["DomainAspect"], recipe.mDomainAspect );
-            recipe.mProfileDepth = authoring["ProfileDepth"].as<f32>( recipe.mProfileDepth );
-            const auto layers{ authoring["Layers"] };
-            if ( layers && ( !layers.IsSequence() || layers.size() > 32 ) ) {
-                MKT_THROW_RUNTIME_ERROR( "Cloud authoring layer stack must contain at most 32 entries." );
-            }
-            for ( const auto &entry: layers ) {
-                renderer::CloudAuthoringLayer layer{};
-                layer.mEnabled = entry["Enabled"].as<bool>( true );
-                layer.mSource = as<renderer::CloudLayerSource>( entry["Source"].as<u32>( 0 ) );
-                layer.mOperation = as<renderer::CloudLayerOperation>( entry["Operation"].as<u32>( 0 ) );
-                layer.mOffset = ReadVolumeVector( entry["Offset"], layer.mOffset );
-                layer.mScale = ReadVolumeVector( entry["Scale"], layer.mScale );
-                layer.mRotation = ReadVolumeVector( entry["Rotation"], layer.mRotation );
-                layer.mOpacity = entry["Opacity"].as<f32>( layer.mOpacity );
-                layer.mErosion = entry["Erosion"].as<f32>( layer.mErosion );
-                layer.mSoftness = entry["Softness"].as<f32>( layer.mSoftness );
-                layer.mPointRadius = entry["PointRadius"].as<f32>( layer.mPointRadius );
-                if ( const auto import{ entry["Import"] } ) {
-                    layer.mImport.mProfileGrid = import["ProfileGrid"].as<std::string>( "" ).c_str();
-                    layer.mImport.mDetailGrid = import["DetailGrid"].as<std::string>( "" ).c_str();
-                    layer.mImport.mDensityGrid = import["DensityGrid"].as<std::string>( "" ).c_str();
-                    layer.mImport.mMaxResolution = import["Resolution"].as<u32>( 256 );
-                    layer.mImport.mDetailType = import["DetailType"].as<f32>( .75f );
-                    layer.mImport.mProfileDepth = import["ProfileDepth"].as<f32>( .08f );
-                    layer.mImport.mSliceLayout = as<renderer::CloudSliceLayout>( import["SliceLayout"].as<u32>( 0 ) );
-                }
-                const auto asset{ entry["Asset"].as<std::string>( "" ) };
-                if ( !asset.empty() ) {
-                    const auto resolved{ ( file->GetPath().ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() /
-                                           std::filesystem::path{ asset } )
-                            .lexically_normal() };
-                    layer.mAssetPath = filesystem::Path{ resolved }.GetC_Str();
-                }
-                if ( const auto fluid{ entry["Fluid"] } ) {
-                    layer.mFluid.mCloudForm = as<renderer::CloudForm>( fluid["CloudForm"].as<u32>( as<u32>( layer.mFluid.mCloudForm ) ) );
-                    layer.mFluid.mResolution = fluid["Resolution"].as<u32>( layer.mFluid.mResolution );
-                    layer.mFluid.mSteps = fluid["Steps"].as<u32>( layer.mFluid.mSteps );
-                    layer.mFluid.mSeed = fluid["Seed"].as<u32>( layer.mFluid.mSeed );
-                    layer.mFluid.mBuoyancy = fluid["Buoyancy"].as<f32>( layer.mFluid.mBuoyancy );
-                    layer.mFluid.mVorticity = fluid["Vorticity"].as<f32>( layer.mFluid.mVorticity );
-                    layer.mFluid.mHumidity = fluid["Humidity"].as<f32>( layer.mFluid.mHumidity );
-                    layer.mFluid.mCooling = fluid["Cooling"].as<f32>( layer.mFluid.mCooling );
-                    layer.mFluid.mCondensation = fluid["Condensation"].as<f32>( layer.mFluid.mCondensation );
-                    layer.mFluid.mEvaporation = fluid["Evaporation"].as<f32>( layer.mFluid.mEvaporation );
-                    layer.mFluid.mWindShear = fluid["WindShear"].as<f32>( layer.mFluid.mWindShear );
-                    layer.mFluid.mPressureIterations = fluid["PressureIterations"].as<u32>( layer.mFluid.mPressureIterations );
-                    layer.mFluid.mDetailType = fluid["DetailType"].as<f32>( layer.mFluid.mDetailType );
-                    layer.mFluid.mProfileDepth = fluid["ProfileDepth"].as<f32>( layer.mFluid.mProfileDepth );
-                }
-                recipe.mLayers.push_back( eastl::move( layer ) );
-            }
-            candidate->SetCloudAuthoring( recipe );
-        }
+        candidate->mSourcePath = file->GetPath().ToAbsolute();
+        candidate->RestoreProperties( node );
 
         if ( node["GridDimensions"] ) {
             const auto d{ node["GridDimensions"] };
@@ -635,6 +729,33 @@ namespace mikoto::material {
         }
 
         mName = eastl::move( candidate->mName );
+        if ( node["Graph"] ) {
+            auto graph{ YAML::Clone( node["Graph"] ) };
+            const auto directory{ file->GetDirectory().GetPathTyped<std::filesystem::path>() };
+            const auto resolve{ [&]( const auto& self, YAML::Node value ) -> void {
+                if ( value.IsMap() ) {
+                    for ( auto entry: value ) {
+                        const auto key{ entry.first.as<std::string>() };
+                        if ( ( key == "TexturePath" || key == "Asset" ) && !entry.second.as<std::string>().empty() ) {
+                            const std::filesystem::path path{ entry.second.as<std::string>() };
+                            value[key] = ( path.is_relative() ? directory / path : path ).lexically_normal().string();
+                        }
+                        else {
+                            self( self, entry.second );
+                        }
+                    }
+                }
+                else if ( value.IsSequence() ) {
+                    for ( auto entry: value ) {
+                        self( self, entry );
+                    }
+                }
+            } };
+            resolve( resolve, graph );
+            candidate->mGraph.Deserialize( graph );
+        }
+        mGraph = eastl::move( candidate->mGraph );
+        mAppliedGraphProperties.clear();
         mSettings = candidate->mSettings;
         mColorGradient = candidate->mColorGradient;
         mCloudAuthoring = eastl::move( candidate->mCloudAuthoring );

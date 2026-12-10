@@ -149,6 +149,7 @@ namespace mikoto::filesystem {
         eCSharpProject,
         eMikoto_Prefab,
         eMikoto_Animation,
+        eMikoto_ScriptGraph,
     };
 
     auto OpenInExplorer( const Path& path ) -> void;
@@ -213,7 +214,15 @@ namespace mikoto::filesystem {
     MKT_NODISCARD auto OpenFolderDialog() -> Path;
 
     MKT_NODISCARD auto OpenFileDialog( std::initializer_list<FileDialogPair> filters ) -> Path;
-    MKT_NODISCARD auto SaveFileDialog( eastl::string_view defaultName, std::initializer_list<FileDialogPair> filters ) -> Path;
+    /**
+     * Opens the native Save dialog.
+     * @param defaultName Suggested filename, including its extension.
+     * @param filters File types shown by the dialog.
+     * @param initialDirectory Starting folder; empty uses the platform default.
+     * @return Chosen path, or an empty path when cancelled.
+     */
+    MKT_NODISCARD auto SaveFileDialog( eastl::string_view defaultName, std::initializer_list<FileDialogPair> filters,
+        const Path& initialDirectory = {} ) -> Path;
 
     // 1s timeout default, hangs calling thread on the popup for timeout milliseconds or until OK button is clicked
     auto DisplayPopUp( eastl::string_view title, eastl::string_view message, PopUpChoice choice, PopUpIcon icon, core::i32 timeOut = 1000 ) -> void;

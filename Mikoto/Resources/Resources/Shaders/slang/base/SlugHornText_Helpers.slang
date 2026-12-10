@@ -18,6 +18,9 @@
 #pragma once
 
 struct SlugHornTextOutput {
+    float3 mGraphPosition : TEXCOORD12;
+    float2 mGraphUV : TEXCOORD13;
+    nointerpolation uint mGraphRecord : TEXCOORD14;
     float4 mPosition : SV_Position;
     float2 mTexcoord : TEXCOORD0;
     nointerpolation float4 mColor : TEXCOORD1;

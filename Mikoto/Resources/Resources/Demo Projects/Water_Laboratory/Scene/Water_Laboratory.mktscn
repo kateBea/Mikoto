@@ -1,0 +1,2152 @@
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Water Laboratory",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Materials": [
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Checker Ground.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Checker Stairs.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Exhibit Plinth.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Prefab_Playground/Assets/Materials/Instruction Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Safety Stripe.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/IK Target.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Xbot Blue.mktmtl"
+    },
+    {
+      "MaterialPath": "../../Animation_Playground/Assets/Materials/Xbot Gold.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lab dark boards.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Contact buoy.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Laboratory water.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Beach palms.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  },
+  "Objects": [
+    {
+      "ID": 1,
+      "Type": 6,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          5,
+          16
+        ],
+        "Rotation": [
+          -22,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 60,
+        "Near": 0.05,
+        "Far": 6000,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      }
+    },
+    {
+      "ID": 2,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Playground sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.95,
+            0.87
+          ],
+          "Intensity": 3,
+          "Direction": [
+            0.45,
+            -0.82,
+            -0.35
+          ],
+          "AngularRadius": 0.5,
+          "CastShadows": true
+        }
+      }
+    },
+    {
+      "ID": 3,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Large procedural checkerboard ground",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -1.1,
+          -15
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          140,
+          0.5,
+          120
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 4,
+          "Type": 5,
+          "TagComponent": {
+            "Name": "Large procedural checkerboard ground / Mesh",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Local Transform": [
+              [
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                -1,
+                0
+              ],
+              [
+                0,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                1
+              ]
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 0
+          }
+        }
+      ],
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 144,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Animation_Playground/Assets/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "ID": 1065,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Player / Water contact",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.2,
+          9
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 1145,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "ID": 1066,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_6",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 1145
+              }
+            },
+            {
+              "ID": 1067,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / Object_7",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 1145
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 1145,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/WaterCharacter.cs",
+        "ClassName": "WaterCharacter",
+        "Properties": "{\"StartControlled\": true, \"SelectionOrder\": 0}"
+      },
+      "WaterInteractorComponent": {
+        "Radius": 0.85,
+        "Strength": 1.2,
+        "FoamAmount": 0.9,
+        "Offset": [
+          0,
+          0.4,
+          0
+        ],
+        "Enabled": true
+      }
+    },
+    {
+      "ID": 10001,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Entry deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.05,
+          9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          60,
+          0.3,
+          9
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10002,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Wading ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.35,
+          3.8
+        ],
+        "Rotation": [
+          -8,
+          0,
+          0
+        ],
+        "Scale": [
+          8,
+          0.25,
+          6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10003,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West test deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44,
+          -0.05,
+          8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          24,
+          0.3,
+          6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10004,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East test deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44,
+          -0.05,
+          8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          24,
+          0.3,
+          6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10005,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44,
+          -1,
+          18
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          22,
+          0.3,
+          22
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10006,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44,
+          -1,
+          18
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          22,
+          0.3,
+          22
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10007,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "01 / FFT interaction and foam pool",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -32,
+          0,
+          -36
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          64,
+          40
+        ],
+        "Resolution": [
+          192,
+          128
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.6,
+        "MaterialPath": "../Assets/Materials/Laboratory water.mktmtl",
+        "Appearance": {
+          "AdaptiveGeometry": true,
+          "GeometryFocusRadius": 18,
+          "ShoreFoam": true,
+          "ShoreFoamDepth": 0.4,
+          "ShoreFoamAmount": 0.42,
+          "FoamLifetime": 6,
+          "FoamSpread": 0.25,
+          "FoamWaveAdvection": 0.8,
+          "Interactions": true,
+          "RippleSpeed": 4,
+          "RippleDamping": 0.65,
+          "DistantReflectionFiltering": true,
+          "DepthBasedRefraction": true,
+          "ScreenSpaceReflections": true,
+          "ScreenSpaceRefraction": true,
+          "UnderwaterScattering": true,
+          "Caustics": true,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "Anisotropy": 0.65,
+          "MaximumDepth": 3,
+          "WaveDepth": 1.2,
+          "CausticsStrength": 0.5,
+          "CausticsScale": 0.45,
+          "CausticsDepth": 12,
+          "FoamTextureTiling": 0.12,
+          "FoamTextureStrength": 1,
+          "FoamTextureContrast": 1.35,
+          "DetailNormalTiling": 0.075,
+          "DetailNormalStrength": 0.3
+        },
+        "FoamTexture": {
+          "TexturePath": "../Assets/Textures/Keith333_FoamB_S.jpg"
+        },
+        "DetailNormal": {
+          "TexturePath": "../Assets/Textures/Keith333_SeaDistant_N.jpg"
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 2,
+        "TimeScale": 1,
+        "Steepness": 0.35,
+        "Waves": [],
+        "FFT": {
+          "Spectrum": 2,
+          "CascadeCount": 3,
+          "PatchLength": 64,
+          "WindSpeed": 8,
+          "WindDirection": 37,
+          "Amplitude": 0.12,
+          "Choppiness": 0.9,
+          "Seed": 17,
+          "WindFetch": 50000,
+          "PeakEnhancement": 3.3,
+          "DirectionalSpread": 8,
+          "WaterDepth": 3,
+          "SwellHeight": 0.4,
+          "SwellPeriod": 8,
+          "SwellDirection": 75
+        }
+      }
+    },
+    {
+      "ID": 10008,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "02 / Sine comparison pool",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -54,
+          0,
+          8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          20,
+          20
+        ],
+        "Resolution": [
+          192,
+          128
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.6,
+        "MaterialPath": "../Assets/Materials/Laboratory water.mktmtl",
+        "Appearance": {
+          "AdaptiveGeometry": true,
+          "GeometryFocusRadius": 18,
+          "ShoreFoam": true,
+          "ShoreFoamDepth": 1.4,
+          "ShoreFoamAmount": 0.55,
+          "FoamLifetime": 6,
+          "FoamSpread": 0.25,
+          "FoamWaveAdvection": 0.8,
+          "Interactions": true,
+          "RippleSpeed": 4,
+          "RippleDamping": 0.65,
+          "DistantReflectionFiltering": true,
+          "DepthBasedRefraction": true,
+          "ScreenSpaceReflections": true,
+          "ScreenSpaceRefraction": true,
+          "UnderwaterScattering": true,
+          "Caustics": true,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "Anisotropy": 0.65,
+          "MaximumDepth": 3,
+          "WaveDepth": 2,
+          "CausticsStrength": 0.5,
+          "CausticsScale": 0.45,
+          "CausticsDepth": 12
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 0,
+        "TimeScale": 1,
+        "Steepness": 0.35,
+        "Waves": [
+          {
+            "Direction": [
+              1,
+              0
+            ],
+            "Wavelength": 5,
+            "Amplitude": 0.08,
+            "Speed": 1.2,
+            "PhaseOffset": 0
+          },
+          {
+            "Direction": [
+              0.4,
+              0.916515
+            ],
+            "Wavelength": 2.8,
+            "Amplitude": 0.04,
+            "Speed": 0.9,
+            "PhaseOffset": 1.4
+          }
+        ]
+      }
+    },
+    {
+      "ID": 10009,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "03 / Gerstner comparison pool",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          34,
+          0,
+          8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          20,
+          20
+        ],
+        "Resolution": [
+          192,
+          128
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.6,
+        "MaterialPath": "../Assets/Materials/Laboratory water.mktmtl",
+        "Appearance": {
+          "AdaptiveGeometry": true,
+          "GeometryFocusRadius": 18,
+          "ShoreFoam": true,
+          "ShoreFoamDepth": 1.4,
+          "ShoreFoamAmount": 0.55,
+          "FoamLifetime": 6,
+          "FoamSpread": 0.25,
+          "FoamWaveAdvection": 0.8,
+          "Interactions": true,
+          "RippleSpeed": 4,
+          "RippleDamping": 0.65,
+          "DistantReflectionFiltering": true,
+          "DepthBasedRefraction": true,
+          "ScreenSpaceReflections": true,
+          "ScreenSpaceRefraction": true,
+          "UnderwaterScattering": true,
+          "Caustics": true,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "Anisotropy": 0.65,
+          "MaximumDepth": 3,
+          "WaveDepth": 2,
+          "CausticsStrength": 0.5,
+          "CausticsScale": 0.45,
+          "CausticsDepth": 12
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 1,
+        "TimeScale": 1,
+        "Steepness": 0.35,
+        "Waves": [
+          {
+            "Direction": [
+              1,
+              0
+            ],
+            "Wavelength": 5,
+            "Amplitude": 0.08,
+            "Speed": 1.2,
+            "PhaseOffset": 0
+          },
+          {
+            "Direction": [
+              0.4,
+              0.916515
+            ],
+            "Wavelength": 2.8,
+            "Amplitude": 0.04,
+            "Speed": 0.9,
+            "PhaseOffset": 1.4
+          }
+        ]
+      }
+    },
+    {
+      "ID": 10010,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "04 / Distant FFT reflection ocean",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1200,
+          -8,
+          -2600
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          2400,
+          2400
+        ],
+        "Resolution": [
+          320,
+          180
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.6,
+        "MaterialPath": "../Assets/Materials/Laboratory water.mktmtl",
+        "Appearance": {
+          "AdaptiveGeometry": true,
+          "GeometryFocusRadius": 18,
+          "ShoreFoam": true,
+          "ShoreFoamDepth": 1.4,
+          "ShoreFoamAmount": 0.55,
+          "FoamLifetime": 6,
+          "FoamSpread": 0.25,
+          "FoamWaveAdvection": 0.8,
+          "Interactions": true,
+          "RippleSpeed": 4,
+          "RippleDamping": 0.65,
+          "DistantReflectionFiltering": true,
+          "DepthBasedRefraction": true,
+          "ScreenSpaceReflections": true,
+          "ScreenSpaceRefraction": true,
+          "UnderwaterScattering": true,
+          "Caustics": true,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "Anisotropy": 0.65,
+          "MaximumDepth": 120,
+          "WaveDepth": 5,
+          "CausticsStrength": 0.5,
+          "CausticsScale": 0.45,
+          "CausticsDepth": 12,
+          "InfiniteOcean": true,
+          "FoamTextureTiling": 0.12,
+          "FoamTextureStrength": 1,
+          "FoamTextureContrast": 1.35,
+          "DetailNormalTiling": 0.075,
+          "DetailNormalStrength": 0.3
+        },
+        "FoamTexture": {
+          "TexturePath": "../Assets/Textures/Keith333_FoamB_S.jpg"
+        },
+        "DetailNormal": {
+          "TexturePath": "../Assets/Textures/Keith333_SeaDistant_N.jpg"
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 2,
+        "TimeScale": 1,
+        "Steepness": 0.35,
+        "Waves": [],
+        "FFT": {
+          "Spectrum": 1,
+          "CascadeCount": 3,
+          "PatchLength": 256,
+          "WindSpeed": 8,
+          "WindDirection": 37,
+          "Amplitude": 0.8,
+          "Choppiness": 0.9,
+          "Seed": 17,
+          "WindFetch": 50000,
+          "PeakEnhancement": 3.3,
+          "DirectionalSpread": 8,
+          "WaterDepth": 100,
+          "SwellHeight": 0.4,
+          "SwellPeriod": 8,
+          "SwellDirection": 75
+        }
+      }
+    },
+    {
+      "ID": 10011,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Shallow beach / shelf, swash and tidal channels",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LandscapeComponent": {
+        "Origin": [
+          18,
+          -32
+        ],
+        "QuadsPerSection": 31,
+        "SectionsPerComponent": 1,
+        "ComponentsX": 4,
+        "ComponentsY": 4,
+        "VertexSpacing": 0.25,
+        "HeightScale": 2.4,
+        "BaseElevation": -0.8,
+        "LowColor": [
+          0.18,
+          0.14,
+          0.08
+        ],
+        "MiddleColor": [
+          0.56,
+          0.43,
+          0.24
+        ],
+        "HighColor": [
+          0.76,
+          0.66,
+          0.47
+        ],
+        "EnableEditLayers": true,
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "TexturePath": "../Assets/Textures/Shallow_beach_height.png",
+        "Surface": {
+          "BlendWidth": 0.06,
+          "HeightBlendWidth": 0.12,
+          "HeightBlend": false,
+          "ElevationDebug": false,
+          "Grass": {
+            "Enabled": false
+          },
+          "Layers": [
+            {
+              "Name": "Submerged sand",
+              "Tint": [
+                0.42,
+                0.34,
+                0.23
+              ],
+              "UVScale": [
+                0.35,
+                0.35
+              ],
+              "HeightRange": [
+                -1,
+                0.29
+              ],
+              "Roughness": 0.56,
+              "NormalStrength": 0.22,
+              "SlopeInfluence": 0,
+              "Albedo": {
+                "TexturePath": "../Assets/Textures/LuminousDragonGames_Sand1.png"
+              },
+              "Normal": {
+                "TexturePath": ""
+              },
+              "Height": {
+                "TexturePath": ""
+              }
+            },
+            {
+              "Name": "Wet sand",
+              "Tint": [
+                0.58,
+                0.48,
+                0.33
+              ],
+              "UVScale": [
+                0.35,
+                0.35
+              ],
+              "HeightRange": [
+                0.27,
+                0.39
+              ],
+              "Roughness": 0.42,
+              "NormalStrength": 0.22,
+              "SlopeInfluence": 0,
+              "Albedo": {
+                "TexturePath": "../Assets/Textures/LuminousDragonGames_Sand1.png"
+              },
+              "Normal": {
+                "TexturePath": ""
+              },
+              "Height": {
+                "TexturePath": ""
+              }
+            },
+            {
+              "Name": "Dry sand",
+              "Tint": [
+                0.95,
+                0.85,
+                0.66
+              ],
+              "UVScale": [
+                0.35,
+                0.35
+              ],
+              "HeightRange": [
+                0.37,
+                0.75
+              ],
+              "Roughness": 0.86,
+              "NormalStrength": 0.22,
+              "SlopeInfluence": 0,
+              "Albedo": {
+                "TexturePath": "../Assets/Textures/LuminousDragonGames_Sand1.png"
+              },
+              "Normal": {
+                "TexturePath": ""
+              },
+              "Height": {
+                "TexturePath": ""
+              }
+            },
+            {
+              "Name": "Dune sand",
+              "Tint": [
+                0.85,
+                0.75,
+                0.56
+              ],
+              "UVScale": [
+                0.35,
+                0.35
+              ],
+              "HeightRange": [
+                0.72,
+                2
+              ],
+              "Roughness": 0.94,
+              "NormalStrength": 0.22,
+              "SlopeInfluence": 0,
+              "Albedo": {
+                "TexturePath": "../Assets/Textures/LuminousDragonGames_Sand1.png"
+              },
+              "Normal": {
+                "TexturePath": ""
+              },
+              "Height": {
+                "TexturePath": ""
+              }
+            }
+          ]
+        }
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      },
+      "HeightFieldColliderComponent": {
+        "LandscapeEntityID": 10011,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      }
+    },
+    {
+      "ID": 10012,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Driven buoy / IJKL or T automatic",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8,
+          0.1,
+          -13
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.6,
+          0.6,
+          1.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "WaterInteractorComponent": {
+        "Radius": 1.8,
+        "Strength": 2,
+        "FoamAmount": 1,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/WaterBuoy.cs",
+        "ClassName": "WaterBuoy"
+      }
+    },
+    {
+      "ID": 7000,
+      "Type": 6,
+      "TagComponent": {
+        "Name": "Secondary pool camera / shared FFT consumer",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          16,
+          12,
+          8
+        ],
+        "Rotation": [
+          -35,
+          25,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 60,
+        "Near": 0.05,
+        "Far": 6000,
+        "Main": false,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      }
+    },
+    {
+      "ID": 10013,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Live secondary view / disable actor for single-view comparison",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          3.2,
+          18.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          6,
+          3.2,
+          0.12
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "TextureRenderComponent": {
+        "Resolution": 0,
+        "RenderRate": 1,
+        "RenderPath": 0,
+        "OutputMap": 0,
+        "CameraEntityID": 7000
+      }
+    },
+    {
+      "ID": 10014,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "WATER LAB / CONTROLS / board",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -22,
+          3.1,
+          13
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          12,
+          4.5,
+          0.18
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "ID": 10015,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "WATER LAB / CONTROLS",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -22,
+          4.8,
+          13.13
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "WATER LAB / CONTROLS",
+        "Color": [
+          0.55,
+          1,
+          0.65,
+          1
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.022,
+        "Alignment": 1,
+        "Backend": 1,
+        "IsWorldText": true,
+        "Size": 0.26,
+        "WorldSize": 0.26,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 10016,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "WATER LAB / CONTROLS / body",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -22,
+          3.9,
+          13.14
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Press Play for character and buoy.\nWASD move / Shift run / Space jump\nRMB orbit / Wheel zoom / F foot IK / R reset\nWade down the ramp to create ripples.\nT toggles automatic buoy movement.\nManual buoy: IJKL move / U up / O down.",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.022,
+        "Alignment": 1,
+        "Backend": 1,
+        "IsWorldText": true,
+        "Size": 0.205,
+        "WorldSize": 0.205,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 10017,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "WHAT TO TEST / board",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          22,
+          3.1,
+          13
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          12,
+          4.5,
+          0.18
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "ID": 10018,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "WHAT TO TEST",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          22,
+          4.8,
+          13.13
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "WHAT TO TEST",
+        "Color": [
+          0.55,
+          1,
+          0.65,
+          1
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.022,
+        "Alignment": 1,
+        "Backend": 1,
+        "IsWorldText": true,
+        "Size": 0.26,
+        "WorldSize": 0.26,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 10019,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "WHAT TO TEST / body",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          22,
+          3.9,
+          13.14
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Centre: FFT + contacts + advected foam\nLeft: sine / Right: Gerstner\nRight beach: shallow shelf + tidal channels\nOcean beyond: cascades and distant glints\nAuthoring textures: optional mask + detail normal",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.022,
+        "Alignment": 1,
+        "Backend": 1,
+        "IsWorldText": true,
+        "Size": 0.205,
+        "WorldSize": 0.205,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 10020,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "SECOND VIEW",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          5.1,
+          18.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "LIVE SECOND VIEW / SAME FFT",
+        "Color": [
+          1,
+          0.55,
+          0.35,
+          1
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.022,
+        "Alignment": 1,
+        "Backend": 1,
+        "IsWorldText": true,
+        "Size": 0.19,
+        "WorldSize": 0.19,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 10021,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "CHECKS",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.25,
+          18.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Select water > Coast and underwater: ripple / foam controls\nScreen-space optics: compare distant reflection filtering ON/OFF\nAuthoring textures: replace or clear the Keith333 maps\nSelect buoy > Water interactor: radius / strength / foam\nStats: extra view should add zero FFT dispatches at unchanged simulation time\nBeach: walk east along the shelf; watch waves shrink toward dry sand.",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.022,
+        "Alignment": 1,
+        "Backend": 1,
+        "IsWorldText": true,
+        "Size": 0.17,
+        "WorldSize": 0.17,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 12000,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Secondary view / dark instruction backing",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          2.6,
+          18
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          15,
+          5.5,
+          0.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Animation_Playground/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "ID": 18001,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Beach / Palm Adult 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          36,
+          0.65754,
+          -27
+        ],
+        "Rotation": [
+          0,
+          15,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Palms/Palm_Adult.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "ID": 18002,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Beach / Palm Curved 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          43,
+          1.20853,
+          -25
+        ],
+        "Rotation": [
+          0,
+          140,
+          0
+        ],
+        "Scale": [
+          0.9,
+          0.9,
+          0.9
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Palms/Palm_Curved.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "ID": 18003,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Beach / Palm Old 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          45,
+          1.21794,
+          -13
+        ],
+        "Rotation": [
+          0,
+          215,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Palms/Palm_Old.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "ID": 18004,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Beach / Palm Young 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          35,
+          0.66265,
+          -6
+        ],
+        "Rotation": [
+          0,
+          50,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Palms/Palm_Young.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "ID": 18005,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Beach / Palm Baby 5",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          39,
+          0.99177,
+          -4
+        ],
+        "Rotation": [
+          0,
+          -35,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Palms/Palm_Baby.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "ID": 18006,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Beach / Palm Curved 6",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          33.5,
+          0.64504,
+          -17
+        ],
+        "Rotation": [
+          0,
+          -65,
+          0
+        ],
+        "Scale": [
+          0.86,
+          0.86,
+          0.86
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Palms/Palm_Curved.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    }
+  ]
+}

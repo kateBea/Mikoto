@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "base/MaterialGraph_Helpers.slang"
 #include "base/PathTracing_Constants.slang"
 #include "base/TextureTransform_Helpers.slang"
 #include "base/BufferReference.slang"
@@ -126,6 +127,10 @@ struct MaterialRecord {
     int4 mIridescenceTextureInfo;
 };
 
+// Match kRayMaterialGradientBit / kRayMaterialGraphBit on the CPU.
+static const uint RayMaterialGradientBit = 1u << 0;
+static const uint RayMaterialGraphBit = 1u << 1;
+
 // Complete CPU upload layout (raytracing::Material), used for stride only.
 // Keeping the array out of MaterialRecord prevents dynamic UV lookups from
 // materializing and repeatedly copying the entire local UV table in raygen.
@@ -133,6 +138,7 @@ struct MaterialStorageRecord {
     MaterialRecord mMaterial;
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
     ColorGradientSettings mColorGradient;
+    MaterialGraphBinding mGraph;
 };
 
 struct LightRecord {
@@ -166,6 +172,11 @@ uint64_t GetMaterialRecordAddress( uint index ) {
 
 MaterialRecord LoadMaterialRecord( uint index ) {
     return LoadBufferValue<MaterialRecord>( GetMaterialRecordAddress( index ), 0 );
+}
+
+MaterialGraphBinding GetRayMaterialGraph( uint index ) {
+    uint offset = sizeof( MaterialRecord ) + MaterialTextureTransformRowCount * sizeof( float4 ) + sizeof( ColorGradientSettings );
+    return LoadBufferValue<MaterialGraphBinding>( GetMaterialRecordAddress( index ), offset );
 }
 
 ColorGradientSettings GetRayColorGradient( uint index ) {

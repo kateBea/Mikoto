@@ -95,7 +95,7 @@ namespace mikoto::asset {
         // The basic meshoptimizer pipeline: establish the final triangle order
         // for post-transform cache reuse, then optimize vertex memory access.
         meshopt_optimizeVertexCache( indices.data(), indices.data(), indices.size(), vertices.size() );
-
+        
         // Vertex fetch optimization rewrites the indices to point to the new
         // vertex order. A separate destination keeps the operation explicit
         // and lets us discard vertices that are not referenced by any triangle.

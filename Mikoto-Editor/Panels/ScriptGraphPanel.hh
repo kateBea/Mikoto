@@ -26,7 +26,10 @@
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
+    struct EditorState;
+
     struct ScriptGraphPanelCreateInfo {
+        EditorState* mState{};
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
     };
@@ -38,25 +41,29 @@ namespace mikoto::editor {
 
     private:
         auto DrawGraph() -> void;
-        auto Open() -> void;
-        auto Save() -> void;
-        auto GenerateScript( eastl::string_view name ) -> bool;
-        auto ExportScript() -> void;
-        auto DrawScriptPreview() -> void;
+        auto DrawWorkspace() -> void;
+        auto DrawCodePreview() -> void;
+        auto Open( const filesystem::Path& requested = {} ) -> void;
+        auto Save( bool saveAs = false ) -> void;
+        auto Compile() -> void;
+        auto ApplyToSelected() -> void;
+        auto DrawNodeSearch() -> bool;
 
-        imgui::TextEditor mScriptPreview{};
-        asset::AssetHandle<asset::ScriptSource> mPreviewRequest{};
-        filesystem::Path mPreviewPath{};
-        eastl::string mPreviewError{};
-        bool mShowScriptPreview{};
-        bool mPreviewLoaded{};
+        EditorState* mState{};
+        filesystem::Path mPath{};
+        filesystem::Path mPendingPath{};
+        bool mConfirmOpen{};
 
         scripting::ScriptGraph mGraph{};
         scripting::ScriptGraphCompiler mCompiler{};
         scripting::ScriptCompileResult mResult{};
-        core::i32 mLanguageIndex{};
+        scripting::ScriptCompileResult mPreviewResult{};
+        imgui::TextEditor mGeneratedCode{};
+        bool mShowCodePreview{};
+        bool mCodePreviewDirty{ true };
 
         imgui::NodeEditorContext mContext{};
+        imgui::GraphNodeSearch mNodeSearch{};
         eastl::string mMessage{};
         bool mRestore{ true };
         bool mFit{ true };

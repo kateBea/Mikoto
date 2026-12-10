@@ -235,6 +235,8 @@ namespace mikoto::filesystem {
             case FileType::eDae:
                 return "Collada";
 
+            case FileType::eMikoto_ScriptGraph:
+                return "Script Graph";
             case FileType::eMikoto_Animation:
                 return "MikotoAnimation";
             case FileType::eMikoto_Prefab:
@@ -427,6 +429,8 @@ namespace mikoto::filesystem {
             case FileType::eDae:
                 return "Collada File";
 
+            case FileType::eMikoto_ScriptGraph:
+                return "Script Graph";
             case FileType::eMikoto_Animation:
                 return "Animation";
             case FileType::eMikoto_Prefab:
@@ -819,6 +823,10 @@ namespace mikoto::filesystem {
             return FileType::ePdf;
         }
 
+        if ( extension == "mkscriptgraph" ) {
+            return FileType::eMikoto_ScriptGraph;
+        }
+
         if ( extension == "mktanim" ) {
             return FileType::eMikoto_Animation;
         }
@@ -1004,7 +1012,7 @@ namespace mikoto::filesystem {
         return Path{ outPath.get() };
     }
 
-    auto SaveFileDialog( eastl::string_view defaultName, std::initializer_list<FileDialogPair> filters ) -> Path {
+    auto SaveFileDialog( eastl::string_view defaultName, std::initializer_list<FileDialogPair> filters, const Path& initialDirectory ) -> Path {
         MKT_BEGIN_PROFILER();
         constexpr core::usize kDefaultFilterLimit{ 10 };
         eastl::fixed_vector<nfdfilteritem_t, kDefaultFilterLimit> filterItems{};
@@ -1016,11 +1024,12 @@ namespace mikoto::filesystem {
         NFD::Guard nfdGuard{};
         NFD::UniquePath outPath{};
 
+        const auto directory{ initialDirectory.IsEmpty() ? Path{} : initialDirectory.ToAbsolute() };
         const nfdresult_t result{ NFD::SaveDialog(
             outPath,
             filterItems.data(),
             filterItems.size(),
-            nullptr,
+            directory.IsEmpty() ? nullptr : directory.GetC_Str(),
             defaultName.data() ) };
 
         if ( result == NFD_OKAY ) {

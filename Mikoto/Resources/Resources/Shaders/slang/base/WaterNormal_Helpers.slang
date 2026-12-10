@@ -23,6 +23,7 @@ static const float kWaterWaveFilterEndCycles = .5;// Nyquist: two pixels per wav
 struct WaterGradientSample {
     float4 mTangentX;
     float4 mTangentZ;
+    float4 mMoments;
 };
 
 bool IsWaterUnderside( float3 worldDx, float3 worldDy, float3 up, float3 view ) {
@@ -62,15 +63,18 @@ WaterGradientSample GetWaterFftGradientLevel( Pointer field, uint patchOffset, f
         if ( component == 0 ) {
             result.mTangentX = filtered;
         }
-        else {
+        else if ( component == 1 ) {
             result.mTangentZ = filtered;
+        }
+        else {
+            result.mMoments = filtered;
         }
     }
     return result;
 }
 
 void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, float2 rest,
-    float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float2 slopeVariance ) {
+    float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float3 slopeVariance ) {
     float dxLength = length( restDx );
     float dyLength = length( restDy );
     float2 majorAxis = dxLength >= dyLength ? restDx : restDy;
@@ -84,11 +88,12 @@ void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, floa
     uint tapCount = uint( clamp( ceil( majorTexels / exp2( lod ) ), 1.0, float( kWaterNormalMaxAnisotropyTaps ) ) );
     float4 filteredX = 0;
     float4 filteredZ = 0;
+    float mixedMoment = 0;
 
     // Bruneton et al. separate resolved normal detail from unresolved slope
     // statistics. Here a small anisotropic trilinear filter uses the existing
-    // FFT tangent buffer and adapts those statistics to Mikoto's diagonal anisotropic GGX.
-    // The covariance rotation and paper-specific ocean BRDF are not reproduced.
+    // FFT tangent buffer. Mixed slope moments retain the principal wind axes;
+    // the draw rotates its GGX frame instead of dropping the covariance.
     // https://anato-data.inrialpes.fr/Publications/2010/BNH10/article.pdf
     for ( uint tap = 0; tap < tapCount; ++tap ) {
         float offset = ( float( tap ) + .5 ) / tapCount - .5;
@@ -100,16 +105,20 @@ void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, floa
         }
         filteredX += lerp( low.mTangentX, high.mTangentX, frac( lod ) ) / tapCount;
         filteredZ += lerp( low.mTangentZ, high.mTangentZ, frac( lod ) ) / tapCount;
+        mixedMoment += lerp( low.mMoments.x, high.mMoments.x, frac( lod ) ) / tapCount;
     }
 
     tangentX = filteredX.xyz;
     tangentZ = filteredZ.xyz;
     float2 meanSlope = float2( filteredX.y, filteredZ.y );
-    slopeVariance = max( float2( filteredX.w, filteredZ.w ) - meanSlope * meanSlope, 0.0 );
+    float2 diagonal = max( float2( filteredX.w, filteredZ.w ) - meanSlope * meanSlope, 0.0 );
+    float covariance = mixedMoment - meanSlope.x * meanSlope.y;
+    float bound = sqrt( diagonal.x * diagonal.y );
+    slopeVariance = float3( diagonal, clamp( covariance, -bound, bound ) );
 }
 
 void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest,
-    float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float2 slopeVariance ) {
+    float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float3 slopeVariance ) {
     tangentX = float3( 1, 0, 0 );
     tangentZ = float3( 0, 0, 1 );
     slopeVariance = 0;
@@ -119,7 +128,7 @@ void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest
         band.mSimulation.w += cascade * kWaterFftSampleCount;
         float3 tx;
         float3 tz;
-        float2 variance;
+        float3 variance;
         GetWaterFftCascadeNormalTangents( band, field, rest, restDx, restDy, tx, tz, variance );
         tangentX += tx - float3( 1, 0, 0 );
         tangentZ += tz - float3( 0, 0, 1 );
@@ -130,7 +139,7 @@ void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest
 }
 
 void GetWaterWaveNormalTangents( WaterSurface surface, Pointer waveAddress, float2 rest,
-    float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float2 slopeVariance ) {
+    float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float3 slopeVariance ) {
     tangentX = float3( 1, 0, 0 );
     tangentZ = float3( 0, 0, 1 );
     slopeVariance = 0;
@@ -151,7 +160,8 @@ void GetWaterWaveNormalTangents( WaterSurface surface, Pointer waveAddress, floa
         float slope = slopeAmplitude * cosine * visible;
         tangentX.y += direction.x * slope;
         tangentZ.y += direction.y * slope;
-        slopeVariance += .5 * slopeAmplitude * slopeAmplitude * ( 1 - visible * visible ) * direction * direction;
+        slopeVariance += .5 * slopeAmplitude * slopeAmplitude * ( 1 - visible * visible ) *
+            float3( direction * direction, direction.x * direction.y );
         if ( surface.mSimulation.z == 1 ) {
             float compression = wave.mPhaseHorizontal.y * frequency * sine * visible;
             tangentX.xz -= compression * direction.x * direction;

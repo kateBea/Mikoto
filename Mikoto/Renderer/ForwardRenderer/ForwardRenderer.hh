@@ -181,6 +181,7 @@ namespace mikoto::renderer {
             bool mSubsurfaceAllocated{};
             bool mFogAllocated{};
             core::u32 mCloudVolumeCapacity{};
+            core::u32 mWaterRefractionCapacity{};
             bool mGpuParticlesAllocated{};
             std::future<void> mCompilation{};
         };
@@ -235,6 +236,7 @@ namespace mikoto::renderer {
         core::f32 mAmbientScale{ 1.0f };
 
         core::u32 mCloudVolumeCapacity{};
+        core::u32 mWaterRefractionCapacity{};
 
         bool mWorldPrepared{ false };
         bool mHasSceneOutput{ false };

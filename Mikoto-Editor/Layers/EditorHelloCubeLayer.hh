@@ -19,7 +19,7 @@
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 #include <Core/Types.hh>
 
 #include <Platform/Event.hh>
@@ -33,7 +33,7 @@
 
 namespace mikoto::editor {
 
-    class EditorHelloCubeLayer final : public core::ILayer {
+    class EditorHelloCubeLayer final : public engine::ILayer {
     public:
         explicit EditorHelloCubeLayer( platform::IWindow *window );
 

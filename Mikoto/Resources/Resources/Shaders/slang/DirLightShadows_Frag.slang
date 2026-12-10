@@ -38,6 +38,11 @@ float main( ShadowVertexOutput input, bool frontFacing : SV_IsFrontFace ) : SV_D
     // Match the depth prepass: only opaque coverage casts a depth-map shadow.
     if ( input.mAlphaMode != PBR_ALPHA_OPAQUE ) {
         MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[input.mMaterialIndex];
+        float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
+        MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPosition, normalize( input.mGraphNormal ), input.mGraphColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPosition ), ddy( input.mWorldPosition ) );
+        
+        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput, samplers[parameters.mSampler], GraphOpacity ) );
+        
         int index = MaterialAlphaTexture( material );
         float alpha = ( index == INVALID_TEXTURE_INDEX ) ? 
             1.0 : textures[NonUniformResourceIndex( index )].Sample( samplers[parameters.mSampler], MaterialAlphaUV( material, input.mUv0, input.mUv1 ) ).a;
@@ -52,7 +57,6 @@ float main( ShadowVertexOutput input, bool frontFacing : SV_IsFrontFace ) : SV_D
     }
 
     float depth = LocalShadowDepth( input.mWorldPosition, input.mLightPositionRange );
-
     if ( depth >= 1.0 ) {
         discard;
     }

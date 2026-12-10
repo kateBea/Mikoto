@@ -18,7 +18,7 @@
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
 
@@ -33,7 +33,7 @@ namespace mikoto::runtime {
      * @details SceneManager owns the scene; this layer owns the renderer. OnDestroy
      * stops Play and releases GPU resources before unloading the scene.
      */
-    class RuntimeLayer final : public core::ILayer {
+    class RuntimeLayer final : public engine::ILayer {
     public:
         RuntimeLayer( platform::IWindow* window, project::Project& project );
 

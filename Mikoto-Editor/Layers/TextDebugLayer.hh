@@ -18,7 +18,7 @@
 #include <EASTL/array.h>
 #include <EASTL/string.h>
 
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
 
@@ -27,7 +27,7 @@
 
 namespace mikoto::editor {
     /** Isolated Unicode/emoji scene comparing the production MSDF and Slug paths. */
-    class TextDebugLayer final : public core::ILayer {
+    class TextDebugLayer final : public engine::ILayer {
     public:
         TextDebugLayer();
         auto OnCreate() -> void override;

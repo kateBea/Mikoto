@@ -18,13 +18,13 @@
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 
-#include <Core/Layer.hh>
+#include <Engine/Layer.hh>
 
 #include <Networking/Client.hh>
 
 namespace mikoto::editor {
 
-    class NetworkDebugLayer final : public core::ILayer {
+    class NetworkDebugLayer final : public engine::ILayer {
     public:
         NetworkDebugLayer();
 

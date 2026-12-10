@@ -25,6 +25,7 @@ struct DrawParams {
     Pointer mParticles;
     Pointer mCamera;
     uint mSampler;
+    uint64_t mAppearance;
 };
 
 struct VSOutput {
@@ -34,6 +35,9 @@ struct VSOutput {
     nointerpolation float mSoftness : TEXCOORD1;
     nointerpolation uint mTextureIndex : TEXCOORD2;
     nointerpolation float mBloomIntensity : TEXCOORD3;
+    nointerpolation uint mGraphIndex : TEXCOORD4;
+    nointerpolation float mAge : TEXCOORD5;
+    float3 mWorldPosition : TEXCOORD6;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -42,7 +46,7 @@ MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     static const float2 corners[kVerticesPerQuad] = { float2( -1, -1 ), float2( 1, -1 ), float2( 1, 1 ),
         float2( -1, -1 ), float2( 1, 1 ), float2( -1, 1 ) };
-    VSOutput o;
+    VSOutput o = {};
 
     float s;
     float c;
@@ -78,6 +82,9 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     o.mSoftness = p.mRotationSoftness.y;
     o.mTextureIndex = p.mTexture.x;
     o.mBloomIntensity = asfloat( p.mTexture.y );
+    o.mGraphIndex = p.mTexture.z;
+    o.mAge = asfloat( p.mTexture.w );
+    o.mWorldPosition = p.mPositionSize.xyz;
 
     return o;
 }

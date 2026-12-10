@@ -16,7 +16,7 @@ include_guard(GLOBAL)
 
 # Applications request feature modules; the engine computes their transitive
 # dependencies before fetching libraries or adding implementation sources.
-set(MIKOTO_FOUNDATION_MODULES Core Math Memory Logging Filesystem Threading Platform)
+set(MIKOTO_FOUNDATION_MODULES Core Math Memory Logging Filesystem Threading Platform Engine)
 set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Networking Physics Project Renderer Scene Scripting Text Video)
 set(MIKOTO_MODULES "" CACHE STRING "Additional Mikoto feature modules (semicolon-separated)")
 

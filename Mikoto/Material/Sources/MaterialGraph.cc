@@ -37,7 +37,7 @@ namespace mikoto::material {
     static auto CommonNodes() -> eastl::vector<N> {
         return { N::eBool, N::eInt, N::eFloat, N::eFloat2, N::eFloat3, N::eFloat4,
             N::eColor3, N::eColor4, N::eAdd, N::eSubtract, N::eMultiply,
-            N::eDivide, N::ePower, N::eClamp, N::eLerp, N::eTexture2D };
+            N::eDivide, N::ePower, N::eClamp, N::eLerp, N::eTexture2D, N::eReroute, N::eBuiltInMaterial, N::eMaterialFeature };
     }
 
     static auto Rules( std::initializer_list<N> nodes, N output ) -> MaterialGraphRules {
@@ -65,115 +65,6 @@ namespace mikoto::material {
     }
 
 
-    static auto TypeName( MaterialValueType type ) -> core::cstr {
-        switch ( type ) {
-            case MaterialValueType::eBool:
-                return "bool";
-            case MaterialValueType::eInt:
-                return "int";
-            case MaterialValueType::eFloat:
-                return "float";
-            case MaterialValueType::eFloat2:
-                return "float2";
-            case MaterialValueType::eFloat3:
-                return "float3";
-            case MaterialValueType::eFloat4:
-                return "float4";
-            case MaterialValueType::eColor3:
-                return "color3";
-            case MaterialValueType::eColor4:
-                return "color4";
-            case MaterialValueType::eSurface:
-                return "surface";
-            default:
-                MKT_THROW_RUNTIME_ERROR( "Unsupported material graph value type." );
-        }
-    }
-
-    static auto NodeTypeName( MaterialNodeType type ) -> core::cstr {
-        switch ( type ) {
-#define MKT_NODE_TYPE( name )       \
-    case MaterialNodeType::e##name: \
-        return #name
-            MKT_NODE_TYPE( Bool );
-            MKT_NODE_TYPE( Int );
-            MKT_NODE_TYPE( Float );
-            MKT_NODE_TYPE( Float2 );
-            MKT_NODE_TYPE( Float3 );
-            MKT_NODE_TYPE( Float4 );
-            MKT_NODE_TYPE( Color3 );
-            MKT_NODE_TYPE( Color4 );
-            MKT_NODE_TYPE( Add );
-            MKT_NODE_TYPE( Subtract );
-            MKT_NODE_TYPE( Multiply );
-            MKT_NODE_TYPE( Divide );
-            MKT_NODE_TYPE( Power );
-            MKT_NODE_TYPE( Clamp );
-            MKT_NODE_TYPE( Lerp );
-            MKT_NODE_TYPE( Texture2D );
-            MKT_NODE_TYPE( NormalMap );
-            MKT_NODE_TYPE( SurfaceOutput );
-            MKT_NODE_TYPE( SceneColor );
-            MKT_NODE_TYPE( SceneDepth );
-            MKT_NODE_TYPE( SceneNormal );
-            MKT_NODE_TYPE( ScreenUV );
-            MKT_NODE_TYPE( PostProcessOutput );
-            MKT_NODE_TYPE( WorldPosition );
-            MKT_NODE_TYPE( WorldNormal );
-            MKT_NODE_TYPE( Tangent );
-            MKT_NODE_TYPE( VertexColor );
-            MKT_NODE_TYPE( ParticleColor );
-            MKT_NODE_TYPE( ParticleAge );
-            MKT_NODE_TYPE( ParticleOutput );
-#undef MKT_NODE_TYPE
-            case MaterialNodeType::eStandardSurface:
-                return "MikotoSurface";
-            default:
-                MKT_THROW_RUNTIME_ERROR( "Unsupported material graph node type." );
-        }
-    }
-
-    static auto Value( MaterialValueType type, const core::float4& value ) -> YAML::Node {
-        core::u32 components{};
-
-        switch ( type ) {
-            case MaterialValueType::eFloat:
-                components = 1;
-                break;
-            case MaterialValueType::eFloat2:
-                components = 2;
-                break;
-            case MaterialValueType::eFloat3:
-            case MaterialValueType::eColor3:
-                components = 3;
-                break;
-            case MaterialValueType::eFloat4:
-            case MaterialValueType::eColor4:
-                components = 4;
-                break;
-            default:
-                MKT_THROW_RUNTIME_ERROR( "Unsupported material graph literal." );
-        }
-
-        if ( components == 1 ) {
-            return YAML::Node{ value.x };
-        }
-
-        YAML::Node result{ YAML::NodeType::Sequence };
-        result.SetStyle( YAML::EmitterStyle::Flow );
-
-        for ( core::u32 i{}; i < components; ++i ) {
-            result.push_back( value[i] );
-        }
-
-        return result;
-    }
-
-    static auto NodeKey( NodeID id ) -> eastl::string {
-        return string::Format( "node_{}", id );
-    }
-
-
     MaterialGraph::MaterialGraph( MaterialGraphDomain domain )
         : mDomain{ domain } {
     }
@@ -193,19 +84,68 @@ namespace mikoto::material {
     auto SurfaceMaterialGraph::GetRules() const -> const MaterialGraphRules& {
         static const auto rules{ Rules(
             { N::eNormalMap, N::eWorldPosition, N::eWorldNormal,
-                N::eTangent, N::eVertexColor, N::eStandardSurface },
+                N::eTangent, N::eVertexColor, N::eScreenUV, N::eHeight, N::eStandardSurface },
             N::eSurfaceOutput ) };
         return rules;
     }
 
     auto PostprocessMaterialGraph::GetRules() const -> const MaterialGraphRules& {
-        static const auto rules{ Rules( { N::eSceneColor, N::eSceneDepth, N::eSceneNormal, N::eScreenUV }, N::ePostProcessOutput ) };
+        static const auto rules{ [] {
+            auto rules{ Rules( { N::eSceneColor, N::eSceneDepth, N::eSceneNormal, N::eScreenUV }, N::ePostProcessOutput ) };
+            rules.mDefaultSourceNode = N::eSceneColor;
+            return rules;
+        }() };
         return rules;
     }
 
     auto ParticleMaterialGraph::GetRules() const -> const MaterialGraphRules& {
-        static const auto rules{ Rules( { N::eParticleColor, N::eParticleAge }, N::eParticleOutput ) };
+        static const auto rules{ [] {
+            auto rules{ Rules( { N::eParticleColor, N::eParticleAge, N::eScreenUV, N::eWorldPosition }, N::eParticleOutput ) };
+            rules.mDefaultSourceNode = N::eParticleColor;
+            return rules;
+        }() };
         return rules;
+    }
+
+    AppearanceMaterialGraph::AppearanceMaterialGraph( MaterialGraphDomain domain )
+        : MaterialGraph{ domain } {
+    }
+
+    auto AppearanceMaterialGraph::GetRules() const -> const MaterialGraphRules& {
+        static const auto colorRules{ [] {
+            auto rules{ Rules( { N::eSceneColor, N::eWorldPosition, N::eWorldNormal, N::eVertexColor,
+                N::eScreenUV, N::eHeight }, N::eColorOutput ) };
+            rules.mDefaultSourceNode = N::eSceneColor;
+            return rules;
+        }() };
+        static const auto skyRules{ [] {
+            auto rules{ Rules( { N::eSceneColor, N::eWorldPosition, N::eWorldNormal,
+                N::eTextureCube, N::eScreenUV, N::eHeight }, N::eColorOutput ) };
+            rules.mDefaultSourceNode = N::eSceneColor;
+            return rules;
+        }() };
+        static const auto volumeRules{ [] {
+            auto rules{ Rules( { N::eSceneColor, N::eWorldPosition, N::eWorldNormal,
+                N::eDensity, N::eHeight, N::eScreenUV }, N::eColorOutput ) };
+            rules.mDefaultSourceNode = N::eSceneColor;
+            return rules;
+        }() };
+        static const auto terrainRules{ Rules( { N::eWorldPosition, N::eWorldNormal,
+            N::eTangent, N::eVertexColor, N::eScreenUV, N::eHeight, N::eNormalMap, N::eSceneColor, N::eStandardSurface }, N::eSurfaceOutput ) };
+        switch ( GetDomain() ) {
+            case MaterialGraphDomain::eTerrain:
+                return terrainRules;
+            case MaterialGraphDomain::eSkybox:
+                return skyRules;
+            case MaterialGraphDomain::eVolume:
+                return volumeRules;
+            default:
+                return colorRules;
+        }
+    }
+
+    auto AppearanceMaterialGraph::CreateEmpty() const -> eastl::unique_ptr<MaterialGraph> {
+        return eastl::make_unique<AppearanceMaterialGraph>( GetDomain() );
     }
 
     auto SurfaceMaterialGraph::CreateEmpty() const -> eastl::unique_ptr<MaterialGraph> {
@@ -317,6 +257,12 @@ namespace mikoto::material {
             MKT_NODE_NAME( eParticleColor, "Particle color" );
             MKT_NODE_NAME( eParticleAge, "Particle age" );
             MKT_NODE_NAME( eParticleOutput, "Particle output" );
+            MKT_NODE_NAME( eColorOutput, "Material output" );
+            MKT_NODE_NAME( eDensity, "Density" );
+            MKT_NODE_NAME( eHeight, "Height" );
+            MKT_NODE_NAME( eReroute, "Reroute" );
+            MKT_NODE_NAME( eBuiltInMaterial, "Built-in material" );
+            MKT_NODE_NAME( eMaterialFeature, "Material feature" );
 #undef MKT_NODE_NAME
             default:
                 return "Invalid";
@@ -325,14 +271,14 @@ namespace mikoto::material {
 
     auto MaterialGraph::AddNode( N type, V valueType ) -> NodeID {
         const auto& rules{ GetRules() };
-        const bool typed{ ( type >= N::eAdd && type <= N::eLerp ) || type == N::eTexture2D };
+        const bool typed{ ( type >= N::eAdd && type <= N::eLerp ) || type == N::eTexture2D || type == N::eTextureCube || type == N::eReroute };
 
         if ( typed ) {
             if ( valueType == V::eUnknown ) {
-                valueType = type == N::eTexture2D ? V::eColor3 : V::eFloat3;
+                valueType = type == N::eTexture2D || type == N::eTextureCube ? V::eColor3 : V::eFloat3;
             }
 
-            if ( Components( valueType ) == 0 ) {
+            if ( Components( valueType ) == 0 && !( type == N::eReroute && ( valueType == V::eSurface || valueType == V::eSettings ) ) ) {
                 return kInvalidNodeID;
             }
         }
@@ -364,6 +310,15 @@ namespace mikoto::material {
         } };
 
         switch ( type ) {
+            case N::eBuiltInMaterial:
+                input( "settings", V::eSettings );
+                output( GetRules().mRequiredOutputNode == N::eSurfaceOutput ? V::eSurface : V::eColor3 );
+                break;
+            case N::eMaterialFeature:
+                input( "settings", V::eSettings );
+                FindNode( id )->mBooleanValue = true;
+                output( V::eSettings );
+                break;
             case N::eBool:
                 output( V::eBool );
                 break;
@@ -388,6 +343,14 @@ namespace mikoto::material {
             case N::eColor4:
                 output( V::eColor4 );
                 break;
+            case N::eReroute:
+                input( "in", valueType, {}, true );
+                output( valueType );
+                break;
+            case N::eTextureCube:
+                input( "direction", V::eFloat3 );
+                output( valueType );
+                break;
             case N::eTexture2D:
                 input( "texcoord", V::eFloat2 );
                 output( valueType );
@@ -403,6 +366,8 @@ namespace mikoto::material {
             case N::eSceneColor:
                 output( V::eColor3 );
                 break;
+            case N::eDensity:
+            case N::eHeight:
             case N::eParticleAge:
             case N::eSceneDepth:
                 output( V::eFloat );
@@ -428,10 +393,14 @@ namespace mikoto::material {
             case N::eSurfaceOutput:
                 input( "surfaceshader", V::eSurface, {}, true );
                 break;
+            case N::eColorOutput:
             case N::ePostProcessOutput:
             case N::eParticleOutput:
                 input( "color", V::eColor3, {}, true );
                 input( "opacity", V::eFloat, core::float4{ 1 } );
+                if ( GetDomain() == MaterialGraphDomain::eVolume ) {
+                    input( "density", V::eFloat, core::float4{ 1 } );
+                }
                 break;
             case N::eClamp:
                 input( "in", valueType );
@@ -512,6 +481,9 @@ namespace mikoto::material {
             }
 
             for ( const auto& link: mLinks ) {
+                if ( link.mDestination == destination ) {
+                    continue;
+                }
                 const auto* a{ FindPin( link.mSource ) };
                 const auto* b{ FindPin( link.mDestination ) };
 
@@ -573,10 +545,341 @@ namespace mikoto::material {
 
         const auto output{ AddNode( GetRules().mRequiredOutputNode ) };
         const auto source{ AddNode( GetRules().mDefaultSourceNode ) };
-        FindNode( output )->mPosition = { 400, 60 };
+        FindNode( output )->mPosition = { GetRules().mRequiredOutputNode == N::eSurfaceOutput ? 820.0f : 440.0f, 60 };
         FindNode( source )->mPosition = { 30, 60 };
         FindNode( source )->mValue = core::float4{ 1 };
         Connect( FindNode( source )->mOutputs.front().mID, FindNode( output )->mInputs.front().mID );
+        if ( GetDomain() == MaterialGraphDomain::eTerrain ) {
+            const auto color{ AddNode( N::eSceneColor ) };
+            FindNode( color )->mName = "Layer color";
+            FindNode( color )->mPosition = { -250, 60 };
+            Connect( FindNode( color )->mOutputs.front().mID, FindNode( source )->mInputs.front().mID );
+        }
+    }
+
+    static auto FeatureName( const std::string& key ) -> eastl::string {
+        eastl::string name{};
+        for ( core::usize index{}; index < key.size(); ++index ) {
+            const auto character{ key[index] };
+            if ( index && character >= 'A' && character <= 'Z' && key[index - 1] >= 'a' && key[index - 1] <= 'z' ) {
+                name += ' ';
+            }
+            name += character;
+        }
+        return name;
+    }
+
+    static auto SameMaterialProperty( const YAML::Node& value, const YAML::Node& fallback ) -> bool {
+        if ( !value.IsDefined() || !fallback.IsDefined() ) {
+            return value.IsDefined() == fallback.IsDefined();
+        }
+        if ( value.Type() != fallback.Type() || value.size() != fallback.size() ) {
+            return false;
+        }
+        if ( value.IsScalar() ) {
+            return value.Scalar() == fallback.Scalar();
+        }
+        if ( value.IsMap() ) {
+            for ( const auto& property: value ) {
+                if ( !SameMaterialProperty( property.second, fallback[property.first.as<std::string>()] ) ) {
+                    return false;
+                }
+            }
+        }
+        else if ( value.IsSequence() ) {
+            for ( core::usize index{}; index < value.size(); ++index ) {
+                if ( !SameMaterialProperty( value[index], fallback[index] ) ) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static auto ConfiguredMaterialProperties( const YAML::Node& properties, const YAML::Node& defaults, bool includeDefaults ) -> YAML::Node {
+        YAML::Node configured{ YAML::NodeType::Map };
+        for ( const auto& property: properties ) {
+            const auto key{ property.first.as<std::string>() };
+            if ( key == "Graph" || key == "Name" ||
+                ( !includeDefaults && key == "TexturePath" && properties["Texture"] ) ) {
+                continue;
+            }
+            const auto value{ property.second };
+            const auto fallback{ defaults[key] };
+            const core::cstr identity{ key == "Textures" ? "Map" : key == "TextureTransforms" ? "Type" : key == "Images" ? "Face" : nullptr };
+            if ( identity && value.IsSequence() && !includeDefaults ) {
+                for ( const auto& record: value ) {
+                    if ( key != "TextureTransforms" && !record["Present"].as<bool>( true ) ) {
+                        continue;
+                    }
+                    YAML::Node original{};
+                    for ( const auto& candidate: fallback ) {
+                        if ( candidate[identity].as<core::i32>() == record[identity].as<core::i32>() ) {
+                            original.reset( candidate );
+                            break;
+                        }
+                    }
+                    if ( !SameMaterialProperty( record, original ) ) {
+                        configured[key].push_back( YAML::Clone( record ) );
+                    }
+                }
+            }
+            else if ( includeDefaults || !SameMaterialProperty( value, fallback ) ) {
+                // A configured feature retains its full controls. Only unused feature
+                // blocks/slots disappear; authored inactive presets are still retained.
+                configured[key] = YAML::Clone( value );
+            }
+        }
+        return configured;
+    }
+
+    auto MaterialGraph::InitializeFromMaterial( const YAML::Node& properties, const YAML::Node& defaults, bool includeDefaults ) -> void {
+        if ( !mNodes.empty() ) {
+            return;
+        }
+
+        const auto source{ AddNode( N::eBuiltInMaterial ) };
+        auto fallback{ YAML::Clone( defaults ) };
+        fallback.remove( "Name" );
+        fallback.remove( "Graph" );
+        FindNode( source )->mProperties = YAML::Dump( fallback ).c_str();
+        PinID previous{ kInvalidPinID };
+        core::usize index{};
+        const auto append{ [&]( eastl::string_view name, const YAML::Node& values ) {
+            const auto feature{ AddNode( N::eMaterialFeature ) };
+            auto* node{ FindNode( feature ) };
+            node->mName = name;
+            node->mProperties = YAML::Dump( values ).c_str();
+            node->mPosition = { core::as<float>( index / 8 ) * 360.0f, core::as<float>( index % 8 ) * 180.0f };
+            if ( previous != kInvalidPinID ) {
+                Connect( previous, node->mInputs.front().mID );
+            }
+            previous = node->mOutputs.front().mID;
+            ++index;
+        } };
+        YAML::Node factors{};
+        constexpr core::cstr mapNames[]{ "Diffuse", "Base color", "Normal", "Metallic", "Roughness",
+            "Metallic / roughness", "Ambient occlusion", "Emissive", "Specular / glossiness",
+            "Clearcoat normal", "Height", "Sheen color", "Sheen roughness", "Specular strength",
+            "Specular color", "Iridescence", "Iridescence thickness" };
+        const auto configured{ ConfiguredMaterialProperties( properties, defaults, includeDefaults ) };
+        for ( const auto& property: configured ) {
+            const auto key{ property.first.as<std::string>() };
+            if ( key == "Graph" || key == "Name" ) {
+                continue;
+            }
+            if ( key == "Textures" ) {
+                for ( const auto& image: property.second ) {
+                    YAML::Node value{};
+                    value[key].push_back( YAML::Clone( image ) );
+                    const auto map{ image["Map"].as<core::usize>() };
+                    const eastl::string name{ map < std::size( mapNames ) ? eastl::string{ mapNames[map] } + " texture" : "Texture" };
+                    append( name, value );
+                }
+            }
+            else if ( property.second.IsMap() || key == "TextureTransforms" || key == "Images" || key == "TexturePath" ) {
+                YAML::Node value{};
+                value[key] = YAML::Clone( property.second );
+                append( FeatureName( key ), value );
+            }
+            else {
+                factors[key] = YAML::Clone( property.second );
+            }
+        }
+        if ( factors.size() ) {
+            append( "Material factors", factors );
+        }
+
+        const float outputX{ core::as<float>( ( index + 7 ) / 8 ) * 360.0f };
+        FindNode( source )->mPosition = { outputX, 60.0f };
+        if ( previous != kInvalidPinID ) {
+            Connect( previous, FindNode( source )->mInputs.front().mID );
+        }
+        const auto output{ AddNode( GetRules().mRequiredOutputNode ) };
+        FindNode( output )->mPosition = { outputX + 360.0f, 60.0f };
+        Connect( FindNode( source )->mOutputs.front().mID, FindNode( output )->mInputs.front().mID );
+    }
+
+    auto MaterialGraph::RemoveReconstructedDefaults() -> void {
+        if ( mNodes.empty() || !mComments.empty() || mNodes.front().mType != N::eBuiltInMaterial ) {
+            return;
+        }
+        const auto compiled{ MaterialGraphCompiler{}.Compile( *this ) };
+        if ( !compiled.mSuccess || compiled.mProgram.mProperties.empty() ) {
+            return;
+        }
+        const auto defaults{ YAML::Load( mNodes.front().mProperties.c_str() ) };
+        const auto properties{ YAML::Load( compiled.mProgram.mProperties.c_str() ) };
+        auto complete{ CreateEmpty() };
+        complete->InitializeFromMaterial( properties, defaults, true );
+        if ( mNodes.size() != complete->mNodes.size() || mLinks.size() != complete->mLinks.size() ) {
+            return;
+        }
+        // Match the old reconstruction exactly except for layout. A hand-authored
+        // expression, renamed/preserved node, or altered chain must not be rebuilt.
+        for ( core::usize index{}; index < mNodes.size(); ++index ) {
+            const auto& current{ mNodes[index] };
+            const auto& expected{ complete->mNodes[index] };
+            if ( current.mID != expected.mID || current.mType != expected.mType || current.mName != expected.mName ||
+                current.mBooleanValue != expected.mBooleanValue || current.mValue != expected.mValue ||
+                current.mTexturePath != expected.mTexturePath ||
+                ( !current.mProperties.empty() && !SameMaterialProperty( YAML::Load( current.mProperties.c_str() ),
+                    YAML::Load( expected.mProperties.c_str() ) ) ) ) {
+                return;
+            }
+        }
+        for ( core::usize index{}; index < mLinks.size(); ++index ) {
+            if ( mLinks[index].mSource != complete->mLinks[index].mSource ||
+                mLinks[index].mDestination != complete->mLinks[index].mDestination ) {
+                return;
+            }
+        }
+        auto sparse{ CreateEmpty() };
+        sparse->InitializeFromMaterial( properties, defaults );
+        bool reduced{ sparse->mNodes.size() != mNodes.size() };
+        if ( !reduced ) {
+            for ( core::usize index{}; index < mNodes.size(); ++index ) {
+                if ( !mNodes[index].mProperties.empty() && !SameMaterialProperty( YAML::Load( mNodes[index].mProperties.c_str() ),
+                    YAML::Load( sparse->mNodes[index].mProperties.c_str() ) ) ) {
+                    reduced = true;
+                    break;
+                }
+            }
+        }
+        if ( !reduced ) {
+            return;
+        }
+        mNodes = eastl::move( sparse->mNodes );
+        mLinks = eastl::move( sparse->mLinks );
+        mNextNodeID = sparse->mNextNodeID;
+        mNextPinID = sparse->mNextPinID;
+        mNextLinkID = sparse->mNextLinkID;
+        // Publication remains explicit: the owning material applies the reduced
+        // document through the same transactional native-property path as edits.
+    }
+
+    auto MaterialGraph::UpdateMaterialProperties( const YAML::Node& properties ) -> void {
+        for ( auto& node: mNodes ) {
+            if ( node.mType != N::eMaterialFeature || !node.mBooleanValue || node.mProperties.empty() ) {
+                continue;
+            }
+            auto values{ YAML::Load( node.mProperties.c_str() ) };
+            for ( const auto& value: values ) {
+                const auto key{ value.first.as<std::string>() };
+                if ( const auto current{ properties[key] } ) {
+                    const core::cstr identity{ key == "Textures" ? "Map" : key == "TextureTransforms" ? "Type" : key == "Images" ? "Face" : nullptr };
+                    if ( identity && value.second.IsSequence() ) {
+                        for ( YAML::Node record: value.second ) {
+                            for ( const auto& candidate: current ) {
+                                if ( record[identity].as<core::i32>() == candidate[identity].as<core::i32>() ) {
+                                    record = YAML::Clone( candidate );
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    else {
+                        values[key] = YAML::Clone( current );
+                    }
+                }
+            }
+            node.mProperties = YAML::Dump( values ).c_str();
+        }
+
+        const auto source{ eastl::find_if( mNodes.begin(), mNodes.end(), []( const auto& node ) {
+            return node.mType == N::eBuiltInMaterial;
+        } ) };
+        if ( source == mNodes.end() ) {
+            return;
+        }
+        const auto sourceID{ source->mID };
+        const auto input{ source->mInputs.front().mID };
+        const auto defaults{ YAML::Load( source->mProperties.c_str() ) };
+        auto configured{ CreateEmpty() };
+        configured->InitializeFromMaterial( properties, defaults );
+        for ( const auto& candidate: configured->mNodes ) {
+            if ( candidate.mType != N::eMaterialFeature ) {
+                continue;
+            }
+            auto missing{ YAML::Load( candidate.mProperties.c_str() ) };
+            for ( const auto& current: mNodes ) {
+                if ( current.mType != N::eMaterialFeature ) {
+                    continue;
+                }
+                const auto existing{ YAML::Load( current.mProperties.c_str() ) };
+                for ( const auto& property: existing ) {
+                    const auto key{ property.first.as<std::string>() };
+                    if ( !missing[key] ) {
+                        continue;
+                    }
+                    const core::cstr identity{ key == "Textures" ? "Map" : key == "TextureTransforms" ? "Type" : key == "Images" ? "Face" : nullptr };
+                    if ( identity && missing[key].IsSequence() ) {
+                        YAML::Node remaining{ YAML::NodeType::Sequence };
+                        for ( const auto& record: missing[key] ) {
+                            const bool found{ eastl::any_of( property.second.begin(), property.second.end(), [&]( const auto& original ) {
+                                return original[identity].template as<core::i32>() == record[identity].as<core::i32>();
+                            } ) };
+                            if ( !found ) {
+                                remaining.push_back( YAML::Clone( record ) );
+                            }
+                        }
+                        if ( remaining.size() ) {
+                            missing[key] = remaining;
+                        }
+                        else {
+                            missing.remove( key );
+                        }
+                    }
+                    else {
+                        missing.remove( key );
+                    }
+                }
+            }
+            if ( !missing.size() ) {
+                continue;
+            }
+            const auto group{ eastl::find_if( mNodes.begin(), mNodes.end(), [&]( const auto& node ) {
+                return node.mType == N::eMaterialFeature && node.mBooleanValue && node.mName == candidate.mName;
+            } ) };
+            if ( group != mNodes.end() ) {
+                auto values{ YAML::Load( group->mProperties.c_str() ) };
+                for ( const auto& property: missing ) {
+                    const auto key{ property.first.as<std::string>() };
+                    if ( property.second.IsSequence() && values[key].IsSequence() ) {
+                        for ( const auto& record: property.second ) {
+                            values[key].push_back( YAML::Clone( record ) );
+                        }
+                    }
+                    else {
+                        values[key] = YAML::Clone( property.second );
+                    }
+                }
+                group->mProperties = YAML::Dump( values ).c_str();
+                continue;
+            }
+            PinID previous{ kInvalidPinID };
+            for ( const auto& link: mLinks ) {
+                if ( link.mDestination == input ) {
+                    previous = link.mSource;
+                    break;
+                }
+            }
+            core::float2 position{ FindNode( sourceID )->mPosition - core::float2{ 520.0f, 0.0f } };
+            for ( const auto& current: mNodes ) {
+                if ( current.mType == N::eMaterialFeature ) {
+                    position.y = glm::max( position.y, current.mPosition.y + 480.0f );
+                }
+            }
+            const auto added{ AddNode( N::eMaterialFeature ) };
+            auto* node{ FindNode( added ) };
+            node->mName = candidate.mName;
+            node->mPosition = position;
+            node->mProperties = YAML::Dump( missing ).c_str();
+            if ( previous != kInvalidPinID ) {
+                Connect( previous, node->mInputs.front().mID );
+            }
+            Connect( node->mOutputs.front().mID, input );
+        }
     }
 
     auto MaterialGraph::AddComment( eastl::string_view name, core::float2 position ) -> NodeID {
@@ -688,6 +991,10 @@ namespace mikoto::material {
             n["X"] = node.mPosition.x;
             n["Y"] = node.mPosition.y;
 
+            if ( !node.mProperties.empty() ) {
+                n["Properties"] = YAML::Load( node.mProperties.c_str() );
+            }
+
             if ( !node.mTexturePath.empty() ) {
                 n["TexturePath"] = node.mTexturePath.c_str();
             }
@@ -773,6 +1080,9 @@ namespace mikoto::material {
             node->mBooleanValue = n["Boolean"].as<bool>( false );
             node->mPosition = { scalar( n["X"] ), scalar( n["Y"] ) };
             node->mTexturePath = n["TexturePath"].as<std::string>( "" ).c_str();
+            if ( n["Properties"] ) {
+                node->mProperties = YAML::Dump( n["Properties"] ).c_str();
+            }
 
             if ( n["Value"].size() != 4 || n["Inputs"].size() != node->mInputs.size() ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid graph node values." );
@@ -833,113 +1143,11 @@ namespace mikoto::material {
         mNextNodeID = next->mNextNodeID;
         mNextPinID = next->mNextPinID;
         mNextLinkID = next->mNextLinkID;
+        // Loading an authored graph also publishes its runtime representation.
+        // Incomplete documents remain editable; they keep the material fallback.
+        eastl::vector<eastl::string> diagnostics{};
+        ( void )Apply( diagnostics );
     }
 
 
-    auto MaterialGraphCompiler::Compile( const MaterialGraph& graph ) const -> CompileResult {
-        CompileResult result{};
-
-        for ( const auto& error: graph.Validate() ) {
-            result.mDiagnostics.push_back( { error } );
-        }
-
-        for ( const auto& node: graph.GetNodes() ) {
-            if ( node.mType == MaterialNodeType::eTexture2D && node.mTexturePath.empty() ) {
-                result.mDiagnostics.push_back( { eastl::string{ "Texture node '" } + node.mName + "' needs an image path." } );
-            }
-        }
-
-        if ( !result.mDiagnostics.empty() ) {
-            return result;
-        }
-
-        try {
-            YAML::Node document{};
-            document["format"] = "Mikoto Material Graph";
-            document["version"] = 1;
-
-            switch ( graph.GetDomain() ) {
-                case MaterialGraphDomain::eSurface:
-                    document["domain"] = "surface";
-                    break;
-                case MaterialGraphDomain::ePostProcess:
-                    document["domain"] = "postprocess";
-                    break;
-                case MaterialGraphDomain::eParticle:
-                    document["domain"] = "particle";
-                    break;
-                default:
-                    MKT_THROW_RUNTIME_ERROR( "Unsupported material graph domain." );
-            }
-
-            // Stable IDs identify nodes; display names may be duplicated or renamed.
-            eastl::unordered_map<PinID, const MaterialPin*> sources{};
-
-            for ( const auto& link: graph.GetLinks() ) {
-                sources[link.mDestination] = graph.FindPin( link.mSource );
-            }
-
-            for ( const auto& node: graph.GetNodes() ) {
-                YAML::Node generated{};
-                generated["type"] = NodeTypeName( node.mType );
-                generated["name"] = node.mName.c_str();
-
-                if ( node.mType >= MaterialNodeType::eBool && node.mType <= MaterialNodeType::eColor4 ) {
-                    if ( node.mType == MaterialNodeType::eBool ) {
-                        generated["value"] = node.mBooleanValue;
-                    }
-                    else if ( node.mType == MaterialNodeType::eInt ) {
-                        generated["value"] = node.mIntegerValue;
-                    }
-                    else {
-                        generated["value"] = Value( node.mOutputs.front().mType, node.mValue );
-                    }
-                }
-
-                if ( node.mType == MaterialNodeType::eTexture2D ) {
-                    generated["texture"] = node.mTexturePath.c_str();
-                }
-
-                for ( const auto& pin: node.mInputs ) {
-                    YAML::Node input{};
-                    input["type"] = TypeName( pin.mType );
-
-                    if ( const auto found{ sources.find( pin.mID ) }; found != sources.end() ) {
-                        const auto& source{ *found->second };
-                        input["connection"] = string::Format( "{}.{}", NodeKey( source.mNodeID ), source.mName ).c_str();
-                    }
-                    else if ( node.mType == MaterialNodeType::eTexture2D && pin.mName == "texcoord" ) {
-                        input["semantic"] = "UV0";
-                    }
-                    else if ( node.mType == MaterialNodeType::eStandardSurface && pin.mName == "normal" ) {
-                        input["semantic"] = "WorldNormal";
-                    }
-                    else {
-                        input["value"] = Value( pin.mType, pin.mValue );
-                    }
-
-                    input.SetStyle( YAML::EmitterStyle::Flow );
-                    generated["inputs"][pin.mName.c_str()] = input;
-                }
-                // Preserve source and destination types so later code generation can
-                // implement the graph's validated scalar splats and color/vector conversions.
-                for ( const auto& pin: node.mOutputs ) {
-                    generated["outputs"][pin.mName.c_str()] = TypeName( pin.mType );
-                }
-
-                document["nodes"][NodeKey( node.mID ).c_str()] = generated;
-
-                if ( node.mType == graph.GetRules().mRequiredOutputNode ) {
-                    document["output"] = NodeKey( node.mID ).c_str();
-                }
-            }
-
-            result.mSource = YAML::Dump( document ).c_str();
-            result.mSuccess = true;
-        } catch ( const std::exception& error ) {
-            result.mDiagnostics.push_back( { error.what() } );
-        }
-
-        return result;
-    }
-}// namespace mikoto::material
+}

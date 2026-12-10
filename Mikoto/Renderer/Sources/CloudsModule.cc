@@ -32,7 +32,7 @@
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 namespace mikoto::renderer {
-
+    
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
@@ -96,6 +96,7 @@ namespace mikoto::renderer {
         mScene = scene;
         mCamera = camera;
         mRecords.clear();
+        mMaterials.clear();
         mLocalLights.clear();
         mInteractions.clear();
         mBolts.clear();
@@ -137,6 +138,7 @@ namespace mikoto::renderer {
         u64 historyHash{ 1469598103934665603ull };
         u64 gridDataHash{ 1469598103934665603ull };
         u64 terrainHash{ 1469598103934665603ull };
+        u64 graphDensityHash{ 1469598103934665603ull };
         for ( const auto [entity, terrain, tag, transform]: registry.view<scene::LandscapeComponent, scene::TagComponent, scene::TransformComponent>().each() ) {
             if ( !tag.IsActive() ) {
                 continue;
@@ -178,6 +180,32 @@ namespace mikoto::renderer {
             world[3] += float4{ velocity * time, 0 };
 
             CloudRecord record{};
+            const auto& graph{ material->GetGraph()->GetProgram() };
+            const auto graphRevision{ material->GetGraph()->GetRevision() };
+            historyHash = ( historyHash ^ graphRevision ) * 1099511628211ull;
+            if ( graph.IsConnected( material::MaterialGraphOutput::eDensity ) ||
+                 graph.IsConnected( material::MaterialGraphOutput::eOpacity ) ) {
+                graphDensityHash = ( graphDensityHash ^ graphRevision ) * 1099511628211ull;
+            }
+            bool usesWorldPosition{};
+            bool densityUsesWorldPosition{};
+            for ( const auto& instruction: graph.mInstructions ) {
+                const auto operation{ core::as<material::MaterialGraphOperation>( instruction.mOperation.x ) };
+                if ( operation == material::MaterialGraphOperation::eWorldPosition ||
+                     operation == material::MaterialGraphOperation::eHeight ) {
+                    // World-space expressions may change under wind translation.
+                    // Their radiance/optical-depth caches cannot simply advect.
+                    usesWorldPosition = true;
+                    densityUsesWorldPosition |= instruction.mOperation.y == core::as<u32>( material::MaterialGraphOutput::eDensity ) ||
+                        instruction.mOperation.y == core::as<u32>( material::MaterialGraphOutput::eOpacity );
+                }
+            }
+            if ( usesWorldPosition ) {
+                historyHash = ( historyHash ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
+            }
+            if ( densityUsesWorldPosition ) {
+                graphDensityHash = ( graphDensityHash ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
+            }
             record.mColorGradient = material->GetColorGradient();
             record.mWorldToLocal = glm::inverse( world );
             record.mLocalToWorld = world;
@@ -186,6 +214,10 @@ namespace mikoto::renderer {
             const float inverseScale{ glm::length( float3{ metricInverse[0] } ) +
                                       glm::length( float3{ metricInverse[1] } ) + glm::length( float3{ metricInverse[2] } ) };
             const float distanceScale{ glm::min( extent.x, glm::min( extent.y, extent.z ) ) / inverseScale };
+            // These volume invariants are reused at every ray-march sample.
+            const float3 fieldDimensions{ mSettings.mFieldResolution, mSettings.mFieldResolution / 2, mSettings.mFieldResolution };
+            const float3 metricExtent{ extent / glm::min( extent.x, glm::min( extent.y, extent.z ) ) };
+            record.mSamplingMetrics = float4{ extent, glm::length( metricExtent / fieldDimensions ) };
             record.mExtinction = float4{ settings.mAbsorption + settings.mScattering, 0 };
             record.mScatteringPhase = float4{ settings.mScattering, settings.mAnisotropy };
             record.mDensityDetail = { settings.mDensity * cloud.GetDensityMultiplier(),
@@ -254,9 +286,12 @@ namespace mikoto::renderer {
                 maximum = glm::max( maximum, point );
             }
             mRecords.push_back( record );
+            mMaterials.push_back( material );
             grids.push_back( { &grid, &voxels } );
         }
 
+        mResetLighting |= graphDensityHash != mGraphDensityHash;
+        mGraphDensityHash = graphDensityHash;
         const bool layoutChanged{ gridDataHash != mGridDataHash || mGridOffsets.size() != mRecords.size() };
         if ( layoutChanged || mModelData.empty() ) {
             mSourceDataDirty = true;
@@ -357,23 +392,27 @@ namespace mikoto::renderer {
             .SetWrap( SamplerWrapMode::eClampToEdge ) );
         info.mRepeatSampler = graph.Create( FGSamplerDescription{}
             .SetName( "Clouds_RepeatLinear" )
+            .SetMipLevels( kCloudDetailNoiseMipCount )
             .SetFilter( SamplerFilter::eLinear )
             .SetWrap( SamplerWrapMode::eRepeat ) );
 
         const auto fieldSize{ mSettings.mFieldResolution };
         mFrame.mResolution = { fieldSize, fieldSize / 2, fieldSize, mSettings.mSunSteps };
         const auto usage{ TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess };
-        const auto createVolume{ [&]( core::cstr name, u32 width, u32 height, u32 depth ) {
+        const auto createVolume{ [&]( core::cstr name, u32 width, u32 height, u32 depth,
+                                     u32 mipCount = 1, TextureUsageFlags extraUsage = {} ) {
             return graph.Create( FGTextureDescription{}
                 .SetName( name )
                 .SetWidth( width )
                 .SetHeight( height )
                 .SetDepth( depth )
                 .SetDimensions( TextureDimension::eTexture3D )
+                .SetMipCount( mipCount )
                 .SetFormat( Format::eRGBA16_FLOAT )
-                .SetUsage( usage ) );
+                .SetUsage( usage | extraUsage ) );
         } };
-        info.mNoise = createVolume( "Clouds_DetailNoise", 128, 128, 128 );
+        info.mNoise = createVolume( "Clouds_DetailNoise", kCloudDetailNoiseSide, kCloudDetailNoiseSide, kCloudDetailNoiseSide,
+            kCloudDetailNoiseMipCount, TextureUsageFlagsBits::CopyDest );
         info.mBaseShapeNoise = createVolume( "Clouds_BaseShapeNoise", 128, 128, 128 );
         info.mWeatherMap = graph.Create( FGTextureDescription{}
             .SetName( "Clouds_WeatherMap" )
@@ -381,10 +420,12 @@ namespace mikoto::renderer {
             .SetHeight( 512 )
             .SetFormat( Format::eRGBA16_FLOAT )
             .SetUsage( usage ) );
-        for ( u32 mip{}; mip < info.mNoiseMips.size(); ++mip ) {
-            const auto size{ 64u >> mip };
-            info.mNoiseMips[mip] = createVolume( string::Format( "Clouds_NoiseMip{}", mip ).c_str(), size, size, size );
-        }
+        // Reuse one scratch image while building the hardware mip chain. The
+        // typed copy API selects destination mips; no native barriers/views leak
+        // into this module. This work runs only when noise is regenerated.
+        constexpr auto scratchSide{ kCloudDetailNoiseSide / 2 };
+        info.mNoiseMipScratch = createVolume( "Clouds_NoiseMipScratch", scratchSide, scratchSide, scratchSide,
+            1, TextureUsageFlagsBits::CopySource );
         const usize voxelCount{ usize( fieldSize ) * ( fieldSize / 2 ) * fieldSize };
         const auto createDistanceBuffer{ [&]( core::cstr name, usize bytes ) {
             return graph.Create( FGBufferDescription{}
@@ -445,7 +486,26 @@ namespace mikoto::renderer {
                 builder.UseResource( b.Get<CloudsModuleInfo>().mModels, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
             },
             [this]( CommandContext &ctx, Blackboard &b ) {
-                mSourceDataDirty |= ctx.EnsureBufferCapacity( b.Get<CloudsModuleInfo>().mModels, glm::max<usize>( mModelData.size(), 16 ) );
+                const auto& info{ b.Get<CloudsModuleInfo>() };
+                const auto previousAddress{ ctx.GetDeviceBufferAddress( info.mModels ) };
+                mGraphPayload.Begin();
+                for ( usize index{}; index < mMaterials.size(); ++index ) {
+                    mRecords[index].mGraph = mGraphPayload.Append( ctx, mMaterials[index]->GetGraph()->GetProgram() );
+                    mRecords[index].mGraphOptions.x = ctx.PushSampler( info.mRepeatSampler );
+                }
+                const auto programAddress{ mGraphPayload.Prepare( ctx, info.mModels, glm::max<usize>( mModelData.size(), 16 ) ) };
+                mSourceDataDirty |= previousAddress != ctx.GetDeviceBufferAddress( info.mModels );
+                for ( auto& record: mRecords ) {
+                    if ( record.mGraph.mProgram != 0 ) {
+                        record.mGraph.mProgram += programAddress - 1;
+                    }
+                }
+                if ( mGraphPayload.HasChanges() ) {
+                    // Includes texture residency changes, which do not alter the
+                    // authored graph revision checked during world preparation.
+                    mFrame.mControl.z = 0;
+                    mFrame.mFiltering.y = 1;
+                }
             } );
 
         graph.RegisterPass(
@@ -464,6 +524,7 @@ namespace mikoto::renderer {
             },
             [this]( CommandContext &ctx, Blackboard &b ) {
                 auto &clouds{ b.Get<CloudsModuleInfo>() };
+                mGraphPayload.Upload( ctx, clouds.mModels, glm::max<usize>( mModelData.size(), 16 ) );
                 mFrame.mModels = ctx.GetDeviceBufferAddress( clouds.mModels );
                 mFrame.mInteractions = ctx.GetDeviceBufferAddress( clouds.mInteractions );
                 mFrame.mLocalLights = ctx.GetDeviceBufferAddress( clouds.mLocalLights );
@@ -476,9 +537,7 @@ namespace mikoto::renderer {
                 mFrame.mShapeResources = { ctx.PushSRV( clouds.mBaseShapeNoise ),
                     ctx.PushSRV( clouds.mWeatherMap ), 0, 0 };
                 mFrame.mDistanceFields = ctx.GetDeviceBufferAddress( clouds.mDistanceFields );
-                for ( u32 mip{}; mip < clouds.mNoiseMips.size(); ++mip ) {
-                    mFrame.mNoiseMips[mip] = ctx.PushSRV( clouds.mNoiseMips[mip] );
-                }
+                mFrame.mNoiseInfo = { kCloudDetailNoiseSide, kCloudDetailNoiseMipCount, 0, 0 };
                 mFrame.mResources = { ctx.PushSRV( clouds.mNoise ), ctx.PushSampler( clouds.mClampSampler ),
                     ctx.PushSampler( clouds.mRepeatSampler ), mSettings.mCastSurfaceShadows ? 1u : 0u };
                 mFrame.mAtmosphere = 0;
@@ -563,28 +622,56 @@ namespace mikoto::renderer {
             .SetName( "Clouds_NoiseMipPipeline" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "CloudsNoiseMip_Comp.slang", FGStageType::eCompute ) ) };
-        for ( u32 mip{}; mip < 4; ++mip ) {
-            const auto input{ mip == 0 ? noise : graph.GetData<CloudsModuleInfo>().mNoiseMips[mip - 1] };
-            const auto output{ graph.GetData<CloudsModuleInfo>().mNoiseMips[mip] };
+        const auto scratch{ graph.GetData<CloudsModuleInfo>().mNoiseMipScratch };
+        for ( u32 mip{ 1 }; mip < kCloudDetailNoiseMipCount; ++mip ) {
+            const auto side{ kCloudDetailNoiseSide >> mip };
             graph.RegisterPass(
                 string::Format( "Pass_CloudNoiseMip_{}", mip ),
                 FGPassType::eCompute,
-                [input, output]( FGNodeBuilder &builder, Blackboard & ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+                [noise, scratch]( FGNodeBuilder &builder, Blackboard & ) {
+                    builder.UseResource( noise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                    builder.UseResource( scratch, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
                 },
-                [this, input, output, mipPipeline, mip]( CommandContext &ctx, Blackboard & ) {
+                [this, noise, scratch, mipPipeline, mip, side]( CommandContext &ctx, Blackboard & ) {
                     if ( !mNoiseDirty ) {
                         return;
                     }
-                    CloudsParameters parameters{};
-                    parameters.mInput = ctx.PushSRV( input );
-                    parameters.mOutput = ctx.PushUAV( output );
+                    struct NoiseMipParameters {
+                        core::u32 mInput{};
+                        core::u32 mOutput{};
+                        core::u32 mMip{};
+                    } parameters{
+                        .mInput = ctx.PushSRV( noise ),
+                        .mOutput = ctx.PushUAV( scratch ),
+                        .mMip = mip,
+                    };
                     ctx.BindPipeline( mipPipeline );
                     ctx.PushConstants( parameters );
-                    const auto groups{ glm::max( ( 64u >> mip ) / 4, 1u ) };
+                    constexpr u32 groupSide{ 4 };
+                    const auto groups{ ( side + groupSide - 1 ) / groupSide };
                     ctx.Dispatch( groups, groups, groups );
-                    if ( mip == 3 ) {
+                } );
+
+            graph.RegisterPass(
+                string::Format( "Pass_CloudNoiseMipCopy_{}", mip ),
+                FGPassType::eTransfer,
+                [noise, scratch]( FGNodeBuilder &builder, Blackboard & ) {
+                    builder.UseResource( scratch, FGPipelineStage::eCopy, FGResourceAccess::eRead );
+                    builder.UseResource( noise, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+                },
+                [this, noise, scratch, mip, side]( CommandContext &ctx, Blackboard & ) {
+                    if ( !mNoiseDirty ) {
+                        return;
+                    }
+                    const TextureSlice source{
+                        .mWidth = side,
+                        .mHeight = side,
+                        .mDepth = side,
+                    };
+                    auto destination{ source };
+                    destination.mMipLevel = mip;
+                    ctx.Copy( scratch, source, noise, destination );
+                    if ( mip + 1 == kCloudDetailNoiseMipCount ) {
                         mNoiseDirty = false;
                     }
                 } );
@@ -725,9 +812,6 @@ namespace mikoto::renderer {
                     builder.UseResource( clouds.mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                     builder.UseResource( clouds.mNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                     builder.UseResource( clouds.mDistanceFields, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    for ( const auto mip: clouds.mNoiseMips ) {
-                        builder.UseResource( mip, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
                     for ( const auto &volume: clouds.mVolumes ) {
                         builder.UseResource( volume.mModel, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                     }
@@ -776,9 +860,6 @@ namespace mikoto::renderer {
                 builder.UseResource( clouds.mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 builder.UseResource( clouds.mNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 builder.UseResource( clouds.mDistanceFields, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( const auto mip: clouds.mNoiseMips ) {
-                    builder.UseResource( mip, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
                 builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
                 builder.UseResource( b.Get<AtmosphereModuleInfo>().mParameters, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );

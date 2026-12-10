@@ -1136,7 +1136,7 @@ namespace mikoto::scene {
     }
 
     // A scene stores file references while retaining material sharing within that scene.
-    // Materials without a source file receive a companion .mktmtl asset.
+    // New and legacy companion materials are saved in the shared project Materials folder.
     class ActorMaterialFiles {
     public:
         explicit ActorMaterialFiles( const filesystem::Path &sceneFile, bool copyMaterials = false );
@@ -1196,12 +1196,8 @@ namespace mikoto::scene {
         }
 
         auto source{ mCopyMaterials ? material::CloneMaterial( *material ) : material };
-        auto path{ material::GetMaterialSourcePath( *source ) };
-
-        if ( path.IsEmpty() ) {
-            path = CreatePath();
-        }
-
+        const auto path{ mCopyMaterials ? CreatePath() : material::GetMaterialSavePath( *source, mSceneFile ) };
+        std::filesystem::create_directories( path.GetDirectory().GetPathTyped<std::filesystem::path>() );
         source->Serialize( path );
         mSaved.emplace( material.GetPtr(), path );
         return path;
@@ -1281,12 +1277,24 @@ namespace mikoto::scene {
     }
 
     auto ActorMaterialFiles::CreatePath() const -> filesystem::Path {
-        const auto scenePath{ mSceneFile.ToAbsolute().GetPathTyped<std::filesystem::path>() };
-        const auto directory{ scenePath.parent_path() / ( scenePath.stem().string() + ".materials" ) };
+        const auto directory{ material::GetMaterialAssetDirectory( mSceneFile ).GetPathTyped<std::filesystem::path>() };
         std::filesystem::create_directories( directory );
-        const auto name{ mCopyMaterials ? string::Format( "Material_{}.mktmtl", mSaved.size() )
-                                        : string::Format( "{}.mktmtl", core::as<core::u64>( math::random::Guid{} ) ) };
-        return filesystem::Path{ ( directory / name.c_str() ).string().c_str() };
+        // Prefab/Play copies need stable names on repeated saves, with distinct
+        // owner identities now that their files share a directory.
+        if ( mCopyMaterials ) {
+            const auto absolute{ mSceneFile.ToAbsolute().GetPathTyped<std::filesystem::path>() };
+            const auto relative{ absolute.lexically_relative( directory.parent_path() ) };
+            const auto identity{ std::hash<std::filesystem::path>{}( relative.empty() ? absolute : relative ) };
+            const auto name{ string::Format( "Material_{}_{}.mktmtl", identity, mSaved.size() ) };
+            return filesystem::Path{ directory / name.c_str() };
+        }
+        for ( ;; ) {
+            const auto name{ string::Format( "{}.mktmtl", core::as<core::u64>( math::random::Guid{} ) ) };
+            const filesystem::Path path{ directory / name.c_str() };
+            if ( !path.Exists() ) {
+                return path;
+            }
+        }
     }
 
 #define MKT_SERIALIZE_COMPONENT_IF_PRESENT( TYPE, KEY_NAME )       \
@@ -1543,9 +1551,12 @@ namespace mikoto::scene {
         return { color[0].as<float>(), color[1].as<float>(), color[2].as<float>() };
     }
 
-    static auto SerializeComponent( const LandscapeComponent &landscape, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const LandscapeComponent &landscape, YAML::Emitter &emitter, ActorMaterialFiles& materialFiles ) -> void {
         const auto world{ landscape.GetWorldDescription() };
         emitter << YAML::BeginMap;
+        if ( const auto material{ landscape.GetMaterial() } ) {
+            emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( material ).GetC_Str();
+        }
         emitter << YAML::Key << "Origin" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mOrigin.x << world.mOrigin.y << YAML::EndSeq;
         emitter << YAML::Key << "QuadsPerSection" << YAML::Value << world.mQuadsPerSection;
         emitter << YAML::Key << "SectionsPerComponent" << YAML::Value << world.mSectionsPerComponent;
@@ -1694,6 +1705,10 @@ namespace mikoto::scene {
                 << YAML::Key << "ShowGrid" << YAML::Value << water.IsGridVisible()
                 << YAML::Key << "ShowVertices" << YAML::Value << water.AreVerticesVisible()
                 << YAML::Key << "DebugPreviewColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << debugColor.x << debugColor.y << debugColor.z << YAML::EndSeq
+                << YAML::Key << "FoamTexture" << YAML::Value << YAML::BeginMap
+                << YAML::Key << "TexturePath" << YAML::Value << water.GetFoamTexture().GetRef().GetPath().GetC_Str() << YAML::EndMap
+                << YAML::Key << "DetailNormal" << YAML::Value << YAML::BeginMap
+                << YAML::Key << "TexturePath" << YAML::Value << water.GetDetailNormalTexture().GetRef().GetPath().GetC_Str() << YAML::EndMap
                 << YAML::Key << "FoamAmount" << YAML::Value << water.GetFoamAmount()
                 << YAML::Key << "Appearance" << YAML::Value << YAML::BeginMap
                 << YAML::Key << "InfiniteOcean" << YAML::Value << appearance.mInfiniteOcean
@@ -1709,6 +1724,19 @@ namespace mikoto::scene {
                 << YAML::Key << "Caustics" << YAML::Value << appearance.mCausticsEnabled
                 << YAML::Key << "ShoreFoamDepth" << YAML::Value << appearance.mShoreFoamDepth
                 << YAML::Key << "ShoreFoamAmount" << YAML::Value << appearance.mShoreFoamAmount
+                << YAML::Key << "FoamSpread" << YAML::Value << appearance.mFoamSpread
+                << YAML::Key << "FoamWaveAdvection" << YAML::Value << appearance.mFoamWaveAdvection
+                << YAML::Key << "Interactions" << YAML::Value << appearance.mInteractionsEnabled
+                << YAML::Key << "RippleSpeed" << YAML::Value << appearance.mRippleSpeed
+                << YAML::Key << "RippleDamping" << YAML::Value << appearance.mRippleDamping
+                << YAML::Key << "DistantReflectionFiltering" << YAML::Value << appearance.mDistantReflectionFiltering
+                << YAML::Key << "FoamTextureTiling" << YAML::Value << appearance.mFoamTextureTiling
+                << YAML::Key << "FoamTextureStrength" << YAML::Value << appearance.mFoamTextureStrength
+                << YAML::Key << "FoamTextureContrast" << YAML::Value << appearance.mFoamTextureContrast
+                << YAML::Key << "DetailNormalTiling" << YAML::Value << appearance.mDetailNormalTiling
+                << YAML::Key << "DetailNormalStrength" << YAML::Value << appearance.mDetailNormalStrength
+                << YAML::Key << "TextureScrollX" << YAML::Value << appearance.mTextureScroll.x
+                << YAML::Key << "TextureScrollY" << YAML::Value << appearance.mTextureScroll.y
                 << YAML::Key << "FoamLifetime" << YAML::Value << appearance.mFoamLifetime
                 << YAML::Key << "WaveDepth" << YAML::Value << appearance.mWaveDepth
                 << YAML::Key << "ShoreWaveSpeed" << YAML::Value << appearance.mShoreWaveSpeed
@@ -1720,6 +1748,17 @@ namespace mikoto::scene {
                 << YAML::Key << "CausticsDepth" << YAML::Value << appearance.mCausticsDepth
                 << YAML::EndMap
                 << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( water.GetMaterial() ).GetC_Str() << YAML::EndMap;
+    }
+
+    static auto SerializeComponent( const WaterInteractorComponent &interaction, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap
+            << YAML::Key << "Enabled" << YAML::Value << interaction.mEnabled
+            << YAML::Key << "Radius" << YAML::Value << interaction.mRadius
+            << YAML::Key << "Strength" << YAML::Value << interaction.mStrength
+            << YAML::Key << "FoamAmount" << YAML::Value << interaction.mFoamAmount
+            << YAML::Key << "Offset" << YAML::Value << YAML::Flow << YAML::BeginSeq
+            << interaction.mOffset.x << interaction.mOffset.y << interaction.mOffset.z << YAML::EndSeq
+            << YAML::EndMap;
     }
 
     static auto SerializeComponent( const WaterSimulationComponent &water, YAML::Emitter &emitter ) -> void {
@@ -2335,7 +2374,11 @@ namespace mikoto::scene {
         }
 
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( WaterSimulationComponent, "WaterSimulationComponent" );
-        MKT_SERIALIZE_COMPONENT_IF_PRESENT( LandscapeComponent, "LandscapeComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( WaterInteractorComponent, "WaterInteractorComponent" );
+        if ( root->HasComponent<LandscapeComponent>() ) {
+            emitter << YAML::Key << "LandscapeComponent" << YAML::Value;
+            SerializeComponent( root->GetComponent<LandscapeComponent>(), emitter, materialFiles );
+        }
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( CameraComponent, "CameraComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( ScriptComponent, "ScriptComponent" );
 
@@ -2842,6 +2885,7 @@ namespace mikoto::scene {
             eastl::optional<FogComponent> mFog{};
             eastl::optional<WaterRenderComponent> mWaterRender{};
             eastl::optional<WaterSimulationComponent> mWaterSimulation{};
+            eastl::optional<WaterInteractorComponent> mWaterInteractor{};
             eastl::optional<LandscapeComponent> mLandscape{};
             eastl::optional<CapsuleColliderComponent> mCapsule{};
             eastl::optional<DepthOfFieldSettings> mCameraDepthOfField{};
@@ -3502,6 +3546,9 @@ namespace mikoto::scene {
                     }
 
                     auto &landscape{ record.mLandscape.emplace() };
+                    if ( node["MaterialPath"] ) {
+                        landscape.SetMaterial( materialFiles.Load( node ).As<material::TerrainMaterial>() );
+                    }
                     landscape.SetComponentCount( 1, 1 );
                     landscape.SetTerrainSection( world.mQuadsPerSection );
                     landscape.SetSectionsPerComponent( world.mSectionsPerComponent );
@@ -3696,6 +3743,12 @@ namespace mikoto::scene {
                     // Existing scenes retain their original foam-free appearance.
                     water.SetFoamAmount( node["FoamAmount"].as<float>( 0.0f ) );
 
+                    if ( const auto image{ node["FoamTexture"] } ) {
+                        water.SetFoamTexture( asset::AssetRef<asset::Texture>{ filesystem::Path{ image["TexturePath"].as<std::string>( "" ).c_str() } } );
+                    }
+                    if ( const auto image{ node["DetailNormal"] } ) {
+                        water.SetDetailNormalTexture( asset::AssetRef<asset::Texture>{ filesystem::Path{ image["TexturePath"].as<std::string>( "" ).c_str() } } );
+                    }
                     auto appearance{ water.GetAppearance() };
 
                     // Older scenes retain their authored thickness and foam-free coast.
@@ -3713,6 +3766,19 @@ namespace mikoto::scene {
                         appearance.mCausticsEnabled = properties["Caustics"].as<bool>( appearance.mCausticsEnabled );
                         appearance.mShoreFoamDepth = properties["ShoreFoamDepth"].as<core::f32>( appearance.mShoreFoamDepth );
                         appearance.mShoreFoamAmount = properties["ShoreFoamAmount"].as<core::f32>( appearance.mShoreFoamAmount );
+                        appearance.mFoamSpread = properties["FoamSpread"].as<core::f32>( appearance.mFoamSpread );
+                        appearance.mFoamWaveAdvection = properties["FoamWaveAdvection"].as<core::f32>( appearance.mFoamWaveAdvection );
+                        appearance.mInteractionsEnabled = properties["Interactions"].as<bool>( appearance.mInteractionsEnabled );
+                        appearance.mRippleSpeed = properties["RippleSpeed"].as<core::f32>( appearance.mRippleSpeed );
+                        appearance.mRippleDamping = properties["RippleDamping"].as<core::f32>( appearance.mRippleDamping );
+                        appearance.mDistantReflectionFiltering = properties["DistantReflectionFiltering"].as<bool>( appearance.mDistantReflectionFiltering );
+                        appearance.mFoamTextureTiling = properties["FoamTextureTiling"].as<core::f32>( appearance.mFoamTextureTiling );
+                        appearance.mFoamTextureStrength = properties["FoamTextureStrength"].as<core::f32>( appearance.mFoamTextureStrength );
+                        appearance.mFoamTextureContrast = properties["FoamTextureContrast"].as<core::f32>( appearance.mFoamTextureContrast );
+                        appearance.mDetailNormalTiling = properties["DetailNormalTiling"].as<core::f32>( appearance.mDetailNormalTiling );
+                        appearance.mDetailNormalStrength = properties["DetailNormalStrength"].as<core::f32>( appearance.mDetailNormalStrength );
+                        appearance.mTextureScroll.x = properties["TextureScrollX"].as<float>( appearance.mTextureScroll.x );
+                        appearance.mTextureScroll.y = properties["TextureScrollY"].as<float>( appearance.mTextureScroll.y );
                         appearance.mFoamLifetime = properties["FoamLifetime"].as<core::f32>( appearance.mFoamLifetime );
                         appearance.mWaveDepth = properties["WaveDepth"].as<core::f32>( appearance.mWaveDepth );
                         appearance.mShoreWaveSpeed = properties["ShoreWaveSpeed"].as<core::f32>( appearance.mShoreWaveSpeed );
@@ -3734,6 +3800,17 @@ namespace mikoto::scene {
 
                     if ( node["MaterialPath"] ) {
                         water.SetMaterial( materialFiles.Load( node ) );
+                    }
+                }
+
+                if ( const auto node{ object["WaterInteractorComponent"] } ) {
+                    auto &interaction{ record.mWaterInteractor.emplace() };
+                    interaction.mEnabled = node["Enabled"].as<bool>( true );
+                    interaction.mRadius = node["Radius"].as<float>( .75f );
+                    interaction.mStrength = node["Strength"].as<float>( 1.0f );
+                    interaction.mFoamAmount = node["FoamAmount"].as<float>( .65f );
+                    if ( const auto offset{ node["Offset"] }; offset && offset.IsSequence() && offset.size() == 3 ) {
+                        interaction.mOffset = { offset[0].as<float>(), offset[1].as<float>(), offset[2].as<float>() };
                     }
                 }
 
@@ -4134,6 +4211,10 @@ namespace mikoto::scene {
 
                 if ( record.mWaterRender ) {
                     entity->AddComponent<WaterRenderComponent>( *record.mWaterRender );
+                }
+
+                if ( record.mWaterInteractor ) {
+                    entity->AddComponent<WaterInteractorComponent>( *record.mWaterInteractor );
                 }
 
                 if ( record.mWaterSimulation ) {
@@ -4763,6 +4844,10 @@ namespace mikoto::scene {
         return mWorldState == WorldState::ePlaying;
     }
 
+    auto World::GetWaterTime() const -> core::f64 {
+        return mWaterTime;
+    }
+
     auto World::GetVolumeTime() const -> core::f64 {
         return mVolumeTime;
     }
@@ -4772,6 +4857,7 @@ namespace mikoto::scene {
 
         if ( state == WorldState::eIdle ) {
             mVolumeTime = 0;
+            mWaterTime = 0;
             // Workspace changes also request Idle on an already-idle scene.
             // Restore previews before it is hidden or used as the Play source.
             for ( auto [handle, animation]: mRegistry.view<KeyframeAnimationComponent>().each() ) {
@@ -5098,6 +5184,10 @@ namespace mikoto::scene {
         UpdateParticles( timeStep );
 
         UpdateAudioListenerAndSources( timeStep );
+
+        // Local contact/foam time also runs without an ocean-simulation component.
+        // All views sample this clock; rendering never advances it.
+        mWaterTime += glm::max( timeStep, 0.0f );
 
         // Preview water in idle as well as Play/Simulate. Renderer passes only read
         // this clock, so extra viewports never advance the simulation twice.
@@ -6132,6 +6222,7 @@ namespace mikoto::scene {
                 copy.template operator()<FogComponent>();
                 copy.template operator()<WaterRenderComponent>();
                 copy.template operator()<WaterSimulationComponent>();
+                copy.template operator()<WaterInteractorComponent>();
                 copy.template operator()<LandscapeComponent>();
                 copy.template operator()<KeyframeAnimationComponent>();
 

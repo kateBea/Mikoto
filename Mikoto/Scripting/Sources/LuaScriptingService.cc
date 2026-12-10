@@ -103,7 +103,8 @@ namespace mikoto::scripting {
     auto LuaScriptingService::LoadScript( const filesystem::Path& path, scene::Actor* entity, bool watch ) -> ScriptHandle {
         MKT_BEGIN_PROFILER();
 
-        if ( !mIsInitialized || !entity || path.IsEmpty() || path.GetNormalizedExtension() != "lua" ) {
+        if ( !mIsInitialized || !entity || path.IsEmpty() ||
+            ( !path.IsExtension( "lua" ) && !path.IsExtension( "mkscriptgraph" ) ) ) {
             return {};
         }
 

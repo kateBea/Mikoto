@@ -37,7 +37,18 @@ namespace mikoto::renderer {
         if ( mRayTracing ) {
             mRayTracing->mPackedSceneHash = 0;
         }
+        if ( mWater ) {
+            mWater->mHasCompletedFft = false;
+            mWater->mUploadedSpectra.clear();
+        }
         BumpRevision();
+    }
+
+    auto WorldRenderState::GetWater() -> WorldWaterData & {
+        if ( !mWater ) {
+            mWater.emplace();
+        }
+        return *mWater;
     }
 
     auto WorldRenderState::GetGeometry() -> WorldGeometryData & {

@@ -242,6 +242,10 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto IsPlaying() const -> bool;
         MKT_NODISCARD auto GetVolumeTime() const -> core::f64;
+        /** Retrieves water's world-update clock, including idle previews.
+         * @return Seconds advanced by world updates, independent of view rendering.
+         */
+        MKT_NODISCARD auto GetWaterTime() const -> core::f64;
 
         /** Collects active wind areas in stable entity order; independent of the renderer. */
         MKT_NODISCARD auto GetWindField() const -> WindField;
@@ -398,6 +402,7 @@ namespace mikoto::scene {
         physics::PhysicsWorld *mPhysicsWorld{};
 
         core::f64 mVolumeTime{};
+        core::f64 mWaterTime{};
 
         // Deletion and creation is deferred until we call update
         mutable std::mutex mCommandQueueMutex{};

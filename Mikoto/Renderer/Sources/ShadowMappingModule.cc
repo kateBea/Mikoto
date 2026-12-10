@@ -98,6 +98,14 @@ namespace mikoto::renderer {
         mCascadesDistance = math::Clamp( distance, 200.0f, 1000.0f );
     }
 
+    auto ShadowMappingModule::SetShadowLodMaxError( core::f32 texels ) -> void {
+        mShadowLodMaxError = glm::max( texels, 0.0f );
+    }
+
+    auto ShadowMappingModule::GetShadowLodMaxError() const -> core::f32 {
+        return mShadowLodMaxError;
+    }
+
     auto ShadowMappingModule::RegisterUploadPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
         auto& info = graph.GetOrCreate<ShadowMapInfo>();
@@ -169,14 +177,6 @@ namespace mikoto::renderer {
 
         const auto &meshGeometry{ graph.GetData<GeometryCullModuleInfo>() };
         if ( meshGeometry.mUseMeshShaders ) {
-            RegisterGeometryMeshDraws( graph, "GeometryMesh_Shadows", *mGeometryManagement,
-                info.mMeshDraws, info.mIndirectBuffer,
-                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
-                    return blackboard.Get<ShadowMapInfo>().mMeshDraws;
-                },
-                [this]() -> std::span<const DrawIndexedIndirectCommand> {
-                    return { mShadowCommands.data(), mShadowCommands.size() };
-                }, GeometryMeshCullView::eLight );
             RegisterGeometryMeshDraws( graph, "GeometryMesh_UnculledShadows", *mGeometryManagement,
                 info.mUnculledMeshDraws, meshGeometry.mUnculledIndirectBuffer,
                 []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
@@ -187,8 +187,10 @@ namespace mikoto::renderer {
                 }, GeometryMeshCullView::eUnculledLight );
         }
 
-        info.mPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "ShadowMapping_Pipeline01" )
+        const bool taskCulling{ meshGeometry.mUseMeshShaders && meshGeometry.mUseShadowTaskShaders &&
+            meshGeometry.mMeshCullingMode != MeshletCullingMode::eDisabled };
+        auto pipeline = FGPipelineDescription{}
+            .SetName( taskCulling ? "ShadowMapping_TaskCulled" : "ShadowMapping_Pipeline01" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
             .SetCullMode( renderer::rhi::CullMode::eNone )
@@ -196,10 +198,16 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetBlendEnable( false )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
-            .PushShader( meshGeometry.mUseMeshShaders ? "DirLightShadows_Mesh.slang" : "DirLightShadows_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
-            .PushShader( "DirLightShadows_Frag.slang", FGStageType::ePixel ) );
+            .PushShader( meshGeometry.mUseMeshShaders ?
+                ( taskCulling ? "DirLightShadows_TaskMesh.slang" : "DirLightShadows_Mesh.slang" ) :
+                "DirLightShadows_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
+            .PushShader( "DirLightShadows_Frag.slang", FGStageType::ePixel );
+        if ( taskCulling ) {
+            pipeline.PushShader( "DirLightShadows_Task.slang", FGStageType::eTask );
+        }
+        info.mPipeline = graph.Create( pipeline );
 
-        if ( !meshGeometry.mUseMeshShaders ) {
+        {
             info.mStaticOpaquePipeline = graph.Create( FGPipelineDescription{}
                 .SetName( "ShadowMapping_StaticOpaque" )
                 .SetPipelineType( rhi::PipelineType::eGraphics )
@@ -226,6 +234,29 @@ namespace mikoto::renderer {
 
         }
 
+        // Opaque position-only batches stay indexed even when the main view
+        // uses mesh shaders. Hardware vertex reuse and shadow LODs avoid expanding
+        // full material meshlets for every cascade.
+        for ( const bool cached: { false, true } ) {
+            const auto directional{ graph.Create( FGPipelineDescription{}
+                .SetName( cached ? "ShadowMapping_DirectionalCached" : "ShadowMapping_DirectionalStatic" )
+                .SetPipelineType( rhi::PipelineType::eGraphics )
+                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+                .SetCullMode( rhi::CullMode::eNone )
+                .SetDepthTest( true )
+                .SetDepthWrite( true )
+                .SetBlendEnable( false )
+                .SetDepthFormat( rhi::Format::eD32 )
+                .PushShader( cached ? "ShadowOpaqueDirectionalCached_Vert.slang" : "ShadowOpaqueDirectional_Vert.slang", FGStageType::eVertex )
+                .PushShader( "ShadowOpaqueDirectional_Frag.slang", FGStageType::ePixel ) ) };
+            if ( cached ) {
+                info.mDirectionalCachedPipeline = directional;
+            }
+            else {
+                info.mDirectionalStaticPipeline = directional;
+            }
+        }
+
         const auto renderSetup = []( FGNodeBuilder& builder, core::Blackboard& b ) {
             const auto& shadows{ b.Get<ShadowMapInfo>() };
             const auto& geometry{ b.Get<GeometryCullModuleInfo>() };
@@ -235,10 +266,17 @@ namespace mikoto::renderer {
             }
 
             if ( geometry.mUseMeshShaders ) {
-                UseGeometryMeshDraws( builder, geometry, shadows.mMeshDraws, shadows.mIndirectBuffer );
                 UseGeometryMeshDraws( builder, geometry, shadows.mUnculledMeshDraws, geometry.mUnculledIndirectBuffer );
             }
+            // Indexed opaque and mesh/task coverage paths can coexist in one map.
+            for ( const auto buffer: { shadows.mRecordsBuffer, geometry.mGeometryBuffer,
+                geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mAttributeBuffer } ) {
+                builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            }
             builder.UseResource( shadows.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+            if ( geometry.mUseMeshShaders && geometry.mUseShadowTaskShaders && geometry.mMeshCullingMode != MeshletCullingMode::eDisabled ) {
+                builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
+            }
             builder.UseResource( shadows.mRecordsBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
             builder.UseResource( geometry.mGeometryBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
             builder.UseResource( geometry.mSkinningBuffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
@@ -532,20 +570,16 @@ namespace mikoto::renderer {
 
             const bool gpuCasters{ b.Get<GeometryCullModuleInfo>().mUseMeshShaders };
             for ( auto& view: mViews ) {
-                if ( gpuCasters ) {
-                    // Mesh shaders already test meshlet bounds against this
-                    // light/cascade. Dispatch the cached shared job stream rather
-                    // than walking every instance on the CPU for every light.
-                    // Camera Hi-Z is deliberately absent from this caster path.
-                    view.mUseUnculled = true;
-                    continue;
-                }
                 view.mFirstDraw = core::as<core::u32>( mShadowCommands.size() );
                 core::u32 tested{};
                 core::u32 culled{};
-                view.mUseUnculled = !mGeometryManagement->AppendShadowDraws(
+                view.mUseUnculled = !mGeometryManagement->AppendViewDraws(
                     records[view.mRecord].mViewProjection[view.mFace], mShadowCommands,
-                    kMaxShadowCommands, tested, culled, &mShadowDrawPaths );
+                    kMaxShadowCommands, tested, culled, &mShadowDrawPaths, GeometryViewDrawOptions{
+                        .mShadowResolution = view.mSize,
+                        .mShadowError = mShadowLodMaxError,
+                        .mPositionOnly = gpuCasters,
+                    } );
                 view.mDrawCount = core::as<core::u32>( mShadowCommands.size() ) - view.mFirstDraw;
                 mDiagnostics.mTestedInstances += tested;
                 mDiagnostics.mCulledInstances += culled;
@@ -561,8 +595,7 @@ namespace mikoto::renderer {
             if ( !mShadowCommands.empty() ) {
                 // One upload before any map consumes this buffer; never overwrite
                 // a command range between shadow draws.
-                ctx.Copy( shadows.mIndirectBuffer, 0, mShadowCommands.data(),
-                    mShadowCommands.size() * sizeof( DrawIndexedIndirectCommand ) );
+                ctx.Copy( shadows.mIndirectBuffer, 0, mShadowCommands.data(), mShadowCommands.size() * sizeof( DrawIndexedIndirectCommand ) );
             }
         }
 
@@ -579,25 +612,31 @@ namespace mikoto::renderer {
         for ( core::u32 draw{}; draw < view.mDrawCount; ++draw ) {
             ++counts[core::as<core::usize>( mShadowDrawPaths[view.mFirstDraw + draw] )];
         }
-        eastl::array<core::u32, kGeometryShadowDrawPathCount> next{};
+
         core::u32 first{};
+        eastl::array<core::u32, kGeometryShadowDrawPathCount> next{};
+        
         for ( core::usize path{}; path < kGeometryShadowDrawPathCount; ++path ) {
             view.mDrawRanges[path] = {
                 .mFirstDraw = view.mFirstDraw + first,
                 .mDrawCount = counts[path],
             };
+
             next[path] = first;
             first += counts[path];
         }
+
         mShadowDrawScratch.resize( view.mDrawCount );
         for ( core::u32 draw{}; draw < view.mDrawCount; ++draw ) {
             const auto source{ view.mFirstDraw + draw };
             const auto path{ core::as<core::usize>( mShadowDrawPaths[source] ) };
             mShadowDrawScratch[next[path]++] = mShadowCommands[source];
         }
+
         for ( core::u32 draw{}; draw < view.mDrawCount; ++draw ) {
             mShadowCommands[view.mFirstDraw + draw] = mShadowDrawScratch[draw];
         }
+
         for ( core::usize path{}; path < kGeometryShadowDrawPathCount; ++path ) {
             const auto &range{ view.mDrawRanges[path] };
             for ( core::u32 draw{}; draw < range.mDrawCount; ++draw ) {
@@ -615,6 +654,7 @@ namespace mikoto::renderer {
 
         const auto& shadows = b.Get<ShadowMapInfo>();
         const auto& geometry = b.Get<GeometryCullModuleInfo>();
+
         struct Parameters {
             SPointer mGeometry;
             SPointer mSkinning;
@@ -639,48 +679,55 @@ namespace mikoto::renderer {
         for ( const auto& view: mViews ) {
             params.mRecord = view.mRecord;
             params.mFace = view.mFace;
+
             ctx.BeginRender( RenderBeginDescription{}
-                .SetRenderArea( renderer::rhi::Rect{ 0, core::as<core::i32>( view.mSize ),
-                        0, core::as<core::i32>( view.mSize ) } )
+                .SetRenderArea( renderer::rhi::Rect{ 0, core::as<core::i32>( view.mSize ), 0, core::as<core::i32>( view.mSize ) } )
                 .AddDepthTarget( view.mTarget, renderer::rhi::LoadOp::eClear ) );
+
             ctx.SetViewportState( renderer::rhi::ViewportState{}
-                .AddViewportAndScissorRect( Viewport( 0, core::as<core::f32>( view.mSize ),
-                        0, core::as<core::f32>( view.mSize ), 0, 1 ) ) );
+                .AddViewportAndScissorRect( Viewport( 0, core::as<core::f32>( view.mSize ), 0, core::as<core::f32>( view.mSize ), 0, 1 ) ) );
+
             if ( geometry.mUseMeshShaders ) {
-                const auto &stream{ view.mUseUnculled ? shadows.mUnculledMeshDraws : shadows.mMeshDraws };
+                const auto &stream{ shadows.mUnculledMeshDraws };
                 const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
                 params.mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer );
+                
+                // The general mesh stream skips casters owned by the indexed
+                // stream. Overflow deliberately disables that skip for this map.
+                constexpr core::u32 kShadowIndexedPositionBit{ 1u << 0 };
+                params.mPadding = view.mUseUnculled ? 0u : kShadowIndexedPositionBit;
                 ctx.BindPipeline( shadows.mPipeline );
-                const auto beforeDraw{ []( const GeometryMeshDrawRecord &record, core::u32 draw ) {
-                    return record.mDrawIndex < draw;
-                } };
-                const auto first{ view.mUseUnculled ? stream.mRecords.begin() :
-                    eastl::lower_bound( stream.mRecords.begin(), stream.mRecords.end(), view.mFirstDraw, beforeDraw ) };
-                const auto last{ view.mUseUnculled ? stream.mRecords.end() :
-                    eastl::lower_bound( first, stream.mRecords.end(), view.mFirstDraw + view.mDrawCount, beforeDraw ) };
-                // Records retain source-command order; visit this map's range
-                // instead of scanning all other light/face/cascade records too.
+
+                const auto first{ stream.mRecords.begin() };
+                const auto last{ stream.mRecords.end() };
+                
+                // The shared original stream is independent of CPU LOD runs.
+                // Task parents retain coverage casters inside this light view.
                 for ( auto entry{ first }; entry != last; ++entry ) {
                     const auto record{ core::as<core::u32>( entry - stream.mRecords.begin() ) };
-                    const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
+                    const auto offset{ record * MKT_SIZEOF( GeometryMeshDrawRecord ) };
                     params.mGeometry = records + offset;
+
                     ctx.PushConstants( params );
                     ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
                 }
+
                 mDiagnostics.mSubmittedBatches += core::as<core::u32>( last - first );
             }
-            else if ( view.mUseUnculled ) {
+            if ( !geometry.mUseMeshShaders && view.mUseUnculled ) {
                 params.mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer );
                 ctx.BindPipeline( shadows.mPipeline );
                 ctx.PushConstants( params );
+
                 // Capacity is a performance limit, never a reason to drop shadows.
                 ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
                     .SetIndexBuffer( geometry.mIndexBuffer )
                     .SetBuffer( geometry.mUnculledIndirectBuffer )
                     .SetDrawCount( geometry.mDrawCount ) );
+
                 mDiagnostics.mSubmittedBatches += mDiagnostics.mCasterBatches;
             }
-            else {
+            else if ( !view.mUseUnculled ) {
                 for ( core::usize path{}; path < kGeometryShadowDrawPathCount; ++path ) {
                     const auto &range{ view.mDrawRanges[path] };
                     if ( range.mDrawCount == 0 ) {
@@ -688,25 +735,38 @@ namespace mikoto::renderer {
                     }
 
                     const auto drawPath{ static_cast<GeometryShadowDrawPath>( path ) };
-                    const auto pipeline{ drawPath == GeometryShadowDrawPath::eStatic ? shadows.mStaticOpaquePipeline :
-                        drawPath == GeometryShadowDrawPath::eCached ? shadows.mCachedOpaquePipeline : shadows.mPipeline };
+                    if ( geometry.mUseMeshShaders && drawPath == GeometryShadowDrawPath::eGeneral ) {
+                        continue;
+                    }
+                    const bool directional{ mRecords[view.mRecord].mLightType == core::as<core::i32>( LightType::eDirectional ) };
+                    const auto staticPipeline{ directional ? shadows.mDirectionalStaticPipeline : shadows.mStaticOpaquePipeline };
+                    const auto cachedPipeline{ directional ? shadows.mDirectionalCachedPipeline : shadows.mCachedOpaquePipeline };
+
+                    const auto pipeline{ drawPath == GeometryShadowDrawPath::eStatic ? staticPipeline : drawPath == GeometryShadowDrawPath::eCached ? cachedPipeline : shadows.mPipeline };
+                    
                     // Both addresses are draw-level constants. The opaque shaders
                     // combine this base with hardware's already-rebased vertex ID;
                     // neither fetches mPositionOffset nor mSkinnedPositions.
-                    params.mAttributes = ctx.GetDeviceBufferAddress( drawPath == GeometryShadowDrawPath::eCached ?
-                        geometry.mSkinningCacheBuffer : geometry.mAttributeBuffer );
+                    params.mGeometry = ctx.GetDeviceBufferAddress( geometry.mGeometryBuffer );
+                    params.mPadding = 0;
+                    params.mAttributes = ctx.GetDeviceBufferAddress( drawPath == GeometryShadowDrawPath::eCached ? geometry.mSkinningCacheBuffer : geometry.mAttributeBuffer );
+                    
                     ctx.BindPipeline( pipeline );
+                    
                     ctx.PushConstants( params );
+
                     ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
                         .SetIndexBuffer( geometry.mIndexBuffer )
                         .SetFirstDraw( range.mFirstDraw )
                         .SetDrawCount( range.mDrawCount )
                         .SetBuffer( shadows.mIndirectBuffer ) );
+
                     mDiagnostics.mSubmittedBatches += range.mDrawCount;
                 }
             }
 
             ++mDiagnostics.mSubmittedMaps;
+
             ctx.EndRender();
         }
     }
@@ -728,12 +788,14 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
         const eastl::array<core::float3, 6> directions{ { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } } };
         const eastl::array<core::float3, 6> ups{ { { 0, -1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, -1, 0 }, { 0, -1, 0 } } };
+
         const core::f32 farPlane = eastl::max( radius, .02f );
         const core::f32 nearPlane = eastl::max( .001f, farPlane * .001f );
-        const auto projection = glm::perspectiveRH_ZO( glm::radians( 90.0f ), 1.0f, nearPlane, farPlane );
-        eastl::array<core::float4x4, 6> result;
+        const auto projection{ glm::perspectiveRH_ZO( glm::radians( 90.0f ), 1.0f, nearPlane, farPlane ) };
+        
+        eastl::array<core::float4x4, 6> result{};
 
-        for ( core::usize i = 0; i < 6; ++i ) {
+        for ( core::usize i{}; i < 6; ++i ) {
             result[i] = projection * glm::lookAtRH( position, position + directions[i], ups[i] );
         }
 
@@ -742,20 +804,29 @@ namespace mikoto::renderer {
 
     auto ShadowMappingModule::SpotShadowMatrix( core::float3 position, core::float3 direction, core::f32 outerCosine, core::f32 radius ) -> core::float4x4 {
         MKT_BEGIN_PROFILER();
+
         const core::f32 farPlane = eastl::max( radius, .02f );
         const core::f32 nearPlane = eastl::max( .001f, farPlane * .001f );
         const core::f32 angle = glm::acos( eastl::clamp( outerCosine, .001f, .99999f ) );
+
         return glm::perspectiveRH_ZO( angle * 2, 1.0f, nearPlane, farPlane ) * LightView( position, direction );
     }
 
-    auto ShadowMappingModule::BuildDirectionalCascades( const core::float4x4& inverseProjection,
-        const core::float4x4& inverseView, core::f32 nearPlane, core::f32 farPlane,
-        core::float3 direction, core::u32 resolution, core::f32 distance ) -> DirectionalCascadeData {
+    auto ShadowMappingModule::BuildDirectionalCascades( 
+        const core::float4x4& inverseProjection,
+        const core::float4x4& inverseView, core::f32 
+        nearPlane, core::f32 farPlane, core::float3 direction, 
+        core::u32 resolution, core::f32 distance ) -> DirectionalCascadeData 
+    {
         MKT_BEGIN_PROFILER();
-        DirectionalCascadeData result;
+
+        DirectionalCascadeData result{};
+
         nearPlane = eastl::max( nearPlane, 1e-4f );
         farPlane = eastl::max( farPlane, nearPlane + 1e-3f );
+
         const core::f32 end = eastl::min( farPlane, eastl::max( distance, nearPlane + 1e-3f ) );
+        
         // Shaders use w as the coverage limit even with a single shadow map.
         result.splits = core::float4{ end };
 
@@ -763,34 +834,39 @@ namespace mikoto::renderer {
         eastl::array<core::float3, 4> nearCorners{};
         eastl::array<core::float3, 4> farCorners{};
 
-        for ( int i = 0; i < 4; ++i ) {
-            const core::f32 x = ( i & 1 ) ? 1.0f : -1.0f;
-            const core::f32 y = ( i & 2 ) ? 1.0f : -1.0f;
+        for ( core::i32 i{}; i < 4; ++i ) {
+            const core::f32 x{ ( i & 1 ) ? 1.0f : -1.0f };
+            const core::f32 y{ ( i & 2 ) ? 1.0f : -1.0f };
             const auto a = inverseProjection * core::float4{ x, y, 0, 1 };
+
             // An interior depth avoids the near-zero homogeneous w of very distant far planes.
             const auto b = inverseProjection * core::float4{ x, y, 0.5f, 1 };
             nearCorners[i] = core::float3( a ) / a.w;
+
             const core::float3 interior{ core::float3( b ) / b.w };
             const core::float3 ray{ interior - nearCorners[i] };
+            
             farCorners[i] = nearCorners[i] + ray * ( ( -farPlane - nearCorners[i].z ) / ray.z );
         }
 
         // Fit each split in light space, with overlap for cross-cascade blending.
-        const auto rotation = LightView( {}, direction );
-        core::f32 previous = nearPlane;
+        const auto rotation{ LightView( {}, direction ) };
+        core::f32 previous{ nearPlane };
 
         for ( core::u32 cascade = 0; cascade < mDirectionalCascadeCount; ++cascade ) {
             const core::f32 fraction = core::f32( cascade + 1 ) / mDirectionalCascadeCount;
             const core::f32 split = .7f * nearPlane * glm::pow( end / nearPlane, fraction ) + .3f * ( nearPlane + ( end - nearPlane ) * fraction );
+
             result.splits[cascade] = split;
+            
             // PBR blends the next map over the final 10% of the current slice.
             // Fit that same overlap into the next cascade so every blend sample is covered.
             const core::f32 previousStart = cascade > 1 ? result.splits[cascade - 2] : nearPlane;
             const core::f32 receiverStart = cascade > 0 ? previous - .1f * ( previous - previousStart ) : nearPlane;
-            eastl::array<core::float3, 8> corners;
+            eastl::array<core::float3, 8> corners{};
             core::float3 center{};
 
-            for ( int i = 0; i < 4; ++i ) {
+            for ( core::i32 i{}; i < 4; ++i ) {
                 corners[i] = glm::mix( nearCorners[i], farCorners[i], ( receiverStart - nearPlane ) / ( farPlane - nearPlane ) );
                 corners[i + 4] = glm::mix( nearCorners[i], farCorners[i], ( split - nearPlane ) / ( farPlane - nearPlane ) );
                 center += corners[i] + corners[i + 4];
@@ -808,7 +884,9 @@ namespace mikoto::renderer {
             // https://alextardif.com/shadowmapping.html
             // https://therealmjp.github.io/posts/shadow-maps/
             radius = eastl::max( .1f, glm::ceil( radius * 16.0f ) / 16.0f );
+
             const core::f32 mapSize{ as<core::f32>( eastl::max( resolution, 4u ) ) };
+            
             // Reserve one texel around the fitted sphere BEFORE computing the snap grid.
             // Padding afterward would make the snap interval differ from the actual texel width.
             radius *= mapSize / ( mapSize - 2.0f );
@@ -827,12 +905,16 @@ namespace mikoto::renderer {
 
             // Include casters upstream of the receiver slice, including off-screen geometry.
             const core::f32 padding = eastl::max( distance, 10.0f );
+
             // Centered bounds avoid cancellation in (x + radius) - (x - radius)
             // far from the origin. Apply the snapped translation directly in NDC.
             auto projection{ glm::orthoRH_ZO( -radius, radius, -radius, radius, -zMax - padding, -zMin + padding ) };
+
             projection[3].x = -2.0f * x / mapSize;
             projection[3].y = -2.0f * y / mapSize;
+            
             result.matrices[cascade] = projection * rotation;
+            
             previous = split;
         }
 

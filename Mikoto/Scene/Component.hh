@@ -2516,6 +2516,15 @@ namespace mikoto::scene {
         eCustom,
     };
 
+    /** Optional spherical contact: radius is world metres, offset is actor-local. */
+    struct WaterInteractorComponent {
+        core::float3 mOffset{ 0.0f, .5f, 0.0f };
+        core::f32 mRadius{ .75f };
+        core::f32 mStrength{ 1.0f };
+        core::f32 mFoamAmount{ .65f };
+        bool mEnabled{ true };
+    };
+
     /** Coastal appearance and homogeneous water medium; distances are metres. */
     struct WaterAppearanceSettings {
         bool mInfiniteOcean{};
@@ -2534,6 +2543,18 @@ namespace mikoto::scene {
         core::f32 mShoreFoamAmount{ .65f };
         core::f32 mShoreWaveSpeed{ .45f };
         core::f32 mFoamLifetime{ 4.0f };
+        core::f32 mFoamTextureTiling{ .2f };// Cycles per world metre.
+        core::f32 mFoamTextureStrength{ 1.0f };
+        core::f32 mFoamTextureContrast{ 1.0f };
+        core::f32 mDetailNormalTiling{ .5f };
+        core::f32 mDetailNormalStrength{ .3f };
+        core::float2 mTextureScroll{ .05f, .025f };// World metres per second.
+        core::f32 mFoamSpread{ .2f };// Square metres per second.
+        core::f32 mFoamWaveAdvection{ .5f };
+        bool mInteractionsEnabled{ true };
+        core::f32 mRippleSpeed{ 4.0f };// Metres per second, bounded by the local solver's CFL step.
+        core::f32 mRippleDamping{ .8f };// Inverse seconds.
+        bool mDistantReflectionFiltering{ true };
         core::f32 mWaveDepth{ 5.0f };
         core::float3 mScattering{ .025f, .045f, .055f };// Inverse metres.
         core::f32 mAnisotropy{ .65f };
@@ -2558,6 +2579,15 @@ namespace mikoto::scene {
         auto SetMaterial( material::MaterialHandle waterMaterial ) -> void;
         auto SetAppearance( const WaterAppearanceSettings &settings ) -> void;
 
+        /** Streams an optional R-channel foam mask.
+         * @param texture Image reference; an empty reference clears the mask.
+         */
+        auto SetFoamTexture( const asset::AssetRef<asset::Texture> &texture ) -> void;
+        /** Streams optional tangent-space RGB normal detail.
+         * @param texture Image reference; empty restores simulation-only normals.
+         */
+        auto SetDetailNormalTexture( const asset::AssetRef<asset::Texture> &texture ) -> void;
+
         auto SetFoamAmount( float amount ) -> void;
 
         auto SetPlaneResolution( core::float2 resolution ) -> void;
@@ -2573,6 +2603,14 @@ namespace mikoto::scene {
         // Reset appearance without changing the plane's dimensions or transform.
         auto ApplyOceanPreset() -> void;
         MKT_NODISCARD auto GetAppearance() const -> const WaterAppearanceSettings &;
+        /** Retrieves the optional streamed foam mask.
+         * @return Borrowed asset handle, empty when procedural foam is used.
+         */
+        MKT_NODISCARD auto GetFoamTexture() const -> const asset::AssetHandle<asset::Texture> &;
+        /** Retrieves optional normal detail layered over simulated waves.
+         * @return Borrowed asset handle, empty when no detail map is assigned.
+         */
+        MKT_NODISCARD auto GetDetailNormalTexture() const -> const asset::AssetHandle<asset::Texture> &;
         MKT_NODISCARD auto GetFoamAmount() const -> float;
         MKT_NODISCARD auto GetDebugPreviewColor() const -> core::float3;
 
@@ -2586,6 +2624,8 @@ namespace mikoto::scene {
         ~WaterRenderComponent() = default;
 
     private:
+        asset::AssetHandle<asset::Texture> mFoamTexture{};
+        asset::AssetHandle<asset::Texture> mDetailNormalTexture{};
         WaterShape mShape{ WaterShape::ePlane };
 
         // Physical width/depth, independent of the number of grid cells.
@@ -2734,6 +2774,10 @@ namespace mikoto::scene {
         auto ClearHeightmap() -> void;
         auto SetHeightmap( const asset::AssetRef<asset::Texture> &reference ) -> void;
 
+        /** Sets the optional appearance graph; painted layers remain landscape data. */
+        auto SetMaterial( core::Ref<material::TerrainMaterial> material ) -> void;
+        MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::TerrainMaterial>;
+
         auto SetSurfaceSettings( const renderer::TerrainSurfaceSettings &settings ) -> void;
         auto SetSculptedHeightmap( eastl::shared_ptr<const renderer::TerrainHeightmap> heightmap ) -> void;
         auto SetPaintMap( eastl::shared_ptr<const renderer::TerrainPaintMap> paintmap ) -> void;
@@ -2760,6 +2804,7 @@ namespace mikoto::scene {
         renderer::WorldDescription mWorldDescription{};
 
     private:
+        core::Ref<material::TerrainMaterial> mMaterial{};
         renderer::TerrainSurfaceSettings mSurface{};
         eastl::shared_ptr<const renderer::TerrainHeightmap> mSculptedHeightmap{};
         eastl::shared_ptr<const renderer::TerrainPaintMap> mPaintMap{};

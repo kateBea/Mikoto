@@ -15,6 +15,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <stdexcept>
 
@@ -47,6 +48,7 @@
 #include <Material/SkyboxMaterial.hh>
 #include <Material/TextMaterial.hh>
 #include <Material/Utility.hh>
+#include <Material/TerrainMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
 #include <Panels/MaterialEditorPanel.hh>
@@ -99,6 +101,7 @@ namespace mikoto::editor {
         mDomainMaterials.fill( material::MaterialHandle{} );
 
         mGraph.Reset();
+        mGraphPropertyRevision = ~core::u64{};
         mError.clear();
 
         mMaterial = dynamic_cast<material::SurfaceMaterial *>( mMaterialResource.GetPtr() ) ? mMaterialResource.As<material::SurfaceMaterial>() : core::Ref<material::SurfaceMaterial>{};
@@ -114,7 +117,23 @@ namespace mikoto::editor {
         mPreviewPending = false;
         mPreviewTexture.Reset();
         mParticlePreview.reset();
+        mWorldPreview.reset();
         mUnsaved = mMaterialResource && material::GetMaterialSourcePath( *mMaterialResource ).IsEmpty();
+        if ( mMaterialResource && !mMaterialResource->GetGraph()->GetNodes().empty() &&
+            mMaterialResource->GetGraph()->GetNodes().front().mType == material::MaterialNodeType::eBuiltInMaterial ) {
+            auto* graph{ mMaterialResource->GetGraph() };
+            const auto document{ YAML::Dump( graph->Serialize() ) };
+            graph->RemoveReconstructedDefaults();
+            if ( document != YAML::Dump( graph->Serialize() ) ) {
+                mUnsaved = true;
+                try {
+                    mMaterialResource->ApplyGraph();
+                }
+                catch ( const std::exception& error ) {
+                    mError = error.what();
+                }
+            }
+        }
     }
 
     auto MaterialEditorPanel::RequestPreviewModel() -> void {
@@ -209,7 +228,9 @@ namespace mikoto::editor {
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
         const bool particlePreview{ dynamic_cast<const material::ParticleMaterial *>( mMaterialResource.GetPtr() ) != nullptr };
         const bool flatPreview{ dynamic_cast<const material::TextMaterial *>( mMaterialResource.GetPtr() ) ||
-                                dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) };
+                                dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) ||
+                                dynamic_cast<const material::TerrainMaterial*>( mMaterialResource.GetPtr() ) ||
+                                dynamic_cast<const material::VolumeMaterial*>( mMaterialResource.GetPtr() ) };
 
         try {
             if ( !flatPreview ) {
@@ -315,55 +336,19 @@ namespace mikoto::editor {
     }
 
     auto MaterialEditorPanel::DrawGraph() -> void {
-        material::MaterialGraph *graph{};
+        material::MaterialGraph* graph{ mMaterialResource ? mMaterialResource->GetGraph() : nullptr };
+        bool initialized{};
 
-        if ( mMaterial ) {
-            graph = mMaterial->GetGraph();
-
-            if ( graph && graph->GetNodes().empty() ) {
-                // Start a new graph with the edited material's surface factors.
-                graph->InitializeDefault();
-
-                for ( auto &node: graph->GetNodes() ) {
-                    if ( node.mType != material::MaterialNodeType::eStandardSurface ) {
-                        continue;
-                    }
-
-                    const auto &color{ mMaterial->GetBaseColorFactor() };
-
-                    for ( auto &pin: node.mInputs ) {
-                        if ( pin.mName == "base_color" ) {
-                            pin.mValue = color;
-                        }
-                        else if ( pin.mName == "metalness" ) {
-                            pin.mValue = core::float4{ mMaterial->GetMetallicFactor() };
-                        }
-                        else if ( pin.mName == "specular_roughness" ) {
-                            pin.mValue = core::float4{ mMaterial->GetRoughnessFactor() };
-                        }
-                        else if ( pin.mName == "emission" ) {
-                            pin.mValue = core::float4{ mMaterial->GetEmissiveStrength() };
-                        }
-                        else if ( pin.mName == "emission_color" ) {
-                            pin.mValue = core::float4{ mMaterial->GetEmissiveFactor(), 1.0f };
-                        }
-                        else if ( pin.mName == "opacity" ) {
-                            pin.mValue = core::float4{ color.a };
-                        }
-                    }
-                }
-
-                mUnsaved = true;
-            }
-        }
-        else if ( auto *particle{ dynamic_cast<material::ParticleMaterial *>( mMaterialResource.GetPtr() ) } ) {
-            graph = particle->GetGraph();
-        }
-        else if ( auto *postProcess{ dynamic_cast<material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) } ) {
-            graph = postProcess->GetGraph();
+        if ( graph && graph->GetNodes().empty() ) {
+            mMaterialResource->ReconstructGraph();
+            initialized = true;
         }
 
         if ( graph ) {
+            if ( mMaterial && mGraphPropertyRevision != mMaterial->GetRevision() && !initialized ) {
+                mMaterial->SynchronizeGraphProperties();
+                mUnsaved = true;
+            }
             core::cstr surfaceLabel{};
 
             if ( mMaterial ) {
@@ -400,7 +385,23 @@ namespace mikoto::editor {
                 }
             }
 
-            mUnsaved |= mGraph.Render( *graph, surfaceLabel );
+            const auto revision{ graph->GetRevision() };
+            if ( mGraph.Render( *graph, surfaceLabel, mMaterialResource.GetPtr() ) || initialized ) {
+                mUnsaved = true;
+                try {
+                    mMaterialResource->ApplyGraph();
+                    mPreviewDirty |= revision != graph->GetRevision();
+                    mError.clear();
+                }
+                catch ( const std::exception& error ) {
+                    // Incomplete edits remain visible and saveable. The runtime
+                    // continues using the last successfully compiled program.
+                    mError = error.what();
+                }
+            }
+            if ( mMaterial ) {
+                mGraphPropertyRevision = mMaterial->GetRevision();
+            }
         }
         else {
             ImGui::TextDisabled( MKT_LOC( "material_editor_this_material_type_has_no_authoring_graph" ).c_str() );
@@ -456,6 +457,9 @@ namespace mikoto::editor {
             else if ( selected->HasComponent<scene::MaterialComponent>() ) {
                 selectedMaterial = selected->GetComponent<scene::MaterialComponent>().GetMaterial();
             }
+            else if ( selected->HasComponent<scene::LandscapeComponent>() ) {
+                selectedMaterial = selected->GetComponent<scene::LandscapeComponent>().GetMaterial();
+            }
             else if ( selected->HasComponent<scene::TextComponent>() ) {
                 selectedMaterial = selected->GetComponent<scene::TextComponent>().GetMaterial().As<material::IMaterial>();
             }
@@ -468,6 +472,7 @@ namespace mikoto::editor {
                              ( ( mMaterial && selected->HasComponent<scene::MaterialComponent>() ) ||
                                  ( particleMaterial && particleTarget &&
                                      !selected->GetComponent<scene::ParticleSimulatorComponent>().GetInstances().empty() ) ||
+                                 ( dynamic_cast<material::TerrainMaterial*>( mMaterialResource.GetPtr() ) && selected->HasComponent<scene::LandscapeComponent>() ) ||
                                  ( dynamic_cast<material::VolumeMaterial *>( mMaterialResource.GetPtr() ) &&
                                      ( selected->HasComponent<scene::CloudComponent>() || selected->HasComponent<scene::FogComponent>() ) ) ||
                                  ( dynamic_cast<material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) && selected->HasComponent<scene::PostProcessMaterialComponent>() ) ||
@@ -495,6 +500,9 @@ namespace mikoto::editor {
 
             create( MKT_LOC( "material_editor_particle_material" ).c_str(), [] {
                 return core::Ref<ParticleMaterial>::New().As<material::IMaterial>();
+            } );
+            create( "Terrain material", [] {
+                return core::Ref<material::TerrainMaterial>::New().As<material::IMaterial>();
             } );
             create( MKT_LOC( "volume_material" ).c_str(), [] {
                 return core::Ref<material::VolumeMaterial>::New().As<material::IMaterial>();
@@ -536,9 +544,23 @@ namespace mikoto::editor {
 
         ImGui::EndDisabled();
 
+        ImGui::SameLine();
+        ImGui::BeginDisabled( !mMaterialResource );
+        if ( ImGui::Button( "Compile" ) ) {
+            try {
+                mMaterialResource->ApplyGraph();
+                mPreviewDirty = true;
+                mError.clear();
+            }
+            catch ( const std::exception& error ) {
+                mError = error.what();
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
         ImGui::BeginDisabled( !selectedMaterial );
 
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_open_in_graph_editor", "Open in graph editor" ).c_str() ) && selectedMaterial ) {
+        if ( ImGui::Button( "Edit selected" ) && selectedMaterial ) {
             mEditorState->mEditMaterial = core::Ref<asset::Material>::New( selectedMaterial );
 
             if ( selectedMaterial.GetPtr() != mMaterialResource.GetPtr() ) {
@@ -570,7 +592,10 @@ namespace mikoto::editor {
                 else {
                     auto clone{ CloneMaterial( *mMaterialResource ) };
 
-                    if ( dynamic_cast<material::VolumeMaterial *>( clone.GetPtr() ) ) {
+                    if ( dynamic_cast<material::TerrainMaterial*>( clone.GetPtr() ) ) {
+                        selected->GetComponent<scene::LandscapeComponent>().SetMaterial( clone.As<material::TerrainMaterial>() );
+                    }
+                    else if ( dynamic_cast<material::VolumeMaterial *>( clone.GetPtr() ) ) {
                         if ( selected->HasComponent<scene::CloudComponent>() ) {
                             selected->GetComponent<scene::CloudComponent>().SetMaterial( clone.As<material::VolumeMaterial>() );
                         }
@@ -600,19 +625,19 @@ namespace mikoto::editor {
 
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::TextDisabled( "%s", mUnsaved ? MKT_LOC( "material_editor_unsaved_changes" ).c_str() : "" );
+        if ( mMaterialResource ) {
+            mUnsaved |= mGraph.DrawToolbar( *mMaterialResource->GetGraph() );
+        }
+        ImGui::TextDisabled( "%s%s", mMaterialResource ? mMaterialResource->GetName().c_str() : "Untitled material", mUnsaved ? " *" : "" );
     }
 
     auto MaterialEditorPanel::DrawPreview( core::f32 timeStep ) -> void {
-        if ( dynamic_cast<material::VolumeMaterial *>( mMaterialResource.GetPtr() ) ) {
-            ImGui::TextWrapped( "%s", MKT_LOC( "volume_preview_help" ).c_str() );
-            return;
-        }
-
         const auto *particle{ dynamic_cast<const material::ParticleMaterial *>( mMaterialResource.GetPtr() ) };
         const auto *text{ dynamic_cast<const material::TextMaterial *>( mMaterialResource.GetPtr() ) };
         const auto *post{ dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) };
         const bool meshPreview{ !text && !post };
+        const bool worldPreview{ text || dynamic_cast<material::TerrainMaterial*>( mMaterialResource.GetPtr() ) ||
+            dynamic_cast<material::VolumeMaterial*>( mMaterialResource.GetPtr() ) };
 
         if ( text ) {
             ImGui::TextWrapped( MKT_LOC( "material_editor_text_material_sample_font_with_color_and_opacity_the_font" ).c_str() );
@@ -649,6 +674,19 @@ namespace mikoto::editor {
 
         try {
             MKT_ASSERT( mRenderer, "Thumbnail renderer for Material Preview is null" );
+            if ( worldPreview ) {
+                if ( !mWorldPreview ) {
+                    mWorldPreview = eastl::make_unique<MaterialWorldPreview>( mDevice );
+                }
+                const auto texture{ mWorldPreview->Render( mMaterialResource, mPreview, timeStep, width, height ) };
+                if ( texture ) {
+                    ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( texture ), available );
+                }
+                else {
+                    ImGui::TextDisabled( "Loading preview font..." );
+                }
+                return;
+            }
             if ( particle ) {
                 if ( !mParticlePreview ) {
                     mParticlePreview = eastl::make_unique<ParticleMaterialPreview>(
@@ -851,9 +889,12 @@ namespace mikoto::editor {
             domain = 5;
         }
 
+        if ( dynamic_cast<material::TerrainMaterial*>( mMaterialResource.GetPtr() ) ) {
+            domain = 6;
+        }
         const core::i32 previous{ domain };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_material_domain", "Material domain" ).c_str(), &domain, MKT_LOC( "material_editor_surface_post_process_text_particle_skybox" ).c_str() ) && domain != previous ) {
+        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_material_domain", "Material domain" ).c_str(), &domain, "Surface\0Post-process\0Text\0Particle\0Skybox\0Volume\0Terrain\0" ) && domain != previous ) {
             auto variants{ eastl::move( mDomainMaterials ) };
 
             if ( previous >= 0 ) {
@@ -881,6 +922,9 @@ namespace mikoto::editor {
                         break;
                     case 5:
                         selected = core::Ref<material::VolumeMaterial>::New().As<material::IMaterial>();
+                        break;
+                    case 6:
+                        selected = core::Ref<material::TerrainMaterial>::New().As<material::IMaterial>();
                         break;
                     default:;
                 }
@@ -1134,6 +1178,15 @@ namespace mikoto::editor {
 
         mPreviewDirty |= changed;
         mUnsaved |= changed;
+        if ( changed && !mMaterialResource->GetGraph()->GetNodes().empty() ) {
+            mMaterialResource->SynchronizeGraphProperties();
+            try {
+                mMaterialResource->ApplyGraph();
+            }
+            catch ( const std::exception& error ) {
+                mError = error.what();
+            }
+        }
     }
 
     auto MaterialEditorPanel::DrawLighting() -> void {
@@ -1209,16 +1262,22 @@ namespace mikoto::editor {
         }
 
         try {
-            auto path{ material::GetMaterialSourcePath( *asset->GetResource() ) };
-
-            if ( choosePath || path.IsEmpty() ) {
-                path = SaveFileDialog( "Material.mktmtl", { { MKT_LOC( "material_editor_mikoto_material" ).c_str(), "mktmtl" } } );
+            const auto& source{ material::GetMaterialSourcePath( *asset->GetResource() ) };
+            auto path{ material::GetMaterialSavePath( *asset->GetResource(), mEditorState->mActiveScenePath ) };
+            if ( choosePath || source.IsEmpty() ) {
+                const auto assets{ mEditorState->mGetProjectAssets ? mEditorState->mGetProjectAssets() : filesystem::Path{} };
+                const auto directory{ assets.IsEmpty() ? material::GetMaterialAssetDirectory( mEditorState->mActiveScenePath ) :
+                    filesystem::Path{ assets.GetPathTyped<std::filesystem::path>() / "Materials" } };
+                std::filesystem::create_directories( directory.GetPathTyped<std::filesystem::path>() );
+                path = SaveFileDialog( "Material.mktmtl",
+                    { { MKT_LOC( "material_editor_mikoto_material" ).c_str(), "mktmtl" } }, directory );
             }
 
             if ( path.IsEmpty() ) {
                 return;
             }
 
+            std::filesystem::create_directories( path.GetDirectory().GetPathTyped<std::filesystem::path>() );
             asset->GetResource()->Serialize( path );
 
             mUnsaved = false;
@@ -1358,5 +1417,14 @@ namespace mikoto::editor {
 
         mPreviewDirty |= changed;
         mUnsaved |= changed;
+        if ( changed && !mMaterialResource->GetGraph()->GetNodes().empty() ) {
+            mMaterialResource->SynchronizeGraphProperties();
+            try {
+                mMaterialResource->ApplyGraph();
+            }
+            catch ( const std::exception& error ) {
+                mError = error.what();
+            }
+        }
     }
 }// namespace mikoto::editor

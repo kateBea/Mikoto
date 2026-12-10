@@ -31,6 +31,25 @@ struct ShadowOpaqueOutput {
     nointerpolation uint mFaceFlags : TEXCOORD3;
 };
 
+struct ShadowOpaqueDirectionalOutput {
+    float4 mPosition : SV_Position;
+    nointerpolation uint mFaceFlags : TEXCOORD0;
+};
+
+ShadowOpaqueDirectionalOutput GetOpaqueDirectionalShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
+    // Directional depth is already the rasterizer's projected z. Export no
+    // world position, radial-depth metadata or material/coverage attributes.
+    MeshGeometryInfo mesh = LoadMeshGeometry( draw.mGeometry, instance );
+    float4 world = mul( mesh.mTransform, position );
+    world.xyz = DeformFoliagePosition( world.xyz, mesh );
+    float4x4 viewProjection = LoadBufferValue<float4x4>( draw.mRecords,
+        draw.mRecord * sizeof( ShadowRecord ) + draw.mFace * sizeof( float4x4 ) );
+    ShadowOpaqueDirectionalOutput output;
+    output.mPosition = mul( viewProjection, world );
+    output.mFaceFlags = mesh.mFaceFlags;
+    return output;
+}
+
 ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
     // Position storage and static/cached selection are known before this read.
     // The mesh record supplies only transform, winding and foliage deformation;

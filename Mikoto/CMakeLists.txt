@@ -50,6 +50,7 @@ set(MIKOTO_DEPENDENCY_ORDER
         Logging
         Filesystem
         Platform
+        Engine
         Scene
         Audio
         Text

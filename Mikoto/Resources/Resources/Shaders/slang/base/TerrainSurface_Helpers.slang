@@ -16,6 +16,7 @@
 // material blending and grass placement masks.
 
 #pragma once
+#include "MaterialGraph_Helpers.slang"
 
 #include "Memory_Helpers.slang"
 #include "ColorGradient_Helpers.slang"
@@ -42,6 +43,7 @@ struct TerrainSurfaceData {
     uint64_t mShadowBuffer;
     uint64_t mReserved;
     ColorGradientSettings mElevationGradient;
+    MaterialGraphBinding mGraph;
 };
 
 // Paint channels and procedural height/slope controls meet at this shared weight query. Grass

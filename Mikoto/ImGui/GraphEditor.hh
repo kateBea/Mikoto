@@ -31,6 +31,26 @@
 
 namespace mikoto::imgui {
 
+    /** Searchable node menu shared by authoring canvases; draw after NodeEditor::End(). */
+    class GraphNodeSearch final {
+    public:
+        /** Requests a menu at the screen-space cursor, retaining a canvas-space spawn position. */
+        auto Open( core::u64 originPin, ImVec2 position ) -> void;
+        auto Reset() -> void;
+        auto Begin( core::cstr id ) -> bool;
+        auto End() -> void;
+        MKT_NODISCARD auto IsMatch( core::cstr label ) const -> bool;
+        MKT_NODISCARD auto GetOriginPin() const -> core::u64;
+        MKT_NODISCARD auto GetPosition() const -> ImVec2;
+
+    private:
+        ImGuiTextFilter mFilter{};
+        core::u64 mOriginPin{};
+        ImVec2 mPosition{};
+        ImVec2 mPopupPosition{};
+        bool mRequested{};
+    };
+
     // Separate camera, selection and layout for every dockable graph.
     class NodeEditorContext final : public core::INonCopyable {
     public:

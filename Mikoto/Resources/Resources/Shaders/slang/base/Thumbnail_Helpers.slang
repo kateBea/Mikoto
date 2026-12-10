@@ -68,6 +68,7 @@ struct PreviewDraw {
     // KHR_texture_transform: two affine UV rows per MapType.
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
     ColorGradientSettings mColorGradient;
+    MaterialGraphBinding mGraph;
 };
 struct PreviewParameters {
     Pointer mScene;

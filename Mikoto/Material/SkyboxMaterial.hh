@@ -16,6 +16,7 @@
 #define MIKOTO_MATERIAL_SKYBOX_MATERIAL_HH
 
 #include <EASTL/string.h>
+#include <EASTL/vector.h>
 #include <EASTL/string_view.h>
 
 #include <ankerl/unordered_dense.h>
@@ -28,6 +29,7 @@
 #include <Assets/AssetTexture.hh>
 
 #include <Material/Material.hh>
+#include <Material/MaterialGraph.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Texture.hh>
@@ -69,6 +71,12 @@ namespace mikoto::material {
 
     class SkyboxMaterial final : public IMaterial {
     public:
+        auto ReconstructGraph() -> void override;
+        auto SynchronizeGraphProperties() -> void override;
+        auto ApplyGraph() -> void override;
+        MKT_NODISCARD auto GetGraph() -> MaterialGraph* override;
+        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph* override;
+
         auto SetCompressionEnabled( bool enabled ) -> void override;
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
@@ -113,12 +121,17 @@ namespace mikoto::material {
         ~SkyboxMaterial() override = default;
 
     private:
+        // Avoid reloading resources when compiling an unchanged feature document.
+        eastl::string mAppliedGraphProperties{};
+        eastl::vector<asset::AssetHandle<asset::Texture>> mGraphImages{};
+
         // YAML is an implementation detail of the ISerializable entry points.
-        MKT_NODISCARD auto SerializeProperties() const -> YAML::Node;
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
         auto RestoreProperties( const YAML::Node& node ) -> void;
 
         mutable filesystem::Path mSourcePath{};
 
+        AppearanceMaterialGraph mGraph{ MaterialGraphDomain::eSkybox };
         eastl::string mName{};
         core::f32 mAmbientScale{ 1.0f };
 

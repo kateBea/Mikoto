@@ -23,7 +23,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
-#include <Core/TimeService.hh>
+#include <Core/Time.hh>
 
 namespace mikoto::core {
 

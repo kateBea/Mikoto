@@ -19,83 +19,55 @@
 
 #include <EASTL/vector.h>
 
-#include <ankerl/unordered_dense.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/CommandQueue.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
 
+    /**
+     * Orders a frame's batch submissions across queues and hands them to the render
+     * context. Batches arrive in recording order; Execute() submits them so every
+     * wait follows the submission that signals it. Resource state and queue ownership
+     * belong to the graph; this class only orders submissions.
+     */
     class FGScheduler final {
     public:
+        explicit FGScheduler( rhi::IGpuDevice *device );
 
-        explicit FGScheduler( rhi::IGpuDevice* device );
+        /** Retains a closed batch with its waits and signals until Execute(). Thread-safe. */
+        auto Push( rhi::QueueType queue, const rhi::SubmitInfo &info ) -> void;
 
-        // Pushes retain closed command lists and fence handles until Execute().
-        // They may be called from recording workers after those lists are closed.
-        auto PushRenderCommandList( const rhi::SubmitInfo& info ) -> void;
-        auto PushComputeCommandList( const rhi::SubmitInfo& info ) -> void;
-        auto PushTransferCommandList( const rhi::SubmitInfo& info ) -> void;
-
-        auto BeginVideoWork() -> void;
-        auto HasVideoWork() const -> bool;
-        auto UseVideoResource( rhi::ICommandList* commands, rhi::TextureHandle texture,
-                               bool reference, bool graphicsOutput ) -> void;
-        auto RestoreGraphicsResources( rhi::ICommandList* graphics, rhi::ICommandList& video ) -> void;
-        auto PushVideoCommandList( rhi::CommandListHandle commands ) -> void;
-
-        // Resolve this batch before enqueueing it for RenderContext::SubmitFrame().
-        // Waits without a producer in this batch remain external GPU dependencies.
-        // Cross-queue dependencies on previous Execute() calls must be supplied by the caller.
-        // Resource declarations come from the graph; this scheduler records queue handoffs.
-        // Call on the graph owner after its recording workers have finished pushing.
+        /**
+         * Submits every pushed batch, producers before consumers. Waits on values no
+         * pushed batch signals remain external GPU dependencies. Call on the graph owner
+         * after its recording has finished pushing.
+         */
         auto Execute() -> void;
 
     private:
         struct Submission {
-            rhi::IQueue* mQueue{};
             rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
+            rhi::IQueue *mQueue{};
             rhi::SubmitInfo mInfo{};
         };
 
-        auto PushCommandList( const rhi::SubmitInfo& info, rhi::IQueue* queue, rhi::QueueType type ) -> void;
-        auto ResolveDependencies() -> void;
+    private:
+        auto Validate( const Submission &submission ) const -> void;
+
+        // Topological order of mSubmissions by their fence values. Adds a GPU wait where
+        // one timeline's consecutive values are signaled from different queues.
+        MKT_NODISCARD auto GetExecutionOrder() -> eastl::vector<core::usize>;
 
     private:
+        rhi::IGpuDevice *mDevice{};
+
         std::mutex mMutex{};
         eastl::vector<Submission> mSubmissions{};
-        eastl::vector<core::usize> mExecutionOrder{};
-
-    private:
-        rhi::IQueue* mGraphicsQueue{ nullptr };
-        rhi::IQueue* mTransferQueue{ nullptr };
-        rhi::IQueue* mComputeQueue{ nullptr };
-        rhi::IQueue *mVideoDecodeQueue{ nullptr };
-        rhi::IQueue *mVideoEnCodeQueue{ nullptr };
-
-        rhi::CommandListHandle mGraphicsRelease{};
-
-        core::u64 mVideoReady{};
-        core::u64 mVideoFenceValue{};
-        rhi::FenceHandle mVideoFence{};
-        eastl::vector<rhi::TextureHandle> mVideoOutputs{};
-        struct VideoUsage {
-            rhi::TextureHandle mTexture{};
-            rhi::ResourceUsage mUsage{};
-        };
-        // Submission history belongs to this graph's queue scheduler, never to
-        // DeviceObject. A strong reference prevents address reuse while tracked.
-        ankerl::unordered_dense::map<const rhi::ITexture*, VideoUsage> mVideoUsages{};
-
-        bool mVideoUsed{};
-        bool mReleaseRecording{};
-
-        rhi::IGpuDevice* mDevice{ nullptr };
     };
 }// namespace mikoto::renderer
 
-#endif//MIKOTO_RENDERER_FRAME_GRAPH_SCHEDULER_HH
+#endif// MIKOTO_RENDERER_FRAME_GRAPH_SCHEDULER_HH

@@ -11,39 +11,47 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
 #include <Core/Profiler.hh>
+
+#include <Logging/Logger.hh>
 
 #include <Material/SkyboxMaterial.hh>
 
-#include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
+#include <Scene/World.hh>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Utility.hh>
+#include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Rhi/Utility.hh>
 #include <Renderer/CompatibilityRenderer/CompatibilityRenderer.hh>
-#include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilityShadowModule.hh>
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilityGeometryModule.hh>
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilitySelectionModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityEnvironmentModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityGeometryModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityMeshArena.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityPostProcessModule.hh>
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilityDisplayEffectsModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilitySelectionModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityShadowModule.hh>
 
 namespace mikoto::renderer {
+    static constexpr eastl::string_view kScenePass{ "Compatibility.Scene" };
+    static constexpr eastl::string_view kOutputPass{ "Compatibility.Output" };
+
+    // Material textures: trilinear, anisotropic, repeating.
+    static constexpr core::f32 kMaterialMipLevels{ 32.0f };
+    static constexpr core::f32 kMaterialAnisotropy{ 8.0f };
+
     struct CompatibilityRenderer::Passes {
+        CompatibilityMeshArena mMeshes{};
         CompatibilityFrameModule mFrame{};
         CompatibilityEnvironmentModule mEnvironment{};
         CompatibilityGeometryModule mGeometry{};
         CompatibilityShadowModule mShadows{};
         CompatibilitySelectionModule mSelection{};
         CompatibilityPostProcessModule mPostProcess{};
-        CompatibilityDisplayEffectsModule mDisplayEffects{};
     };
 
-    CompatibilityRenderer::CompatibilityRenderer( const SceneRendererCreateInfo& createInfo )
+    CompatibilityRenderer::CompatibilityRenderer( const SceneRendererCreateInfo &createInfo )
         : mDevice{ createInfo.mDevice } {
         mSettings.mResolution = createInfo.mResolution;
         mSettings.mMultisampling = createInfo.mMultisampling;
@@ -58,213 +66,281 @@ namespace mikoto::renderer {
             return;
         }
 
-        auto passes{ eastl::make_unique<Passes>() };
-        passes->mFrame.Initialize( mDevice );
-        passes->mEnvironment.Initialize( mDevice );
-        passes->mGeometry.Initialize( mDevice );
-        passes->mPostProcess.Initialize( mDevice );
-        passes->mSelection.Initialize( mDevice );
-
-        UpdateTargets();
-        mPasses = eastl::move( passes );
+        mPasses = eastl::make_unique<Passes>();
+        mPasses->mSelection.SetDevice( mDevice );
     }
 
     auto CompatibilityRenderer::Shutdown() -> void {
-        mHasSceneOutput = false;
-        mRequestedScene = nullptr;
-        mWorldPrepared = false;
+        // The graph's callbacks point into the modules: it goes first.
+        mGraph.reset();
         mPasses.reset();
-        mSceneColor.Reset();
-        mDepth.Reset();
-        mFinalImage.Reset();
-        mSkybox.Reset();
-        mCamera = nullptr;
-        mTextureDropHover = 0;
+        mTargets = {};
+        mGraphKey = {};
+        mFailedKey.reset();
+        mHasSceneOutput = false;
+        mViewPrepared = false;
+        mInputs = {};
+        mEnvironment = {};
     }
 
-    auto CompatibilityRenderer::UpdateTargets() -> void {
+    auto CompatibilityRenderer::GetGraphKey() const -> GraphKey {
         const auto [width, height]{ rhi::InferDimensions( mSettings.mResolution, 0 ) };
-        if ( width == 0 || height == 0 ) {
-            return;
-        }
 
-        const rhi::Extent2D size{ .mWidth = width, .mHeight = height };
-        auto color{ mSceneColor };
-        auto depth{ mDepth };
-        ResizeCompatibilityTarget( mDevice, color, size, kCompatibilitySceneFormat,
-            rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource, "Compatibility HDR scene color" );
-        ResizeCompatibilityTarget( mDevice, depth, size, kCompatibilityDepthFormat,
-            rhi::TextureUsageFlagsBits::DepthTarget, "Compatibility scene depth" );
-
-        mSceneColor = eastl::move( color );
-        mDepth = eastl::move( depth );
+        return GraphKey{
+            .mSize = { width, height },
+            .mShadowResolution = CompatibilityShadowModule::GetResolution( mSettings.mShadowQuality ),
+            .mAberration = mSettings.mChromaticAberration.mEnabled,
+            .mOverlays = mSettings.mView.mEditorOverlays,
+        };
     }
 
-    auto CompatibilityRenderer::RecordScenePass( rhi::ICommandList* commands, const scene::World* scene ) -> bool {
-        const auto environment{ mPasses->mEnvironment.Prepare( commands, dynamic_cast<const material::SkyboxMaterial*>( mSkybox.GetPtr() ),
-            mEnvironmentEnabled ? mEnvironmentScale : 0.0f, mBackground == SceneBackgroundType::ePrefilterMap ? mSkyboxBlur : 0.0f ) };
-
-        bool drawOutline{};
-        if ( mCamera && scene ) {
-            scene->UpdateStreamingView( this, *mCamera, false );
-            mPasses->mGeometry.Prepare( *scene, *mCamera, mTextureDropHover );
-            mPasses->mShadows.Record( mDevice, commands, *scene, *mCamera, mPasses->mGeometry, environment, mSettings );
-            drawOutline = mEditorOverlaysEnabled && mPasses->mGeometry.HasHighlights();
-        }
-
-        const auto shadowMap{ mCamera && scene ? mPasses->mShadows.GetMap() : rhi::TextureHandle{} };
-        auto frameUniform{ mPasses->mFrame.Prepare( commands, scene, mCamera, environment.mParameters,
-            mPasses->mShadows.GetMatrix(), shadowMap ? mPasses->mShadows.GetLightIndex() : 0u ) };
-
-        const rhi::Extent2D size{ .mWidth = mSceneColor->GetWidth(), .mHeight = mSceneColor->GetHeight() };
-        auto scenePass{ rhi::RenderPassDescription{}
-            .SetScopeName( "Compatibility Scene" )
-            .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.mWidth ), core::as<core::i32>( size.mHeight ) } )
-            .AddDepthTarget( mDepth )
-            .AddRenderTarget( mSceneColor, {} ) };
-        commands->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::GetTextureBarrier(
-                mSceneColor.GetPtr(),
-                commands->GetTextureUsage( mSceneColor.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
-                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
-                    } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::RenderTarget,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
-                    .mLayout = renderer::rhi::TextureLayoutBits::RenderTarget,
-                } ) )
-            .AddTexture( renderer::rhi::GetTextureBarrier(
-                mDepth.GetPtr(),
-                commands->GetTextureUsage( mDepth.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
-                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
-                    } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite,
-                    .mLayout = renderer::rhi::TextureLayoutBits::DepthStencil,
-                } ) ) );
-        commands->BeginRenderPass( scenePass );
-        SetCompatibilityViewport( commands, size );
-
-        // Skybox and geometry share the HDR attachments and clear them once.
-        if ( mCamera && mBackground != SceneBackgroundType::eClearColor && environment.mHasSkybox ) {
-            mPasses->mEnvironment.RecordSkybox( commands, environment, *frameUniform.GetPtr() );
-        }
-
-        if ( mCamera && scene ) {
-            mPasses->mGeometry.Record( commands, environment, *frameUniform.GetPtr(), shadowMap );
-        }
-
-        commands->EndRenderPass();
-
-        if ( mCamera && scene && ( drawOutline || mPasses->mSelection.NeedsPass() ) ) {
-            mPasses->mSelection.Record( commands, size, mPasses->mGeometry, environment, *frameUniform.GetPtr() );
-        }
-
-        return drawOutline;
-    }
-
-    auto CompatibilityRenderer::RecordOutputPasses( rhi::ICommandList* commands, bool drawOutline ) -> rhi::TextureHandle {
-        auto toneMapped{ mPasses->mPostProcess.RecordToneMap( commands, mSceneColor, {
-            .mClearColor = mClearColor,
-            .mExposure = mExposure,
-            .mGamma = mGamma,
-            .mToneMapper = core::as<core::i32>( mToneMapper ),
-            .mOutputForPreview = mOutputForPreview
-        } ) };
-        const auto& aberration{ mSettings.mChromaticAberration };
-        auto finalImage{ mPasses->mDisplayEffects.RecordChromaticAberration( mDevice, commands, toneMapped,
-            aberration.mEnabled ? aberration.mIntensity : 0.0f, aberration.mDirection ) };
-        if ( drawOutline ) {
-            finalImage = mPasses->mSelection.RecordOutline( commands, finalImage,
-                mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth, mOutputForPreview );
-        }
-
-        return finalImage;
-    }
-
-    auto CompatibilityRenderer::PrepareWorld( const scene::World *world ) -> void {
+    auto CompatibilityRenderer::BuildGraph( const GraphKey &key ) -> void {
         MKT_BEGIN_PROFILER();
-        const auto *scene{ world };
 
-        if ( scene != mRequestedScene ) {
-            mRequestedScene = scene;
+        mGraph.reset();
+        mHasSceneOutput = false;
+        mPasses->mSelection.Cancel();
+
+        auto graph{ FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() ) };
+
+        if ( graph->IsBindless() ) {
+            MKT_CORE_LOGGER_WARN( "The compatibility renderer runs on a bindless device; it still binds fixed slots." );
+        }
+
+        mGraph = eastl::move( graph );
+        mTargets = CompatibilityTargets{
+            .mSize = { .mWidth = key.mSize.x, .mHeight = key.mSize.y },
+            .mShadowResolution = key.mShadowResolution,
+            .mAberrationEnabled = key.mAberration,
+            .mOverlaysEnabled = key.mOverlays,
+        };
+
+        auto &graphRef{ *mGraph };
+        auto &passes{ *mPasses };
+        const auto sceneTarget{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource };
+
+        mTargets.mSceneColor = graphRef.Create( FGTextureDescription{}
+            .SetName( "Compatibility.SceneColor" )
+            .SetWidth( key.mSize.x )
+            .SetHeight( key.mSize.y )
+            .SetFormat( kCompatibilitySceneFormat )
+            .SetUsage( sceneTarget ) );
+        mTargets.mSceneDepth = graphRef.Create( FGTextureDescription{}
+            .SetName( "Compatibility.SceneDepth" )
+            .SetWidth( key.mSize.x )
+            .SetHeight( key.mSize.y )
+            .SetFormat( kCompatibilityDepthFormat )
+            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget ) );
+        mTargets.mClampSampler = graphRef.Create( FGSamplerDescription{}
+            .SetName( "Compatibility.ClampSampler" )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
+        mTargets.mMaterialSampler = graphRef.Create( FGSamplerDescription{}
+            .SetName( "Compatibility.MaterialSampler" )
+            .SetMipLevels( kMaterialMipLevels )
+            .SetMaxAnisotropy( kMaterialAnisotropy )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
+
+        passes.mMeshes.Register( graphRef, mTargets );
+        passes.mGeometry.Register( graphRef, passes.mMeshes );
+        passes.mEnvironment.Register( graphRef, mTargets );
+        passes.mShadows.Register( graphRef, mTargets, passes.mGeometry, passes.mEnvironment );
+        RegisterScenePass();
+        passes.mPostProcess.Register( graphRef, mTargets );
+
+        if ( mTargets.mOverlaysEnabled ) {
+            passes.mSelection.Register( graphRef, mTargets, CompatibilityPostProcessModule::GetDisplay( mTargets ),
+                passes.mGeometry, passes.mEnvironment, passes.mFrame );
+        }
+
+        RegisterOutput();
+        graphRef.Compile();
+        mGraphKey = key;
+    }
+
+    auto CompatibilityRenderer::RegisterScenePass() -> void {
+        auto task{ FGTask::Raster( kScenePass ) };
+        CompatibilityEnvironmentModule::DeclareReads( task, mTargets );
+        mPasses->mGeometry.DeclareMeshReads( task );
+
+        mGraph->AddTask( task
+            .Samples( mTargets.mShadowMap )
+            .DepthAttachment( mTargets.mSceneDepth )
+            .ColorAttachment( mTargets.mSceneColor )
+            .Executes( [this]( RasterContext &context ) {
+                const auto &frame{ mPasses->mFrame.GetConstants() };
+
+                // Sky and meshes share the HDR targets, cleared once to transparent: the tone
+                // mapper shows the clear color where nothing was drawn.
+                BeginCompatibilityTarget( context, mTargets.mSceneColor, mTargets.mSceneDepth, mTargets.mSize );
+
+                if ( mSceneView.mDrawSky ) {
+                    mPasses->mEnvironment.DrawSkybox( context, mTargets, frame );
+                }
+
+                if ( mSceneView.mDrawGeometry ) {
+                    mPasses->mGeometry.DrawScene( context, mTargets, mPasses->mEnvironment, frame, mSceneView.mShadowed );
+                }
+
+                context.EndRender();
+            } ) );
+    }
+
+    auto CompatibilityRenderer::RegisterOutput() -> void {
+        const auto display{ CompatibilityPostProcessModule::GetDisplay( mTargets ) };
+        auto task{ FGTask::Raster( kOutputPass ) };
+
+        // Leaves every image the viewport may show ready to sample outside the graph.
+        task.Samples( mTargets.mToneMapped ).Samples( display );
+        mGraph->MarkOutput( mTargets.mToneMapped );
+        mGraph->MarkOutput( display );
+
+        if ( mTargets.mOverlaysEnabled ) {
+            task.Samples( mTargets.mOutline ).Samples( mTargets.mSelection );
+            mGraph->MarkOutput( mTargets.mOutline );
+            mGraph->MarkOutput( mTargets.mSelection );
+        }
+
+        mGraph->AddTask( task
+            .KeepAlive()
+            .Executes( []( RasterContext & ) {
+            } ) );
+    }
+
+    auto CompatibilityRenderer::PrepareFrame() -> bool {
+        auto &passes{ *mPasses };
+        auto &graph{ *mGraph };
+        const auto *scene{ mInputs.mWorld };
+        const auto *camera{ mInputs.mCamera };
+        const bool drawScene{ camera && scene };
+        const auto &view{ mSettings.mView };
+        const auto look{ camera ? camera->GetLook() : scene::CameraLook{} };
+        const auto background{ GetSceneBackground( look.mClearFlags ) };
+
+        passes.mEnvironment.Prepare( graph, dynamic_cast<const material::SkyboxMaterial *>( mEnvironment.mSkybox.GetPtr() ),
+            mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f,
+            background == SceneBackgroundType::ePrefilterMap ? look.mSkyboxBlur : 0.0f );
+        const auto &environment{ passes.mEnvironment.GetEnvironment() };
+        bool shadowed{};
+
+        if ( drawScene ) {
+            scene->UpdateStreamingView( this, *camera, false );
+            passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, passes.mMeshes );
+            shadowed = passes.mShadows.Prepare( *scene, *camera, passes.mGeometry.GetDrawCount(), mSettings, mTargets.mShadowResolution );
+        }
+        else {
+            passes.mGeometry.Clear();
+            passes.mShadows.Clear();
+        }
+
+        // Uploads this frame's new meshes; meshes left unused go after a while.
+        passes.mMeshes.Prepare( graph );
+        passes.mFrame.Prepare( scene, camera, environment.mParameters, passes.mShadows.GetMatrix(), passes.mShadows.GetLightIndex() );
+
+        const auto &aberration{ mSettings.mChromaticAberration };
+        passes.mPostProcess.SetSettings( {
+            .mClearColor = rhi::Color{ look.mClearColor },
+            .mExposure = look.mExposure,
+            .mGamma = look.mGamma,
+            .mToneMapper = core::as<core::i32>( mEnvironment.mToneMapper ),
+            .mAberrationIntensity = aberration.mIntensity,
+            .mAberrationDirection = aberration.mDirection,
+            .mOutputForPreview = view.mOutputForPreview,
+        } );
+
+        mSceneView = SceneView{
+            .mDrawSky = camera && background != SceneBackgroundType::eClearColor && environment.mHasSkybox,
+            .mDrawGeometry = drawScene,
+            .mShadowed = shadowed,
+        };
+
+        if ( shadowed ) {
+            graph.EnablePass( CompatibilityShadowModule::kPass );
+        }
+        else {
+            graph.DisablePass( CompatibilityShadowModule::kPass );
+        }
+
+        const bool drawOutline{ mTargets.mOverlaysEnabled && drawScene && passes.mGeometry.HasHighlights() };
+
+        if ( mTargets.mOverlaysEnabled ) {
+            passes.mSelection.SetOutline( {
+                .mColor = mSettings.mSelectionOutlineColor,
+                .mWidth = mSettings.mSelectionOutlineWidth,
+                .mOutputForPreview = view.mOutputForPreview,
+            } );
+
+            const bool drawIds{ drawScene && ( drawOutline || passes.mSelection.NeedsIds() ) };
+            drawIds ? graph.EnablePass( CompatibilitySelectionModule::kSelectionPass ) : graph.DisablePass( CompatibilitySelectionModule::kSelectionPass );
+            drawOutline ? graph.EnablePass( CompatibilitySelectionModule::kOutlinePass ) : graph.DisablePass( CompatibilitySelectionModule::kOutlinePass );
+        }
+
+        mFinalTarget = drawOutline ? mTargets.mOutline : CompatibilityPostProcessModule::GetDisplay( mTargets );
+        return drawScene && passes.mSelection.NeedsIds();
+    }
+
+    auto CompatibilityRenderer::PrepareView( const ViewInputs &inputs ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( inputs.mWorld != mInputs.mWorld ) {
+            mInputs.mWorld = inputs.mWorld;
             InvalidateSceneOutput();
         }
 
-        mWorldPrepared = true;
+        mInputs = inputs;
+        mEnvironment = GetSceneEnvironment( inputs.mWorld );
+        mViewPrepared = true;
     }
 
-    auto CompatibilityRenderer::Render( core::f32 ) -> void {
+    auto CompatibilityRenderer::Render() -> void {
         MKT_BEGIN_PROFILER();
-        if ( !mWorldPrepared ) {
-            return;
-        }
-        const auto *scene{ mRequestedScene };
 
-        if ( !mPasses ) {
+        if ( !mViewPrepared || !mPasses ) {
             return;
         }
 
-        UpdateTargets();
-        if ( !mSceneColor ) {
+        const auto key{ GetGraphKey() };
+
+        if ( !key.mSize.x || !key.mSize.y ) {
             return;
         }
 
-        auto commands{ mDevice->CreateCommandList( rhi::QueueType::eGraphics ) };
-        commands->Open( {} );
-        const bool drawOutline{ RecordScenePass( commands.GetPtr(), scene ) };
-        auto finalImage{ RecordOutputPasses( commands.GetPtr(), drawOutline ) };
+        if ( !mGraph || key != mGraphKey ) {
+            if ( mFailedKey && *mFailedKey == key ) {
+                return;
+            }
 
-        mPasses->mGeometry.ClearDraws();
-        commands->Close();
-        mRendererStatistics.mCommands = commands->GetStatistics();
-        mRendererStatistics.mGraphicsDeviceName = mDevice->GetDeviceName();
+            try {
+                BuildGraph( key );
+                mFailedKey.reset();
+            } catch ( const std::exception &error ) {
+                mGraph.reset();
+                mFailedKey = key;
+                MKT_CORE_LOGGER_ERROR( "Cannot build the compatibility renderer's frame graph: {}", error.what() );
+                return;
+            }
+        }
 
-        auto submission{ rhi::SubmitInfo{}.AddCommandList( commands ) };
-        RenderSystem::Get()->BatchSubmission( eastl::move( submission ), rhi::QueueType::eGraphics );
-        mFinalImage = eastl::move( finalImage );
+        const bool readIds{ PrepareFrame() };
+
+        mGraph->Execute();
+        mGraph->ExecuteReadbacks();
+
+        if ( readIds ) {
+            mPasses->mSelection.SetImage( mGraph->GetTexture( mTargets.mSelection ) );
+        }
+
         mHasSceneOutput = true;
-    }
-
-    auto CompatibilityRenderer::SetMainCamera( const scene::SceneCamera* camera ) -> void {
-        mCamera = camera;
-    }
-
-    auto CompatibilityRenderer::SetCullingDebugCamera( const scene::Camera* ) -> void {
-    }
-
-    auto CompatibilityRenderer::SetInfoOverlayEnabled( bool ) -> void {
-        // This renderer has no framegraph; the viewport presents its native counters.
-    }
-
-    auto CompatibilityRenderer::GetStatistics() const -> FrameGraphStatistics {
-        return mRendererStatistics;
-    }
-
-    auto CompatibilityRenderer::SetEditorOverlaysEnabled( bool enabled ) -> void {
-        mEditorOverlaysEnabled = enabled;
-    }
-
-    auto CompatibilityRenderer::SetOutputForPreview( bool preview ) -> void {
-        mOutputForPreview = preview;
-    }
-
-    auto CompatibilityRenderer::SetClearColor( const rhi::Color& color ) -> void {
-        mClearColor = color;
     }
 
     auto CompatibilityRenderer::ApplySettings( SceneRenderSettings settings ) -> void {
         settings.Sanitize();
+
         if ( settings.mResolution != mSettings.mResolution ) {
             CancelPick();
         }
+
         mSettings = settings;
     }
 
@@ -272,96 +348,37 @@ namespace mikoto::renderer {
         return mSettings;
     }
 
+    // Only the tone-mapped image exists here; other selections show it too.
+    auto CompatibilityRenderer::GetFinalImage() -> rhi::TextureHandle {
+        return mHasSceneOutput && mGraph ? mGraph->GetTexture( mFinalTarget ) : rhi::TextureHandle{};
+    }
+
     auto CompatibilityRenderer::GetRenderResolution() const -> rhi::RenderResolution {
         return mSettings.mResolution;
-    }
-
-    auto CompatibilityRenderer::SetTonemapType( ToneMapper type ) -> void {
-        mToneMapper = type;
-    }
-
-    auto CompatibilityRenderer::SetGamma( core::f32 gamma ) -> void {
-        mGamma = gamma;
-    }
-
-    auto CompatibilityRenderer::SetExposure( core::f32 exposure ) -> void {
-        mExposure = exposure;
-    }
-
-    auto CompatibilityRenderer::SetEnableSsao( bool enabled ) -> void {
-        mSettings.mSsaoEnabled = enabled;
-    }
-
-    auto CompatibilityRenderer::GetBloomSettings() -> BloomSettings& {
-        return mSettings.mBloom;
-    }
-
-    auto CompatibilityRenderer::SetSkyboxBlur( core::f32 blur ) -> void {
-        mSkyboxBlur = blur;
-    }
-
-    auto CompatibilityRenderer::SetAmbientScale( core::f32 ambient ) -> void {
-        mEnvironmentScale = ambient;
-    }
-
-    auto CompatibilityRenderer::SetSkyboxMaterial( material::MaterialHandle material ) -> void {
-        mSkybox = eastl::move( material );
-    }
-
-    auto CompatibilityRenderer::SetEnvironmentLightingEnabled( bool enabled ) -> void {
-        mEnvironmentEnabled = enabled;
-    }
-
-    auto CompatibilityRenderer::SetRenderBackground( SceneBackgroundType background ) -> void {
-        mBackground = background;
-    }
-
-    auto CompatibilityRenderer::SetEnableInfiniteGrid( bool ) -> void {
-    }
-
-    auto CompatibilityRenderer::SetEnablePolygonComplexity( bool ) -> void {
-    }
-
-    auto CompatibilityRenderer::InvalidateSceneOutput() -> void {
-        mHasSceneOutput = false;
-        CancelPick();
-        ResetPathAccumulation();
     }
 
     auto CompatibilityRenderer::IsPreparing() const -> bool {
         return false;
     }
 
-    auto CompatibilityRenderer::IsDenoiserActive() const -> bool {
-        return false;
-    }
-
-    auto CompatibilityRenderer::GetTraceDimensions() const -> core::uint2 {
-        return rhi::GetRenderDimensions( GetRenderResolution() );
-    }
-
-    auto CompatibilityRenderer::GetFinalImageType() const -> FinalImageType {
-        return FinalImageType::eTonemap_Output;
+    auto CompatibilityRenderer::IsRenderAvailable() const -> bool {
+        return mPasses != nullptr;
     }
 
     auto CompatibilityRenderer::ResetPathAccumulation() -> void {
     }
 
-    auto CompatibilityRenderer::GetPathSampleCount() const -> core::u32 {
-        return {};
+    auto CompatibilityRenderer::InvalidateSceneOutput() -> void {
+        mHasSceneOutput = false;
+        CancelPick();
     }
 
-    auto CompatibilityRenderer::GetRayTracingError() const -> const eastl::string& {
-        static const eastl::string empty{};
-        return empty;
+    auto CompatibilityRenderer::RequestPick( const ReadPixelViewportInfo &viewport ) -> bool {
+        return mPasses && mGraph && mTargets.mOverlaysEnabled && mPasses->mSelection.Request( viewport, mTargets.mSize );
     }
 
-    auto CompatibilityRenderer::GetFinalImage( FinalImageType type ) -> rhi::TextureHandle {
-        return mHasSceneOutput && mPasses && type == FinalImageType::eTonemap_Output ? mPasses->mPostProcess.GetOutput() : rhi::TextureHandle{};
-    }
-
-    auto CompatibilityRenderer::GetFinalImage() -> rhi::TextureHandle {
-        return mHasSceneOutput ? mFinalImage : rhi::TextureHandle{};
+    auto CompatibilityRenderer::GetPickResult() -> eastl::optional<core::u32> {
+        return mPasses ? mPasses->mSelection.GetPickResult() : eastl::optional<core::u32>{};
     }
 
     auto CompatibilityRenderer::CancelPick() -> void {
@@ -370,58 +387,13 @@ namespace mikoto::renderer {
         }
     }
 
-    auto CompatibilityRenderer::SetTextureDropHover( core::u32 id ) -> void {
-        mTextureDropHover = id;
-    }
-
-    auto CompatibilityRenderer::RequestPick( const ReadPixelViewportInfo& viewport ) -> bool {
-        if ( !mPasses || !mSceneColor ) {
-            return false;
-        }
-
-        return mPasses->mSelection.Request( viewport, { .mWidth = mSceneColor->GetWidth(), .mHeight = mSceneColor->GetHeight() } );
-    }
-
-    auto CompatibilityRenderer::GetPickResult() -> eastl::optional<core::u32> {
-        return mPasses ? mPasses->mSelection.GetPickResult() : eastl::optional<core::u32>{};
-    }
-
     auto CompatibilityRenderer::ReadSelectionRectangle( const ReadPixelViewportInfo& first,
         const ReadPixelViewportInfo& last ) const -> eastl::vector<core::u32> {
         return mPasses ? mPasses->mSelection.ReadRectangle( first, last ) : eastl::vector<core::u32>{};
     }
 
-    auto CompatibilityRenderer::SetArmatureDebugMode( ArmatureDebugMode ) -> void {
-    }
-
-    auto CompatibilityRenderer::GetPhysicsDebugSettings() -> physics::PhysicsDebugDrawSettings& {
-        return mPhysicsDebugSettings;
-    }
-
-    auto CompatibilityRenderer::GetSceneVolumeSettings() -> SceneVolumeSettings& {
-        return mSceneVolumeSettings;
-    }
-
-    auto CompatibilityRenderer::GetPhysicsDebugLineCount() const -> core::u32 {
-        return {};
-    }
-
-    auto CompatibilityRenderer::GetDroppedPhysicsDebugLineCount() const -> core::usize {
-        return {};
-    }
-
-    auto CompatibilityRenderer::GetInstanceUploadStatistics() const -> const SceneUploadStatistics& {
-        static const SceneUploadStatistics empty{};
-        return empty;
-    }
-
-    auto CompatibilityRenderer::GetMaterialUploadStatistics() const -> const SceneUploadStatistics& {
-        static const SceneUploadStatistics empty{};
-        return empty;
-    }
-
-    auto CompatibilityRenderer::GetSharedMaterialCount() const -> core::usize {
-        return {};
+    auto CompatibilityRenderer::GetStatistics() const -> FrameGraphStatistics {
+        return mGraph ? mGraph->GetStatistics() : FrameGraphStatistics{};
     }
 
     auto CompatibilityRenderer::GetShadowDiagnostics() const -> const ShadowDiagnostics& {
@@ -429,26 +401,27 @@ namespace mikoto::renderer {
         return mPasses ? mPasses->mShadows.GetDiagnostics() : empty;
     }
 
-    auto CompatibilityRenderer::HasFrameGraph() const -> bool {
-        return {};
-    }
-
-    auto CompatibilityRenderer::IsRenderAvailable() const -> bool {
-        return mPasses != nullptr;
-    }
-
-    auto CompatibilityRenderer::GetNodeControl() const -> const FGNodeControl& {
-        static const FGNodeControl empty{};
+    auto CompatibilityRenderer::GetRayTracingError() const -> const eastl::string& {
+        static const eastl::string empty{};
         return empty;
+    }
+
+    auto CompatibilityRenderer::GetTraceDimensions() const -> core::uint2 {
+        return rhi::GetRenderDimensions( GetRenderResolution() );
+    }
+
+    auto CompatibilityRenderer::GetNodeControl() const -> const FGNodeControl & {
+        static const FGNodeControl empty{};
+        return mGraph ? mGraph->GetNodeControl() : empty;
     }
 
     auto CompatibilityRenderer::GetPassStatistics() const
-        -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics>& {
+        -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & {
         static const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> empty{};
-        return empty;
+        return mGraph ? mGraph->GetStatisticsManager().GetStatistics() : empty;
     }
 
-    auto CompatibilityRenderer::GetGpuProfiler() const -> GpuQueryProfiler* {
-        return nullptr;
+    auto CompatibilityRenderer::GetGpuProfiler() const -> GpuQueryProfiler * {
+        return mGraph ? &mGraph->GetGpuProfiler() : nullptr;
     }
 }// namespace mikoto::renderer

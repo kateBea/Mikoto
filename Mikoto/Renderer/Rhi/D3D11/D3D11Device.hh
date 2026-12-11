@@ -127,7 +127,7 @@ namespace mikoto::renderer::d3d11 {
     public:
         explicit PipelineLayout( const renderer::rhi::PipelineLayoutCreateDescription& desc );
 
-        MKT_NODISCARD auto GetDescription() const -> const renderer::rhi::PipelineLayoutCreateDescription&;
+        MKT_NODISCARD auto GetDescription() const -> const renderer::rhi::PipelineLayoutCreateDescription& override;
 
         ~PipelineLayout() override;
 

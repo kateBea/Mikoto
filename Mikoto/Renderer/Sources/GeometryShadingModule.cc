@@ -81,11 +81,6 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
-    auto GeometryShadingModule::SetGeometryManager( GeometryCullModule &geom ) -> void {
-        MKT_BEGIN_PROFILER();
-        mGeometryManagement = MKT_ADDRESSOF( geom );
-    }
-
     auto GeometryShadingModule::SetMultisampling( rhi::Multisampling samples ) -> void {
         mMultisampling = samples;
     }
@@ -167,72 +162,72 @@ namespace mikoto::renderer {
             .PushShader( "Irradiance_Frag.slang", FGStageType::ePixel ) };
         info.mIrradiancePipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass<GeomShadingModuleInfo>(
-            "IrradiancePass",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &b, GeomShadingModuleInfo &data ) {
-                b.UseResource( data.mIrradianceCubeRT, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                b.UseResource( data.mSkyboxCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                b.UseResource( data.mAtmosphereCube, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                b.UseResource( data.mBoxVertexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                b.UseResource( data.mBoxIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
+        {
+            auto &data{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-                struct DrawParams {
-                    core::float4x4 mMvp{};
-                    core::f32 mDeltaPhi{};
-                    core::f32 mDeltaTheta{};
+            graph.AddTask( FGTask::Raster( "IrradiancePass" )
+                .ColorAttachment( data.mIrradianceCubeRT )
+                .Reads( data.mSkyboxCubeRT )
+                .Reads( data.mAtmosphereCube )
+                .Reads( FGPipelineStage::eVertexShader, data.mBoxVertexBuffer )
+                .Reads( FGPipelineStage::eVertexShader, data.mBoxIndexBuffer )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
+                    const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
 
-                    core::u32 mSkyboxCubeID{};
-                    core::u32 mBasicSamplerID{};
+                    struct DrawParams {
+                        core::float4x4 mMvp{};
+                        core::f32 mDeltaPhi{};
+                        core::f32 mDeltaTheta{};
 
-                    core::u32 mVertexBufferID{};
-                    core::u32 mIndexBufferID{};
-                } params{
-                    .mSkyboxCubeID = ctx.PushSRV( mAtmosphereEnabled ? data.mAtmosphereCube : data.mSkyboxCubeRT ),
-                    .mBasicSamplerID = ctx.PushSampler( data.mSkyboxCubeSampler ),
+                        core::u32 mSkyboxCubeID{};
+                        core::u32 mBasicSamplerID{};
 
-                    .mVertexBufferID = ctx.PushSRV( data.mBoxVertexBuffer ),
-                    .mIndexBufferID = ctx.PushSRV( data.mBoxIndexBuffer )
-                };
+                        core::u32 mVertexBufferID{};
+                        core::u32 mIndexBufferID{};
+                    } params{
+                        .mSkyboxCubeID = ctx.GetSRV( mAtmosphereEnabled ? data.mAtmosphereCube : data.mSkyboxCubeRT ),
+                        .mBasicSamplerID = ctx.GetSampler( data.mSkyboxCubeSampler ),
 
-                for ( core::u32 mipLevel{}; mipLevel < kIrradianceMipLevels; mipLevel++ ) {
-                    for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                        core::f32 width{ core::as<core::f32>( kIrradianceDimensions * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
-                        core::f32 heigh{ core::as<core::f32>( kIrradianceDimensions * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
+                        .mVertexBufferID = ctx.GetSRV( data.mBoxVertexBuffer ),
+                        .mIndexBufferID = ctx.GetSRV( data.mBoxIndexBuffer )
+                    };
 
-                        params.mDeltaTheta = 0.5f * math::constants::kPi / ( mAtmosphereEnabled ? 16.0f : 64.0f );
-                        params.mDeltaPhi = 2.0f * math::constants::kPi / ( mAtmosphereEnabled ? 32.0f : 180.0f );
-                        params.mMvp = glm::perspective( core::as<core::f32>( math::constants::kPi / 2.0 ),
-                                          1.0f, 0.1f, 512.0f ) *
-                                      kMatrices[face];
+                    for ( core::u32 mipLevel{}; mipLevel < kIrradianceMipLevels; mipLevel++ ) {
+                        for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
+                            core::f32 width{ core::as<core::f32>( kIrradianceDimensions * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
+                            core::f32 heigh{ core::as<core::f32>( kIrradianceDimensions * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
 
-                        ctx.PushConstants( params );
+                            params.mDeltaTheta = 0.5f * math::constants::kPi / ( mAtmosphereEnabled ? 16.0f : 64.0f );
+                            params.mDeltaPhi = 2.0f * math::constants::kPi / ( mAtmosphereEnabled ? 32.0f : 180.0f );
+                            params.mMvp = glm::perspective( core::as<core::f32>( math::constants::kPi / 2.0 ),
+                                              1.0f, 0.1f, 512.0f ) *
+                                          kMatrices[face];
 
-                        auto graphicsState{ RenderBeginDescription{}
-                            .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( heigh ) } )
-                            .AddRenderTarget( data.mIrradianceCubeRT, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear, face, mipLevel ) };
-                        ctx.BeginRender( graphicsState );
+                            ctx.SetParameters( params );
 
-                        ctx.SetViewportState( renderer::rhi::ViewportState{}
-                                .AddViewportAndScissorRect( renderer::rhi::Viewport( width, heigh ) ) );
+                            auto graphicsState{ RenderBeginDescription{}
+                                .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( heigh ) } )
+                                .AddRenderTarget( data.mIrradianceCubeRT, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear, face, mipLevel ) };
+                            ctx.BeginRender( graphicsState );
 
-                        ctx.BindPipeline( data.mIrradiancePipeline );
-                        ctx.Draw( data.mBoxIndicesCount );
+                            ctx.SetViewport( renderer::rhi::ViewportState{}
+                                    .AddViewportAndScissorRect( renderer::rhi::Viewport( width, heigh ) ) );
 
-                        ctx.EndRender();
+                            ctx.Bind( data.mIrradiancePipeline );
+                            ctx.Draw( data.mBoxIndicesCount );
+
+                            ctx.EndRender();
+                        }
                     }
-                }
-            } );
+                } ) );
+        }
     }
 
     auto GeometryShadingModule::RegisterSkyboxGeometryUpload( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
         auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-        mBoxModel = asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( "Resources/Prefabs/box/Box.gltf" );
+        mBoxModel = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( "Resources/Prefabs/box/Box.gltf" ).Get();
 
         info.mBoxVerticesCount = mBoxModel->GetMeshNode( 0 ).GetVertexBuffer()->GetSizeBytes() / MKT_SIZEOF( asset::VertexDescription_Std430Alignment );
         info.mBoxIndicesCount = mBoxModel->GetMeshNode( 0 ).GetIndexBuffer()->GetSizeBytes() / MKT_SIZEOF( core::u32 );
@@ -255,21 +250,21 @@ namespace mikoto::renderer {
         // participate in the graph's transfer dependencies too.
         const auto vertices{ graph.ImportBuffer( mBoxModel->GetMeshNode( 0 ).GetVertexBuffer() ) };
         const auto indices{ graph.ImportBuffer( mBoxModel->GetMeshNode( 0 ).GetIndexBuffer() ) };
-        graph.RegisterPass<GeomShadingModuleInfo>(
-            "GeometryShadingBox_Upload",
-            FGPassType::eTransfer,
-            [vertices, indices]( FGNodeBuilder &b, GeomShadingModuleInfo &data ) {
-                b.UseResource( vertices, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                b.UseResource( indices, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                b.UseResource( data.mBoxVertexBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                b.UseResource( data.mBoxIndexBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [vertices, indices]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
+        {
+            auto &data{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-                ctx.Copy( data.mBoxVertexBuffer, vertices );
-                ctx.Copy( data.mBoxIndexBuffer, indices );
-            } );
+            graph.AddTask( FGTask::Transfer( "GeometryShadingBox_Upload" )
+                .CopySource( vertices )
+                .CopySource( indices )
+                .CopyDestination( data.mBoxVertexBuffer )
+                .CopyDestination( data.mBoxIndexBuffer )
+                .Executes( [vertices, indices]( TransferContext &ctx, core::Blackboard &blackboard ) {
+                    const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
+
+                    ctx.CopyBuffer( vertices, data.mBoxVertexBuffer );
+                    ctx.CopyBuffer( indices, data.mBoxIndexBuffer );
+                } ) );
+        }
 
         graph.SetExecutionPolicy( "GeometryShadingBox_Upload", FGExecutionPolicy::eOnce );
     }
@@ -317,68 +312,68 @@ namespace mikoto::renderer {
             .PushShader( "Prefilter_Frag.slang", FGStageType::ePixel ) };
         info.mPrefilterPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass<GeomShadingModuleInfo>(
-            "PrefilterPass",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &b, GeomShadingModuleInfo &info ) {
-                b.UseResource( info.mPrefilterCubeRT, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                b.UseResource( info.mAtmospherePrefilter, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                b.UseResource( info.mSkyboxCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                b.UseResource( info.mAtmosphereCube, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                b.UseResource( info.mBoxVertexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                b.UseResource( info.mBoxIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
+        {
+            auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-                struct DrawParams {
-                    core::float4x4 mMvp{};
-                    core::f32 mRoughness{};
-                    core::u32 mNumSamples{};
+            graph.AddTask( FGTask::Raster( "PrefilterPass" )
+                .ColorAttachment( info.mPrefilterCubeRT )
+                .ColorAttachment( info.mAtmospherePrefilter )
+                .Reads( info.mSkyboxCubeRT )
+                .Reads( info.mAtmosphereCube )
+                .Reads( FGPipelineStage::eVertexShader, info.mBoxVertexBuffer )
+                .Reads( FGPipelineStage::eVertexShader, info.mBoxIndexBuffer )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
+                    const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
 
-                    core::u32 mSkyboxCubeID{};
-                    core::u32 mBasicSamplerID{};
+                    struct DrawParams {
+                        core::float4x4 mMvp{};
+                        core::f32 mRoughness{};
+                        core::u32 mNumSamples{};
 
-                    core::u32 mVertexBufferID{};
-                    core::u32 mIndexBufferID{};
-                } params{
-                    .mNumSamples = mAtmosphereEnabled ? 64u : 1024u,
-                    .mSkyboxCubeID = ctx.PushSRV( mAtmosphereEnabled ? data.mAtmosphereCube : data.mSkyboxCubeRT ),
-                    .mBasicSamplerID = ctx.PushSampler( data.mSkyboxCubeSampler ),
+                        core::u32 mSkyboxCubeID{};
+                        core::u32 mBasicSamplerID{};
 
-                    .mVertexBufferID = ctx.PushSRV( data.mBoxVertexBuffer ),
-                    .mIndexBufferID = ctx.PushSRV( data.mBoxIndexBuffer )
-                };
+                        core::u32 mVertexBufferID{};
+                        core::u32 mIndexBufferID{};
+                    } params{
+                        .mNumSamples = mAtmosphereEnabled ? 64u : 1024u,
+                        .mSkyboxCubeID = ctx.GetSRV( mAtmosphereEnabled ? data.mAtmosphereCube : data.mSkyboxCubeRT ),
+                        .mBasicSamplerID = ctx.GetSampler( data.mSkyboxCubeSampler ),
 
-                const core::u32 mipCount{ mAtmosphereEnabled ? 8u : mPrefilterMipLevels };
-                const core::u32 dimension{ mAtmosphereEnabled ? 128u : mPrefilterDimensions };
+                        .mVertexBufferID = ctx.GetSRV( data.mBoxVertexBuffer ),
+                        .mIndexBufferID = ctx.GetSRV( data.mBoxIndexBuffer )
+                    };
 
-                for ( core::u32 mipLevel{}; mipLevel < mipCount; mipLevel++ ) {
-                    params.mRoughness = core::as<core::f32>( mipLevel ) / core::as<core::f32>( eastl::max( 1u, mipCount - 1 ) );
+                    const core::u32 mipCount{ mAtmosphereEnabled ? 8u : mPrefilterMipLevels };
+                    const core::u32 dimension{ mAtmosphereEnabled ? 128u : mPrefilterDimensions };
 
-                    for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                        core::f32 width{ core::as<core::f32>( dimension * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
-                        core::f32 heigh{ core::as<core::f32>( dimension * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
+                    for ( core::u32 mipLevel{}; mipLevel < mipCount; mipLevel++ ) {
+                        params.mRoughness = core::as<core::f32>( mipLevel ) / core::as<core::f32>( eastl::max( 1u, mipCount - 1 ) );
 
-                        params.mMvp = glm::perspective( core::as<core::f32>( math::constants::kPi / 2.0 ), 1.0f, 0.1f, 512.0f ) * kMatrices[face];
+                        for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
+                            core::f32 width{ core::as<core::f32>( dimension * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
+                            core::f32 heigh{ core::as<core::f32>( dimension * glm::pow( 0.5f, core::as<core::f32>( mipLevel ) ) ) };
 
-                        ctx.PushConstants( params );
+                            params.mMvp = glm::perspective( core::as<core::f32>( math::constants::kPi / 2.0 ), 1.0f, 0.1f, 512.0f ) * kMatrices[face];
 
-                        auto graphicsState{ RenderBeginDescription{}
-                            .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( heigh ) } )
-                            .AddRenderTarget( mAtmosphereEnabled ? data.mAtmospherePrefilter : data.mPrefilterCubeRT, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear, face, mipLevel ) };
-                        ctx.BeginRender( graphicsState );
+                            ctx.SetParameters( params );
 
-                        ctx.SetViewportState( renderer::rhi::ViewportState{}
-                                .AddViewportAndScissorRect( renderer::rhi::Viewport( width, heigh ) ) );
+                            auto graphicsState{ RenderBeginDescription{}
+                                .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( heigh ) } )
+                                .AddRenderTarget( mAtmosphereEnabled ? data.mAtmospherePrefilter : data.mPrefilterCubeRT, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear, face, mipLevel ) };
+                            ctx.BeginRender( graphicsState );
 
-                        ctx.BindPipeline( data.mPrefilterPipeline );
-                        ctx.Draw( data.mBoxIndicesCount );
+                            ctx.SetViewport( renderer::rhi::ViewportState{}
+                                    .AddViewportAndScissorRect( renderer::rhi::Viewport( width, heigh ) ) );
 
-                        ctx.EndRender();
+                            ctx.Bind( data.mPrefilterPipeline );
+                            ctx.Draw( data.mBoxIndicesCount );
+
+                            ctx.EndRender();
+                        }
                     }
-                }
-            } );
+                } ) );
+        }
     }
 
     auto GeometryShadingModule::RegisterBrdfLut( FrameGraph &graph ) -> void {
@@ -407,27 +402,27 @@ namespace mikoto::renderer {
             .PushShader( "BRDFLut_Frag.slang", FGStageType::ePixel ) };
         info.mBrdfPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass<GeomShadingModuleInfo>(
-            "BRDFLut",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &b, GeomShadingModuleInfo &info ) {
-                b.UseResource( info.mBrdfColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            []( CommandContext &ctx, core::Blackboard &b ) -> void {
-                const auto &info{ b.Get<GeomShadingModuleInfo>() };
-                auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ 512, 512 } )
-                    .AddRenderTarget( info.mBrdfColorTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
+        {
+            auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                        .AddViewportAndScissorRect( renderer::rhi::Viewport( 512, 512 ) ) );
+            graph.AddTask( FGTask::Raster( "BRDFLut" )
+                .ColorAttachment( info.mBrdfColorTarget )
+                .Executes( []( RasterContext &ctx, core::Blackboard &b ) -> void {
+                    const auto &info{ b.Get<GeomShadingModuleInfo>() };
+                    auto graphicsState{ RenderBeginDescription{}
+                        .SetRenderArea( renderer::rhi::Rect{ 512, 512 } )
+                        .AddRenderTarget( info.mBrdfColorTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
+                    ctx.BeginRender( graphicsState );
 
-                ctx.BindPipeline( info.mBrdfPipeline );
-                ctx.Draw( 3 );
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
+                            .AddViewportAndScissorRect( renderer::rhi::Viewport( 512, 512 ) ) );
 
-                ctx.EndRender();
-            } );
+                    ctx.Bind( info.mBrdfPipeline );
+                    ctx.Draw( 3 );
+
+                    ctx.EndRender();
+                } ) );
+        }
     }
 
     auto GeometryShadingModule::SetExposure( float value ) -> void {
@@ -477,13 +472,9 @@ namespace mikoto::renderer {
             .SetName( "Skybox_MaterialGraph" )
             .SetSizeBytes( sizeof( material::MaterialGraphBinding ) )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
-        graph.RegisterPass(
-            "Skybox_MaterialGraphUpload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                builder.UseResource( blackboard.Get<GeomShadingModuleInfo>().mSkyboxGraph, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, &graph]( CommandContext& context, core::Blackboard& blackboard ) {
+        graph.AddTask( FGTask::Transfer( "Skybox_MaterialGraphUpload" )
+            .CopyDestination( graph.GetData<GeomShadingModuleInfo>().mSkyboxGraph )
+            .Executes( [this, &graph]( TransferContext& context, core::Blackboard& blackboard ) {
                 const auto buffer{ blackboard.Get<GeomShadingModuleInfo>().mSkyboxGraph };
                 mSkyboxGraphPayload.Begin();
                 material::MaterialGraphBinding binding{};
@@ -504,9 +495,9 @@ namespace mikoto::renderer {
                         graph.EnablePass( "IrradiancePass" );
                     }
                 }
-                context.Copy( buffer, 0, &binding, sizeof( binding ) );
+                context.Upload( buffer, 0, &binding, sizeof( binding ) );
                 mSkyboxGraphPayload.Upload( context, buffer, sizeof( binding ) );
-            } );
+            } ) );
 
         info.mSkyboxProjectionPipeline_FlatImage = graph.Create( FGPipelineDescription{}
             .SetName( "SkyboxProjection_Pipeline" )
@@ -519,59 +510,59 @@ namespace mikoto::renderer {
             .PushShader( "SkyboxProjection_Vert.slang", FGStageType::eVertex )
             .PushShader( "SkyboxProjection_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass<GeomShadingModuleInfo>(
-            "SkyboxProjection",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, GeomShadingModuleInfo &data ) {
-                builder.UseResource( data.mSkyboxGraph, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mSkyboxCubeRT, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( data.mBoxVertexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mBoxIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                if ( mSkyboxMaterial.IsEmpty() ) {
-                    return;
-                }
+        {
+            auto &data{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-                auto *material{ core::checked_cast<material::SkyboxMaterial *>( mSkyboxMaterial.GetPtr() ) };
+            graph.AddTask( FGTask::Raster( "SkyboxProjection" )
+                .Reads( data.mSkyboxGraph )
+                .ColorAttachment( data.mSkyboxCubeRT )
+                .Reads( FGPipelineStage::eVertexShader, data.mBoxVertexBuffer )
+                .Reads( FGPipelineStage::eVertexShader, data.mBoxIndexBuffer )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
+                    if ( mSkyboxMaterial.IsEmpty() ) {
+                        return;
+                    }
 
-                if ( !material->IsType( material::SkyboxType::eEquirectangular ) || material->GetEquirectangular().IsEmpty() ) {
-                    return;
-                }
+                    auto *material{ core::checked_cast<material::SkyboxMaterial *>( mSkyboxMaterial.GetPtr() ) };
 
-                const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
-                const auto panorama{ ctx.ImportTexture( material->GetEquirectangular() ) };
-                struct DrawParams {
-                    core::float4x4 mMvp{};
-                    core::u32 mBasicSamplerID{};
-                    core::u32 mEquirectangularID{};
-                    core::u32 mVertexBufferID{};
-                    core::u32 mIndexBufferID{};
-                    core::u64 mGraph{};
-                } params{
-                    .mBasicSamplerID = ctx.PushSampler( data.mDefaultSampler ),
-                    .mEquirectangularID = ctx.PushSRV( panorama ),
-                    .mVertexBufferID = ctx.PushSRV( data.mBoxVertexBuffer ),
-                    .mIndexBufferID = ctx.PushSRV( data.mBoxIndexBuffer ),
-                    .mGraph = ctx.GetDeviceBufferAddress( data.mSkyboxGraph )
-                };
+                    if ( !material->IsType( material::SkyboxType::eEquirectangular ) || material->GetEquirectangular().IsEmpty() ) {
+                        return;
+                    }
 
-                for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                    params.mMvp = glm::perspective( core::as<core::f32>( math::constants::kPi / 2.0 ), 1.0f, 0.1f, 512.0f ) * kMatrices[face];
-                    ctx.PushConstants( params );
-                    ctx.BeginRender( RenderBeginDescription{}
-                        .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( mSkyboxDimensions ), core::as<core::i32>( mSkyboxDimensions ) } )
-                        .AddRenderTarget( data.mSkyboxCubeRT, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear, face, 0 ) );
+                    const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
+                    const auto panorama{ ctx.GetExternalSRV( material->GetEquirectangular() ) };
+                    struct DrawParams {
+                        core::float4x4 mMvp{};
+                        core::u32 mBasicSamplerID{};
+                        core::u32 mEquirectangularID{};
+                        core::u32 mVertexBufferID{};
+                        core::u32 mIndexBufferID{};
+                        core::u64 mGraph{};
+                    } params{
+                        .mBasicSamplerID = ctx.GetSampler( data.mDefaultSampler ),
+                        .mEquirectangularID = panorama,
+                        .mVertexBufferID = ctx.GetSRV( data.mBoxVertexBuffer ),
+                        .mIndexBufferID = ctx.GetSRV( data.mBoxIndexBuffer ),
+                        .mGraph = ctx.GetAddress( data.mSkyboxGraph )
+                    };
 
-                    ctx.SetViewportState( renderer::rhi::ViewportState{}
-                            .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( mSkyboxDimensions ),
-                                core::as<core::f32>( mSkyboxDimensions ) ) ) );
+                    for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
+                        params.mMvp = glm::perspective( core::as<core::f32>( math::constants::kPi / 2.0 ), 1.0f, 0.1f, 512.0f ) * kMatrices[face];
+                        ctx.SetParameters( params );
+                        ctx.BeginRender( RenderBeginDescription{}
+                            .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( mSkyboxDimensions ), core::as<core::i32>( mSkyboxDimensions ) } )
+                            .AddRenderTarget( data.mSkyboxCubeRT, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear, face, 0 ) );
 
-                    ctx.BindPipeline( data.mSkyboxProjectionPipeline_FlatImage );
-                    ctx.Draw( data.mBoxIndicesCount );
-                    ctx.EndRender();
-                }
-            } );
+                        ctx.SetViewport( renderer::rhi::ViewportState{}
+                                .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( mSkyboxDimensions ),
+                                    core::as<core::f32>( mSkyboxDimensions ) ) ) );
+
+                        ctx.Bind( data.mSkyboxProjectionPipeline_FlatImage );
+                        ctx.Draw( data.mBoxIndicesCount );
+                        ctx.EndRender();
+                    }
+                } ) );
+        }
 
         info.mSkyboxProjectionPipeline_Graphics = graph.Create( FGPipelineDescription{}
             .SetName( "SkyboxProjectionGraphics_Pipeline" )
@@ -584,82 +575,82 @@ namespace mikoto::renderer {
             .PushShader( "SkyboxProjectionGraphics_Vert.slang", FGStageType::eVertex )
             .PushShader( "SkyboxProjectionGraphics_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass<GeomShadingModuleInfo>(
-            "SkyboxProjection_Graphics",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, GeomShadingModuleInfo &data ) {
-                builder.UseResource( data.mSkyboxGraph, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mSkyboxCubeRT, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                if ( mSkyboxMaterial.IsEmpty() ) {
-                    return;
-                }
+        {
+            auto &data{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-                auto *material{ core::checked_cast<material::SkyboxMaterial *>( mSkyboxMaterial.GetPtr() ) };
-
-                if ( !material->IsType( material::SkyboxType::eCubeFaces ) ) {
-                    return;
-                }
-
-                // Cubemap array order is +X, -X, +Y, -Y, +Z, -Z. Face images
-                // use top-left UVs; Front is -Z in Mikoto's camera convention.
-                constexpr material::SkyboxFace faces[]{
-                    material::SkyboxFace::eRight,
-                    material::SkyboxFace::eLeft,
-                    material::SkyboxFace::eTop,
-                    material::SkyboxFace::eBottom,
-                    material::SkyboxFace::eBack,
-                    material::SkyboxFace::eFront
-                };
-
-                eastl::array<FGTextureHandle, rhi::kMaxCubeFaces> inputs{};
-                const auto &textures{ material->GetFaceTextures() };
-                // Validate every named face before writing any output. Do not
-                // retain handles from a previous material or insert missing keys.
-                for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                    const auto found{ textures.find( faces[face] ) };
-                    const auto resource{ found == textures.end() ? core::Ref<asset::Texture>{} : found->second.GetIfReady() };
-
-                    if ( !resource ) {
-                        MKT_CORE_LOGGER_WARN( "Skybox requires all six named faces" );
+            graph.AddTask( FGTask::Raster( "SkyboxProjection_Graphics" )
+                .Reads( data.mSkyboxGraph )
+                .ColorAttachment( data.mSkyboxCubeRT )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &blackboard ) {
+                    if ( mSkyboxMaterial.IsEmpty() ) {
                         return;
                     }
 
-                    inputs[face] = ctx.ImportTexture( resource->GetResource() );
-                }
+                    auto *material{ core::checked_cast<material::SkyboxMaterial *>( mSkyboxMaterial.GetPtr() ) };
 
-                const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
+                    if ( !material->IsType( material::SkyboxType::eCubeFaces ) ) {
+                        return;
+                    }
 
-                for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                    struct DrawParams {
-                        core::u32 mSamplerID{};
-                        core::u32 mTextureID{};
-                        core::u32 mDimension{};
-                        core::u32 mFace{};
-                        core::u64 mGraph{};
-                    } params{
-                        .mSamplerID = ctx.PushSampler( data.mSkyboxCubeSampler ),
-                        .mTextureID = ctx.PushSRV( inputs[face] ),
-                        .mDimension = mSkyboxDimensions,
-                        .mFace = face,
-                        .mGraph = ctx.GetDeviceBufferAddress( data.mSkyboxGraph )
+                    // Cubemap array order is +X, -X, +Y, -Y, +Z, -Z. Face images
+                    // use top-left UVs; Front is -Z in Mikoto's camera convention.
+                    constexpr material::SkyboxFace faces[]{
+                        material::SkyboxFace::eRight,
+                        material::SkyboxFace::eLeft,
+                        material::SkyboxFace::eTop,
+                        material::SkyboxFace::eBottom,
+                        material::SkyboxFace::eBack,
+                        material::SkyboxFace::eFront
                     };
 
-                    ctx.PushConstants( params );
-                    ctx.BeginRender( RenderBeginDescription{}
-                        .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( mSkyboxDimensions ), core::as<core::i32>( mSkyboxDimensions ) } )
-                        .AddRenderTarget( data.mSkyboxCubeRT, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear, face, 0 ) );
+                    eastl::array<core::u32, rhi::kMaxCubeFaces> inputs{};
+                    const auto &textures{ material->GetFaceTextures() };
+                    // Validate every named face before writing any output. Do not
+                    // retain handles from a previous material or insert missing keys.
+                    for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
+                        const auto found{ textures.find( faces[face] ) };
+                        const auto resource{ found == textures.end() ? core::Ref<asset::Texture>{} : found->second.GetIfReady() };
 
-                    ctx.SetViewportState( renderer::rhi::ViewportState{}
-                            .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( mSkyboxDimensions ),
-                                core::as<core::f32>( mSkyboxDimensions ) ) ) );
+                        if ( !resource ) {
+                            MKT_CORE_LOGGER_WARN( "Skybox requires all six named faces" );
+                            return;
+                        }
 
-                    ctx.BindPipeline( data.mSkyboxProjectionPipeline_Graphics );
-                    ctx.Draw( 3 );
-                    ctx.EndRender();
-                }
-            } );
+                        inputs[face] = ctx.GetExternalSRV( resource->GetResource() );
+                    }
+
+                    const auto &data{ blackboard.Get<GeomShadingModuleInfo>() };
+
+                    for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
+                        struct DrawParams {
+                            core::u32 mSamplerID{};
+                            core::u32 mTextureID{};
+                            core::u32 mDimension{};
+                            core::u32 mFace{};
+                            core::u64 mGraph{};
+                        } params{
+                            .mSamplerID = ctx.GetSampler( data.mSkyboxCubeSampler ),
+                            .mTextureID = inputs[face],
+                            .mDimension = mSkyboxDimensions,
+                            .mFace = face,
+                            .mGraph = ctx.GetAddress( data.mSkyboxGraph )
+                        };
+
+                        ctx.SetParameters( params );
+                        ctx.BeginRender( RenderBeginDescription{}
+                            .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( mSkyboxDimensions ), core::as<core::i32>( mSkyboxDimensions ) } )
+                            .AddRenderTarget( data.mSkyboxCubeRT, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear, face, 0 ) );
+
+                        ctx.SetViewport( renderer::rhi::ViewportState{}
+                                .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( mSkyboxDimensions ),
+                                    core::as<core::f32>( mSkyboxDimensions ) ) ) );
+
+                        ctx.Bind( data.mSkyboxProjectionPipeline_Graphics );
+                        ctx.Draw( 3 );
+                        ctx.EndRender();
+                    }
+                } ) );
+        }
     }
 
 
@@ -727,7 +718,8 @@ namespace mikoto::renderer {
         const auto cube{ graph.GetOrCreate<GeomShadingModuleInfo>().mSkyboxCubeRT };
         // Keep all six downsampled faces until the copy pass. Reuse a half-size,
         // single-level scratch cube; smaller mips use its upper-left region.
-        const auto scratch{ graph.Create( FGTextureDescription{}
+        // The scratch only lives while mips are rebuilt, so it aliases other memory.
+        const auto scratch{ graph.CreateTransient( FGTextureDescription{}
             .SetName( "SkyboxMip_Scratch" )
             .SetWidth( eastl::max( 1u, mSkyboxDimensions / 2 ) )
             .SetHeight( eastl::max( 1u, mSkyboxDimensions / 2 ) )
@@ -754,14 +746,10 @@ namespace mikoto::renderer {
             const core::u32 dimension{ glm::max( 1u, mSkyboxDimensions >> mip ) };
 
             const auto renderName{ string::Format( "SkyboxMipmaps_Mip{}_Render", mip ) };
-            graph.RegisterPass(
-                renderName,
-                FGPassType::eGraphics,
-                [cube, scratch]( FGNodeBuilder &builder, core::Blackboard & ) {
-                    builder.UseResource( cube, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( scratch, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                },
-                [this, cube, scratch, pipeline, mip, dimension]( CommandContext &ctx, core::Blackboard &blackboard ) {
+            graph.AddTask( FGTask::Raster( renderName )
+                .Reads( cube )
+                .ColorAttachment( scratch )
+                .Executes( [this, cube, scratch, pipeline, mip, dimension]( RasterContext &ctx, core::Blackboard &blackboard ) {
                     if ( mSkyboxMaterial.IsEmpty() || mAtmosphereEnabled ) {
                         return;
                     }
@@ -775,8 +763,8 @@ namespace mikoto::renderer {
                         core::u32 mSourceDimension{};
                         core::u32 mDestinationDimension{};
                     } params{
-                        .mCubeID = ctx.PushSRV( cube ),
-                        .mSamplerID = ctx.PushSampler( data.mSkyboxCubeSampler ),
+                        .mCubeID = ctx.GetSRV( cube ),
+                        .mSamplerID = ctx.GetSampler( data.mSkyboxCubeSampler ),
                         .mSourceMip = mip - 1,
                         .mSourceDimension = glm::max( 1u, mSkyboxDimensions >> ( mip - 1 ) ),
                         .mDestinationDimension = dimension
@@ -784,31 +772,27 @@ namespace mikoto::renderer {
 
                     for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
                         params.mFace = face;
-                        ctx.PushConstants( params );
+                        ctx.SetParameters( params );
                         ctx.BeginRender( RenderBeginDescription{}
                             .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimension ), core::as<core::i32>( dimension ) } )
                             .AddRenderTarget( scratch, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear, face ) );
 
-                        ctx.SetViewportState( renderer::rhi::ViewportState{}
+                        ctx.SetViewport( renderer::rhi::ViewportState{}
                                 .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimension ),
                                     core::as<core::f32>( dimension ) ) ) );
-                        ctx.BindPipeline( pipeline );
+                        ctx.Bind( pipeline );
                         ctx.Draw( 3 );
                         ctx.EndRender();
                     }
-                } );
+                } ) );
 
             graph.SetExecutionPolicy( renderName, FGExecutionPolicy::eOnWake );
 
             const auto copyName{ string::Format( "SkyboxMipmaps_Mip{}_Copy", mip ) };
-            graph.RegisterPass(
-                copyName,
-                FGPassType::eTransfer,
-                [cube, scratch]( FGNodeBuilder &builder, core::Blackboard & ) {
-                    builder.UseResource( scratch, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                    builder.UseResource( cube, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                },
-                [this, cube, scratch, mip, dimension]( CommandContext &ctx, core::Blackboard & ) {
+            graph.AddTask( FGTask::Transfer( copyName )
+                .CopySource( scratch )
+                .CopyDestination( cube )
+                .Executes( [this, cube, scratch, mip, dimension]( TransferContext &ctx, core::Blackboard & ) {
                     if ( mSkyboxMaterial.IsEmpty() || mAtmosphereEnabled ) {
                         return;
                     }
@@ -817,9 +801,9 @@ namespace mikoto::renderer {
                         const renderer::rhi::TextureSlice source{ .mWidth = dimension, .mHeight = dimension, .mArrayLayer = face };
                         const renderer::rhi::TextureSlice destination{ .mWidth = dimension, .mHeight = dimension, .mMipLevel = mip, .mArrayLayer = face };
 
-                        ctx.Copy( scratch, source, cube, destination );
+                        ctx.CopyTexture( scratch, source, cube, destination );
                     }
-                } );
+                } ) );
 
             graph.SetExecutionPolicy( copyName, FGExecutionPolicy::eOnWake );
         }
@@ -840,6 +824,12 @@ namespace mikoto::renderer {
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget |
                            renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::CopySource )
             .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT ) };// Will support HDR values
+
+        // Visibility shading writes the opaque radiance from a compute shader.
+        if ( IsVisibilityShadingEnabled( graph ) ) {
+            colorImage.SetUsage( colorImage.mUsage | renderer::rhi::TextureUsageFlagsBits::UnorderedAccess );
+        }
+
         info.mColorImage = graph.Create( colorImage );
 
         info.mRasterColorImage = info.mColorImage;
@@ -876,26 +866,25 @@ namespace mikoto::renderer {
             .PushShader( "Skybox_Frag.slang", FGStageType::ePixel ) };
         info.mSkyboxRenderPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass(
-            "SkyboxRender",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                CameraModuleInfo &cameraData{ blackboard.Get<CameraModuleInfo>() };
-                PrepassModuleInfo &prePassData{ blackboard.Get<PrepassModuleInfo>() };
-                GeomShadingModuleInfo &finalCompData{ blackboard.Get<GeomShadingModuleInfo>() };
+        {
+            auto task{ FGTask::Raster( "SkyboxRender" ) };
 
-                builder.UseResource( finalCompData.mRasterColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( finalCompData.mRasterDepthImage, FGPipelineStage::eDepthTarget, mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+            const CameraModuleInfo &cameraData{ graph.GetData<CameraModuleInfo>() };
+            const PrepassModuleInfo &prePassData{ graph.GetData<PrepassModuleInfo>() };
+            const GeomShadingModuleInfo &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
 
-                builder.UseResource( finalCompData.mBoxVertexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( finalCompData.mBoxIndexBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            task.ColorAttachment( finalCompData.mRasterColorImage )
+                .Uses( FGPipelineStage::eDepthTarget, finalCompData.mRasterDepthImage, mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
-                // We can either render this guy or the prefilter image
-                builder.UseResource( finalCompData.mSkyboxCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( finalCompData.mPrefilterCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( cameraData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
+            task.Reads( FGPipelineStage::eVertexShader, finalCompData.mBoxVertexBuffer )
+                .Reads( FGPipelineStage::eVertexShader, finalCompData.mBoxIndexBuffer );
+
+            // We can either render this guy or the prefilter image
+            task.Reads( finalCompData.mSkyboxCubeRT )
+                .Reads( finalCompData.mPrefilterCubeRT )
+                .Reads( FGPipelineStage::eVertexShader, cameraData.mCameraData );
+
+            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) -> void {
                 const auto &cameraData{ b.Get<CameraModuleInfo>() };
                 const auto &prePassData{ b.Get<PrepassModuleInfo>() };
                 const auto &finalCompData{ b.Get<GeomShadingModuleInfo>() };
@@ -923,21 +912,21 @@ namespace mikoto::renderer {
                     core::f32 mGamma{ 2.0f };
                     core::f32 mSkyboxBlur{ .5f };
                 } params{
-                    .mCameraBufferID = ctx.PushSRV( cameraData.mCameraData ),
-                    .mBasicSamplerID = ctx.PushSampler( finalCompData.mSkyboxCubeSampler ),
+                    .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData ),
+                    .mBasicSamplerID = ctx.GetSampler( finalCompData.mSkyboxCubeSampler ),
 
-                    .mVertexBufferID = ctx.PushSRV( finalCompData.mBoxVertexBuffer ),
-                    .mIndexBufferID = ctx.PushSRV( finalCompData.mBoxIndexBuffer ),
+                    .mVertexBufferID = ctx.GetSRV( finalCompData.mBoxVertexBuffer ),
+                    .mIndexBufferID = ctx.GetSRV( finalCompData.mBoxIndexBuffer ),
 
-                    .mSkyboxCubeRtID = ctx.PushSRV( finalCompData.mSkyboxCubeRT ),
-                    .mPrefilterCubeRtID = ctx.PushSRV( finalCompData.mPrefilterCubeRT ),
+                    .mSkyboxCubeRtID = ctx.GetSRV( finalCompData.mSkyboxCubeRT ),
+                    .mPrefilterCubeRtID = ctx.GetSRV( finalCompData.mPrefilterCubeRT ),
 
                     .mBackGroundType = core::as<core::u32>( mBackgroundType ),
 
                     .mMaxMipLevel = mPrefilterMipLevels,
                     .mSkyboxBlur = mSkyboxBlur
                 };
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
 
                 const auto dimensions{ InferDimensions( mResolution ) };
                 auto graphicsState{ RenderBeginDescription{}
@@ -946,18 +935,19 @@ namespace mikoto::renderer {
                     .AddRenderTarget( finalCompData.mRasterColorImage, mClearColor, renderer::rhi::LoadOp::eClear ) };
                 ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
                 // For no clear color use background cube
                 // otherwise just clear the image with specified solid color
                 if ( !mAtmosphereEnabled && !mSkyboxMaterial.IsEmpty() && mBackgroundType != SceneBackgroundType::eClearColor ) {
-                    ctx.BindPipeline( finalCompData.mSkyboxRenderPipeline );
+                    ctx.Bind( finalCompData.mSkyboxRenderPipeline );
                     ctx.Draw( finalCompData.mBoxIndicesCount );
                 }
 
                 ctx.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto GeometryShadingModule::RegisterTransparentPass( FrameGraph &graph ) -> void {
@@ -970,8 +960,10 @@ namespace mikoto::renderer {
         const auto dimensions{ InferDimensions( mResolution ) };
         const core::u32 width{ core::as<core::u32>( dimensions.first ) };
         const core::u32 height{ core::as<core::u32>( dimensions.second ) };
+        // The captured lighting lives for one frame (blurs and composite read it), so
+        // it aliases other per-frame memory.
         const auto texture{ [&]( core::cstr name, renderer::rhi::Format format ) {
-            return graph.Create( FGTextureDescription{}
+            return graph.CreateTransient( FGTextureDescription{}
                 .SetName( name )
                 .SetWidth( width )
                 .SetHeight( height )
@@ -999,11 +991,11 @@ namespace mikoto::renderer {
     auto GeometryShadingModule::RegisterContourShell( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
 
-        // The silhouette shaders consume only the five geometry/material pointers
-        // at the front of the PBR layout. A path-traced composite needs no SSAO,
-        // reflection or lighting resources just to draw an expanded outline shell.
-        const auto &meshGeometry{ graph.GetData<GeometryCullModuleInfo>() };
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
+        // The silhouette shaders consume only the geometry and material pointers at the front
+        // of the PBR layout. A path-traced composite needs no SSAO, reflection or lighting
+        // resources just to draw an expanded outline shell. Contours use the vertex path.
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+        const GeometryPipelines pipelines{ .mVertex = graph.Create( FGPipelineDescription{}
             .SetName( "Stylized_Contours_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eGraphics )
             .SetTopology( rhi::PrimitiveTopology::eTriangleList )
@@ -1013,91 +1005,57 @@ namespace mikoto::renderer {
             .SetDepthFormat( rhi::Format::eD32 )
             .SetMultisampling( rhi::Multisampling::eMsaaX1 )
             .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-            .PushShader( meshGeometry.mUseMeshShaders ? "StylizedContour_Mesh.slang" : "StylizedContour_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
+            .PushShader( "StylizedContour_Vert.slang", FGStageType::eVertex )
             .PushShader( "StylizedContour_Frag.slang", FGStageType::ePixel ) ) };
-        graph.RegisterPass(
-            "Stylized_Contours",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
+        {
+            auto task{ FGTask::Raster( "Stylized_Contours" ) };
+            UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
 
-                for ( const auto buffer: { geometry.mAttributeBuffer,
-                         geometry.mGeometryBuffer,
-                         geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mMaterialsBuffer } ) {
-                    builder.UseResource( buffer, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+            task.Reads( scene.mMaterialBuffer )
+                .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData );
 
-                if ( geometry.mUseMeshShaders ) {
-                    UseGeometryMeshDraws( builder, geometry, geometry.mMeshDraws, geometry.mIndirectBuffer, true );
-                }
-                else if ( geometry.mIndirectCountBuffer.mHandle ) {
-                    builder.UseResource( geometry.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    builder.UseResource( geometry.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                else {
-                    builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
+            const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+            task.DepthAttachment( lighting.mRasterDepthImage, FGResourceAccess::eRead )
+                .ColorAttachment( lighting.mRasterColorImage );
 
-                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, geometry.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                
-                const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
-                builder.UseResource( lighting.mRasterDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
-                builder.UseResource( lighting.mRasterColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &context, core::Blackboard &blackboard ) {
-                if ( !mGeometryManagement->HasStylizedContours() ) {
+            graph.AddTask( task.Executes( [this, pipelines]( RasterContext &context, core::Blackboard &blackboard ) {
+                const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+
+                if ( !scene.mHasStylizedContours ) {
                     return;
                 }
-                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
+
+                const auto &view{ blackboard.Get<GeometryViewInfo>() };
                 const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
                 const auto [width, height]{ InferDimensions( mResolution ) };
+
+                // Prefix of StylizedContour_Vert's DrawParams.
                 struct Parameters {
-                    SPointer mAttributes{};
-                    SPointer mSkinning{};
-                    SPointer mGeometry{};
+                    SPointer mScene{};
+                    SPointer mInstances{};
                     SPointer mCamera{};
                     SPointer mMaterials{};
                 } parameters{
-                    .mAttributes = context.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
-                    .mSkinning = context.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
-                    .mGeometry = context.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
-                    .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
-                    .mMaterials = context.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
+                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mMaterials = context.GetAddress( scene.mMaterialBuffer ),
                 };
-                context.PushConstants( parameters );
+
                 context.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
                     .AddDepthTarget( lighting.mRasterDepthImage, rhi::LoadOp::eLoad )
                     .AddRenderTarget( lighting.mRasterColorImage, rhi::Color{}, rhi::LoadOp::eLoad ) );
-                context.SetViewportState( rhi::ViewportState{}
+                context.SetViewport( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
-                context.BindPipeline( pipeline );
 
-                if ( geometry.mUseMeshShaders ) {
-                    const auto &stream{ geometry.mMeshDraws };
-                    const auto records{ context.GetDeviceBufferAddress( stream.mBuffer ) };
-                    parameters.mGeometry = parameters.mAttributes;
+                const auto addresses{ GetGeometryAddresses( context, scene, view, GeometryStream::eFinal ) };
 
-                    for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
-                        const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
-                        parameters.mAttributes = records + offset;
-                        context.PushConstants( parameters );
-                        context.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset + kGeometryMeshDirectArgumentsOffset ) );
-                    }
-                }
-                else {
-                    context.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                        .SetIndexBuffer( geometry.mIndexBuffer )
-                        .SetBuffer( geometry.mIndirectCountBuffer.mHandle ? geometry.mCompactedIndirectBuffer : geometry.mIndirectBuffer )
-                        .SetCountBuffer( geometry.mIndirectCountBuffer )
-                        .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
-                        .SetDrawCount( geometry.mDrawCount ) );
+                for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                    RecordGeometryClass( context, scene, view, addresses, GeometryStream::eFinal, geometryClass, pipelines, parameters );
                 }
 
                 context.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto GeometryShadingModule::RegisterContours( FrameGraph &graph, bool rasterLighting ) -> void {
@@ -1131,19 +1089,18 @@ namespace mikoto::renderer {
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "StylizedCrease_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.RegisterPass(
-            "Stylized_Creases",
-            FGPassType::eGraphics,
-            [=]( FGNodeBuilder &builder, core::Blackboard & ) {
-                for ( auto texture: { mask, normal, position } ) {
-                    builder.UseResource( texture, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
+        {
+            auto task{ FGTask::Raster( "Stylized_Creases" ) };
 
-                builder.UseResource( camera, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( target, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [=, this]( CommandContext &ctx, core::Blackboard & ) {
-                if ( !mGeometryManagement->HasStylizedContours() ) {
+            for ( auto texture: { mask, normal, position } ) {
+                task.Reads( texture );
+            }
+
+            task.Reads( camera )
+                .ColorAttachment( target );
+
+            graph.AddTask( task.Executes( [=, this]( RasterContext &ctx, core::Blackboard &blackboard ) {
+                if ( !blackboard.Get<GeometrySceneInfo>().mHasStylizedContours ) {
                     return;
                 }
 
@@ -1156,28 +1113,29 @@ namespace mikoto::renderer {
                     core::u32 mHeight{};
                     core::u32 mPadding{};
                 } params{
-                    .mCamera = ctx.GetDeviceBufferAddress( camera ),
-                    .mMask = ctx.PushSRV( mask ),
-                    .mNormal = ctx.PushSRV( normal ),
-                    .mPosition = ctx.PushSRV( position ),
+                    .mCamera = ctx.GetAddress( camera ),
+                    .mMask = ctx.GetSRV( mask ),
+                    .mNormal = ctx.GetSRV( normal ),
+                    .mPosition = ctx.GetSRV( position ),
                     .mWidth = width,
                     .mHeight = height,
                     .mPadding = 0
                 };
 
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ),
                             core::as<core::i32>( height ) } )
                     .AddRenderTarget( target, renderer::rhi::Color{ 0, 0, 0, 0 }, renderer::rhi::LoadOp::eLoad ) );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
 
-                ctx.BindPipeline( pipeline );
+                ctx.Bind( pipeline );
                 ctx.Draw( 3 );
                 ctx.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto GeometryShadingModule::RegisterShading( FrameGraph &graph, bool transparent, bool subsurface, bool contour ) -> void {
@@ -1194,24 +1152,33 @@ namespace mikoto::renderer {
         const bool subsurface{ pass.mSubsurface };
         const bool contour{ pass.mContour };
         const auto layer{ pass.mRefraction };
-        const auto refractionIndex{ pass.mRefractionIndex };
         const bool refraction{ layer.mFrame.mHandle != 0 };
 
         // Resources:
         // https://github.khronos.org/Vulkan-Site/tutorial/latest/Building_a_Simple_Engine/Lighting_Materials/04_lighting_implementation.html
 
-        const auto &meshGeometry{ graph.GetData<GeometryCullModuleInfo>() };
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
         const bool captureReflections{ !refraction && !transparent && !subsurface && !contour && graph.Exists<IndirectLightingModuleInfo>() };
 
-        // The clipped capture needs geometry hidden by the main view and its
-        // guard band. Use its own conservatively filtered indexed stream and shared skinning cache;
-        // the main view's occlusion/meshlet decisions cannot describe this image.
-        const bool useMeshShaders{ meshGeometry.mUseMeshShaders && !refraction };
+        // The clipped capture needs geometry hidden by the main view and its guard band: it
+        // draws its own GPU-culled view of the camera table. Contours and captures use the
+        // vertex path; everything else follows the scene ( task + mesh for opaque and mask ).
+        const bool useMeshShaders{ scene.mUseMeshShaders && !refraction && !contour };
+
+        // Opaque single-sample radiance: one compute dispatch over the IDs the
+        // depth passes kept, instead of rasterizing the scene again.
+        if ( !refraction && !contour && !transparent && !subsurface && IsVisibilityShadingEnabled( graph ) ) {
+            RegisterVisibilityShadingPass( graph, captureReflections );
+            return;
+        }
+
+        const eastl::string pipelineName{ refraction ? string::Format( "WaterRefraction_PBR_{}", pass.mRefractionIndex ) : contour ? "Stylized_Contours_Pipeline"
+                                                                                                    : subsurface ? "Subsurface_Lighting_Pipeline"
+                                                                                                    : transparent ? "PBR_Transparency_Pipeline"
+                                                                                                                  : "PBR_Shading_Pipeline" };
         auto pipelineBuilder{ FGPipelineDescription{}
-            .SetName( refraction ? string::Format( "WaterRefraction_PBR_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours_Pipeline" : subsurface ? "Subsurface_Lighting_Pipeline"
-                                                               : transparent  ? "PBR_Transparency_Pipeline"
-                                                                              : "PBR_Shading_Pipeline" )
+            .SetName( pipelineName )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
             .SetBlendEnable( transparent )
@@ -1224,8 +1191,6 @@ namespace mikoto::renderer {
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthWrite( refraction || ( !subsurface && !contour && !transparent && mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ) )
             .SetDepthTest( true )
-            .PushShader( useMeshShaders ? ( contour ? "StylizedContour_Mesh.slang" : meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "PBR_Shading_TaskMesh.slang" : "PBR_Shading_Mesh.slang" ) :
-                ( contour ? "StylizedContour_Vert.slang" : "PBR_Shading_Vert.slang" ), useMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( contour ? "StylizedContour_Frag.slang" : subsurface       ? "SubsurfaceLighting_Frag.slang"
                                                                   : captureReflections ? "PBR_Reflections_Frag.slang"
                                                                                        : "PBR_Shading_Frag.slang",
@@ -1242,172 +1207,158 @@ namespace mikoto::renderer {
                 .AddColorFormat( rhi::Format::eRGBA16_FLOAT );
         }
 
-        if ( !contour && useMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
-            pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
+        const auto *vertexShader{ contour ? "StylizedContour_Vert.slang" : "PBR_Shading_Vert.slang" };
+        GeometryPipelines pipelines{};
+
+        if ( useMeshShaders ) {
+            pipelines = CreateGeometryPipelines( graph, scene, pipelineName.c_str(), pipelineBuilder, vertexShader, "PBR_Shading_TaskMesh.slang" );
         }
-        const auto pipeline = graph.Create( pipelineBuilder );
-        auto orderedPipeline{ pipeline };
-        if ( !contour && useMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
-            pipelineBuilder.SetName( subsurface ? "Subsurface_Lighting_OrderedPipeline" : transparent ? "PBR_Transparency_OrderedPipeline" : "PBR_Shading_OrderedPipeline" );
-            pipelineBuilder.mShaders.erase( FGStageType::eTask );
-            pipelineBuilder.PushShader( "PBR_Shading_Mesh.slang", FGStageType::eMesh );
-            orderedPipeline = graph.Create( pipelineBuilder );
+        else {
+            pipelineBuilder.PushShader( vertexShader, FGStageType::eVertex );
+            pipelines.mVertex = graph.Create( pipelineBuilder );
         }
 
         if ( !refraction && !contour && !transparent && !subsurface ) {
-            info.mShadingPipeline = pipeline;
+            info.mShadingPipeline = pipelines.mVertex;
         }
 
-        graph.RegisterPass(
-            refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : subsurface ? "Subsurface_Lighting"
-                                        : transparent  ? "PBR_Transparency"
-                                                       : "PBR_Radiance",
-            FGPassType::eGraphics,
-            [this, transparent, subsurface, contour, captureReflections, refraction, layer, useMeshShaders]( FGNodeBuilder &builder, core::Blackboard &blackboard ) -> void {
-                const auto &shadowMapData{ blackboard.Get<ShadowMapInfo>() };
-                const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
-                const auto &prePassData{ blackboard.Get<PrepassModuleInfo>() };
-                const auto &geometryData{ blackboard.Get<GeometryCullModuleInfo>() };
-                const auto &finalCompData{ blackboard.Get<GeomShadingModuleInfo>() };
+        {
+            const auto &shadowMapData{ graph.GetData<ShadowMapInfo>() };
+            const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
+            const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
+            const auto &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
 
-                // Fragment shading reads camera position and clustering data as
-                // well as the vertex transform; synchronize both consumers.
-                builder.UseResource( cameraData.mCameraData, useMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( cameraData.mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : subsurface ? "Subsurface_Lighting" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
 
-                builder.UseResource( geometryData.mAttributeBuffer, useMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            // Fragment shading reads camera position and clustering data as
+            // well as the vertex transform; synchronize both consumers.
+            task.Reads( FGPipelineStage::eVertexShader, cameraData.mCameraData )
+                .Reads( cameraData.mCameraData )
+                .Reads( scene.mMaterialBuffer );
 
-                builder.UseResource( geometryData.mGeometryBuffer, useMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            if ( useMeshShaders ) {
+                task.Reads( FGPipelineStage::eMeshShader, cameraData.mCameraData );
+            }
 
-                if ( contour ) {
-                    builder.UseResource( geometryData.mMaterialsBuffer, useMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            if ( refraction ) {
+                // The capture's own culled view of the camera table.
+                UseGeometryScene( task, scene, FGPipelineStage::eVertexShader );
+                task.IndexBuffer( scene.mIndexBuffer );
+                graph.GetData<WaterRefractionInfo>().mViews->Use( task, FGPipelineStage::eVertexShader );
+            }
+            else {
+                UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
+            }
+
+            task.Reads( prePassData.mClusterBuffer )
+                .Reads( prePassData.mLightsBuffer );
+
+            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                task.Reads( clouds->mFrame )
+                    .Reads( clouds->mModels );
+
+                for ( const auto &volume: clouds->mVolumes ) {
+                    task.Reads( volume.mLighting );
                 }
+            }
 
-                builder.UseResource( geometryData.mSkinningBuffer, useMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, useMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() }; atmosphere && !contour ) {
+                task.Reads( atmosphere->mParameters )
+                    .Reads( atmosphere->mTransmittance );
+            }
 
-                builder.UseResource( prePassData.mClusterBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( prePassData.mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            if ( refraction ) {
+                task.Reads( FGPipelineStage::eVertexShader, layer.mFrame )
+                    .Reads( layer.mFrame );
+            }
 
-                if ( const auto *clouds{ blackboard.TryGet<CloudsModuleInfo>() } ) {
-                    builder.UseResource( clouds->mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds->mModels, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            task.ColorAttachment( refraction ? layer.mColor : subsurface ? graph.GetData<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage );
 
-                    for ( const auto &volume: clouds->mVolumes ) {
-                        builder.UseResource( volume.mLighting, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
+            if ( subsurface ) {
+                const auto &sss{ graph.GetData<SubsurfaceScatteringInfo>() };
+
+                for ( auto target: { sss.mSpecular, sss.mAmbient, sss.mIdentityDepth } ) {
+                    task.ColorAttachment( target );
                 }
+            }
 
-                if ( const auto *atmosphere{ blackboard.TryGet<AtmosphereModuleInfo>() }; atmosphere && !contour ) {
-                    builder.UseResource( atmosphere->mParameters, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( atmosphere->mTransmittance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            if ( captureReflections ) {
+                const auto &reflections{ graph.GetData<IndirectLightingModuleInfo>() };
+                task.ColorAttachment( reflections.mRasterSurfaceResponse )
+                    .ColorAttachment( reflections.mRasterEnvironmentSpecular );
+            }
+
+            task.Uses( FGPipelineStage::eDepthTarget, refraction ? layer.mDepth : subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage, !refraction && ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+
+            task.Reads( graph.GetData<SheenModuleInfo>().mAlbedo )
+                .Reads( finalCompData.mBrdfColorTarget )
+                .Reads( finalCompData.mPrefilterCubeRT )
+                .Reads( finalCompData.mIrradianceCubeRT )
+                .Reads( finalCompData.mAtmospherePrefilter );
+
+            task.Reads( graph.GetData<PostProcessModuleInfo>().mScreenSpaceAoTarget );
+
+            if ( graph.Exists<RayTracingInfo>() ) {
+                const auto &ray{ graph.GetData<RayTracingInfo>() };
+                task.Reads( ray.mDirect )
+                    .Reads( ray.mIndirect )
+                    .Reads( ray.mAmbientOcclusion );
+            }
+
+            // Shadow mapping stuff here
+            if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+                task.Reads( volumes->mData );
+            }
+
+            if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() }; fog && transparent ) {
+                task.Reads( fog->mFrame )
+                    .Reads( fog->mRadiance )
+                    .Reads( fog->mTransmittance );
+            }
+
+            task.Reads( shadowMapData.mRecordsBuffer );
+
+            for ( const auto &map: shadowMapData.mMaps ) {
+                if ( map.mHandle != 0 ) {
+                    task.Reads( map );
                 }
+            }
 
-                if ( refraction ) {
-                    builder.UseResource( layer.mFrame, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                    builder.UseResource( layer.mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            for ( const auto receiver: shadowMapData.mGrassReceiverData ) {
+                if ( receiver.mHandle ) {
+                    task.Reads( receiver );
                 }
-                builder.UseResource( refraction ? layer.mColor : subsurface ? blackboard.Get<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            }
 
-                if ( subsurface ) {
-                    const auto &sss{ blackboard.Get<SubsurfaceScatteringInfo>() };
-
-                    for ( auto target: { sss.mSpecular, sss.mAmbient, sss.mIdentityDepth } ) {
-                        builder.UseResource( target, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                    }
+            for ( const auto visibility: shadowMapData.mDirectionalVisibility ) {
+                if ( visibility.mHandle ) {
+                    task.Reads( visibility );
                 }
+            }
 
-                if ( captureReflections ) {
-                    const auto &reflections{ blackboard.Get<IndirectLightingModuleInfo>() };
-                    builder.UseResource( reflections.mRasterSurfaceResponse, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                    builder.UseResource( reflections.mRasterEnvironmentSpecular, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                }
+            if ( shadowMapData.mVisibilityDepth.mHandle ) {
+                task.Reads( shadowMapData.mVisibilityDepth );
+            }
 
-                builder.UseResource( refraction ? layer.mDepth : subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
-                    FGPipelineStage::eDepthTarget, !refraction && ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ?
-                    FGResourceAccess::eRead : FGResourceAccess::eWrite );
+            graph.AddTask( task.Executes( [this, pipelines, transparent, subsurface, contour, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
+                const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
 
-                builder.UseResource( blackboard.Get<SheenModuleInfo>().mAlbedo, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( finalCompData.mBrdfColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( finalCompData.mPrefilterCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( finalCompData.mIrradianceCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( finalCompData.mAtmospherePrefilter, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
-
-                if ( useMeshShaders ) {
-                    UseGeometryMeshDraws( builder, geometryData, geometryData.mMeshDraws, geometryData.mIndirectBuffer, contour );
-                }
-                else if ( !refraction && geometryData.mIndirectCountBuffer.mHandle ) {
-                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                else {
-                    builder.UseResource( refraction ? layer.mDrawCommands : geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-
-                builder.UseResource( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-
-                if ( blackboard.Contains<RayTracingInfo>() ) {
-                    const auto &ray{ blackboard.Get<RayTracingInfo>() };
-                    builder.UseResource( ray.mDirect, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( ray.mIndirect, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( ray.mAmbientOcclusion, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-
-                // Shadow mapping stuff here
-                if ( const auto *volumes{ blackboard.TryGet<VolumeModuleInfo>() } ) {
-                    builder.UseResource( volumes->mData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                if ( const auto *fog{ blackboard.TryGet<FogModuleInfo>() }; fog && transparent ) {
-                    builder.UseResource( fog->mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( fog->mRadiance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( fog->mTransmittance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-
-                builder.UseResource( shadowMapData.mRecordsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-
-                for ( const auto &map: shadowMapData.mMaps ) {
-                    if ( map.mHandle != 0 ) {
-                        builder.UseResource( map, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                }
-
-                for ( const auto receiver: shadowMapData.mGrassReceiverData ) {
-                    if ( receiver.mHandle ) {
-                        builder.UseResource( receiver, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                }
-
-                for ( const auto visibility: shadowMapData.mDirectionalVisibility ) {
-                    if ( visibility.mHandle ) {
-                        builder.UseResource( visibility, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                }
-
-                if ( shadowMapData.mVisibilityDepth.mHandle ) {
-                    builder.UseResource( shadowMapData.mVisibilityDepth, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-            },
-            [this, pipeline, orderedPipeline, transparent, subsurface, contour, captureReflections, refraction, refractionIndex, layer, useMeshShaders]( CommandContext &ctx, core::Blackboard &blackboard ) -> void {
-                if ( contour && !mGeometryManagement->HasStylizedContours() ) {
+                if ( contour && !scene.mHasStylizedContours ) {
                     return;
                 }
 
                 const auto &shadowMapData{ blackboard.Get<ShadowMapInfo>() };
                 const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
                 const auto &prePassData{ blackboard.Get<PrepassModuleInfo>() };
-                const auto &geometryData{ blackboard.Get<GeometryCullModuleInfo>() };
                 auto &finalCompData{ blackboard.Get<GeomShadingModuleInfo>() };
 
                 finalCompData.mExposure = mExposure;
                 finalCompData.mGamma = mGamma;
 
+                // Matches PBR_Shading_Vert / _TaskMesh / _Frag DrawParams.
                 struct DrawParams {
-                    SPointer mAttributes{};
-                    SPointer mSkinningBuffer{};
-                    SPointer mGeometryBuffer{};
+                    SPointer mScene{};
+                    SPointer mInstances{};
                     SPointer mCameraBuffer{};
 
                     SPointer mMaterialsBuffer{};
@@ -1446,15 +1397,12 @@ namespace mikoto::renderer {
                     core::u32 mShadowInfoBufferID{};
                     core::u32 mShadowRecordCount{};
                 } params{
-                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
-                    .mSkinningBuffer = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
-                    .mGeometryBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
-                    .mCameraBuffer = refraction ? ctx.GetDeviceBufferAddress( layer.mFrame ) + sizeof( core::float4 ) : ctx.GetDeviceBufferAddress( cameraData.mCameraData ),
+                    .mCameraBuffer = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) : ctx.GetAddress( cameraData.mCameraData ),
 
-                    .mMaterialsBuffer = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
+                    .mMaterialsBuffer = ctx.GetAddress( scene.mMaterialBuffer ),
 
-                    .mClusterBuffer = ctx.GetDeviceBufferAddress( prePassData.mClusterBuffer ),
-                    .mLightsBuffer = ctx.GetDeviceBufferAddress( prePassData.mLightsBuffer ),
+                    .mClusterBuffer = ctx.GetAddress( prePassData.mClusterBuffer ),
+                    .mLightsBuffer = ctx.GetAddress( prePassData.mLightsBuffer ),
 
                     .mGridSize1 = { prePassData.mGridSize[0], prePassData.mGridSize[1] },
                     .mGridSizeZ = prePassData.mGridSize[2],
@@ -1462,14 +1410,15 @@ namespace mikoto::renderer {
                     .mClusterBufferSize = prePassData.mClusterCount,
                     .mSsaoIntensity = mSsaoIntensity,
 
-                    .mSsaoTextureID = mEnableSsao && !transparent && !refraction ? ctx.PushSRV( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget ) : 0xFFFFFFFFu,
+                    .mSsaoTextureID = mEnableSsao && !transparent && !refraction ? ctx.GetSRV( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget ) |
+                        ( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoHasBentNormals ? kAoBentNormalBit : 0u ) : 0xFFFFFFFFu,
 
-                    .mBrdfColorTargetID = ctx.PushSRV( finalCompData.mBrdfColorTarget ),
-                    .mPrefilterCubeRtID = ctx.PushSRV( mAtmosphereEnabled ? finalCompData.mAtmospherePrefilter : finalCompData.mPrefilterCubeRT ),
-                    .mIrradianceCubeRtID = ctx.PushSRV( finalCompData.mIrradianceCubeRT ),
+                    .mBrdfColorTargetID = ctx.GetSRV( finalCompData.mBrdfColorTarget ),
+                    .mPrefilterCubeRtID = ctx.GetSRV( mAtmosphereEnabled ? finalCompData.mAtmospherePrefilter : finalCompData.mPrefilterCubeRT ),
+                    .mIrradianceCubeRtID = ctx.GetSRV( finalCompData.mIrradianceCubeRT ),
 
-                    .mSamplerCubeID = ctx.PushSampler( finalCompData.mSkyboxCubeSampler ),
-                    .mSamplerBasicID = ctx.PushSampler( geometryData.mMaterialSampler ),
+                    .mSamplerCubeID = ctx.GetSampler( finalCompData.mSkyboxCubeSampler ),
+                    .mSamplerBasicID = ctx.GetSampler( scene.mMaterialSampler ),
 
                     .mActiveLightCount = prePassData.mActiveLightCount,
                     .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? 8u : mPrefilterMipLevels ) |
@@ -1477,7 +1426,7 @@ namespace mikoto::renderer {
                     .mScaleIblAmbient = mAbientScale,
                     // Camera clear flags control the visible background only.
                     // An environment still lights/reflects on objects over a solid color.
-                    .mShadowInfoBufferID = ctx.PushSRV( shadowMapData.mRecordsBuffer ),
+                    .mShadowInfoBufferID = ctx.GetSRV( shadowMapData.mRecordsBuffer ),
                     .mShadowRecordCount = shadowMapData.mRecordCount
                 };
 
@@ -1486,16 +1435,16 @@ namespace mikoto::renderer {
 
                     if ( ray.mTraceOutputsReady && ray.mAmbientOcclusionEnabled ) {
                         // PBRT's visibility estimate replaces SSAO for IBL; transport GI stays untouched.
-                        params.mSsaoTextureID = ctx.PushSRV( ray.mAmbientOcclusion );
+                        params.mSsaoTextureID = ctx.GetSRV( ray.mAmbientOcclusion );
                         params.mSsaoIntensity = 1.0f;
                     }
 
                     if ( ray.mTraceOutputsReady && ray.mShadowsEnabled ) {
-                        params.mRayDirect = ctx.PushSRV( ray.mDirect );
+                        params.mRayDirect = ctx.GetSRV( ray.mDirect );
                     }
 
                     if ( ray.mTraceOutputsReady && ( ray.mReflectionsEnabled || ray.mGlobalIlluminationEnabled ) ) {
-                        params.mRayIndirect = ctx.PushSRV( ray.mIndirect );
+                        params.mRayIndirect = ctx.GetSRV( ray.mIndirect );
                         params.mPrefilterMipLevelsAndSkybox |= ( ray.mReflectionsEnabled ? 0x20000000u : 0u ) |
                                                                ( ray.mGlobalIlluminationEnabled ? 0x40000000u : 0u );
                     }
@@ -1514,10 +1463,8 @@ namespace mikoto::renderer {
                     // Bit 27 selects the clipped pass. Its auxiliary descriptor
                     // replaces ray-indirect lighting; all RT lighting is disabled.
                     params.mPrefilterMipLevelsAndSkybox |= 1u << 27;
-                    params.mRayIndirect = ctx.PushSRV( layer.mFrame );
+                    params.mRayIndirect = ctx.GetSRV( layer.mFrame );
                 }
-                ctx.PushConstants( params );
-
                 rhi::LoadOp colorLoadOp{ renderer::rhi::LoadOp::eClear };
 
                 if ( !refraction && !subsurface && ( contour || transparent || mBackgroundType != SceneBackgroundType::eClearColor ) ) {
@@ -1552,50 +1499,286 @@ namespace mikoto::renderer {
 
                 ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-                ctx.BindPipeline( pipeline );
+                // The transparent pass blends BLEND meshes in this view's back-to-front order. Every
+                // other pass also visits BLEND meshes: opaque shading keeps their alpha-one pixels.
+                const auto classes{ transparent ? eastl::array{ GeometryClass::eBlend, GeometryClass::eBlend, GeometryClass::eBlend } :
+                                                  eastl::array{ GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } };
+                const auto classCount{ transparent ? 1u : 3u };
 
-                const auto firstDraw{ transparent ? geometryData.mOpaqueDrawCount : 0u };
-                const auto countIndex{ transparent ? kGeometryTransparentCount : kGeometryAllCount };
-                // Compaction keeps a separate transparent stream at the original
-                // total draw count, independent of the GPU-visible opaque count.
-                if ( useMeshShaders ) {
-                    const auto &stream{ geometryData.mMeshDraws };
-                    const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
-                    // Mesh/task pipelines share a record pointer in push slot zero;
-                    // fragment shaders do not read either swapped address slot.
-                    params.mGeometryBuffer = params.mAttributes;
-                    auto boundPipeline{ pipeline };
-                    for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
-                        if ( stream.mRecords[record].mDrawIndex < firstDraw ) {
-                            continue;
-                        }
-                        const auto &draw{ stream.mRecords[record] };
-                        const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ? orderedPipeline : pipeline };
-                        if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
-                            ctx.BindPipeline( selectedPipeline );
-                            boundPipeline = selectedPipeline;
-                        }
-                        const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
-                        params.mAttributes = records + offset;
-                        ctx.PushConstants( params );
-                        ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset + ( contour ? kGeometryMeshDirectArgumentsOffset : 0 ) ) );
+                if ( refraction ) {
+                    const auto &views{ *blackboard.Get<WaterRefractionInfo>().mViews };
+                    params.mScene = ctx.GetAddress( scene.mSceneBuffer );
+                    params.mInstances = views.GetInstanceList( ctx, layer.mView );
+
+                    ctx.Bind( pipelines.mVertex );
+                    ctx.SetParameters( params );
+
+                    for ( core::u32 index{}; index < classCount; ++index ) {
+                        views.Draw( ctx, scene, layer.mView, classes[index] );
                     }
                 }
                 else {
-                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                        .SetIndexBuffer( geometryData.mIndexBuffer )
-                        .SetBuffer( refraction ? layer.mDrawCommands : geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                        .SetCountBuffer( refraction ? FGBufferHandle{} : geometryData.mIndirectCountBuffer )
-                        .SetCountOffset( countIndex * sizeof( core::u32 ) )
-                        .SetFirstDraw( transparent && geometryData.mIndirectCountBuffer.mHandle ? geometryData.mDrawCount : firstDraw )
-                        .SetDrawCount( refraction ? core::as<core::u32>( blackboard.Get<WaterRefractionInfo>().mLayers[refractionIndex].mDraws.size() ) : geometryData.mDrawCount - firstDraw ) );
+                    const auto &view{ blackboard.Get<GeometryViewInfo>() };
+                    const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
+
+                    for ( core::u32 index{}; index < classCount; ++index ) {
+                        RecordGeometryClass( ctx, scene, view, addresses, GeometryStream::eFinal, classes[index], pipelines, params );
+                    }
                 }
 
                 ctx.EndRender();
-            } );
+            } ) );
+        }
+    }
+
+    auto GeometryShadingModule::IsVisibilityShadingEnabled( const FrameGraph &graph ) const -> bool {
+        // MSAA keeps the raster pass: it resolves per-sample coverage the IDs do not hold.
+        return mMultisampling == renderer::rhi::Multisampling::eMsaaX1 &&
+               graph.GetData<PrepassModuleInfo>().mVisibilityBufferEnabled;
+    }
+
+    auto GeometryShadingModule::RegisterVisibilityShadingPass( FrameGraph &graph, bool captureReflections ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+        auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
+
+        // Everything in the raster DrawParams that is not a descriptor index.
+        // Matches PbrVisibilityFrame in PBR_ShadingVisibility_Comp.slang; the
+        // field order keeps std430 and scalar layouts identical.
+        struct PbrVisibilityFrame {
+            core::u64 mScene{};
+            core::u64 mCamera{};
+            core::u64 mMaterials{};
+            core::u64 mCluster{};
+            core::u64 mLights{};
+            core::u64 mPadding2{};
+            core::float4 mClearColor{};
+            core::float2 mGridSize1{};
+            core::f32 mGridSizeZ{};
+            core::u32 mClusterBufferSize{};
+            core::f32 mSsaoIntensity{};
+            core::u32 mActiveLightCount{};
+            core::u32 mPrefilterMipLevelsAndSkybox{};
+            core::f32 mScaleIblAmbient{ 1.0f };
+            core::u32 mShadowRecordCount{};
+            core::u32 mClearBackground{};
+            core::u32 mPadding0{};
+            core::u32 mPadding1{};
+        };
+
+        info.mVisibilityShadingPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "PBR_ShadingVisibility_Pipeline" )
+            .SetPipelineType( renderer::rhi::PipelineType::eCompute )
+            .PushShader( "PBR_ShadingVisibility_Comp.slang", FGStageType::eCompute ) );
+
+        info.mVisibilityShadingFrame = graph.Create( FGBufferDescription{}
+            .SetName( "PBR_VisibilityFrame" )
+            .SetSizeBytes( sizeof( PbrVisibilityFrame ) )
+            .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
+            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest ) );
+
+        // Plain draw state goes through a buffer: the 128-byte raster push block
+        // cannot also carry the visibility-buffer bindings.
+        graph.AddTask( FGTask::Transfer( "PBR_VisibilityFrame" )
+            .CopyDestination( graph.GetData<GeomShadingModuleInfo>().mVisibilityShadingFrame )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &blackboard ) -> void {
+                const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
+                const auto &prePassData{ blackboard.Get<PrepassModuleInfo>() };
+                const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+                const auto &shadowMapData{ blackboard.Get<ShadowMapInfo>() };
+
+                PbrVisibilityFrame frame{
+                    .mScene = ctx.GetAddress( scene.mSceneBuffer ),
+                    .mCamera = ctx.GetAddress( cameraData.mCameraData ),
+                    .mMaterials = ctx.GetAddress( scene.mMaterialBuffer ),
+                    .mCluster = ctx.GetAddress( prePassData.mClusterBuffer ),
+                    .mLights = ctx.GetAddress( prePassData.mLightsBuffer ),
+                    .mClearColor = { mClearColor.mR, mClearColor.mG, mClearColor.mB, mClearColor.mA },
+                    .mGridSize1 = { prePassData.mGridSize[0], prePassData.mGridSize[1] },
+                    .mGridSizeZ = prePassData.mGridSize[2],
+                    .mClusterBufferSize = prePassData.mClusterCount,
+                    .mSsaoIntensity = mSsaoIntensity,
+                    .mActiveLightCount = prePassData.mActiveLightCount,
+                    .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? 8u : mPrefilterMipLevels ) |
+                                                    ( mEnvironmentLightingEnabled && ( mAtmosphereEnabled || !mSkyboxMaterial.IsEmpty() ) ? 0x80000000u : 0u ),
+                    .mScaleIblAmbient = mAbientScale,
+                    .mShadowRecordCount = shadowMapData.mRecordCount,
+                    .mClearBackground = mBackgroundType == SceneBackgroundType::eClearColor ? 1u : 0u,
+                };
+
+                // Same ray-traced lighting selection as the raster pass.
+                if ( blackboard.Contains<RayTracingInfo>() ) {
+                    const auto &ray{ blackboard.Get<RayTracingInfo>() };
+
+                    if ( ray.mTraceOutputsReady && ray.mAmbientOcclusionEnabled ) {
+                        frame.mSsaoIntensity = 1.0f;
+                    }
+
+                    if ( ray.mTraceOutputsReady && ( ray.mReflectionsEnabled || ray.mGlobalIlluminationEnabled ) ) {
+                        frame.mPrefilterMipLevelsAndSkybox |= ( ray.mReflectionsEnabled ? 0x20000000u : 0u ) |
+                                                              ( ray.mGlobalIlluminationEnabled ? 0x40000000u : 0u );
+                    }
+                }
+
+                ctx.UploadValue( blackboard.Get<GeomShadingModuleInfo>().mVisibilityShadingFrame, 0, frame );
+            } ) );
+
+        {
+            const auto &shadowMapData{ graph.GetData<ShadowMapInfo>() };
+            const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
+            const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
+            const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+            const auto &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
+
+            auto task{ FGTask::Compute( "PBR_Radiance" ) };
+
+            task.Reads( finalCompData.mVisibilityShadingFrame )
+                .Reads( prePassData.mVisibilityTarget )
+                .Reads( prePassData.mPrepassDepthTarget )
+                .Writes( finalCompData.mRasterColorImage );
+
+            if ( captureReflections ) {
+                const auto &reflections{ graph.GetData<IndirectLightingModuleInfo>() };
+                task.Writes( reflections.mRasterSurfaceResponse )
+                    .Writes( reflections.mRasterEnvironmentSpecular );
+            }
+
+            // The pass re-fetches each pixel's triangle: scene tables plus its indices.
+            UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
+
+            for ( const auto buffer: { cameraData.mCameraData, scene.mIndexBuffer, prePassData.mClusterBuffer,
+                      prePassData.mLightsBuffer, shadowMapData.mRecordsBuffer } ) {
+                task.Reads( buffer );
+            }
+
+            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                task.Reads( clouds->mFrame )
+                    .Reads( clouds->mModels );
+
+                for ( const auto &volume: clouds->mVolumes ) {
+                    task.Reads( volume.mLighting );
+                }
+            }
+
+            if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() } ) {
+                task.Reads( atmosphere->mParameters )
+                    .Reads( atmosphere->mTransmittance );
+            }
+
+            for ( const auto texture: { graph.GetData<SheenModuleInfo>().mAlbedo, finalCompData.mBrdfColorTarget,
+                      finalCompData.mPrefilterCubeRT, finalCompData.mIrradianceCubeRT, finalCompData.mAtmospherePrefilter,
+                      graph.GetData<PostProcessModuleInfo>().mScreenSpaceAoTarget } ) {
+                task.Reads( texture );
+            }
+
+            if ( graph.Exists<RayTracingInfo>() ) {
+                const auto &ray{ graph.GetData<RayTracingInfo>() };
+                task.Reads( ray.mDirect )
+                    .Reads( ray.mIndirect )
+                    .Reads( ray.mAmbientOcclusion );
+            }
+
+            if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+                task.Reads( volumes->mData );
+            }
+
+            for ( const auto &map: shadowMapData.mMaps ) {
+                if ( map.mHandle != 0 ) {
+                    task.Reads( map );
+                }
+            }
+
+            for ( const auto receiver: shadowMapData.mGrassReceiverData ) {
+                if ( receiver.mHandle ) {
+                    task.Reads( receiver );
+                }
+            }
+
+            for ( const auto visibility: shadowMapData.mDirectionalVisibility ) {
+                if ( visibility.mHandle ) {
+                    task.Reads( visibility );
+                }
+            }
+
+            if ( shadowMapData.mVisibilityDepth.mHandle ) {
+                task.Reads( shadowMapData.mVisibilityDepth );
+            }
+
+            graph.AddTask( task.Executes( [this, captureReflections]( ComputeContext &ctx, core::Blackboard &blackboard ) -> void {
+                const auto &shadowMapData{ blackboard.Get<ShadowMapInfo>() };
+                const auto &prePassData{ blackboard.Get<PrepassModuleInfo>() };
+                const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+                auto &finalCompData{ blackboard.Get<GeomShadingModuleInfo>() };
+
+                finalCompData.mExposure = mExposure;
+                finalCompData.mGamma = mGamma;
+
+                constexpr core::u32 kInvalidIndex{ 0xffffffffu };
+
+                struct Parameters {
+                    core::u64 mFrame{};
+                    core::u32 mRayIndirect{ kInvalidIndex };
+                    core::u32 mSsaoTextureID{ kInvalidIndex };
+                    core::u32 mBrdfColorTargetID{};
+                    core::u32 mPrefilterCubeRtID{};
+                    core::u32 mIrradianceCubeRtID{};
+                    core::u32 mSamplerCubeID{};
+                    core::u32 mSamplerBasicID{};
+                    core::u32 mRayDirect{ kInvalidIndex };
+                    core::u32 mShadowInfoBufferID{};
+                    core::u32 mVisibility{};
+                    core::u32 mDepth{};
+                    core::u32 mColor{};
+                    core::u32 mSurfaceResponse{ kInvalidIndex };
+                    core::u32 mEnvironmentSpecular{ kInvalidIndex };
+                } parameters{
+                    .mFrame = ctx.GetAddress( finalCompData.mVisibilityShadingFrame ),
+                    .mSsaoTextureID = mEnableSsao ? ctx.GetSRV( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget ) : kInvalidIndex,
+                    .mBrdfColorTargetID = ctx.GetSRV( finalCompData.mBrdfColorTarget ),
+                    .mPrefilterCubeRtID = ctx.GetSRV( mAtmosphereEnabled ? finalCompData.mAtmospherePrefilter : finalCompData.mPrefilterCubeRT ),
+                    .mIrradianceCubeRtID = ctx.GetSRV( finalCompData.mIrradianceCubeRT ),
+                    .mSamplerCubeID = ctx.GetSampler( finalCompData.mSkyboxCubeSampler ),
+                    .mSamplerBasicID = ctx.GetSampler( scene.mMaterialSampler ),
+                    .mShadowInfoBufferID = ctx.GetSRV( shadowMapData.mRecordsBuffer ),
+                    .mVisibility = ctx.GetSRV( prePassData.mVisibilityTarget ),
+                    .mDepth = ctx.GetSRV( prePassData.mPrepassDepthTarget ),
+                    .mColor = ctx.GetUAV( finalCompData.mRasterColorImage ),
+                };
+
+                // Same ray-traced lighting selection as the raster pass.
+                if ( blackboard.Contains<RayTracingInfo>() ) {
+                    const auto &ray{ blackboard.Get<RayTracingInfo>() };
+
+                    if ( ray.mTraceOutputsReady && ray.mAmbientOcclusionEnabled ) {
+                        parameters.mSsaoTextureID = ctx.GetSRV( ray.mAmbientOcclusion );
+                    }
+
+                    if ( ray.mTraceOutputsReady && ray.mShadowsEnabled ) {
+                        parameters.mRayDirect = ctx.GetSRV( ray.mDirect );
+                    }
+
+                    if ( ray.mTraceOutputsReady && ( ray.mReflectionsEnabled || ray.mGlobalIlluminationEnabled ) ) {
+                        parameters.mRayIndirect = ctx.GetSRV( ray.mIndirect );
+                    }
+                }
+
+                if ( captureReflections ) {
+                    const auto &reflections{ blackboard.Get<IndirectLightingModuleInfo>() };
+                    parameters.mSurfaceResponse = ctx.GetUAV( reflections.mRasterSurfaceResponse );
+                    parameters.mEnvironmentSpecular = ctx.GetUAV( reflections.mRasterEnvironmentSpecular );
+                }
+
+                const auto dimensions{ InferDimensions( mResolution ) };
+                const core::u32 width{ core::as<core::u32>( dimensions.first ) };
+                const core::u32 height{ core::as<core::u32>( dimensions.second ) };
+
+                ctx.Bind( finalCompData.mVisibilityShadingPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
+            } ) );
+        }
     }
 
     auto GeometryShadingModule::RegisterResolve( FrameGraph &graph, bool transparent ) -> void {
@@ -1603,17 +1786,17 @@ namespace mikoto::renderer {
             return;
         }
 
-        graph.RegisterPass<GeomShadingModuleInfo>(
-            transparent ? "Shading_Transparent_MSAA_Resolve" : "Shading_MSAA_Resolve",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, GeomShadingModuleInfo &info ) {
-                builder.UseResource( info.mRasterColorImage, FGPipelineStage::eResolve, FGResourceAccess::eRead );
-                builder.UseResource( info.mColorImage, FGPipelineStage::eResolve, FGResourceAccess::eWrite );
-            },
-            []( CommandContext &ctx, core::Blackboard &b ) {
-                const auto &info{ b.Get<GeomShadingModuleInfo>() };
-                ctx.ResolveTexture( info.mRasterColorImage, info.mColorImage );
-            } );
+        {
+            auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
+
+            graph.AddTask( FGTask::Transfer( transparent ? "Shading_Transparent_MSAA_Resolve" : "Shading_MSAA_Resolve" )
+                .Reads( FGPipelineStage::eResolve, info.mRasterColorImage )
+                .Writes( FGPipelineStage::eResolve, info.mColorImage )
+                .Executes( []( TransferContext &ctx, core::Blackboard &b ) {
+                    const auto &info{ b.Get<GeomShadingModuleInfo>() };
+                    ctx.Resolve( info.mRasterColorImage, info.mColorImage );
+                } ) );
+        }
     }
 
     auto GeometryShadingModule::RegisterWireframe( FrameGraph &graph ) -> void {
@@ -1661,64 +1844,47 @@ namespace mikoto::renderer {
         info.mOutputMergePipeline = graph.Create( outputMergeWireframePipelineBuilder );
 
         // Hardware wireframe
-        graph.RegisterPass(
-            "WireframePass",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &wireframeData{ blackboard.Get<WireframeData>() };
-                const auto &prePassData{ blackboard.Get<PrepassModuleInfo>() };
-                const auto &cameraPassData{ blackboard.Get<CameraModuleInfo>() };
-                const auto &geometryData{ blackboard.Get<GeometryCullModuleInfo>() };
-                const auto &finalCompData{ blackboard.Get<GeomShadingModuleInfo>() };
+        {
+            const auto &wireframeData{ graph.GetData<WireframeData>() };
+            const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
+            const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
+            const auto &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
 
-                builder.UseResource( wireframeData.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            auto task{ FGTask::Raster( "WireframePass" ) };
 
-                builder.UseResource( finalCompData.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            task.ColorAttachment( wireframeData.mColorImage );
 
-                builder.UseResource( prePassData.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
+            task.ColorAttachment( finalCompData.mColorImage );
 
-                builder.UseResource( cameraPassData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            task.DepthAttachment( prePassData.mPrepassDepthTarget, FGResourceAccess::eRead );
 
-                builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            task.Reads( FGPipelineStage::eVertexShader, cameraPassData.mCameraData );
 
-                builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            // Vertex path only: the final stream keeps vertex lists for every class.
+            UseGeometryDraws( task, graph.GetData<GeometrySceneInfo>(), graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
 
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
-
-                if ( geometryData.mIndirectCountBuffer.mHandle ) {
-                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                else {
-                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
+            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) -> void {
                 const auto &wireframeData{ b.Get<WireframeData>() };
                 const auto &finalCompData{ b.Get<GeomShadingModuleInfo>() };
                 const auto &prePassData{ b.Get<PrepassModuleInfo>() };
                 const auto &cameraPassData{ b.Get<CameraModuleInfo>() };
-                const auto &geometryData{ b.Get<GeometryCullModuleInfo>() };
+                const auto &scene{ b.Get<GeometrySceneInfo>() };
+                const auto &view{ b.Get<GeometryViewInfo>() };
 
+                // Matches Wireframe_Vert DrawParams.
                 struct DrawParams {
-                    SPointer mGeometryBuffer{};
-                    SPointer mSkinningBuffer{};
-                    SPointer mAttributes{};
+                    SPointer mScene{};
+                    SPointer mInstances{};
 
                     SPointer mCameraBuffer{};
+                    SPointer mPadding{};
 
                     core::float4 mLineColor{ .0f, .0f, .0f, 1.0f };
                 } params{
-                    .mGeometryBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
-                    .mSkinningBuffer = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
-
-                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
-                    .mCameraBuffer = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData )
+                    .mCameraBuffer = ctx.GetAddress( cameraPassData.mCameraData )
                 };
 
-                ctx.PushConstants( params );
+                const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
 
                 const auto dimensions{ InferDimensions( mResolution ) };
                 const auto drawWireframe{ [&]( FGTextureHandle target, FGPipelineHandle pipeline, renderer::rhi::LoadOp loadOp ) {
@@ -1728,19 +1894,16 @@ namespace mikoto::renderer {
                         .AddRenderTarget( target, renderer::rhi::kColorWhite, loadOp ) };
                     ctx.BeginRender( graphicsState );
 
-                    ctx.SetViewportState( renderer::rhi::ViewportState{}
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
                             .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ),
                                 core::as<core::f32>( dimensions.second ) ) ) );
 
-                    ctx.SetPolygonLineWidth( 1.0f );
-                    ctx.BindPipeline( pipeline );
+                    ctx.SetLineWidth( 1.0f );
 
-                    ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                        .SetIndexBuffer( geometryData.mIndexBuffer )
-                        .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                        .SetCountBuffer( geometryData.mIndirectCountBuffer )
-                        .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
-                        .SetDrawCount( geometryData.mDrawCount ) );
+                    for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                        RecordGeometryClass( ctx, scene, view, addresses, GeometryStream::eFinal, geometryClass,
+                            GeometryPipelines{ .mVertex = pipeline }, params );
+                    }
 
                     ctx.EndRender();
                 } };
@@ -1752,6 +1915,7 @@ namespace mikoto::renderer {
                 if ( mMergeWireframeToFinalImage ) {
                     drawWireframe( finalCompData.mColorImage, wireframeData.mOutputMergePipeline, renderer::rhi::LoadOp::eLoad );
                 }
-            } );
+            } ) );
+        }
     }
 }// namespace mikoto::renderer

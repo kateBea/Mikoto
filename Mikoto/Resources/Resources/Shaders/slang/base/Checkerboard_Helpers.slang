@@ -17,14 +17,22 @@
 
 #pragma once
 
-// Integrate a periodic alternating checker axis rather than selecting a single cell.
-// Differences of this integral yield average coverage over a finite pixel interval.
+// Antiderivative of the +-1 square wave of period 2 (a triangle wave):
+//
+//   I( x ) = 1 - | 1 - 2 frac( x / 2 ) |
+//
+// so the average over [ x - w/2, x + w/2 ] is ( I( x + w/2 ) - I( x - w/2 ) ) / w.
 float CheckerboardIntegral( float coordinate ) {
     return 1.0 - abs( 1.0 - 2.0 * frac( coordinate * 0.5 ) );
 }
 
-// Average one checker axis over its derivative-sized footprint. Very small footprints fall back
-// to the local cell evaluation.
+// One checker axis ( +-1 ) filtered over a footprint of w cells:
+//
+//   w < 1e-4       the exact cell sign
+//   w <= 0.125     the exact box average from the integral above
+//   w >= 1         0, the mean
+//   in between     blend towards the square wave's Fourier series ( 4 / pi ) sum( sin( k phi ) / k )
+//                  over the first four odd harmonics, each tapered by max( 1 - w k, 0 )
 float CheckerboardAxis( float coordinate, float footprint ) {
     // Flat faces have no footprint along their normal; averaging that axis
     // across a cell boundary would incorrectly turn the entire face grey.
@@ -37,6 +45,7 @@ float CheckerboardAxis( float coordinate, float footprint ) {
     if ( footprint <= 0.125 ) {
         return average;
     }
+
     if ( footprint >= 1.0 ) {
         return 0.0;
     }
@@ -50,11 +59,17 @@ float CheckerboardAxis( float coordinate, float footprint ) {
     float phase = 6.28318530718 * frac( coordinate * 0.5 );
     float4 weights = max( 1.0 - footprint * harmonics, 0.0 );
     float filtered = 1.27323954474 * dot( sin( phase * harmonics ), weights / harmonics );
+
     return lerp( average, filtered, smoothstep( 0.125, 0.25, footprint ) );
 }
 
-// Combine filtered checker axes into the two-color pattern. As cells become subpixel, the
-// result converges toward their average instead of generating distant bands.
+// Two-colour checker on a 3D surface. Each face orientation uses the product of its two
+// in-plane axes, blended by normalized |n|^4 weights:
+//
+//   parity = sum_i w_i ( a_j a_k ) contrast_i,   colour = lerp( A, B, 0.5 - 0.5 parity )
+//
+// contrast_i fades the pattern as the combined footprint of its two axes approaches a cell, so
+// subpixel cells converge to their average instead of generating distant bands.
 float3 CheckerboardColor( float3 worldPosition, float3 worldFootprint, float3 worldNormal,
     float3 colorA, float4 colorBAndCellSize, float3 offset ) {
     float cellSize = max( colorBAndCellSize.w, 1e-4 );
@@ -71,6 +86,7 @@ float3 CheckerboardColor( float3 worldPosition, float3 worldFootprint, float3 wo
     weights *= weights;
     weights *= weights;
     weights /= max( weights.x + weights.y + weights.z, 1e-8 );
+
     // A checker multiplies two axes. On a diagonal view their frequencies add
     // along a screen pixel, so filtering each axis alone can still produce beats.
     // Use their combined footprint for the final contrast roll-off.

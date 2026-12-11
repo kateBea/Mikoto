@@ -38,7 +38,8 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
+#include <Application/RendererTools.hh>
 
 #include <Material/SkyboxMaterial.hh>
 
@@ -119,16 +120,11 @@ namespace mikoto::editor {
                 .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
                 .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
                 .Build() };
-        renderer->SetEditorOverlaysEnabled( false );
-        renderer->SetEnableSsao( false );
-        renderer->SetEnableInfiniteGrid( true );
-        renderer->SetSkyboxBlur( mBlur );
-        // The preview uses the convolved environment for its soft background;
-        // ordinary skybox mipmaps only reduce image resolution.
-        renderer->SetRenderBackground( renderer::SceneBackgroundType::ePrefilterMap );
+        EditRendererSettings( *renderer, []( renderer::SceneRenderSettings &settings ) {
+            settings.mSsaoEnabled = false;
+        } );
         entity->GetComponent<scene::ParticleSimulatorComponent>().SetSimulationMode( mMode );
         renderer->Initialize();
-        renderer->SetMainCamera( &mCamera );
         mRenderer = eastl::move( renderer );
     }
 
@@ -193,7 +189,7 @@ namespace mikoto::editor {
 
     auto ParticleSimulationPanel::OpenAsset( const filesystem::Path &path ) -> void {
         try {
-            const auto effect{ asset::AssetRegistryService::Get()->LoadAsset<asset::ParticleEffect>( path ) };
+            const auto effect{ asset::AssetRegistryService::Get()->LoadNow<asset::ParticleEffect>( path ).Get() };
             if ( !effect ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot load particle effect." );
             }
@@ -224,7 +220,7 @@ namespace mikoto::editor {
 
         if ( !path.IsEmpty() ) {
             const auto effect{ asset::ParticleEffectHandle::New( mEmitters ) };
-            asset::AssetRegistryService::Get()->SaveParticleEffect( *effect.GetPtr(), path );
+            asset::AssetRegistryService::Get()->Save( *effect.GetPtr(), path );
             mPath = path;
             mUnsaved = false;
         }
@@ -476,8 +472,20 @@ namespace mikoto::editor {
             mStep = false;
         }
 
-        mRenderer->PrepareWorld( mScene.get() );
-        mRenderer->Render( step );
+        // The preview uses the convolved environment for its soft background;
+        // ordinary skybox mipmaps only reduce image resolution.
+        auto look{ kDefaultViewLook };
+        look.mExposure = mExposure;
+        look.mSkyboxBlur = mBlur;
+        look.mClearFlags = scene::CameraClearFlags::eBlurredSkybox;
+        mCamera.SetLook( look );
+
+        EditRendererSettings( *mRenderer, [this]( renderer::SceneRenderSettings &settings ) {
+            settings.mView.mInfiniteGrid = mShowGrid;
+        } );
+
+        mRenderer->PrepareView( { .mWorld = mScene.get(), .mCamera = &mCamera } );
+        mRenderer->Render();
 
         if ( const auto output{ mRenderer->GetFinalImage() } ) {
             ImGui::GetWindowDrawList()->AddImage( imgui::ImGuiService::Get()->GetTextureID( output ), origin, { origin.x + width, origin.y + height } );
@@ -528,21 +536,14 @@ namespace mikoto::editor {
                     mElapsed = 0;
                 }
 
-                if ( imgui::CheckBox( ParticleControlRow( "particle_simulation_infinite_grid" ), mShowGrid ) ) {
-                    mRenderer->SetEnableInfiniteGrid( mShowGrid );
-                }
+                imgui::CheckBox( ParticleControlRow( "particle_simulation_infinite_grid" ), mShowGrid );
 
                 if ( imgui::CheckBox( ParticleControlRow( "particle_simulation_ground" ), mShowGround ) ) {
                     mScene->GetRegistry().get<scene::TagComponent>( mGround ).SetActive( mShowGround );
                 }
 
-                if ( imgui::widget::CircleSlider( ParticleControlRow( "particle_simulation_background_blur" ), &mBlur, 0, 6, "%.2f LOD" ) ) {
-                    mRenderer->SetSkyboxBlur( mBlur );
-                }
-
-                if ( imgui::widget::CircleSlider( ParticleControlRow( "particle_simulation_exposure" ), &mExposure, 0.1f, 4, "%.3f" ) ) {
-                    mRenderer->SetExposure( mExposure );
-                }
+                imgui::widget::CircleSlider( ParticleControlRow( "particle_simulation_background_blur" ), &mBlur, 0, 6, "%.2f LOD" );
+                imgui::widget::CircleSlider( ParticleControlRow( "particle_simulation_exposure" ), &mExposure, 0.1f, 4, "%.3f" );
 
                 imgui::widget::CircleSlider( ParticleControlRow( "particle_simulation_orbit_target_height" ), &mTargetHeight, 0, 10, "%.3f" );
                 ImGui::EndTable();
@@ -844,7 +845,16 @@ namespace mikoto::editor {
                     auto sky{ core::Ref<material::SkyboxMaterial>::New(
                         material::SkyboxMaterialDescription{}.SetEquirectangular( mEnvironmentTexture ) ) };
                     sky->SetAmbientScale( 1 );
-                    mRenderer->SetSkyboxMaterial( sky );
+
+                    // The preview world shows and is lit by this map.
+                    auto environments{ mScene->GetRegistry().view<scene::SkyboxMaterialComponent>() };
+
+                    if ( environments.empty() ) {
+                        mScene->CreateActor( "Preview environment" )->AddComponent<scene::SkyboxMaterialComponent>().SetMaterial( sky );
+                    }
+                    else {
+                        environments.get<scene::SkyboxMaterialComponent>( environments.front() ).SetMaterial( sky );
+                    }
                 }
 
                 DrawToolbar();

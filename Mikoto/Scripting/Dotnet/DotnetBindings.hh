@@ -80,7 +80,15 @@ namespace mikoto::scripting {
         static auto SetAudioPlayback( core::u64 session, core::u64 entity, core::f32 volume, core::f32 pitch, core::i32 playing ) -> core::i32;
         static auto GetVehicleVelocity( core::u64 session, core::u64 entity, ManagedVector3* output ) -> core::i32;
         static auto ResetVehiclePose( core::u64 session, core::u64 entity, const ManagedVector3* position, const ManagedVector3* rotation ) -> core::i32;
+
+        /** Adds a short-lived wind emitter to the callback scene's wind field (scene::WindEmitter). */
+        static auto AddWindEmitter( core::u64 session, core::u64 entity, core::u32 kind, const ManagedVector3* position,
+            core::f32 radius, const ManagedVector3* direction, core::f32 strength, core::f32 duration ) -> core::i32;
         static auto SetCanvasText( core::u64 session, core::u64 entity, core::u64 element, core::cstr text ) -> core::i32;
+
+        /** Sets a material parameter collection entry (a scalar entry takes X); see material::graph::SetCollectionFloats. */
+        static auto SetCollectionValue( core::cstr collection, core::cstr entry, const ManagedVector4* value ) -> core::i32;
+        static auto ClearCollectionValues() -> core::i32;
         static auto HasComponent( core::u64 session, core::u64 entity, ManagedComponentType type ) -> core::i32;
         static auto GetLightIntensity( core::u64 session, core::u64 entity, core::f32* output ) -> core::i32;
         static auto SetLightIntensity( core::u64 session, core::u64 entity, core::f32 value ) -> core::i32;

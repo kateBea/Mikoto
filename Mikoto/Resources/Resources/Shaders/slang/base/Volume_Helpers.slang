@@ -48,34 +48,43 @@ struct VolumeRecord {
 
 MKT_DECLARE_SAMPLERS volumeGraphSamplers;
 
+// Homogeneous and exponential-height media (profiles 0 and 1) have closed-form optical depth,
+// unless a material graph drives their density or opacity.
 bool IsAnalyticVolume( VolumeRecord medium ) {
     return medium.mFlags.y <= 1 && ( medium.mGraph.mConnectedMask & ( GraphDensity | GraphOpacity ) ) == 0;
 }
 
+// Evaluate the medium's material graph at a point, with the local XZ as UV.
 MaterialGraphResult GetVolumeGraph( VolumeRecord medium, float3 position, float density, uint outputs ) {
     float3 local = mul( medium.mWorldToLocal, float4( position, 1 ) ).xyz + .5;
     MaterialGraphInputs input = GetMaterialGraphInputs( local.xz, position, float3( 0, 1, 0 ), float4( 1 ) );
     input.mDensity = density;
+
     return EvaluateMaterialGraph( medium.mGraph, input, volumeGraphSamplers[medium.mGraphOptions.x], outputs );
 }
 
+// Scattering coefficient at a point: sigma_s * lerp( 1, gradient( density ), strength ) * graph colour.
+// Both tints are clamped to [0, 1], so they only ever lower sigma_s below the extinction majorant.
 float3 GetVolumeScattering( VolumeRecord medium, float3 position, float density ) {
     float3 scattering = medium.mScatteringPhase.xyz;
+
     if ( medium.mColorGradient.mOptions.x != 0 ) {
         float coordinate = GetColorGradientCoordinate( medium.mColorGradient, 0.0, position, 0.0, density, 0.0, 0.0 );
         float3 tint = saturate( EvaluateColorGradient( medium.mColorGradient, coordinate ).rgb );
         scattering *= lerp( float3( 1 ), tint, medium.mColorGradient.mRange.z );
     }
+
     MaterialGraphResult graph = GetVolumeGraph( medium, position, density, GraphColor );
     if ( ( graph.mMask & GraphColor ) != 0 ) {
         // A medium's graph colors its scattering albedo. Bounding this weight
         // preserves the extinction majorants used by null-collision tracking.
         scattering *= saturate( graph.mColorOpacity.rgb );
     }
+
     return scattering;
 }
 
-
+// Buffer layout: volume count, padding to 16 bytes, then VolumeRecord entries.
 uint VolumeCount( uint64_t data ) {
     return data != 0 ? LoadBufferValue<uint>( data, 0 ) : 0;
 }
@@ -84,25 +93,36 @@ VolumeRecord LoadVolume( uint64_t data, uint index ) {
     return LoadBufferValue<VolumeRecord>( data, 16 + index * sizeof( VolumeRecord ) );
 }
 
+// Henyey-Greenstein phase function in PBRT's convention, both directions pointing away from
+// the interaction (so the cosine enters with a plus sign):
+//
+//   p( cos ) = ( 1 - g^2 ) / ( 4 pi ( 1 + g^2 + 2 g cos )^( 3 / 2 ) )
+//
+// https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions
 float VolumePhaseHG( float cosine, float g ) {
-    // PBRT's convention: both directions point away from the interaction.
-    // https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions
     float denominator = max( 1.0 + g * g + 2.0 * g * cosine, 1e-8 );
     return ( 1.0 - g * g ) / ( 12.566370614359172 * denominator * sqrt( denominator ) );
 }
 
+// Volumes occupy the local unit cube [ -0.5, 0.5 ]^3 or the sphere of radius 0.5 inside it.
 bool VolumeContains( VolumeRecord medium, float3 position ) {
     float3 local = mul( medium.mWorldToLocal, float4( position, 1.0 ) ).xyz;
     return medium.mFlags.x != 0 ? dot( local, local ) <= 0.25 : all( abs( local ) <= 0.5 );
 }
 
-// Transform the world ray into volume space and clip it to the supported bounds. The returned
-// entry/exit parameters remain distances along the original ray.
+// Clip a world ray to the volume in local space. The local direction is not normalized, so
+// the returned entry/exit parameters remain distances along the original ray.
+//
+//   sphere:  a t^2 + 2 b t + c = 0 with a = d.d, b = o.d, c = o.o - 1/4, solved in the stable
+//            form q = -b - sign( b ) sqrt( b^2 - a c ), t = { q / a, c / q }, avoiding
+//            cancellation for distant, small volumes
+//   box:     slab intersection, t = ( +-0.5 - o ) / d per axis
 bool VolumeRayInterval( VolumeRecord medium, float3 origin, float3 direction, out float entry, out float exit ) {
     float3 o = mul( medium.mWorldToLocal, float4( origin, 1.0 ) ).xyz;
     float3 d = mul( medium.mWorldToLocal, float4( direction, 0.0 ) ).xyz;
     entry = -1e30;
     exit = 1e30;
+
     if ( medium.mFlags.x != 0 ) {
         float a = dot( d, d );
         float b = dot( o, d );
@@ -110,14 +130,16 @@ bool VolumeRayInterval( VolumeRecord medium, float3 origin, float3 direction, ou
         if ( a <= 0.0 || discriminant <= 0.0 ) {
             return false;
         }
-        // Stable quadratic roots avoid cancellation for distant, small volumes.
+
         float q = -b - ( b < 0.0 ? -1.0 : 1.0 ) * sqrt( discriminant );
         float t0 = q / a;
         float t1 = ( dot( o, o ) - 0.25 ) / q;
         entry = min( t0, t1 );
         exit = max( t0, t1 );
+
         return exit > max( entry, 0.0 );
     }
+
     for ( uint axis = 0; axis < 3; ++axis ) {
         if ( abs( d[axis] ) < 1e-30 ) {
             if ( abs( o[axis] ) > 0.5 ) {
@@ -130,11 +152,11 @@ bool VolumeRayInterval( VolumeRecord medium, float3 origin, float3 direction, ou
         entry = max( entry, min( a, b ) );
         exit = min( exit, max( a, b ) );
     }
+
     return exit > max( entry, 0.0 );
 }
 
-// Reconstruct density from neighboring grid samples in volume-local coordinates. Grid
-// addressing uses the dimensions and offsets of the uploaded volume record.
+// One voxel of the uploaded density grid, x-fastest: index = x + X ( y + Y z ).
 float VolumeGridValue( uint64_t data, VolumeRecord medium, uint3 voxel ) {
     uint index = voxel.x + medium.mGrid.x * ( voxel.y + medium.mGrid.y * voxel.z );
     return LoadBufferValue<float>( data, medium.mGrid.w + index * sizeof( float ) );
@@ -247,6 +269,7 @@ float VolumeBaseDensity( uint64_t data, VolumeRecord medium, float3 position, bo
         if ( medium.mGrid.w == 0 || any( medium.mGrid.xyz == 0 ) ) {
             return 0.0;
         }
+        // Trilinear reconstruction with voxel centres at the grid's corners and faces.
         float3 local = mul( medium.mWorldToLocal, float4( position, 1.0 ) ).xyz + 0.5;
         float3 voxel = saturate( local ) * float3( medium.mGrid.xyz - 1 );
         uint3 lo = uint3( floor( voxel ) );
@@ -258,23 +281,30 @@ float VolumeBaseDensity( uint64_t data, VolumeRecord medium, float3 position, bo
             lerp( VolumeGridValue( data, medium, uint3( lo.x, hi.yz ) ), VolumeGridValue( data, medium, hi ), f.x ), f.y );
         density *= saturate( lerp( a, b, f.z ) );
     }
+
     return min( density, medium.mExtinctionMajorant.w );
 }
 
+// Final density: the profile or grid, modulated by the graph's density and opacity in [0, 1].
 float VolumeDensity( uint64_t data, VolumeRecord medium, float3 position, bool checkBounds = true ) {
     float density = VolumeBaseDensity( data, medium, position, checkBounds );
+
     if ( density > 0 && ( medium.mGraph.mConnectedMask & ( GraphDensity | GraphOpacity ) ) != 0 ) {
         // Density is a [0,1] modulation of the authored profile/grid. This keeps
         // voxel and analytic majorants conservative for ray and raster transport.
         MaterialGraphResult graph = GetVolumeGraph( medium, position, density, GraphDensity | GraphOpacity );
         density *= saturate( graph.mSurface.w ) * saturate( graph.mColorOpacity.a );
     }
+
     return density;
 }
 
-
-// Analytic height-fog optical depth and inverse follow the plane-parallel
-// exponential medium, equations 34/35. Constant fog is its zero-slope limit.
+// Analytic height-fog optical depth and its inverse, for the plane-parallel exponential medium
+// (equations 34/35). Along a ray, density is exp( e + s t ) with
+//
+//   e = -k ( y( entry ) - h_0 ),   s = -k d_y
+//
+// for falloff k and base height h_0. Constant fog is the zero-slope limit.
 // https://zero-radiance.github.io/post/analytic-media/#exponential-variation-of-density-with-altitude-plane-parallel-atmosphere
 // Split only at the authored density clamp, so even a sky ray has at most three pieces.
 struct VolumeAnalyticProfile {
@@ -301,8 +331,8 @@ VolumeAnalyticProfile MakeVolumeAnalyticProfile( VolumeRecord medium, float3 ori
     return profile;
 }
 
-// Construct the piecewise analytic density profile along a clipped ray segment. Later
-// integration/sampling can use its closed-form representation.
+// Segment i of the profile: its start, length, starting exponent and slope. A segment whose
+// midpoint exponent lies outside ( -80, 40 ) is clamped there, so its density is constant.
 void VolumeAnalyticSegment( VolumeAnalyticProfile profile, uint index,
     out float start, out float length, out float exponent, out float slope ) {
     start = index == 0 ? 0.0 : profile.mEnds[index - 1];
@@ -313,8 +343,9 @@ void VolumeAnalyticSegment( VolumeAnalyticProfile profile, uint index,
     slope = middle > -80.0 && middle < 40.0 ? profile.mSlope : 0.0;
 }
 
-// Integrate an exponential density segment analytically. The near-zero exponent branch avoids
-// numerical cancellation in a nearly constant segment.
+// Optical depth of one segment:
+//
+//   integral_0^L exp( e + s t ) dt = ( exp( e + s L ) - exp( e ) ) / s = exp( e ) L expm1( x ) / x,   x = s L
 float VolumeExponentialIntegral( float exponent, float slope, float length ) {
     float variation = slope * length;
 
@@ -326,8 +357,11 @@ float VolumeExponentialIntegral( float exponent, float slope, float length ) {
     return max( 0.0, ( exp( clamp( exponent + variation, -80.0, 40.0 ) ) - exp( exponent ) ) / slope );
 }
 
-// Invert the analytic segment integral to sample an event distance. Sampling and transmittance
-// therefore use matching density profiles.
+// Distance at which a segment reaches optical depth tau, the inverse of the integral above:
+//
+//   t = ln( 1 + s tau exp( -e ) ) / s = D log1p( x ) / x,   D = tau exp( -e ),   x = s D
+//
+// Sampling and transmittance therefore use matching density profiles.
 float VolumeExponentialInverse( float integral, float exponent, float slope ) {
     float distance = integral * exp( -exponent );
     float variation = slope * distance;
@@ -340,6 +374,7 @@ float VolumeExponentialInverse( float integral, float exponent, float slope ) {
     return log( max( 1.0 + variation, 1e-30 ) ) / slope;
 }
 
+// Optical depth of the whole profile, summed over its (up to three) segments.
 float VolumeAnalyticIntegral( VolumeAnalyticProfile profile ) {
     float integral = 0.0;
 
@@ -358,6 +393,8 @@ float VolumeAnalyticIntegral( VolumeAnalyticProfile profile ) {
     return integral;
 }
 
+// Distance at which the profile accumulates a target optical depth; false when the ray
+// leaves the volume first.
 bool SampleVolumeAnalytic( VolumeAnalyticProfile profile, float integral, out float distance ) {
     distance = profile.mEnds.z;
 
@@ -385,26 +422,32 @@ bool SampleVolumeAnalytic( VolumeAnalyticProfile profile, float integral, out fl
     return false;
 }
 
-// Evaluate deterministic raster-light attenuation over all intersected volumes. Analytic
-// profiles use closed-form integration; heterogeneous density uses midpoint quadrature,
-// separately from path-tracing ratio tracking.
-// Deterministic raster-lighting quadrature; the path tracer uses separate majorant tracking helpers.
+// Deterministic raster-light attenuation over all intersected volumes,
+//
+//   T = exp( -sum( ( sigma_a + sigma_s ) integral rho dt ) )
+//
+// Analytic profiles integrate in closed form; heterogeneous density uses 16-step midpoint
+// quadrature. The path tracer uses the separate majorant-tracking helpers instead.
 static const uint kVolumeRasterTransmittanceSteps = 16;
 
 float3 VolumeTransmittance( uint64_t data, float3 origin, float3 direction, float maximum ) {
     float3 opticalDepth = 0.0;
+
     for ( uint index = 0; index < VolumeCount( data ); ++index ) {
         VolumeRecord medium = LoadVolume( data, index );
+
         float entry;
         float exit;
         if ( medium.mFlags.z == 0 || !VolumeRayInterval( medium, origin, direction, entry, exit ) ) {
             continue;
         }
+
         entry = max( entry, 0.0 );
         exit = min( exit, maximum );
         if ( exit <= entry ) {
             continue;
         }
+
         float integral = 0.0;
         if ( IsAnalyticVolume( medium ) ) {
             integral = medium.mAbsorptionDensity.w * VolumeAnalyticIntegral(
@@ -416,7 +459,9 @@ float3 VolumeTransmittance( uint64_t data, float3 origin, float3 direction, floa
                 integral += VolumeDensity( data, medium, origin + direction * ( entry + ( sample + 0.5 ) * step ) ) * step;
             }
         }
+
         opticalDepth += ( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz ) * integral;
     }
+
     return exp( -opticalDepth );
 }

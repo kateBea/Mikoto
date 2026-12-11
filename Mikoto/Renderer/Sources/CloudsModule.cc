@@ -50,12 +50,12 @@ namespace mikoto::renderer {
         core::u32 mVolume{};
     };
 
-    static auto CloudParameters( CommandContext &ctx, Blackboard &blackboard ) -> CloudsParameters {
+    static auto CloudParameters( ComputeContext &ctx, Blackboard &blackboard ) -> CloudsParameters {
         const auto &clouds{ blackboard.Get<CloudsModuleInfo>() };
         return {
-            .mFrame = ctx.GetDeviceBufferAddress( clouds.mFrame ),
-            .mModels = ctx.GetDeviceBufferAddress( clouds.mModels ),
-            .mCamera = ctx.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+            .mFrame = ctx.GetAddress( clouds.mFrame ),
+            .mModels = ctx.GetAddress( clouds.mModels ),
+            .mCamera = ctx.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
         };
     }
 
@@ -113,7 +113,7 @@ namespace mikoto::renderer {
         const auto previousTime{ mFrame.mClock.x };
         const auto previousSun{ mFrame.mSunDirection };
         const auto previousSunColor{ mFrame.mSunColor };
-        const float time{ as<float>( scene->GetVolumeTime() ) };
+        const float time{ as<float>( scene->GetTime().mSimulationTime ) };
         const auto &registry{ scene->GetRegistry() };
         eastl::vector<entt::entity> entities{};
 
@@ -176,7 +176,10 @@ namespace mikoto::renderer {
             // uses reprojection and never regenerates the local voxel field.
             historyHash = ( historyHash ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
             const auto direction{ glm::length( cloud.GetWindDirection() ) > 0 ? glm::normalize( cloud.GetWindDirection() ) : float2{ 0 } };
-            const float3 velocity{ direction.x * cloud.GetWindSpeed(), 0, direction.y * cloud.GetWindSpeed() };
+            // The authored drift plus the world's prevailing wind at the volume, horizontal only:
+            // weather moves with the steady wind, not its gusts ( Nubis: weather offset by wind ).
+            const float3 prevailing{ mScene->GetWindField().SamplePrevailing( float3{ world[3] } ) };
+            const float3 velocity{ direction.x * cloud.GetWindSpeed() + prevailing.x, 0, direction.y * cloud.GetWindSpeed() + prevailing.z };
             world[3] += float4{ velocity * time, 0 };
 
             CloudRecord record{};
@@ -187,19 +190,13 @@ namespace mikoto::renderer {
                  graph.IsConnected( material::MaterialGraphOutput::eOpacity ) ) {
                 graphDensityHash = ( graphDensityHash ^ graphRevision ) * 1099511628211ull;
             }
-            bool usesWorldPosition{};
-            bool densityUsesWorldPosition{};
-            for ( const auto& instruction: graph.mInstructions ) {
-                const auto operation{ core::as<material::MaterialGraphOperation>( instruction.mOperation.x ) };
-                if ( operation == material::MaterialGraphOperation::eWorldPosition ||
-                     operation == material::MaterialGraphOperation::eHeight ) {
-                    // World-space expressions may change under wind translation.
-                    // Their radiance/optical-depth caches cannot simply advect.
-                    usesWorldPosition = true;
-                    densityUsesWorldPosition |= instruction.mOperation.y == core::as<u32>( material::MaterialGraphOutput::eDensity ) ||
-                        instruction.mOperation.y == core::as<u32>( material::MaterialGraphOutput::eOpacity );
-                }
-            }
+            // World-space expressions may change under wind translation: their radiance and
+            // optical-depth caches cannot simply advect.
+            using Input = material::graph::MaterialInput;
+            constexpr auto densityOutputs{ ( 1u << core::as<u32>( material::MaterialGraphOutput::eDensity ) ) |
+                                           ( 1u << core::as<u32>( material::MaterialGraphOutput::eOpacity ) ) };
+            const bool usesWorldPosition{ graph.ReadsInput( Input::eWorldPosition ) || graph.ReadsInput( Input::eHeight ) };
+            const bool densityUsesWorldPosition{ graph.ReadsInput( Input::eWorldPosition, densityOutputs ) || graph.ReadsInput( Input::eHeight, densityOutputs ) };
             if ( usesWorldPosition ) {
                 historyHash = ( historyHash ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
             }
@@ -241,7 +238,7 @@ namespace mikoto::renderer {
                     ( material->GetCloudGrid().empty() ? 0u : 4u ) };
             record.mGrid = uint4{ material->GetGridDimensions(), 0 };
 
-            const auto flash{ cloud.GetLightningState( scene->GetVolumeTime(), registry.get<scene::TransformComponent>( entity ).GetWorldTransform() ) };
+            const auto flash{ cloud.GetLightningState( scene->GetTime().mSimulationTime, registry.get<scene::TransformComponent>( entity ).GetWorldTransform() ) };
             PrepareBolt( cloud.GetLightning(), flash );
             record.mLightningPositionRadius = flash.mPositionRadius;
             record.mLightningColorIntensity = flash.mColorIntensity;
@@ -450,28 +447,33 @@ namespace mikoto::renderer {
         const u32 traceWidth{ mSettings.mHalfResolution ? ( width + 1 ) / 2 : width };
         const u32 traceHeight{ mSettings.mHalfResolution ? ( height + 1 ) / 2 : height };
         mFrame.mScreen = float4{ width, height, traceWidth, traceHeight };
-        const auto createView{ [&]( core::cstr name, Format format ) {
-            return graph.Create( FGTextureDescription{}
+        const auto viewDescription{ [&]( core::cstr name ) {
+            // Alpha stores metric distance, so retain float32 precision in the view/history textures.
+            return FGTextureDescription{}
                 .SetName( name )
                 .SetWidth( traceWidth )
                 .SetHeight( traceHeight )
-                .SetFormat( format )
-                .SetUsage( usage | TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::CopyDest ) );
+                .SetFormat( Format::eRGBA32_FLOAT )
+                .SetUsage( usage | TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::CopyDest );
         } };
-        // Alpha stores metric distance, so retain float32 precision in the view/history textures.
-        info.mRawRadiance = createView( "Clouds_RawRadiance", Format::eRGBA32_FLOAT );
-        info.mRawTransmittance = createView( "Clouds_RawTransmittance", Format::eRGBA32_FLOAT );
-        info.mRadiance = createView( "Clouds_FilteredRadiance", Format::eRGBA32_FLOAT );
-        info.mTransmittance = createView( "Clouds_FilteredTransmittance", Format::eRGBA32_FLOAT );
-        info.mRadianceHistory = createView( "Clouds_RadianceHistory", Format::eRGBA32_FLOAT );
-        info.mTransmittanceHistory = createView( "Clouds_TransmittanceHistory", Format::eRGBA32_FLOAT );
-        info.mSceneCopy = graph.Create( FGTextureDescription{}
+
+        // The raw trace is consumed by the temporal filter in the same frame, so it
+        // aliases other per-frame memory. The filtered views ping-pong with history.
+        info.mRawRadiance = graph.CreateTransient( viewDescription( "Clouds_RawRadiance" ) );
+        info.mRawTransmittance = graph.CreateTransient( viewDescription( "Clouds_RawTransmittance" ) );
+        info.mRadiance = graph.Create( viewDescription( "Clouds_FilteredRadiance" ) );
+        info.mTransmittance = graph.Create( viewDescription( "Clouds_FilteredTransmittance" ) );
+        info.mRadianceHistory = graph.Create( viewDescription( "Clouds_RadianceHistory" ) );
+        info.mTransmittanceHistory = graph.Create( viewDescription( "Clouds_TransmittanceHistory" ) );
+
+        // Scene copy and composite only live between the copy-in and copy-out passes.
+        info.mSceneCopy = graph.CreateTransient( FGTextureDescription{}
             .SetName( "Clouds_SceneCopy" )
             .SetWidth( width )
             .SetHeight( height )
             .SetFormat( Format::eRGBA16_FLOAT )
             .SetUsage( TextureUsageFlagsBits::CopyDest | TextureUsageFlagsBits::ShaderResource ) );
-        info.mComposite = graph.Create( FGTextureDescription{}
+        info.mComposite = graph.CreateTransient( FGTextureDescription{}
             .SetName( "Clouds_Composite" )
             .SetWidth( width )
             .SetHeight( height )
@@ -479,22 +481,18 @@ namespace mikoto::renderer {
             .SetUsage( TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::UnorderedAccess ) );
 
         // Storage growth must precede the upload pass's native barriers.
-        graph.RegisterPass(
-            "Pass_Clouds_Prepare",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<CloudsModuleInfo>().mModels, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "Pass_Clouds_Prepare" )
+            .CopyDestination( graph.GetData<CloudsModuleInfo>().mModels )
+            .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
                 const auto& info{ b.Get<CloudsModuleInfo>() };
-                const auto previousAddress{ ctx.GetDeviceBufferAddress( info.mModels ) };
+                const auto previousAddress{ ctx.GetAddress( info.mModels ) };
                 mGraphPayload.Begin();
                 for ( usize index{}; index < mMaterials.size(); ++index ) {
                     mRecords[index].mGraph = mGraphPayload.Append( ctx, mMaterials[index]->GetGraph()->GetProgram() );
-                    mRecords[index].mGraphOptions.x = ctx.PushSampler( info.mRepeatSampler );
+                    mRecords[index].mGraphOptions.x = ctx.GetSampler( info.mRepeatSampler );
                 }
                 const auto programAddress{ mGraphPayload.Prepare( ctx, info.mModels, glm::max<usize>( mModelData.size(), 16 ) ) };
-                mSourceDataDirty |= previousAddress != ctx.GetDeviceBufferAddress( info.mModels );
+                mSourceDataDirty |= previousAddress != ctx.GetAddress( info.mModels );
                 for ( auto& record: mRecords ) {
                     if ( record.mGraph.mProgram != 0 ) {
                         record.mGraph.mProgram += programAddress - 1;
@@ -506,71 +504,73 @@ namespace mikoto::renderer {
                     mFrame.mControl.z = 0;
                     mFrame.mFiltering.y = 1;
                 }
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "Pass_Clouds_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                const auto &terrain{ b.Get<TerrainGenerationInfo>() };
-                // These callbacks capture backing addresses after terrain growth.
-                for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
-                    builder.UseResource( handle, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                }
-                builder.UseResource( clouds.mFrame, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( clouds.mModels, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( clouds.mInteractions, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, Blackboard &b ) {
+        {
+            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+
+            auto task{ FGTask::Transfer( "Pass_Clouds_Upload" ) };
+
+            // These callbacks capture backing addresses after terrain growth.
+            for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
+                task.CopySource( handle );
+            }
+
+            task.CopyDestination( clouds.mFrame )
+                .CopyDestination( clouds.mModels )
+                .CopyDestination( clouds.mInteractions );
+
+            graph.AddTask( task.Executes( [this]( TransferContext &ctx, Blackboard &b ) {
                 auto &clouds{ b.Get<CloudsModuleInfo>() };
                 mGraphPayload.Upload( ctx, clouds.mModels, glm::max<usize>( mModelData.size(), 16 ) );
-                mFrame.mModels = ctx.GetDeviceBufferAddress( clouds.mModels );
-                mFrame.mInteractions = ctx.GetDeviceBufferAddress( clouds.mInteractions );
-                mFrame.mLocalLights = ctx.GetDeviceBufferAddress( clouds.mLocalLights );
-                mFrame.mMeshShadows = ctx.GetDeviceBufferAddress( clouds.mMeshShadows );
-                mFrame.mBolts = ctx.GetDeviceBufferAddress( clouds.mBolts );
+                mFrame.mModels = ctx.GetAddress( clouds.mModels );
+                mFrame.mInteractions = ctx.GetAddress( clouds.mInteractions );
+                mFrame.mLocalLights = ctx.GetAddress( clouds.mLocalLights );
+                mFrame.mMeshShadows = ctx.GetAddress( clouds.mMeshShadows );
+                mFrame.mBolts = ctx.GetAddress( clouds.mBolts );
                 const auto &terrain{ b.Get<TerrainGenerationInfo>() };
-                mFrame.mTerrainVertices = ctx.GetDeviceBufferAddress( terrain.mVertices );
-                mFrame.mTerrainRecords = ctx.GetDeviceBufferAddress( terrain.mSamplingRecords );
-                mFrame.mTerrainBounds = ctx.GetDeviceBufferAddress( terrain.mHeightBounds );
-                mFrame.mShapeResources = { ctx.PushSRV( clouds.mBaseShapeNoise ),
-                    ctx.PushSRV( clouds.mWeatherMap ), 0, 0 };
-                mFrame.mDistanceFields = ctx.GetDeviceBufferAddress( clouds.mDistanceFields );
+                mFrame.mTerrainVertices = ctx.GetAddress( terrain.mVertices );
+                mFrame.mTerrainRecords = ctx.GetAddress( terrain.mSamplingRecords );
+                mFrame.mTerrainBounds = ctx.GetAddress( terrain.mHeightBounds );
+                mFrame.mShapeResources = { ctx.GetSRV( clouds.mBaseShapeNoise ),
+                    ctx.GetSRV( clouds.mWeatherMap ), 0, 0 };
+                mFrame.mDistanceFields = ctx.GetAddress( clouds.mDistanceFields );
                 mFrame.mNoiseInfo = { kCloudDetailNoiseSide, kCloudDetailNoiseMipCount, 0, 0 };
-                mFrame.mResources = { ctx.PushSRV( clouds.mNoise ), ctx.PushSampler( clouds.mClampSampler ),
-                    ctx.PushSampler( clouds.mRepeatSampler ), mSettings.mCastSurfaceShadows ? 1u : 0u };
+                mFrame.mResources = { ctx.GetSRV( clouds.mNoise ), ctx.GetSampler( clouds.mClampSampler ),
+                    ctx.GetSampler( clouds.mRepeatSampler ), mSettings.mCastSurfaceShadows ? 1u : 0u };
                 mFrame.mAtmosphere = 0;
                 if ( mFrame.mFiltering.z ) {
                     const auto &atmosphere{ b.Get<AtmosphereModuleInfo>() };
-                    mFrame.mAtmosphere = ctx.GetDeviceBufferAddress( atmosphere.mParameters );
-                    mFrame.mAtmosphereTextures = { ctx.PushSRV( atmosphere.mTransmittance ), ctx.PushSRV( atmosphere.mAerialRadiance ),
-                        ctx.PushSRV( atmosphere.mAerialTransmittance ), ctx.PushSampler( atmosphere.mSampler ) };
+                    mFrame.mAtmosphere = ctx.GetAddress( atmosphere.mParameters );
+                    mFrame.mAtmosphereTextures = { ctx.GetSRV( atmosphere.mTransmittance ), ctx.GetSRV( atmosphere.mAerialRadiance ),
+                        ctx.GetSRV( atmosphere.mAerialTransmittance ), ctx.GetSampler( atmosphere.mSampler ) };
                 }
                 mFrame.mFogFrame = 0;
                 if ( const auto *fog{ b.TryGet<FogModuleInfo>() } ) {
-                    mFrame.mFogFrame = ctx.GetDeviceBufferAddress( fog->mFrame );
-                    mFrame.mFogTextures = { ctx.PushSRV( fog->mRadiance ), ctx.PushSRV( fog->mTransmittance ),
-                        ctx.PushSampler( fog->mSampler ), 0 };
+                    mFrame.mFogFrame = ctx.GetAddress( fog->mFrame );
+                    mFrame.mFogTextures = { ctx.GetSRV( fog->mRadiance ), ctx.GetSRV( fog->mTransmittance ),
+                        ctx.GetSampler( fog->mSampler ), 0 };
                 }
                 for ( usize index{}; index < mRecords.size(); ++index ) {
-                    mFrame.mLocalTextures[index / 4][index % 4] = ctx.PushSRV( clouds.mVolumes[index].mLocalLighting );
-                    mRecords[index].mTextures = { ctx.PushSRV( clouds.mVolumes[index].mModel ),
-                        ctx.PushSRV( clouds.mVolumes[index].mLighting ),
+                    mFrame.mLocalTextures[index / 4][index % 4] = ctx.GetSRV( clouds.mVolumes[index].mLocalLighting );
+                    mRecords[index].mTextures = { ctx.GetSRV( clouds.mVolumes[index].mModel ),
+                        ctx.GetSRV( clouds.mVolumes[index].mLighting ),
                         as<u32>( index * mFrame.mResolution.x * mFrame.mResolution.y * mFrame.mResolution.z ),
                         mSettings.mDistanceFieldEnabled ? 1u : 0u };
                     std::memcpy( mModelData.data() + 16 + index * sizeof( CloudRecord ), &mRecords[index], sizeof( CloudRecord ) );
                 }
                 if ( !mInteractions.empty() ) {
-                    ctx.Copy( clouds.mInteractions, 0, mInteractions.data(), mInteractions.size() * sizeof( CloudInteractionRecord ) );
+                    ctx.Upload( clouds.mInteractions, 0, mInteractions.data(), mInteractions.size() * sizeof( CloudInteractionRecord ) );
                 }
-                ctx.Copy( clouds.mFrame, 0, &mFrame, sizeof( mFrame ) );
+                ctx.Upload( clouds.mFrame, 0, &mFrame, sizeof( mFrame ) );
                 if ( !mModelData.empty() ) {
                     const usize bytes{ mSourceDataDirty ? mModelData.size() : 16 + mRecords.size() * sizeof( CloudRecord ) };
-                    ctx.Copy( clouds.mModels, 0, mModelData.data(), bytes );
+                    ctx.Upload( clouds.mModels, 0, mModelData.data(), bytes );
                     mSourceDataDirty = false;
                 }
-            } );
+            } ) );
+        }
     }
 
     auto CloudsModule::RegisterModelPasses( FrameGraph &graph ) -> void {
@@ -589,34 +589,34 @@ namespace mikoto::renderer {
             .SetName( "Clouds_WeatherPipeline" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "CloudsWeather_Comp.slang", FGStageType::eCompute ) ) };
-        graph.RegisterPass(
-            "Pass_Clouds_Noise",
-            FGPassType::eCompute,
-            [noise, baseShape, weather]( FGNodeBuilder &builder, Blackboard & ) {
-                for ( const auto output: { noise, baseShape, weather } ) {
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-            },
-            [this, noise, baseShape, weather, noisePipeline, shapePipeline, weatherPipeline]( CommandContext &ctx, Blackboard &b ) {
+        {
+            auto task{ FGTask::Compute( "Pass_Clouds_Noise" ) };
+
+            for ( const auto output: { noise, baseShape, weather } ) {
+                task.Writes( output );
+            }
+
+            graph.AddTask( task.Executes( [this, noise, baseShape, weather, noisePipeline, shapePipeline, weatherPipeline]( ComputeContext &ctx, Blackboard &b ) {
                 if ( !mNoiseDirty ) {
                     return;
                 }
                 auto parameters{ CloudParameters( ctx, b ) };
-                parameters.mOutput = ctx.PushUAV( noise );
-                ctx.BindPipeline( noisePipeline );
-                ctx.PushConstants( parameters );
+                parameters.mOutput = ctx.GetUAV( noise );
+                ctx.Bind( noisePipeline );
+                ctx.SetParameters( parameters );
                 ctx.Dispatch( 32, 32, 32 );
 
-                parameters.mOutput = ctx.PushUAV( baseShape );
-                ctx.BindPipeline( shapePipeline );
-                ctx.PushConstants( parameters );
+                parameters.mOutput = ctx.GetUAV( baseShape );
+                ctx.Bind( shapePipeline );
+                ctx.SetParameters( parameters );
                 ctx.Dispatch( 32, 32, 32 );
 
-                parameters.mOutput = ctx.PushUAV( weather );
-                ctx.BindPipeline( weatherPipeline );
-                ctx.PushConstants( parameters );
+                parameters.mOutput = ctx.GetUAV( weather );
+                ctx.Bind( weatherPipeline );
+                ctx.SetParameters( parameters );
                 ctx.Dispatch( 64, 64, 1 );
-            } );
+            } ) );
+        }
 
         const auto mipPipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "Clouds_NoiseMipPipeline" )
@@ -625,14 +625,10 @@ namespace mikoto::renderer {
         const auto scratch{ graph.GetData<CloudsModuleInfo>().mNoiseMipScratch };
         for ( u32 mip{ 1 }; mip < kCloudDetailNoiseMipCount; ++mip ) {
             const auto side{ kCloudDetailNoiseSide >> mip };
-            graph.RegisterPass(
-                string::Format( "Pass_CloudNoiseMip_{}", mip ),
-                FGPassType::eCompute,
-                [noise, scratch]( FGNodeBuilder &builder, Blackboard & ) {
-                    builder.UseResource( noise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( scratch, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                },
-                [this, noise, scratch, mipPipeline, mip, side]( CommandContext &ctx, Blackboard & ) {
+            graph.AddTask( FGTask::Compute( string::Format( "Pass_CloudNoiseMip_{}", mip ) )
+                .Reads( noise )
+                .Writes( scratch )
+                .Executes( [this, noise, scratch, mipPipeline, mip, side]( ComputeContext &ctx, Blackboard & ) {
                     if ( !mNoiseDirty ) {
                         return;
                     }
@@ -641,25 +637,21 @@ namespace mikoto::renderer {
                         core::u32 mOutput{};
                         core::u32 mMip{};
                     } parameters{
-                        .mInput = ctx.PushSRV( noise ),
-                        .mOutput = ctx.PushUAV( scratch ),
+                        .mInput = ctx.GetSRV( noise ),
+                        .mOutput = ctx.GetUAV( scratch ),
                         .mMip = mip,
                     };
-                    ctx.BindPipeline( mipPipeline );
-                    ctx.PushConstants( parameters );
+                    ctx.Bind( mipPipeline );
+                    ctx.SetParameters( parameters );
                     constexpr u32 groupSide{ 4 };
                     const auto groups{ ( side + groupSide - 1 ) / groupSide };
                     ctx.Dispatch( groups, groups, groups );
-                } );
+                } ) );
 
-            graph.RegisterPass(
-                string::Format( "Pass_CloudNoiseMipCopy_{}", mip ),
-                FGPassType::eTransfer,
-                [noise, scratch]( FGNodeBuilder &builder, Blackboard & ) {
-                    builder.UseResource( scratch, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                    builder.UseResource( noise, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                },
-                [this, noise, scratch, mip, side]( CommandContext &ctx, Blackboard & ) {
+            graph.AddTask( FGTask::Transfer( string::Format( "Pass_CloudNoiseMipCopy_{}", mip ) )
+                .CopySource( scratch )
+                .CopyDestination( noise )
+                .Executes( [this, noise, scratch, mip, side]( TransferContext &ctx, Blackboard & ) {
                     if ( !mNoiseDirty ) {
                         return;
                     }
@@ -670,11 +662,11 @@ namespace mikoto::renderer {
                     };
                     auto destination{ source };
                     destination.mMipLevel = mip;
-                    ctx.Copy( scratch, source, noise, destination );
+                    ctx.CopyTexture( scratch, source, noise, destination );
                     if ( mip + 1 == kCloudDetailNoiseMipCount ) {
                         mNoiseDirty = false;
                     }
-                } );
+                } ) );
         }
 
         const auto pipeline{ graph.Create( FGPipelineDescription{}
@@ -684,29 +676,25 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < mCapacity; ++index ) {
             const auto field{ graph.GetData<CloudsModuleInfo>().mVolumes[index].mModel };
             const auto name{ string::Format( "Pass_Clouds_Model_{}", index ) };
-            graph.RegisterPass(
-                name,
-                FGPassType::eCompute,
-                [field]( FGNodeBuilder &builder, Blackboard &b ) {
-                    builder.UseResource( b.Get<CloudsModuleInfo>().mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<CloudsModuleInfo>().mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<CloudsModuleInfo>().mNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<CloudsModuleInfo>().mBaseShapeNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<CloudsModuleInfo>().mWeatherMap, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( field, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                },
-                [this, pipeline, index, field]( CommandContext &ctx, Blackboard &b ) {
+            graph.AddTask( FGTask::Compute( name )
+                .Reads( graph.GetData<CloudsModuleInfo>().mFrame )
+                .Reads( graph.GetData<CloudsModuleInfo>().mModels )
+                .Reads( graph.GetData<CloudsModuleInfo>().mNoise )
+                .Reads( graph.GetData<CloudsModuleInfo>().mBaseShapeNoise )
+                .Reads( graph.GetData<CloudsModuleInfo>().mWeatherMap )
+                .Writes( field )
+                .Executes( [this, pipeline, index, field]( ComputeContext &ctx, Blackboard &b ) {
                     if ( index >= mRecords.size() || !mModelDirty[index] ) {
                         return;
                     }
                     auto parameters{ CloudParameters( ctx, b ) };
                     parameters.mVolume = index;
-                    parameters.mOutput = ctx.PushUAV( field );
-                    ctx.BindPipeline( pipeline );
-                    ctx.PushConstants( parameters );
+                    parameters.mOutput = ctx.GetUAV( field );
+                    ctx.Bind( pipeline );
+                    ctx.SetParameters( parameters );
                     ctx.Dispatch( mFrame.mResolution.x / 4, mFrame.mResolution.y / 4, mFrame.mResolution.z / 4 );
                     mModelDirty[index] = false;
-                } );
+                } ) );
         }
         RegisterDistancePasses( graph );
     }
@@ -742,50 +730,53 @@ namespace mikoto::renderer {
                                                                                   : clouds.mDistanceScratchA };
                 const auto model{ clouds.mVolumes[index].mModel };
 
-                graph.RegisterPass(
-                    string::Format( "Pass_CloudDistance_{}_{}", index, axis ),
-                    FGPassType::eCompute,
-                    [input, output, model, axis]( FGNodeBuilder &builder, Blackboard &b ) {
-                        const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                        builder.UseResource( clouds.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                        builder.UseResource( clouds.mInteractions, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                        builder.UseResource( clouds.mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                        if ( axis == 0 ) {
-                            builder.UseResource( model, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                        }
-                        else {
-                            builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                        }
-                        if ( axis == 3 ) {
-                            // Finalize profile/SDF through one UAV per voxel;
-                            // unordered access retains both read and write access.
-                            builder.UseResource( model, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                        }
-                        // Packing a later cloud must preserve the earlier ranges.
-                        builder.UseResource( output, FGPipelineStage::eComputeShader,
-                            FGResourceAccess::eWrite );
-                    },
-                    [this, input, output, model, pipeline, index, axis]( CommandContext &ctx, Blackboard &b ) {
+                {
+                    const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+
+                    auto task{ FGTask::Compute( string::Format( "Pass_CloudDistance_{}_{}", index, axis ) ) };
+
+                    task.Reads( clouds.mFrame )
+                        .Reads( clouds.mInteractions )
+                        .Reads( clouds.mModels );
+
+                    if ( axis == 0 ) {
+                        task.Reads( model );
+                    }
+                    else {
+                        task.Reads( input );
+                    }
+
+                    if ( axis == 3 ) {
+                        // Finalize profile/SDF through one UAV per voxel;
+                        // unordered access retains both read and write access.
+                        task.Writes( model );
+                    }
+
+                    // Packing a later cloud must preserve the earlier ranges.
+                    task.Writes( output );
+
+                    graph.AddTask( task.Executes( [this, input, output, model, pipeline, index, axis]( ComputeContext &ctx, Blackboard &b ) {
                         if ( index >= mRecords.size() || !mDistanceDirty[index] ) {
                             return;
                         }
                         const auto count{ mFrame.mResolution.x * mFrame.mResolution.y * mFrame.mResolution.z };
                         const DistanceParameters parameters{
-                            .mFrame = ctx.GetDeviceBufferAddress( b.Get<CloudsModuleInfo>().mFrame ),
-                            .mInput = axis == 0 ? 0 : ctx.GetDeviceBufferAddress( input ),
-                            .mOutput = ctx.GetDeviceBufferAddress( output ),
+                            .mFrame = ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ),
+                            .mInput = axis == 0 ? 0 : ctx.GetAddress( input ),
+                            .mOutput = ctx.GetAddress( output ),
                             .mVolume = index,
                             .mAxis = axis,
-                            .mModelOutput = axis == 3 ? ctx.PushUAV( model ) : 0,
+                            .mModelOutput = axis == 3 ? ctx.GetUAV( model ) : 0,
                         };
-                        ctx.BindPipeline( pipeline );
-                        ctx.PushConstants( parameters );
+                        ctx.Bind( pipeline );
+                        ctx.SetParameters( parameters );
                         const auto groups{ axis == 3 ? ( count + 1023 ) / 1024 : count / mFrame.mResolution[axis] };
                         ctx.Dispatch( glm::min( groups, 16384u ), ( groups + 16383 ) / 16384, 1 );
                         if ( axis == 3 ) {
                             mDistanceDirty[index] = false;
                         }
-                    } );
+                    } ) );
+                }
             }
         }
     }
@@ -798,37 +789,41 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < mCapacity; ++index ) {
             const auto output{ graph.GetData<CloudsModuleInfo>().mVolumes[index].mLighting };
             const auto name{ string::Format( "Pass_Clouds_Lighting_{}", index ) };
-            graph.RegisterPass(
-                name,
-                FGPassType::eCompute,
-                [output]( FGNodeBuilder &builder, Blackboard &b ) {
-                    const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                    const auto &terrain{ b.Get<TerrainGenerationInfo>() };
-                    for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
-                        builder.UseResource( handle, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
-                    builder.UseResource( clouds.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds.mInteractions, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds.mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds.mNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds.mDistanceFields, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    for ( const auto &volume: clouds.mVolumes ) {
-                        builder.UseResource( volume.mModel, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                },
-                [this, pipeline, output, index]( CommandContext &ctx, Blackboard &b ) {
+            {
+                const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+                const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+
+                auto task{ FGTask::Compute( name ) };
+
+                for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
+                    task.Reads( handle );
+                }
+
+                task.Reads( clouds.mFrame )
+                    .Reads( clouds.mInteractions )
+                    .Reads( clouds.mModels )
+                    .Reads( clouds.mNoise )
+                    .Reads( clouds.mDistanceFields );
+
+                for ( const auto &volume: clouds.mVolumes ) {
+                    task.Reads( volume.mModel );
+                }
+
+                task.Writes( output );
+
+                graph.AddTask( task.Executes( [this, pipeline, output, index]( ComputeContext &ctx, Blackboard &b ) {
                     if ( index >= mRecords.size() ) {
                         return;
                     }
                     auto parameters{ CloudParameters( ctx, b ) };
                     parameters.mVolume = index;
-                    parameters.mOutput = ctx.PushUAV( output );
-                    ctx.BindPipeline( pipeline );
-                    ctx.PushConstants( parameters );
+                    parameters.mOutput = ctx.GetUAV( output );
+                    ctx.Bind( pipeline );
+                    ctx.SetParameters( parameters );
                     ctx.Dispatch( mFrame.mResolution.x / 8, mFrame.mResolution.y / 8, mFrame.mResolution.z / 8 );
                     mResetLighting = false;
-                } );
+                } ) );
+            }
         }
     }
 
@@ -845,42 +840,47 @@ namespace mikoto::renderer {
             .SetName( "Clouds_TracePipeline" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "CloudsTrace_Comp.slang", FGStageType::eCompute ) ) };
-        graph.RegisterPass(
-            "Pass_Clouds_Trace",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                builder.UseResource( clouds.mMeshShadows, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( u32 i{}; i < mCapacity; ++i ) {
-                    builder.UseResource( clouds.mSunMaps[i], FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds.mVolumes[i].mLocalLighting, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( clouds.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mInteractions, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mDistanceFields, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<AtmosphereModuleInfo>().mParameters, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<AtmosphereModuleInfo>().mTransmittance, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( const auto &volume: clouds.mVolumes ) {
-                    builder.UseResource( volume.mModel, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( volume.mLighting, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( clouds.mRawRadiance, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( clouds.mRawTransmittance, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &ctx, Blackboard &b ) {
+        {
+            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+
+            auto task{ FGTask::Compute( "Pass_Clouds_Trace" ) };
+
+            task.Reads( clouds.mMeshShadows );
+
+            for ( u32 i{}; i < mCapacity; ++i ) {
+                task.Reads( clouds.mSunMaps[i] )
+                    .Reads( clouds.mVolumes[i].mLocalLighting );
+            }
+
+            task.Reads( clouds.mFrame )
+                .Reads( clouds.mInteractions )
+                .Reads( clouds.mModels )
+                .Reads( clouds.mNoise )
+                .Reads( clouds.mDistanceFields )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                .Reads( graph.GetData<AtmosphereModuleInfo>().mParameters )
+                .Reads( graph.GetData<AtmosphereModuleInfo>().mTransmittance );
+
+            for ( const auto &volume: clouds.mVolumes ) {
+                task.Reads( volume.mModel )
+                    .Reads( volume.mLighting );
+            }
+
+            task.Writes( clouds.mRawRadiance )
+                .Writes( clouds.mRawTransmittance );
+
+            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
                 auto parameters{ CloudParameters( ctx, b ) };
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                parameters.mDepth = ctx.PushSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
-                parameters.mOutput = ctx.PushUAV( clouds.mRawRadiance );
-                parameters.mMetadata = ctx.PushUAV( clouds.mRawTransmittance );
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( parameters );
+                parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
+                parameters.mOutput = ctx.GetUAV( clouds.mRawRadiance );
+                parameters.mMetadata = ctx.GetUAV( clouds.mRawTransmittance );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
                 ctx.Dispatch( ( as<u32>( mFrame.mScreen.z ) + 7 ) / 8, ( as<u32>( mFrame.mScreen.w ) + 7 ) / 8, 1 );
-            } );
+            } ) );
+        }
     }
 
     auto CloudsModule::RegisterTemporal( FrameGraph &graph ) -> void {
@@ -888,115 +888,102 @@ namespace mikoto::renderer {
             .SetName( "Clouds_TemporalPipeline" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "CloudsTemporal_Comp.slang", FGStageType::eCompute ) ) };
-        graph.RegisterPass(
-            "Pass_Clouds_Temporal",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mInteractions, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( const auto input: { clouds.mRawRadiance, clouds.mRawTransmittance, clouds.mRadianceHistory, clouds.mTransmittanceHistory } ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( clouds.mRadiance, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( clouds.mTransmittance, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &ctx, Blackboard &b ) {
+        {
+            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+
+            auto task{ FGTask::Compute( "Pass_Clouds_Temporal" ) };
+
+            task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( clouds.mFrame )
+                .Reads( clouds.mInteractions )
+                .Reads( clouds.mModels );
+
+            for ( const auto input: { clouds.mRawRadiance, clouds.mRawTransmittance, clouds.mRadianceHistory, clouds.mTransmittanceHistory } ) {
+                task.Reads( input );
+            }
+
+            task.Writes( clouds.mRadiance )
+                .Writes( clouds.mTransmittance );
+
+            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
                 auto parameters{ CloudParameters( ctx, b ) };
-                parameters.mInput = ctx.PushSRV( clouds.mRawRadiance );
-                parameters.mInputMetadata = ctx.PushSRV( clouds.mRawTransmittance );
-                parameters.mHistory = ctx.PushSRV( clouds.mRadianceHistory );
-                parameters.mHistoryMetadata = ctx.PushSRV( clouds.mTransmittanceHistory );
-                parameters.mOutput = ctx.PushUAV( clouds.mRadiance );
-                parameters.mMetadata = ctx.PushUAV( clouds.mTransmittance );
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( parameters );
+                parameters.mInput = ctx.GetSRV( clouds.mRawRadiance );
+                parameters.mInputMetadata = ctx.GetSRV( clouds.mRawTransmittance );
+                parameters.mHistory = ctx.GetSRV( clouds.mRadianceHistory );
+                parameters.mHistoryMetadata = ctx.GetSRV( clouds.mTransmittanceHistory );
+                parameters.mOutput = ctx.GetUAV( clouds.mRadiance );
+                parameters.mMetadata = ctx.GetUAV( clouds.mTransmittance );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
                 ctx.Dispatch( ( as<u32>( mFrame.mScreen.z ) + 7 ) / 8, ( as<u32>( mFrame.mScreen.w ) + 7 ) / 8, 1 );
-            } );
+            } ) );
+        }
     }
 
     auto CloudsModule::RegisterHistory( FrameGraph &graph ) -> void {
-        graph.RegisterPass(
-            "Pass_Clouds_History",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                for ( const auto input: { clouds.mRadiance, clouds.mTransmittance } ) {
-                    builder.UseResource( input, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                }
-                for ( const auto output: { clouds.mRadianceHistory, clouds.mTransmittanceHistory } ) {
-                    builder.UseResource( output, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-            },
-            [this]( CommandContext &ctx, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                const TextureSlice slice{ .mWidth = as<u32>( mFrame.mScreen.z ), .mHeight = as<u32>( mFrame.mScreen.w ) };
-                ctx.Copy( clouds.mRadiance, slice, clouds.mRadianceHistory, slice );
-                ctx.Copy( clouds.mTransmittance, slice, clouds.mTransmittanceHistory, slice );
-            } );
+        // Ping-pong: the filtered output written by the temporal pass becomes next
+        // frame's history by exchanging storage, instead of copying two full-resolution
+        // RGBA32F images (about 1.4 ms at 4K) every frame.
+        const auto &clouds{ graph.GetOrCreate<CloudsModuleInfo>() };
+        graph.SwapTexturesAfterPass( "Pass_Clouds_Temporal", clouds.mRadiance, clouds.mRadianceHistory );
+        graph.SwapTexturesAfterPass( "Pass_Clouds_Temporal", clouds.mTransmittance, clouds.mTransmittanceHistory );
     }
 
     auto CloudsModule::RegisterComposite( FrameGraph &graph ) -> void {
-        graph.RegisterPass(
-            "Pass_Clouds_SceneCopy",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CloudsModuleInfo>().mSceneCopy, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "Pass_Clouds_SceneCopy" )
+            .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
+            .CopyDestination( graph.GetData<CloudsModuleInfo>().mSceneCopy )
+            .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
                 const TextureSlice slice{ .mWidth = as<u32>( mFrame.mScreen.x ), .mHeight = as<u32>( mFrame.mScreen.y ) };
-                ctx.Copy( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<CloudsModuleInfo>().mSceneCopy, slice );
-            } );
+                ctx.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<CloudsModuleInfo>().mSceneCopy, slice );
+            } ) );
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "Clouds_CompositePipeline" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "CloudsComposite_Comp.slang", FGStageType::eCompute ) ) };
-        graph.RegisterPass(
-            "Pass_Clouds_Composite",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                builder.UseResource( clouds.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( clouds.mInteractions, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( const auto input: { clouds.mSceneCopy, clouds.mRadiance, clouds.mTransmittance, b.Get<PrepassModuleInfo>().mPrepassDepthTarget,
-                          b.Get<AtmosphereModuleInfo>().mAerialRadiance, b.Get<AtmosphereModuleInfo>().mAerialTransmittance } ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                if ( const auto *fog{ b.TryGet<FogModuleInfo>() } ) {
-                    builder.UseResource( fog->mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( fog->mRadiance, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( fog->mTransmittance, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( clouds.mComposite, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &ctx, Blackboard &b ) {
+        {
+            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+
+            auto task{ FGTask::Compute( "Pass_Clouds_Composite" ) };
+
+            task.Reads( clouds.mFrame )
+                .Reads( clouds.mInteractions )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+
+            for ( const auto input: { clouds.mSceneCopy, clouds.mRadiance, clouds.mTransmittance, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget,
+                      graph.GetData<AtmosphereModuleInfo>().mAerialRadiance, graph.GetData<AtmosphereModuleInfo>().mAerialTransmittance } ) {
+                task.Reads( input );
+            }
+
+            if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
+                task.Reads( fog->mFrame )
+                    .Reads( fog->mRadiance )
+                    .Reads( fog->mTransmittance );
+            }
+
+            task.Writes( clouds.mComposite );
+
+            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
                 auto parameters{ CloudParameters( ctx, b ) };
-                parameters.mInput = ctx.PushSRV( clouds.mSceneCopy );
-                parameters.mHistory = ctx.PushSRV( clouds.mRadiance );
-                parameters.mHistoryMetadata = ctx.PushSRV( clouds.mTransmittance );
-                parameters.mDepth = ctx.PushSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
-                parameters.mOutput = ctx.PushUAV( clouds.mComposite );
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( parameters );
+                parameters.mInput = ctx.GetSRV( clouds.mSceneCopy );
+                parameters.mHistory = ctx.GetSRV( clouds.mRadiance );
+                parameters.mHistoryMetadata = ctx.GetSRV( clouds.mTransmittance );
+                parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
+                parameters.mOutput = ctx.GetUAV( clouds.mComposite );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
                 ctx.Dispatch( ( as<u32>( mFrame.mScreen.x ) + 7 ) / 8, ( as<u32>( mFrame.mScreen.y ) + 7 ) / 8, 1 );
-            } );
-        graph.RegisterPass(
-            "Pass_Clouds_Publish",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<CloudsModuleInfo>().mComposite, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, Blackboard &b ) {
+            } ) );
+        }
+        graph.AddTask( FGTask::Transfer( "Pass_Clouds_Publish" )
+            .CopySource( graph.GetData<CloudsModuleInfo>().mComposite )
+            .CopyDestination( graph.GetData<GeomShadingModuleInfo>().mColorImage )
+            .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
                 const TextureSlice slice{ .mWidth = as<u32>( mFrame.mScreen.x ), .mHeight = as<u32>( mFrame.mScreen.y ) };
-                ctx.Copy( b.Get<CloudsModuleInfo>().mComposite, slice, b.Get<GeomShadingModuleInfo>().mColorImage, slice );
-            } );
+                ctx.CopyTexture( b.Get<CloudsModuleInfo>().mComposite, slice, b.Get<GeomShadingModuleInfo>().mColorImage, slice );
+            } ) );
     }
 
 }// namespace mikoto::renderer

@@ -13,7 +13,7 @@ namespace Mikoto.Hosting;
 /// </remarks>
 public static unsafe class NativeBridge
 {
-    private const uint ApiVersion = 12;
+    private const uint ApiVersion = 14;
 
     // Native callbacks and scene sessions are shared across gameplay/compiler services.
     private static readonly object _gate = new();
@@ -87,6 +87,9 @@ public static unsafe class NativeBridge
         public delegate* unmanaged[Cdecl]<ulong, ulong, float, float, int, int> SetAudioPlayback;
         public delegate* unmanaged[Cdecl]<ulong, ulong, Vector3*, int> GetVehicleVelocity;
         public delegate* unmanaged[Cdecl]<ulong, ulong, Vector3*, Vector3*, int> ResetVehiclePose;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, uint, Vector3*, float, Vector3*, float, float, int> AddWindEmitter;
+        public delegate* unmanaged[Cdecl]<byte*, byte*, Vector4*, int> SetCollectionValue;
+        public delegate* unmanaged[Cdecl]<int> ClearCollectionValues;
     }
 
     /// <summary>Matches the C++ ManagedMathApi function table.</summary>
@@ -450,7 +453,8 @@ public static unsafe class NativeBridge
             api->IsInputFocused == null || api->IsPointerOverInput == null || api->GetMouseScrollDelta == null ||
             api->AnimatorCommand == null || api->RaycastStatic == null ||
             api->SetCanvasRotation == null || api->SetAudioPlayback == null ||
-            api->GetVehicleVelocity == null || api->ResetVehiclePose == null ||
+            api->GetVehicleVelocity == null || api->ResetVehiclePose == null || api->AddWindEmitter == null ||
+            api->SetCollectionValue == null || api->ClearCollectionValues == null ||
             sizeof(Vector2) != 8 || sizeof(Vector3) != 12 || sizeof(Vector4) != 16 ||
             sizeof(Matrix2) != 16 || sizeof(Matrix3) != 36 || sizeof(Matrix4) != 64)
         {
@@ -764,6 +768,32 @@ public static unsafe class NativeBridge
         {
             throw new InvalidOperationException("Reset requires a live vehicle and a finite local pose during its scene callback.");
         }
+    }
+
+    internal static void AddWindEmitter(ulong scene, ulong entity, WindEmitterKind kind, Vector3 position, float radius, Vector3 direction, float strength, float duration)
+    {
+        if (_api.AddWindEmitter == null || _api.AddWindEmitter(scene, entity, (uint)kind, &position, radius, &direction, strength, duration) == 0)
+        {
+            throw new InvalidOperationException("A wind emitter needs a finite position and direction, a positive radius and duration, during a scene callback.");
+        }
+    }
+
+    internal static void SetCollectionValue(string collection, string entry, Vector4 value)
+    {
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentNullException.ThrowIfNull(entry);
+        fixed (byte* path = Encoding.UTF8.GetBytes(collection + '\0'))
+        fixed (byte* name = Encoding.UTF8.GetBytes(entry + '\0'))
+        {
+            if (_api.SetCollectionValue == null || _api.SetCollectionValue(path, name, &value) == 0)
+                throw new ArgumentException($"Parameter collection '{collection}' has no entry '{entry}'.", nameof(entry));
+        }
+    }
+
+    internal static void ClearCollectionValues()
+    {
+        if (_api.ClearCollectionValues == null || _api.ClearCollectionValues() == 0)
+            throw new InvalidOperationException("Parameter collection values can only be cleared while the scripting host is running.");
     }
 
     internal static void SetCanvasText(ulong scene, ulong entity, ulong element, string text)

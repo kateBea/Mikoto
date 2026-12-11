@@ -18,8 +18,10 @@
 
 #pragma once
 
+#include "Iridescence_Helpers.slang"
 #include "LightInfo.slang"
 #include "Math_Helpers.slang"
+#include "Specular_Helpers.slang"
 
 // Raster approximations, evaluated in Mikoto's world space:
 // https://alextardif.com/arealights.html
@@ -43,13 +45,25 @@ float3 AreaSafeDirection( float3 vector ) {
     return vector * rsqrt( max( dot( vector, vector ), 1e-12 ) );
 }
 
+// Smooth finite-range cutoff, w = saturate( 1 - ( d / range )^4 )^2 ( as in UE4's punctual lights ).
 float AreaRangeWindow( float distance, float range ) {
     float window = saturate( 1.0 - pow( distance / max( range, 1e-6 ), 4.0 ) );
+
     return window * window;
 }
 
-// Construct diffuse and representative specular directions for the emitter shape. Source
-// radius/length widen the highlight before its energy normalization is applied.
+// Diffuse direction, irradiance factor and representative specular point for one area light.
+//
+//   rectangle:  irradiance ~ 0.2 * Omega * sum( saturate( n.l_i ) ) over the centre and the
+//               four corners, with the solid angle of the spherical quad from Girard's theorem,
+//               Omega = sum( angles between adjacent edge-plane normals ) - 2 pi. The specular
+//               point is where the reflection ray meets the plane, clamped into the rectangle.
+//   tube:       UE4 Eq. 16, E = 2 saturate( n.a / 2|a| + n.b / 2|b| ) / ( |a||b| + a.b + 2 ),
+//               with the specular point on the segment closest to the reflection ray (Eq. 19).
+//   sphere:     n.l / ( d^2 + 1 ); a zero-length tube.
+//
+// For spheres and tubes the specular point then moves towards the reflection ray by up to the
+// source radius (UE4 Eq. 14), widening the highlight before its energy normalization.
 AreaLightSample SampleAreaLight( LightInfo light, float3 position, float3 n, float3 v, float roughness ) {
     AreaLightSample sample = ( AreaLightSample )0;
     RasterAreaShape shape = ( RasterAreaShape )uint( light.mPosition.w );
@@ -139,17 +153,25 @@ AreaLightSample SampleAreaLight( LightInfo light, float3 position, float3 n, flo
 
     sample.mSpecularDistance = max( length( closest ), 1e-4 );
     sample.mSpecularDirection = AreaSafeDirection( closest );
+
     return sample;
 }
 
-// Compensate for the widened specular lobe of the finite emitter. The representative-point
-// approximation should not gain energy just because the highlight became broader.
+// Energy normalization of the widened specular lobe (UE4 Eq. 14 and 17):
+//
+//   alpha_sphere = saturate( alpha + r / ( 2 d ) ),   alpha_line = saturate( alpha + L / ( 2 d ) )
+//   N = ( alpha / alpha_sphere )^2 * ( alpha / alpha_line )
+//
+// The representative-point approximation should not gain energy just because the highlight
+// became broader.
 float AreaSpecularNormalization( AreaLightSample sample, float alpha ) {
     alpha = max( alpha, 0.002025 );
     float sphereAlpha = saturate( alpha + sample.mSourceRadius / ( 2.0 * sample.mSpecularDistance ) );
     float normalization = alpha / max( sphereAlpha, 1e-6 );
     normalization *= normalization;
+
     float lineAlpha = saturate( alpha + sample.mHalfLength / ( 2.0 * sample.mSpecularDistance ) );
+
     return normalization * alpha / max( lineAlpha, 1e-6 );
 }
 
@@ -162,11 +184,15 @@ struct AreaSurfaceLighting {
     float mSourceDistance;
 };
 
-// Evaluate diffuse and specular response for the representative area-light sample. Visibility
-// and light texture modulation are applied by the calling surface shader.
-#include "Iridescence_Helpers.slang"
-#include "Specular_Helpers.slang"
-
+// Diffuse and specular response at the representative sample:
+//
+//   diffuse   = ( 1 - F ) c / pi * E * ( 1 + f90 ( 1 - n.l )^5 )( 1 + f90 ( 1 - n.v )^5 ),
+//               the Burley retro-reflection term, f90 = 2 ( l.h )^2 alpha - 0.5
+//   specular  = F D G N E / ( 4 n.l n.v )    for spheres and tubes ( GGX, separable Smith G )
+//             = F * rectangleSpecular * E    for rectangles ( Tardif's heuristic )
+//
+// Iridescent films and custom specular adjust F and the diffuse scale as in the punctual
+// path. Visibility and light texture modulation are applied by the calling surface shader.
 AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 n, float3 v,
     float3 diffuseColor, float3 f0, float3 f90, float roughness,
     bool customSpecular = false, float3 dielectricF0 = float3( 0.04 ), float specularStrength = 1.0,
@@ -176,6 +202,7 @@ AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 
     result.mDirection = sample.mSpecularDirection;
     result.mSourceUV = sample.mSourceUV;
     result.mSourceDistance = sample.mSpecularDistance;
+
     if ( sample.mIrradiance <= 0 ) {
         return result;
     }
@@ -187,11 +214,13 @@ AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 
     float3 h = AreaSafeDirection( v + sample.mSpecularDirection );
     float nh = saturate( dot( n, h ) );
     float vh = saturate( dot( v, h ) );
+
     float3 fresnel = f0 + ( f90 - f0 ) * pow( 1.0 - vh, 5.0 );
     if ( film.x > 0.0 ) {
         fresnel = lerp( fresnel, GetIridescenceLayerFresnel( dielectricF0 * specularStrength,
             metalF0, metallic, vh, film ), film.x );
     }
+
     float distributionDenominator = nh * nh * ( alphaSquared - 1.0 ) + 1.0;
     float distribution = alphaSquared / max( PI_Value * distributionDenominator * distributionDenominator, 1e-10 );
     float geometryV = 2.0 * nv / ( nv + sqrt( alphaSquared + ( 1.0 - alphaSquared ) * nv * nv ) );
@@ -204,19 +233,23 @@ AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 
     float3 diffuseFresnel = f0 + ( f90 - f0 ) * pow( 1.0 - saturate( dot( v, diffuseHalf ) ), 5.0 );
     float3 diffuseScale = customSpecular ? float3( GetSpecularDiffuseScale(
         dielectricF0, specularStrength, dot( v, diffuseHalf ) ) ) : 1.0 - diffuseFresnel;
-    result.mDiffuse = diffuseScale * diffuseColor / PI_Value * sample.mIrradiance *
-                     ( 1.0 + burley90 * pow( 1.0 - diffuseNl, 5.0 ) ) * ( 1.0 + burley90 * pow( 1.0 - nv, 5.0 ) );
+    result.mDiffuse = diffuseScale * diffuseColor / PI_Value * sample.mIrradiance * ( 1.0 + burley90 * pow( 1.0 - diffuseNl, 5.0 ) ) * ( 1.0 + burley90 * pow( 1.0 - nv, 5.0 ) );
 
     if ( film.x > 0.0 ) {
-        float diffuseTransmission = GetIridescenceDiffuseTransmission( dielectricF0 * specularStrength,
-            saturate( dot( v, diffuseHalf ) ), film );
-        float3 filmDiffuse = baseDiffuseColor * diffuseTransmission / PI_Value * sample.mIrradiance *
-            ( 1.0 + burley90 * pow( 1.0 - diffuseNl, 5.0 ) ) * ( 1.0 + burley90 * pow( 1.0 - nv, 5.0 ) );
+        float diffuseTransmission = GetIridescenceDiffuseTransmission( dielectricF0 * specularStrength, saturate( dot( v, diffuseHalf ) ), film );
+        float3 filmDiffuse = baseDiffuseColor * diffuseTransmission / PI_Value * sample.mIrradiance * ( 1.0 + burley90 * pow( 1.0 - diffuseNl, 5.0 ) ) * ( 1.0 + burley90 * pow( 1.0 - nv, 5.0 ) );
         result.mDiffuse = lerp( result.mDiffuse, filmDiffuse, film.x );
     }
 
-    result.mSpecular = sample.mRectangle ? fresnel * sample.mRectangleSpecular * sample.mIrradiance : fresnel * geometryV * geometryL * distribution * AreaSpecularNormalization( sample, alpha ) * sample.mIrradiance / ( 4.0 * nl * nv );
+    if ( sample.mRectangle ) {
+        result.mSpecular = fresnel * sample.mRectangleSpecular * sample.mIrradiance;
+    }
+    else {
+        result.mSpecular = fresnel * geometryV * geometryL * distribution * AreaSpecularNormalization( sample, alpha ) * sample.mIrradiance / ( 4.0 * nl * nv );
+    }
+
     result.mWeight = sample.mIrradiance / nl;
+
     return result;
 }
 
@@ -227,17 +260,21 @@ AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 
 float3 AreaTextureColor( LightInfo light, Texture2D source, SamplerState sourceSampler, float2 uv, float mip ) {
     uv = saturate( uv ) * light.mAreaEmissionUv.xy + light.mAreaEmissionUv.zw;
     float3 color = max( source.SampleLevel( sourceSampler, uv, mip ).rgb, 0 );
-    // Video/HDR resources and sRGB views already sample in linear space.
+
+    // Video/HDR resources and sRGB views already sample in linear space; others decode sRGB here.
     if ( light.mAreaEmission.z != 0 ) {
         for ( uint channel = 0; channel < 3; ++channel ) {
             color[channel] = color[channel] <= 0.04045 ? color[channel] / 12.92 : pow( ( color[channel] + 0.055 ) / 1.055, 2.4 );
         }
     }
+
     return color;
 }
 
-// Filter source-emission texture for the diffuse footprint. A wide footprint averages emitter
-// detail rather than projecting sharp texels onto every receiver.
+// Diffuse emission colour: a 3x3 quadrature over the emitter, each cell weighted by
+// n.l * facing / d^2 as seen from the receiver, sampled at a mip of about a third of the
+// texture. A wide footprint averages emitter detail rather than projecting sharp texels
+// onto every receiver.
 float3 AreaDiffuseTexture( LightInfo light, float3 position, float3 normal, Texture2D source, SamplerState sourceSampler ) {
     uint width;
     uint height;
@@ -263,11 +300,13 @@ float3 AreaDiffuseTexture( LightInfo light, float3 position, float3 normal, Text
             weights += weight;
         }
     }
+
     return weights > 1e-8 ? total / weights : float3( 0 );
 }
 
-// Sample source emission at the representative specular point with a roughness-dependent
-// footprint. Broader reflections use a more filtered emitter image.
+// Specular emission colour at the representative point, filtered by the reflection footprint
+// r = alpha d / ( 2 halfSize ) in rectangle UV ( capped at the whole emitter ): a mip of
+// log2( r in texels ), or a 3x3 box of that radius for single-mip video textures.
 float3 AreaSpecularTexture( LightInfo light, AreaSurfaceLighting area, float roughness, Texture2D source, SamplerState sourceSampler ) {
     uint width;
     uint height;

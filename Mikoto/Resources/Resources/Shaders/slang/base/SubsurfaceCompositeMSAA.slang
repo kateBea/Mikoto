@@ -16,14 +16,15 @@
 // coverage while recombining scattered and unscattered surface lighting.
 
 #pragma once
+
 #include "Memory_Helpers.slang"
 
 // Geometry application of the diffuse-only compositor, before MSAA resolve.
 // https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/#3-reconstructing-the-final-image
 struct SubsurfaceCompositeParameters {
-    Pointer mGeometry;
-    Pointer mSkinning;
-    Pointer mAttributes;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mCamera;
     Pointer mMaterials;
     uint mOriginal;
@@ -33,6 +34,7 @@ struct SubsurfaceCompositeParameters {
     uint mMetadata;
     uint mSampler;
 };
+
 MKT_DECLARE_PUSH_CONSTANT( SubsurfaceCompositeParameters, parameters );
 
 struct SubsurfaceCompositeVertex {

@@ -19,18 +19,24 @@
 
 // Periodic gradient/cellular noise feeds separate shape and erosion textures.
 // Cloud modeling reference: https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn
+// Periodic lattice hash: wrap the cell into [ 0, period ), combine with the classic
+// spatial-hash primes and avalanche.
 uint CloudLatticeHash( int3 cell, int period ) {
     cell = ( cell % period + period ) % period;
     uint value = uint( cell.x ) * 73856093u ^ uint( cell.y ) * 19349663u ^ uint( cell.z ) * 83492791u;
+
     return CloudHash( value );
 }
 
-// Perlin-style gradient noise with the quintic fade polynomial. Hashing
-// supplies periodic gradients instead of a permutation table.
+// Perlin-style gradient noise: the trilinear blend, by the quintic fade
+// f( t ) = 6 t^5 - 15 t^4 + 10 t^3, of each corner's g.( p - corner ). Hashing supplies
+// periodic random unit gradients instead of a permutation table. Remapped as
+// saturate( 0.5 + 0.9 n ).
 float CloudPerlinGradientNoise( float3 p, int period ) {
     int3 cell = int3( floor( p ) );
     float3 fraction = frac( p );
     float3 fade = fraction * fraction * fraction * ( fraction * ( fraction * 6 - 15 ) + 10 );
+
     float value = 0;
     for ( int z = 0; z < kLinearFilterSide; ++z ) {
         for ( int y = 0; y < kLinearFilterSide; ++y ) {
@@ -44,14 +50,16 @@ float CloudPerlinGradientNoise( float3 p, int period ) {
             }
         }
     }
+
     return saturate( .5 + value * .9 );
 }
 
-// Inverted Worley F1: one minus the nearest feature-point distance.
-// Inversion produces billows instead of a raw cellular distance field.
+// Inverted Worley F1: 1 - min |feature_i - p| over one jittered feature point per cell in the
+// 3x3x3 neighbourhood. Inversion produces billows instead of a raw cellular distance field.
 float CloudInvertedWorleyF1( float3 p, int period ) {
     int3 cell = int3( floor( p ) );
     float nearest = 3;
+
     for ( int z = -1; z <= 1; ++z ) {
         for ( int y = -1; y <= 1; ++y ) {
             for ( int x = -1; x <= 1; ++x ) {
@@ -62,10 +70,12 @@ float CloudInvertedWorleyF1( float3 p, int period ) {
             }
         }
     }
+
     return saturate( 1 - nearest );
 }
 
-// Fractal Brownian motion (fBm): three weighted Perlin-noise octaves.
+// Fractal Brownian motion (fBm): three Perlin octaves at periods P, 2P and 4P, weighted
+// 0.625, 0.25 and 0.125, so the sum stays in [ 0, 1 ] and every octave still tiles.
 float CloudPerlinFbm( float3 uv, int period ) {
     return CloudPerlinGradientNoise( uv * period, period ) * .625 +
            CloudPerlinGradientNoise( uv * ( period * 2 ), period * 2 ) * .25 +

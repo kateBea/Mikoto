@@ -51,6 +51,9 @@ namespace mikoto::renderer {
         auto RegisterStorePass( FrameGraph& graph, rhi::RenderResolution resolution,
             rhi::Multisampling multisampling ) -> void;
 
+    private:
+        auto RegisterMultisampleComposite( FrameGraph& graph, core::u32 width, core::u32 height,
+            rhi::Multisampling multisampling ) -> void;
     };
 }// namespace mikoto::renderer
 #endif

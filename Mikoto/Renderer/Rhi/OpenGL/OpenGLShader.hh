@@ -50,6 +50,9 @@ namespace mikoto::renderer::opengl {
         auto Initialize() -> void override;
         auto Destroy() -> void override;
 
+        // Rewrites SPIR-V as GLSL 460 with combined image samplers.
+        auto CrossCompileSpirv() -> void;
+
     private:
         eastl::string mEntryPoint{};
         rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
@@ -59,8 +62,7 @@ namespace mikoto::renderer::opengl {
         eastl::shared_ptr<DeviceState> mState{};
         eastl::vector<core::u32> mCode{};
         core::usize mByteSize{};
-        eastl::string mModuleName{};
-        eastl::string mModulePath{};
+        eastl::string mSourceName{};
         eastl::vector<CombinedSamplerBinding> mCombinedSamplers{};
         GLuint mName{};
     };

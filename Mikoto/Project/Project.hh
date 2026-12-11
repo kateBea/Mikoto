@@ -25,6 +25,8 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Physics/PhysicsStep.hh>
+
 #include <Assets/Utility.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
@@ -58,6 +60,7 @@ namespace mikoto::project {
 
         auto SetEnableSaveInterval( bool enable ) -> void;
         auto SetAutoSaveInterval( core::f32 milliseconds ) -> void;
+        auto SetPhysicsStepRate( core::u32 stepsPerSecond ) -> void;
 
         auto SetLocation( const filesystem::Path &file ) -> void;
         auto SetScenePath( const filesystem::Path &file ) -> void;
@@ -75,6 +78,7 @@ namespace mikoto::project {
 
         MKT_NODISCARD auto HasUnsavedChanges() const -> bool;
         MKT_NODISCARD auto GetCompressTextures() const -> bool;
+        MKT_NODISCARD auto GetPhysicsStepRate() const -> core::u32;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
 
         MKT_NODISCARD auto EnsureScriptProject( const filesystem::Path& scriptCore ) const -> filesystem::Path;
@@ -98,6 +102,7 @@ namespace mikoto::project {
         bool mCompressTextures{ false };
 
         core::f32 mAutoSaveInterval{ 2000 };// In milliseconds
+        core::u32 mPhysicsStepRate{ physics::kDefaultFixedStepRate };// Fixed simulation steps per second
 
         scene::WorldHandle mCurrentScene{};
         const scene::Camera* mMainCamera{};

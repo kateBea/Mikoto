@@ -23,6 +23,7 @@
 #include <Core/Platform.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Rhi/GpuMemory.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -105,6 +106,13 @@ namespace mikoto::renderer::d3d12 {
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
+        // Creates the resource inside @p block at @p offset instead of a dedicated
+        // allocation. Must be called before Initialize; the block stays alive.
+        auto SetPlacement( rhi::GpuMemoryBlockHandle block, core::usize offset ) -> void;
+
+        // Native resource description, available before the resource exists.
+        MKT_NODISCARD auto GetResourceDescription() const -> D3D12_RESOURCE_DESC;
+
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
@@ -184,6 +192,10 @@ namespace mikoto::renderer::d3d12 {
         // Keep external memory alive until the native resource reference is released.
         rhi::DeviceObjectHandle mExternalStorageOwner{};
         ImageAllocation mImageAllocation{};
+
+        // Placed (aliased) storage; empty for dedicated allocations.
+        rhi::GpuMemoryBlockHandle mPlacementBlock{};
+        core::usize mPlacementOffset{};
         bool mKeepInitializerResources{ false };
 
         DeviceResources *mResources{};

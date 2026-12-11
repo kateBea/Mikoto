@@ -80,9 +80,10 @@ struct ShadowMetadata {
 
 static const uint ShadowMetadataOffset = kShadowFaceCapacity * sizeof( float4x4 );
 struct ShadowDrawParams {
-    uint64_t mGeometry;
-    uint64_t mSkinning;
-    uint64_t mAttributes;
+    uint64_t mScene;
+    uint64_t mInstances;
+
+    uint64_t mPositions;// position-only paths: arena ( float3 ) or deformation cache ( float4 ) base
     uint64_t mRecords;
     uint64_t mMaterials;
     uint mSampler;
@@ -182,11 +183,10 @@ uint PointShadowFace( float3 direction ) {
 }
 
 
-// Receiver data keeps contact visibility separate from filtered map visibility.
-// Match exact hardware depth before applying it: a transparent layer or hidden
-// blade must not inherit the nearest opaque/grass surface's contact shadow.
-// Load the screen-space contact layer only when its stored device depth matches this receiver.
-// Unmatched transparent or hidden surfaces receive neutral contact visibility.
+// Screen-space grass contact visibility, kept apart from filtered map visibility. It
+// applies only when the stored device depth matches this receiver exactly, so a
+// transparent layer or a hidden blade does not inherit the nearest surface's contact
+// shadow; unmatched receivers get neutral visibility (1).
 float GrassContactVisibility( Texture2D<float4> receivers, float3 screenPosition, bool grassReceiver ) {
     uint width;
     uint height;

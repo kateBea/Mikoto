@@ -15,6 +15,11 @@
 #ifndef MIKOTO_ASSETS_ASSET_REGISTRY_SERVICE_HH
 #define MIKOTO_ASSETS_ASSET_REGISTRY_SERVICE_HH
 
+#include <filesystem>
+#include <mutex>
+
+#include <ankerl/unordered_dense.h>
+
 #include <EASTL/utility.h>
 #include <EASTL/tuple.h>
 #include <EASTL/atomic.h>
@@ -44,11 +49,11 @@
 #include <Assets/MeshFactory.hh>
 #include <Assets/FontFactory.hh>
 #include <Assets/AssetTexture.hh>
-#include <Assets/ShaderLibrary.hh>
 #include <Assets/AssetParticleEffect.hh>
 #include <Assets/AssetStreamingSystem.hh>
 
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialDocument.hh>
+#include <Material/Graph/MaterialParameterCollection.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/SurfaceMaterial.hh>
 #include <Material/ParticleMaterial.hh>
@@ -82,27 +87,30 @@ namespace mikoto::asset {
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
 
-        // Forwards an asset-specific load description. 
-        // The first request defines its cached import settings.
+        // The one way to load: Load streams in the background, LoadNow imports on the calling
+        // thread for the few callers that need the result at once, and Create registers an
+        // asset that was generated rather than imported. The first load of a path defines its
+        // cached import settings. Backend resources come from the handle (GetResource).
         template<typename T, typename... Args>
-        auto Request( AssetRef<T> reference, Args&&... args ) -> AssetHandle<T> {
-            MKT_STATIC_ASSERT( eastl::is_same_v<T, typename AssetTraits<T>::Asset>, "Request an asset class, not its backend resource." );
+        auto Load( AssetRef<T> reference, Args&&... args ) -> AssetHandle<T> {
+            MKT_STATIC_ASSERT( eastl::is_same_v<T, typename AssetTraits<T>::Asset>, "Load an asset class, not its backend resource." );
             
             auto description{ [&] {
-                if constexpr ( sizeof...( Args ) == 0 ) {
-                    return MakeDescription<T>( reference.GetPath() );
-                } else {
+                // Arguments are either a whole description or settings that follow the path.
+                if constexpr ( requires { MakeDescription<T>( eastl::forward<Args>( args )... ); } ) {
                     return MakeDescription<T>( eastl::forward<Args>( args )... );
+                } else {
+                    return MakeDescription<T>( reference.GetPath(), eastl::forward<Args>( args )... );
                 }
             }() };
 
             SetDescriptionPath( description, reference.GetPath() );
 
-            return Request<T>( eastl::move( description ) );
+            return Load<T>( eastl::move( description ) );
         }
 
         template<typename T>
-        auto Request( typename AssetTraits<T>::Description description ) -> AssetHandle<T> {
+        auto Load( typename AssetTraits<T>::Description description ) -> AssetHandle<T> {
             const auto path{ DescriptionPath( description ) };
             if ( path.IsEmpty() ) {
                 return {};
@@ -150,8 +158,13 @@ namespace mikoto::asset {
 
         auto ReloadModel( const AssetRef<Model>& reference ) -> void;
         auto ReloadScriptSource( const filesystem::Path& path ) -> void;
-        auto SaveAnimation( const Animation &animation, const filesystem::Path &path ) -> void;
-        auto SaveParticleEffect( const ParticleEffect& effect, const filesystem::Path& path ) -> void;
+
+        /** Writes an asset to its file and drops cached copies, so later loads read the new file. */
+        template<typename T>
+        auto Save( const T &asset, const filesystem::Path &path ) -> void {
+            asset.Save( path );
+            mStreamingSystem->GetRegistry<T>().Invalidate( path );
+        }
  
         MKT_NODISCARD auto GetMetadata( AssetID id ) const -> const AssetMetadata *;
         MKT_NODISCARD auto FindMetadata( AssetID id ) const -> eastl::optional<AssetMetadata>;
@@ -166,49 +179,15 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetDummyTexture() -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetAssetCacheBasePath() const  -> const filesystem::Path&;
 
-        template<typename T>
-        MKT_NODISCARD auto GetAssetByUri( const eastl::string_view uri ) -> core::Ref<T> {
-            using Asset = typename AssetTraits<T>::Asset;
-
-            auto resource{ mStreamingSystem->GetRegistry<Asset>().GetIfReady( filesystem::Path{ uri } ) };
-            if constexpr ( eastl::is_same_v<T, Asset> ) {
-                return resource;
-            } else {
-                return resource ? resource->GetResource() : core::Ref<T>{};
-            }
-        }
-
         template<typename T, typename... Args>
-        MKT_NODISCARD auto LoadAsset( Args&&... args ) -> core::Ref<T> {
-            using Asset = typename AssetTraits<T>::Asset;
-            auto description{ MakeDescription<Asset>( eastl::forward<Args>( args )... ) };
+        MKT_NODISCARD auto LoadNow( Args&&... args ) -> AssetHandle<T> {
+            MKT_STATIC_ASSERT( eastl::is_same_v<T, typename AssetTraits<T>::Asset>, "Load an asset class, not its backend resource." );
+
+            auto description{ MakeDescription<T>( eastl::forward<Args>( args )... ) };
             const auto path{ DescriptionPath( description ) };
 
             if ( path.IsEmpty() ) {
                 return {};
-            }
-
-            RegisterMetadata( path, AssetTraits<Asset>::kType );
-
-            auto resource{ mStreamingSystem->GetRegistry<Asset>().GetOrLoad( path, [this, &description] {
-                return Import<Asset>( description );
-            } ) };
-
-            if constexpr ( eastl::is_same_v<T, Asset> ) {
-                return resource;
-            } else {
-                return resource ? resource->GetResource() : core::Ref<T>{};
-            }
-        }
-
-        template<typename T, typename... Args>
-        MKT_NODISCARD auto LoadAssetHandle( Args&&... args ) -> AssetHandle<T> {
-            MKT_STATIC_ASSERT( eastl::is_same_v<T, typename AssetTraits<T>::Asset> );
-
-            auto description{ MakeDescription<T>( eastl::forward<Args>( args )... ) };
-            const auto path{ DescriptionPath( description ) };
-            if ( path.IsEmpty() ) { 
-                return {}; 
             }
 
             RegisterMetadata( path, AssetTraits<T>::kType );
@@ -219,32 +198,33 @@ namespace mikoto::asset {
         }
 
         template<typename T>
-        MKT_NODISCARD auto RegisterLoaded( AssetRef<T> reference, core::Ref<T> resource ) -> AssetHandle<T> {
-            if ( reference.GetPath().IsEmpty() || !resource ) { 
-                return {}; 
+        MKT_NODISCARD auto Create( AssetRef<T> reference, core::Ref<T> asset ) -> AssetHandle<T> {
+            if ( reference.GetPath().IsEmpty() || !asset ) {
+                return {};
             }
 
             RegisterMetadata( reference.GetPath(), AssetTraits<T>::kType );
 
-            return mStreamingSystem->GetRegistry<T>().LoadHandle( reference.GetPath(), [&resource] {
-                return resource;
+            return mStreamingSystem->GetRegistry<T>().LoadHandle( reference.GetPath(), [&asset] {
+                return asset;
             } );
         }
 
-        template<typename AssetType>
-        auto LoadAssetAsync( auto&&... args ) -> void {
-            auto tuple{ eastl::make_tuple( eastl::forward<decltype( args )>( args )... ) };
+        /** A material function ( .mfunc ) for Function Call nodes, reloaded when its file changes.
+         * @return Null when the file is missing or is not a material function.
+         */
+        MKT_NODISCARD auto LoadMaterialFunction( eastl::string_view path ) -> const material::graph::MaterialDocument*;
 
-            mStreamingSystem->Enqueue( [this, argsTuple = eastl::move( tuple )]() mutable -> void {
-                eastl::apply( [this]<typename... Args>( Args&&... unpackedArgs ) {
-                    ( void )LoadAsset<AssetType>( eastl::forward<Args>( unpackedArgs )... );
-                }, eastl::move( argsTuple ) );
-            }, LoadPriority::eBackground );
-        }
+        /** The graph document of the material file at @p path, for material instances. It reads
+         * only the graph, follows the parent's own parent, and rejects cycles.
+         * @return Nullopt when the file is missing, is not a material, or closes a cycle.
+         */
+        MKT_NODISCARD auto LoadMaterialParent( eastl::string_view path ) -> eastl::optional<material::graph::MaterialDocument>;
 
-        MKT_NODISCARD auto GetShaderLibrary() const -> ShaderLibrary*;
-
-        MKT_NODISCARD auto CompileMaterialGraph( const material::MaterialGraph& graph ) -> material::CompileResult;
+        /** A material parameter collection ( .mpc ), reloaded when its file changes.
+         * @return Null when the file is missing or is not a collection.
+         */
+        MKT_NODISCARD auto LoadParameterCollection( eastl::string_view path ) -> const material::graph::ParameterCollection*;
 
         MKT_NODISCARD auto SerializeMaterial( material::MaterialHandle material ) const -> bool;
         MKT_NODISCARD auto SerializeMaterial( material::MaterialHandle material, filesystem::Path& path ) const -> bool;
@@ -358,7 +338,7 @@ namespace mikoto::asset {
                         return core::Ref<T>::New( description );
                     }
                 }
-                auto model{ LoadAsset<Model>( description.mPath ) };
+                auto model{ LoadNow<Model>( description.mPath ).Get() };
                 return core::Ref<T>::New( eastl::move( model ), description );
             } 
             else if constexpr ( eastl::is_same_v<T, ParticleEffect> ) {
@@ -373,7 +353,7 @@ namespace mikoto::asset {
                 return core::Ref<T>::New( material.template As<material::SkyboxMaterial>() );
             } 
             else if constexpr ( eastl::is_same_v<T, Sprite> ) {
-                return core::Ref<T>::New( LoadAsset<Texture>( description.mPath ) );
+                return core::Ref<T>::New( LoadNow<Texture>( description.mPath ).Get() );
             } 
             else {
                 MKT_STATIC_ASSERT( sizeof( T ) == 0, "Unsupported asset type" );
@@ -418,11 +398,36 @@ namespace mikoto::asset {
         // Asset factories
         eastl::unique_ptr<MeshFactory> mMeshFactory{};
         eastl::unique_ptr<FontFactory> mFontFactory{};
-        eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};
         eastl::unique_ptr<AssetStreamingSystem> mStreamingSystem{};
 
         // Resource compilers
-        eastl::unique_ptr<material::MaterialGraphCompiler> mMaterialGraphCompiler{};
+        struct MaterialFunctionEntry {
+            std::filesystem::file_time_type mWriteTime{};
+            material::graph::MaterialDocument mDocument{};
+        };
+
+        // Material graphs by file, reread when the file changes ( instance parents ).
+        struct MaterialGraphFile {
+            std::filesystem::file_time_type mWriteTime{};
+            eastl::string mType{};
+            YAML::Node mGraph{};
+        };
+
+        struct ParameterCollectionEntry {
+            std::filesystem::file_time_type mWriteTime{};
+            material::graph::ParameterCollection mCollection{};
+        };
+
+        // Entries stay allocated while cached, so returned pointers outlive later lookups.
+        std::mutex mParameterCollectionsMutex{};
+        ankerl::unordered_dense::map<eastl::string, eastl::unique_ptr<ParameterCollectionEntry>> mParameterCollections{};
+        eastl::vector<eastl::unique_ptr<ParameterCollectionEntry>> mRetiredCollections{};
+
+        std::mutex mMaterialParentsMutex{};
+        ankerl::unordered_dense::map<eastl::string, MaterialGraphFile> mMaterialParents{};
+
+        std::mutex mMaterialFunctionsMutex{};
+        ankerl::unordered_dense::map<eastl::string, eastl::unique_ptr<MaterialFunctionEntry>> mMaterialFunctions{};
 
         // Place holder texture
         renderer::rhi::TextureHandle mFallbackTexture{};

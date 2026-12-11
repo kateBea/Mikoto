@@ -11,66 +11,97 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
 #ifndef MIKOTO_EDITOR_MATERIAL_GRAPH_EDITOR_HH
 #define MIKOTO_EDITOR_MATERIAL_GRAPH_EDITOR_HH
 
+#include <EASTL/string.h>
 #include <EASTL/unordered_map.h>
 
-#include <Assets/AssetTexture.hh>
 #include <Assets/AssetLoadRegistry.hh>
+#include <Assets/AssetTexture.hh>
 
 #include <Material/Material.hh>
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 
 #include <Renderer/Rhi/Texture.hh>
 
 #include <ImGui/GraphEditor.hh>
 
-
 namespace mikoto::editor {
-    /** Shared material authoring canvas; the owner applies semantic edits to its material. */
+    /** The material node canvas ( UE5 material editor, Blender shader nodes ): nodes from
+     * the library by category, typed pins with inline values, frames, and per-node errors.
+     * The owner applies the graph after an edit.
+     */
     class MaterialGraphEditor final {
     public:
-        /** @brief Discards editor-only selection/layout/texture demand when switching assets. */
+        /** Forgets selection, layout and previews when switching assets. */
         auto Reset() -> void;
-        /** Draws canvas actions in the owner's toolbar.
-         * @param graph Document receiving comment groups and canvas commands.
-         * @return True when an action changes the saved document.
+
+        /** Toolbar actions: add node, frame the selection, show everything.
+         * @return True when the document changed.
          */
-        auto DrawToolbar( material::MaterialGraph& graph ) -> bool;
-        /** @brief Edits connections, values, texture previews and named comment groups. */
-        auto Render( material::MaterialGraph& graph, core::cstr surfaceLabel = nullptr, const material::IMaterial* owner = nullptr ) -> bool;
+        auto DrawToolbar( material::graph::MaterialGraphState &graph ) -> bool;
+
+        /** Draws and edits the canvas.
+         * @param surfaceLabel Title for the Principled Surface node ( the material's shading model ).
+         * @return True when the document changed.
+         */
+        auto Render( material::graph::MaterialGraphState &graph, core::cstr surfaceLabel = nullptr ) -> bool;
+
+        /** The graph's parameters by group, with this material's values over the defaults.
+         * @return True when a value changed.
+         */
+        auto DrawParameters( material::graph::MaterialGraphState &graph ) -> bool;
+
+        /** A material function's inputs and outputs and the domain its body is checked in.
+         * Renaming or retyping a pin drops the links that no longer fit.
+         * @return True when the document changed.
+         */
+        auto DrawInterface( material::graph::MaterialGraphState &graph ) -> bool;
 
     private:
-        auto DrawNodeSearch( material::MaterialGraph& graph ) -> bool;
-        auto DrawFeatureParameters( material::MaterialNode& node, const material::IMaterial* owner ) -> bool;
-        auto DrawTexturePreview( material::NodeID node, eastl::string_view binding, const filesystem::Path& path,
-            renderer::rhi::TextureHandle resident = {}, bool committed = true ) -> void;
-        auto DrawFeatureTexturePreviews( material::NodeID node, const YAML::Node& values,
-            const eastl::string& binding, const material::IMaterial* owner, bool committed ) -> void;
-        auto DrawColorPopup( material::MaterialGraph& graph ) -> bool;
-
-        imgui::NodeEditorContext mContext{};
-        imgui::GraphNodeSearch mNodeSearch{};
-        material::NodeID mColorNode{ material::kInvalidNodeID };
-        material::PinID mColorPin{ material::kInvalidPinID };
-        bool mOpenColorPopup{};
-        eastl::vector<eastl::string> mColorPropertyPath{};
-        struct FeatureParameters {
-            eastl::string mSource{};
-            YAML::Node mValues{};
+        struct PinAddress {
+            material::graph::NodeID mNode{ material::graph::kInvalidNodeID };
+            core::u32 mIndex{};
+            bool mOutput{};
         };
-        eastl::unordered_map<material::NodeID, FeatureParameters> mFeatures{};
+
         struct TexturePreview {
             filesystem::Path mPath{};
             asset::AssetHandle<asset::Texture> mRequest{};
             eastl::string mError{};
         };
-        eastl::unordered_map<material::NodeID, eastl::unordered_map<eastl::string, TexturePreview>> mTextures{};
+
+        // Color pickers run outside the canvas: they edit a node setting or an input value.
+        struct ColorTarget {
+            material::graph::NodeID mNode{ material::graph::kInvalidNodeID };
+            eastl::string mPin{};// Empty: the node's own value.
+        };
+
+        auto DrawFrames( material::graph::MaterialDocument &document ) -> bool;
+        auto DrawNode( material::graph::MaterialDocument &document, material::graph::GraphNode &node, core::cstr surfaceLabel,
+            const eastl::string *error ) -> bool;
+        auto DrawSettings( material::graph::MaterialDocument &document, material::graph::GraphNode &node ) -> bool;
+        auto DrawInputValue( material::graph::MaterialDocument &document, material::graph::GraphNode &node,
+            const material::graph::PinInfo &pin ) -> bool;
+        auto EditLinks( material::graph::MaterialDocument &document ) -> bool;
+        auto DrawNodeSearch( material::graph::MaterialDocument &document ) -> bool;
+        auto DrawColorPopup( material::graph::MaterialDocument &document ) -> bool;
+        auto DrawTexturePreview( material::graph::NodeID node, const filesystem::Path &path, bool committed ) -> void;
+
+        MKT_NODISCARD static auto GetPinID( material::graph::NodeID node, core::u32 index, bool output ) -> core::u64;
+        MKT_NODISCARD static auto DecodePin( core::u64 id ) -> PinAddress;
+
+        imgui::NodeEditorContext mContext{};
+        imgui::GraphNodeSearch mNodeSearch{};
+        eastl::unordered_map<material::graph::NodeID, TexturePreview> mTextures{};
+        ColorTarget mColorTarget{};
+        bool mOpenColorPopup{};
         bool mRestoreLayout{ true };
-        material::NodeID mRenamingNode{};
+        material::graph::NodeID mRenamingNode{ material::graph::kInvalidNodeID };
+
+        eastl::string mGeneratedSlang{};
     };
 }// namespace mikoto::editor
-#endif
 
+#endif// MIKOTO_EDITOR_MATERIAL_GRAPH_EDITOR_HH

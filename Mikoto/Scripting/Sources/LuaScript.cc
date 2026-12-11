@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <string>
+
 #include <nlohmann/json.hpp>
 
 #include <sol/sol.hpp>
@@ -25,6 +27,8 @@
 #include <Filesystem/FileService.hh>
 
 #include <Assets/AssetRegistryService.hh>
+
+#include <Material/Graph/MaterialParameterCollection.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Actor.hh>
@@ -202,7 +206,7 @@ namespace mikoto::scripting {
                             return;
                         }
 
-                        auto handle{ asset::AssetRegistryService::Get()->LoadAsset<audio::Audio>( asset::AudioLoadDescription{ .mFile = file } ) };
+                        auto handle{ asset::AssetRegistryService::Get()->LoadNow<asset::AudioClip>( asset::AudioLoadDescription{ .mFile = file } ).GetResource() };
 
                         if ( !handle ) {
                             return;
@@ -312,6 +316,40 @@ namespace mikoto::scripting {
 
         sol::table table{ result.get<sol::table>() };
         table["Entity"] = mEntity;
+
+        // self:AddWindEmitter( kind, position, radius, direction, strength, duration ): short-lived
+        // wind in the running scene ( kind: 0 radial, 1 vortex, 2 directional; scene::WindEmitter ).
+        table.set_function( "AddWindEmitter", [this]( sol::table, core::u32 kind, const core::float3& position, core::f32 radius,
+                                                   const core::float3& direction, core::f32 strength, core::f32 duration ) {
+            if ( !mScene || kind > static_cast<core::u32>( scene::WindEmitterKind::eDirectional ) || radius <= 0.0f || duration <= 0.0f ) {
+                return false;
+            }
+
+            mScene->GetWind().AddEmitter( scene::WindEmitter{
+                .mKind = static_cast<scene::WindEmitterKind>( kind ),
+                .mPosition = position,
+                .mRadius = radius,
+                .mDirection = direction,
+                .mStrength = strength,
+                .mDuration = duration,
+            } );
+
+            return true;
+        } );
+
+        // self:SetCollectionValue( collection, entry, x [, y, z, w] ): run-time value of a material
+        // parameter collection entry, shared by every material that reads it ( a scalar entry takes x ).
+        table.set_function( "SetCollectionValue", []( sol::table, const std::string &collection, const std::string &entry, core::f32 x,
+                                                       sol::optional<core::f32> y, sol::optional<core::f32> z, sol::optional<core::f32> w ) {
+            const core::float4 value{ x, y.value_or( 0.0f ), z.value_or( 0.0f ), w.value_or( 0.0f ) };
+            return material::graph::SetCollectionFloats( { collection.data(), collection.size() }, { entry.data(), entry.size() }, value );
+        } );
+
+        // self:ClearCollectionValues(): materials read the collection files' values again.
+        table.set_function( "ClearCollectionValues", []( sol::table ) {
+            material::graph::ClearCollectionValues();
+        } );
+
         ScriptClassMetadata metadata{};
         metadata.mName = mFile->GetPath().GetStem();
         metadata.mLanguage = ScriptLanguage::eLua;

@@ -11,36 +11,58 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
-
 #ifndef MIKOTO_RENDERER_COMPATIBILITY_RENDERER_FRAME_MODULE_HH
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_FRAME_MODULE_HH
 
-#include <Renderer/Rhi/Buffer.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/CommandList.hh>
+#include <EASTL/array.h>
 
-#include <Renderer/CompatibilityRenderer/Passes/CompatibilityLightingModule.hh>
+#include <Core/Types.hh>
 
 namespace mikoto::scene {
     class Camera;
-}
+    class World;
+}// namespace mikoto::scene
 
 namespace mikoto::renderer {
-    /** Uploads the camera and lights consumed by the compatibility scene passes. */
+    // Matches CompatibilityFrame.slang.
+    enum class CompatibilityLightType : core::u32 {
+        eDirectional,
+        ePoint,
+        eSpot,
+    };
+
+    struct CompatibilityLight {
+        core::float4 mPositionType{};// Position, CompatibilityLightType in W.
+        core::float4 mDirectionRadius{};
+        core::float4 mRadiance{};
+        core::float4 mSpot{};// Inner and outer cut-off.
+    };
+
+    inline constexpr core::usize kCompatibilityMaxLights{ 32 };
+
+    /** The frame constant buffer ( CompatibilityFrame.slang, slot kCompatibilityFrameSlot ). */
+    struct alignas( 16 ) CompatibilityFrameConstants {
+        core::float4x4 mViewProjection{ 1.0f };
+        core::float4x4 mInverseSkyViewProjection{ 1.0f };
+        core::float4 mCameraPosition{};
+        core::float4 mEnvironment{};// Strength, sky blur, last source mip, source kind.
+        core::uint4 mLighting{};// Light count, 1-based shadow-casting light ( 0: none ).
+        eastl::array<CompatibilityLight, kCompatibilityMaxLights> mLights{};
+        core::float4x4 mShadowViewProjection{ 1.0f };
+    };
+
+    /** Gathers the camera and the active scene lights into the frame constants. */
     class CompatibilityFrameModule {
     public:
-        auto Initialize( rhi::IGpuDevice* device ) -> void;
-        MKT_NODISCARD auto Prepare(
-            rhi::ICommandList* commands,
-            const scene::World* scene, const scene::Camera* camera,
-            const core::float4& environment,
-            const core::float4x4& shadowMatrix, core::u32 shadowLight ) -> rhi::BufferHandle;
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, const core::float4 &environment,
+            const core::float4x4 &shadowMatrix, core::u32 shadowLight ) -> void;
+
+        MKT_NODISCARD auto GetConstants() const -> const CompatibilityFrameConstants & { return mConstants; }
 
     private:
-        rhi::IGpuDevice* mDevice{};
-        rhi::BufferHandle mUniform{};
-        CompatibilityLightingModule mLighting{};
+        auto GatherLights( const scene::World &scene ) -> void;
+
+        CompatibilityFrameConstants mConstants{};
     };
 }// namespace mikoto::renderer
 

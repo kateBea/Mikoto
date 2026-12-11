@@ -1,0 +1,644 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+
+#include <EASTL/span.h>
+#include <EASTL/string_view.h>
+
+#include <Core/Core.hh>
+#include <Core/Profiler.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/ForwardRenderer/ForwardPipeline.hh>
+#include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
+
+namespace mikoto::renderer {
+
+    // Registers the frame-graph smoke-test passes: hello triangle, texture readback to
+    // Resources/image.png, compute readback. Nothing consumes them; the texture readback
+    // copy alone cost about 0.16 ms every frame.
+    static constexpr bool kRegisterGraphTestPasses{ false };
+
+    // Skips passes whose results never reach a graph output ( see MarkGraphOutputs ).
+    // Set to false to execute every enabled pass.
+    static constexpr bool kGraphPassCulling{ true };
+
+    // Compute work that overlaps well with raster. Only the queue tag is set here; the
+    // scheduler decides per frame ( SceneRenderSettings::mAsyncComputeEnabled ).
+    static constexpr eastl::string_view kAsyncComputePassPrefixes[]{
+        "GTAO_",
+        "SSAO",
+        "ShadowMaps_",
+        "WaterSimulation_Fft",
+        "ParticleGpu_",
+        "Pass_Clouds_",
+        "Fog_",
+    };
+
+    struct PipelineContext {
+        WorldViewState &mState;
+        FrameGraph &mGraph;
+        const RenderGraphKey &mKey;
+        const SceneRenderSettings &mSettings;
+        rhi::IGpuDevice *mDevice{};
+
+        // Raster passes draw with the graph's sample count; path tracing composites single-sampled.
+        MKT_NODISCARD auto GetMultisampling() const -> rhi::Multisampling {
+            return mKey.mPathTracing ? rhi::Multisampling::eMsaaX1 : mKey.mMultisampling;
+        }
+    };
+
+    using PipelineStep = auto ( * )( PipelineContext & ) -> void;
+
+    // Steps. Each registers a group of passes that always appear together, in this order.
+
+    static auto RegisterVideoDecode( PipelineContext &context ) -> void {
+        context.mState.mVideoModule.RegisterPasses( context.mGraph );
+    }
+
+    static auto RegisterVolumeUpload( PipelineContext &context ) -> void {
+        context.mState.mVolumeModule.RegisterUpload( context.mGraph );
+    }
+
+    // Static procedural textures: generated and exported once per graph.
+    static auto RegisterProceduralNoise( PipelineContext &context ) -> void {
+        context.mState.mRenderPrepass.RegisterPerlinNoise( context.mGraph );
+        context.mState.mRenderPrepass.RegisterFractalBrownianMotion( context.mGraph );
+    }
+
+    static auto RegisterWind( PipelineContext &context ) -> void {
+        context.mState.mWeatherModule.RegisterWindSimulation( context.mGraph );
+    }
+
+    // Cloud sunlight queries the generated terrain independently of the shadow cascades.
+    static auto RegisterTerrainGeneration( PipelineContext &context ) -> void {
+        context.mState.mTerrainGenerationModule.RegisterTerrainGeneration( context.mGraph );
+    }
+
+    // Cloud light grids precede surface lighting; view reconstruction comes after the last
+    // opaque and fog resolve so MSAA cannot erase it. In path tracing only the lighting and
+    // model products are made, for grass: the traced volumes are not composited again.
+    static auto RegisterCloudModel( PipelineContext &context ) -> void {
+        if ( !context.mKey.mCloudVolumes ) {
+            return;
+        }
+
+        auto &clouds{ context.mState.mCloudsModule };
+        clouds.SetSettings( context.mSettings.mClouds );
+        clouds.RegisterResources( context.mGraph, context.mKey.mCloudVolumes );
+        clouds.RegisterModelPasses( context.mGraph );
+    }
+
+    static auto RegisterGraphTests( PipelineContext &context ) -> void {
+        if constexpr ( kRegisterGraphTestPasses ) {
+            context.mState.mDebugPasses.RegisterTrianglePass( context.mGraph );
+            context.mState.mDebugPasses.RegisterTexturePass( context.mGraph );
+            context.mState.mDebugPasses.RegisterSimpleComputePass( context.mGraph );
+        }
+    }
+
+    static auto RegisterCamera( PipelineContext &context ) -> void {
+        context.mState.mCameraPass.RegisterCameraSetupPass( context.mGraph );
+    }
+
+    static auto RegisterSceneGeometry( PipelineContext &context ) -> void {
+        context.mState.mGeometryManagement.RegisterScene( context.mGraph );
+        context.mState.mGeometryManagement.RegisterCameraCulling( context.mGraph );
+    }
+
+    static auto RegisterDepthPrepass( PipelineContext &context ) -> void {
+        context.mState.mRenderPrepass.RegisterAabb( context.mGraph );
+        context.mState.mRenderPrepass.RegisterLightCulling( context.mGraph );
+        context.mState.mRenderPrepass.RegisterDepthPrepass( context.mGraph );
+    }
+
+    // Two-phase occlusion: Hi-Z of the seed depth, the final cull, then the missed instances.
+    static auto RegisterOcclusionCulling( PipelineContext &context ) -> void {
+        context.mState.mGeometryManagement.RegisterOcclusionCulling( context.mGraph, context.mKey.mResolution );
+        context.mState.mRenderPrepass.RegisterOcclusionRecovery( context.mGraph );
+    }
+
+    static auto RegisterGBuffer( PipelineContext &context ) -> void {
+        context.mState.mRenderPrepass.RegisterGBuffer( context.mGraph );
+    }
+
+    // Terrain and blade depth precede shadows and lighting, and give Hi-Z the real terrain
+    // surface; colour comes later in the HDR pass.
+    static auto RegisterTerrainSurface( PipelineContext &context ) -> void {
+        context.mState.mTerrainGenerationModule.RegisterTerrainLod( context.mGraph );
+        context.mState.mTerrainGenerationModule.RegisterTerrainDepth( context.mGraph );
+        context.mState.mGrassModule.RegisterGrassPreparation( context.mGraph );
+    }
+
+    static auto RegisterShadows( PipelineContext &context ) -> void {
+        context.mState.mShadowMapping.RegisterUploadPass( context.mGraph );
+        context.mState.mShadowMapping.RegisterShadowMaps( context.mGraph );
+        context.mState.mGrassModule.RegisterGrassShadows( context.mGraph );
+        context.mState.mShadowMapping.RegisterDirectionalVisibility( context.mGraph, context.mKey.mResolution );
+    }
+
+    static auto RegisterCloudLighting( PipelineContext &context ) -> void {
+        if ( context.mKey.mCloudVolumes ) {
+            context.mState.mCloudsModule.RegisterMeshLighting( context.mGraph );
+            context.mState.mCloudsModule.RegisterLightingPasses( context.mGraph );
+        }
+    }
+
+    static auto RegisterParticleSimulation( PipelineContext &context ) -> void {
+        context.mState.mParticleSimulation.SetGpuSimulationEnabled( context.mKey.mGpuParticles );
+        context.mState.mParticleSimulation.RegisterSimulationPasses( context.mGraph );
+    }
+
+    static auto RegisterSelection( PipelineContext &context ) -> void {
+        context.mState.mMousePickingModule.RegisterSelectionBuffer( context.mGraph );
+    }
+
+    // Highlighted geometry owns its mask and distances, independently of picking.
+    static auto RegisterOutlineMasks( PipelineContext &context ) -> void {
+        auto &outline{ context.mState.mOutlineModule };
+        outline.RegisterHighlightFilter( context.mGraph );
+        outline.RegisterInteriorMask( context.mGraph, context.GetMultisampling() );
+        outline.RegisterSilhouette( context.mGraph, context.GetMultisampling() );
+        outline.RegisterSeedInit( context.mGraph );
+        outline.RegisterJumpFlood( context.mGraph );
+    }
+
+    // Screen-space AO reads the resolved G-buffer before lighting. Both algorithms publish
+    // one visibility texture, which ray-traced AO can replace.
+    static auto RegisterAmbientOcclusion( PipelineContext &context ) -> void {
+        if ( context.mKey.mGtao ) {
+            context.mState.mPostEffectsPasses.RegisterGtao( context.mGraph );
+        }
+        else {
+            context.mState.mPostEffectsPasses.RegisterCortao( context.mGraph );
+        }
+    }
+
+    static auto RegisterAtmosphereLuts( PipelineContext &context ) -> void {
+        auto &atmosphere{ context.mState.mAtmosModule };
+        atmosphere.RegisterParameterUpload( context.mGraph );
+        atmosphere.RegisterTransmittance( context.mGraph );
+        atmosphere.RegisterMultipleScattering( context.mGraph );
+        atmosphere.RegisterSkyView( context.mGraph );
+        atmosphere.RegisterEnvironment( context.mGraph );
+    }
+
+    static auto RegisterAerialPerspective( PipelineContext &context ) -> void {
+        context.mState.mAtmosModule.RegisterAerialPerspective( context.mGraph );
+    }
+
+    // Hybrid ray-traced shadows, reflections, GI and AO over raster shading.
+    static auto RegisterRayTracedLighting( PipelineContext &context ) -> void {
+        auto *rayTracing{ context.mState.mRayTracingPass.get() };
+
+        if ( !rayTracing ) {
+            return;
+        }
+
+        rayTracing->RegisterUploadPass( context.mGraph );
+        rayTracing->RegisterBuildPass( context.mGraph );
+        rayTracing->RegisterFramePass( context.mGraph );
+        rayTracing->RegisterTracePass( context.mGraph );
+        rayTracing->RegisterHistoryPass( context.mGraph );
+        context.mState.mDenoiserModule.RegisterPasses( context.mGraph, context.mDevice, false );
+    }
+
+    static auto RegisterSkyboxUpload( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterSkyboxGeometryUpload( context.mGraph );
+    }
+
+    static auto RegisterBrdfLut( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterBrdfLut( context.mGraph );
+    }
+
+    static auto RegisterSkyboxFiltering( PipelineContext &context ) -> void {
+        auto &shading{ context.mState.mGeometryShading };
+        shading.RegisterSkyboxProjection( context.mGraph );
+        shading.RegisterSkyboxMipmaps( context.mGraph );
+        shading.RegisterPrefilter( context.mGraph );
+        shading.RegisterIrradiance( context.mGraph );
+    }
+
+    static auto RegisterSkyboxRender( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterSkyboxRender( context.mGraph );
+    }
+
+    static auto RegisterReflectionTargets( PipelineContext &context ) -> void {
+        if ( context.mKey.mScreenSpaceReflections ) {
+            context.mState.mIndirectIlluminationModule.SetSettings( context.mSettings.mScreenSpaceReflections );
+            context.mState.mIndirectIlluminationModule.RegisterSurfaceTargets( context.mGraph, context.mKey.mMultisampling );
+        }
+    }
+
+    static auto RegisterShading( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterShading( context.mGraph );
+    }
+
+    static auto RegisterSubsurface( PipelineContext &context ) -> void {
+        if ( !context.mKey.mSubsurface ) {
+            return;
+        }
+
+        auto &subsurface{ context.mState.mSubsurfaceScattering };
+        const auto resolution{ context.mKey.mResolution };
+        context.mState.mGeometryShading.RegisterSubsurfaceLighting( context.mGraph );
+        subsurface.RegisterBlurPass( context.mGraph, 0, resolution );
+        subsurface.RegisterBlurPass( context.mGraph, 1, resolution );
+        subsurface.RegisterCompositePass( context.mGraph, resolution, context.mKey.mMultisampling );
+        subsurface.RegisterStorePass( context.mGraph, resolution, context.mKey.mMultisampling );
+    }
+
+    static auto RegisterRasterContours( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterContours( context.mGraph );
+    }
+
+    static auto RegisterPathTracedContours( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterContours( context.mGraph, false );
+    }
+
+    // With MSAA and no fog, glass draws into the multisampled target before the resolve.
+    static auto RegisterMultisampledTransparency( PipelineContext &context ) -> void {
+        if ( context.mKey.mMultisampling != rhi::Multisampling::eMsaaX1 && !context.mKey.mFog ) {
+            context.mState.mGeometryShading.RegisterTransparentPass( context.mGraph );
+        }
+    }
+
+    static auto RegisterOutline( PipelineContext &context ) -> void {
+        context.mState.mOutlineModule.RegisterOutline( context.mGraph, context.GetMultisampling() );
+    }
+
+    static auto RegisterResolve( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterResolve( context.mGraph );
+    }
+
+    static auto RegisterTerrainColor( PipelineContext &context ) -> void {
+        context.mState.mTerrainGenerationModule.RegisterTerrainRendering( context.mGraph );
+        context.mState.mGrassModule.RegisterGrass( context.mGraph );
+    }
+
+    static auto RegisterWireframe( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterWireframe( context.mGraph );
+    }
+
+    static auto RegisterAtmosphereComposite( PipelineContext &context ) -> void {
+        auto &atmosphere{ context.mState.mAtmosModule };
+        atmosphere.RegisterSceneCopy( context.mGraph );
+        atmosphere.RegisterComposite( context.mGraph );
+        atmosphere.RegisterSun( context.mGraph );
+    }
+
+    // With MSAA, fog is drawn per sample and glass follows it before a second resolve.
+    static auto RegisterFog( PipelineContext &context ) -> void {
+        if ( !context.mKey.mFog ) {
+            return;
+        }
+
+        context.mState.mVolumeModule.RegisterFog( context.mGraph );
+
+        if ( context.mKey.mMultisampling != rhi::Multisampling::eMsaaX1 ) {
+            context.mState.mVolumeModule.RegisterFogMultisample( context.mGraph, context.mKey.mMultisampling );
+            context.mState.mGeometryShading.RegisterTransparentPass( context.mGraph );
+            context.mState.mGeometryShading.RegisterResolve( context.mGraph, true );
+        }
+    }
+
+    static auto RegisterCloudView( PipelineContext &context ) -> void {
+        if ( context.mKey.mCloudVolumes ) {
+            context.mState.mCloudsModule.RegisterViewPasses( context.mGraph );
+        }
+    }
+
+    // Traced after the fog branch's final resolve, so a later resolve cannot overwrite reflections.
+    static auto RegisterReflections( PipelineContext &context ) -> void {
+        if ( context.mKey.mScreenSpaceReflections ) {
+            context.mState.mIndirectIlluminationModule.RegisterPasses( context.mGraph, context.mKey.mMultisampling );
+        }
+    }
+
+    static auto RegisterWorldText( PipelineContext &context ) -> void {
+        context.mState.mTextRendering.RegisterTextRender( context.mGraph );
+    }
+
+    // Water needs linear scene radiance and depth for reflections and refraction, so it is
+    // composited before tone mapping ( outside the tracer and denoiser histories ).
+    static auto RegisterWater( PipelineContext &context ) -> void {
+        auto &state{ context.mState };
+        state.mWaterSimulation.GetRefraction().RegisterPasses( context.mGraph,
+            state.mGeometryShading, state.mTerrainGenerationModule, context.mKey.mWaterRefractionPlanes );
+        state.mWaterSimulation.RegisterWaterSimulation( context.mGraph, true );
+    }
+
+    // Without MSAA, glass composites over opaque geometry and world text before tone mapping.
+    static auto RegisterTransparency( PipelineContext &context ) -> void {
+        if ( context.mKey.mMultisampling == rhi::Multisampling::eMsaaX1 ) {
+            context.mState.mGeometryShading.RegisterTransparentPass( context.mGraph );
+        }
+    }
+
+    static auto RegisterParticleRender( PipelineContext &context ) -> void {
+        context.mState.mParticleSimulation.RegisterRenderPass( context.mGraph );
+    }
+
+    static auto RegisterDepthOfField( PipelineContext &context ) -> void {
+        context.mState.mDisplayEffectsModule.RegisterDepthOfField( context.mGraph );
+    }
+
+    static auto RegisterColorGradient( PipelineContext &context ) -> void {
+        context.mState.mTonemapModule.RegisterColorGradientPass( context.mGraph );
+    }
+
+    static auto RegisterPathTracing( PipelineContext &context ) -> void {
+        auto &tracing{ context.mState.mPathTracing->GetRayTracingModule() };
+        tracing.RegisterUploadPass( context.mGraph );
+        tracing.RegisterBuildPass( context.mGraph );
+        tracing.RegisterFramePass( context.mGraph );
+        tracing.RegisterTracePass( context.mGraph, true, true );
+        tracing.RegisterHistoryPass( context.mGraph );
+        context.mState.mDenoiserModule.RegisterPasses( context.mGraph, context.mDevice, true );
+    }
+
+    // Shared surface passes draw into a disposable HDR composite, never into the progressive
+    // reference or the denoiser history: bloom and exposure see grass, text and particles,
+    // while temporal filtering sees only traced light.
+    static auto RegisterPathComposite( PipelineContext &context ) -> void {
+        context.mState.mPathTracing->RegisterSceneComposite( context.mGraph,
+            context.mState.mDenoiserModule.GetOutput(), context.mKey.mResolution );
+    }
+
+    static auto RegisterRasterHdrEffects( PipelineContext &context ) -> void {
+        auto &post{ context.mState.mPostEffectsPasses };
+        post.RegisterPostProcess( context.mGraph, material::PostProcessStage::eBeforeToneMapping );
+        post.RegisterBloom( context.mGraph,
+            context.mGraph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget,
+            context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
+        post.RegisterEyeAdaptationPass( context.mGraph, context.mGraph.GetData<DisplayEffectsModuleInfo>().mDepthOfFieldColor );
+    }
+
+    static auto RegisterPathTracedHdrEffects( PipelineContext &context ) -> void {
+        auto &post{ context.mState.mPostEffectsPasses };
+        const auto sceneColor{ context.mGraph.GetData<PathTracingInfo>().mSceneColor };
+        post.RegisterPostProcess( context.mGraph, material::PostProcessStage::eBeforeToneMapping, sceneColor );
+        post.RegisterBloom( context.mGraph, context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
+        post.RegisterEyeAdaptationPass( context.mGraph, sceneColor );
+    }
+
+    static auto RegisterTonemap( PipelineContext &context ) -> void {
+        context.mState.mTonemapModule.RegisterTonemapPass( context.mGraph );
+    }
+
+    static auto RegisterInfiniteGrid( PipelineContext &context ) -> void {
+        context.mState.mPostEffectsPasses.RegisterInfiniteGrid( context.mGraph );
+    }
+
+    static auto RegisterLensEffects( PipelineContext &context ) -> void {
+        context.mState.mDisplayEffectsModule.RegisterLensDirtPass( context.mGraph );
+        context.mState.mDisplayEffectsModule.RegisterLensFlarePass( context.mGraph );
+    }
+
+    static auto RegisterDisplayEffects( PipelineContext &context ) -> void {
+        auto &display{ context.mState.mDisplayEffectsModule };
+        display.RegisterChromaticAberration( context.mGraph );
+        display.RegisterVignetteShapeRenderPass( context.mGraph );
+        display.RegisterVignetteShapeCompositePass( context.mGraph );
+    }
+
+    // Display-space material effects finish the image after camera compositing.
+    static auto RegisterDisplayPostProcess( PipelineContext &context ) -> void {
+        context.mState.mPostEffectsPasses.RegisterPostProcess( context.mGraph, material::PostProcessStage::eAfterToneMapping );
+    }
+
+    static auto PublishPathTracedOutput( PipelineContext &context ) -> void {
+        context.mGraph.GetOrCreate<PathTracingInfo>().mOutput =
+            context.mGraph.GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
+    }
+
+    static auto RegisterImageBlit( PipelineContext &context ) -> void {
+        context.mState.mHelperModule.RegisterImageBlitPass( context.mGraph );
+    }
+
+    // Output selection, so wireframe, G-buffer and depth previews can replace the image.
+    static auto RegisterPresentation( PipelineContext &context ) -> void {
+        context.mState.mDebugPasses.RegisterOverdrawDebugView( context.mGraph );
+        context.mState.mDebugPasses.RegisterMeshletDebugView( context.mGraph );
+        context.mState.mPresentationModule.RegisterFullQuadRender( context.mGraph );
+        context.mState.mOutlineModule.RegisterComposite( context.mGraph );
+    }
+
+    static auto RegisterDebugOverlays( PipelineContext &context ) -> void {
+        context.mState.mDebugOverlayModule.RegisterPhysicsDebugger( context.mGraph );
+        context.mState.mDebugOverlayModule.RegisterSceneVolumes( context.mGraph );
+        context.mState.mDebugPasses.RegisterArmaturePass( context.mGraph );
+    }
+
+    // Screen text and GUI stay overlays on whichever image is selected.
+    static auto RegisterGui( PipelineContext &context ) -> void {
+        context.mState.mGuiModule.RegisterUploadPass( context.mGraph );
+        context.mState.mGuiModule.RegisterRenderPass( context.mGraph );
+        context.mState.mTextRendering.RegisterScreenPass( context.mGraph );
+    }
+
+    static auto RegisterVideoMaterials( PipelineContext &context ) -> void {
+        context.mState.mVideoModule.RegisterMaterialConsumers( context.mGraph );
+    }
+
+    static auto RegisterInfoOverlay( PipelineContext &context ) -> void {
+        context.mState.mDebugPasses.RegisterInfoOverlayPass( context.mGraph );
+    }
+
+    static auto RegisterPresentationTransition( PipelineContext &context ) -> void {
+        context.mState.mPresentationModule.RegisterTransition( context.mGraph, context.mKey.mRayTracingPipelines );
+    }
+
+    // The raster pipeline, in registration order. Passes writing the same target run in
+    // this order, so it changes only together with a GPU check.
+    static constexpr PipelineStep kRasterPipeline[]{
+        RegisterVideoDecode,
+        RegisterVolumeUpload,
+        RegisterProceduralNoise,
+        RegisterWind,
+        RegisterTerrainGeneration,
+        RegisterCloudModel,
+        RegisterGraphTests,
+        RegisterCamera,
+        RegisterSceneGeometry,
+        RegisterDepthPrepass,
+        RegisterOcclusionCulling,
+        RegisterGBuffer,
+        RegisterTerrainSurface,
+        RegisterShadows,
+        RegisterCloudLighting,
+        RegisterParticleSimulation,
+        RegisterSelection,
+        RegisterOutlineMasks,
+        RegisterAmbientOcclusion,
+        RegisterAtmosphereLuts,
+        RegisterAerialPerspective,
+        RegisterRayTracedLighting,
+        RegisterSkyboxUpload,
+        RegisterBrdfLut,
+        RegisterSkyboxFiltering,
+        RegisterSkyboxRender,
+        RegisterReflectionTargets,
+        RegisterShading,
+        RegisterSubsurface,
+        RegisterRasterContours,
+        RegisterMultisampledTransparency,
+        RegisterOutline,
+        RegisterResolve,
+        RegisterTerrainColor,
+        RegisterWireframe,
+        RegisterAtmosphereComposite,
+        RegisterFog,
+        RegisterCloudView,
+        RegisterReflections,
+        RegisterWorldText,
+        RegisterWater,
+        RegisterTransparency,
+        RegisterParticleRender,
+        RegisterDepthOfField,
+        RegisterColorGradient,
+        RegisterRasterHdrEffects,
+        RegisterTonemap,
+        RegisterInfiniteGrid,
+        RegisterLensEffects,
+        RegisterDisplayEffects,
+        RegisterDisplayPostProcess,
+        RegisterImageBlit,
+        RegisterPresentation,
+        RegisterDebugOverlays,
+        RegisterGui,
+        RegisterVideoMaterials,
+        RegisterInfoOverlay,
+        RegisterPresentationTransition,
+    };
+
+    // The path-tracing pipeline: the same steps, with the lighting stage traced. Geometry
+    // and depth stay at viewport resolution for picking, diagnostics and the raster-lit
+    // terrain, grass and water, which use the same lights, shadows and sky.
+    static constexpr PipelineStep kPathTracingPipeline[]{
+        RegisterVideoDecode,
+        RegisterVolumeUpload,
+        RegisterProceduralNoise,
+        RegisterWind,
+        RegisterCamera,
+        RegisterSceneGeometry,
+        RegisterDepthPrepass,
+        RegisterGBuffer,
+        RegisterTerrainGeneration,
+        RegisterCloudModel,
+        RegisterTerrainSurface,
+        RegisterSelection,
+        RegisterAtmosphereLuts,
+        RegisterBrdfLut,
+        RegisterSkyboxUpload,
+        RegisterSkyboxFiltering,
+        RegisterShadows,
+        RegisterCloudLighting,
+        RegisterParticleSimulation,
+        RegisterPathTracing,
+        RegisterPathComposite,
+        RegisterTerrainColor,
+        RegisterPathTracedContours,
+        RegisterWorldText,
+        RegisterWater,
+        RegisterParticleRender,
+        RegisterWireframe,
+        RegisterPathTracedHdrEffects,
+        RegisterTonemap,
+        RegisterInfiniteGrid,
+        RegisterDisplayEffects,
+        RegisterDisplayPostProcess,
+        PublishPathTracedOutput,
+        RegisterOutlineMasks,
+        RegisterOutline,
+        RegisterPresentation,
+        RegisterGui,
+        RegisterDebugOverlays,
+        RegisterVideoMaterials,
+        RegisterInfoOverlay,
+        RegisterPresentationTransition,
+    };
+
+    static auto IsAsyncComputeCandidate( const FrameGraphPass &pass ) -> bool {
+        // Copies run on the compute queue too, so a history copy need not pin its chain to graphics.
+        if ( pass.mType != FGPassType::eCompute && pass.mType != FGPassType::eTransfer ) {
+            return false;
+        }
+
+        const eastl::string_view name{ pass.mName.data(), pass.mName.size() };
+
+        for ( const auto prefix: kAsyncComputePassPrefixes ) {
+            if ( name.size() >= prefix.size() && name.substr( 0, prefix.size() ) == prefix ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Images read outside the graph. Everything else runs only if it feeds one of them.
+    static auto MarkGraphOutputs( FrameGraph &graph ) -> void {
+        if ( graph.Exists<PresentationPassData>() ) {
+            graph.MarkOutput( graph.GetData<PresentationPassData>().mColorImage );
+        }
+
+        // The ray tracers sample the atmosphere LUTs through native handles ( GetTexture ),
+        // not graph declarations.
+        if ( graph.Exists<AtmosphereModuleInfo>() ) {
+            const auto &atmosphere{ graph.GetData<AtmosphereModuleInfo>() };
+            graph.MarkOutput( atmosphere.mTransmittance );
+            graph.MarkOutput( atmosphere.mMultipleScattering );
+            graph.MarkOutput( atmosphere.mSkyView );
+        }
+
+        for ( const auto &[name, pass]: graph.GetNodeControl().mNodes ) {
+            if ( IsAsyncComputeCandidate( pass ) ) {
+                graph.SetPassQueue( eastl::string_view{ name.data(), name.size() }, rhi::QueueType::eCompute );
+            }
+        }
+
+        graph.SetPassCullingEnabled( kGraphPassCulling );
+    }
+
+    auto RegisterForwardPipeline( WorldViewState &state, const SceneRenderSettings &settings, rhi::IGpuDevice *device ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        PipelineContext context{
+            .mState = state,
+            .mGraph = *state.mFrameGraph,
+            .mKey = state.mKey,
+            .mSettings = settings,
+            .mDevice = device,
+        };
+
+        const eastl::span<const PipelineStep> steps{ state.mKey.mPathTracing
+            ? eastl::span<const PipelineStep>{ kPathTracingPipeline }
+            : eastl::span<const PipelineStep>{ kRasterPipeline } };
+
+        for ( const auto step: steps ) {
+            step( context );
+        }
+
+        MarkGraphOutputs( context.mGraph );
+    }
+
+    auto ConfigureForwardExecutionPolicies( FrameGraph &graph ) -> void {
+        // The BRDF lookup is static; environment products refresh when their source changes.
+        graph.SetExecutionPolicy( "BRDFLut", FGExecutionPolicy::eOnce );
+        graph.SetExecutionPolicy( "PrefilterPass", FGExecutionPolicy::eOnWake );
+        graph.SetExecutionPolicy( "IrradiancePass", FGExecutionPolicy::eOnWake );
+        graph.SetExecutionPolicy( "SkyboxProjection", FGExecutionPolicy::eOnWake );
+        graph.SetExecutionPolicy( "SkyboxProjection_Graphics", FGExecutionPolicy::eOnWake );
+    }
+}// namespace mikoto::renderer

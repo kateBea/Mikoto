@@ -54,7 +54,7 @@ namespace mikoto::scripting {
 
         // Register without executing user code. Inactive entities start on their first Update.
         mEntityID = mEntity->GetComponent<scene::TagComponent>().GetGuid();
-        mClassName = mEntity->GetComponent<scene::ScriptComponent>().GetClassName();
+        mClassName = mEntity->GetComponent<scene::ScriptComponent>().GetScriptClassName();
         mSessionID = service->RegisterScript( scene, *this );
 
         if ( mSessionID ) {
@@ -194,7 +194,7 @@ namespace mikoto::scripting {
         }
         else if ( auto *service{ ScriptingService::Get()->GetDotnetScriptingService() } ) {
             const auto &component{ mEntity->GetComponent<scene::ScriptComponent>() };
-            ( void )service->Inspect( mFile->GetPath(), component.GetClassName(), mScriptMetadata );
+            ( void )service->Inspect( mFile->GetPath(), component.GetScriptClassName(), mScriptMetadata );
         }
     }
 

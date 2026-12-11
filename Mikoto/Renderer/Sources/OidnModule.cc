@@ -88,31 +88,23 @@ namespace mikoto::renderer {
             .SetInputSize( { state.mWidth, state.mHeight } )
             .SetOutputSize( { state.mWidth, state.mHeight } ) );
 
-        graph.RegisterPass(
-            "OIDN_Initialize",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mState->mDenoiser, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( mState->mDenoiser, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, core::Blackboard & ) {
+        graph.AddTask( FGTask::Compute( "OIDN_Initialize" )
+            .Uses( FGPipelineStage::eCopy, mState->mDenoiser, FGResourceAccess::eWrite )
+            .Uses( FGPipelineStage::eComputeShader, mState->mDenoiser, FGResourceAccess::eWrite )
+            .Executes( [this]( ComputeContext &context, core::Blackboard & ) {
                 mState->mInitialized = context.InitializeDenoiser( mState->mDenoiser );
                 mState->mHasResult = false;
-                mState->mError = context.GetDenoiser( mState->mDenoiser )->GetError();
-            } );
+                mState->mError = context.GetDenoiserError( mState->mDenoiser );
+            } ) );
         graph.SetExecutionPolicy( "OIDN_Initialize", FGExecutionPolicy::eOnce );
 
         // Read-only storage access gives the SDK GENERAL layout without making
         // the noisy input a writer in the graph's dependency/version tracking.
-        graph.RegisterPass(
-            "OIDN_Filter",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mState->mDenoiser, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( mState->mInput, FGPipelineStage::eComputeShader, FGResourceAccess::eReadStorage );
-                builder.UseResource( mState->mOutput, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, core::Blackboard &blackboard ) {
+        graph.AddTask( FGTask::Compute( "OIDN_Filter" )
+            .Uses( FGPipelineStage::eComputeShader, mState->mDenoiser, FGResourceAccess::eWrite )
+            .ReadsStorage( mState->mInput )
+            .Writes( mState->mOutput )
+            .Executes( [this]( ComputeContext &context, core::Blackboard &blackboard ) {
                 auto &state{ *mState };
                 state.mExecuted = false;
                 if ( !state.mInitialized || !state.mReady || !blackboard.Get<RayTracingInfo>().mTraceOutputsReady ) {
@@ -125,24 +117,20 @@ namespace mikoto::renderer {
                 const auto result{ context.DispatchDenoiser( state.mDenoiser, dispatch ) };
                 state.mExecuted = result == DenoiserResult::eSuccess;
                 if ( !state.mExecuted ) {
-                    state.mError = context.GetDenoiser( state.mDenoiser )->GetError();
+                    state.mError = context.GetDenoiserError( state.mDenoiser );
                     state.mReady = false;
                 }
-            } );
+            } ) );
 
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "OIDN_CompositePipeline" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Oidn_Composite.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "OIDN_Composite",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mState->mOutput, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( mState->mInput, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &context, core::Blackboard & ) {
+        graph.AddTask( FGTask::Compute( "OIDN_Composite" )
+            .Reads( mState->mOutput )
+            .Writes( mState->mInput )
+            .Executes( [this, pipeline]( ComputeContext &context, core::Blackboard & ) {
                 if ( !mState->mExecuted ) {
                     return;
                 }
@@ -154,8 +142,8 @@ namespace mikoto::renderer {
                     core::u32 mHeight{};
                     core::f32 mSplit{};
                 } parameters{
-                    .mFiltered = context.PushSRV( mState->mOutput ),
-                    .mOutput = context.PushUAV( mState->mInput ),
+                    .mFiltered = context.GetSRV( mState->mOutput ),
+                    .mOutput = context.GetUAV( mState->mInput ),
                     .mWidth = mState->mWidth,
                     .mHeight = mState->mHeight,
                     .mSplit = mSettings.mSplitScreen,
@@ -163,8 +151,8 @@ namespace mikoto::renderer {
 
                 // Rebind Mikoto's pipeline, descriptor table and push constants
                 // after the RHI denoiser dispatch changed those bindings.
-                context.BindPipeline( pipeline );
-                context.PushConstants( parameters );
+                context.Bind( pipeline );
+                context.SetParameters( parameters );
 
                 constexpr core::u32 groupSide{ 8 };
 
@@ -175,6 +163,6 @@ namespace mikoto::renderer {
                 context.Dispatch( x, y, z );
 
                 mState->mHasResult = true;
-            } );
+            } ) );
     }
 }

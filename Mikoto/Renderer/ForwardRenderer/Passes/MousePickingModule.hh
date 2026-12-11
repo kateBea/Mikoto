@@ -59,6 +59,11 @@ namespace mikoto::renderer {
         auto CancelPendingPick() -> void;
         auto RequestPixel( const ReadPixelViewportInfo &viewport ) -> bool;
 
+        /** Redraws the ID image every frame instead of only for queued picks.
+         * @param enabled Set while another pass samples the ID image each frame.
+         */
+        auto SetContinuousRendering( bool enabled ) -> void;
+
         /** Returns the completed pick result and clears it. */
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32>;
 
@@ -89,6 +94,7 @@ namespace mikoto::renderer {
         core::u64 mReadbackGeneration{};
         bool mIsReadbackDone{};
         bool mIsReadbackInFlight{};
+        bool mRendersContinuously{};
     };
 
 }// namespace mikoto::renderer

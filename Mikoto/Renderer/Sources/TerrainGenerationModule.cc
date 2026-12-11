@@ -45,145 +45,38 @@ namespace mikoto::renderer {
 
     static constexpr core::u32 kTerrainNoiseSize{ 1024 };
 
-    // GrassFlow's placement, cubic deformation and shading are adapted to
-    // Mikoto's generated terrain, bindless resources and shared wind volumes.
-    // https://github.com/Mithzzx/Project-GrassFlow (MIT; see THIRD_PARTY.md).
-    // These layouts mirror base/Grass_Helpers.slang on Vulkan and D3D12.
-    // Tile subdivision and 15/7-vertex strips follow the geometry LOD approach
-    // in Eric Wohllaib's GDC talk, Procedural Grass in Ghost of Tsushima:
-    // https://www.youtube.com/watch?v=Ibe1JBF5i5Y
-    // The hierarchical rank used to hide tile transitions is Mikoto-specific.
-    // Each leaf covers a world-anchored square with the same candidate count.
-    // Larger leaves visit a nested subset of the fine grid, without relocating
-    // roots when the camera moves. CPU/GPU layouts are mirrored in Grass_Helpers.
-    struct GrassTile {
-        glm::ivec2 mCellOrigin{};
-        core::u32 mStride{};
-        core::u32 mLevel{};
-    };
-    static_assert( sizeof( GrassTile ) == 16 );
+    // Quadtree LOD; mirrors base/TerrainLod_Helpers.slang.
+    static constexpr core::u32 kTerrainPatchQuads{ 16 };
+    static constexpr core::u32 kTerrainMaxLevels{ 12 };
+    static constexpr core::u32 kTerrainLodGroupSize{ 64 };
+    static constexpr core::u32 kTerrainGeometryGroupSize{ 128 };
 
-    struct GrassTileSelectionDescription {
-        core::float2 mMinimum{};
-        core::float2 mMaximum{};
-        core::float2 mCamera{};
-        core::f32 mSpacing{};
-        core::f32 mPlanarScale{};
-        core::f32 mViewDistance{};
-        core::f32 mDensityDistance{};
-        core::f32 mRootDisplacement{};
-    };
+    // Nodes one walk step may hold, and patches one landscape may draw. Selection drops what
+    // does not fit, so the limits only cap the cost of extreme views.
+    static constexpr core::u32 kTerrainNodeCapacity{ 16384 };
+    static constexpr core::u32 kTerrainMaxPatchesPerTerrain{ 16384 };
 
-    struct GrassTileSelection {
-        eastl::vector<GrassTile> mTiles{};
-        core::f32 mCandidateWeight{};
-    };
+    // A patch is split while it covers more than this many pixels across: 16 quads of about
+    // 8 pixels each.
+    static constexpr core::f32 kTerrainTargetPatchPixels{ 128.0f };
 
-    MKT_NODISCARD static auto BuildGrassTiles( const GrassTileSelectionDescription &description ) -> GrassTileSelection {
-        GrassTileSelection selection{};
-        const float tileSize{ description.mSpacing * kGrassTileSide };
-        const float radius{ description.mViewDistance / description.mPlanarScale };
-        const float displacement{ description.mRootDisplacement };
-        const auto minimum{ glm::max( description.mMinimum, description.mCamera - radius ) - displacement };
-        const auto maximum{ glm::min( description.mMaximum, description.mCamera + radius ) + displacement };
-        if ( glm::any( glm::lessThanEqual( maximum, minimum ) ) ) {
-            return selection;
-        }
-
-        // Start from a few coarse, globally aligned roots and subdivide only
-        // where the distance-dependent density needs finer candidate cells.
-        const auto rootLevel{ glm::min( kGrassMaxTileLevel, static_cast<core::u32>( glm::ceil( glm::log2( glm::max( 1.0f, 2.0f * radius / tileSize ) ) ) ) ) };
-        const float rootSize{ tileSize * ( 1u << rootLevel ) };
-        const auto first{ glm::ivec2{ glm::floor( minimum / rootSize ) } };
-        const auto last{ glm::ivec2{ glm::floor( maximum / rootSize ) } };
-        const auto visit{ [&]( auto &&self, glm::ivec2 origin, core::u32 level ) -> void {
-            const auto stride{ 1u << level };
-            const auto lower{ core::float2{ origin } * description.mSpacing - displacement };
-            const auto upper{ core::float2{ origin } * description.mSpacing + tileSize * stride + displacement };
-            if ( glm::any( glm::lessThan( upper, minimum ) ) || glm::any( glm::greaterThan( lower, maximum ) ) ) {
-                return;
-            }
-            const auto delta{ glm::max( glm::max( lower - description.mCamera, description.mCamera - upper ), core::float2{} ) };
-            const float nearest{ glm::length( delta ) * description.mPlanarScale };
-            if ( nearest >= description.mViewDistance ) {
-                return;
-            }
-            if ( level > 0 && nearest < description.mDensityDistance * stride ) {
-                const auto half{ static_cast<core::i32>( kGrassTileSide * ( stride >> 1 ) ) };
-                for ( core::i32 y{}; y < 2; ++y ) {
-                    for ( core::i32 x{}; x < 2; ++x ) {
-                        self( self, origin + glm::ivec2{ x, y } * half, level - 1 );
-                    }
-                }
-                return;
-            }
-
-            selection.mTiles.push_back( GrassTile{
-                .mCellOrigin = origin,
-                .mStride = stride,
-                .mLevel = level,
-            } );
-            // In a level-L tile all surviving ranks lie below 1 / 4^L.
-            // This estimates the maximum survivors before paint/frustum tests;
-            // it also keeps indirect instance reservations within their budget.
-            const float ratio{ description.mDensityDistance / glm::max( nearest, description.mDensityDistance ) };
-            selection.mCandidateWeight += kGrassTileCandidateCount * glm::min( 1.0f, ratio * ratio * stride * stride );
-        } };
-        const auto rootCells{ static_cast<core::i32>( kGrassTileSide * ( 1u << rootLevel ) ) };
-        for ( core::i32 y{ first.y }; y <= last.y; ++y ) {
-            for ( core::i32 x{ first.x }; x <= last.x; ++x ) {
-                visit( visit, glm::ivec2{ x, y } * rootCells, rootLevel );
-            }
-        }
-        return selection;
-    }
-
-    struct TerrainGrassDescription {
+    // Matches TerrainLodRecord in base/TerrainLod_Helpers.slang.
+    struct TerrainLodRecord {
         core::float4x4 mWorld{ 1.0f };
-        core::float4 mTiling{};
-        core::float4 mShape{};
-        core::float4 mView{};
-        core::float4 mWind{};
-        core::float4 mRootColor{};
-        core::float4 mMidColor{};
-        core::float4 mTipColor{};
-        core::float4 mDryColor{};
-        core::float4 mLighting{};
-        core::float4 mDetail{};
-        core::float4 mLimits{};
-        core::float4 mBudgets{};
-        core::float4 mShadows{};
-        core::uint4 mGrid{};
-        core::uint4 mRanges{};
-        core::uint4 mControl{};
-        core::uint4 mMesh{};
-        core::float4 mMaterialColor{};
-        core::float4 mMaterialOptions{};
-        core::float4 mPalette{};
-        SPointer mSurface{};
-        SPointer mWindField{};
-        SPointer mTiles{};
+        core::u32 mFirstVertex{};
+        core::u32 mColumns{};
+        core::u32 mRows{};
+        core::u32 mLevels{};
+        core::uint2 mLeaves{};
+        core::u32 mPatchOffset{};
+        core::u32 mPatchCapacity{};
+        eastl::array<core::u32, kTerrainMaxLevels> mBoundsOffsets{};
     };
-    static_assert( sizeof( TerrainGrassDescription ) == 408 );
 
-    struct TerrainGrassParameters {
-        SPointer mDescriptions{};
-        SPointer mVertices{};
-        SPointer mCamera{};
-        SPointer mBlades{};
-        SPointer mMeshes{};
-        SPointer mHiZ{};
-        core::u32 mArguments{};
-        core::u32 mTerrain{};
-        core::u32 mLod{};
-        core::u32 mFinalize{};
-        core::u32 mHiZWidth{};
-        core::u32 mHiZHeight{};
-        core::u32 mHiZLevels{};
-        core::u32 mDispatchWidth{};
-    };
-    static_assert( sizeof( TerrainGrassParameters ) == 80 );
-
+    // Nodes at a level of a landscape's quadtree, per axis.
+    MKT_NODISCARD static auto NodesAt( const core::uint2 leaves, const core::u32 level ) -> core::uint2 {
+        return ( leaves + ( 1u << level ) - 1u ) >> level;
+    }
     // Matches TerrainBuildDescription in TerrainGeometry_Comp.slang.
     struct TerrainBuildDescription {
         core::float2 mOrigin{};
@@ -193,8 +86,6 @@ namespace mikoto::renderer {
         core::u32 mColumns{};
         core::u32 mRows{};
         core::u32 mFirstVertex{};
-        core::u32 mFirstIndex{};
-        core::u32 mIndexCount{};
         core::u32 mHeightmapWidth{};
         core::u32 mHeightmapHeight{};
         core::u64 mHeightmapOffset{};
@@ -205,7 +96,7 @@ namespace mikoto::renderer {
         // 3: generated GPU texture.
         core::u32 mHeightmapSource{};
 
-        core::u32 mPadding{};
+        core::u32 mPadding[3]{};
     };
 
     struct TerrainNoiseParameters {
@@ -238,11 +129,11 @@ namespace mikoto::renderer {
     struct TerrainParameters {
         core::float4x4 mWorld{};
         SPointer mVertices{};
-        SPointer mIndices{};
+        SPointer mPatches{};// This landscape's selected patches.
         SPointer mCamera{};
 
         core::u32 mFirstVertex{};
-        core::u32 mFirstIndex{};
+        core::u32 mRows{};
         core::u32 mColumns{};
         core::u32 mDebugFlags{};
         SPointer mElevationColors{};
@@ -290,6 +181,14 @@ namespace mikoto::renderer {
         mScene = scene;
     }
 
+    auto TerrainGenerationModule::GetSurfaceRecordSize() -> core::usize {
+        return sizeof( TerrainSurfaceData );
+    }
+
+    auto TerrainGenerationModule::GetTerrains() const -> const eastl::vector<Terrain> & {
+        return mTerrains;
+    }
+
     auto TerrainGenerationModule::SetCamera( const scene::Camera *camera ) -> void {
         mCamera = camera;
     }
@@ -318,12 +217,36 @@ namespace mikoto::renderer {
             .SetUsage( usage )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
-        info.mIndices = graph.Create( FGBufferDescription{}
-            .SetName( "Terrain_Indices" )
-            .SetSizeBytes( sizeof( core::u32 ) )
-            .SetUsage( usage )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+        const auto lodBuffer{ [&graph]( eastl::string_view name, core::usize bytes, rhi::BufferUsageFlags extra = {} ) {
+            return graph.Create( FGBufferDescription{}
+                .SetName( name )
+                .SetSizeBytes( bytes )
+                .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest | extra )
+                .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+        } };
 
+        info.mLodRecords = lodBuffer( "Terrain_LodRecords", sizeof( TerrainLodRecord ) );
+        info.mNodeBounds = lodBuffer( "Terrain_NodeBounds", sizeof( core::float2 ) );
+        info.mLodNodes[0] = lodBuffer( "Terrain_LodNodesA", kTerrainNodeCapacity * sizeof( core::uint4 ) );
+        info.mLodNodes[1] = lodBuffer( "Terrain_LodNodesB", kTerrainNodeCapacity * sizeof( core::uint4 ) );
+        info.mLodCounters = lodBuffer( "Terrain_LodCounters", ( kTerrainMaxLevels + 1 ) * sizeof( core::u32 ) );
+        info.mPatches = lodBuffer( "Terrain_Patches", sizeof( core::uint2 ) );
+        info.mPatchArguments = lodBuffer( "Terrain_PatchArguments", sizeof( DrawIndirectCommand ), rhi::BufferUsageFlagsBits::IndirectDraw );
+
+        info.mNodeBoundsPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Terrain_NodeBounds" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "TerrainNodeBounds_Comp.slang", FGStageType::eCompute ) );
+
+        info.mLodSelectPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Terrain_LodSelect" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "TerrainLodSelect_Comp.slang", FGStageType::eCompute ) );
+
+        info.mLodArgumentsPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Terrain_LodArguments" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "TerrainLodArguments_Comp.slang", FGStageType::eCompute ) );
         info.mBuildParameters = graph.Create( FGBufferDescription{}
             .SetName( "Terrain_BuildParameters" )
             .SetSizeBytes( sizeof( TerrainBuildDescription ) )
@@ -382,55 +305,54 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "TerrainGeometry_Comp.slang", FGStageType::eCompute ) );
 
-        const auto declareInputs{ []( FGNodeBuilder &builder, core::Blackboard &b ) {
-            const auto &info{ b.Get<TerrainGenerationInfo>() };
-            builder.UseResource( info.mSamplingRecords, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            builder.UseResource( info.mHeightBounds, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            builder.UseResource( info.mBoundsScratch, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            builder.UseResource( info.mBuildParameters, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            builder.UseResource( info.mHeightmapPixels, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            builder.UseResource( info.mNoiseParameters, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            builder.UseResource( info.mElevationColors, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+        // Preparation and upload write the same inputs: preparation may replace
+        // storage, and the upload then fills the new buffers.
+        const auto inputTask{ [&graph]( eastl::string_view name ) {
+            const auto &info{ graph.GetData<TerrainGenerationInfo>() };
 
-            // Preparation may replace storage; upload/compute use the new buffers.
-            builder.UseResource( info.mVertices, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            builder.UseResource( info.mIndices, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            return FGTask::Transfer( name )
+                .CopyDestination( info.mSamplingRecords )
+                .CopyDestination( info.mHeightBounds )
+                .CopyDestination( info.mBoundsScratch )
+                .CopyDestination( info.mBuildParameters )
+                .CopyDestination( info.mHeightmapPixels )
+                .CopyDestination( info.mNoiseParameters )
+                .CopyDestination( info.mElevationColors )
+                .CopyDestination( info.mVertices )
+                .CopyDestination( info.mLodRecords )
+                .CopyDestination( info.mNodeBounds )
+                .CopyDestination( info.mPatches )
+                .CopyDestination( info.mPatchArguments );
         } };
 
-        graph.RegisterPass(
-            "Terrain_FilterTerrains",
-            FGPassType::eTransfer,
-            declareInputs,
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( inputTask( "Terrain_FilterTerrains" )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
                 mUploads.Clear();
                 FilterTerrains();
                 PrepareGeometryInputs( ctx, b );
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "Terrain_UploadGeometryInputs",
-            FGPassType::eTransfer,
-            declareInputs,
-            [this]( CommandContext &ctx, core::Blackboard & ) {
+        graph.AddTask( inputTask( "Terrain_UploadGeometryInputs" )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                 mUploads.Submit( ctx );
-            } );
+            } ) );
 
         RegisterNoiseGeneration( graph );
 
-        graph.RegisterPass(
-            "Terrain_GenGeometry",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &info{ b.Get<TerrainGenerationInfo>() };
-                builder.UseResource( info.mBuildParameters, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mHeightmapPixels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mNoiseTarget, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mVertices, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( info.mIndices, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
-                GenerateGeometry( ctx, b );
-            } );
+        {
+            const auto &info{ graph.GetData<TerrainGenerationInfo>() };
+
+            graph.AddTask( FGTask::Compute( "Terrain_GenGeometry" )
+                .Reads( info.mBuildParameters )
+                .Reads( info.mHeightmapPixels )
+                .Reads( info.mNoiseTarget )
+                .Writes( info.mVertices )
+                .Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) {
+                    GenerateGeometry( ctx, b );
+                } ) );
+        }
+
+        RegisterNodeBounds( graph );
 
         mBoundsDirty = true;
         RegisterHeightBounds( graph );
@@ -469,14 +391,10 @@ namespace mikoto::renderer {
             .PushShader( "Noise_Vert.slang", FGStageType::eVertex )
             .PushShader( "TerrainNoise_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "Terrain_NoiseGenerate",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( b.Get<TerrainGenerationInfo>().mNoiseParameters, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<TerrainGenerationInfo>().mNoiseTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Raster( "Terrain_NoiseGenerate" )
+            .Reads( graph.GetData<TerrainGenerationInfo>().mNoiseParameters )
+            .ColorAttachment( graph.GetData<TerrainGenerationInfo>().mNoiseTarget )
+            .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( mNoiseSubmitted || mPendingNoise.expired() ) {
                     return;
                 }
@@ -486,71 +404,70 @@ namespace mikoto::renderer {
                     .SetRenderArea( rhi::Rect{ kTerrainNoiseSize, kTerrainNoiseSize } )
                     .AddRenderTarget( data.mNoiseTarget, rhi::kColorBlack, rhi::LoadOp::eClear ) );
 
-                ctx.SetViewportState( rhi::ViewportState{}
+                ctx.SetViewport( rhi::ViewportState{}
                         .AddViewportAndScissorRect( rhi::Viewport( kTerrainNoiseSize, kTerrainNoiseSize ) ) );
 
-                ctx.BindPipeline( data.mNoisePipeline );
-                ctx.PushConstants( ctx.GetDeviceBufferAddress( data.mNoiseParameters ) );
+                ctx.Bind( data.mNoisePipeline );
+                ctx.SetParameters( ctx.GetAddress( data.mNoiseParameters ) );
 
                 ctx.Draw( 4 );
 
                 ctx.EndRender();
 
                 mLastGpuNoise = mPendingNoise;
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "Terrain_NoiseReadback",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                builder.UseResource( data.mNoiseTarget, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( data.mNoiseReadback, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, &graph]( CommandContext &ctx, core::Blackboard &b ) {
-                const auto request{ mPendingNoise.lock() };
+        {
+            const auto &data{ graph.GetData<TerrainGenerationInfo>() };
 
-                if ( mNoiseSubmitted || !request ) {
-                    return;
-                }
+            graph.AddTask( FGTask::Transfer( "Terrain_NoiseReadback" )
+                .CopySource( data.mNoiseTarget )
+                .CopyDestination( data.mNoiseReadback )
+                .Executes( [this, &graph]( TransferContext &ctx, core::Blackboard &b ) {
+                    const auto request{ mPendingNoise.lock() };
 
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
+                    if ( mNoiseSubmitted || !request ) {
+                        return;
+                    }
 
-                ctx.Copy( data.mNoiseReadback, data.mNoiseTarget );
-                mNoiseReadbackComplete = false;
+                    const auto &data{ b.Get<TerrainGenerationInfo>() };
 
-                // The renderer destroys the graph before this module. The callback runs
-                // on the render thread and tracks this view's copy of the shared request.
-                graph.RegisterReadback(
-                    [request, &completed = mNoiseReadbackComplete,
-                        buffer = data.mNoiseReadback]( core::Blackboard &, const FGResourceManager &resources ) {
-                        completed = true;
+                    ctx.CopyTextureToBuffer( data.mNoiseTarget, data.mNoiseReadback );
+                    mNoiseReadbackComplete = false;
 
-                        try {
-                            const void *pixels{ resources.GetBufferMappedAddress( buffer ) };
+                    // The renderer destroys the graph before this module. The callback runs
+                    // on the render thread and tracks this view's copy of the shared request.
+                    graph.RegisterReadback(
+                        [request, &completed = mNoiseReadbackComplete,
+                            buffer = data.mNoiseReadback]( core::Blackboard &, const FGResourceManager &resources ) {
+                            completed = true;
 
-                            if ( !pixels ) {
-                                request->Fail( "Generated heightmap readback failed." );
-                                return;
+                            try {
+                                const void *pixels{ resources.GetBufferMappedAddress( buffer ) };
+
+                                if ( !pixels ) {
+                                    request->Fail( "Generated heightmap readback failed." );
+                                    return;
+                                }
+
+                                auto image{ asset::ImageHandle::New() };
+                                image->mWidth = kTerrainNoiseSize;
+                                image->mHeight = kTerrainNoiseSize;
+                                image->mChannels = 4;
+                                image->mFormat = asset::ImageFormat::eRGBA32_FLOAT;
+                                image->mBufferSpan = memory::BufferSpanHandle::New( pixels,
+                                    static_cast<core::usize>( kTerrainNoiseSize ) * kTerrainNoiseSize * sizeof( core::float4 ) );
+                                request->Complete( eastl::move( image ) );
+                            } catch ( const std::exception &error ) {
+                                request->Fail( error.what() );
                             }
+                        } );
 
-                            auto image{ asset::ImageHandle::New() };
-                            image->mWidth = kTerrainNoiseSize;
-                            image->mHeight = kTerrainNoiseSize;
-                            image->mChannels = 4;
-                            image->mFormat = asset::ImageFormat::eRGBA32_FLOAT;
-                            image->mBufferSpan = memory::BufferSpanHandle::New( pixels,
-                                static_cast<core::usize>( kTerrainNoiseSize ) * kTerrainNoiseSize * sizeof( core::float4 ) );
-                            request->Complete( eastl::move( image ) );
-                        } catch ( const std::exception &error ) {
-                            request->Fail( error.what() );
-                        }
-                    } );
-
-                // Do not reuse the scratch readback buffer until its CPU callback
-                // has copied the pixels. Future edits queue a distinct request.
-                mNoiseSubmitted = true;
-            } );
+                    // Do not reuse the scratch readback buffer until its CPU callback
+                    // has copied the pixels. Future edits queue a distinct request.
+                    mNoiseSubmitted = true;
+                } ) );
+        }
     }
 
     auto TerrainGenerationModule::FilterTerrains() -> void {
@@ -565,8 +482,10 @@ namespace mikoto::renderer {
         }
 
         bool overBudget{};
-        core::u64 indexCount{};
         core::u64 vertexCount{};
+        core::u32 nodeCount{};
+        core::u32 patchCount{};
+        core::u32 lodLevels{};
         eastl::vector<Terrain> terrains{};
 
         if ( mScene ) {
@@ -592,9 +511,7 @@ namespace mikoto::renderer {
                 }
 
                 const core::u64 vertices{ static_cast<core::u64>( world.GetResolutionX() ) * world.GetResolutionY() };
-                const core::u64 indices{ static_cast<core::u64>( world.GetResolutionX() - 1 ) * ( world.GetResolutionY() - 1 ) * 6 };
-
-                // This first implementation is fully resident, without terrain streaming/LOD.
+                // Grids stay fully resident; only drawing is level-of-detail.
                 if ( vertexCount + vertices > 8388608 ) {
                     overBudget = true;
                     continue;
@@ -614,10 +531,31 @@ namespace mikoto::renderer {
                                     previous.mWorld.mMiddleColor != world.mMiddleColor || previous.mWorld.mHighColor != world.mHighColor;
                 }
 
-                terrains.push_back( Terrain{ entity, landscape.GetRevision(), static_cast<core::u32>( vertexCount ),
-                    static_cast<core::u32>( indexCount ), static_cast<core::u32>( indices ), noise, world, heightmap } );
+                Terrain terrain{ entity, landscape.GetRevision(), static_cast<core::u32>( vertexCount ), noise, world, heightmap };
+
+                // Leaves cover the quads; levels stop where one node covers the whole grid,
+                // or at the deepest level the walk supports (several roots then).
+                const core::uint2 quads{ world.GetResolutionX() - 1, world.GetResolutionY() - 1 };
+                terrain.mLeaves = ( quads + kTerrainPatchQuads - 1u ) / kTerrainPatchQuads;
+                terrain.mLevels = 1;
+
+                while ( terrain.mLevels < kTerrainMaxLevels && glm::any( glm::greaterThan( NodesAt( terrain.mLeaves, terrain.mLevels - 1 ), core::uint2{ 1 } ) ) ) {
+                    ++terrain.mLevels;
+                }
+
+                for ( core::u32 level{}; level < terrain.mLevels; ++level ) {
+                    const auto nodes{ NodesAt( terrain.mLeaves, level ) };
+                    terrain.mBoundsOffsets[level] = nodeCount;
+                    nodeCount += nodes.x * nodes.y;
+                }
+
+                terrain.mPatchOffset = patchCount;
+                terrain.mPatchCapacity = glm::min( terrain.mLeaves.x * terrain.mLeaves.y, kTerrainMaxPatchesPerTerrain );
+                patchCount += terrain.mPatchCapacity;
+                lodLevels = glm::max( lodLevels, terrain.mLevels );
+
+                terrains.push_back( eastl::move( terrain ) );
                 vertexCount += vertices;
-                indexCount += indices;
             }
         }
 
@@ -629,6 +567,10 @@ namespace mikoto::renderer {
         mGeometryDirty |= terrains.size() != mTerrains.size();
         mColorsDirty |= terrains.size() != mTerrains.size();
         mTerrains = eastl::move( terrains );
+        mNodeBoundsDirty |= mGeometryDirty || nodeCount != mNodeBoundsCount;
+        mNodeBoundsCount = nodeCount;
+        mPatchCount = patchCount;
+        mLodLevels = lodLevels;
     }
 
     auto TerrainGenerationModule::RegisterHeightBounds( FrameGraph &graph ) -> void {
@@ -637,20 +579,20 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "TerrainBounds_Comp.slang", FGStageType::eCompute ) ) };
         for ( core::u32 phase{}; phase < 2; ++phase ) {
-            graph.RegisterPass(
-                phase == 0 ? "Pass_TerrainHeightBounds" : "Pass_TerrainHeightBoundsReduce",
-                FGPassType::eCompute,
-                [phase]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                    const auto &info{ b.Get<TerrainGenerationInfo>() };
-                    builder.UseResource( info.mVertices, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( info.mSamplingRecords, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( info.mBoundsScratch, FGPipelineStage::eComputeShader,
-                        phase == 0 ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-                    if ( phase == 1 ) {
-                        builder.UseResource( info.mHeightBounds, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                    }
-                },
-                [this, phase, pipeline]( CommandContext &ctx, core::Blackboard &b ) {
+            {
+                const auto &info{ graph.GetData<TerrainGenerationInfo>() };
+
+                auto task{ FGTask::Compute( phase == 0 ? "Pass_TerrainHeightBounds" : "Pass_TerrainHeightBoundsReduce" ) };
+
+                task.Reads( info.mVertices )
+                    .Reads( info.mSamplingRecords )
+                    .Uses( FGPipelineStage::eComputeShader, info.mBoundsScratch, phase == 0 ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
+
+                if ( phase == 1 ) {
+                    task.Writes( info.mHeightBounds );
+                }
+
+                graph.AddTask( task.Executes( [this, phase, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
                     if ( !mBoundsDirty || mTerrains.empty() ) {
                         return;
                     }
@@ -662,24 +604,25 @@ namespace mikoto::renderer {
                         SPointer mBounds{};
                         core::u32 mPhase{};
                     } parameters{
-                        .mVertices = ctx.GetDeviceBufferAddress( info.mVertices ),
-                        .mRecords = ctx.GetDeviceBufferAddress( info.mSamplingRecords ),
-                        .mScratch = ctx.GetDeviceBufferAddress( info.mBoundsScratch ),
-                        .mBounds = ctx.GetDeviceBufferAddress( info.mHeightBounds ),
+                        .mVertices = ctx.GetAddress( info.mVertices ),
+                        .mRecords = ctx.GetAddress( info.mSamplingRecords ),
+                        .mScratch = ctx.GetAddress( info.mBoundsScratch ),
+                        .mBounds = ctx.GetAddress( info.mHeightBounds ),
                         .mPhase = phase,
                     };
-                    ctx.BindPipeline( pipeline );
-                    ctx.PushConstants( parameters );
+                    ctx.Bind( pipeline );
+                    ctx.SetParameters( parameters );
                     ctx.Dispatch( phase == 0 ? 256u : static_cast<core::u32>( mTerrains.size() ),
                         phase == 0 ? static_cast<core::u32>( mTerrains.size() ) : 1u, 1 );
                     if ( phase == 1 ) {
                         mBoundsDirty = false;
                     }
-                } );
+                } ) );
+            }
         }
     }
 
-    auto TerrainGenerationModule::PrepareGeometryInputs( CommandContext &ctx, core::Blackboard &b ) -> void {
+    auto TerrainGenerationModule::PrepareGeometryInputs( TransferContext &ctx, core::Blackboard &b ) -> void {
         const auto &info{ b.Get<TerrainGenerationInfo>() };
         mBoundsDirty |= mGeometryDirty;
         const auto boundsBytes{ glm::max( core::usize{ 1 }, mTerrains.size() ) * sizeof( core::float4 ) * 2 };
@@ -690,7 +633,7 @@ namespace mikoto::renderer {
             const TerrainNoiseParameters noise{
                 .mSettings = request->GetSettings(),
             };
-            mUploads.Copy( info.mNoiseParameters, 0, &noise, sizeof( noise ) );
+            mUploads.Upload( info.mNoiseParameters, 0, &noise, sizeof( noise ) );
         }
 
         if ( mColorsDirty && !mTerrains.empty() ) {
@@ -704,7 +647,7 @@ namespace mikoto::renderer {
 
             ctx.EnsureBufferCapacity( info.mElevationColors, colors.size() * sizeof( TerrainElevationColors ) );
 
-            mUploads.Copy( info.mElevationColors, 0, colors.data(), colors.size() * sizeof( TerrainElevationColors ) );
+            mUploads.Upload( info.mElevationColors, 0, colors.data(), colors.size() * sizeof( TerrainElevationColors ) );
             mColorsDirty = false;
         }
 
@@ -725,10 +668,37 @@ namespace mikoto::renderer {
 
         const core::uint4 count{ static_cast<core::u32>( sampling.size() ), 0, 0, 0 };
         ctx.EnsureBufferCapacity( info.mSamplingRecords, sizeof( count ) + sampling.size() * sizeof( SamplingRecord ) );
-        mUploads.Copy( info.mSamplingRecords, 0, &count, sizeof( count ) );
+        mUploads.Upload( info.mSamplingRecords, 0, &count, sizeof( count ) );
 
         if ( !sampling.empty() ) {
-            mUploads.Copy( info.mSamplingRecords, sizeof( count ), sampling.data(), sampling.size() * sizeof( SamplingRecord ) );
+            mUploads.Upload( info.mSamplingRecords, sizeof( count ), sampling.data(), sampling.size() * sizeof( SamplingRecord ) );
+        }
+
+        // Quadtree records follow the transforms every frame; bounds and patches only resize.
+        eastl::vector<TerrainLodRecord> records{};
+
+        for ( const auto &terrain: mTerrains ) {
+            records.push_back( TerrainLodRecord{
+                .mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform(),
+                .mFirstVertex = terrain.mFirstVertex,
+                .mColumns = terrain.mWorld.GetResolutionX(),
+                .mRows = terrain.mWorld.GetResolutionY(),
+                .mLevels = terrain.mLevels,
+                .mLeaves = terrain.mLeaves,
+                .mPatchOffset = terrain.mPatchOffset,
+                .mPatchCapacity = terrain.mPatchCapacity,
+                .mBoundsOffsets = terrain.mBoundsOffsets,
+            } );
+        }
+
+        ctx.EnsureBufferCapacity( info.mLodRecords, glm::max( core::usize{ 1 }, records.size() ) * sizeof( TerrainLodRecord ) );
+        ctx.EnsureBufferCapacity( info.mNodeBounds, glm::max( core::u32{ 1 }, mNodeBoundsCount ) * sizeof( core::float2 ) );
+        ctx.EnsureBufferCapacity( info.mPatches, glm::max( core::u32{ 1 }, mPatchCount ) * sizeof( core::uint2 ) );
+        ctx.EnsureBufferCapacity( info.mPatchArguments, glm::max( core::usize{ 1 }, mTerrains.size() ) * sizeof( DrawIndirectCommand ) );
+        ctx.EnsureBufferCapacity( info.mLodCounters, ( kTerrainMaxLevels + 1 + mTerrains.size() ) * sizeof( core::u32 ) );
+
+        if ( !records.empty() ) {
+            mUploads.Upload( info.mLodRecords, 0, records.data(), records.size() * sizeof( TerrainLodRecord ) );
         }
 
         if ( !mGeometryDirty || !mScene || mTerrains.empty() ) {
@@ -754,8 +724,6 @@ namespace mikoto::renderer {
                 .mColumns = world.GetResolutionX(),
                 .mRows = world.GetResolutionY(),
                 .mFirstVertex = terrain.mFirstVertex,
-                .mFirstIndex = terrain.mFirstIndex,
-                .mIndexCount = terrain.mIndexCount,
             };
 
             if ( !landscape.GetSculptedHeightmap() && terrain.mNoise && terrain.mNoise == gpuNoise ) {
@@ -792,21 +760,18 @@ namespace mikoto::renderer {
 
         const auto &last{ descriptions.back() };
         const core::usize vertices{ static_cast<core::usize>( last.mFirstVertex ) + static_cast<core::usize>( last.mColumns ) * last.mRows };
-        const core::usize indices{ static_cast<core::usize>( last.mFirstIndex ) + last.mIndexCount };
-
         ctx.EnsureBufferCapacity( info.mVertices, vertices * sizeof( core::float4 ) );
-        ctx.EnsureBufferCapacity( info.mIndices, indices * sizeof( core::u32 ) );
         ctx.EnsureBufferCapacity( info.mBuildParameters, descriptions.size() * sizeof( TerrainBuildDescription ) );
         ctx.EnsureBufferCapacity( info.mHeightmapPixels, pixels.size() );
 
-        mUploads.Copy( info.mBuildParameters, 0, descriptions.data(), descriptions.size() * sizeof( TerrainBuildDescription ) );
+        mUploads.Upload( info.mBuildParameters, 0, descriptions.data(), descriptions.size() * sizeof( TerrainBuildDescription ) );
 
         if ( !pixels.empty() ) {
-            mUploads.Copy( info.mHeightmapPixels, 0, pixels.data(), pixels.size() );
+            mUploads.Upload( info.mHeightmapPixels, 0, pixels.data(), pixels.size() );
         }
     }
 
-    auto TerrainGenerationModule::GenerateGeometry( CommandContext &ctx, core::Blackboard &b ) -> void {
+    auto TerrainGenerationModule::GenerateGeometry( ComputeContext &ctx, core::Blackboard &b ) -> void {
         if ( !mGeometryDirty || !mScene || mTerrains.empty() ) {
             return;
         }
@@ -814,33 +779,31 @@ namespace mikoto::renderer {
         const auto &info{ b.Get<TerrainGenerationInfo>() };
         struct Parameters {
             SPointer mVertices{};
-            SPointer mIndices{};
             SPointer mDescriptions{};
             SPointer mHeightmapPixels{};
             core::u32 mTerrain{};
             core::u32 mNoiseTexture{};
         } parameters{
-            .mVertices = ctx.GetDeviceBufferAddress( info.mVertices ),
-            .mIndices = ctx.GetDeviceBufferAddress( info.mIndices ),
-            .mDescriptions = ctx.GetDeviceBufferAddress( info.mBuildParameters ),
-            .mHeightmapPixels = ctx.GetDeviceBufferAddress( info.mHeightmapPixels ),
-            .mNoiseTexture = ctx.PushSRV( info.mNoiseTarget ),
+            .mVertices = ctx.GetAddress( info.mVertices ),
+            .mDescriptions = ctx.GetAddress( info.mBuildParameters ),
+            .mHeightmapPixels = ctx.GetAddress( info.mHeightmapPixels ),
+            .mNoiseTexture = ctx.GetSRV( info.mNoiseTarget ),
         };
-        ctx.BindPipeline( info.mGeometryPipeline );
+        ctx.Bind( info.mGeometryPipeline );
 
         for ( core::u32 index{}; index < mTerrains.size(); ++index ) {
             const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( mTerrains[index].mEntity ) };
             const auto world{ landscape.GetWorldDescription() };
             const core::u32 count{ world.GetResolutionX() * world.GetResolutionY() };
             parameters.mTerrain = index;
-            ctx.PushConstants( parameters );
-            ctx.Dispatch( ( count + 127 ) / 128, 1, 1 );
+            ctx.SetParameters( parameters );
+            ctx.Dispatch( ( count + kTerrainGeometryGroupSize - 1 ) / kTerrainGeometryGroupSize, 1, 1 );
         }
 
         mGeometryDirty = false;
     }
 
-    auto TerrainGenerationModule::UploadSurfaces( CommandContext &ctx, core::Blackboard &b, bool hdr ) -> void {
+    auto TerrainGenerationModule::UploadSurfaces( TransferContext &ctx, core::Blackboard &b, bool hdr ) -> void {
         if ( !mScene || mTerrains.empty() ) {
             return;
         }
@@ -868,7 +831,7 @@ namespace mikoto::renderer {
                 return item.mID == reference.GetID();
             } ) };
             if ( request == mLayerRequests.end() ) {
-                mLayerRequests.push_back( { reference.GetID(), asset::AssetRegistryService::Get()->Request<asset::Texture>( reference ) } );
+                mLayerRequests.push_back( { reference.GetID(), asset::AssetRegistryService::Get()->Load<asset::Texture>( reference ) } );
                 request = mLayerRequests.end() - 1;
             }
             if ( const auto asset{ request->mHandle.GetIfReady() } ) {
@@ -878,7 +841,7 @@ namespace mikoto::renderer {
                     if ( decodeSrgb ) {
                         *decodeSrgb = !format.mIsSRGB && format.mKind != rhi::FormatKind::Float;
                     }
-                    return ctx.UseImportedTexture( ctx.ImportSampledTexture( resource ) );
+                    return ctx.GetExternalSRV( resource );
                 }
             }
 
@@ -910,20 +873,20 @@ namespace mikoto::renderer {
                 paintOffset += core::as<core::u32>( paint->mWeights.size() );
             }
 
-            surface.mControls.x = ctx.PushSampler( info.mLayerSampler );
+            surface.mControls.x = ctx.GetSampler( info.mLayerSampler );
             surface.mControls.y = terrain.mWorld.GetResolutionY();
             if ( ibl ) {
-                surface.mEnvironment = { ctx.PushSRV( lighting->mIrradianceCubeRT ),
-                    ctx.PushSRV( atmosphere ? lighting->mAtmospherePrefilter : lighting->mPrefilterCubeRT ),
-                    ctx.PushSampler( lighting->mSkyboxCubeSampler ), 6 };
+                surface.mEnvironment = { ctx.GetSRV( lighting->mIrradianceCubeRT ),
+                    ctx.GetSRV( atmosphere ? lighting->mAtmospherePrefilter : lighting->mPrefilterCubeRT ),
+                    ctx.GetSampler( lighting->mSkyboxCubeSampler ), 6 };
             }
 
             surface.mLighting.w = hdr ? 0.0f : 1.0f;
             if ( hdr ) {
                 surface.mLighting = { float( lights->mActiveLightCount ), ( atmosphere || ibl ) ? mScene->GetEnvironmentIntensity() : 0.0f,
                     float( shadows->mRecordCount ), 0 };
-                surface.mLightBuffer = ctx.GetDeviceBufferAddress( lights->mLightsBuffer );
-                surface.mShadowBuffer = ctx.GetDeviceBufferAddress( shadows->mRecordsBuffer );
+                surface.mLightBuffer = ctx.GetAddress( lights->mLightsBuffer );
+                surface.mShadowBuffer = ctx.GetAddress( shadows->mRecordsBuffer );
             }
 
             surfaces.push_back( surface );
@@ -938,13 +901,13 @@ namespace mikoto::renderer {
             }
             ctx.EnsureBufferCapacity( info.mPaintWeights, glm::max<core::usize>( sizeof( core::float4 ), weights.size() * sizeof( core::float4 ) ) );
             if ( !weights.empty() ) {
-                ctx.Copy( info.mPaintWeights, 0, weights.data(), weights.size() * sizeof( core::float4 ) );
+                ctx.Upload( info.mPaintWeights, 0, weights.data(), weights.size() * sizeof( core::float4 ) );
             }
             mPaintSources = eastl::move( paintSources );
         }
 
         for ( auto &surface: surfaces ) {
-            surface.mWeightBuffer = ctx.GetDeviceBufferAddress( info.mPaintWeights );
+            surface.mWeightBuffer = ctx.GetAddress( info.mPaintWeights );
         }
 
         const auto surfaceBytes{ surfaces.size() * sizeof( TerrainSurfaceData ) };
@@ -955,28 +918,199 @@ namespace mikoto::renderer {
             }
         }
         mGraphPayload.Upload( ctx, info.mSurfaces, surfaceBytes );
-        ctx.Copy( info.mSurfaces, 0, surfaces.data(), surfaces.size() * sizeof( TerrainSurfaceData ) );
+        ctx.Upload( info.mSurfaces, 0, surfaces.data(), surfaces.size() * sizeof( TerrainSurfaceData ) );
 
         eastl::erase_if( mLayerRequests, [&]( const auto &request ) {
             return eastl::find( usedTextures.begin(), usedTextures.end(), request.mID ) == usedTextures.end();
         } );
     }
 
+    auto TerrainGenerationModule::RegisterNodeBounds( FrameGraph &graph ) -> void {
+        const auto &info{ graph.GetData<TerrainGenerationInfo>() };
+
+        // One task per level, bottom-up: each level reads the one below it.
+        for ( core::u32 level{}; level < kTerrainMaxLevels; ++level ) {
+            graph.AddTask( FGTask::Compute( string::Format( "Terrain_NodeBounds_{}", level ).c_str() )
+                .Reads( info.mVertices )
+                .Reads( info.mLodRecords )
+                .Writes( info.mNodeBounds )
+                .Executes( [this, level]( ComputeContext &ctx, core::Blackboard &b ) {
+                    if ( !mNodeBoundsDirty || mTerrains.empty() || level >= mLodLevels ) {
+                        return;
+                    }
+
+                    const auto &info{ b.Get<TerrainGenerationInfo>() };
+
+                    struct Parameters {
+                        SPointer mRecords{};
+                        SPointer mBounds{};
+                        SPointer mVertices{};
+                        core::u32 mTerrain{};
+                        core::u32 mLevel{};
+                    } parameters{
+                        .mRecords = ctx.GetAddress( info.mLodRecords ),
+                        .mBounds = ctx.GetAddress( info.mNodeBounds ),
+                        .mVertices = ctx.GetAddress( info.mVertices ),
+                        .mLevel = level,
+                    };
+
+                    ctx.Bind( info.mNodeBoundsPipeline );
+
+                    for ( core::u32 index{}; index < mTerrains.size(); ++index ) {
+                        const auto &terrain{ mTerrains[index] };
+
+                        if ( level >= terrain.mLevels ) {
+                            continue;
+                        }
+
+                        const auto nodes{ NodesAt( terrain.mLeaves, level ) };
+                        parameters.mTerrain = index;
+                        ctx.SetParameters( parameters );
+                        ctx.Dispatch( ( nodes.x * nodes.y + kTerrainLodGroupSize - 1 ) / kTerrainLodGroupSize, 1, 1 );
+                    }
+
+                    if ( level + 1 == mLodLevels ) {
+                        mNodeBoundsDirty = false;
+                    }
+                } ) );
+        }
+    }
+
+    auto TerrainGenerationModule::PrepareLod( TransferContext &ctx, core::Blackboard &b ) -> void {
+        const auto &info{ b.Get<TerrainGenerationInfo>() };
+
+        // Every landscape starts at the nodes of its top level; counters restart each view.
+        eastl::vector<core::uint4> roots{};
+
+        for ( core::u32 index{}; index < mTerrains.size(); ++index ) {
+            const auto &terrain{ mTerrains[index] };
+            const auto top{ terrain.mLevels - 1 };
+            const auto nodes{ NodesAt( terrain.mLeaves, top ) };
+
+            for ( core::u32 z{}; z < nodes.y; ++z ) {
+                for ( core::u32 x{}; x < nodes.x && roots.size() < kTerrainNodeCapacity; ++x ) {
+                    roots.push_back( core::uint4{ index, top, x, z } );
+                }
+            }
+        }
+
+        eastl::vector<core::u32> counters( kTerrainMaxLevels + 1 + mTerrains.size(), 0u );
+        counters[0] = static_cast<core::u32>( roots.size() );
+
+        ctx.Upload( info.mLodCounters, 0, counters.data(), counters.size() * sizeof( core::u32 ) );
+
+        if ( !roots.empty() ) {
+            ctx.Upload( info.mLodNodes[0], 0, roots.data(), roots.size() * sizeof( core::uint4 ) );
+        }
+    }
+
+    auto TerrainGenerationModule::RegisterTerrainLod( FrameGraph &graph ) -> void {
+        const auto &info{ graph.GetData<TerrainGenerationInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+
+        graph.AddTask( FGTask::Transfer( "Terrain_LodPrepare" )
+            .CopyDestination( info.mLodCounters )
+            .CopyDestination( info.mLodNodes[0] )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                PrepareLod( ctx, b );
+            } ) );
+
+        // One task per walk step: each step's appends must be visible to the next one.
+        for ( core::u32 step{}; step < kTerrainMaxLevels; ++step ) {
+            const auto input{ info.mLodNodes[step % 2] };
+            const auto output{ info.mLodNodes[( step + 1 ) % 2] };
+
+            graph.AddTask( FGTask::Compute( string::Format( "Terrain_LodSelect_{}", step ).c_str() )
+                .Reads( info.mLodRecords )
+                .Reads( info.mNodeBounds )
+                .Reads( info.mVertices )
+                .Reads( camera )
+                .Reads( input )
+                .Writes( output )
+                .Writes( info.mLodCounters )
+                .Writes( info.mPatches )
+                .Executes( [this, step, input, output, camera]( ComputeContext &ctx, core::Blackboard &b ) {
+                    if ( step >= mLodLevels || mTerrains.empty() ) {
+                        return;
+                    }
+
+                    const auto &info{ b.Get<TerrainGenerationInfo>() };
+
+                    struct Parameters {
+                        SPointer mRecords{};
+                        SPointer mBounds{};
+                        SPointer mVertices{};
+                        SPointer mInput{};
+                        SPointer mOutput{};
+                        SPointer mCounters{};
+                        SPointer mPatches{};
+                        SPointer mCamera{};
+                        core::u32 mStep{};
+                        core::u32 mNodeCapacity{};
+                        core::f32 mTargetPixels{};
+                    } parameters{
+                        .mRecords = ctx.GetAddress( info.mLodRecords ),
+                        .mBounds = ctx.GetAddress( info.mNodeBounds ),
+                        .mVertices = ctx.GetAddress( info.mVertices ),
+                        .mInput = ctx.GetAddress( input ),
+                        .mOutput = ctx.GetAddress( output ),
+                        .mCounters = ctx.GetAddress( info.mLodCounters ),
+                        .mPatches = ctx.GetAddress( info.mPatches ),
+                        .mCamera = ctx.GetAddress( camera ),
+                        .mStep = step,
+                        .mNodeCapacity = kTerrainNodeCapacity,
+                        .mTargetPixels = kTerrainTargetPatchPixels,
+                    };
+
+                    ctx.Bind( info.mLodSelectPipeline );
+                    ctx.SetParameters( parameters );
+                    ctx.Dispatch( kTerrainNodeCapacity / kTerrainLodGroupSize, 1, 1 );
+                } ) );
+        }
+
+        graph.AddTask( FGTask::Compute( "Terrain_LodArguments" )
+            .Reads( info.mLodRecords )
+            .Reads( info.mLodCounters )
+            .Writes( info.mPatchArguments )
+            .Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) {
+                if ( mTerrains.empty() ) {
+                    return;
+                }
+
+                const auto &info{ b.Get<TerrainGenerationInfo>() };
+
+                struct Parameters {
+                    SPointer mRecords{};
+                    SPointer mCounters{};
+                    SPointer mArguments{};
+                    core::u32 mTerrainCount{};
+                } parameters{
+                    .mRecords = ctx.GetAddress( info.mLodRecords ),
+                    .mCounters = ctx.GetAddress( info.mLodCounters ),
+                    .mArguments = ctx.GetAddress( info.mPatchArguments ),
+                    .mTerrainCount = static_cast<core::u32>( mTerrains.size() ),
+                };
+
+                ctx.Bind( info.mLodArgumentsPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( ( parameters.mTerrainCount + kTerrainLodGroupSize - 1 ) / kTerrainLodGroupSize, 1, 1 );
+            } ) );
+    }
+
     auto TerrainGenerationModule::RegisterTerrainRendering( FrameGraph &graph, bool hdr ) -> void {
         auto &info{ graph.GetOrCreate<TerrainGenerationInfo>() };
         const auto color{ hdr ? graph.GetData<GeomShadingModuleInfo>().mColorImage : graph.GetData<PresentationPassData>().mColorImage };
 
-        graph.RegisterPass(
-            "Terrain_UploadSurfaces",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &info{ b.Get<TerrainGenerationInfo>() };
-                builder.UseResource( info.mSurfaces, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( info.mPaintWeights, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, hdr]( CommandContext &ctx, core::Blackboard &b ) {
-                UploadSurfaces( ctx, b, hdr );
-            } );
+        {
+            const auto &info{ graph.GetData<TerrainGenerationInfo>() };
+
+            graph.AddTask( FGTask::Transfer( "Terrain_UploadSurfaces" )
+                .CopyDestination( info.mSurfaces )
+                .CopyDestination( info.mPaintWeights )
+                .Executes( [this, hdr]( TransferContext &ctx, core::Blackboard &b ) {
+                    UploadSurfaces( ctx, b, hdr );
+                } ) );
+        }
 
         info.mPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Terrain_Plane" )
@@ -992,9 +1126,6 @@ namespace mikoto::renderer {
             .PushShader( "TerrainPlane_Frag.slang", FGStageType::ePixel ) );
 
         RegisterTerrainDrawPass( graph, color, hdr );
-        if ( hdr ) {
-            RegisterGrass( graph );
-        }
     }
 
     auto TerrainGenerationModule::RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void {
@@ -1004,60 +1135,64 @@ namespace mikoto::renderer {
     auto TerrainGenerationModule::RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
         const WaterRefractionLayer &layer, core::u32 index ) -> void {
         const bool refraction{ layer.mFrame.mHandle != 0 };
-        graph.RegisterPass(
-            refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry",
-            FGPassType::eGraphics,
-            [color, hdr, refraction, layer]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &info{ b.Get<TerrainGenerationInfo>() };
-                builder.UseResource( info.mVertices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mIndices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( refraction ? layer.mFrame : info.mElevationColors, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                if ( refraction ) {
-                    builder.UseResource( layer.mFrame, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+        {
+            const auto &info{ graph.GetData<TerrainGenerationInfo>() };
+
+            auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry" ) };
+
+            task.Reads( FGPipelineStage::eVertexShader, info.mVertices )
+                .Reads( FGPipelineStage::eVertexShader, info.mPatches )
+                .IndirectArguments( info.mPatchArguments )
+                .Reads( refraction ? layer.mFrame : info.mElevationColors );
+
+            if ( refraction ) {
+                task.Reads( FGPipelineStage::eVertexShader, layer.mFrame );
+            }
+
+            task.Reads( FGPipelineStage::eVertexShader, info.mSurfaces )
+                .Reads( info.mSurfaces )
+                .Reads( info.mPaintWeights )
+                .Reads( refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData );
+
+            if ( hdr ) {
+                // Register only resources produced by this rendering path.
+                const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+                for ( const auto texture: { lighting.mIrradianceCubeRT, lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter } ) {
+                    task.Reads( texture );
                 }
-                builder.UseResource( info.mSurfaces, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mPaintWeights, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( refraction ? layer.mFrame : b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                if ( hdr ) {
-                    // Register only resources produced by this rendering path.
-                    const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
-                    for ( const auto texture: { lighting.mIrradianceCubeRT, lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter } ) {
-                        builder.UseResource( texture, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
 
-                    builder.UseResource( b.Get<PrepassModuleInfo>().mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    const auto &shadows{ b.Get<ShadowMapInfo>() };
-                    builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    for ( const auto receiver: shadows.mGrassReceiverData ) {
-                        if ( receiver.mHandle ) {
-                            builder.UseResource( receiver, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        }
+                task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
+                const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+                task.Reads( shadows.mRecordsBuffer );
+                for ( const auto receiver: shadows.mGrassReceiverData ) {
+                    if ( receiver.mHandle ) {
+                        task.Reads( receiver );
                     }
-                    for ( const auto map: shadows.mMaps ) {
-                        builder.UseResource( map, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                    for ( const auto receiver: shadows.mGrassReceiverData ) {
-                        if ( receiver.mHandle ) {
-                            builder.UseResource( receiver, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        }
-                    }
-
-                    if ( const auto *clouds{ b.TryGet<CloudsModuleInfo>() } ) {
-                        builder.UseResource( clouds->mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        builder.UseResource( clouds->mModels, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-
-                        for ( const auto &volume: clouds->mVolumes ) {
-                            builder.UseResource( volume.mLighting, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        }
+                }
+                for ( const auto map: shadows.mMaps ) {
+                    task.Reads( map );
+                }
+                for ( const auto receiver: shadows.mGrassReceiverData ) {
+                    if ( receiver.mHandle ) {
+                        task.Reads( receiver );
                     }
                 }
 
-                builder.UseResource( refraction ? layer.mFrame : b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( refraction ? layer.mDepth : b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                builder.UseResource( color, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, color, refraction, layer]( CommandContext &ctx, core::Blackboard &b ) {
+                if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                    task.Reads( clouds->mFrame )
+                        .Reads( clouds->mModels );
+
+                    for ( const auto &volume: clouds->mVolumes ) {
+                        task.Reads( volume.mLighting );
+                    }
+                }
+            }
+
+            task.Reads( FGPipelineStage::eVertexShader, refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData )
+                .DepthAttachment( refraction ? layer.mDepth : graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                .ColorAttachment( color );
+
+            graph.AddTask( task.Executes( [this, color, refraction, layer]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !mScene || !mCamera || mTerrains.empty() ) {
                     return;
                 }
@@ -1071,26 +1206,26 @@ namespace mikoto::renderer {
                     .AddRenderTarget( color, rhi::Color{}, rhi::LoadOp::eLoad )
                     .AddDepthTarget( refraction ? layer.mDepth : b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
 
-                ctx.SetViewportState( rhi::ViewportState{}
+                ctx.SetViewport( rhi::ViewportState{}
                         .AddViewportAndScissorRect( rhi::Viewport( as<float>( width ), as<float>( height ) ) ) );
 
-                ctx.BindPipeline( info.mPipeline );
+                ctx.Bind( info.mPipeline );
 
                 TerrainParameters parameters{};
-                parameters.mVertices = ctx.GetDeviceBufferAddress( info.mVertices );
-                parameters.mIndices = ctx.GetDeviceBufferAddress( info.mIndices );
-                parameters.mCamera = refraction ? ctx.GetDeviceBufferAddress( layer.mFrame ) + sizeof( core::float4 ) :
-                    ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData );
+                parameters.mVertices = ctx.GetAddress( info.mVertices );
+                parameters.mCamera = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) :
+                    ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
 
                 core::usize paletteIndex{};
-                const auto colorAddress{ ctx.GetDeviceBufferAddress( refraction ? layer.mFrame : info.mElevationColors ) };
+                const auto colorAddress{ ctx.GetAddress( refraction ? layer.mFrame : info.mElevationColors ) };
 
                 for ( const auto &terrain: mTerrains ) {
                     const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
                     parameters.mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform();
                     parameters.mFirstVertex = terrain.mFirstVertex;
-                    parameters.mFirstIndex = terrain.mFirstIndex;
-                    parameters.mColumns = landscape.GetWorldDescription().GetResolutionX();
+                    parameters.mRows = terrain.mWorld.GetResolutionY();
+                    parameters.mColumns = terrain.mWorld.GetResolutionX();
+                    parameters.mPatches = ctx.GetAddress( info.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
                     const auto lines{ landscape.IsGridVisible() ? TerrainDebugFlag::eGridLines : TerrainDebugFlag::eNone };
                     const auto vertices{ landscape.AreVerticesVisible() ? TerrainDebugFlag::eVertices : TerrainDebugFlag::eNone };
                     // The auxiliary pointer carries the clip plane in this pass, not an
@@ -1098,409 +1233,44 @@ namespace mikoto::renderer {
                     constexpr core::u32 kWaterRefractionPass{ 1u << 31 };
                     parameters.mDebugFlags = refraction ? kWaterRefractionPass : core::as<core::u32>( lines ) | core::as<core::u32>( vertices );
                     parameters.mElevationColors = colorAddress + ( refraction ? 0 : paletteIndex * sizeof( TerrainElevationColors ) );
-                    parameters.mSurface = ctx.GetDeviceBufferAddress( info.mSurfaces ) + paletteIndex++ * sizeof( TerrainSurfaceData );
+                    parameters.mSurface = ctx.GetAddress( info.mSurfaces ) + paletteIndex++ * sizeof( TerrainSurfaceData );
 
-                    ctx.PushConstants( parameters );
-                    ctx.Draw( terrain.mIndexCount );
+                    ctx.SetParameters( parameters );
+                    ctx.DrawIndirect( DrawIndirectState{}
+                        .SetBuffer( info.mPatchArguments )
+                        .SetDrawCount( 1 )
+                        .SetFirstDraw( static_cast<core::u32>( paletteIndex - 1 ) ) );
                 }
-
                 ctx.EndRender();
-            } );
-    }
-
-    auto TerrainGenerationModule::UploadGrass( CommandContext &ctx, core::Blackboard &b ) -> void {
-        mGrassDraws.clear();
-        if ( !mScene || !mCamera ) {
-            return;
-        }
-        const auto &info{ b.Get<TerrainGenerationInfo>() };
-        eastl::vector<TerrainGrassDescription> descriptions{};
-        eastl::vector<GrassTile> tiles{};
-        eastl::vector<DrawIndirectCommand> arguments{};
-        eastl::vector<GrassMeshVertex> meshVertices{};
-        core::u32 bladeCount{};
-        // Each mesh has its own indirect batches but shares the same seeded
-        // placement grid. Disjoint weight intervals choose exactly one model
-        // per root; adding varieties does not multiply the field's density.
-        struct Source {
-            core::u32 mTerrain{};
-            GrassSettings mSettings{};
-            core::float4 mPalette{ 0, 1, 1, 0 };
-        };
-        eastl::vector<Source> sources{};
-        for ( core::u32 terrainIndex{}; terrainIndex < mTerrains.size(); ++terrainIndex ) {
-            const auto &grass{ mScene->GetRegistry().get<scene::LandscapeComponent>( mTerrains[terrainIndex].mEntity ).GetSurfaceSettings().mGrass };
-            if ( !grass.mEnabled ) {
-                continue;
-            }
-            eastl::vector<GrassMeshVariant> choices{};
-            if ( grass.mUseCustomMesh ) {
-                choices.push_back( { grass.mMesh, grass.mMeshIndex, grass.mMeshWeight } );
-                for ( core::usize i{}; i < glm::min<core::usize>( grass.mMeshVariants.size(), 7 ); ++i ) {
-                    choices.push_back( grass.mMeshVariants[i] );
-                }
-                eastl::erase_if( choices, []( const auto &choice ) {
-                    return !choice.mMesh.GetID() || choice.mWeight <= 0;
-                } );
-            }
-            float total{};
-            for ( const auto &choice: choices ) {
-                total += choice.mWeight;
-            }
-            float start{};
-            if ( choices.empty() ) {
-                // Zero-weight entries deliberately disable an authored palette.
-                if ( grass.mUseCustomMesh && ( grass.mMesh.GetID() || !grass.mMeshVariants.empty() ) ) {
-                    continue;
-                }
-                auto settings{ grass };
-                settings.mUseCustomMesh = false;
-                sources.push_back( { terrainIndex, eastl::move( settings ), { 0, 1, 1, 0 } } );
-            }
-            else {
-                for ( const auto &choice: choices ) {
-                    auto settings{ grass };
-                    settings.mMesh = choice.mMesh;
-                    settings.mMeshIndex = choice.mMeshIndex;
-                    settings.mHeight *= glm::clamp( choice.mHeightScale, .1f, 4.0f );
-                    settings.mWidth *= glm::clamp( choice.mWidthScale, .1f, 4.0f );
-                    settings.mMeshVariants.clear();
-                    sources.push_back( { terrainIndex, eastl::move( settings ), { start, start + choice.mWeight, total, 0 } } );
-                    start += choice.mWeight;
-                }
-            }
-        }
-        mGrassMeshes.resize( sources.size() );
-        const auto enabledTerrains{ glm::max( 1u, static_cast<core::u32>( sources.size() ) ) };
-
-        for ( core::u32 index{}; index < sources.size(); ++index ) {
-            const auto &source{ sources[index] };
-            const auto &terrain{ mTerrains[source.mTerrain] };
-            const auto &grass{ source.mSettings };
-            if ( !grass.mEnabled || bladeCount >= kMaxGrassBlades ) {
-                continue;
-            }
-            const auto world{ mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform() };
-            const float scale{ glm::length( core::float3{ world[1] } ) };
-            if ( scale < .0001f || glm::abs( glm::determinant( world ) ) < 1e-9f ) {
-                continue;
-            }
-            TerrainGrassDescription description{};
-            auto &custom{ mGrassMeshes[index] };
-            description.mMesh.z = 0xffffffffu;
-            description.mMaterialColor = core::float4{ 1 };
-            if ( grass.mUseCustomMesh && grass.mMesh.GetID() ) {
-                if ( custom.mRequest.GetRef().GetID() != grass.mMesh.GetID() || custom.mRequest.GetState() == asset::AssetState::eUnloaded ) {
-                    custom = {};
-                    custom.mRequest = asset::AssetRegistryService::Get()->Request<asset::Model>( grass.mMesh );
-                }
-                const auto model{ custom.mRequest.GetIfReady() };
-                if ( !model || model->IsSkinned() || grass.mMeshIndex >= model->GetMeshNodeCount() ) {
-                    continue;
-                }
-                const auto &mesh{ model->GetMeshNode( grass.mMeshIndex ) };
-                const auto &data{ mesh.GetRenderData() };
-                if ( !data || data->IsSkinned() || data->GetIndices().size() > 8192 ) {
-                    continue;
-                }
-                if ( custom.mSource != data.GetPtr() || custom.mRevision != data->GetRevision() || custom.mMeshIndex != grass.mMeshIndex ) {
-                    custom.mVertices.clear();
-                    custom.mTexture = {};
-                    custom.mInlineTexture.Reset();
-                    custom.mSource = data.GetPtr();
-                    custom.mRevision = data->GetRevision();
-                    custom.mMeshIndex = grass.mMeshIndex;
-                    const auto bytes{ data->GetAttributes() };
-                    const auto &offsets{ data->GetOffsets() };
-                    const auto stream{ [&]<typename T>( MeshStream kind, core::u32 vertex ) {
-                        T result{};
-                        std::memcpy( &result, bytes.data() + offsets[static_cast<core::usize>( kind )] + vertex * sizeof( T ), sizeof( T ) );
-                        return result;
-                    } };
-                    const auto transform{ mesh.GetTransform() };
-                    const auto normalTransform{ glm::transpose( glm::inverse( core::float3x3{ transform } ) ) };
-                    core::float3 minimum{ std::numeric_limits<float>::max() };
-                    core::float3 maximum{ -std::numeric_limits<float>::max() };
-                    for ( core::u32 vertex{}; vertex < data->GetVertexCount(); ++vertex ) {
-                        const auto point{ core::float3{ transform * core::float4{ stream.template operator()<core::float3>( MeshStream::Position, vertex ), 1 } } };
-                        minimum = glm::min( minimum, point );
-                        maximum = glm::max( maximum, point );
-                    }
-                    const float height{ maximum.y - minimum.y };
-                    const float width{ glm::max( maximum.x - minimum.x, maximum.z - minimum.z ) };
-                    if ( height > 1e-5f && width > 1e-5f && data->GetIndices().size() % 3 == 0 ) {
-                        const auto center{ ( minimum + maximum ) * .5f };
-                        const auto uvStream{ mesh.GetProperties().BaseColorTextureSet == 1 ? MeshStream::UV1 : MeshStream::UV0 };
-                        for ( const auto vertex: data->GetIndices() ) {
-                            const auto point{ core::float3{ transform * core::float4{ stream.template operator()<core::float3>( MeshStream::Position, vertex ), 1 } } };
-                            const auto authoredNormal{ normalTransform * stream.template operator()<core::float3>( MeshStream::Normal, vertex ) };
-                            // Inverse transpose of the rest-space normalization. Instance
-                            // dimensions are applied independently in the vertex shader.
-                            const auto scaledNormal{ authoredNormal * core::float3{ width, height, width } };
-                            const auto normal{ glm::dot( scaledNormal, scaledNormal ) > 1e-8f ? glm::normalize( scaledNormal ) : core::float3{ 0, 0, 1 } };
-                            const auto uv{ stream.template operator()<core::float2>( uvStream, vertex ) };
-                            const core::float3 normalized{ ( point.x - center.x ) / width, ( point.y - minimum.y ) / height, ( point.z - center.z ) / width };
-                            custom.mVertices.push_back( { { normalized, uv.y }, { normal, uv.x } } );
-                        }
-                    }
-                    // Model texture references remain asynchronous and resident for
-                    // as long as this terrain uses the imported mesh.
-                    for ( const auto &[path, binding]: mesh.GetProperties().mTextureBindings ) {
-                        if ( binding.mMapType == material::MapType::eBaseColor ) {
-                            custom.mInlineTexture = binding.mTexture;
-                            if ( !path.IsEmpty() ) {
-                                custom.mTexture = asset::AssetRegistryService::Get()->Request<asset::Texture>( asset::AssetRef<asset::Texture>{ path } );
-                            }
-                            break;
-                        }
-                    }
-                }
-                if ( custom.mVertices.empty() ) {
-                    continue;
-                }
-                auto resource{ custom.mInlineTexture };
-                if ( custom.mTexture.GetRef().GetID() ) {
-                    if ( custom.mTexture.GetState() == asset::AssetState::eUnloaded ) {
-                        custom.mTexture = asset::AssetRegistryService::Get()->Request<asset::Texture>( custom.mTexture.GetRef() );
-                    }
-                    const auto loaded{ custom.mTexture.GetIfReady() };
-                    if ( !loaded ) {
-                        continue;
-                    }
-                    resource = loaded->GetResource();
-                }
-                if ( resource ) {
-                    const auto &format{ rhi::GetFormatInfo( resource->GetFormat() ) };
-                    description.mMesh.z = ctx.UseImportedTexture( ctx.ImportSampledTexture( resource ) );
-                    description.mMesh.w = !format.mIsSRGB && format.mKind != rhi::FormatKind::Float ? 1u : 0u;
-                }
-                description.mMesh.x = static_cast<core::u32>( meshVertices.size() );
-                description.mMesh.y = static_cast<core::u32>( custom.mVertices.size() );
-                description.mMaterialColor = mesh.GetProperties().BaseColorFactor;
-                const auto alpha{ mesh.GetProperties().mAlphaMask };
-                description.mMaterialOptions = { alpha == material::AlphaMode::eBlend ? .5f : mesh.GetProperties().AlphaMaskCutoff,
-                    alpha == material::AlphaMode::eOpaque ? 0.0f : 1.0f, resource ? 1.0f : 0.0f, 0 };
-                meshVertices.insert( meshVertices.end(), custom.mVertices.begin(), custom.mVertices.end() );
-            }
-            else {
-                custom = {};
-            }
-
-            const auto inverse{ glm::inverse( world ) };
-            const auto camera{ core::float3{ inverse * core::float4{ mCamera->GetPosition(), 1.0f } } };
-            const float distance{ glm::clamp( grass.mViewDistance, 5.0f, kMaxGrassViewDistance ) };
-            const float nearDistance{ glm::clamp( grass.mLodDistance, 1.0f, distance ) };
-            const float midDistance{ glm::clamp( grass.mFarLodDistance, nearDistance, distance ) };
-
-            // Bound world distance by local XZ distance. The largest singular
-            // value of the inverse's planar rows handles rotated/non-uniformly
-            // scaled landscapes without discarding potentially visible roots.
-            const core::float3 rowX{ inverse[0][0], inverse[1][0], inverse[2][0] };
-            const core::float3 rowZ{ inverse[0][2], inverse[1][2], inverse[2][2] };
-            const float xx{ glm::dot( rowX, rowX ) };
-            const float xz{ glm::dot( rowX, rowZ ) };
-            const float zz{ glm::dot( rowZ, rowZ ) };
-            const float planarScale{ 1.0f / glm::sqrt( .5f * ( xx + zz + glm::sqrt( ( xx - zz ) * ( xx - zz ) + 4 * xz * xz ) ) ) };
-            const float densityDistance{ glm::min( nearDistance, midDistance * .5f ) };
-            const float fineSpacing{ glm::max( 1.0f / glm::sqrt( glm::clamp( grass.mDensity, .1f, 100.0f ) ), 2.0f * nearDistance / ( planarScale * 1022.0f ) ) };
-            const auto selected{ BuildGrassTiles( GrassTileSelectionDescription{
-                .mMinimum = terrain.mWorld.mOrigin,
-                .mMaximum = terrain.mWorld.mOrigin + terrain.mWorld.GetWorldSize(),
-                .mCamera = { camera.x, camera.z },
-                .mSpacing = fineSpacing,
-                .mPlanarScale = planarScale,
-                .mViewDistance = distance,
-                .mDensityDistance = densityDistance,
-                .mRootDisplacement = fineSpacing + glm::abs( grass.mClumpStrength ),
-            } ) };
-            if ( selected.mTiles.empty() ) {
-                continue;
-            }
-            const auto complexity{ glm::max( description.mMesh.y, kGrassHighBladeVertexCount ) };
-            const auto capacity{ glm::min( glm::min( 524288u, 16777216u / complexity ), glm::min( kMaxGrassBlades / enabledTerrains / kGrassLodCount, ( kMaxGrassBlades - bladeCount ) / kGrassLodCount ) ) };
-            if ( capacity == 0 ) {
-                continue;
-            }
-            const auto tileCount{ static_cast<core::u32>( selected.mTiles.size() ) };
-            description.mWorld = world;
-            description.mTiling = { fineSpacing, float( tileCount ), 0, 0 };
-            // Store offsets until the tile buffer has grown to its final size.
-            description.mTiles = tiles.size() * sizeof( GrassTile );
-            tiles.insert( tiles.end(), selected.mTiles.begin(), selected.mTiles.end() );
-            const float share{ ( source.mPalette.y - source.mPalette.x ) / source.mPalette.z };
-            // Both geometry draws share one density budget. Changing blade
-            // topology must never change root coverage or compensated width.
-            description.mBudgets.x = glm::min( 1.0f, capacity * .9f / glm::max( selected.mCandidateWeight * share, 1.0f ) );
-            description.mShape = { grass.mHeight, grass.mWidth, grass.mBend, glm::max( grass.mClumpSize, .2f ) };
-            description.mView = { distance, nearDistance, midDistance, float( std::fmod( mScene->GetVolumeTime(), 4096.0 ) ) };
-            description.mWind = { grass.mWindDirection, grass.mWindSpeed, grass.mWindStrength };
-            description.mRootColor = { grass.mRootColor, grass.mAmbientOcclusion };
-            description.mMidColor = { grass.mMidColor, grass.mDryAmount };
-            description.mTipColor = { grass.mTipColor, grass.mRoughness };
-            description.mDryColor = { grass.mDryColor, grass.mColorVariation };
-            description.mLighting = { grass.mTranslucency, grass.mTranslucencyPower, grass.mNormalRounding, grass.mWidthCompensation };
-            description.mDetail = { grass.mMinDensity, densityDistance, grass.mWindFrequency, grass.mWindFlutter };
-            description.mLimits = { grass.mMinElevation, grass.mMaxElevation, grass.mClumpStrength, glm::cos( glm::radians( grass.mMaxSlope ) ) };
-            description.mBudgets.w = grass.mHeightVariation;
-            description.mShadows = { grass.mCastShadows ? 1.0f : 0.0f, grass.mShadowDensity,
-                grass.mContactShadows ? 1.0f : 0.0f, 0 };
-            description.mGrid = { terrain.mWorld.GetResolutionX(), terrain.mWorld.GetResolutionY(), terrain.mFirstVertex, 0 };
-            description.mRanges = { bladeCount, capacity, static_cast<core::u32>( descriptions.size() ) * kGrassLodCount, grass.mSeed };
-            description.mControl = { glm::min( grass.mLayer, kTerrainSurfaceLayerCount - 1 ), glm::floatBitsToUint( grass.mSelfShadow ),
-                grass.mOcclusionEnabled ? 1u : 0u, glm::floatBitsToUint( glm::max( grass.mWindDistance, 1.0f ) ) };
-            description.mPalette = source.mPalette;
-            description.mSurface = ctx.GetDeviceBufferAddress( info.mSurfaces ) + source.mTerrain * sizeof( TerrainSurfaceData );
-            description.mWindField = ctx.GetDeviceBufferAddress( b.Get<WeatherModuleInfo>().mWindField );
-            descriptions.push_back( description );
-            for ( core::u32 lod{}; lod < kGrassLodCount; ++lod ) {
-                const core::u32 vertices{ description.mMesh.y ? description.mMesh.y : ( lod == 0 ? kGrassHighBladeVertexCount : kGrassLowBladeVertexCount ) };
-                arguments.push_back( DrawIndirectCommand{ vertices, 0, 0, 0 } );
-            }
-            mGrassDraws.push_back( GrassDraw{
-                .mCandidateCount = tileCount * kGrassTileCandidateCount,
-                .mFirstBlade = bladeCount,
-                .mCapacity = capacity,
-                .mCustomMesh = description.mMesh.y != 0,
-                .mCastShadows = grass.mCastShadows && grass.mShadowDensity > 0,
-                .mContactShadows = grass.mContactShadows,
-                .mProxyVertices = ( terrain.mWorld.GetResolutionX() - 1 ) * ( terrain.mWorld.GetResolutionY() - 1 ) * 6,
-            } );
-            bladeCount += capacity * kGrassLodCount;
-        }
-        if ( descriptions.empty() ) {
-            return;
-        }
-        ctx.EnsureBufferCapacity( info.mGrassTiles, tiles.size() * sizeof( GrassTile ) );
-        const auto tileAddress{ ctx.GetDeviceBufferAddress( info.mGrassTiles ) };
-        for ( auto &description: descriptions ) {
-            description.mTiles += tileAddress;
-        }
-        ctx.Copy( info.mGrassTiles, 0, tiles.data(), tiles.size() * sizeof( GrassTile ) );
-        ctx.EnsureBufferCapacity( info.mGrassDescriptions, descriptions.size() * sizeof( TerrainGrassDescription ) );
-        ctx.EnsureBufferCapacity( info.mGrassArguments, arguments.size() * sizeof( DrawIndirectCommand ) );
-        ctx.EnsureBufferCapacity( info.mGrassBlades, core::usize{ bladeCount } * sizeof( core::float4 ) * 4 );
-        ctx.EnsureBufferCapacity( info.mGrassMeshes, glm::max<core::usize>( sizeof( GrassMeshVertex ), meshVertices.size() * sizeof( GrassMeshVertex ) ) );
-        ctx.Copy( info.mGrassDescriptions, 0, descriptions.data(), descriptions.size() * sizeof( TerrainGrassDescription ) );
-        ctx.Copy( info.mGrassArguments, 0, arguments.data(), arguments.size() * sizeof( DrawIndirectCommand ) );
-        if ( !meshVertices.empty() ) {
-            ctx.Copy( info.mGrassMeshes, 0, meshVertices.data(), meshVertices.size() * sizeof( GrassMeshVertex ) );
+            } ) );
         }
     }
 
-    auto TerrainGenerationModule::RegisterGrassPreparation( FrameGraph &graph ) -> void {
+    auto TerrainGenerationModule::RegisterTerrainDepth( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<TerrainGenerationInfo>() };
+        const auto [viewportWidth, viewportHeight]{ rhi::InferDimensions( mResolution ) };
+
         // Shadows need paint/placement before lighting exists. The later HDR
         // surface upload supplies lights/IBL without changing this buffer's size.
-        graph.RegisterPass(
-            "Terrain_UploadShadowSurfaces",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                builder.UseResource( data.mVertices, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( data.mSurfaces, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( data.mPaintWeights, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
-                UploadSurfaces( ctx, b, false );
-            } );
+        {
+            const auto &data{ graph.GetData<TerrainGenerationInfo>() };
 
-        info.mGrassDescriptions = graph.Create( FGBufferDescription{}
-            .SetName( "Grass_Descriptions" )
-            .SetSizeBytes( sizeof( TerrainGrassDescription ) )
-            .SetHeapType( rhi::HeapType::eDeviceLocal )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
-        info.mGrassTiles = graph.Create( FGBufferDescription{}
-            .SetName( "Grass_Tiles" )
-            .SetSizeBytes( sizeof( GrassTile ) )
-            .SetHeapType( rhi::HeapType::eDeviceLocal )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
-        info.mGrassBlades = graph.Create( FGBufferDescription{}
-            .SetName( "Grass_Blades" )
-            .SetSizeBytes( 64 )
-            .SetHeapType( rhi::HeapType::eDeviceLocal )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
-        info.mGrassArguments = graph.Create( FGBufferDescription{}
-            .SetName( "Grass_Arguments" )
-            .SetSizeBytes( 32 )
-            .SetHeapType( rhi::HeapType::eDeviceLocal )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest | rhi::BufferUsageFlagsBits::IndirectDraw ) );
-        info.mGrassMeshes = graph.Create( FGBufferDescription{}
-            .SetName( "Grass_CustomMeshes" )
-            .SetSizeBytes( sizeof( GrassMeshVertex ) )
-            .SetHeapType( rhi::HeapType::eDeviceLocal )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
-        const auto [viewportWidth, viewportHeight]{ rhi::InferDimensions( mResolution ) };
-        const auto hiZWidth{ ( static_cast<core::u32>( viewportWidth ) + 1 ) / 2 };
-        const auto hiZHeight{ ( static_cast<core::u32>( viewportHeight ) + 1 ) / 2 };
-        core::u32 hiZLevels{};
-        core::usize hiZTexels{};
-        for ( core::u32 width{ hiZWidth }, height{ hiZHeight };; ) {
-            hiZTexels += core::usize{ width } * height;
-            ++hiZLevels;
-            if ( width == 1 && height == 1 ) {
-                break;
-            }
-            width = glm::max( ( width + 1 ) / 2, 1u );
-            height = glm::max( ( height + 1 ) / 2, 1u );
+            graph.AddTask( FGTask::Transfer( "Terrain_UploadShadowSurfaces" )
+                .CopySource( data.mVertices )
+                .CopyDestination( data.mSurfaces )
+                .CopyDestination( data.mPaintWeights )
+                .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                    UploadSurfaces( ctx, b, false );
+                } ) );
         }
-        info.mGrassHiZ = graph.Create( FGBufferDescription{}
-            .SetName( "Grass_HiZ" )
-            .SetSizeBytes( hiZTexels * sizeof( float ) )
-            .SetHeapType( rhi::HeapType::eDeviceLocal )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured ) );
-        info.mGrassDepthPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Grass_DepthPyramid" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "GrassDepth_Comp.slang", FGStageType::eCompute ) );
-        info.mGrassGeneratePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Grass_Generate" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "GrassGenerate_Comp.slang", FGStageType::eCompute ) );
-        info.mGrassRenderPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Grass_Blades" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleStrip )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( true )
-            .SetDepthWrite( true )
-            .SetDepthFormat( rhi::Format::eD32 )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-            .PushShader( "Grass_Vert.slang", FGStageType::eVertex )
-            .PushShader( "Grass_Frag.slang", FGStageType::ePixel ) );
-        info.mGrassMeshPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Grass_CustomMesh" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( true )
-            .SetDepthWrite( true )
-            .SetDepthFormat( rhi::Format::eD32 )
-            .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-            .PushShader( "Grass_Vert.slang", FGStageType::eVertex )
-            .PushShader( "Grass_Frag.slang", FGStageType::ePixel ) );
-
-        graph.RegisterPass(
-            "Grass_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                builder.UseResource( b.Get<WeatherModuleInfo>().mWindField, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                // Terrain upload/filtering must finish before recording its surface address.
-                builder.UseResource( data.mSurfaces, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( data.mVertices, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mGrassArguments, data.mGrassBlades, data.mGrassMeshes } ) {
-                    builder.UseResource( buffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
-                UploadGrass( ctx, b );
-            } );
 
         // Opaque terrain depth must exist before both Hi-Z and contact rays.
         // Reuse the terrain draw layout, but fetch positions only in this stage.
-        info.mTerrainDepthPipeline = graph.Create( FGPipelineDescription{}
+        // With the visibility buffer, terrain also marks the IDs it covers as
+        // foreign: terrain has no mesh record, and visibility shading must not
+        // decode the occluded (or cleared) mesh ID left under it.
+        const bool visibilityBuffer{ graph.GetData<PrepassModuleInfo>().mVisibilityBufferEnabled };
+        auto terrainDepthPipeline{ FGPipelineDescription{}
             .SetName( "Terrain_Depth" )
             .SetPipelineType( rhi::PipelineType::eGraphics )
             .SetTopology( rhi::PrimitiveTopology::eTriangleList )
@@ -1509,465 +1279,69 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthFormat( rhi::Format::eD32 )
             .PushShader( "TerrainDepth_Vert.slang", FGStageType::eVertex )
-            .PushShader( "TerrainDepth_Frag.slang", FGStageType::ePixel ) );
-        graph.RegisterPass(
-            "Terrain_Depth",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                builder.UseResource( data.mVertices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mIndices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mSurfaces, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-            },
-            [this, viewportWidth, viewportHeight]( CommandContext &ctx, core::Blackboard &b ) {
+            .PushShader( visibilityBuffer ? "TerrainDepthVisibility_Frag.slang" : "TerrainDepth_Frag.slang", FGStageType::ePixel ) };
+
+        if ( visibilityBuffer ) {
+            terrainDepthPipeline.AddColorFormat( rhi::Format::eRG32_UINT );
+        }
+
+        info.mTerrainDepthPipeline = graph.Create( terrainDepthPipeline );
+        {
+            const auto &data{ graph.GetData<TerrainGenerationInfo>() };
+
+            auto task{ FGTask::Raster( "Terrain_Depth" ) };
+
+            task.Reads( FGPipelineStage::eVertexShader, data.mVertices )
+                .Reads( FGPipelineStage::eVertexShader, data.mPatches )
+                .IndirectArguments( data.mPatchArguments )
+                .Reads( FGPipelineStage::eVertexShader, data.mSurfaces )
+                .Reads( data.mSurfaces )
+                .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+                .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget );
+
+            if ( visibilityBuffer ) {
+                task.ColorAttachment( graph.GetData<PrepassModuleInfo>().mVisibilityTarget );
+            }
+
+            graph.AddTask( task.Executes( [this, viewportWidth, viewportHeight, visibilityBuffer]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !mScene || mTerrains.empty() ) {
                     return;
                 }
                 const auto &data{ b.Get<TerrainGenerationInfo>() };
-                ctx.BeginRender( RenderBeginDescription{}
-                        .SetRenderArea( rhi::Rect{ core::as<core::i32>( viewportWidth ), core::as<core::i32>( viewportHeight ) } )
-                        .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect(
+                const auto &prepassData{ b.Get<PrepassModuleInfo>() };
+                auto render{ RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( viewportWidth ), core::as<core::i32>( viewportHeight ) } )
+                    .AddDepthTarget( prepassData.mPrepassDepthTarget, rhi::LoadOp::eLoad ) };
+
+                if ( visibilityBuffer ) {
+                    render.AddRenderTarget( prepassData.mVisibilityTarget, rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
+                }
+
+                ctx.BeginRender( render );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
                     rhi::Viewport( core::as<float>( viewportWidth ), core::as<float>( viewportHeight ) ) ) );
-                ctx.BindPipeline( data.mTerrainDepthPipeline );
+                ctx.Bind( data.mTerrainDepthPipeline );
                 TerrainParameters parameters{
-                    .mVertices = ctx.GetDeviceBufferAddress( data.mVertices ),
-                    .mIndices = ctx.GetDeviceBufferAddress( data.mIndices ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mVertices = ctx.GetAddress( data.mVertices ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                 };
                 core::usize surfaceIndex{};
                 for ( const auto &terrain: mTerrains ) {
                     parameters.mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform();
-                    parameters.mSurface = ctx.GetDeviceBufferAddress( data.mSurfaces ) + surfaceIndex++ * sizeof( TerrainSurfaceData );
+                    parameters.mSurface = ctx.GetAddress( data.mSurfaces ) + surfaceIndex++ * sizeof( TerrainSurfaceData );
                     parameters.mColumns = terrain.mWorld.GetResolutionX();
                     parameters.mFirstVertex = terrain.mFirstVertex;
-                    parameters.mFirstIndex = terrain.mFirstIndex;
-                    ctx.PushConstants( parameters );
-                    ctx.Draw( terrain.mIndexCount );
+                    parameters.mRows = terrain.mWorld.GetResolutionY();
+                    parameters.mPatches = ctx.GetAddress( data.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
+                    ctx.SetParameters( parameters );
+                    ctx.DrawIndirect( DrawIndirectState{}
+                        .SetBuffer( data.mPatchArguments )
+                        .SetDrawCount( 1 )
+                        .SetFirstDraw( static_cast<core::u32>( surfaceIndex - 1 ) ) );
                 }
                 ctx.EndRender();
-            } );
-
-
-        // One reduction per graph pass makes every read-after-write explicit.
-        // Current-frame opaque depth avoids stale occluders when the camera moves.
-        core::u32 previousWidth{ static_cast<core::u32>( viewportWidth ) };
-        core::u32 previousHeight{ static_cast<core::u32>( viewportHeight ) };
-        core::u32 previousOffset{};
-        core::u32 outputOffset{};
-        for ( core::u32 level{}; level < hiZLevels; ++level ) {
-            const core::u32 width{ glm::max( ( previousWidth + 1 ) / 2, 1u ) };
-            const core::u32 height{ glm::max( ( previousHeight + 1 ) / 2, 1u ) };
-            graph.RegisterPass(
-                string::Format( "Grass_HiZ_{}", level ),
-                FGPassType::eCompute,
-                []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                    builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<TerrainGenerationInfo>().mGrassHiZ, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                    // UploadGrass publishes the CPU draw list as well as these
-                    // descriptions; force it before a pyramid pass can early-out.
-                    builder.UseResource( b.Get<TerrainGenerationInfo>().mGrassDescriptions, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                },
-                [this, level, width, height, previousWidth, previousHeight, previousOffset, outputOffset]( CommandContext &ctx, core::Blackboard &b ) {
-                    if ( mGrassDraws.empty() ) {
-                        return;
-                    }
-                    const auto &data{ b.Get<TerrainGenerationInfo>() };
-                    struct Parameters {
-                        core::u32 mDepth{};
-                        core::u32 mOutput{};
-                        core::u32 mWidth{};
-                        core::u32 mHeight{};
-                        core::u32 mSourceWidth{};
-                        core::u32 mSourceHeight{};
-                        core::u32 mSourceOffset{};
-                        core::u32 mOutputOffset{};
-                        core::u32 mFirstLevel{};
-                    } parameters{
-                        .mDepth = ctx.PushSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
-                        .mOutput = ctx.PushUAV( data.mGrassHiZ ),
-                        .mWidth = width,
-                        .mHeight = height,
-                        .mSourceWidth = previousWidth,
-                        .mSourceHeight = previousHeight,
-                        .mSourceOffset = previousOffset,
-                        .mOutputOffset = outputOffset,
-                        .mFirstLevel = level == 0 ? 1u : 0u,
-                    };
-                    ctx.BindPipeline( data.mGrassDepthPipeline );
-                    ctx.PushConstants( parameters );
-                    ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
-                } );
-            previousWidth = width;
-            previousHeight = height;
-            previousOffset = outputOffset;
-            outputOffset += width * height;
+            } ) );
         }
-
-        const auto declareCompute{ []( FGNodeBuilder &builder, core::Blackboard &b ) {
-            const auto &data{ b.Get<TerrainGenerationInfo>() };
-            builder.UseResource( b.Get<WeatherModuleInfo>().mWindField, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mVertices, data.mSurfaces, data.mPaintWeights, data.mGrassHiZ,
-                      b.Get<CameraModuleInfo>().mCameraData } ) {
-                builder.UseResource( buffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            }
-            builder.UseResource( data.mGrassArguments, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            builder.UseResource( data.mGrassBlades, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-        } };
-        const auto dispatch{ [this, viewportWidth, viewportHeight, hiZLevels]( CommandContext &ctx, core::Blackboard &b, bool finalize ) {
-            if ( mGrassDraws.empty() ) {
-                return;
-            }
-            const auto &data{ b.Get<TerrainGenerationInfo>() };
-            TerrainGrassParameters parameters{};
-            parameters.mDescriptions = ctx.GetDeviceBufferAddress( data.mGrassDescriptions );
-            parameters.mVertices = ctx.GetDeviceBufferAddress( data.mVertices );
-            parameters.mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData );
-            parameters.mBlades = ctx.GetDeviceBufferAddress( data.mGrassBlades );
-            parameters.mHiZ = ctx.GetDeviceBufferAddress( data.mGrassHiZ );
-            parameters.mArguments = ctx.PushUAV( data.mGrassArguments );
-            parameters.mFinalize = finalize ? 1u : 0u;
-            parameters.mHiZWidth = static_cast<core::u32>( viewportWidth );
-            parameters.mHiZHeight = static_cast<core::u32>( viewportHeight );
-            parameters.mHiZLevels = hiZLevels;
-            ctx.BindPipeline( data.mGrassGeneratePipeline );
-            for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
-                parameters.mTerrain = index;
-                // Two dimensions keep large visible tile sets below the API's
-                // guaranteed per-axis dispatch limit without dropping candidates.
-                constexpr core::u32 kMaxGroupsPerAxis{ 65535 };
-                const auto candidates{ mGrassDraws[index].mCandidateCount };
-                const auto groups{ finalize ? 1u : ( candidates + kGrassGenerateGroupSize - 1 ) / kGrassGenerateGroupSize };
-                const auto groupsX{ glm::min( groups, kMaxGroupsPerAxis ) };
-                parameters.mDispatchWidth = groupsX * kGrassGenerateGroupSize;
-                ctx.PushConstants( parameters );
-                ctx.Dispatch( groupsX, ( groups + groupsX - 1 ) / groupsX, 1 );
-            }
-        } };
-        graph.RegisterPass(
-            "Grass_Generate",
-            FGPassType::eCompute,
-            declareCompute,
-            [dispatch]( CommandContext &ctx, core::Blackboard &b ) {
-                dispatch( ctx, b, false );
-            } );
-        // A separate dispatch provides a graph-managed UAV barrier before clamping counters.
-        graph.RegisterPass(
-            "Grass_Finalize",
-            FGPassType::eCompute,
-            declareCompute,
-            [dispatch]( CommandContext &ctx, core::Blackboard &b ) {
-                dispatch( ctx, b, true );
-            } );
-
-        // Keep the opaque receiver depth intact. Grass writes a second depth
-        // image plus a coverage mask, so contact rays can identify real blades.
-        info.mGrassContactDepth = graph.Create( FGTextureDescription{}
-            .SetName( "Grass_ContactDepth" )
-            .SetWidth( viewportWidth )
-            .SetHeight( viewportHeight )
-            .SetFormat( rhi::Format::eD32 )
-            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget | rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
-        info.mGrassContactMask = graph.Create( FGTextureDescription{}
-            .SetName( "Grass_ContactCoverage" )
-            .SetWidth( viewportWidth )
-            .SetHeight( viewportHeight )
-            .SetFormat( rhi::Format::eR8_UNORM )
-            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
-        const auto depthPipeline{ [&]( const char *name, rhi::PrimitiveTopology topology ) {
-            return graph.Create( FGPipelineDescription{}
-                .SetName( name )
-                .SetPipelineType( rhi::PipelineType::eGraphics )
-                .SetTopology( topology )
-                .SetCullMode( rhi::CullMode::eNone )
-                .SetDepthTest( true )
-                .SetDepthWrite( true )
-                .SetDepthFormat( rhi::Format::eD32 )
-                .AddColorFormat( rhi::Format::eR8_UNORM )
-                .PushShader( "Grass_Vert.slang", FGStageType::eVertex )
-                .PushShader( "GrassDepth_Frag.slang", FGStageType::ePixel ) );
-        } };
-        info.mGrassContactDepthPipeline = depthPipeline( "Grass_ContactBlades", rhi::PrimitiveTopology::eTriangleStrip );
-        info.mGrassContactMeshDepthPipeline = depthPipeline( "Grass_ContactMeshes", rhi::PrimitiveTopology::eTriangleList );
-        graph.RegisterPass(
-            "Grass_CopyReceiverDepth",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<TerrainGenerationInfo>().mGrassContactDepth, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [viewportWidth, viewportHeight]( CommandContext &ctx, core::Blackboard &b ) {
-                const rhi::TextureSlice slice{
-                    .mWidth = core::as<core::u32>( viewportWidth ),
-                    .mHeight = core::as<core::u32>( viewportHeight ),
-                };
-                ctx.Copy( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, slice,
-                    b.Get<TerrainGenerationInfo>().mGrassContactDepth, slice );
-            } );
-        graph.RegisterPass(
-            "Grass_ContactDepth",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                for ( const auto buffer: { data.mGrassDescriptions, data.mGrassBlades, data.mGrassMeshes, b.Get<CameraModuleInfo>().mCameraData } ) {
-                    builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( data.mGrassDescriptions, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mGrassArguments, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                builder.UseResource( data.mGrassContactDepth, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                builder.UseResource( data.mGrassContactMask, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, viewportWidth, viewportHeight]( CommandContext &ctx, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                ctx.BeginRender( RenderBeginDescription{}
-                        .SetRenderArea( rhi::Rect{ core::as<core::i32>( viewportWidth ), core::as<core::i32>( viewportHeight ) } )
-                        .AddRenderTarget( data.mGrassContactMask, rhi::Color{}, rhi::LoadOp::eClear )
-                        .AddDepthTarget( data.mGrassContactDepth, rhi::LoadOp::eLoad ) );
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect(
-                    rhi::Viewport( core::as<float>( viewportWidth ), core::as<float>( viewportHeight ) ) ) );
-                TerrainGrassParameters parameters{
-                    .mDescriptions = ctx.GetDeviceBufferAddress( data.mGrassDescriptions ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                    .mBlades = ctx.GetDeviceBufferAddress( data.mGrassBlades ),
-                    .mMeshes = ctx.GetDeviceBufferAddress( data.mGrassMeshes ),
-                };
-                for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
-                    if ( !mGrassDraws[index].mCastShadows || !mGrassDraws[index].mContactShadows ) {
-                        continue;
-                    }
-                    parameters.mTerrain = index;
-                    ctx.BindPipeline( mGrassDraws[index].mCustomMesh ? data.mGrassContactMeshDepthPipeline : data.mGrassContactDepthPipeline );
-                    for ( core::u32 lod{}; lod < kGrassLodCount; ++lod ) {
-                        parameters.mLod = lod;
-                        ctx.PushConstants( parameters );
-                        ctx.DrawIndirect( DrawIndirectState{}
-                                .SetBuffer( data.mGrassArguments )
-                                .SetFirstDraw( index * kGrassLodCount + lod )
-                                .SetDrawCount( 1 ) );
-                    }
-                }
-                ctx.EndRender();
-            } );
-        auto &shadows{ graph.GetOrCreate<ShadowMapInfo>() };
-        for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-            // R/A retain full precision depth for opaque/grass receiver matching;
-            // G/B carry their separate contact visibilities. No shadow ABI change.
-            shadows.mGrassReceiverData[light] = graph.Create( FGTextureDescription{}
-                .SetName( string::Format( "Grass_ReceiverData_{}", light ) )
-                .SetWidth( viewportWidth )
-                .SetHeight( viewportHeight )
-                .SetFormat( rhi::Format::eRGBA32_FLOAT )
-                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
-        }
-    }
-
-    auto TerrainGenerationModule::RegisterGrassShadows( FrameGraph &graph ) -> void {
-        auto &info{ graph.GetOrCreate<TerrainGenerationInfo>() };
-        auto &shadows{ graph.GetOrCreate<ShadowMapInfo>() };
-        info.mGrassShadowPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Grass_CanopyShadow" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( true )
-            .SetDepthWrite( true )
-            .SetDepthFormat( rhi::Format::eD32 )
-            .PushShader( "GrassShadow_Vert.slang", FGStageType::eVertex )
-            .PushShader( "GrassShadow_Frag.slang", FGStageType::ePixel ) );
-        graph.RegisterPass(
-            "Grass_CanopyShadows",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                const auto &shadow{ b.Get<ShadowMapInfo>() };
-                for ( const auto buffer: { data.mGrassDescriptions, data.mVertices, shadow.mRecordsBuffer, b.Get<CameraModuleInfo>().mCameraData } ) {
-                    builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                }
-                for ( const auto buffer: { data.mGrassDescriptions, data.mSurfaces, data.mPaintWeights, shadow.mRecordsBuffer, b.Get<CameraModuleInfo>().mCameraData } ) {
-                    builder.UseResource( buffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                for ( const auto &light: shadow.mDirectional ) {
-                    for ( core::u32 face{}; face < shadow.mDirectionalCascadeCount; ++face ) {
-                        builder.UseResource( light[face], FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                    }
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
-                if ( mGrassDraws.empty() ) {
-                    return;
-                }
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                const auto &shadow{ b.Get<ShadowMapInfo>() };
-                struct Parameters {
-                    SPointer mDescriptions{};
-                    SPointer mVertices{};
-                    SPointer mRecords{};
-                    SPointer mCamera{};
-                    core::u32 mDescription{};
-                    core::u32 mRecord{};
-                    core::u32 mFace{};
-                    core::u32 mPadding{};
-                    core::float3 mToLight{};
-                    core::u32 mPadding1{};
-                } parameters{
-                    .mDescriptions = ctx.GetDeviceBufferAddress( data.mGrassDescriptions ),
-                    .mVertices = ctx.GetDeviceBufferAddress( data.mVertices ),
-                    .mRecords = ctx.GetDeviceBufferAddress( shadow.mRecordsBuffer ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                };
-                static_assert( sizeof( Parameters ) == 64 );
-                for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-                    const auto record{ shadow.mDirectionalRecords[light] };
-                    if ( record >= shadow.mRecordCount ) {
-                        continue;
-                    }
-                    parameters.mRecord = record;
-                    parameters.mToLight = shadow.mDirectionalToLight[light];
-                    const auto size{ shadow.mDirectionalSize };
-                    for ( core::u32 face{}; face < shadow.mDirectionalCascadeCount; ++face ) {
-                        parameters.mFace = face;
-                        ctx.BeginRender( RenderBeginDescription{}
-                                .SetRenderArea( rhi::Rect{ core::as<core::i32>( size ), core::as<core::i32>( size ) } )
-                                .AddDepthTarget( shadow.mDirectional[light][face], rhi::LoadOp::eLoad ) );
-                        ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect(
-                            rhi::Viewport( core::as<float>( size ), core::as<float>( size ) ) ) );
-                        ctx.BindPipeline( data.mGrassShadowPipeline );
-                        for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
-                            if ( !mGrassDraws[index].mCastShadows ) {
-                                continue;
-                            }
-                            parameters.mDescription = index;
-                            ctx.PushConstants( parameters );
-                            ctx.Draw( mGrassDraws[index].mProxyVertices );
-                        }
-                        ctx.EndRender();
-                    }
-                }
-            } );
-
-        info.mGrassContactPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Grass_ContactShadows" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "GrassContact_Comp.slang", FGStageType::eCompute ) );
-        for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-            // Receiver data has its own dependencies; the bounded mMaps arena
-            // continues to contain depth maps only.
-            graph.RegisterPass(
-                string::Format( "Grass_ContactShadows_{}", light ),
-                FGPassType::eCompute,
-                [light]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                    const auto &data{ b.Get<TerrainGenerationInfo>() };
-                    builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( data.mGrassContactDepth, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( data.mGrassContactMask, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( data.mGrassDescriptions, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<ShadowMapInfo>().mRecordsBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<ShadowMapInfo>().mGrassReceiverData[light], FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                },
-                [this, light]( CommandContext &ctx, core::Blackboard &b ) {
-                    const auto &data{ b.Get<TerrainGenerationInfo>() };
-                    const auto &shadow{ b.Get<ShadowMapInfo>() };
-                    if ( shadow.mDirectionalRecords[light] >= shadow.mRecordCount ) {
-                        return;
-                    }
-                    const bool active{ eastl::any_of( mGrassDraws.begin(), mGrassDraws.end(), []( const GrassDraw &draw ) {
-                        return draw.mCastShadows && draw.mContactShadows;
-                    } ) };
-                    struct Parameters {
-                        SPointer mCamera{};
-                        core::u32 mSceneDepth{};
-                        core::u32 mGrassDepth{};
-                        core::u32 mCoverage{};
-                        core::u32 mOutput{};
-                        core::u32 mActive{};
-                        core::float3 mToLight{};
-                    } parameters{
-                        .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                        .mSceneDepth = ctx.PushSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
-                        .mGrassDepth = ctx.PushSRV( data.mGrassContactDepth ),
-                        .mCoverage = ctx.PushSRV( data.mGrassContactMask ),
-                        .mOutput = ctx.PushUAV( shadow.mGrassReceiverData[light] ),
-                        .mActive = active ? 1u : 0u,
-                        .mToLight = shadow.mDirectionalToLight[light],
-                    };
-                    static_assert( sizeof( Parameters ) == 40 );
-                    const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-                    ctx.BindPipeline( data.mGrassContactPipeline );
-                    ctx.PushConstants( parameters );
-                    ctx.Dispatch( ( core::as<core::u32>( width ) + 7 ) / 8, ( core::as<core::u32>( height ) + 7 ) / 8, 1 );
-                } );
-        }
-    }
-
-
-    auto TerrainGenerationModule::RegisterGrass( FrameGraph &graph ) -> void {
-        graph.RegisterPass(
-            "Grass_Render",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                for ( const auto buffer: { data.mGrassDescriptions, data.mGrassBlades, data.mGrassMeshes, b.Get<CameraModuleInfo>().mCameraData } ) {
-                    builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( data.mGrassDescriptions, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mGrassArguments, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
-                builder.UseResource( lighting.mIrradianceCubeRT, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                const auto &shadows{ b.Get<ShadowMapInfo>() };
-                builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                for ( const auto map: shadows.mMaps ) {
-                    builder.UseResource( map, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                for ( const auto receiver: shadows.mGrassReceiverData ) {
-                    if ( receiver.mHandle ) {
-                        builder.UseResource( receiver, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                }
-                if ( const auto *clouds{ b.TryGet<CloudsModuleInfo>() } ) {
-                    builder.UseResource( clouds->mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds->mModels, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    for ( const auto &volume: clouds->mVolumes ) {
-                        builder.UseResource( volume.mLighting, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                }
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                builder.UseResource( lighting.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
-                if ( mGrassDraws.empty() ) {
-                    return;
-                }
-                const auto &data{ b.Get<TerrainGenerationInfo>() };
-                const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
-                    .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad )
-                    .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
-                TerrainGrassParameters parameters{};
-                parameters.mDescriptions = ctx.GetDeviceBufferAddress( data.mGrassDescriptions );
-                parameters.mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData );
-                parameters.mBlades = ctx.GetDeviceBufferAddress( data.mGrassBlades );
-                parameters.mMeshes = ctx.GetDeviceBufferAddress( data.mGrassMeshes );
-                for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
-                    parameters.mTerrain = index;
-                    ctx.BindPipeline( mGrassDraws[index].mCustomMesh ? data.mGrassMeshPipeline : data.mGrassRenderPipeline );
-                    for ( core::u32 lod{}; lod < kGrassLodCount; ++lod ) {
-                        parameters.mLod = lod;
-                        ctx.PushConstants( parameters );
-                        ctx.DrawIndirect( DrawIndirectState{}.SetBuffer( data.mGrassArguments ).SetFirstDraw( index * kGrassLodCount + lod ).SetDrawCount( 1 ) );
-                    }
-                }
-                ctx.EndRender();
-            } );
     }
 
 }// namespace mikoto::renderer

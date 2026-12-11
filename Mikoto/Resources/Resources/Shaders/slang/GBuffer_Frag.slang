@@ -48,10 +48,10 @@ struct FSOutput {
 };
 
 struct DrawParams {
-    Pointer mGeometryBufferID;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mMaterialsBufferID;
-    Pointer mSkinningBufferID;
-    Pointer mAttributes;
     Pointer mCameraDataID;
 
     uint mBasicSamplerID;

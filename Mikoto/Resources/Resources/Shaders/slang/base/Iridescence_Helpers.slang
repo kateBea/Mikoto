@@ -32,16 +32,23 @@ float GetIridescenceMaxComponent( float3 value ) {
     return max( value.x, max( value.y, value.z ) );
 }
 
+// ( factor, film IOR, thickness in nm ). Both samples are linear: factor R multiplies the
+// strength; thickness G interpolates the authored endpoints (which may be reversed).
+// Missing maps sample as 1. A zero-thickness film has no effect.
 float3 GetIridescenceParameters( float4 settings, float factorSample, float thicknessSample ) {
-    // Both samples are linear: factor R multiplies strength; thickness G
-    // interpolates authored endpoints (which may be reversed). Missing maps = 1.
     float thickness = lerp( settings.z, settings.w, thicknessSample );
+
     return float3( thickness > 0.0 ? settings.x * factorSample : 0.0, settings.y, thickness );
 }
 
+// Spectral sensitivity of the interference term at optical path difference OPD and phase
+// shift phi, as XYZ Fourier-space Gaussian fits (Belcour/Barla), converted to linear RGB:
+//
+//   S( OPD, phi ) = a sqrt( 2 pi v ) cos( mu x + phi ) exp( -v x^2 ),   x = 2 pi OPD
+//
+// X adds a second Gaussian. The constants are the reference fit coefficients, not
+// arbitrary RGB tint controls.
 float3 EvaluateIridescenceSensitivity( float opticalPathDifference, float3 phaseShift ) {
-    // Fourier-space Gaussian fits to the XYZ sensitivity curves. The constants
-    // are the reference fit coefficients, not arbitrary RGB tint controls.
     float phase = 2.0 * kIridescencePi * opticalPathDifference * kIridescenceNanometersToMeters;
     const float3 amplitude = float3( 5.4856e-13, 4.4201e-13, 5.2481e-13 );
     const float3 center = float3( 1.6810e6, 1.7953e6, 2.2084e6 );
@@ -62,9 +69,20 @@ float3 EvaluateIridescenceSensitivity( float opticalPathDifference, float3 phase
         dot( float3( 0.0556434, -0.2040259, 1.0572252 ), xyz ) );
 }
 
+// Airy reflectance of a thin film of IOR eta_2 and thickness d over a substrate with F0,
+// seen from a medium eta_1 (Belcour/Barla):
+//
+//   cos_2  = sqrt( 1 - ( eta_1 / eta_2 )^2 ( 1 - cos_1^2 ) )        Snell inside the film
+//   OPD    = 2 eta_2 d cos_2                                         optical path difference
+//   R12, R23 by Schlick; T121 = 1 - R12; phase shifts pi on reflection off a denser medium
+//   R      = R12 + T121^2 R23 / ( 1 - R12 R23 )
+//          + sum_m 2 C_m S( m OPD, m phi ),   C_m = ( T121^2 R23 / ( 1 - R12 R23 ) - T121 ) ( R12 R23 )^( m / 2 )
+//
+// Two interference orders follow the DC term. The substrate IOR is inferred per channel
+// from F0: eta_3 = ( 1 + sqrt( F0 ) ) / ( 1 - sqrt( F0 ) ).
 float3 EvaluateThinFilmFresnel( float outsideIOR, float filmIOR, float cosine, float thickness, float3 baseF0 ) {
     // Let a vanishing film merge with its surroundings instead of retaining a
-    // spurious second interface. Snell's law supplies the phase path in the film.
+    // spurious second interface.
     filmIOR = lerp( outsideIOR, filmIOR, smoothstep( 0.0, kIridescenceVanishingFilmThickness, thickness ) );
     float indexRatio = outsideIOR / filmIOR;
     float cosineFilmSquared = 1.0 - indexRatio * indexRatio * ( 1.0 - cosine * cosine );

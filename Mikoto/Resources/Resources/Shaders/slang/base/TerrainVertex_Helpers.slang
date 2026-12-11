@@ -12,8 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Vertex pulling for terrain patches: each instance is one patch the LOD walk selected, each
+// vertex one corner of its fixed 16 x 16 quad grid, placed on the landscape's heightfield grid.
+
 #pragma once
+
 #include "Camera_Helpers.slang"
+#include "TerrainLod_Helpers.slang"
 #include "TerrainRender_Helpers.slang"
 #include "TerrainSurface_Helpers.slang"
 
@@ -28,38 +33,74 @@ struct TerrainVaryings {
     float4 mPosition : SV_Position;
 };
 
-TerrainVaryings GetTerrainVertex( uint vertexID : SV_VertexID ) {
-    BufferReference<uint> indices = ( BufferReference<uint> )parameters.mIndices;
-    BufferReference<float4> vertices = ( BufferReference<float4> )parameters.mVertices;
-    BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCamera;
+// Corner offsets of the two triangles of a quad, in the original grid's winding:
+// ( a, c, a + 1 ) and ( a + 1, c, c + 1 ), with c the vertex one row further.
+static const uint2 kTerrainQuadCorners[6] = { uint2( 0, 0 ), uint2( 0, 1 ), uint2( 1, 0 ), uint2( 1, 0 ), uint2( 0, 1 ), uint2( 1, 1 ) };
 
-    // Indices are local to each landscape; packed draw offsets select its grid.
-    uint localIndex = indices[parameters.mFirstIndex + vertexID];
-    uint index = parameters.mFirstVertex + localIndex;
-    float4 vertex = vertices[index];
+// Grid coordinates of a patch vertex. A patch at level L steps 2^L grid points per vertex.
+// Along an edge whose neighbour is one level coarser, odd vertices move onto the even one
+// below them, so both sides share the same edge and no cracks open ( FC5 stitching ).
+uint2 TerrainPatchGridPoint( uint vertexID, uint instanceID ) {
+    uint2 patch = LoadBufferValue<uint2>( parameters.mPatches, instanceID * sizeof( uint2 ) );
+    uint2 node = uint2( patch.x & 0xffffu, patch.x >> 16 );
+    uint level = patch.y & 0xffu;
+    uint edges = patch.y >> 8;
+
+    uint quad = vertexID / 6u;
+    uint2 local = uint2( quad % kTerrainPatchQuads, quad / kTerrainPatchQuads ) + kTerrainQuadCorners[vertexID % 6u];
+
+    if ( ( local.x == 0 && ( edges & kTerrainEdgeLeft ) != 0 ) || ( local.x == kTerrainPatchQuads && ( edges & kTerrainEdgeRight ) != 0 ) ) {
+        local.y &= ~1u;
+    }
+
+    if ( ( local.y == 0 && ( edges & kTerrainEdgeBack ) != 0 ) || ( local.y == kTerrainPatchQuads && ( edges & kTerrainEdgeFront ) != 0 ) ) {
+        local.x &= ~1u;
+    }
+
+    uint2 grid = ( node * kTerrainPatchQuads + local ) << level;
+
+    return min( grid, uint2( parameters.mColumns, parameters.mRows ) - 1u );
+}
+
+float4 LoadTerrainVertex( uint2 grid ) {
+    return LoadBufferValue<float4>( parameters.mVertices, ( parameters.mFirstVertex + grid.y * parameters.mColumns + grid.x ) * sizeof( float4 ) );
+}
+
+// The normal comes from central differences of the neighbouring grid points ( one-sided at the
+// edges ), transformed to world space: n = normalize( ( p_front - p_back ) x ( p_right - p_left ) ).
+TerrainVaryings GetTerrainVertex( uint vertexID, uint instanceID ) {
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+    uint2 grid = TerrainPatchGridPoint( vertexID, instanceID );
+    uint2 last = uint2( parameters.mColumns, parameters.mRows ) - 1u;
+
+    float4 vertex = LoadTerrainVertex( grid );
     float4 worldPosition = mul( parameters.mWorld, float4( vertex.xyz, 1.0f ) );
 
+    float3 left = LoadTerrainVertex( uint2( grid.x > 0 ? grid.x - 1 : grid.x, grid.y ) ).xyz;
+    float3 right = LoadTerrainVertex( uint2( min( grid.x + 1, last.x ), grid.y ) ).xyz;
+    float3 back = LoadTerrainVertex( uint2( grid.x, grid.y > 0 ? grid.y - 1 : grid.y ) ).xyz;
+    float3 front = LoadTerrainVertex( uint2( grid.x, min( grid.y + 1, last.y ) ) ).xyz;
+
+    float3 tangent = mul( parameters.mWorld, float4( right - left, 0 ) ).xyz;
+    float3 bitangent = mul( parameters.mWorld, float4( front - back, 0 ) ).xyz;
+
     TerrainVaryings output;
-    output.mPosition = CameraClipPosition( worldPosition, camera[0] );
+    output.mPosition = CameraClipPosition( worldPosition, camera );
     output.mHeight = vertex.w;
     output.mWorld = worldPosition.xyz;
-    uint count;
-    uint stride;
-    // Packed grids have explicit row counts in their surface record.
-    TerrainSurfaceData surface = LoadBufferValue<TerrainSurfaceData>( parameters.mSurface, 0 );
-    uint rows = surface.mControls.y;
-    uint column = localIndex % parameters.mColumns;
-    uint row = localIndex / parameters.mColumns;
-    uint left = parameters.mFirstVertex + row * parameters.mColumns + ( column > 0 ? column - 1 : column );
-    uint right = parameters.mFirstVertex + row * parameters.mColumns + min( column + 1, parameters.mColumns - 1 );
-    uint back = parameters.mFirstVertex + ( row > 0 ? row - 1 : row ) * parameters.mColumns + column;
-    uint front = parameters.mFirstVertex + min( row + 1, rows - 1 ) * parameters.mColumns + column;
-    float3 tangent = mul( parameters.mWorld, float4( vertices[right].xyz - vertices[left].xyz, 0 ) ).xyz;
-    float3 bitangent = mul( parameters.mWorld, float4( vertices[front].xyz - vertices[back].xyz, 0 ) ).xyz;
     output.mNormal = normalize( cross( bitangent, tangent ) );
-    output.mUv = float2( column, row ) / float2( parameters.mColumns - 1, rows - 1 );
+    output.mUv = float2( grid ) / float2( last );
 
     // Integer coordinates mark actual grid vertices even after height displacement.
-    output.mGrid = float2( localIndex % parameters.mColumns, localIndex / parameters.mColumns );
+    output.mGrid = float2( grid );
+
     return output;
+}
+
+// Position only, for depth passes.
+float4 GetTerrainClipPosition( uint vertexID, uint instanceID ) {
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+    float3 point = LoadTerrainVertex( TerrainPatchGridPoint( vertexID, instanceID ) ).xyz;
+
+    return CameraClipPosition( mul( parameters.mWorld, float4( point, 1 ) ), camera );
 }

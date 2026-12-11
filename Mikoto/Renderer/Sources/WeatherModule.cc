@@ -35,7 +35,7 @@ namespace mikoto::renderer {
 
         const auto field{ graph.Create( FGBufferDescription{}
             .SetName( "Wind_Field" )
-            .SetSizeBytes( 16 + scene::kMaxWindAreas * sizeof( scene::WindAreaData ) )
+            .SetSizeBytes( scene::kWindFieldBytes )
             .SetHeapType( rhi::HeapType::eDeviceLocal )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured |
                            rhi::BufferUsageFlagsBits::CopyDest |
@@ -43,26 +43,26 @@ namespace mikoto::renderer {
 
         graph.GetOrCreate<WeatherModuleInfo>().mWindField = field;
 
-        graph.RegisterPass(
-            "Wind_UploadField",
-            FGPassType::eTransfer,
-            [field]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( field, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, field]( CommandContext &ctx, core::Blackboard & ) {
-                const auto wind{ mScene ? mScene->GetWindField() : scene::WindField{} };
-                struct Header {
-                    core::f32 mTime{};
-                    core::u32 mCount{};
-                    core::u32 mReserved[2]{};
-                } header{ wind.mTime, core::as<core::u32>( wind.mAreas.size() ) };
+        graph.AddTask( FGTask::Transfer( "Wind_UploadField" )
+            .CopyDestination( field )
+            .Executes( [this, field]( TransferContext &ctx ) {
+                // Layout read by base/Wind_Helpers.slang: header, area records, emitter records.
+                static const scene::WindField kCalm{};
+                const auto &wind{ mScene ? mScene->GetWindField() : kCalm };
+                const auto header{ wind.GetHeader() };
+                const auto &areas{ wind.GetAreas() };
+                const auto &emitters{ wind.GetEmitters() };
 
-                ctx.Copy( field, 0, &header, sizeof( header ) );
+                ctx.UploadValue( field, 0, header );
 
-                if ( !wind.mAreas.empty() ) {
-                    ctx.Copy( field, sizeof( header ), wind.mAreas.data(), wind.mAreas.size() * sizeof( scene::WindAreaData ) );
+                if ( !areas.empty() ) {
+                    ctx.Upload( field, scene::kWindFieldAreasOffset, areas.data(), areas.size() * sizeof( scene::WindAreaData ) );
                 }
-            } );
+
+                if ( !emitters.empty() ) {
+                    ctx.Upload( field, scene::kWindFieldEmittersOffset, emitters.data(), emitters.size() * sizeof( scene::WindEmitterData ) );
+                }
+            } ) );
     }
 
     auto WeatherModule::SetScene( const scene::World *scene ) -> void {

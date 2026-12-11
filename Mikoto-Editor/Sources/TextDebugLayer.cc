@@ -31,6 +31,8 @@
 
 #include <Layers/TextDebugLayer.hh>
 
+#include <Application/RendererTools.hh>
+
 namespace mikoto::editor {
     using namespace core;
     using namespace renderer;
@@ -43,8 +45,8 @@ namespace mikoto::editor {
 
     auto TextDebugLayer::OnCreate() -> void {
         try {
-            mFonts[0] = asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( filesystem::Path{ "Resources/Fonts/Noto_Sans_JP/static/NotoSansJP-Regular.ttf" } );
-            mFonts[1] = asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" } );
+            mFonts[0] = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ "Resources/Fonts/Noto_Sans_JP/static/NotoSansJP-Regular.ttf" } ).GetResource();
+            mFonts[1] = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" } ).GetResource();
 
             if ( !mFonts[0] || !mFonts[1] ) {
                 MKT_THROW_RUNTIME_ERROR( "Text debug fonts could not be loaded." );
@@ -67,12 +69,14 @@ namespace mikoto::editor {
                 .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
                 .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
                 .Build();
-            mRenderer->SetEnvironmentLightingEnabled( false );
-            mRenderer->SetEnableInfiniteGrid( false );
-            mRenderer->SetEnableSsao( false );
-            mRenderer->SetEditorOverlaysEnabled( false );
+            EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
+                settings.mSsaoEnabled = false;
+            } );
             mRenderer->Initialize();
-            mRenderer->SetMainCamera( &mCamera );
+            mCamera.SetLook( kDefaultViewLook );
+
+            // Text only: no environment light.
+            mScene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eSceneLightsOnly );
             ReloadSample();
             mScene->Update( 0.0f );
         } catch ( const std::exception& error ) {
@@ -171,8 +175,8 @@ namespace mikoto::editor {
             ImGui::TextWrapped( MKT_LOC( "text_debug_layer_font_coverage_differs_inter_may_show_replacements_for_japanese_general" ).c_str() );
 
             try {
-                mRenderer->PrepareWorld( mScene.get() );
-                mRenderer->Render( timeStep );
+                mRenderer->PrepareView( { .mWorld = mScene.get(), .mCamera = &mCamera } );
+                mRenderer->Render();
                 const auto output{ mRenderer->GetFinalImage() };
                 const auto available{ ImGui::GetContentRegionAvail() };
                 const core::f32 width{ eastl::min( available.x, available.y * 16.0f / 9.0f ) };

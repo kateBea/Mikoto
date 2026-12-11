@@ -16,12 +16,12 @@
 
 #include <imgui.h>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Assets/AssetRegistryService.hh>
 #include <Scene/Component.hh>
 
 #include <Application/AnimationAssignment.hh>
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
 
@@ -67,7 +67,7 @@ namespace mikoto::editor {
     }
 
     auto GetActorAnimator( scene::World &world, core::u64 actorID ) -> animation::Animator * {
-        return animation::AnimationSystem::Get()->GetAnimator( GetActorAnimatorID( world, actorID ) );
+        return world.GetAnimation().Find( GetActorAnimatorID( world, actorID ) );
     }
 
     auto AnimationAssignments::SetMessage( eastl::string_view message ) -> void {
@@ -80,7 +80,7 @@ namespace mikoto::editor {
 
     auto AnimationAssignments::Queue( scene::World &world, core::u64 actorID, const filesystem::Path &path ) -> void {
         const auto animatorID{ GetActorAnimatorID( world, actorID ) };
-        if ( !animation::AnimationSystem::Get()->GetAnimator( animatorID ) ) {
+        if ( !world.GetAnimation().Find( animatorID ) ) {
             SetMessage( "Drop onto a character with one animator, or select its animator actor." );
             return;
         }
@@ -93,7 +93,7 @@ namespace mikoto::editor {
             .mActorID = actorID,
             .mAnimatorID = animatorID,
             .mPath = path,
-            .mRequest = asset::AssetRegistryService::Get()->Request<asset::Animation>( asset::AssetRef<asset::Animation>{ path } ),
+            .mRequest = asset::AssetRegistryService::Get()->Load<asset::Animation>( asset::AssetRef<asset::Animation>{ path } ),
         } );
         SetMessage( "Loading animation for the dropped actor..." );
     }
@@ -108,7 +108,7 @@ namespace mikoto::editor {
                 entry = mPending.erase( entry );
                 continue;
             }
-            auto *animator{ animation::AnimationSystem::Get()->GetAnimator( entry->mAnimatorID ) };
+            auto *animator{ entry->mWorld->GetAnimation().Find( entry->mAnimatorID ) };
             if ( !animator ) {
                 entry = mPending.erase( entry );
                 continue;
@@ -142,8 +142,8 @@ namespace mikoto::editor {
         if ( path.GetNormalizedExtension() == "mktanim" ) {
             state.mAnimationAssignments.Queue( *state.mActiveScene, actorID, path );
         }
-        else if ( state.mImportAnimationForActor ) {
-            state.mImportAnimationForActor( path, actorID );
+        else if ( state.mCommands.mImportAnimationForActor ) {
+            state.mCommands.mImportAnimationForActor( path, actorID );
         }
     }
 

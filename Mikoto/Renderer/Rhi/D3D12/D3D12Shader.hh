@@ -59,25 +59,20 @@ namespace mikoto::renderer::d3d12 {
         auto Initialize() -> void override;
 
         // [Internal usage]
-        /** @brief Emits HLSL with Slang, then compiles it through PrepareForHlsl(). */
-        auto PrepareForSlang() -> void;
-        /** @brief Accepts native DXIL without entering either compiler. */
+        /** @brief Accepts native DXIL without entering the compiler. */
         auto PrepareForDxIL() -> void;
         /** @brief Compiles HLSL with the backend's shared DXC settings. */
         auto PrepareForHlsl() -> void;
 
     private:
-        filesystem::Path mPath{};
         eastl::string mSource{};
+        eastl::string mSourceName{};
 
         eastl::string mEntryPoint{};
         rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
         rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
 
         Microsoft::WRL::ComPtr<IDxcBlob> mBytecode{};
-
-        eastl::string mModulePath{ "" };
-        eastl::string mModuleName{ "" };
 
 #if !defined(NDEBUG)
         eastl::string mShaderCode{};

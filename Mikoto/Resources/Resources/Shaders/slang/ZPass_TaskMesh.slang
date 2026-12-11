@@ -33,9 +33,8 @@ struct GeometryVertexOutput {
 };
 
 struct DrawParams {
-    Pointer mMeshDrawPtr;
-    Pointer mSkinningPtr;
-    Pointer mAttributes;
+    Pointer mScene;
+    Pointer mInstances;
 
     Pointer mCameraBda;
     Pointer mMaterialsPtr;
@@ -45,14 +44,13 @@ struct DrawParams {
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
 
-GeometryVertexOutput GetGeometryVertex( uint vertexIndex, uint instanceIndex, Pointer geometry ) {
+GeometryVertexOutput GetGeometryVertex( uint vertexIndex, GeometryInstance meshInfo ) {
     GeometryVertexOutput o;
 
-    MeshGeometryInfo meshInfo = LoadMeshGeometry( geometry, instanceIndex );
     // The workgroup remaps to the original mesh-local vertex streams.
-    VertexDescription vertex = PullDepthVertex( meshInfo, parameters.mAttributes, vertexIndex );
+    VertexDescription vertex = PullDepthVertex( meshInfo, vertexIndex );
 
-    float4 worldPos = ApplySkinningPosition( vertex, meshInfo, parameters.mSkinningPtr );
+    float4 worldPos = ApplySkinningPosition( vertex, meshInfo );
 
     BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCameraBda;
 
@@ -67,29 +65,24 @@ GeometryVertexOutput GetGeometryVertex( uint vertexIndex, uint instanceIndex, Po
 
     return o;
 }
-#include "base/GeometryMesh_Helpers.slang"
+#include "base/GeometryTask_Helpers.slang"
 
-// Local vertex remaps and packed micro-indices follow Foundation's mesh shader;
-// Mikoto keeps its material, camera, skinning, wind and shadow-view calculations.
+// Meshlet-local vertex remaps and packed micro-indices follow Foundation's mesh shader.
 // https://github.com/lukasino1214/foundation/blob/e59485fd8d89beca76d2677655171bd366d5912e/src/graphics/virtual_geometry/tasks/draw_meshlets.slang
 [shader( "mesh" )]
 [outputtopology( "triangle" )]
 [numthreads( kMeshletGroupSize, 1, 1 )]
-void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, in payload GeometryMeshTaskPayload payload,
+void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, in payload GeometryTaskPayload payload,
     OutputVertices<GeometryVertexOutput, kMeshletMaxVertices> vertices,
     OutputIndices<uint3, kMeshletMaxTriangles> triangles ) {
-    // This push slot points to a draw record for mesh pipelines, and to the
-    // geometry array for indexed pipelines. Pixel shaders do not read this slot.
-    GeometryMeshDrawRecord record = LoadBufferValue<GeometryMeshDrawRecord>( parameters.mMeshDrawPtr, 0 );
-    record.mCullingMode = 0;
-    GeometryMeshWork work = GetGeometryMeshWork( record, payload.mJobs[group.x] );
+    GeometryMeshWork work = GetGeometryMeshWork( parameters.mScene, payload, group.x );
     SetMeshOutputCounts( work.mMeshlet.mVertexCount, work.mMeshlet.mTriangleCount );
 
     if ( thread < work.mMeshlet.mVertexCount ) {
-        uint vertex = GetGeometryMeshVertexIndex( record, work, thread );
-        vertices[thread] = GetGeometryVertex( vertex, work.mInstance, record.mGeometry );
+        vertices[thread] = GetGeometryVertex( GetGeometryMeshletVertex( work.mInstance, work.mMeshlet, thread ), work.mInstance );
     }
+
     for ( uint triangle = thread; triangle < work.mMeshlet.mTriangleCount; triangle += kMeshletGroupSize ) {
-        triangles[triangle] = GetGeometryMeshTriangle( record, work, triangle );
+        triangles[triangle] = UnpackGeometryMeshletTriangle( GetGeometryMeshletTriangle( work.mInstance, work.mMeshlet, triangle ) );
     }
 }

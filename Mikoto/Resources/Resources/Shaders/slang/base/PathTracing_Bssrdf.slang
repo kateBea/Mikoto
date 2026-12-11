@@ -77,16 +77,24 @@ float EvaluateTabulatedBssrdfProfile( Surface surface, uint channel, float radiu
     return value * extinction * extinction;
 }
 
-// Probe the object for an exit point and weight the chosen surface sample by the diffusion
-// profile and selection PDF. The integrator resumes surface transport from that exit.
-// Bound the number of candidate surface crossings visited by one subsurface exit probe.
+// Candidate surface crossings visited by one exit probe.
 static const uint kBssrdfProbeCrossingLimit = 256;
-// Truncate the farthest 0.1% of the radial CDF, as in the existing probe budget.
+
+// The farthest 0.1% of the radial CDF is never probed.
 static const float kBssrdfProbeQuantile = 0.999;
+
 // PBRT's projected-axis mixture: tangent 1/4, bitangent 1/4, normal 1/2.
 static const float kBssrdfTangentAxisProbability = 0.25;
 static const float kBssrdfNormalAxisProbability = 0.5;
 
+// Finds where light that entered at `entry` leaves the object (PBRT's probe-ray
+// BSSRDF sampling): sample a radius r from the diffusion profile and a projection
+// axis, cast a probe through the disk of radius r and pick one crossing. The exit
+// is weighted by
+//
+//   S( r ) / ( pdf( r ) * P( axis ) * P( crossing ) )
+//
+// and transport resumes from the exit with the normalized Fresnel exit lobe.
 bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float3 weight ) {
     exit = ( Surface )0;
     weight = float3( 0 );
@@ -115,7 +123,7 @@ bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float
         if ( hit.mDistance < 0.0 ) {
             break;
         }
-        Surface candidate = EvaluateSurface( hit.mTriangle, hit.mBarycentrics );
+        Surface candidate = EvaluateSurface( hit.mInstance, hit.mTriangle, hit.mBarycentrics );
         bool hasAlphaCoverage = candidate.mAlphaMode == kAlphaModeOpaque ||
             ( candidate.mAlphaMode == kAlphaModeMask ? candidate.mAlpha >= candidate.mCutoff : SamplePCG1D( random ) < candidate.mAlpha );
         if ( hasAlphaCoverage && candidate.mMaterial == entry.mMaterial ) {

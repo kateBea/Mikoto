@@ -21,7 +21,6 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Postprocess/ChromaticAberration.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 
 #include <Scene/Camera.hh>
 
@@ -62,7 +61,6 @@ namespace mikoto::renderer {
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
 
-        auto SetGeometryManager( GeometryCullModule& geom ) -> void;
 
         auto RegisterLensDirtPass( FrameGraph& graph ) -> void;
         auto RegisterLensFlarePass( FrameGraph& graph ) -> void;
@@ -78,7 +76,6 @@ namespace mikoto::renderer {
     private:
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
-        GeometryCullModule* mGeometryCullModule{};
         rhi::RenderResolution mResolution { rhi::RenderResolution::e1080P };
         
         // Chromatic aberration

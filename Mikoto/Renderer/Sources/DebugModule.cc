@@ -39,14 +39,14 @@
 
 #include <Animation/Animator.hh>
 #include <Animation/Skeleton.hh>
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
 #include <Scene/World.hh>
@@ -110,10 +110,6 @@ namespace mikoto::renderer {
     auto DebugModule::SetMultisampling( rhi::Multisampling multisampling ) -> void {
     }
 
-    auto DebugModule::SetGeometryManager( GeometryCullModule& geometry ) -> void {
-        mGeometry = &geometry;
-    }
-
     auto DebugModule::SetOverdrawDebugViewEnabled( bool enabled ) -> void {
         mOverdrawDebugViewEnabled = enabled;
     }
@@ -170,109 +166,93 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "OverdrawResolve_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "Overdraw_Count",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                for ( auto buffer: { geometry.mGeometryBuffer, geometry.mAttributeBuffer,
-                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer } ) {
-                    builder.UseResource( buffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                }
+        {
+            const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-                builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+            auto task{ FGTask::Raster( "Overdraw_Count" ) };
 
-                if ( geometry.mIndirectCountBuffer.mHandle ) {
-                    builder.UseResource( geometry.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    builder.UseResource( geometry.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                else {
-                    builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                builder.UseResource( b.Get<OverdrawDebugViewData>().mCountImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
-                if ( !mOverdrawDebugViewEnabled || !mGeometry ) {
+            task.Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( scene.mMaterialBuffer );
+
+            // Vertex path only: the final stream keeps vertex lists for every class.
+            UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
+
+            task.ColorAttachment( graph.GetData<OverdrawDebugViewData>().mCountImage );
+
+            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
+                if ( !mOverdrawDebugViewEnabled ) {
                     return;
                 }
 
                 const auto &data{ b.Get<OverdrawDebugViewData>() };
-                const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
+                const auto &scene{ b.Get<GeometrySceneInfo>() };
+                const auto &view{ b.Get<GeometryViewInfo>() };
 
                 // Matches ZPass_Vert and Overdraw_Frag. Deformation, winding and
                 // UV handling remain consistent with ordinary mesh rendering.
                 struct Parameters {
-                    core::u64 mGeometry{};
-                    core::u64 mSkinning{};
-                    core::u64 mAttributes{};
+                    core::u64 mScene{};
+                    core::u64 mInstances{};
                     core::u64 mCamera{};
                     core::u64 mMaterials{};
                     core::u32 mSampler{};
                 } parameters{
-                    .mGeometry = ctx.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
-                    .mSkinning = ctx.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
-                    .mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                    .mMaterials = ctx.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
-                    .mSampler = ctx.PushSampler( geometry.mMaterialSampler ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mMaterials = ctx.GetAddress( scene.mMaterialBuffer ),
+                    .mSampler = ctx.GetSampler( scene.mMaterialSampler ),
                 };
 
                 const auto dimensions{ rhi::InferDimensions( mResolution ) };
-                
+
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
                     .AddRenderTarget( data.mCountImage, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
-                ctx.SetViewportState( rhi::ViewportState{}
+                ctx.SetViewport( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
-                
-                ctx.BindPipeline( data.mCountPipeline );
-                ctx.PushConstants( parameters );
-                
-                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                    .SetIndexBuffer( geometry.mIndexBuffer )
-                    .SetBuffer( geometry.mIndirectCountBuffer.mHandle ? geometry.mCompactedIndirectBuffer : geometry.mIndirectBuffer )
-                    .SetCountBuffer( geometry.mIndirectCountBuffer )
-                    .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
-                    .SetDrawCount( geometry.mDrawCount ) );
-                
-                ctx.EndRender();
-            } );
 
-        graph.RegisterPass<OverdrawDebugViewData>(
-            "Overdraw_Resolve",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, OverdrawDebugViewData &data ) {
-                builder.UseResource( data.mCountImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
-                if ( !mOverdrawDebugViewEnabled || !mGeometry ) {
-                    return;
+                const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
+
+                for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                    RecordGeometryClass( ctx, scene, view, addresses, GeometryStream::eFinal, geometryClass, GeometryPipelines{ .mVertex = data.mCountPipeline }, parameters );
                 }
 
-                const auto &data{ b.Get<OverdrawDebugViewData>() };
-                struct Parameters {
-                    core::u32 mCounts{};
-                } parameters{
-                    .mCounts = ctx.PushSRV( data.mCountImage ),
-                };
-                const auto dimensions{ rhi::InferDimensions( mResolution ) };
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddRenderTarget( data.mColorImage, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
-
-                ctx.SetViewportState( rhi::ViewportState{}
-                    .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
-
-                ctx.BindPipeline( data.mResolvePipeline );
-                
-                ctx.PushConstants( parameters );
-                ctx.Draw( 3 );
-                
                 ctx.EndRender();
-            } );
+            } ) );
+        }
+
+        {
+            auto &data{ graph.GetOrCreate<OverdrawDebugViewData>() };
+
+            graph.AddTask( FGTask::Raster( "Overdraw_Resolve" )
+                .Reads( data.mCountImage )
+                .ColorAttachment( data.mColorImage )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
+                    if ( !mOverdrawDebugViewEnabled ) {
+                        return;
+                    }
+
+                    const auto &data{ b.Get<OverdrawDebugViewData>() };
+                    struct Parameters {
+                        core::u32 mCounts{};
+                    } parameters{
+                        .mCounts = ctx.GetSRV( data.mCountImage ),
+                    };
+                    const auto dimensions{ rhi::InferDimensions( mResolution ) };
+                    ctx.BeginRender( RenderBeginDescription{}
+                        .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                        .AddRenderTarget( data.mColorImage, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
+
+                    ctx.SetViewport( rhi::ViewportState{}
+                        .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+
+                    ctx.Bind( data.mResolvePipeline );
+                
+                    ctx.SetParameters( parameters );
+                    ctx.Draw( 3 );
+                
+                    ctx.EndRender();
+                } ) );
+        }
     }
 
     auto DebugModule::SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void {
@@ -303,8 +283,8 @@ namespace mikoto::renderer {
             .SetFormat( rhi::Format::eD32 )
             .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget ) );
 
-        auto pipeline{ FGPipelineDescription{}
-            .SetName( "Meshlets_Indexed_Pipeline" )
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+        const auto pipeline{ FGPipelineDescription{}
             .SetPipelineType( rhi::PipelineType::eGraphics )
             .SetTopology( rhi::PrimitiveTopology::eTriangleList )
             .SetCullMode( rhi::CullMode::eNone )
@@ -313,102 +293,61 @@ namespace mikoto::renderer {
             .SetDepthFormat( rhi::Format::eD32 )
             .SetBlendEnable( false )
             .AddColorFormat( rhi::Format::eRGBA8_UNORM )
-            .PushShader( "MeshletDebug_Vert.slang", FGStageType::eVertex )
             .PushShader( "MeshletDebug_Frag.slang", FGStageType::ePixel ) };
-        info.mIndexedPipeline = graph.Create( pipeline );
-        const auto *device{ RenderSystem::Get()->GetGpuDevice() };
-        const bool meshShadersAvailable{ device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
-            device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) };
 
-        const bool useHardwareMesh{ meshShadersAvailable && mUseMeshShaderDebugView };
-        MeshletCullingMode cullingMode{ MeshletCullingMode::eCompute };
-        if ( const auto *registry{ core::CVarRegistry::GetPtr() } ) {
-            const auto mode{ registry->GetValue<eastl::string>( "meshlet_culling", eastl::string{ "compute" } ) };
-            if ( mode == "off" ) {
-                cullingMode = MeshletCullingMode::eDisabled;
-            }
-            else if ( mode == "task" && device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) &&
-                      device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) ) {
-                cullingMode = MeshletCullingMode::eTask;
-            }
-        }
-        if ( useHardwareMesh && mGeometry ) {
-            mGeometry->RegisterMeshletCullPass( graph, cullingMode );
+        // The mesh-shader view draws opaque and mask instances exactly as the main passes do
+        // ( GeometryTask_Amp culls meshlets ); the indexed reference keeps the vertex path.
+        auto pipelines{ CreateGeometryPipelines( graph, scene, "Meshlets", pipeline, "MeshletDebug_Vert.slang", "MeshletDebug_TaskMesh.slang" ) };
+
+        if ( !mUseMeshShaderDebugView ) {
+            pipelines.mMesh = {};
         }
 
-        if ( useHardwareMesh ) {
-            pipeline.mShaders.erase( FGStageType::eVertex );
-            pipeline.SetName( "Meshlets_MeshShader_Pipeline" );
-            pipeline.PushShader( cullingMode == MeshletCullingMode::eTask ? "MeshletDebug_TaskMesh.slang" : "MeshletDebug_Mesh.slang", FGStageType::eMesh );
-            if ( cullingMode == MeshletCullingMode::eTask ) {
-                pipeline.PushShader( "MeshletCull_Task.slang", FGStageType::eTask );
+        info.mIndexedPipeline = pipelines.mVertex;
+        info.mMeshPipeline = pipelines.mMesh;
+
+        {
+            const auto &data{ graph.GetData<MeshletDebugViewData>() };
+            const auto &camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+
+            auto task{ FGTask::Raster( "Meshlets_Debug" ) };
+            UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
+
+            task.Reads( FGPipelineStage::eVertexShader, camera )
+                .Reads( scene.mMaterialBuffer )
+                .ColorAttachment( data.mColorImage )
+                .DepthAttachment( data.mDepthImage );
+
+            if ( pipelines.mMesh.mHandle ) {
+                task.Reads( FGPipelineStage::eMeshShader, camera );
             }
-            info.mMeshPipeline = graph.Create( pipeline );
-        }
 
-        graph.RegisterPass(
-            "Meshlets_Debug",
-            FGPassType::eGraphics,
-            [useHardwareMesh, cullingMode]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
-                const auto &data{ blackboard.Get<MeshletDebugViewData>() };
-                const auto declareGeometry{ [&]( FGPipelineStage stage ) {
-                    for ( auto buffer: { geometry.mGeometryBuffer, geometry.mAttributeBuffer,
-                              geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer } ) {
-                        builder.UseResource( buffer, stage, FGResourceAccess::eRead );
-                    }
+            // The fragment stage looks up each triangle's meshlet in the meshlet arena.
+            if ( scene.mMeshletBuffer.mHandle ) {
+                task.Reads( FGPipelineStage::ePixelShader, scene.mMeshletBuffer );
+            }
 
-                    builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, stage, FGResourceAccess::eRead );
-                } };
-                declareGeometry( FGPipelineStage::eVertexShader );
-
-                if ( useHardwareMesh ) {
-                    declareGeometry( FGPipelineStage::eMeshShader );
-                    builder.UseResource( geometry.mMeshletBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
-                    builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
-                    if ( cullingMode == MeshletCullingMode::eCompute ) {
-                        builder.UseResource( geometry.mVisibleMeshlets, FGPipelineStage::eMeshShader, FGResourceAccess::eRead );
-                        builder.UseResource( geometry.mVisibleMeshlets, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    }
-                    else if ( cullingMode == MeshletCullingMode::eTask ) {
-                        declareGeometry( FGPipelineStage::eTaskShader );
-                        for ( auto buffer: { geometry.mMeshletBuffer, geometry.mIndirectBuffer, geometry.mMeshletCullFrame } ) {
-                            builder.UseResource( buffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
-                        }
-                        if ( geometry.mOcclusionFrameBuffer.mHandle ) {
-                            builder.UseResource( geometry.mOcclusionFrameBuffer, FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
-                            for ( core::u32 level{}; level < geometry.mHiZLevelCount; ++level ) {
-                                builder.UseResource( geometry.mHiZLevels[level], FGPipelineStage::eTaskShader, FGResourceAccess::eRead );
-                            }
-                        }
-                    }
-                }
-
-                builder.UseResource( geometry.mMeshletBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
-                builder.UseResource( data.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( data.mDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-            },
-            [this, useHardwareMesh]( CommandContext &context, core::Blackboard &blackboard ) {
-                if ( !mMeshletDebugViewEnabled || !mGeometry ) {
+            graph.AddTask( task.Executes( [this, pipelines]( RasterContext &context, core::Blackboard &blackboard ) {
+                if ( !mMeshletDebugViewEnabled ) {
                     return;
                 }
 
                 const auto &data{ blackboard.Get<MeshletDebugViewData>() };
-                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
-                const bool useMeshShader{ useHardwareMesh };
-                // Shared with MeshletDebug_Helpers.slang; arena-relative metadata
-                // is resolved against the current storage after any growth/repack.
-                MeshletDrawParameters parameters{
-                    .mGeometry = context.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
-                    .mSkinning = context.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
-                    .mAttributes = context.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
-                    .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
-                    .mMaterials = context.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
-                    .mDrawCommands = context.GetDeviceBufferAddress( geometry.mIndirectBuffer ),
-                    .mSampler = context.PushSampler( geometry.mMaterialSampler ),
+                const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+                const auto &view{ blackboard.Get<GeometryViewInfo>() };
+
+                // Matches MeshletDebugParameters in MeshletDebug_Helpers.slang.
+                struct Parameters {
+                    core::u64 mScene{};
+                    core::u64 mInstances{};
+                    core::u64 mCamera{};
+                    core::u64 mMaterials{};
+                    core::u32 mColorSeed{};
+                    core::u32 mSampler{};
+                } parameters{
+                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mMaterials = context.GetAddress( scene.mMaterialBuffer ),
+                    .mSampler = context.GetSampler( scene.mMaterialSampler ),
                 };
 
                 const auto dimensions{ rhi::InferDimensions( mResolution ) };
@@ -416,50 +355,21 @@ namespace mikoto::renderer {
                     .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
                     .AddRenderTarget( data.mColorImage, rhi::Color{ 0.02f, 0.02f, 0.025f, 1.0f }, rhi::LoadOp::eClear )
                     .AddDepthTarget( data.mDepthImage, rhi::LoadOp::eClear ) );
-                context.SetViewportState( rhi::ViewportState{}
+                context.SetViewport( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
-                context.BindPipeline( useMeshShader ? data.mMeshPipeline : data.mIndexedPipeline );
 
-                if ( useMeshShader ) {
-                    constexpr core::u32 taskGroupSize{ 32 };
-                    for ( const auto &batch: geometry.mMeshletCullBatches ) {
-                        context.PushConstants( batch.mParameters );
-                        if ( batch.mParameters.mCullMode == core::as<core::u32>( MeshletCullingMode::eCompute ) ) {
-                            context.DispatchMeshIndirect( geometry.mVisibleMeshlets, batch.mStreamOffset );
-                        }
-                        else if ( batch.mParameters.mCullMode == core::as<core::u32>( MeshletCullingMode::eTask ) ) {
-                            context.DispatchMesh( ( batch.mParameters.mJobCount + taskGroupSize - 1 ) / taskGroupSize, 1, 1 );
-                        }
-                        else {
-                            context.DispatchMesh( batch.mParameters.mJobCount, 1, 1 );
-                        }
+                // Meshlets exist only where mesh shaders do; the view stays cleared otherwise.
+                if ( scene.mMeshletBuffer.mHandle ) {
+                    const auto addresses{ GetGeometryAddresses( context, scene, view, GeometryStream::eFinal ) };
+
+                    for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                        RecordGeometryClass( context, scene, view, addresses, GeometryStream::eFinal, geometryClass, pipelines, parameters );
                     }
-                    context.EndRender();
-                    return;
-                }
-
-                const auto meshletArena{ context.GetDeviceBufferAddress( geometry.mMeshletBuffer ) };
-
-                for ( const auto &draw: mGeometry->GetMeshletDebugDraws() ) {
-                    const auto meshBase{ meshletArena + draw.mMeshletOffset };
-                    parameters.mMeshlets = meshBase + draw.mMeshlets.mDescriptions;
-                    parameters.mMeshletVertices = meshBase + draw.mMeshlets.mVertices;
-                    parameters.mMeshletTriangles = meshBase + draw.mMeshlets.mTriangles;
-                    parameters.mTriangleMeshletIds = meshBase + draw.mMeshlets.mTriangleMeshletIds;
-                    parameters.mDrawIndex = draw.mDrawIndex;
-                    parameters.mFirstInstance = draw.mFirstInstance;
-                    parameters.mColorSeed = draw.mColorSeed;
-
-                    context.PushConstants( parameters );
-                    context.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                        .SetIndexBuffer( geometry.mIndexBuffer )
-                        .SetBuffer( geometry.mIndirectBuffer )
-                        .SetFirstDraw( draw.mDrawIndex )
-                        .SetDrawCount( 1 ) );
                 }
 
                 context.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto DebugModule::SetScene( const scene::World* scene ) -> void {
@@ -588,11 +498,11 @@ namespace mikoto::renderer {
 
     auto DebugModule::GatherArmatures() -> void {
         mArmatureBones.clear();
-        auto* animations{ animation::AnimationSystem::GetPtr() };
-
-        if ( !mScene || !animations || mArmatureMode == ArmatureDebugMode::eDisabled ) {
+        if ( !mScene || mArmatureMode == ArmatureDebugMode::eDisabled ) {
             return;
         }
+
+        const auto &animations{ mScene->GetAnimation() };
 
         for ( auto &[model, cached]: mArmatureModels ) {
             cached.mUsedThisFrame = false;
@@ -601,7 +511,7 @@ namespace mikoto::renderer {
         // Draw each animator's rigs once. Submeshes already share these model-space poses.
         for ( const auto [entity, tag, transform, component]:
             mScene->GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::AnimatorComponent>().each() ) {
-            const auto* animator{ animations->GetAnimator( component.GetAnimatorID() ) };
+            const auto* animator{ animations.Find( component.GetAnimatorID() ) };
 
             if ( !tag.IsActive() || !animator || !animator->GetModel() ) {
                 continue;
@@ -688,34 +598,26 @@ namespace mikoto::renderer {
             .PushShader( "Armature_Vert.slang", FGStageType::eVertex )
             .PushShader( "Armature_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.RegisterPass(
-            "Armature_Upload",
-            FGPassType::eTransfer,
-            [vertices, bones]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( vertices, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( bones, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, vertices, bones]( CommandContext& ctx, core::Blackboard& ) {
+        graph.AddTask( FGTask::Transfer( "Armature_Upload" )
+            .CopyDestination( vertices )
+            .CopyDestination( bones )
+            .Executes( [this, vertices, bones]( TransferContext& ctx, core::Blackboard& ) {
                 GatherArmatures();
 
                 if ( !mArmatureBones.empty() ) {
                     const auto mesh{ BuildBoneMesh() };
-                    ctx.Copy( vertices, 0, mesh.data(), sizeof( mesh ) );
-                    ctx.Copy( bones, 0, mArmatureBones.data(), mArmatureBones.size() * sizeof( ArmatureBone ) );
+                    ctx.Upload( vertices, 0, mesh.data(), sizeof( mesh ) );
+                    ctx.Upload( bones, 0, mArmatureBones.data(), mArmatureBones.size() * sizeof( ArmatureBone ) );
                 }
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "Armature_Render",
-            FGPassType::eGraphics,
-            [vertices, bones, depth]( FGNodeBuilder& builder, core::Blackboard& b ) {
-                builder.UseResource( vertices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( bones, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( depth, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                builder.UseResource( b.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, vertices, bones, depth, pipeline]( CommandContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( FGTask::Raster( "Armature_Render" )
+            .Reads( FGPipelineStage::eVertexShader, vertices )
+            .Reads( FGPipelineStage::eVertexShader, bones )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+            .DepthAttachment( depth )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this, vertices, bones, depth, pipeline]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( mArmatureBones.empty() ) {
                     return;
                 }
@@ -725,23 +627,23 @@ namespace mikoto::renderer {
                     SPointer mBones{};
                     SPointer mCamera{};
                 } params{
-                    .mVertices = ctx.GetDeviceBufferAddress( vertices ),
-                    .mBones = ctx.GetDeviceBufferAddress( bones ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mVertices = ctx.GetAddress( vertices ),
+                    .mBones = ctx.GetAddress( bones ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                 };
 
                 const auto [width, height]{ InferDimensions( mResolution ) };
 
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( Rect{ as<i32>( width ), as<i32>( height ) } )
                     .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, Color{}, LoadOp::eLoad )
                     .AddDepthTarget( depth, LoadOp::eClear ) );
-                ctx.SetViewportState( ViewportState{}.AddViewportAndScissorRect( Viewport{ as<f32>( width ), as<f32>( height ) } ) );
-                ctx.BindPipeline( pipeline );
+                ctx.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ as<f32>( width ), as<f32>( height ) } ) );
+                ctx.Bind( pipeline );
                 ctx.Draw( 24, as<u32>( mArmatureBones.size() ) );
                 ctx.EndRender();
-            } );
+            } ) );
     }
 
     auto DebugModule::RegisterTrianglePass( FrameGraph &graph ) -> void {
@@ -780,29 +682,29 @@ namespace mikoto::renderer {
             .PushShader( "HelloTriangleFG_Frag.slang", FGStageType::ePixel ) };
         passData.mPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass<TrianglePassData>(
-            "SimpleTriangle",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &b, TrianglePassData &data ) {
-                b.UseResource( data.mColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                b.UseResource( data.mDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-            },
-            []( CommandContext &ctx, core::Blackboard &b ) -> void {
-                const auto &data{ b.Get<TrianglePassData>() };
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ 1920, 1080 } )
-                    .AddDepthTarget( data.mDepthTarget )
-                    .AddRenderTarget( data.mColorTarget, renderer::rhi::kColorGreen, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
+        {
+            auto &data{ graph.GetOrCreate<TrianglePassData>() };
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( 1920, 1080 ) ) );
+            graph.AddTask( FGTask::Raster( "SimpleTriangle" )
+                .ColorAttachment( data.mColorTarget )
+                .DepthAttachment( data.mDepthTarget )
+                .Executes( []( RasterContext &ctx, core::Blackboard &b ) -> void {
+                    const auto &data{ b.Get<TrianglePassData>() };
+                    const auto graphicsState{ RenderBeginDescription{}
+                        .SetRenderArea( renderer::rhi::Rect{ 1920, 1080 } )
+                        .AddDepthTarget( data.mDepthTarget )
+                        .AddRenderTarget( data.mColorTarget, renderer::rhi::kColorGreen, renderer::rhi::LoadOp::eClear ) };
+                    ctx.BeginRender( graphicsState );
 
-                ctx.BindPipeline( data.mPipeline );
-                ctx.Draw( 3 );
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
+                        .AddViewportAndScissorRect( renderer::rhi::Viewport( 1920, 1080 ) ) );
 
-                ctx.EndRender();
-            } );
+                    ctx.Bind( data.mPipeline );
+                    ctx.Draw( 3 );
+
+                    ctx.EndRender();
+                } ) );
+        }
     }
 
     auto DebugModule::RegisterTexturePass( FrameGraph &graph ) -> void {
@@ -862,58 +764,56 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eReadback ) };
         info.mReadBackBuffer = graph.Create( bufferDesc );
 
-        graph.RegisterPass<TexturePassData>(
-            "SimpleTexture",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &b, TexturePassData &data ) {
-                b.UseResource( data.mColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                b.UseResource( data.mDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                b.UseResource( data.mImportedTexture, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            },
-            []( CommandContext &ctx, core::Blackboard &blackboard ) -> void {
-                const auto &data{ blackboard.Get<TexturePassData>() };
-                struct DrawParams {
-                    core::u32 mTextureIndex{};
-                    core::u32 mSamplerIndex{};
-                } params{
-                    .mTextureIndex = ctx.PushSRV( data.mImportedTexture ),
-                    .mSamplerIndex = ctx.PushSampler( data.mSampler ),
-                };
+        {
+            auto &data{ graph.GetOrCreate<TexturePassData>() };
 
-                ctx.PushConstants( params );
+            graph.AddTask( FGTask::Raster( "SimpleTexture" )
+                .ColorAttachment( data.mColorTarget )
+                .DepthAttachment( data.mDepthTarget )
+                .Reads( FGPipelineStage::eComputeShader, data.mImportedTexture )
+                .Executes( []( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
+                    const auto &data{ blackboard.Get<TexturePassData>() };
+                    struct DrawParams {
+                        core::u32 mTextureIndex{};
+                        core::u32 mSamplerIndex{};
+                    } params{
+                        .mTextureIndex = ctx.GetSRV( data.mImportedTexture ),
+                        .mSamplerIndex = ctx.GetSampler( data.mSampler ),
+                    };
 
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ 1920, 1080 } )
-                    .AddDepthTarget( data.mDepthTarget )
-                    .AddRenderTarget( data.mColorTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
+                    ctx.SetParameters( params );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( 1920, 1080 ) ) );
+                    const auto graphicsState{ RenderBeginDescription{}
+                        .SetRenderArea( renderer::rhi::Rect{ 1920, 1080 } )
+                        .AddDepthTarget( data.mDepthTarget )
+                        .AddRenderTarget( data.mColorTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
+                    ctx.BeginRender( graphicsState );
 
-                ctx.BindPipeline( data.mPipeline );
-                ctx.Draw( 4 );
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
+                        .AddViewportAndScissorRect( renderer::rhi::Viewport( 1920, 1080 ) ) );
 
-                ctx.EndRender();
-            } );
+                    ctx.Bind( data.mPipeline );
+                    ctx.Draw( 4 );
+
+                    ctx.EndRender();
+                } ) );
+        }
 
         // Maybe change this to compute
-        graph.RegisterPass(
-            "SimpleTexture_Readback",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &texturePassData{ blackboard.Get<TexturePassData>() };
+        {
+            const auto &texturePassData{ graph.GetData<TexturePassData>() };
 
-                builder.UseResource( texturePassData.mReadBackBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( texturePassData.mColorTarget, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-            },
-            []( CommandContext &ctx, core::Blackboard &b ) {
-                const auto &texturePassData{ b.Get<TexturePassData>() };
+            graph.AddTask( FGTask::Transfer( "SimpleTexture_Readback" )
+                .CopyDestination( texturePassData.mReadBackBuffer )
+                .CopySource( texturePassData.mColorTarget )
+                .Executes( []( TransferContext &ctx, core::Blackboard &b ) {
+                    const auto &texturePassData{ b.Get<TexturePassData>() };
 
-                // Try doing this with a compute shader instead
-                // This takes a lot, in Nsight Graphics this shows 0.32ms
-                ctx.Copy( texturePassData.mReadBackBuffer, texturePassData.mColorTarget );
-            } );
+                    // Try doing this with a compute shader instead
+                    // This takes a lot, in Nsight Graphics this shows 0.32ms
+                    ctx.CopyTextureToBuffer( texturePassData.mColorTarget, texturePassData.mReadBackBuffer );
+                } ) );
+        }
 
         graph.RegisterReadback(
             []( core::Blackboard &blackboard, const FGResourceManager &manager ) {
@@ -939,7 +839,7 @@ namespace mikoto::renderer {
         mInfoOverlayEnabled = enabled;
     }
 
-    auto DebugModule::GatherInfoOverlay( CommandContext& ctx, FrameGraph& graph ) -> void {
+    auto DebugModule::GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
 
         mInfoQuads.clear();
@@ -949,8 +849,8 @@ namespace mikoto::renderer {
         }
 
         if ( mInfoFont.IsEmpty() ) {
-            mInfoFont = asset::AssetRegistryService::Get()->LoadAsset<Font>(
-                filesystem::Path{ "Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Medium.ttf" } );
+            mInfoFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>(
+                filesystem::Path{ "Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Medium.ttf" } ).GetResource();
         }
 
         if ( mInfoFont.IsEmpty() ) {
@@ -1030,7 +930,7 @@ namespace mikoto::renderer {
             const auto [descriptor, inserted]{ atlasDescriptors.try_emplace( atlas.GetPtr(), 0 ) };
 
             if ( inserted ) {
-                descriptor->second = ctx.UseImportedTexture( ctx.ImportSampledTexture( atlas ) );
+                descriptor->second = ctx.GetExternalSRV( atlas );
             }
 
             const auto bounds{ glyph.mAtlasBounds };
@@ -1055,7 +955,7 @@ namespace mikoto::renderer {
             mInfoQuads.push_back( quad );
         }
 
-        ctx.Copy( mInfoBuffer, 0, mInfoQuads.data(), mInfoQuads.size() * sizeof( CanvasQuad ) );
+        ctx.Upload( mInfoBuffer, 0, mInfoQuads.data(), mInfoQuads.size() * sizeof( CanvasQuad ) );
     }
 
     auto DebugModule::RegisterInfoOverlayPass( FrameGraph& graph ) -> void {
@@ -1090,15 +990,11 @@ namespace mikoto::renderer {
             precedingPasses.push_back( name );
         }
 
-        graph.RegisterPass(
-            "DebugInfoOverlay_Upload",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mInfoBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, &graph]( CommandContext& ctx, core::Blackboard& ) {
+        graph.AddTask( FGTask::Transfer( "DebugInfoOverlay_Upload" )
+            .CopyDestination( mInfoBuffer )
+            .Executes( [this, &graph]( TransferContext& ctx, core::Blackboard& ) {
                 GatherInfoOverlay( ctx, graph );
-            } );
+            } ) );
 
         auto& upload{ graph.GetNodeControl().mNodes.at( "DebugInfoOverlay_Upload" ) };
 
@@ -1106,15 +1002,11 @@ namespace mikoto::renderer {
             upload.mDependsOn.insert( name );
         }
 
-        graph.RegisterPass(
-            "DebugOverlayPass",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& b ) {
-                builder.UseResource( mInfoBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( mInfoBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, sampler, pipeline]( CommandContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( FGTask::Raster( "DebugOverlayPass" )
+            .Reads( FGPipelineStage::eVertexShader, mInfoBuffer )
+            .Reads( mInfoBuffer )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this, sampler, pipeline]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( !mInfoOverlayEnabled || mInfoQuads.empty() ) {
                     return;
                 }
@@ -1124,7 +1016,7 @@ namespace mikoto::renderer {
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
                     .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad ) );
-                ctx.SetViewportState( rhi::ViewportState{}
+                ctx.SetViewport( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
 
                 struct DrawParameters {
@@ -1132,15 +1024,15 @@ namespace mikoto::renderer {
                     core::u32 mSampler{};
                     core::u32 mOffset{};
                 } parameters{
-                    .mQuads = ctx.GetDeviceBufferAddress( mInfoBuffer ),
-                    .mSampler = ctx.PushSampler( sampler )
+                    .mQuads = ctx.GetAddress( mInfoBuffer ),
+                    .mSampler = ctx.GetSampler( sampler )
                 };
 
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( parameters );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
                 ctx.Draw( 6, core::as<core::u32>( mInfoQuads.size() ) );
                 ctx.EndRender();
-            } );
+            } ) );
     }
     auto DebugModule::RegisterSimpleComputePass( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
@@ -1189,39 +1081,39 @@ namespace mikoto::renderer {
             .PushShader( "BasicCompute_Comp.slang", FGStageType::eCompute ) };
         simpleCompute.mPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass<SimpleCompute>(
-            "SimpleCompute",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &b, SimpleCompute &data ) {
-                b.UseResource( data.mComputeBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            []( CommandContext &ctx, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<SimpleCompute>() };
-                struct ComputeParams {
-                    SPointer mBufferIndex{};
-                    SArraySize mBufferSize{};
-                } params{
-                    .mBufferIndex = ctx.GetDeviceBufferAddress( data.mComputeBuffer ),
-                    .mBufferSize = data.mNumbersCount,
-                };
+        {
+            auto &data{ graph.GetOrCreate<SimpleCompute>() };
 
-                ctx.PushConstants( params );
-                ctx.BindPipeline( data.mPipeline );
+            graph.AddTask( FGTask::Compute( "SimpleCompute" )
+                .Writes( data.mComputeBuffer )
+                .Executes( []( ComputeContext &ctx, core::Blackboard &blackboard ) {
+                    const auto &data{ blackboard.Get<SimpleCompute>() };
+                    struct ComputeParams {
+                        SPointer mBufferIndex{};
+                        SArraySize mBufferSize{};
+                    } params{
+                        .mBufferIndex = ctx.GetAddress( data.mComputeBuffer ),
+                        .mBufferSize = data.mNumbersCount,
+                    };
 
-                ctx.Dispatch( data.mGroupCount, 1, 1 );
-            } );
+                    ctx.SetParameters( params );
+                    ctx.Bind( data.mPipeline );
 
-        graph.RegisterPass<SimpleCompute>(
-            "SimpleCompute_Readback",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &b, SimpleCompute &data ) {
-                b.UseResource( data.mReadbackBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                b.UseResource( data.mComputeBuffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-            },
-            []( CommandContext &ctx, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<SimpleCompute>() };
-                ctx.Copy( data.mReadbackBuffer, data.mComputeBuffer );
-            } );
+                    ctx.Dispatch( data.mGroupCount, 1, 1 );
+                } ) );
+        }
+
+        {
+            auto &data{ graph.GetOrCreate<SimpleCompute>() };
+
+            graph.AddTask( FGTask::Transfer( "SimpleCompute_Readback" )
+                .CopyDestination( data.mReadbackBuffer )
+                .CopySource( data.mComputeBuffer )
+                .Executes( []( TransferContext &ctx, core::Blackboard &blackboard ) {
+                    const auto &data{ blackboard.Get<SimpleCompute>() };
+                    ctx.CopyBuffer( data.mComputeBuffer, data.mReadbackBuffer );
+                } ) );
+        }
 
         graph.SetExecutionPolicy( "SimpleCompute_Readback", FGExecutionPolicy::eOnce );
 

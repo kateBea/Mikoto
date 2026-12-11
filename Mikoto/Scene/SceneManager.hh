@@ -28,6 +28,7 @@
 #include <Core/ReferenceCounted.hh>
 
 #include <Scene/World.hh>
+#include <Scene/WorldSerializer.hh>
 
 namespace mikoto::scene {
 

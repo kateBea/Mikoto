@@ -69,14 +69,14 @@ namespace mikoto::renderer {
 
     using TextureDescriptors = eastl::hash_map<const rhi::ITexture *, core::u32>;
 
-    MKT_NODISCARD static auto GetBillboardDescriptor( CommandContext &ctx, const rhi::TextureHandle &texture, TextureDescriptors &descriptors ) -> core::u32 {
+    MKT_NODISCARD static auto GetBillboardDescriptor( TransferContext &ctx, const rhi::TextureHandle &texture, TextureDescriptors &descriptors ) -> core::u32 {
         if ( !texture ) {
             return kInvalidParticleTextureIndex;
         }
 
         const auto [entry, added]{ descriptors.try_emplace( texture.GetPtr() ) };
         if ( added ) {
-            entry->second = ctx.PushSRV( ctx.ImportTexture( texture ) );
+            entry->second = ctx.GetExternalSRV( texture );
         }
 
         return entry->second;
@@ -109,7 +109,7 @@ namespace mikoto::renderer {
         return mDroppedCount;
     }
 
-    auto ParticleSimulationModule::GatherCpuParticles( CommandContext &ctx ) -> void {
+    auto ParticleSimulationModule::GatherCpuParticles( TransferContext &ctx ) -> void {
         mGraphPayload.Begin();
         mGraphBindings.clear();
         MKT_BEGIN_PROFILER();
@@ -174,7 +174,7 @@ namespace mikoto::renderer {
         mGpuSimulationEnabled = enabled;
     }
 
-    auto ParticleSimulationModule::UploadAppearance( CommandContext& context, FGBufferHandle buffer ) -> void {
+    auto ParticleSimulationModule::UploadAppearance( TransferContext& context, FGBufferHandle buffer ) -> void {
         const auto bytes{ mGraphBindings.size() * sizeof( material::MaterialGraphBinding ) };
         const auto address{ mGraphPayload.Prepare( context, buffer, bytes ) };
         for ( auto& binding: mGraphBindings ) {
@@ -183,7 +183,7 @@ namespace mikoto::renderer {
             }
         }
         if ( bytes != 0 ) {
-            context.Copy( buffer, 0, mGraphBindings.data(), bytes );
+            context.Upload( buffer, 0, mGraphBindings.data(), bytes );
         }
         mGraphPayload.Upload( context, buffer, bytes );
     }
@@ -217,21 +217,17 @@ namespace mikoto::renderer {
             .SetElementsSize( kMaxRenderedParticles, sizeof( ParticleRenderData ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
-        graph.RegisterPass(
-            "ParticleSimulation_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( b.Get<ParticleSimulationInfo>().mParticlesBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( b.Get<ParticleSimulationInfo>().mAppearanceBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "ParticleSimulation_Upload" )
+            .CopyDestination( graph.GetData<ParticleSimulationInfo>().mParticlesBuffer )
+            .CopyDestination( graph.GetData<ParticleSimulationInfo>().mAppearanceBuffer )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
                 GatherCpuParticles( ctx );
                 UploadAppearance( ctx, b.Get<ParticleSimulationInfo>().mAppearanceBuffer );
 
                 if ( !mRenderData.empty() ) {
-                    ctx.Copy( b.Get<ParticleSimulationInfo>().mParticlesBuffer, 0, mRenderData.data(), mRenderData.size() * MKT_SIZEOF( ParticleRenderData ) );
+                    ctx.Upload( b.Get<ParticleSimulationInfo>().mParticlesBuffer, 0, mRenderData.data(), mRenderData.size() * MKT_SIZEOF( ParticleRenderData ) );
                 }
-            } );
+            } ) );
     }
 
     auto ParticleSimulationModule::RegisterRenderPass( FrameGraph &graph ) -> void {
@@ -255,18 +251,14 @@ namespace mikoto::renderer {
             .PushShader( "Particle_Vert.slang", FGStageType::eVertex )
             .PushShader( "Particle_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "ParticleSimulation_Graphics",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( b.Get<ParticleSimulationInfo>().mParticlesBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<ParticleSimulationInfo>().mAppearanceBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mGBufferEmissiveTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Raster( "ParticleSimulation_Graphics" )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<ParticleSimulationInfo>().mParticlesBuffer )
+            .Reads( graph.GetData<ParticleSimulationInfo>().mAppearanceBuffer )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage )
+            .ColorAttachment( graph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget )
+            .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
                 const auto drawCount{ mGpuSimulationEnabled ? mDrawCount : core::as<core::u32>( mRenderData.size() ) };
 
                 if ( !drawCount ) {
@@ -280,13 +272,13 @@ namespace mikoto::renderer {
                     core::u32 mSampler{};
                     core::u64 mAppearance{};
                 } params{
-                    .mParticles = ctx.GetDeviceBufferAddress( info.mParticlesBuffer ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                    .mSampler = ctx.PushSampler( info.mSampler ),
-                    .mAppearance = ctx.GetDeviceBufferAddress( info.mAppearanceBuffer )
+                    .mParticles = ctx.GetAddress( info.mParticlesBuffer ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mSampler = ctx.GetSampler( info.mSampler ),
+                    .mAppearance = ctx.GetAddress( info.mAppearanceBuffer )
                 };
 
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
                 const auto [width, height]{ InferDimensions( mResolution ) };
 
                 ctx.BeginRender( RenderBeginDescription{}
@@ -295,17 +287,17 @@ namespace mikoto::renderer {
                     .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad )
                     .AddRenderTarget( b.Get<PrepassModuleInfo>().mGBufferEmissiveTarget, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad ) );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( width, height ) ) );
 
-                ctx.BindPipeline( info.mGraphicsPipeline );
+                ctx.Bind( info.mGraphicsPipeline );
                 ctx.Draw( 6, drawCount );
 
                 ctx.EndRender();
-            } );
+            } ) );
     }
 
-    auto ParticleSimulationModule::GatherGpuEmitters( CommandContext &ctx ) -> void {
+    auto ParticleSimulationModule::GatherGpuEmitters( TransferContext &ctx ) -> void {
         MKT_BEGIN_PROFILER();
 
         mGpuDrawCount = 0;
@@ -532,65 +524,64 @@ namespace mikoto::renderer {
         simModuleInfo.mTextureDescriptors = createBuffer( "ParticleGpu_TextureDescriptors", kMaxGpuTextureBindings, sizeof( core::u32 ) );
 
         // Upload the current emitter inputs and the addresses of their persistent slots.
-        graph.RegisterPass<ParticleSimulationInfo>(
-            "ParticleGpu_Parameters",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, ParticleSimulationInfo &info ) {
-                builder.UseResource( info.mEmitterParameters, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( info.mAppearanceBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( info.mParticleIndices, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( info.mTextureDescriptors, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, &graph]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                const auto previousDrawCount{ mDrawCount };
-                GatherCpuParticles( ctx );
-                GatherGpuEmitters( ctx );
-                UploadAppearance( ctx, blackboard.Get<ParticleSimulationInfo>().mAppearanceBuffer );
-                const auto snapshotCount{ mGpuDrawCount + core::as<core::u32>( mRenderData.size() ) };
-                mDrawCount = snapshotCount ? std::bit_ceil( snapshotCount ) : 0;
-                for ( auto &particle: mRenderData ) {
-                    // Unique tie-break IDs span both sources after the merge.
-                    particle.mRotationSoftness.w += core::as<core::f32>( mGpuDrawCount );
-                }
+        {
+            auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
 
-                if ( previousDrawCount != mDrawCount ) {
-                    for ( const auto &stage: mSortStages ) {
-                        if ( stage.mRequiredCount <= mDrawCount ) {
-                            graph.EnablePass( stage.mName );
-                        }
-                        else {
-                            graph.DisablePass( stage.mName );
+            graph.AddTask( FGTask::Transfer( "ParticleGpu_Parameters" )
+                .CopyDestination( info.mEmitterParameters )
+                .CopyDestination( info.mAppearanceBuffer )
+                .CopyDestination( info.mParticleIndices )
+                .CopyDestination( info.mTextureDescriptors )
+                .Executes( [this, &graph]( TransferContext &ctx, core::Blackboard &blackboard ) {
+                    const auto previousDrawCount{ mDrawCount };
+                    GatherCpuParticles( ctx );
+                    GatherGpuEmitters( ctx );
+                    UploadAppearance( ctx, blackboard.Get<ParticleSimulationInfo>().mAppearanceBuffer );
+                    const auto snapshotCount{ mGpuDrawCount + core::as<core::u32>( mRenderData.size() ) };
+                    mDrawCount = snapshotCount ? std::bit_ceil( snapshotCount ) : 0;
+                    for ( auto &particle: mRenderData ) {
+                        // Unique tie-break IDs span both sources after the merge.
+                        particle.mRotationSoftness.w += core::as<core::f32>( mGpuDrawCount );
+                    }
+
+                    if ( previousDrawCount != mDrawCount ) {
+                        for ( const auto &stage: mSortStages ) {
+                            if ( stage.mRequiredCount <= mDrawCount ) {
+                                graph.EnablePass( stage.mName );
+                            }
+                            else {
+                                graph.DisablePass( stage.mName );
+                            }
                         }
                     }
-                }
 
-                if ( mGpuDrawCount ) {
-                    const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
-                    ctx.Copy( info.mEmitterParameters, 0, mParameters.data(), sizeof( mParameters ) );
-                    ctx.Copy( info.mParticleIndices, 0, mParticleIndices.data(), MKT_VECTOR_SIZE_BYTES( mParticleIndices ) );
-                    if ( !mTextureDescriptors.empty() ) {
-                        ctx.Copy( info.mTextureDescriptors, 0, mTextureDescriptors.data(), MKT_VECTOR_SIZE_BYTES( mTextureDescriptors ) );
+                    if ( mGpuDrawCount ) {
+                        const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
+                        ctx.Upload( info.mEmitterParameters, 0, mParameters.data(), sizeof( mParameters ) );
+                        ctx.Upload( info.mParticleIndices, 0, mParticleIndices.data(), MKT_VECTOR_SIZE_BYTES( mParticleIndices ) );
+                        if ( !mTextureDescriptors.empty() ) {
+                            ctx.Upload( info.mTextureDescriptors, 0, mTextureDescriptors.data(), MKT_VECTOR_SIZE_BYTES( mTextureDescriptors ) );
+                        }
                     }
-                }
-            } );
+                } ) );
+        }
     }
 
     auto ParticleSimulationModule::RegisterCpuSnapshotUploadPass( FrameGraph &graph ) -> void {
-        graph.RegisterPass<ParticleSimulationInfo>(
-            "ParticleCpu_UploadMixedSnapshot",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, ParticleSimulationInfo &info ) {
-                builder.UseResource( info.mParticlesBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, core::Blackboard &blackboard ) {
-                if ( !mRenderData.empty() ) {
-                    // Clearing precedes this upload; simulation writes only the
-                    // disjoint GPU span. The graph orders both before sorting.
-                    const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
-                    context.Copy( info.mParticlesBuffer, mGpuDrawCount * sizeof( ParticleRenderData ),
-                        mRenderData.data(), mRenderData.size() * sizeof( ParticleRenderData ) );
-                }
-            } );
+        {
+            auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
+
+            graph.AddTask( FGTask::Transfer( "ParticleCpu_UploadMixedSnapshot" )
+                .CopyDestination( info.mParticlesBuffer )
+                .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
+                    if ( !mRenderData.empty() ) {
+                        // Clearing precedes this upload; simulation writes only the
+                        // disjoint GPU span. The graph orders both before sorting.
+                        const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
+                        context.Upload( info.mParticlesBuffer, mGpuDrawCount * sizeof( ParticleRenderData ), mRenderData.data(), mRenderData.size() * sizeof( ParticleRenderData ) );
+                    }
+                } ) );
+        }
     }
 
     auto ParticleSimulationModule::RegisterSnapshotClearPass( FrameGraph &graph ) -> void {
@@ -603,29 +594,29 @@ namespace mikoto::renderer {
             .PushShader( "ParticleSort_Comp.slang", FGStageType::eCompute ) );
 
         // Clear holes and sort padding without destroying persistent simulation state.
-        graph.RegisterPass<ParticleSimulationInfo>(
-            "ParticleGpu_ClearSnapshot",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, ParticleSimulationInfo &info ) {
-                builder.UseResource( info.mEmitterParameters, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mParticlesBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                if ( !mDrawCount ) {
-                    return;
-                }
+        {
+            auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
 
-                const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
-                ctx.BindPipeline( info.mSortPipeline );
-                ctx.PushConstants( SortParameters{
-                    .mOutput = ctx.GetDeviceBufferAddress( info.mParticlesBuffer ),
-                    .mCount = mDrawCount,
-                    .mStage = 0,
-                    .mStride = 0,
-                    .mClear = 1,
-                } );
-                ctx.Dispatch( ( mDrawCount + 127 ) / 128, 1, 1 );
-            } );
+            graph.AddTask( FGTask::Compute( "ParticleGpu_ClearSnapshot" )
+                .Reads( info.mEmitterParameters )
+                .Writes( info.mParticlesBuffer )
+                .Executes( [this]( ComputeContext &ctx, core::Blackboard &blackboard ) {
+                    if ( !mDrawCount ) {
+                        return;
+                    }
+
+                    const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
+                    ctx.Bind( info.mSortPipeline );
+                    ctx.SetParameters( SortParameters{
+                        .mOutput = ctx.GetAddress( info.mParticlesBuffer ),
+                        .mCount = mDrawCount,
+                        .mStage = 0,
+                        .mStride = 0,
+                        .mClear = 1,
+                    } );
+                    ctx.Dispatch( ( mDrawCount + 127 ) / 128, 1, 1 );
+                } ) );
+        }
     }
 
     auto ParticleSimulationModule::RegisterSimulationPass( FrameGraph &graph ) -> void {
@@ -651,47 +642,47 @@ namespace mikoto::renderer {
             .PushShader( "ParticleSimulation_Comp.slang", FGStageType::eCompute ) );
 
         // Each emitter consumes scene ticks once, then publishes this camera's snapshot.
-        graph.RegisterPass<ParticleSimulationInfo>(
-            "ParticleGpu_Simulate",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, ParticleSimulationInfo &info ) {
-                builder.UseResource( info.mEmitterParameters, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mParticleIndices, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mTextureDescriptors, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mParticleStates, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( info.mEmitterStates, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( info.mParticlesBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                if ( !mGpuDrawCount ) {
-                    return;
-                }
+        {
+            auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
 
-                const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
+            graph.AddTask( FGTask::Compute( "ParticleGpu_Simulate" )
+                .Reads( info.mEmitterParameters )
+                .Reads( info.mParticleIndices )
+                .Reads( info.mTextureDescriptors )
+                .Writes( info.mParticleStates )
+                .Writes( info.mEmitterStates )
+                .Writes( info.mParticlesBuffer )
+                .Executes( [this]( ComputeContext &ctx, core::Blackboard &blackboard ) {
+                    if ( !mGpuDrawCount ) {
+                        return;
+                    }
 
-                struct Parameters {
-                    SPointer mStates{};
-                    SPointer mHeaders{};
-                    SPointer mEmitters{};
-                    SPointer mOutput{};
-                    SPointer mIndices{};
-                    SPointer mTextureDescriptors{};
-                    core::float4x4 mView{};
-                } params{
-                    .mStates = ctx.GetDeviceBufferAddress( info.mParticleStates ),
-                    .mHeaders = ctx.GetDeviceBufferAddress( info.mEmitterStates ),
-                    .mEmitters = ctx.GetDeviceBufferAddress( info.mEmitterParameters ),
-                    .mOutput = ctx.GetDeviceBufferAddress( info.mParticlesBuffer ),
-                    .mIndices = ctx.GetDeviceBufferAddress( info.mParticleIndices ),
-                    .mTextureDescriptors = ctx.GetDeviceBufferAddress( info.mTextureDescriptors ),
-                    .mView = mCamera->GetViewMatrix()
-                };
+                    const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
 
-                ctx.PushConstants( params );
-                ctx.BindPipeline( info.mSimulationPipeline );
+                    struct Parameters {
+                        SPointer mStates{};
+                        SPointer mHeaders{};
+                        SPointer mEmitters{};
+                        SPointer mOutput{};
+                        SPointer mIndices{};
+                        SPointer mTextureDescriptors{};
+                        core::float4x4 mView{};
+                    } params{
+                        .mStates = ctx.GetAddress( info.mParticleStates ),
+                        .mHeaders = ctx.GetAddress( info.mEmitterStates ),
+                        .mEmitters = ctx.GetAddress( info.mEmitterParameters ),
+                        .mOutput = ctx.GetAddress( info.mParticlesBuffer ),
+                        .mIndices = ctx.GetAddress( info.mParticleIndices ),
+                        .mTextureDescriptors = ctx.GetAddress( info.mTextureDescriptors ),
+                        .mView = mCamera->GetViewMatrix()
+                    };
 
-                ctx.Dispatch( kMaxGpuEmitters, 1, 1 );
-            } );
+                    ctx.SetParameters( params );
+                    ctx.Bind( info.mSimulationPipeline );
+
+                    ctx.Dispatch( kMaxGpuEmitters, 1, 1 );
+                } ) );
+        }
     }
 
     auto ParticleSimulationModule::RegisterSortPass( FrameGraph &graph ) -> void {
@@ -704,22 +695,22 @@ namespace mikoto::renderer {
                 const auto &sort{ mSortStages.emplace_back( SortStage{
                     .mName = string::Format( "ParticleGpu_Sort_{}_{}", stage, stride ),
                     .mRequiredCount = stage } ) };
-                graph.RegisterPass<ParticleSimulationInfo>(
-                    sort.mName,
-                    FGPassType::eCompute,
-                    []( FGNodeBuilder &builder, ParticleSimulationInfo &info ) {
-                        builder.UseResource( info.mParticlesBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                    },
-                    [this, stage, stride]( CommandContext &ctx, core::Blackboard &blackboard ) {
-                        const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
-                        ctx.BindPipeline( info.mSortPipeline );
-                        ctx.PushConstants( SortParameters{
-                            .mOutput = ctx.GetDeviceBufferAddress( info.mParticlesBuffer ),
-                            .mCount = mDrawCount,
-                            .mStage = stage,
-                            .mStride = stride } );
-                        ctx.Dispatch( ( mDrawCount + 127 ) / 128, 1, 1 );
-                    } );
+                {
+                    auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
+
+                    graph.AddTask( FGTask::Compute( sort.mName )
+                        .Writes( info.mParticlesBuffer )
+                        .Executes( [this, stage, stride]( ComputeContext &ctx, core::Blackboard &blackboard ) {
+                            const auto &info{ blackboard.Get<ParticleSimulationInfo>() };
+                            ctx.Bind( info.mSortPipeline );
+                            ctx.SetParameters( SortParameters{
+                                .mOutput = ctx.GetAddress( info.mParticlesBuffer ),
+                                .mCount = mDrawCount,
+                                .mStage = stage,
+                                .mStride = stride } );
+                            ctx.Dispatch( ( mDrawCount + 127 ) / 128, 1, 1 );
+                        } ) );
+                }
                 graph.DisablePass( sort.mName );
             }
         }

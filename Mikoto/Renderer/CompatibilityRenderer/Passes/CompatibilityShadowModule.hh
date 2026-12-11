@@ -11,49 +11,53 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
 #ifndef MIKOTO_RENDERER_COMPATIBILITY_RENDERER_SHADOW_MODULE_HH
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_SHADOW_MODULE_HH
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/CommandList.hh>
+#include <EASTL/string_view.h>
 
-#include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
+#include <Core/Types.hh>
+
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
 
 namespace mikoto::scene {
     class Camera;
     class World;
-}
+}// namespace mikoto::scene
 
 namespace mikoto::renderer {
+    class FrameGraph;
+    class CompatibilityEnvironmentModule;
     class CompatibilityGeometryModule;
+    struct CompatibilityTargets;
     struct SceneRenderSettings;
-    struct CompatibilityEnvironment;
 
-    /** Records a fixed-binding directional shadow map for the compatibility renderer. */
+    /** One camera-fitted directional shadow map, from the first shadow-casting sun. */
     class CompatibilityShadowModule {
     public:
-        auto Record(
-            rhi::IGpuDevice* device,
-            rhi::ICommandList* commands,
-            const scene::World& scene, const scene::Camera& camera,
-            CompatibilityGeometryModule& geometry, const CompatibilityEnvironment& environment,
-            const SceneRenderSettings& settings ) -> void;
+        static constexpr eastl::string_view kPass{ "Compatibility.Shadows" };
 
-        MKT_NODISCARD auto GetMap() const -> rhi::TextureHandle;
-        MKT_NODISCARD auto GetMatrix() const -> const core::float4x4& { return mMatrix; }
+        MKT_NODISCARD static auto GetResolution( ShadowMapQuality quality ) -> core::u32;
+
+        /** Creates the shadow targets and registers the shadow pass. */
+        auto Register( FrameGraph &graph, CompatibilityTargets &targets, const CompatibilityGeometryModule &geometry,
+            const CompatibilityEnvironmentModule &environment ) -> void;
+
+        /** Picks this frame's shadow light and fits the map; returns whether there is one. */
+        auto Prepare( const scene::World &scene, const scene::Camera &camera, core::usize casters,
+            const SceneRenderSettings &settings, core::u32 resolution ) -> bool;
+        auto Clear() -> void;
+
+        MKT_NODISCARD auto GetMatrix() const -> const core::float4x4 & { return mView.mViewProjection; }
         MKT_NODISCARD auto GetLightIndex() const -> core::u32 { return mLightIndex; }
-        MKT_NODISCARD auto GetDiagnostics() const -> const ShadowDiagnostics& { return mDiagnostics; }
+        MKT_NODISCARD auto GetDiagnostics() const -> const ShadowDiagnostics & { return mDiagnostics; }
 
     private:
-        rhi::TextureHandle mColor{};
-        rhi::TextureHandle mDepth{};
-        rhi::BufferHandle mUniform{};
-        core::float4x4 mMatrix{ 1.0f };
-        core::u32 mLightIndex{};
+        CompatibilityFrameConstants mView{};// The light's view, read by the shadow shaders.
+        core::u32 mLightIndex{};// 1-based index in the frame's lights; 0 without a shadow.
         ShadowDiagnostics mDiagnostics{};
     };
-}
+}// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_COMPATIBILITY_RENDERER_SHADOW_MODULE_HH

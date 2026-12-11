@@ -1,0 +1,90 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// =================================================
+// World systems for components the scene module owns: property keyframes,
+// particles, spatial audio, water and render-to-texture captures. SceneManager
+// registers them; scripts and video register their own from their services.
+// =================================================
+
+#ifndef MIKOTO_SCENE_SYSTEMS_SCENE_SYSTEMS_HH
+#define MIKOTO_SCENE_SYSTEMS_SCENE_SYSTEMS_HH
+
+#include <Core/Core.hh>
+
+#include <Scene/WorldSystem.hh>
+
+namespace mikoto::scene {
+
+    /** The animation phase: keyframed properties first, then the world's skeletal animators.
+     * It runs after scripts and before world matrices and physics, so ragdolls are driven
+     * from this frame's pose. Keyframe previews in Idle use the same evaluator as Play;
+     * animators run in every state unless suspended.
+     */
+    class AnimationWorldSystem final : public WorldSystem {
+    public:
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Update( WorldFrame &frame ) -> void override;
+        auto OnClear( World &world ) -> void override;
+        auto OnStateChanged( World &world, WorldState previous, WorldState next ) -> void override;
+
+    private:
+        static auto UpdateKeyframes( WorldFrame &frame ) -> void;
+    };
+
+    /** Refreshes the world's wind areas from their components and advances wind time and
+     * emitters. It runs in the animation phase, before physics steps cloth in the wind.
+     */
+    class WindSystem final : public WorldSystem {
+    public:
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Update( WorldFrame &frame ) -> void override;
+        auto OnClear( World &world ) -> void override;
+    };
+
+    /** Advances CPU emitters while playing or simulating. Renderers only read snapshots, so
+     * extra views never advance an emitter twice.
+     */
+    class ParticleSystem final : public WorldSystem {
+    public:
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Update( WorldFrame &frame ) -> void override;
+    };
+
+    /** Mixer volumes and routing, then listener and source positions. */
+    class AudioSystem final : public WorldSystem {
+    public:
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Update( WorldFrame &frame ) -> void override;
+    };
+
+    /** Advances water simulations in every state, previews included. */
+    class WaterSystem final : public WorldSystem {
+    public:
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Update( WorldFrame &frame ) -> void override;
+    };
+
+    /** Captures additional camera views once the world is synchronized. */
+    class CaptureSystem final : public WorldSystem {
+    public:
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Update( WorldFrame &frame ) -> void override;
+    };
+
+    auto RegisterSceneSystems() -> void;
+    auto UnregisterSceneSystems() -> void;
+}// namespace mikoto::scene
+
+#endif// MIKOTO_SCENE_SYSTEMS_SCENE_SYSTEMS_HH

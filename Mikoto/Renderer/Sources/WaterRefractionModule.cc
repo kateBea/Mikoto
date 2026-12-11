@@ -94,7 +94,7 @@ namespace mikoto::renderer {
     }
 
     auto WaterRefractionModule::RegisterPasses( FrameGraph &graph, GeometryShadingModule &geometry,
-        TerrainGenerationModule &terrain, GeometryCullModule &geometryManagement, core::u32 capacity ) -> void {
+        TerrainGenerationModule &terrain, core::u32 capacity ) -> void {
         auto &info{ graph.GetOrCreate<WaterRefractionInfo>() };
         if ( capacity == 0 ) {
             return;
@@ -109,10 +109,7 @@ namespace mikoto::renderer {
             WaterRefractionLayer layer{};
             layer.mWidth = info.mWidth;
             layer.mHeight = info.mHeight;
-            layer.mDrawCommands = graph.Create( FGBufferDescription{}
-                .SetName( string::Format( "WaterRefraction_Draws_{}", index ) )
-                .SetSizeBytes( sizeof( DrawIndexedIndirectCommand ) )
-                .SetUsage( rhi::BufferUsageFlagsBits::IndirectDraw | rhi::BufferUsageFlagsBits::CopyDest ) );
+            layer.mView = index;
             layer.mPlane = graph.Create( FGBufferDescription{}
                 .SetName( string::Format( "WaterRefraction_Plane_{}", index ) )
                 .SetSizeBytes( sizeof( core::float4 ) )
@@ -123,13 +120,15 @@ namespace mikoto::renderer {
                 .SetSizeBytes( sizeof( WaterRefractionFrame ) )
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
                 .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-            layer.mColor = graph.Create( FGTextureDescription{}
+            // Each capture is cleared by the mesh pass, extended by terrain and read by
+            // the water surface in the same frame, so it aliases other per-frame memory.
+            layer.mColor = graph.CreateTransient( FGTextureDescription{}
                 .SetName( string::Format( "WaterRefraction_Color_{}", index ) )
                 .SetWidth( info.mWidth )
                 .SetHeight( info.mHeight )
                 .SetFormat( rhi::Format::eRGBA16_FLOAT )
                 .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::RenderTarget ) );
-            layer.mDepth = graph.Create( FGTextureDescription{}
+            layer.mDepth = graph.CreateTransient( FGTextureDescription{}
                 .SetName( string::Format( "WaterRefraction_Depth_{}", index ) )
                 .SetWidth( info.mWidth )
                 .SetHeight( info.mHeight )
@@ -137,107 +136,78 @@ namespace mikoto::renderer {
                 .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::DepthStencilTarget ) );
             info.mLayers.push_back( layer );
         }
-        graph.RegisterPass(
-            "WaterRefraction_PrepareDraws",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &geometry{ blackboard.Get<GeometryCullModuleInfo>() };
-                // GeometryPrepareView builds this frame's packed instance IDs.
-                // Follow it before filtering and sizing each capture's draw list.
-                builder.UseResource( geometry.mUnculledIndirectBuffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( geometry.mGeometryBuffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                for ( const auto &layer: blackboard.Get<WaterRefractionInfo>().mLayers ) {
-                    builder.UseResource( layer.mDrawCommands, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-            },
-            [this, &geometryManagement]( CommandContext &context, core::Blackboard &blackboard ) {
-                auto &info{ blackboard.Get<WaterRefractionInfo>() };
-                // Match GetWaterRefractionCamera's 2x guard band. Main-camera
-                // Hi-Z cannot reject hidden underwater receivers or overscan.
-                constexpr core::f32 kGuardBand{ 2.0f };
-                auto scale{ core::float4x4{ 1 } };
-                scale[0][0] = 1.0f / kGuardBand;
-                scale[1][1] = 1.0f / kGuardBand;
-                const auto projection{ mCamera ? scale * mCamera->GetViewProjection() : core::float4x4{ 1 } };
-                constexpr core::usize kMaximumCaptureDraws{ 1'000'000 };
-                for ( core::u32 index{}; index < info.mLayers.size(); ++index ) {
-                    auto &layer{ info.mLayers[index] };
-                    layer.mDraws.clear();
-                    if ( mCamera && index < mPlanes.size() ) {
-                        core::u32 tested{};
-                        core::u32 culled{};
-                        if ( !geometryManagement.AppendViewDraws( projection, layer.mDraws,
-                            kMaximumCaptureDraws, tested, culled, nullptr,
-                            GeometryViewDrawOptions{ .mClipPlane = -mPlanes[index] } ) ) {
-                            // Capacity limits never drop submerged receivers.
-                            const auto original{ geometryManagement.GetMeshDrawCommands() };
-                            if ( !original.empty() ) {
-                                layer.mDraws.assign( original.data(), original.data() + original.size() );
-                            }
-                        }
-                    }
-                    // Replacement is CPU-only here. The following upload pass
-                    // transitions and initializes the newly allocated storage.
-                    context.EnsureBufferCapacity( layer.mDrawCommands,
-                        glm::max( layer.mDraws.size(), core::usize{ 1 } ) * sizeof( DrawIndexedIndirectCommand ) );
-                }
-            } );
-        graph.RegisterPass(
-            "WaterRefraction_UploadPlanes",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                for ( const auto &layer: blackboard.Get<WaterRefractionInfo>().mLayers ) {
-                    builder.UseResource( layer.mPlane, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                    builder.UseResource( layer.mDrawCommands, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-            },
-            [this]( CommandContext &context, core::Blackboard &blackboard ) {
+        // Each capture culls the camera draw table on the GPU: its guard-banded frustum, clipped
+        // below its water plane. Main-camera Hi-Z cannot reject hidden underwater receivers or
+        // overscan, so these views use the frustum and plane only.
+        mViews.Register( graph, "WaterRefraction_Views", capacity, GeometryDrawSet::eCamera );
+        mViews.SetViewSource( [this, capacity]( eastl::vector<GeometryCullView> &views ) {
+            // Match GetWaterRefractionCamera's 2x guard band.
+            constexpr core::f32 kGuardBand{ 2.0f };
+            auto scale{ core::float4x4{ 1 } };
+            scale[0][0] = 1.0f / kGuardBand;
+            scale[1][1] = 1.0f / kGuardBand;
+            const auto projection{ mCamera ? scale * mCamera->GetViewProjection() : core::float4x4{ 1 } };
+
+            // A disappearing plane clips all geometry until an asynchronous graph rebuild
+            // releases the unused capture.
+            for ( core::u32 index{}; index < capacity; ++index ) {
+                const auto clip{ mCamera && index < mPlanes.size() ? -mPlanes[index] : core::float4{ 0, 0, 0, -1 } };
+                views.push_back( MakeGeometryCullView( projection, 0, &clip ) );
+            }
+        } );
+        info.mViews = &mViews;
+
+        {
+            auto task{ FGTask::Transfer( "WaterRefraction_UploadPlanes" ) };
+
+            for ( const auto &layer: graph.GetData<WaterRefractionInfo>().mLayers ) {
+                task.CopyDestination( layer.mPlane );
+            }
+
+            graph.AddTask( task.Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
                 const auto &layers{ blackboard.Get<WaterRefractionInfo>().mLayers };
                 for ( core::u32 index{}; index < layers.size(); ++index ) {
                     // A disappearing plane clips all geometry until an asynchronous
                     // graph rebuild releases the unused allocation.
                     const auto plane{ index < mPlanes.size() ? mPlanes[index] : core::float4{ 0, 0, 0, 1 } };
-                    context.Copy( layers[index].mPlane, plane, 0 );
-                    const auto &layer{ layers[index] };
-                    if ( !layer.mDraws.empty() ) {
-                        context.Copy( layer.mDrawCommands, 0, layer.mDraws.data(),
-                            layer.mDraws.size() * sizeof( DrawIndexedIndirectCommand ) );
-                    }
+                    context.UploadValue( layers[index].mPlane, 0, plane );
                 }
-            } );
+            } ) );
+        }
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "WaterRefraction_PrepareFrame" )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "WaterRefractionFrame_Comp.slang", FGStageType::eCompute ) ) };
-        graph.RegisterPass(
-            "WaterRefraction_PrepareFrames",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( const auto &layer: blackboard.Get<WaterRefractionInfo>().mLayers ) {
-                    builder.UseResource( layer.mPlane, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( layer.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-            },
-            [pipeline]( CommandContext &context, core::Blackboard &blackboard ) {
+        {
+            auto task{ FGTask::Compute( "WaterRefraction_PrepareFrames" ) };
+
+            task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+
+            for ( const auto &layer: graph.GetData<WaterRefractionInfo>().mLayers ) {
+                task.Reads( layer.mPlane )
+                    .Writes( layer.mFrame );
+            }
+
+            graph.AddTask( task.Executes( [pipeline]( ComputeContext &context, core::Blackboard &blackboard ) {
                 const auto &info{ blackboard.Get<WaterRefractionInfo>() };
-                context.BindPipeline( pipeline );
+                context.Bind( pipeline );
                 struct Parameters {
                     rhi::DeviceAddress mCamera{};
                     rhi::DeviceAddress mFrame{};
                     rhi::DeviceAddress mPlane{};
                     core::uint2 mDimensions{};
                 } parameters{
-                    .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
                     .mDimensions = { info.mWidth, info.mHeight },
                 };
                 for ( const auto &layer: info.mLayers ) {
-                    parameters.mFrame = context.GetDeviceBufferAddress( layer.mFrame );
-                    parameters.mPlane = context.GetDeviceBufferAddress( layer.mPlane );
-                    context.PushConstants( parameters );
+                    parameters.mFrame = context.GetAddress( layer.mFrame );
+                    parameters.mPlane = context.GetAddress( layer.mPlane );
+                    context.SetParameters( parameters );
                     context.Dispatch( 1, 1, 1 );
                 }
-            } );
+            } ) );
+        }
         for ( core::u32 index{}; index < info.mLayers.size(); ++index ) {
             geometry.RegisterWaterRefraction( graph, info.mLayers[index], index );
             terrain.RegisterWaterRefraction( graph, info.mLayers[index], index );

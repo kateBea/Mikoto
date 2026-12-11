@@ -135,7 +135,7 @@ namespace mikoto::renderer::opengl {
     public:
         explicit PipelineLayout( const renderer::rhi::PipelineLayoutCreateDescription &desc );
 
-        MKT_NODISCARD auto GetDescription() const -> const rhi::PipelineLayoutCreateDescription&;
+        MKT_NODISCARD auto GetDescription() const -> const rhi::PipelineLayoutCreateDescription& override;
 
         MKT_NODISCARD static auto GetPushConstantBinding() -> GLuint;
     private:

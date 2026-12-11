@@ -37,6 +37,9 @@ namespace mikoto::asset {
         explicit ParticleEffect( eastl::vector<renderer::ParticleEmitterHandle> emitters );
 
         auto Serialize( YAML::Emitter& out, const filesystem::Path& effectFile = {} ) const -> void;
+
+        /** Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh. */
+        auto Save( const filesystem::Path& path ) const -> void;
         MKT_NODISCARD static auto Deserialize( const YAML::Node& node, const filesystem::Path& effectFile = {} ) -> core::Ref<ParticleEffect>;
 
         MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<renderer::ParticleEmitterHandle>&;

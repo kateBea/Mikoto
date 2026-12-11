@@ -57,11 +57,14 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     uint width;
     uint height;
     textures[parameters.mInput].GetDimensions( width, height );
+
     float4 value = parameters.mMode == 1 ? float4( 1 ) : float4( 0 );
     uint samples = 0;
 
-    // Overlap the source footprint at odd dimensions. A min-depth cell must
-    // conservatively cover its entire normalized screen region for traversal.
+    // Each output texel reduces every source texel its footprint touches,
+    // [ floor( p s ), ceil( ( p + 1 ) s ) ) with s = source / destination size, so the
+    // footprints overlap at odd dimensions. A min-depth cell must conservatively cover its
+    // entire normalized screen region for traversal; colour cells average.
     float2 scale = float2( width, height ) / float2( parameters.mWidth, parameters.mHeight );
     uint2 first = uint2( floor( float2( pixel ) * scale ) );
     uint2 last = min( uint2( ceil( float2( pixel + 1 ) * scale ) ), uint2( width, height ) );

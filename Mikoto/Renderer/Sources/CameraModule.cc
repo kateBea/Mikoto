@@ -62,22 +62,24 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         info.mCameraData = graph.Create( bufferDesc );
 
-        graph.RegisterPass(
-            "CameraInfoPass",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                if ( const auto *clouds{ b.TryGet<CloudsModuleInfo>() } ) {
-                    builder.UseResource( clouds->mFrame, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                }
-                if ( const auto *volumes{ b.TryGet<VolumeModuleInfo>() } ) {
-                    builder.UseResource( volumes->mData, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                }
-                if ( const auto *fog{ b.TryGet<FogModuleInfo>() } ) {
-                    builder.UseResource( fog->mFrame, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
+        {
+            auto task{ FGTask::Transfer( "CameraInfoPass" ) };
+
+            task.CopyDestination( graph.GetData<CameraModuleInfo>().mCameraData );
+
+            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                task.CopySource( clouds->mFrame );
+            }
+
+            if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+                task.CopySource( volumes->mData );
+            }
+
+            if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
+                task.CopySource( fog->mFrame );
+            }
+
+            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
                 const auto &data{ b.Get<CameraModuleInfo>() };
 
                 auto dimensions{ InferDimensions( mResolution ) };
@@ -92,20 +94,21 @@ namespace mikoto::renderer {
 
                 mCameraData.mGamma = mGamma;
                 mCameraData.mExposure = mExposure;
-                mCameraData.mVolumes = b.Contains<VolumeModuleInfo>() ? ctx.GetDeviceBufferAddress( b.Get<VolumeModuleInfo>().mData ) : 0;
-                mCameraData.mFogFrame = b.Contains<FogModuleInfo>() ? ctx.GetDeviceBufferAddress( b.Get<FogModuleInfo>().mFrame ) : 0;
+                mCameraData.mVolumes = b.Contains<VolumeModuleInfo>() ? ctx.GetAddress( b.Get<VolumeModuleInfo>().mData ) : 0;
+                mCameraData.mFogFrame = b.Contains<FogModuleInfo>() ? ctx.GetAddress( b.Get<FogModuleInfo>().mFrame ) : 0;
 
-                mCameraData.mClouds = b.Contains<CloudsModuleInfo>() ? ctx.GetDeviceBufferAddress( b.Get<CloudsModuleInfo>().mFrame ) : 0;
+                mCameraData.mClouds = b.Contains<CloudsModuleInfo>() ? ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ) : 0;
                 mCameraData.mAtmosphere = 0;
                 if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
                     // Surface passes consume these bindings after the LUT bake.
-                    mCameraData.mAtmosphere = ctx.GetDeviceBufferAddress( atmosphere->mParameters );
-                    mCameraData.mAtmosphereTransmittance = ctx.PushSRV( atmosphere->mTransmittance );
-                    mCameraData.mAtmosphereSampler = ctx.PushSampler( atmosphere->mSampler );
+                    mCameraData.mAtmosphere = ctx.GetAddress( atmosphere->mParameters );
+                    mCameraData.mAtmosphereTransmittance = ctx.GetSRV( atmosphere->mTransmittance );
+                    mCameraData.mAtmosphereSampler = ctx.GetSampler( atmosphere->mSampler );
                 }
 
-                ctx.Copy( data.mCameraData, mCameraData, 0 );
-            } );
+                ctx.UploadValue( data.mCameraData, 0, mCameraData );
+            } ) );
+        }
     }
 
     auto CameraModule::SetVisualizeCascades( bool enabled ) -> void {

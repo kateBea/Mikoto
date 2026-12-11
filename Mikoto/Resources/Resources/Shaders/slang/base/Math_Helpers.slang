@@ -12,57 +12,49 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// ============================================================================
-// Constants
-// ============================================================================
-
 // GGX/Fresnel math and matrix utilities used by surface and environment shading. Inputs are
 // normalized directions and the roughness convention selected by each caller.
 
 #pragma once
 
-static const float2 invAtan = float2( 0.1591f, 0.3183f );
+static const float2 invAtan = float2( 0.1591f, 0.3183f );// ( 1 / 2 pi, 1 / pi ) for equirectangular lookups.
 static const float PI_Value = 3.1415926535897932384626433832795;
 static const float EPSILON = 1.19e-07;
 
-// ============================================================================
-// PBR Math foundation
-// ============================================================================
-// Normal Distribution Function (D) - GGX/Trowbridge-Reitz Distribution
-// Describes the statistical distribution of microfacet orientations
+// GGX / Trowbridge-Reitz normal distribution, with alpha = roughness^2 for perceptual linearity:
+//
+//   D( h ) = alpha^2 / ( pi ( ( n.h )^2 ( alpha^2 - 1 ) + 1 )^2 )
 float DistributionGGX( float NdotH, float roughness ) {
-    float a = roughness * roughness;// Remapping for more perceptual linearity
+    float a = roughness * roughness;
     float a2 = a * a;
     float NdotH2 = NdotH * NdotH;
 
-    float nom = a2;// Numerator: concentration factor
-    float denom = ( NdotH2 * ( a2 - 1.0 ) + 1.0 );
-    denom = PI_Value * denom * denom;// Normalization factor
+    float denom = NdotH2 * ( a2 - 1.0 ) + 1.0;
+    denom = PI_Value * denom * denom;
 
-    return nom / denom;// Normalized distribution
+    return a2 / denom;
 }
 
-// Geometry Function (G) - Smith's method with Schlick-GGX approximation
-// Models self-shadowing and masking between microfacets
+// Smith masking-shadowing with the Schlick-GGX approximation, remapped for direct lighting:
+//
+//   k = ( roughness + 1 )^2 / 8,   G1( x ) = x / ( x ( 1 - k ) + k ),   G = G1( n.v ) G1( n.l )
 float GeometrySmith( float NdotV, float NdotL, float roughness ) {
     float r = roughness + 1.0;
-    float k = ( r * r ) / 8.0;// Direct lighting remapping
+    float k = ( r * r ) / 8.0;
 
-    // Geometry obstruction from view direction (masking)
-    float ggx1 = NdotV / ( NdotV * ( 1.0 - k ) + k );
-    // Geometry obstruction from light direction (shadowing)
-    float ggx2 = NdotL / ( NdotL * ( 1.0 - k ) + k );
+    float masking = NdotV / ( NdotV * ( 1.0 - k ) + k );
+    float shadowing = NdotL / ( NdotL * ( 1.0 - k ) + k );
 
-    return ggx1 * ggx2;// Combined masking-shadowing
+    return masking * shadowing;
 }
 
-// Fresnel Reflectance (F) - Schlick's approximation
-// Models how reflectance changes with viewing angle
-// Clamped to avoid precision errors
+// Schlick's Fresnel approximation: F = F0 + ( 1 - F0 ) ( 1 - cos theta )^5.
+// The cosine is clamped to avoid precision errors past grazing.
 float3 FresnelSchlick( float cosTheta, float3 F0 ) {
     return F0 + ( 1.0 - F0 ) * pow( clamp( 1.0 - cosTheta, 0.0, 1.0 ), 5.0 );
 }
 
+// The upper-left 3x3 of m with translation removed, for view rotations of a skybox.
 float4x4 RemoveTranslation( float4x4 m ) {
     float3x3 r = float3x3( m[0].xyz, m[1].xyz, m[2].xyz );
 

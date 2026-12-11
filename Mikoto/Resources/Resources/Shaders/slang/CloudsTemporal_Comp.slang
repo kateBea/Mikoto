@@ -22,10 +22,32 @@
 // A 3x3 current-frame neighborhood bounds reprojected cloud history.
 static const int kCloudHistoryClampRadius = 1;
 
+// The group's neighborhood is loaded once into groupshared memory: two RGBA32F
+// images times nine taps per pixel otherwise dominate this bandwidth-bound pass.
+static const uint kCloudTileWidth = kImageGroupWidth + 2 * kCloudHistoryClampRadius;
+static const uint kCloudTileHeight = kImageGroupHeight + 2 * kCloudHistoryClampRadius;
+static const uint kCloudTileTexels = kCloudTileWidth * kCloudTileHeight;
+
+groupshared float3 gCloudRadiance[kCloudTileTexels];
+groupshared float3 gCloudTransmittance[kCloudTileTexels];
+
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
-void main( uint3 thread : SV_DispatchThreadID ) {
+void main( uint3 thread : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 groupThread : SV_GroupThreadID, uint groupIndex : SV_GroupIndex ) {
     CloudsFrameData frame = LoadBufferValue<CloudsFrameData>( parameters.mFrame, 0 );
+
+    // Edge texels clamp to the image, exactly like the per-tap clamp they replace.
+    const int2 tileOrigin = int2( group.xy * uint2( kImageGroupWidth, kImageGroupHeight ) ) - kCloudHistoryClampRadius;
+    const int2 lastTexel = int2( frame.mScreen.zw ) - 1;
+
+    for ( uint index = groupIndex; index < kCloudTileTexels; index += kImageGroupWidth * kImageGroupHeight ) {
+        int2 texel = clamp( tileOrigin + int2( index % kCloudTileWidth, index / kCloudTileWidth ), int2( 0 ), lastTexel );
+        gCloudRadiance[index] = cloudImages[parameters.mInput].Load( int3( texel, 0 ) ).rgb;
+        gCloudTransmittance[index] = cloudImages[parameters.mInputMetadata].Load( int3( texel, 0 ) ).rgb;
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
     uint2 pixel = thread.xy;
     if ( any( pixel >= uint2( frame.mScreen.zw ) ) ) {
         return;
@@ -74,9 +96,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
                 float3 maximumTransmittance = transmittance.rgb;
                 for ( int y = -kCloudHistoryClampRadius; y <= kCloudHistoryClampRadius; ++y ) {
                     for ( int x = -kCloudHistoryClampRadius; x <= kCloudHistoryClampRadius; ++x ) {
-                        int2 neighbor = clamp( int2( pixel ) + int2( x, y ), int2( 0 ), int2( frame.mScreen.zw ) - 1 );
-                        float3 sample = cloudImages[parameters.mInput].Load( int3( neighbor, 0 ) ).rgb;
-                        float3 sampleTransmittance = cloudImages[parameters.mInputMetadata].Load( int3( neighbor, 0 ) ).rgb;
+                        uint2 tap = uint2( int2( groupThread.xy ) + int2( x, y ) + kCloudHistoryClampRadius );
+                        uint tapIndex = tap.y * kCloudTileWidth + tap.x;
+                        float3 sample = gCloudRadiance[tapIndex];
+                        float3 sampleTransmittance = gCloudTransmittance[tapIndex];
                         minimumRadiance = min( minimumRadiance, sample );
                         maximumRadiance = max( maximumRadiance, sample );
                         minimumTransmittance = min( minimumTransmittance, sampleTransmittance );

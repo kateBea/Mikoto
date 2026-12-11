@@ -44,8 +44,14 @@ struct DirectionalShadowMapInfo {
 // Helpers
 // ============================================================================
 
+// Normal mapping without stored tangents: a cotangent frame from screen derivatives
+// of position q and texture coordinate st,
+//
+//   T = normalize( dq/dx * dst/dy.y - dq/dy * dst/dx.y ),   B = -normalize( N x T )
+//   n = normalize( [ T B N ] ( 2 tex - 1 ) )
+//
+// Ref: Schüler, "Normal Mapping Without Precomputed Tangents", http://www.thetenthplanet.de/archives/1180
 float3 GetNormalFromMap( Sampler2D normalMap, float2 uv, float3 inNormal, float3 worldPos, float normalScale = 1.0 ) {
-    // Perturb normal, see http://www.thetenthplanet.de/archives/1180
     float3 tangentNormal = normalMap.Sample( uv ).xyz * 2.0 - 1.0;
 
     float3 q1 = ddx( worldPos );
@@ -80,6 +86,21 @@ float3 GetNormalFromMap( Texture2D normalMap, SamplerState normalMapSampler, flo
     return normalize( mul( tangentNormal, TBN ) );
 }
 
+// GetNormalFromMap with explicit derivatives (SampleGrad and an analytic
+// cotangent frame), for passes without helper lanes such as compute resolves.
+float3 GetNormalFromMapGrad( Texture2D normalMap, SamplerState normalMapSampler, float2 uv, float2 uvDx, float2 uvDy,
+                             float3 inNormal, float3 positionDx, float3 positionDy, float normalScale = 1.0 ) {
+    float3 tangentNormal = normalMap.SampleGrad( normalMapSampler, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
+    tangentNormal.xy *= normalScale;
+
+    float3 N = normalize( inNormal );
+    float3 T = normalize( positionDx * uvDy.y - positionDy * uvDx.y );
+    float3 B = -normalize( cross( N, T ) );
+    float3x3 TBN = float3x3( T, B, N );
+
+    return normalize( mul( tangentNormal, TBN ) );
+}
+
 // Cotangent frame for the coat's own UV set, independent of the base normal.
 // Degenerate UVs leave the geometric normal unchanged (also used by previews).
 float3 GetClearCoatNormalFromMap( Texture2D normalMap, SamplerState mapSampler,
@@ -103,39 +124,46 @@ float3 GetClearCoatNormalFromMap( Texture2D normalMap, SamplerState mapSampler,
     return dot( result, result ) > 1e-12 ? normalize( result ) : n;
 }
 
+// GetClearCoatNormalFromMap with explicit derivatives, for compute shading.
+float3 GetClearCoatNormalFromMapGrad( Texture2D normalMap, SamplerState mapSampler, float2 uv, float2 uvDx, float2 uvDy,
+                                      float3 inNormal, float3 positionDx, float3 positionDy, float scale ) {
+    float3 n = normalize( inNormal );
+    float3 dp2perp = cross( positionDy, n );
+    float3 dp1perp = cross( n, positionDx );
+    float3 tangent = dp2perp * uvDx.x + dp1perp * uvDy.x;
+    float3 bitangent = dp2perp * uvDx.y + dp1perp * uvDy.y;
+    float lengthSquared = max( dot( tangent, tangent ), dot( bitangent, bitangent ) );
+    float3 mapped = normalMap.SampleGrad( mapSampler, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
+    mapped.xy *= scale;
+    if ( lengthSquared <= 1e-12 || scale == 0 ) {
+        return n;
+    }
+    float3 result = ( tangent * mapped.x + bitangent * mapped.y ) * rsqrt( lengthSquared ) + n * mapped.z;
+    return dot( result, result ) > 1e-12 ? normalize( result ) : n;
+}
+
+// View distance from a [0, 1] perspective depth (n = near, f = far):
+//   z_ndc = 2 d - 1,   z_view = 2 n f / ( f + n - z_ndc ( f - n ) )
 float LinearDepth( float depth, float2 planes ) {
     float z = depth * 2.0 - 1.0;
 
     return ( 2.0 * planes.x * planes.y ) / ( planes.y + planes.x - z * ( planes.y - planes.x ) );
 }
 
+// glTF emission: L_e = emissiveFactor * emissiveTexture * emissiveStrength.
 float3 CalculateEmissive( float3 emissiveFactors, float emissiveIntensity, int emissionIndex, Sampler2D emissiveMap,
                           float2 uv ) {
-    // base emissive color
-    float3 emissive = emissiveFactors;
-
-    // emissive texture defaults to white
-    float3 emissiveTex = float3( 1.0, 1.0, 1.0 );
-
-    // if emissive texture present, multiply it in
-    emissiveTex = emissiveMap.Sample( uv ).rgb;
-
-    // multiply by color and intensity
-    return emissive * emissiveTex * emissiveIntensity;
+    return emissiveFactors * emissiveMap.Sample( uv ).rgb * emissiveIntensity;
 }
 
+// Emission without a texture (the texture term is white).
 float3 CalculateEmissive( float3 emissiveFactors, float emissiveIntensity, int emissionIndex, float2 uv ) {
-    // base emissive color
-    float3 emissive = emissiveFactors;
-
-    // emissive texture defaults to white
-    float3 emissiveTex = float3( 1.0, 1.0, 1.0 );
-
-    // multiply by color and intensity
-    return emissive * emissiveTex * emissiveIntensity;
+    return emissiveFactors * emissiveIntensity;
 }
 
-// Based omn http://byteblacksmith.com/improvements-to-the-canonical-one-liner-glsl-rand-for-opengl-es-2-0/
+// Hash of a 2D coordinate: frac( sin( dot( co, ( 12.9898, 78.233 ) ) ) * 43758.5453 ), with the
+// dot product wrapped by fmod to keep sin's argument small (precision on mobile GPUs).
+// Ref: http://byteblacksmith.com/improvements-to-the-canonical-one-liner-glsl-rand-for-opengl-es-2-0/
 float Random( float2 co ) {
     const float a = 12.9898;
     const float b = 78.233;
@@ -146,8 +174,10 @@ float Random( float2 co ) {
     return frac( sin( sn ) * c );
 }
 
+// i-th of N Hammersley points: ( i / N, radical inverse base 2 of i ). The radical inverse
+// mirrors the bits of i about the binary point (swap halves, then bytes, nibbles, pairs, bits).
+// Ref: http://holger.dammertz.org/stuff/notes_HammersleyOnHemisphere.html
 float2 Hammersley2D( uint i, uint N ) {
-    // Radical inverse based on http://holger.dammertz.org/stuff/notes_HammersleyOnHemisphere.html
     uint bits = ( i << 16 ) | ( i >> 16 );
     bits = ( ( bits & 0x55555555u ) << 1 ) | ( ( bits & 0xAAAAAAAAu ) >> 1 );
     bits = ( ( bits & 0x33333333u ) << 2 ) | ( ( bits & 0xCCCCCCCCu ) >> 2 );
@@ -158,9 +188,14 @@ float2 Hammersley2D( uint i, uint N ) {
     return float2( float( i ) / float( N ), rdi );
 }
 
-// Based on http://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_slides.pdf
+// GGX half-vector importance sampling (Karis 2013), alpha = roughness^2:
+//
+//   phi       = 2 pi Xi.x
+//   cos theta = sqrt( ( 1 - Xi.y ) / ( 1 + ( alpha^2 - 1 ) Xi.y ) )
+//
+// The azimuth gets a small per-normal jitter to break up banding in prefiltering.
+// Ref: http://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_slides.pdf
 float3 ImportanceSample_GGX( float2 Xi, float roughness, float3 normal ) {
-    // Maps a 2D point to a hemisphere with spread based on roughness
     float alpha = roughness * roughness;
     float phi = 2.0 * PI_Value * Xi.x + Random( normal.xz ) * 0.1;
     float cosTheta = sqrt( ( 1.0 - Xi.y ) / ( 1.0 + ( alpha * alpha - 1.0 ) * Xi.y ) );
@@ -177,6 +212,7 @@ float3 ImportanceSample_GGX( float2 Xi, float roughness, float3 normal ) {
     return normalize( tangentX * H.x + tangentY * H.y + normal * H.z );
 }
 
+// Equirectangular lookup: u = atan2( z, x ) / 2 pi + 1/2, v = asin( y ) / pi + 1/2.
 float2 SampleSphericalMap( float3 v ) {
     float2 uv = float2( atan2( v.z, v.x ), asin( v.y ) );
     uv *= invAtan;
@@ -184,6 +220,8 @@ float2 SampleSphericalMap( float3 v ) {
     return uv;
 }
 
+// Split-sum specular radiance: the prefiltered cube's mip is linear in roughness,
+// lod = roughness * maxLod, with explicit trilinear blending between the two mips.
 float3 PrefilteredReflection( SamplerCube prefilteredEnv, float3 R, float roughness, float maxReflectionLOD ) {
     float lod = roughness * maxReflectionLOD;
     float lodFloor = floor( lod );
@@ -195,6 +233,7 @@ float3 PrefilteredReflection( SamplerCube prefilteredEnv, float3 R, float roughn
     return lerp( a, b, lod - lodFloor );
 }
 
+// GGX distribution, a = roughness^2: D = a^2 / ( pi ( (n.h)^2 ( a^2 - 1 ) + 1 )^2 ).
 float DistributionGGX( float3 N, float3 H, float roughness ) {
     float a = roughness * roughness;
     float a2 = a * a;
@@ -208,10 +247,15 @@ float DistributionGGX( float3 N, float3 H, float roughness ) {
     return a2 / denom;
 }
 
+// Roughness-aware Schlick Fresnel for ambient light (Lagarde):
+//   F = F0 + ( max( 1 - roughness, F0 ) - F0 )( 1 - cos )^5
+// Rough surfaces lose the grazing Fresnel peak they would average out over the lobe.
 float3 F_SchlickR( float cosTheta, float3 F0, float roughness ) {
     return F0 + ( max( float3( 1.0 - roughness ), F0 ) - F0 ) * pow( 1.0 - cosTheta, 5.0 );
 }
 
+// Schlick-GGX masking for direct lighting (Karis 2013): k = ( roughness + 1 )^2 / 8,
+//   G1( n.v ) = (n.v) / ( (n.v)( 1 - k ) + k )
 float GeometrySchlickGGX( float NdotV, float roughness ) {
     float r = ( roughness + 1.0 );
     float k = ( r * r ) / 8.0;
@@ -222,6 +266,7 @@ float GeometrySchlickGGX( float NdotV, float roughness ) {
     return nom / denom;
 }
 
+// Separable Smith: G = G1( n.v ) G1( n.l ).
 float GeometrySmith( float3 N, float3 V, float3 L, float roughness ) {
     float NdotV = max( dot( N, V ), 0.0 );
     float NdotL = max( dot( N, L ), 0.0 );
@@ -231,10 +276,13 @@ float GeometrySmith( float3 N, float3 V, float3 L, float roughness ) {
     return ggx1 * ggx2;
 }
 
+// Physical point-light falloff: 1 / d^2.
 float ComputeAttenuation( float distance ) {
     return 1.0 / ( distance * distance );
 }
 
+// Windowed inverse-square falloff that reaches zero at the light's radius (Karis 2013):
+//   attenuation = saturate( 1 - ( d / r )^4 )^2 / ( d^2 + 1 )
 float ComputeAttenuation( float distance, float radius ) {
     float x = distance / radius;
     float s = max( 1.0 - pow( x, 4.0 ), 0.0 );

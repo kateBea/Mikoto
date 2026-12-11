@@ -16,6 +16,8 @@
 #include <fstream>
 #include <tuple>
 
+#include <EASTL/algorithm.h>
+
 #include <glm/glm.hpp>
 #include <glm/gtx/compatibility.hpp>
 
@@ -570,6 +572,7 @@ namespace mikoto::project {
         out << YAML::Key << "CompressTextures" << YAML::Value << mCompressTextures;
         out << YAML::Key << "AutoSave" << YAML::Value << mIsAutoSaveEnabled;
         out << YAML::Key << "AutoSaveIntervalMs" << YAML::Value << mAutoSaveInterval;
+        out << YAML::Key << "PhysicsStepRate" << YAML::Value << mPhysicsStepRate;
 
         if ( const auto *camera{ dynamic_cast<const scene::SceneCamera *>( mMainCamera ) } ) {
             out << YAML::Key << "EditorCamera" << YAML::Value << SerializeCameraSettings( *camera, mCurrentScene.GetPtr() );
@@ -627,6 +630,7 @@ namespace mikoto::project {
         loaded.mCompressTextures = document["CompressTextures"] ? document["CompressTextures"].as<bool>() : false;
         loaded.mIsAutoSaveEnabled = document["AutoSave"].as<bool>( false );
         loaded.SetAutoSaveInterval( document["AutoSaveIntervalMs"].as<core::f32>( 2000 ) );
+        loaded.SetPhysicsStepRate( document["PhysicsStepRate"].as<core::u32>( physics::kDefaultFixedStepRate ) );
         loaded.mSceneRendererSettings = ReadRendererSettings( document["Renderer"] );
 
         // Commit only validated fields, so a
@@ -640,6 +644,7 @@ namespace mikoto::project {
         project.mCompressTextures = loaded.mCompressTextures;
         project.mIsAutoSaveEnabled = loaded.mIsAutoSaveEnabled;
         project.mAutoSaveInterval = loaded.mAutoSaveInterval;
+        project.mPhysicsStepRate = loaded.mPhysicsStepRate;
         project.mSceneRendererSettings = loaded.mSceneRendererSettings;
 
         BumpRevision();
@@ -696,6 +701,20 @@ namespace mikoto::project {
             mAutoSaveInterval = milliseconds;
             BumpRevision();
         }
+    }
+
+    auto Project::SetPhysicsStepRate( const core::u32 stepsPerSecond ) -> void {
+        MKT_BEGIN_PROFILER();
+        const auto rate{ eastl::clamp( stepsPerSecond, physics::kMinFixedStepRate, physics::kMaxFixedStepRate ) };
+
+        if ( mPhysicsStepRate != rate ) {
+            mPhysicsStepRate = rate;
+            BumpRevision();
+        }
+    }
+
+    auto Project::GetPhysicsStepRate() const -> core::u32 {
+        return mPhysicsStepRate;
     }
 
     auto Project::SetEnableSaveInterval( bool enable ) -> void {
@@ -852,6 +871,9 @@ namespace mikoto::project {
 
     auto Project::SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void {
         settings.Sanitize();
+
+        // View options belong to one view ( overlays, output selection ), not to the project.
+        settings.mView = {};
         // Compare the fields written by WriteRendererSettings, excluding transient
         // renderer diagnostics. Reapplying unchanged settings must not dirty a project.
         const auto persistentFields{ []( const renderer::SceneRenderSettings &value ) {

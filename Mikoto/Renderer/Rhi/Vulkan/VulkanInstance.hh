@@ -82,6 +82,10 @@ namespace mikoto::renderer::vulkan {
 
         MKT_NODISCARD auto HasQueueSupport( rhi::QueueOpSupportFlags ops ) const -> bool;
         MKT_NODISCARD auto GetQueueWithSupport( rhi::QueueOpSupportFlags ops ) const -> const VulkanQueueData*;
+
+        // Prefers a family supporting @p ops without @p excluded (e.g. async compute
+        // without graphics); falls back to GetQueueWithSupport( ops ).
+        MKT_NODISCARD auto GetDedicatedQueueWithSupport( rhi::QueueOpSupportFlags ops, rhi::QueueOpSupportFlags excluded ) const -> const VulkanQueueData*;
     };
 
     struct InstanceBuilder;

@@ -109,7 +109,9 @@ namespace mikoto::editor {
             eTextMaterial,
             eSkyboxMaterial,
             ePostProcessMaterial,
-            eVolumeMaterial
+            eVolumeMaterial,
+            eMaterialFunction,
+            eParameterCollection,
         };
 
     private:

@@ -52,7 +52,9 @@
 #include <Panels/ContentBrowserPanel.hh>
 
 #include <Application/AnimationAssignment.hh>
-#include <Layers/EditorLayer.hh>
+#include <Application/MaterialFunctionFile.hh>
+#include <Application/ParameterCollectionFile.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
 
@@ -1033,30 +1035,32 @@ namespace mikoto::editor {
             mikoto::imgui::widget::ItemTooltip( "%s", entry.mPath.GetC_Str() );
 
             if ( scriptGraph && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                mEditorState->mEditScriptGraphPath = entry.mPath;
-                mEditorState->mRequestScriptGraph = true;
+                mEditorState->mOpen.mScriptGraph.Request( entry.mPath );
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_Material && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 try {
-                    if ( auto material{ asset::AssetRegistryService::Get()->LoadAsset<asset::Material>( entry.mPath ) } ) {
-                        mEditorState->mEditMaterial = eastl::move( material );
-                        mEditorState->mRequestMaterialEditor = true;
+                    if ( auto material{ asset::AssetRegistryService::Get()->LoadNow<asset::Material>( entry.mPath ).Get() } ) {
+                        mEditorState->mOpen.mMaterial.Request( eastl::move( material ) );
                     }
                 } catch ( const std::exception& error ) {
                     MKT_CORE_LOGGER_ERROR( "Cannot open material '{}': {}", entry.mPath.GetC_Str(), error.what() );
                 }
             }
+            else if ( entry.mType == filesystem::FileType::eMikoto_MaterialFunction && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mMaterialFunction.Request( entry.mPath );
+            }
+            else if ( entry.mType == filesystem::FileType::eMikoto_ParameterCollection && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mParameterCollection.Request( entry.mPath );
+            }
             else if ( audio && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                mEditorState->mPreviewAudio = asset::AssetRef<asset::AudioClip>{ entry.mPath };
-                mEditorState->mRequestAudioPanel = true;
+                mEditorState->mOpen.mAudio.Request( asset::AssetRef<asset::AudioClip>{ entry.mPath } );
             }
             else if ( ( animationSource || entry.mType == filesystem::FileType::eMikoto_Animation ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                mEditorState->mBrowseAnimation = entry.mPath;
-                mEditorState->mRequestAnimationsBrowser = true;
+                mEditorState->mOpen.mAnimation.Request( entry.mPath );
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_Particle && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                if ( mEditorState->mOpenParticle ) {
-                    mEditorState->mOpenParticle( entry.mPath );
+                if ( mEditorState->mCommands.mOpenParticle ) {
+                    mEditorState->mCommands.mOpenParticle( entry.mPath );
                 }
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_Prefab && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
@@ -1071,13 +1075,13 @@ namespace mikoto::editor {
                 }
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_Scene && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                if ( mEditorState->mOpenScene ) {
-                    mEditorState->mOpenScene( entry.mPath );
+                if ( mEditorState->mCommands.mOpenScene ) {
+                    mEditorState->mCommands.mOpenScene( entry.mPath );
                 }
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_Project && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                if ( mEditorState->mOpenProject ) {
-                    mEditorState->mOpenProject( entry.mPath );
+                if ( mEditorState->mCommands.mOpenProject ) {
+                    mEditorState->mCommands.mOpenProject( entry.mPath );
                 }
             }
         }
@@ -1196,6 +1200,10 @@ namespace mikoto::editor {
                 return ".cs";
             case NewFileType::eNative:
                 return ".cpp";
+            case NewFileType::eMaterialFunction:
+                return ".mfunc";
+            case NewFileType::eParameterCollection:
+                return ".mpc";
             default:
                 return ".mktmtl";
         }
@@ -1221,6 +1229,9 @@ namespace mikoto::editor {
             fileItem( MKT_LOC( "content_browser_text_material" ).c_str(), NewFileType::eTextMaterial );
             fileItem( MKT_LOC( "content_browser_skybox_material" ).c_str(), NewFileType::eSkyboxMaterial );
             fileItem( MKT_LOC( "content_browser_color_grading_material" ).c_str(), NewFileType::ePostProcessMaterial );
+            ImGui::Separator();
+            fileItem( imgui::widget::LocalizedLabel( "content_browser_material_function", "Material function" ).c_str(), NewFileType::eMaterialFunction );
+            fileItem( imgui::widget::LocalizedLabel( "content_browser_parameter_collection", "Parameter collection" ).c_str(), NewFileType::eParameterCollection );
             ImGui::EndMenu();
         }
 
@@ -1296,6 +1307,12 @@ namespace mikoto::editor {
                 case NewFileType::ePostProcessMaterial:
                     baseName = "NewColorGradingMaterial";
                     break;
+                case NewFileType::eMaterialFunction:
+                    baseName = "NewMaterialFunction";
+                    break;
+                case NewFileType::eParameterCollection:
+                    baseName = "NewParameterCollection";
+                    break;
                 default:
                     break;
             }
@@ -1346,8 +1363,7 @@ namespace mikoto::editor {
                 // identified animation-only files, and also supports clips in models.
                 if ( mSelectedItem.IsFile() && asset::IsFileModel( mSelectedItem ) ) {
                     if ( ImGui::MenuItem( ICON_MD_DIRECTIONS_RUN " Import animation..." ) ) {
-                        mEditorState->mBrowseAnimation = mSelectedItem;
-                        mEditorState->mRequestAnimationsBrowser = true;
+                        mEditorState->mOpen.mAnimation.Request( mSelectedItem );
                     }
                 }
 
@@ -1458,6 +1474,16 @@ namespace mikoto::editor {
 
                     case NewFileType::ePostProcessMaterial: {
                         material::PostProcessMaterial{ assetPath.GetStem() }.Serialize( assetPath );
+                        break;
+                    }
+
+                    case NewFileType::eMaterialFunction: {
+                        ( void )WriteMaterialFunction( material::graph::MaterialDocument::CreateFunction(), assetPath );
+                        break;
+                    }
+
+                    case NewFileType::eParameterCollection: {
+                        ( void )WriteParameterCollection( material::graph::ParameterCollection{}, assetPath );
                         break;
                     }
 

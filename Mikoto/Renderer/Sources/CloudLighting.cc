@@ -23,7 +23,8 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
@@ -35,9 +36,8 @@ namespace mikoto::renderer {
 
     static constexpr u32 kCloudSunMapSize{ 1024 };
     static constexpr u32 kCloudLocalMapSize{ 256 };
-    static constexpr u32 kCloudShadowCommandCapacity{ 262144 };
 
-    auto CloudsModule::SetGeometryManager( GeometryCullModule &geometry ) -> void {
+    auto CloudsModule::SetGeometryManager( GeometryModule &geometry ) -> void {
         mGeometryManagement = &geometry;
     }
 
@@ -183,8 +183,14 @@ namespace mikoto::renderer {
         mFrame.mLightingControl.w = as<u32>( mInteractions.size() );
     }
 
+    // Frames a mesh-shadow map is reused before it is redrawn, for moving casters.
+    static constexpr core::u32 kCloudMeshShadowRefreshFrames{ 8 };
+
     auto CloudsModule::RegisterMeshLighting( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<CloudsModuleInfo>() };
+
+        // New graph textures hold no depth yet.
+        mShadowCache.assign( ( mCapacity + kMaxCloudLocalLights ) * 6, ShadowCacheEntry{} );
         const auto buffer{ [&]( cstr name, usize size, bool indirect = false ) {
             return graph.Create( FGBufferDescription{}
                 .SetName( name )
@@ -195,7 +201,6 @@ namespace mikoto::renderer {
         } };
         info.mLocalLights = buffer( "Clouds_LocalLights", kMaxCloudLocalLights * sizeof( CloudLocalLight ) );
         info.mMeshShadows = buffer( "Clouds_MeshShadows", ( mCapacity + kMaxCloudLocalLights ) * sizeof( CloudMeshShadow ) );
-        info.mShadowCommands = buffer( "Clouds_ShadowCommands", kCloudShadowCommandCapacity * sizeof( DrawIndexedIndirectCommand ), true );
         info.mBolts = buffer( "Clouds_Bolts", kMaxCloudBoltSegments * sizeof( CloudBoltSegment ) );
         const auto map{ [&]( const eastl::string &name, u32 size ) {
             return graph.Create( FGTextureDescription{}
@@ -213,124 +218,125 @@ namespace mikoto::renderer {
                 info.mLocalMaps[i][face] = map( string::Format( "Clouds_LocalMesh_{}_{}", i, face ), kCloudLocalMapSize );
             }
         }
-        graph.RegisterPass(
-            "Pass_Clouds_LightUpload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &info{ b.Get<CloudsModuleInfo>() };
-                for ( const auto handle: { info.mFrame, info.mLocalLights, info.mMeshShadows, info.mShadowCommands, info.mBolts } ) {
-                    builder.UseResource( handle, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-                // Caster culling uses the same up-to-date poses and instance bounds as raster geometry.
-                builder.UseResource( b.Get<GeometryCullModuleInfo>().mUnculledIndirectBuffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext &ctx, Blackboard &b ) {
-                UploadMeshLighting( ctx, b );
-            } );
+        {
+            const auto &info{ graph.GetData<CloudsModuleInfo>() };
 
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_MeshShadowPipeline" )
-            .SetPipelineType( PipelineType::eGraphics )
-            .SetTopology( PrimitiveTopology::eTriangleList )
-            .SetCullMode( CullMode::eNone )
-            .SetDepthTest( true )
-            .SetDepthWrite( true )
-            .SetDepthFormat( Format::eD32 )
-            .SetBlendEnable( false )
-            .PushShader( "DirLightShadows_Vert.slang", FGStageType::eVertex )
-            .PushShader( "DirLightShadows_Frag.slang", FGStageType::ePixel ) ) };
-        graph.RegisterPass(
-            "Pass_Clouds_MeshShadows",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &info{ b.Get<CloudsModuleInfo>() };
-                const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
-                for ( u32 i{}; i < mCapacity; ++i ) {
-                    builder.UseResource( info.mSunMaps[i], FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
+            auto task{ FGTask::Transfer( "Pass_Clouds_LightUpload" ) };
+
+            for ( const auto handle: { info.mFrame, info.mLocalLights, info.mMeshShadows, info.mBolts } ) {
+                task.CopyDestination( handle );
+            }
+
+            graph.AddTask( task.Executes( [this]( TransferContext &ctx, Blackboard &b ) {
+                UploadMeshLighting( ctx, b );
+            } ) );
+        }
+
+        // Every redrawn map is a view of one GPU caster cull; UploadMeshLighting picks the views.
+        mCasters.Register( graph, "Clouds_Casters", mCapacity + kMaxCloudLocalLights * 6, GeometryDrawSet::eLight,
+            graph.GetData<CloudsModuleInfo>().mMeshShadows );
+        mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
+            views.assign( mCasterViews.begin(), mCasterViews.end() );
+        } );
+
+        // Sun maps store projected z, so they need no SV_Depth export and keep early depth.
+        const auto pipelines{ CreateShadowCasterPipelines( graph, "Clouds_MeshShadow" ) };
+        {
+            const auto &info{ graph.GetData<CloudsModuleInfo>() };
+            const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+
+            auto task{ FGTask::Raster( "Pass_Clouds_MeshShadows" ) };
+
+            for ( u32 i{}; i < mCapacity; ++i ) {
+                task.DepthAttachment( info.mSunMaps[i] );
+            }
+
+            for ( const auto &faces: info.mLocalMaps ) {
+                for ( const auto handle: faces ) {
+                    task.DepthAttachment( handle );
                 }
-                for ( const auto &faces: info.mLocalMaps ) {
-                    for ( const auto handle: faces ) {
-                        builder.UseResource( handle, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                    }
-                }
-                builder.UseResource( info.mMeshShadows, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                for ( const auto handle: { info.mShadowCommands, geometry.mUnculledIndirectBuffer } ) {
-                    builder.UseResource( handle, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                builder.UseResource( geometry.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
-                for ( const auto handle: { geometry.mGeometryBuffer,
-                          geometry.mSkinningBuffer, geometry.mSkinningCacheBuffer, geometry.mAttributeBuffer } ) {
-                    builder.UseResource( handle, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( geometry.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-            },
-            [this, pipeline]( CommandContext &ctx, Blackboard &b ) {
+            }
+
+            task.Reads( FGPipelineStage::eVertexShader, info.mMeshShadows )
+                .IndexBuffer( scene.mIndexBuffer )
+                .Reads( FGPipelineStage::ePixelShader, scene.mMaterialBuffer );
+
+            UseGeometryScene( task, scene, FGPipelineStage::eVertexShader );
+            mCasters.Use( task, FGPipelineStage::eVertexShader );
+
+            graph.AddTask( task.Executes( [this, pipelines]( RasterContext &ctx, Blackboard &b ) {
                 if ( !mGeometryManagement ) {
                     return;
                 }
-                const auto &geometry{ b.Get<GeometryCullModuleInfo>() };
+
+                const auto &scene{ b.Get<GeometrySceneInfo>() };
                 const auto &info{ b.Get<CloudsModuleInfo>() };
-                struct Parameters {
-                    SPointer mGeometry{};
-                    SPointer mSkinning{};
-                    SPointer mAttributes{};
-                    SPointer mRecords{};
-                    SPointer mMaterials{};
-                    u32 mSampler{};
-                    u32 mRecord{};
-                    u32 mFace{};
-                    u32 mPadding{};
-                } parameters{
-                    .mGeometry = ctx.GetDeviceBufferAddress( geometry.mGeometryBuffer ),
-                    .mSkinning = ctx.GetDeviceBufferAddress( geometry.mSkinningBuffer ),
-                    .mAttributes = ctx.GetDeviceBufferAddress( geometry.mAttributeBuffer ),
-                    .mRecords = ctx.GetDeviceBufferAddress( info.mMeshShadows ),
-                    .mMaterials = ctx.GetDeviceBufferAddress( geometry.mMaterialsBuffer ),
-                    .mSampler = ctx.PushSampler( geometry.mMaterialSampler ),
+
+                ShadowDrawParameters parameters{
+                    .mRecords = ctx.GetAddress( info.mMeshShadows ),
+                    .mMaterials = ctx.GetAddress( scene.mMaterialBuffer ),
+                    .mSampler = ctx.GetSampler( scene.mMaterialSampler ),
                 };
+
                 for ( const auto &view: mShadowViews ) {
+                    // Unchanged maps keep last frame's depth.
+                    if ( !view.mRender ) {
+                        continue;
+                    }
+
                     parameters.mRecord = view.mRecord;
                     parameters.mFace = view.mFace;
                     ctx.BeginRender( RenderBeginDescription{}
                         .SetRenderArea( Rect{ 0, as<i32>( view.mSize ), 0, as<i32>( view.mSize ) } )
                         .AddDepthTarget( view.mTarget, LoadOp::eClear ) );
-                    ctx.SetViewportState( ViewportState{}.AddViewportAndScissorRect( Viewport{ 0, float( view.mSize ), 0, float( view.mSize ), 0, 1 } ) );
-                    ctx.BindPipeline( pipeline );
-                    ctx.PushConstants( parameters );
-                    if ( view.mUseUnculled ) {
-                        ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                            .SetIndexBuffer( geometry.mIndexBuffer )
-                            .SetBuffer( geometry.mUnculledIndirectBuffer )
-                            .SetDrawCount( geometry.mDrawCount ) );
-                    }
-                    else if ( view.mDrawCount ) {
-                        ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                            .SetIndexBuffer( geometry.mIndexBuffer )
-                            .SetFirstDraw( view.mFirstDraw )
-                            .SetDrawCount( view.mDrawCount )
-                            .SetBuffer( info.mShadowCommands ) );
-                    }
+                    ctx.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ 0, float( view.mSize ), 0, float( view.mSize ), 0, 1 } ) );
+
+                    // Records below mCapacity are sun maps; local lights export radial depth.
+                    ( void )DrawShadowCasters( ctx, scene, mCasters, view.mView, pipelines, view.mRecord < mCapacity, parameters );
                     ctx.EndRender();
                 }
-            } );
+            } ) );
+        }
         RegisterLocalLighting( graph );
     }
 
-    auto CloudsModule::UploadMeshLighting( CommandContext &ctx, Blackboard &b ) -> void {
+    auto CloudsModule::UploadMeshLighting( TransferContext &ctx, Blackboard &b ) -> void {
         const auto &info{ b.Get<CloudsModuleInfo>() };
         mMeshShadows.assign( mCapacity + kMaxCloudLocalLights, CloudMeshShadow{} );
         mShadowViews.clear();
-        mShadowCommands.clear();
+        mCasterViews.clear();
+        const auto casterRevision{ mGeometryManagement ? mGeometryManagement->GetContentRevision() : core::u64{} };
         const auto add{ [&]( u32 record, u32 face, FGTextureHandle target, u32 size ) {
             auto &shadow{ mMeshShadows[record] };
-            shadow.mTextureIDs[face] = ctx.PushSRV( target );
-            ShadowView view{ target, record, face, size, as<u32>( mShadowCommands.size() ), 0, false };
-            if ( mGeometryManagement ) {
-                u32 tested{};
-                u32 culled{};
-                view.mUseUnculled = !mGeometryManagement->AppendViewDraws( shadow.mViewProjection[face], mShadowCommands,
-                    kCloudShadowCommandCapacity, tested, culled );
-                view.mDrawCount = as<u32>( mShadowCommands.size() ) - view.mFirstDraw;
+            shadow.mTextureIDs[face] = ctx.GetSRV( target );
+            ShadowView view{ target, record, face, size };
+
+            // Skip redrawing a map whose light and casters are unchanged.
+            auto &cache{ mShadowCache[record * 6 + face] };
+            const bool reusable{ cache.mValid && cache.mViewProjection == shadow.mViewProjection[face] &&
+                                 cache.mCasterRevision == casterRevision && cache.mAge < kCloudMeshShadowRefreshFrames };
+
+            if ( reusable ) {
+                ++cache.mAge;
+                view.mRender = false;
+            }
+            else if ( !mGeometryManagement ) {
+                // Nothing is drawn without geometry, so nothing is cached either.
+                cache = ShadowCacheEntry{};
+            }
+            else {
+                cache = ShadowCacheEntry{
+                    .mViewProjection = shadow.mViewProjection[face],
+                    .mCasterRevision = casterRevision,
+                    .mAge = 0,
+                    .mValid = true,
+                };
+            }
+
+            // Redrawn maps cull their casters on the GPU, as views of one batch.
+            if ( view.mRender && mGeometryManagement ) {
+                view.mView = as<u32>( mCasterViews.size() );
+                mCasterViews.push_back( MakeGeometryCullView( shadow.mViewProjection[face] ) );
             }
             mShadowViews.push_back( view );
         } };
@@ -365,22 +371,19 @@ namespace mikoto::renderer {
             }
         }
         if ( mGeometryManagement ) {
-            const auto revision{ mGeometryManagement->GetShadowCasterRevision() };
+            const auto revision{ mGeometryManagement->GetContentRevision() };
             if ( revision != mCasterRevision ) {
                 mFrame.mControl.z = 0;
             }
             mCasterRevision = revision;
         }
-        ctx.Copy( info.mFrame, 0, &mFrame, sizeof( mFrame ) );
-        ctx.Copy( info.mMeshShadows, 0, mMeshShadows.data(), mMeshShadows.size() * sizeof( CloudMeshShadow ) );
+        ctx.Upload( info.mFrame, 0, &mFrame, sizeof( mFrame ) );
+        ctx.Upload( info.mMeshShadows, 0, mMeshShadows.data(), mMeshShadows.size() * sizeof( CloudMeshShadow ) );
         if ( !mLocalLights.empty() ) {
-            ctx.Copy( info.mLocalLights, 0, mLocalLights.data(), mLocalLights.size() * sizeof( CloudLocalLight ) );
+            ctx.Upload( info.mLocalLights, 0, mLocalLights.data(), mLocalLights.size() * sizeof( CloudLocalLight ) );
         }
         if ( !mBolts.empty() ) {
-            ctx.Copy( info.mBolts, 0, mBolts.data(), mBolts.size() * sizeof( CloudBoltSegment ) );
-        }
-        if ( !mShadowCommands.empty() ) {
-            ctx.Copy( info.mShadowCommands, 0, mShadowCommands.data(), mShadowCommands.size() * sizeof( DrawIndexedIndirectCommand ) );
+            ctx.Upload( info.mBolts, 0, mBolts.data(), mBolts.size() * sizeof( CloudBoltSegment ) );
         }
     }
 
@@ -391,28 +394,32 @@ namespace mikoto::renderer {
             .PushShader( "CloudsLocalLighting_Comp.slang", FGStageType::eCompute ) ) };
         for ( u32 i{}; i < mCapacity; ++i ) {
             const auto output{ graph.GetData<CloudsModuleInfo>().mVolumes[i].mLocalLighting };
-            graph.RegisterPass(
-                string::Format( "Pass_Clouds_LocalLighting_{}", i ),
-                FGPassType::eCompute,
-                [output]( FGNodeBuilder &builder, Blackboard &b ) {
-                    const auto &info{ b.Get<CloudsModuleInfo>() };
-                    const auto &terrain{ b.Get<TerrainGenerationInfo>() };
-                    for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mLocalLights, info.mMeshShadows, info.mDistanceFields,
-                              terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
-                        builder.UseResource( handle, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            {
+                const auto &info{ graph.GetData<CloudsModuleInfo>() };
+                const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+
+                auto task{ FGTask::Compute( string::Format( "Pass_Clouds_LocalLighting_{}", i ) ) };
+
+                for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mLocalLights, info.mMeshShadows, info.mDistanceFields,
+                          terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
+                    task.Reads( handle );
+                }
+
+                for ( const auto &volume: info.mVolumes ) {
+                    task.Reads( volume.mModel );
+                }
+
+                task.Reads( info.mNoise );
+
+                for ( const auto &faces: info.mLocalMaps ) {
+                    for ( const auto handle: faces ) {
+                        task.Reads( handle );
                     }
-                    for ( const auto &volume: info.mVolumes ) {
-                        builder.UseResource( volume.mModel, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
-                    builder.UseResource( info.mNoise, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    for ( const auto &faces: info.mLocalMaps ) {
-                        for ( const auto handle: faces ) {
-                            builder.UseResource( handle, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                        }
-                    }
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                },
-                [this, pipeline, output, i]( CommandContext &ctx, Blackboard &b ) {
+                }
+
+                task.Writes( output );
+
+                graph.AddTask( task.Executes( [this, pipeline, output, i]( ComputeContext &ctx, Blackboard &b ) {
                     if ( i >= mRecords.size() || mLocalLights.empty() ) {
                         return;
                     }
@@ -429,13 +436,14 @@ namespace mikoto::renderer {
                         u32 mDepth{};
                         u32 mVolume{};
                     } parameters{};
-                    parameters.mFrame = ctx.GetDeviceBufferAddress( b.Get<CloudsModuleInfo>().mFrame );
-                    parameters.mOutput = ctx.PushUAV( output );
+                    parameters.mFrame = ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame );
+                    parameters.mOutput = ctx.GetUAV( output );
                     parameters.mVolume = i;
-                    ctx.BindPipeline( pipeline );
-                    ctx.PushConstants( parameters );
+                    ctx.Bind( pipeline );
+                    ctx.SetParameters( parameters );
                     ctx.Dispatch( ( mFrame.mResolution.x / 4 + 3 ) / 4, ( mFrame.mResolution.y / 4 + 3 ) / 4, ( mFrame.mResolution.z / 4 + 3 ) / 4 );
-                } );
+                } ) );
+            }
         }
     }
 
@@ -453,26 +461,29 @@ namespace mikoto::renderer {
             .AddColorFormat( Format::eRGBA16_FLOAT )
             .PushShader( "CloudsLightning_Vert.slang", FGStageType::eVertex )
             .PushShader( "CloudsLightning_Frag.slang", FGStageType::ePixel ) ) };
-        graph.RegisterPass(
-            "Pass_Clouds_LightningBolts",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &info{ b.Get<CloudsModuleInfo>() };
-                builder.UseResource( info.mFrame, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mBolts, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mDistanceFields } ) {
-                    builder.UseResource( handle, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                for ( const auto &volume: info.mVolumes ) {
-                    builder.UseResource( volume.mModel, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( info.mNoise, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &ctx, Blackboard &b ) {
+        {
+            const auto &info{ graph.GetData<CloudsModuleInfo>() };
+
+            auto task{ FGTask::Raster( "Pass_Clouds_LightningBolts" ) };
+
+            task.Reads( FGPipelineStage::eVertexShader, info.mFrame )
+                .Reads( FGPipelineStage::eVertexShader, info.mBolts )
+                .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData );
+
+            for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mDistanceFields } ) {
+                task.Reads( handle );
+            }
+
+            for ( const auto &volume: info.mVolumes ) {
+                task.Reads( volume.mModel );
+            }
+
+            task.Reads( info.mNoise )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                .ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
+
+            graph.AddTask( task.Executes( [this, pipeline]( RasterContext &ctx, Blackboard &b ) {
                 if ( mBolts.empty() ) {
                     return;
                 }
@@ -482,21 +493,22 @@ namespace mikoto::renderer {
                     u32 mDepth{};
                     u32 mPadding{};
                 } parameters{
-                    .mFrame = ctx.GetDeviceBufferAddress( b.Get<CloudsModuleInfo>().mFrame ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                    .mDepth = ctx.PushSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
+                    .mFrame = ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
                 };
                 const i32 width{ as<i32>( mFrame.mScreen.x ) };
                 const i32 height{ as<i32>( mFrame.mScreen.y ) };
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( Rect{ 0, width, 0, height } )
                     .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, Color{}, LoadOp::eLoad ) );
-                ctx.SetViewportState( ViewportState{}.AddViewportAndScissorRect( Viewport{ 0, float( width ), 0, float( height ), 0, 1 } ) );
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( parameters );
+                ctx.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ 0, float( width ), 0, float( height ), 0, 1 } ) );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
                 ctx.Draw( 6, as<u32>( mBolts.size() ) );
                 ctx.EndRender();
-            } );
+            } ) );
+        }
     }
 
 }// namespace mikoto::renderer

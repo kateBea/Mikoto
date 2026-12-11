@@ -11,19 +11,23 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
-#include <Renderer/Rhi/Utility.hh>
-
 #include <EASTL/hash_set.h>
+
+#include <glm/common.hpp>
 
 #include <Core/Profiler.hh>
 
+#include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
-
+#include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityEnvironmentModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityGeometryModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilitySelectionModule.hh>
 
 namespace mikoto::renderer {
+    // Matches CompatibilityOutline_Frag.slang.
     struct alignas( 16 ) CompatibilityOutlineParameters {
         core::float4 mColor{};
         core::i32 mRadius{};
@@ -31,53 +35,120 @@ namespace mikoto::renderer {
         core::uint2 mPadding{};
     };
 
-    static auto MapSelectionPixel( const ReadPixelViewportInfo& viewport, rhi::Extent2D size ) -> eastl::optional<core::uint2> {
-        if ( viewport.mViewportWidth <= 0 || viewport.mViewportHeight <= 0 ) {
+    MKT_NODISCARD static auto MapSelectionPixel( const ReadPixelViewportInfo &viewport, rhi::Extent2D size ) -> eastl::optional<core::uint2> {
+        if ( viewport.mViewportWidth <= 0 || viewport.mViewportHeight <= 0 || !size.mWidth || !size.mHeight ) {
             return {};
         }
 
         const core::float2 uv{
             ( viewport.mX - viewport.mViewportX ) / viewport.mViewportWidth,
-            ( viewport.mY - viewport.mViewportY ) / viewport.mViewportHeight
+            ( viewport.mY - viewport.mViewportY ) / viewport.mViewportHeight,
         };
-        if ( !size.mWidth || !size.mHeight || !( uv.x >= 0.0f && uv.x < 1.0f && uv.y >= 0.0f && uv.y < 1.0f ) ) {
+
+        if ( !( uv.x >= 0.0f && uv.x < 1.0f && uv.y >= 0.0f && uv.y < 1.0f ) ) {
             return {};
         }
 
-        return glm::min( core::uint2{ uv * core::float2{ size.mWidth, size.mHeight } },
-            core::uint2{ size.mWidth - 1, size.mHeight - 1 } );
+        return glm::min( core::uint2{ uv * core::float2{ size.mWidth, size.mHeight } }, core::uint2{ size.mWidth - 1, size.mHeight - 1 } );
     }
 
-    auto CompatibilitySelectionModule::Initialize( rhi::IGpuDevice* device ) -> void {
-        mDevice = device;
-        mOutline.Initialize( device, "../compatibility/slang/CompatibilityOutline_Frag.slang", sizeof( CompatibilityOutlineParameters ), true );
+    MKT_NODISCARD static auto GetExtent( const rhi::TextureHandle &image ) -> rhi::Extent2D {
+        return image ? rhi::Extent2D{ .mWidth = image->GetWidth(), .mHeight = image->GetHeight() } : rhi::Extent2D{};
+    }
+
+    auto CompatibilitySelectionModule::Register( FrameGraph &graph, CompatibilityTargets &targets, FGTextureHandle display,
+        const CompatibilityGeometryModule &geometry, const CompatibilityEnvironmentModule &environment,
+        const CompatibilityFrameModule &frame ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        mImage.Reset();
+
+        const auto &size{ targets.mSize };
+        targets.mSelection = graph.Create( FGTextureDescription{}
+            .SetName( "Compatibility.SelectionIds" )
+            .SetWidth( size.mWidth )
+            .SetHeight( size.mHeight )
+            .SetFormat( kCompatibilitySelectionFormat )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopySource ) );
+        targets.mSelectionDepth = graph.Create( FGTextureDescription{}
+            .SetName( "Compatibility.SelectionDepth" )
+            .SetWidth( size.mWidth )
+            .SetHeight( size.mHeight )
+            .SetFormat( kCompatibilityDepthFormat )
+            .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget ) );
+        targets.mOutline = graph.Create( FGTextureDescription{}
+            .SetName( "Compatibility.Outline" )
+            .SetWidth( size.mWidth )
+            .SetHeight( size.mHeight )
+            .SetFormat( kCompatibilityOutputFormat )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopySource ) );
+
+        mOutlinePipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.OutlinePipeline",
+            "../compatibility/slang/CompatibilityOutline_Frag.slang", kCompatibilityOutputFormat, true );
+
+        auto ids{ FGTask::Raster( kSelectionPass ) };
+        CompatibilityEnvironmentModule::DeclareReads( ids, targets );
+        geometry.DeclareMeshReads( ids );
+
+        graph.AddTask( ids
+            .DepthAttachment( targets.mSelectionDepth )
+            .ColorAttachment( targets.mSelection )
+            .Executes( [&targets, &geometry, &environment, &frame]( RasterContext &context ) {
+                BeginCompatibilityTarget( context, targets.mSelection, targets.mSelectionDepth, targets.mSize );
+                geometry.DrawSelection( context, targets, environment, frame.GetConstants() );
+                context.EndRender();
+            } ) );
+
+        graph.AddTask( FGTask::Raster( kOutlinePass )
+            .Samples( display )
+            .Samples( targets.mSelection )
+            .ColorAttachment( targets.mOutline )
+            .Executes( [this, &targets, display]( RasterContext &context ) {
+                BeginCompatibilityTarget( context, targets.mOutline, {}, targets.mSize );
+                context.Bind( mOutlinePipeline );
+                context.BindConstants( kFullscreenParameterSlot, CompatibilityOutlineParameters{
+                    .mColor = mOutline.mColor,
+                    .mRadius = core::as<core::i32>( glm::round( mOutline.mWidth ) ),
+                    .mOutputForPreview = mOutline.mOutputForPreview ? 1u : 0u,
+                } );
+                context.BindTexture( kFullscreenSourceSlot, display );
+                context.BindSampler( kFullscreenSamplerSlot, targets.mClampSampler );
+                context.BindTexture( kFullscreenExtraSourceSlot, targets.mSelection );
+                context.Draw( kFullscreenTriangleVertexCount );
+                context.EndRender();
+            } ) );
+    }
+
+    auto CompatibilitySelectionModule::SetImage( rhi::TextureHandle image ) -> void {
+        mImage = eastl::move( image );
     }
 
     auto CompatibilitySelectionModule::Cancel() -> void {
         mPending.reset();
-        mRecorded = false;
     }
 
-    auto CompatibilitySelectionModule::Request( const ReadPixelViewportInfo& viewport, rhi::Extent2D size ) -> bool {
-        if ( !mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TextureRegionReadback ) ||
+    auto CompatibilitySelectionModule::Request( const ReadPixelViewportInfo &viewport, rhi::Extent2D size ) -> bool {
+        if ( !mDevice || !mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TextureRegionReadback ) ||
              !MapSelectionPixel( viewport, size ) ) {
             return false;
         }
 
+        // Answered after the next frame draws the IDs.
         mPending = viewport;
-        mRecorded = false;
+        mImage.Reset();
         return true;
     }
 
     auto CompatibilitySelectionModule::GetPickResult() -> eastl::optional<core::u32> {
-        if ( !mPending || !mRecorded || !mImage ) {
+        if ( !mPending || !mImage ) {
             return {};
         }
 
-        const rhi::Extent2D size{ .mWidth = mImage->GetWidth(), .mHeight = mImage->GetHeight() };
-        const auto location{ MapSelectionPixel( *mPending, size ) };
+        const auto location{ MapSelectionPixel( *mPending, GetExtent( mImage ) ) };
         mPending.reset();
+
         core::uint2 pixel{};
+
         if ( !location || !ReadRegion( *location, { .mWidth = 1, .mHeight = 1 }, { &pixel, 1 } ) ) {
             return core::u32{};
         }
@@ -85,14 +156,11 @@ namespace mikoto::renderer {
         return pixel.x;
     }
 
-    auto CompatibilitySelectionModule::ReadRectangle( const ReadPixelViewportInfo& first, const ReadPixelViewportInfo& last ) const -> eastl::vector<core::u32> {
-        if ( !mRecorded || !mImage ) {
-            return {};
-        }
-
-        const rhi::Extent2D extent{ .mWidth = mImage->GetWidth(), .mHeight = mImage->GetHeight() };
+    auto CompatibilitySelectionModule::ReadRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> {
+        const auto extent{ GetExtent( mImage ) };
         const auto a{ MapSelectionPixel( first, extent ) };
         const auto b{ MapSelectionPixel( last, extent ) };
+
         if ( !a || !b ) {
             return {};
         }
@@ -101,106 +169,33 @@ namespace mikoto::renderer {
         const auto end{ glm::max( *a, *b ) };
         const rhi::Extent2D size{ .mWidth = end.x - origin.x + 1, .mHeight = end.y - origin.y + 1 };
         eastl::vector<core::uint2> pixels( core::usize{ size.mWidth } * size.mHeight );
+
         if ( !ReadRegion( origin, size, pixels ) ) {
             return {};
         }
 
         eastl::hash_set<core::u32> seen{};
         eastl::vector<core::u32> ids{};
-        for ( const auto& pixel: pixels ) {
+
+        for ( const auto &pixel: pixels ) {
             if ( pixel.x && seen.insert( pixel.x ).second ) {
                 ids.push_back( pixel.x );
             }
         }
+
         return ids;
     }
 
     auto CompatibilitySelectionModule::ReadRegion( core::uint2 offset, rhi::Extent2D size, eastl::span<core::uint2> pixels ) const -> bool {
         MKT_BEGIN_PROFILER();
 
-        // Picking runs after the viewport submits its selection pass.
+        // The graph has submitted the frame that drew these IDs.
         const rhi::Rect region{
             core::as<core::i32>( offset.x ), core::as<core::i32>( offset.x + size.mWidth ),
-            core::as<core::i32>( offset.y ), core::as<core::i32>( offset.y + size.mHeight )
+            core::as<core::i32>( offset.y ), core::as<core::i32>( offset.y + size.mHeight ),
         };
+
         return mDevice->ReadTextureRegion( mImage.GetPtr(), region,
-            { reinterpret_cast<core::u8*>( pixels.data() ), pixels.size() * sizeof( core::uint2 ) } );
+            { reinterpret_cast<core::u8 *>( pixels.data() ), pixels.size() * sizeof( core::uint2 ) } );
     }
-
-    auto CompatibilitySelectionModule::Record( rhi::ICommandList* commands, rhi::Extent2D size, CompatibilityGeometryModule& geometry,
-        const CompatibilityEnvironment& environment, rhi::IBuffer& frameUniform ) -> void {
-        ResizeCompatibilityTarget( mDevice, mImage, size, rhi::Format::eRG32_UINT,
-            rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopySource,
-            "Compatibility selection IDs" );
-        ResizeCompatibilityTarget( mDevice, mDepth, size, kCompatibilityDepthFormat, rhi::TextureUsageFlagsBits::DepthTarget,
-            "Compatibility selection depth" );
-
-        auto pass{ rhi::RenderPassDescription{}
-            .SetScopeName( "Compatibility Selection" )
-            .SetRenderArea( rhi::Rect{ core::as<core::i32>( size.mWidth ), core::as<core::i32>( size.mHeight ) } )
-            .AddDepthTarget( mDepth )
-            .AddRenderTarget( mImage, {} ) };
-        commands->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::GetTextureBarrier(
-                mImage.GetPtr(),
-                commands->GetTextureUsage( mImage.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
-                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
-                    } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::RenderTarget,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ColorAttachmentWrite,
-                    .mLayout = renderer::rhi::TextureLayoutBits::RenderTarget,
-                } ) )
-            .AddTexture( renderer::rhi::GetTextureBarrier(
-                mDepth.GetPtr(),
-                commands->GetTextureUsage( mDepth.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::None,
-                        .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
-                    } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::DepthStencilWrite,
-                    .mLayout = renderer::rhi::TextureLayoutBits::DepthStencil,
-                } ) ) );
-        commands->BeginRenderPass( pass );
-        SetCompatibilityViewport( commands, size );
-        geometry.RecordSelection( commands, environment, frameUniform );
-        commands->EndRenderPass();
-        commands->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddTexture( renderer::rhi::GetTextureBarrier(
-                mImage.GetPtr(),
-                commands->GetTextureUsage( mImage.GetPtr() ).value_or(
-                    renderer::rhi::ResourceUsage{
-                        .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                        .mAccess = renderer::rhi::BarrierAccessFlagsBits::MemoryRead | renderer::rhi::BarrierAccessFlagsBits::MemoryWrite,
-                        .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
-                    } ),
-                renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::AllCommands,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::ShaderSampledRead,
-                    .mLayout = renderer::rhi::TextureLayoutBits::ShaderResource,
-                } ) ) );
-        mRecorded = true;
-    }
-
-    auto CompatibilitySelectionModule::RecordOutline( rhi::ICommandList* commands, rhi::TextureHandle sceneImage, const core::float4& color,
-        core::f32 width, bool outputForPreview ) -> rhi::TextureHandle {
-        const rhi::Extent2D size{ .mWidth = sceneImage->GetWidth(), .mHeight = sceneImage->GetHeight() };
-        ResizeCompatibilityTarget( mDevice, mOutlineImage, size, kCompatibilityOutputFormat,
-            rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopySource,
-            "Compatibility outline color" );
-
-        const CompatibilityOutlineParameters parameters{
-            .mColor = color,
-            .mRadius = core::as<core::i32>( glm::round( width ) ),
-            .mOutputForPreview = outputForPreview ? 1u : 0u
-        };
-        mOutline.Record( commands, "Compatibility Outline", sceneImage, mOutlineImage, &parameters, sizeof( parameters ), mImage );
-        return mOutlineImage;
-    }
-}
+}// namespace mikoto::renderer

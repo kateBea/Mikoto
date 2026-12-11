@@ -21,6 +21,8 @@
 #include <Material/VolumeMaterial.hh>
 #include <Scene/Component.hh>
 
+#include <Application/RendererTools.hh>
+
 namespace mikoto::editor {
     MaterialWorldPreview::MaterialWorldPreview( renderer::rhi::IGpuDevice* device ) {
         mWorld = eastl::make_unique<scene::World>( "Material preview" );
@@ -32,12 +34,10 @@ namespace mikoto::editor {
             .SetDevice( device )
             .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
             .Build();
-        mRenderer->SetEditorOverlaysEnabled( false );
-        mRenderer->SetEnableSsao( false );
-        mRenderer->SetEnableInfiniteGrid( false );
-        mRenderer->SetRenderBackground( renderer::SceneBackgroundType::eClearColor );
+        EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
+            settings.mSsaoEnabled = false;
+        } );
         mRenderer->Initialize();
-        mRenderer->SetMainCamera( &mCamera );
     }
 
     MaterialWorldPreview::~MaterialWorldPreview() {
@@ -60,7 +60,7 @@ namespace mikoto::editor {
                 auto& component{ subject->AddComponent<scene::TextComponent>( "Mikoto\nMaterial graph", .5f, 0.0f, true ) };
                 component.SetAlignment( scene::TextAlignment::eCenter );
                 component.SetMaterial( material.As<material::TextMaterial>() );
-                mFont = asset::AssetRegistryService::Get()->Request<asset::Font>( asset::FontLoadDescription{
+                mFont = asset::AssetRegistryService::Get()->Load<asset::Font>( asset::FontLoadDescription{
                     .mPath = filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" },
                     .mPriority = asset::LoadPriority::eBackground,
                 } );
@@ -104,10 +104,13 @@ namespace mikoto::editor {
         const auto pitch{ glm::radians( text ? 0.0f : settings.mPitch ) };
         const core::float3 offset{ glm::sin( angle ) * glm::cos( pitch ), glm::sin( pitch ), glm::cos( angle ) * glm::cos( pitch ) };
         mCamera.LookAt( settings.mDistance * ( text ? core::float3{ 0, 0, 1 } : offset ), {} );
-        mRenderer->SetExposure( settings.mExposure );
+        auto look{ kDefaultViewLook };
+        look.mExposure = settings.mExposure;
+        look.mClearFlags = scene::CameraClearFlags::eClearColor;
+        mCamera.SetLook( look );
         mWorld->Update( 0.0f );
-        mRenderer->PrepareWorld( mWorld.get() );
-        mRenderer->Render( timeStep );
+        mRenderer->PrepareView( { .mWorld = mWorld.get(), .mCamera = &mCamera } );
+        mRenderer->Render();
         return mRenderer->GetFinalImage();
     }
 }

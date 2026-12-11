@@ -17,7 +17,9 @@ file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})
 
+# The PhysicsWorld feature files instantiate many Jolt templates.
 if(MSVC)
-    set_property(SOURCE Sources/PhysicsWorld.cc TARGET_DIRECTORY Mikoto
+    file(GLOB PHYSICS_WORLD_SOURCES CONFIGURE_DEPENDS Sources/PhysicsWorld*.cc)
+    set_property(SOURCE ${PHYSICS_WORLD_SOURCES} TARGET_DIRECTORY Mikoto
         APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()

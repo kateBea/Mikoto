@@ -11,39 +11,45 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
-
 #ifndef MIKOTO_RENDERER_COMPATIBILITY_RENDERER_POST_PROCESS_MODULE_HH
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_POST_PROCESS_MODULE_HH
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/CommandList.hh>
+#include <Core/Types.hh>
 
-#include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
+#include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
-    /** Converts linear scene color into the tone-mapped image used by display effects. */
+    class FrameGraph;
+    struct CompatibilityTargets;
+
+    /** Tone mapping into the display format, then optional chromatic aberration. */
     class CompatibilityPostProcessModule {
     public:
         struct Settings {
-            rhi::Color mClearColor{};
+            rhi::Color mClearColor{};// Shown where the scene left alpha zero.
             core::f32 mExposure{ 1.0f };
             core::f32 mGamma{ 2.2f };
             core::i32 mToneMapper{};
+            core::f32 mAberrationIntensity{};
+            core::f32 mAberrationDirection{};// Degrees.
             bool mOutputForPreview{};
         };
 
-        auto Initialize( rhi::IGpuDevice* device ) -> void;
-        MKT_NODISCARD auto RecordToneMap(
-            rhi::ICommandList* commands,
-            rhi::TextureHandle sceneColor,
-            const Settings& settings ) -> rhi::TextureHandle;
-        MKT_NODISCARD auto GetOutput() const -> rhi::TextureHandle;
+        /** Creates the display targets and registers the passes. Chromatic aberration is
+         * registered only when targets.mAberrationEnabled.
+         */
+        auto Register( FrameGraph &graph, CompatibilityTargets &targets ) -> void;
+
+        auto SetSettings( const Settings &settings ) -> void { mSettings = settings; }
+
+        /** The image the editor overlays draw over: the last post effect's output. */
+        MKT_NODISCARD static auto GetDisplay( const CompatibilityTargets &targets ) -> FGTextureHandle;
 
     private:
-        rhi::IGpuDevice* mDevice{};
-        CompatibilityFullscreenPass mToneMap{};
-        rhi::TextureHandle mOutput{};
+        Settings mSettings{};
+        FGPipelineHandle mToneMapPipeline{};
+        FGPipelineHandle mAberrationPipeline{};
     };
 }// namespace mikoto::renderer
 

@@ -35,7 +35,14 @@ struct WaterScreenHit {
     float mConfidence;
 };
 
-// Exact dielectric Fresnel for the camera's side of the interface. In particular,
+// Exact unpolarized dielectric Fresnel for relative IOR eta = n_i / n_t:
+//
+//   sin_t^2 = eta^2 ( 1 - cos_i^2 )      ( >= 1: total internal reflection, F = 1 )
+//   r_s     = ( eta cos_i - cos_t ) / ( eta cos_i + cos_t )
+//   r_p     = ( cos_i - eta cos_t ) / ( cos_i + eta cos_t )
+//   F       = ( r_s^2 + r_p^2 ) / 2
+//
+// Evaluated for the camera's side of the interface. In particular,
 // water-to-air rays reach total internal reflection at Snell's window boundary.
 // Monzon et al., Real-Time Underwater Spectral Rendering (2024), Fig. 1/6:
 // https://graphics.unizar.es/projects/EG24Underwater/
@@ -46,9 +53,11 @@ float WaterDielectricFresnel( float cosine, float eta ) {
     if ( transmittedSineSquared >= 1 ) {
         return 1;
     }
+
     float transmittedCosine = sqrt( 1 - transmittedSineSquared );
     float perpendicular = ( eta * cosine - transmittedCosine ) / max( eta * cosine + transmittedCosine, 1e-6 );
     float parallel = ( cosine - eta * transmittedCosine ) / max( cosine + eta * transmittedCosine, 1e-6 );
+
     return .5 * ( perpendicular * perpendicular + parallel * parallel );
 }
 
@@ -60,22 +69,30 @@ bool WaterScreenInside( float2 uv ) {
     return all( uv >= 0 ) && all( uv < 1 );
 }
 
+// Positive linear view depth of the scene at a UV; 0 for the sky ( clear depth ).
 float WaterScreenDepth( Texture2D depth, CameraInfo camera, float2 uv, uint2 dimensions ) {
     int2 pixel = int2( uv * float2( dimensions ) );
     float raw = depth.Load( int3( pixel, 0 ) ).r;
     if ( raw >= 1 ) {
-        return 0;// Clear depth is sky, not a finite surface intersection.
+        return 0;
     }
+
     float4 view = mul( camera.mInverseProjection, float4( uv * float2( 2, -2 ) + float2( -1, 1 ), raw, 1 ) );
     return -view.z / view.w;
 }
 
-// Perspective-correct screen traversal, adapted from McGuire & Mara (2014),
-// sections 2/3: interpolate Q/W and 1/W, then divide to recover view positions.
+// Perspective-correct screen traversal, adapted from McGuire & Mara (2014), sections 2/3.
+// Homogeneous view positions Q / w interpolate linearly in screen space, so at screen
+// parameter s the ray's view point is
+//
+//   P( s ) = lerp( Q0 / w0, Q1 / w1, s ).xyz / lerp( 1 / w0, 1 / w1, s )
+//
+// The march, clipped to the viewport, takes at most 48 steps ( a wider stride for long rays ).
+// A step whose depth interval brackets the scene depth ( within the thickness ) is refined by
+// bisection against the depth buffer, then solved exactly against that depth plane. At most
+// two rejected candidates are retried. Thin/hidden/off-screen geometry can be missed; the
+// caller supplies environment/refraction fallbacks, with no temporal history.
 // https://jcgt.org/published/0003/04/04/paper.pdf
-// We bound work to 48 traversal steps, widening the stride for long rays instead
-// of tracing the whole viewport. Thin/hidden/off-screen geometry can be missed;
-// the caller supplies environment/refraction fallbacks, with no temporal history.
 bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
     float3 direction, float maximumDistance, float thickness, out WaterScreenHit hit ) {
     hit = ( WaterScreenHit )0;
@@ -83,13 +100,16 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
     if ( origin.z >= -camera.mPlanes.x ) {
         return false;
     }
+
     float distance = maximumDistance;
     if ( direction.z > 0 ) {
         distance = min( distance, ( -camera.mPlanes.x * 1.01 - origin.z ) / direction.z );
     }
+
     if ( distance <= kWaterScreenOriginBias ) {
         return false;
     }
+
     float3 endpoint = origin + direction * distance;
     float4 clipStart = mul( camera.mProjection, float4( origin, 1 ) );
     float4 clipEnd = mul( camera.mProjection, float4( endpoint, 1 ) );
@@ -98,6 +118,7 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
     if ( !WaterScreenInside( startUv ) ) {
         return false;
     }
+
     // Clip the projected segment before choosing its stride, so near-plane
     // clipping cannot spend the whole sample budget beyond the viewport.
     float endTime = 1;
@@ -106,26 +127,32 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
             endTime = min( endTime, ( ( deltaUv[axis] > 0 ? 1 : 0 ) - startUv[axis] ) / deltaUv[axis] );
         }
     }
+
     uint width;
     uint height;
     depth.GetDimensions( width, height );
     uint2 dimensions = uint2( width, height );
+
     float2 pixelSpan = abs( deltaUv * endTime * float2( dimensions ) );
     uint steps = uint( clamp( ceil( max( pixelSpan.x, pixelSpan.y ) ), 1.0, float( kWaterScreenTraceSteps ) ) );
+
     float4 startQ = float4( origin, 1 ) / clipStart.w;
     float4 endQ = float4( endpoint, 1 ) / clipEnd.w;
     float previousTime = 0;
     float previousDepth = -origin.z;
     uint candidates = 0;
+
     for ( uint step = 1; step <= steps; ++step ) {
         float time = endTime * float( step ) / float( steps );
         float2 uv = startUv + deltaUv * time;
         if ( !WaterScreenInside( uv ) ) {
             break;
         }
+
         float4 q = lerp( startQ, endQ, time );
         float rayDepth = -q.z / q.w;
         float sceneDepth = WaterScreenDepth( depth, camera, uv, dimensions );
+
         if ( sceneDepth > 0 && max( previousDepth, rayDepth ) >= sceneDepth &&
              min( previousDepth, rayDepth ) <= sceneDepth + thickness ) {
             float low = previousTime;
@@ -144,6 +171,7 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
                     low = middle;
                 }
             }
+
             float2 candidateUv = startUv + deltaUv * high;
             float candidateDepth = WaterScreenDepth( depth, camera, candidateUv, dimensions );
             float4 deltaQ = endQ - startQ;
@@ -153,11 +181,13 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
             if ( abs( planeDenominator ) > 1e-8 ) {
                 high = clamp( ( -candidateDepth * startQ.w - startQ.z ) / planeDenominator, previousTime, time );
             }
+
             candidateUv = startUv + deltaUv * high;
             float4 candidateQ = lerp( startQ, endQ, high );
             float3 candidate = candidateQ.xyz / candidateQ.w;
             candidateDepth = WaterScreenDepth( depth, camera, candidateUv, dimensions );
             float lengthToHit = length( candidate - origin );
+
             if ( candidateDepth > 0 && abs( -candidate.z - candidateDepth ) <= thickness && lengthToHit > kWaterScreenOriginBias ) {
                 hit.mUv = candidateUv;
                 hit.mViewPosition = candidate;
@@ -167,15 +197,18 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
                     ( 1 - smoothstep( .8, 1, lengthToHit / maximumDistance ) );
                 return true;
             }
+
             // Silhouette discontinuities can reject a candidate. Bound retries
             // so they cannot multiply the full traversal cost on every pixel.
             if ( ++candidates == kWaterScreenCandidateLimit ) {
                 break;
             }
         }
+
         previousDepth = rayDepth;
         previousTime = time;
     }
+
     return false;
 }
 

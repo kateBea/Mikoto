@@ -247,6 +247,10 @@ namespace mikoto::filesystem {
                 return "MikotoProject";
             case FileType::eMikoto_Material:
                 return "MikotoMaterial";
+            case FileType::eMikoto_MaterialFunction:
+                return "MikotoMaterialFunction";
+            case FileType::eMikoto_ParameterCollection:
+                return "MikotoParameterCollection";
             case FileType::eMikoto_Particle:
                 return "MikotoParticle";
 
@@ -441,6 +445,10 @@ namespace mikoto::filesystem {
                 return "Project";
             case FileType::eMikoto_Material:
                 return "Material";
+            case FileType::eMikoto_MaterialFunction:
+                return "Material Function";
+            case FileType::eMikoto_ParameterCollection:
+                return "Parameter Collection";
             case FileType::eMikoto_Particle:
                 return "Particle";
 
@@ -845,6 +853,14 @@ namespace mikoto::filesystem {
 
         if ( extension == kMikotoMaterialExtension ) {
             return FileType::eMikoto_Material;
+        }
+
+        if ( extension == kMikotoMaterialFunctionExtension ) {
+            return FileType::eMikoto_MaterialFunction;
+        }
+
+        if ( extension == kMikotoParameterCollectionExtension ) {
+            return FileType::eMikoto_ParameterCollection;
         }
 
         if ( extension == kMikotoParticleExtension ) {

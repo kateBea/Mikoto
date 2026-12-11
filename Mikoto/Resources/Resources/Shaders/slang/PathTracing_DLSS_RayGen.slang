@@ -81,12 +81,7 @@ struct DlssGlassGuide {
 };
 
 float3 GetDlssPreviousPosition( DlssRayData data, Hit hit ) {
-    uint3 indices = LoadTriangleIndices( hit.mTriangle );
-    float3 barycentric = float3( 1.0 - hit.mBarycentrics.x - hit.mBarycentrics.y, hit.mBarycentrics );
-    float3 a = LoadBufferValue<float4>( data.mPreviousPositions, indices.x * sizeof( float4 ) ).xyz;
-    float3 b = LoadBufferValue<float4>( data.mPreviousPositions, indices.y * sizeof( float4 ) ).xyz;
-    float3 c = LoadBufferValue<float4>( data.mPreviousPositions, indices.z * sizeof( float4 ) ).xyz;
-    return a * barycentric.x + b * barycentric.y + c * barycentric.z;
+    return GetPreviousHitPosition( data.mPreviousPositions, hit.mInstance, hit.mTriangle, hit.mBarycentrics );
 }
 
 bool IsDlssClearGlass( Surface surface ) {

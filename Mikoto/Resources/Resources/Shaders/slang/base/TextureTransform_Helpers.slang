@@ -12,10 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Per-map UV transforms (KHR_texture_transform) and the material map ids they are indexed by.
+
 #pragma once
 
-// Serialized MapType IDs from Material/SurfaceMaterial.hh. Keep the row array
-// in all three CPU/GPU material records synchronized when adding a map role.
+// Serialized MapType IDs from Material/SurfaceMaterial.hh. Keep the row array of every
+// material record (MeshMaterialInfo and the thumbnail record) in sync when adding a map role.
 static const uint MaterialMapDiffuse = 0;
 static const uint MaterialMapBaseColor = 1;
 static const uint MaterialMapNormal = 2;
@@ -44,8 +46,11 @@ struct TextureTransformRows {
     float4 mRow1;
 };
 
-// KHR_texture_transform: offset + rotation * scale * uv. Rows are prepared on
-// the CPU; apply the same linear part to derivatives to preserve mip footprints.
+// KHR_texture_transform: uv' = T R S uv, prepared on the CPU as two affine rows,
+//
+//   u' = row0.xy . uv + row0.z,   v' = row1.xy . uv + row1.z
+//
+// Derivatives take the same linear part without the offset, preserving mip footprints.
 // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
 float2 GetTextureTransformUV( TextureTransformRows transform, float2 uv ) {
     return float2( dot( transform.mRow0.xy, uv ) + transform.mRow0.z,
@@ -56,11 +61,13 @@ float2 GetTextureTransformGradient( TextureTransformRows transform, float2 gradi
     return float2( dot( transform.mRow0.xy, gradient ), dot( transform.mRow1.xy, gradient ) );
 }
 
+// Table variants: select the two rows of one map from the full transform table.
 float2 GetTextureTransformUV( float4 rows[MaterialTextureTransformRowCount], uint map, float2 uv ) {
     uint row = map * MaterialTextureRowsPerMap;
     TextureTransformRows transform;
     transform.mRow0 = rows[row];
     transform.mRow1 = rows[row + 1];
+
     return GetTextureTransformUV( transform, uv );
 }
 
@@ -69,5 +76,6 @@ float2 GetTextureTransformGradient( float4 rows[MaterialTextureTransformRowCount
     TextureTransformRows transform;
     transform.mRow0 = rows[row];
     transform.mRow1 = rows[row + 1];
+
     return GetTextureTransformGradient( transform, gradient );
 }

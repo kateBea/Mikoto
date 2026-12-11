@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Application/RenderOutputViews.hh>
+#include <Application/RendererTools.hh>
 
 #include <Core/Core.hh>
 #include <Core/LocalizationService.hh>
@@ -69,10 +70,11 @@ namespace mikoto::editor {
     };
 
     auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string {
-        const auto type{ renderer.GetFinalImageType() };
-        const auto &denoiser{ renderer.GetSettings().mDenoiser };
+        const auto settings{ renderer.GetSettings() };
+        const auto type{ settings.mView.mFinalImage };
+        const auto &denoiser{ settings.mDenoiser };
         if ( type == renderer::FinalImageType::eTonemap_Output && denoiser.mBackend == renderer::DenoiserBackend::eNrd &&
-             renderer.IsDenoiserActive() && denoiser.mSplitScreen > 0 ) {
+             GetDiagnostics( renderer ).IsDenoiserActive() && denoiser.mSplitScreen > 0 ) {
             return imgui::widget::LocalizedLabel( "renderer_output_raw_filtered_split", "Raw / filtered split" );
         }
         for ( const auto &choice: kRenderOutputChoices ) {
@@ -92,7 +94,7 @@ namespace mikoto::editor {
         const bool meshShaders{ device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
             device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders ) };
         const bool dlssInputs{ MIKOTO_ENABLE_DLSS && settings.mRayTracing.mPathTracingEnabled };
-        const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.mBackend == renderer::DenoiserBackend::eNrd && renderer.IsDenoiserActive() };
+        const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.mBackend == renderer::DenoiserBackend::eNrd && GetDiagnostics( renderer ).IsDenoiserActive() };
         RenderOutputGroup group{};
         for ( const auto &choice: kRenderOutputChoices ) {
             if ( group != choice.mGroup ) {
@@ -117,8 +119,10 @@ namespace mikoto::editor {
             ImGui::PushID( core::as<int>( choice.mType ) );
             ImGui::BeginDisabled( !available );
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( choice.mKey, choice.mFallback ).c_str(), nullptr,
-                     renderer.GetFinalImageType() == choice.mType ) ) {
-                composition = renderer.GetFinalImage( choice.mType );
+                     settings.mView.mFinalImage == choice.mType ) ) {
+                settings.mView.mFinalImage = choice.mType;
+                renderer.ApplySettings( settings );
+                composition = renderer.GetFinalImage();
             }
             if ( choice.mType == renderer::FinalImageType::ePostProcessVolumes ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "fx_volume_debug_help" ).c_str() );
@@ -153,8 +157,9 @@ namespace mikoto::editor {
         }
         ImGui::EndDisabled();
         if ( changed ) {
+            settings.mView.mFinalImage = renderer::FinalImageType::eTonemap_Output;
             renderer.ApplySettings( settings );
-            composition = renderer.GetFinalImage( renderer::FinalImageType::eTonemap_Output );
+            composition = renderer.GetFinalImage();
         }
     }
 

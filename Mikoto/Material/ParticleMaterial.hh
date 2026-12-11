@@ -31,7 +31,7 @@
 
 #include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 
 namespace mikoto::material {
 
@@ -73,20 +73,15 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
 
-        auto ReconstructGraph() -> void override;
-        auto SynchronizeGraphProperties() -> void override;
         auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph * override;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph * override;
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
 
         MKT_NODISCARD auto GetName() const -> const eastl::string & override;
 
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
 
     private:
-        // Avoid reloading resources when compiling an unchanged feature document.
-        eastl::string mAppliedGraphProperties{};
-        asset::AssetHandle<asset::Texture> mGraphTexture{};
 
         // [Internal usage]
         auto RestoreProperties( const YAML::Node &node ) -> void;
@@ -98,7 +93,7 @@ namespace mikoto::material {
         core::float4 mColor{ 1.0f };
         bool mBloomEnabled{};
         core::f32 mBloomIntensity{ 4.0f };
-        ParticleMaterialGraph mGraph{};
+        graph::MaterialGraphState mGraph{ graph::MaterialDomain::eParticle };
 
         // The bilboarded texture.
         asset::AssetHandle<asset::Texture> mTexture{};

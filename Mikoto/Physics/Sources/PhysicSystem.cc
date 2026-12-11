@@ -12,48 +12,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <ranges>
+#include <EASTL/algorithm.h>
 
 #include <Jolt/Jolt.h>
 
 #include <Core/Core.hh>
-#include <Core/Types.hh>
 #include <Core/Profiler.hh>
+#include <Core/Types.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
 #include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsWorldSystem.hh>
 #include <Physics/PhysicSystem.hh>
-
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/PhysicsDebugRenderer.hh>
-
-#include <Scene/World.hh>
 
 namespace mikoto::physics {
 
-    using namespace mikoto::scene;
-
     PhysicSystem::PhysicSystem( const PhysicServiceCreateInfo & ) {
-    }
-
-    auto PhysicSystem::InitializeDebugRenderer() -> void {
-#if defined( JPH_DEBUG_RENDERER )
-        if ( !renderer::RenderSystem::HasInstance() ) {
-            return;
-        }
-
-        auto physicsRendererSimpleDesc{ renderer::PhysicsDebugRendererSimpleCreateInfo{}
-            .SetName( "renderer::PhysicsDebugRendererSimple" )
-            .SetShaderBasePath( "Resources/Shaders/slang" )
-            .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() ) };
-        mPhysicsDebugRendererSimple = renderer::PhysicsDebugRendererSimple::Create( physicsRendererSimpleDesc );
-
-        if ( mPhysicsDebugRendererSimple ) {
-            mPhysicsDebugRendererSimple->Initialize();
-        }
-#endif
     }
 
     auto PhysicSystem::Initialize() -> void {
@@ -67,20 +43,24 @@ namespace mikoto::physics {
 
         try {
             mJoltEngine.Initialize();
+
 #if defined( MIKOTO_ENABLE_PHYSX )
             mPhysXEngine.Initialize();
 #endif
+
 #if defined( MIKOTO_ENABLE_BOX2D )
             mBox2DEngine.Initialize();
 #endif
+
 #if defined( MIKOTO_ENABLE_BOX3D )
             mBox3DEngine.Initialize();
 #endif
 
-            InitializeDebugRenderer();
+            // Before any world exists: every world installs the registered systems.
+            PhysicsWorldSystem::Register();
+
             mIsInitialized = true;
         } catch ( ... ) {
-            mPhysicsDebugRendererSimple.reset();
             ShutdownPhysicsEngines();
             throw;
         }
@@ -93,28 +73,12 @@ namespace mikoto::physics {
             return;
         }
 
-        mActiveWorld = nullptr;
-
-        if ( mPhysicsDebugRenderer ) {
-            mPhysicsDebugRenderer->Shutdown();
-            mPhysicsDebugRenderer.reset();
-        }
-
-        if ( mPhysicsDebugRendererSimple ) {
-            mPhysicsDebugRendererSimple->Shutdown();
-            mPhysicsDebugRendererSimple.reset();
-        }
-
         // The Log comes after so we know the service was
         // initialized before attempting to shut it down
         MKT_CORE_LOGGER_INFO( "Shutting down PhysicService..." );
 
-        for ( auto &world: mWorlds | std::views::values ) {
-            world->Shutdown();
-            world->GetScene()->mPhysicsWorld = nullptr;
-        }
-
-        mWorlds.clear();
+        // Worlds release their simulations first: SceneManager depends on this service.
+        PhysicsWorldSystem::Unregister();
         ShutdownPhysicsEngines();
 
         mIsInitialized = false;
@@ -126,74 +90,28 @@ namespace mikoto::physics {
 #if defined( MIKOTO_ENABLE_BOX3D )
         mBox3DEngine.Shutdown();
 #endif
+
 #if defined( MIKOTO_ENABLE_BOX2D )
         mBox2DEngine.Shutdown();
 #endif
+
 #if defined( MIKOTO_ENABLE_PHYSX )
         mPhysXEngine.Shutdown();
 #endif
+
         mJoltEngine.Shutdown();
     }
 
-    auto PhysicSystem::Update( float dt ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        if ( mActiveWorld ) {
-            if ( mActiveWorld->GetScene()->IsPlaying() || mActiveWorld->GetScene()->IsSimulating() ) {
-                mActiveWorld->Update( dt );
-            }
-            else {
-                mActiveWorld->Synchronize();
-            }
-
-            // The viewport gathers debug geometry after scene synchronization, including in edit mode.
-        }
+    auto PhysicSystem::SetFixedStepRate( const core::u32 stepsPerSecond ) -> void {
+        mFixedStepRate = eastl::clamp( stepsPerSecond, kMinFixedStepRate, kMaxFixedStepRate );
     }
 
-    auto PhysicSystem::SetSimulationTarget( scene::World *scene ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !scene ) {
-            mActiveWorld = nullptr;
-            return;
-        }
-
-        const auto it{ mWorlds.find( scene ) };
-
-        if ( it != mWorlds.end() ) {
-            mActiveWorld = it->second.get();
-        }
-        else {
-            MKT_ASSERT( false, string::Format( "No physics simulation world for scene {}", scene->GetName() ).c_str() );
-        }
+    auto PhysicSystem::GetFixedStepRate() const -> core::u32 {
+        return mFixedStepRate;
     }
 
-    auto PhysicSystem::GetDebugRenderer() const -> renderer::PhysicsDebugRenderer * {
-        return mPhysicsDebugRenderer.get();
-    }
-
-    auto PhysicSystem::RemovePhysicsWorld( scene::World *scene ) -> void {
-        const auto it = mWorlds.find( scene );
-
-        if ( it == mWorlds.end() ) {
-            return;
-        }
-
-        if ( mActiveWorld == it->second.get() ) {
-            mActiveWorld = nullptr;
-        }
-
-        it->second->Shutdown();
-        scene->mPhysicsWorld = nullptr;
-        mWorlds.erase( it );
-    }
-
-    auto PhysicSystem::GetDebugRendererSimple() const -> renderer::PhysicsDebugRendererSimple * {
-        return mPhysicsDebugRendererSimple.get();
-    }
-
-    auto PhysicSystem::GetSimulationTarget() const -> scene::World * {
-        return mActiveWorld ? mActiveWorld->GetScene() : nullptr;
+    auto PhysicSystem::GetFixedStep() const -> core::f32 {
+        return 1.0f / static_cast<core::f32>( mFixedStepRate );
     }
 
     auto PhysicSystem::GetJoltEngine() const -> const PhysicsJolt& {
@@ -217,16 +135,4 @@ namespace mikoto::physics {
         return mBox3DEngine;
     }
 #endif
-
-    auto PhysicSystem::CreatePhysicsWorld( const PhysicsWorldCreateInfo &spec ) -> PhysicsWorld * {
-        const auto [it, success]{
-            mWorlds.try_emplace( spec.mScene, PhysicsWorld::Create( spec ) )
-        };
-
-        if ( success ) {
-            it->second->Initialize();
-        }
-
-        return it->second.get();
-    }
 }// namespace mikoto::physics

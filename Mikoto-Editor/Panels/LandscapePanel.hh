@@ -45,7 +45,7 @@ namespace mikoto::editor {
 
     private:
         auto DrawBrushControls( scene::Actor &entity ) -> void;
-        auto UpdateHeightmapPreview( const eastl::shared_ptr<const renderer::TerrainHeightmap> &heightmap ) -> void;
+        auto UpdateHeightmapPreview( const eastl::shared_ptr<const asset::Heightmap> &heightmap ) -> void;
         EditorState *mEditorState{};
 
         const scene::World *mEditedScene{};
@@ -54,7 +54,7 @@ namespace mikoto::editor {
         filesystem::Path mImportPath{};
         eastl::string mEditError{};
 
-        eastl::shared_ptr<const renderer::TerrainHeightmap> mPreviewSource{};
+        eastl::shared_ptr<const asset::Heightmap> mPreviewSource{};
         renderer::rhi::TextureHandle mHeightmapPreview{};
         eastl::string mPreviewError{};
 

@@ -282,6 +282,19 @@ namespace mikoto::renderer::vulkan {
         return nullptr;
     }
 
+    auto PhysicalDevice::GetDedicatedQueueWithSupport( renderer::rhi::QueueOpSupportFlags ops, renderer::rhi::QueueOpSupportFlags excluded ) const -> const VulkanQueueData* {
+        MKT_BEGIN_PROFILER();
+        const auto it{ std::ranges::find_if( mQueueInfos, [ops, excluded]( const std::pair<const core::u32, VulkanQueueData>& data ) {
+            return data.second.mOpSupportFlags.Has( ops ) && !( data.second.mOpSupportFlags & excluded );
+        } ) };
+
+        if ( it != mQueueInfos.end() ) {
+            return MKT_ADDRESSOF( it->second );
+        }
+
+        return GetQueueWithSupport( ops );
+    }
+
     auto PhysicalDevice::HasQueueSupport( renderer::rhi::QueueOpSupportFlags ops ) const -> bool {
         MKT_BEGIN_PROFILER();
         // Different queue families may supply different roles, but every requested role is required.

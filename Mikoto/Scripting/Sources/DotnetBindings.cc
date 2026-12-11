@@ -17,7 +17,7 @@
 
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Animation/Animator.hh>
 #include <Physics/PhysicsWorld.hh>
 #include <Physics/RayCast.hh>
@@ -29,6 +29,8 @@
 #include <Platform/InputSystem.hh>
 
 #include <Assets/AssetRegistryService.hh>
+
+#include <Material/Graph/MaterialParameterCollection.hh>
 
 #include <Scene/World.hh>
 
@@ -125,6 +127,9 @@ namespace mikoto::scripting {
         api.mSetAudioPlayback = &SetAudioPlayback;
         api.mGetVehicleVelocity = &GetVehicleVelocity;
         api.mResetVehiclePose = &ResetVehiclePose;
+        api.mAddWindEmitter = &AddWindEmitter;
+        api.mSetCollectionValue = &SetCollectionValue;
+        api.mClearCollectionValues = &ClearCollectionValues;
     }
 
     auto DotnetInputBinding::Init( ManagedNativeApi& api ) -> void {
@@ -153,7 +158,7 @@ namespace mikoto::scripting {
                 return 0;
             }
 
-            auto* animator{ animation::AnimationSystem::Get()->GetAnimator(
+            auto* animator{ sCallbackScene->GetAnimation().Find(
                 entity->GetComponent<scene::AnimatorComponent>().GetAnimatorID() ) };
 
             if ( !animator ) {
@@ -509,6 +514,63 @@ namespace mikoto::scripting {
         }
     }
 
+    auto DotnetSceneBinding::SetCollectionValue( cstr collection, cstr entry, const ManagedVector4* value ) -> i32 {
+        try {
+            if ( !collection || !entry || !value ) {
+                return 0;
+            }
+
+            const float4 floats{ value->mX, value->mY, value->mZ, value->mW };
+            return material::graph::SetCollectionFloats( collection, entry, floats ) ? 1 : 0;
+        } catch ( ... ) {
+            return 0;
+        }
+    }
+
+    auto DotnetSceneBinding::ClearCollectionValues() -> i32 {
+        try {
+            material::graph::ClearCollectionValues();
+            return 1;
+        } catch ( ... ) {
+            return 0;
+        }
+    }
+
+    auto DotnetSceneBinding::AddWindEmitter( u64 session, u64 id, u32 kind, const ManagedVector3* position, f32 radius,
+        const ManagedVector3* direction, f32 strength, f32 duration ) -> i32 {
+        try {
+            if ( !GetCallbackEntity( session, id ) || !position || !direction || kind > static_cast<u32>( scene::WindEmitterKind::eDirectional ) ) {
+                return 0;
+            }
+
+            const float3 centre{ position->mX, position->mY, position->mZ };
+            const float3 axis{ direction->mX, direction->mY, direction->mZ };
+
+            for ( i32 component{}; component < 3; ++component ) {
+                if ( !std::isfinite( centre[component] ) || !std::isfinite( axis[component] ) ) {
+                    return 0;
+                }
+            }
+
+            if ( !std::isfinite( radius ) || !std::isfinite( strength ) || !std::isfinite( duration ) || radius <= 0.0f || duration <= 0.0f ) {
+                return 0;
+            }
+
+            sCallbackScene->GetWind().AddEmitter( scene::WindEmitter{
+                .mKind = static_cast<scene::WindEmitterKind>( kind ),
+                .mPosition = centre,
+                .mRadius = radius,
+                .mDirection = axis,
+                .mStrength = strength,
+                .mDuration = duration,
+            } );
+
+            return 1;
+        } catch ( ... ) {
+            return 0;
+        }
+    }
+
     auto DotnetSceneBinding::ResetVehiclePose( u64 session, u64 id, const ManagedVector3* position, const ManagedVector3* rotation ) -> i32 {
         try {
             auto* entity{ GetCallbackEntity( session, id ) };
@@ -676,7 +738,7 @@ namespace mikoto::scripting {
                 return 0;
             }
 
-            auto clip{ asset::AssetRegistryService::Get()->LoadAsset<audio::Audio>( asset::AudioLoadDescription{ .mFile = file } ) };
+            auto clip{ asset::AssetRegistryService::Get()->LoadNow<asset::AudioClip>( asset::AudioLoadDescription{ .mFile = file } ).GetResource() };
 
             if ( !clip ) {
                 return 0;

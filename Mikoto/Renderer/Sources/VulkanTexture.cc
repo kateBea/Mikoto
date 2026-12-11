@@ -30,6 +30,7 @@
 #include <Renderer/Rhi/Vulkan/VulkanContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
+#include <Renderer/Rhi/Vulkan/VulkanMemoryBlock.hh>
 #include <Renderer/Rhi/Vulkan/VulkanTexture.hh>
 
 namespace mikoto::renderer::vulkan {
@@ -353,39 +354,51 @@ namespace mikoto::renderer::vulkan {
         return const_cast<Texture *>( this )->GetNativeHandle( type );
     }
 
+    auto Texture::SetPlacement( rhi::GpuMemoryBlockHandle block, core::usize offset ) -> void {
+        MKT_ASSERT( !mIsAllocated, "A texture must be placed before it is initialized" );
+        mPlacementBlock = eastl::move( block );
+        mPlacementOffset = offset;
+    }
+
+    auto Texture::GetImageCreateInfo() const -> VkImageCreateInfo {
+        auto createInfo{ initializers::ImageCreateInfo() };
+
+        const VkExtent3D extent{
+            core::as<core::u32>( mWidth ),
+            core::as<core::u32>( mHeight ),
+            mDepth
+        };
+
+        createInfo.format = vulkan::GetFormat( mFormat );
+        createInfo.extent = extent;
+
+        // Voxel depth is independent of array layers, including storage views.
+        createInfo.imageType = GetTextureType( mDimension );
+        createInfo.usage = GetImageUsage( mTextureUsage );
+
+        createInfo.mipLevels = mMipCount;
+        createInfo.arrayLayers = vulkan::GetArraLayerCount( mDimension );
+        createInfo.samples = vulkan::GetSampleCount( mMultisampling );// TODO: fallback to device max supported
+        createInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+        createInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+        // The image will only be used by one queue family:
+        // the one that supports transfer operations, often graphics one suffices.
+        createInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        createInfo.flags = 0;
+
+        if ( mDimension == renderer::rhi::TextureDimension::eTextureCube ) {
+            createInfo.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+        }
+
+        return createInfo;
+    }
+
     auto Texture::Initialize() -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mImageAllocation.mImage == VK_NULL_HANDLE ) {
-            mImageAllocation.mImageCreateInfo = initializers::ImageCreateInfo();
-
-            const VkExtent3D extent{
-                core::as<core::u32>( mWidth ),
-                core::as<core::u32>( mHeight ),
-                mDepth
-            };
-
-            mImageAllocation.mImageCreateInfo.format = vulkan::GetFormat( mFormat );
-            mImageAllocation.mImageCreateInfo.extent = extent;
-
-            // Voxel depth is independent of array layers, including storage views.
-            mImageAllocation.mImageCreateInfo.imageType = GetTextureType( mDimension );
-            mImageAllocation.mImageCreateInfo.usage = GetImageUsage( mTextureUsage );
-
-            mImageAllocation.mImageCreateInfo.mipLevels = mMipCount;
-            mImageAllocation.mImageCreateInfo.arrayLayers = vulkan::GetArraLayerCount( mDimension );
-            mImageAllocation.mImageCreateInfo.samples = vulkan::GetSampleCount( mMultisampling );// TODO: fallback to device max supported
-            mImageAllocation.mImageCreateInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-            mImageAllocation.mImageCreateInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-            // The image will only be used by one queue family:
-            // the one that supports transfer operations, often graphics one suffices.
-            mImageAllocation.mImageCreateInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            mImageAllocation.mImageCreateInfo.flags = 0;
-
-            if ( mDimension == renderer::rhi::TextureDimension::eTextureCube ) {
-                mImageAllocation.mImageCreateInfo.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-            }
+            mImageAllocation.mImageCreateInfo = GetImageCreateInfo();
 
             mImageAllocation.mAllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
 
@@ -409,7 +422,14 @@ namespace mikoto::renderer::vulkan {
             mImageAllocation.mAllocationCreateInfo.priority = 1.0f;
 
             auto *allocator{ core::checked_cast<Device *>( mDevice )->GetAllocator() };
-            MKT_VK_CHECK( allocator->AllocateImage( mImageAllocation ) );
+
+            if ( mPlacementBlock ) {
+                const auto *block{ core::checked_cast<MemoryBlock *>( mPlacementBlock.GetPtr() ) };
+                MKT_VK_CHECK( allocator->AllocateAliasingImage( mImageAllocation, block->GetAllocation(), mPlacementOffset ) );
+            }
+            else {
+                MKT_VK_CHECK( allocator->AllocateImage( mImageAllocation ) );
+            }
 
             allocator->SetAllocationName( mImageAllocation.mAllocation, mDebugName.c_str() );
 

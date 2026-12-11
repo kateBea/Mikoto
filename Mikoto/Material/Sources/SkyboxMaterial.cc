@@ -26,65 +26,23 @@
 
 #include <Assets/AssetRegistryService.hh>
 
+#include <Material/Graph/MaterialPaths.hh>
 #include <Material/SkyboxMaterial.hh>
 
 namespace mikoto::material {
-    auto SkyboxMaterial::ReconstructGraph() -> void {
-        if ( !mGraph.GetNodes().empty() ) {
-            return;
-        }
-        const SkyboxMaterial defaults{};
-        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
-    }
-
-    auto SkyboxMaterial::SynchronizeGraphProperties() -> void {
-        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
-    }
-
     auto SkyboxMaterial::ApplyGraph() -> void {
-        eastl::vector<eastl::string> diagnostics{};
-        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
-            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
-            if ( encoded == mAppliedGraphProperties ) {
-                return;
-            }
-            const auto previous{ SerializeProperties( false ) };
-            constexpr core::usize imageCount{ 7 };// Panorama followed by six cube faces.
-            mGraphImages.resize( imageCount );
-            if ( mEquirectangular ) {
-                mGraphImages[0] = mEquirectangular;
-            }
-            for ( core::i32 face{}; face < 6; ++face ) {
-                if ( const auto image{ GetFaceAsset( static_cast<SkyboxFace>( face ) ) } ) {
-                    mGraphImages[face + 1] = image;
-                }
-            }
-            try {
-                RestoreProperties( properties );
-            }
-            catch ( ... ) {
-                RestoreProperties( previous );
-                throw;
-            }
-            mAppliedGraphProperties = encoded;
-        } ) ) {
-            eastl::string message{ "Material graph:\n" };
-            for ( const auto& diagnostic: diagnostics ) {
-                message += diagnostic;
-                message += '\n';
-            }
-            MKT_THROW_RUNTIME_ERROR( message );
+        if ( !mGraph.Apply() ) {
+            MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
         }
     }
 
-    auto SkyboxMaterial::GetGraph() -> MaterialGraph* {
+    auto SkyboxMaterial::GetGraph() -> graph::MaterialGraphState * {
         return &mGraph;
     }
 
-    auto SkyboxMaterial::GetGraph() const -> const MaterialGraph* {
+    auto SkyboxMaterial::GetGraph() const -> const graph::MaterialGraphState * {
         return &mGraph;
     }
-
 
     auto SkyboxMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
@@ -108,7 +66,6 @@ namespace mikoto::material {
 
         return texture.GetRef().GetPath().GetC_Str();
     }
-
 
     auto SkyboxMaterialDescription::SetName( eastl::string_view name ) -> SkyboxMaterialDescription& {
         MKT_BEGIN_PROFILER();
@@ -144,8 +101,7 @@ namespace mikoto::material {
     }
 
     SkyboxMaterial::SkyboxMaterial( const SkyboxMaterial& other )
-        : mGraphImages{ other.mGraphImages },
-          mGraph{ other.mGraph },
+        : mGraph{ other.mGraph },
           mName{ other.mName },
           mAmbientScale{ other.mAmbientScale },
           mType{ other.mType },
@@ -244,7 +200,6 @@ namespace mikoto::material {
         return mAmbientScale;
     }
 
-
     auto SkyboxMaterial::Serialize( const filesystem::Path& filename ) const -> void {
         MKT_BEGIN_PROFILER();
 
@@ -277,6 +232,7 @@ namespace mikoto::material {
         } };
 
         relativize( relativize, root["Material"] );
+        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -360,6 +316,7 @@ namespace mikoto::material {
             }
         } };
         resolve( resolve, root["Material"] );
+        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<SkyboxMaterial>::New( root["Name"].as<std::string>( "Material" ).c_str() ) };
@@ -368,8 +325,6 @@ namespace mikoto::material {
 
         mSourcePath = file->GetPath();
         mGraph = eastl::move( value->mGraph );
-        mAppliedGraphProperties.clear();
-        mGraphImages.clear();
         mName = eastl::move( value->mName );
         mAmbientScale = eastl::move( value->mAmbientScale );
         mType = eastl::move( value->mType );
@@ -412,7 +367,7 @@ namespace mikoto::material {
             append( GetFaceAsset( static_cast<SkyboxFace>( face ) ), face );
         }
 
-        if ( includeGraph && !mGraph.GetNodes().empty() ) {
+        if ( includeGraph && mGraph.IsAuthored() ) {
             data["Graph"] = mGraph.Serialize();
         }
         return data;
@@ -461,14 +416,6 @@ namespace mikoto::material {
                 continue;
             }
             if ( !image["TexturePath"] || image["TexturePath"].as<std::string>().empty() ) {
-                if ( mGraphImages.size() == 7 ) {
-                    if ( face == -1 && !mEquirectangular ) {
-                        mEquirectangular = mGraphImages[0];
-                    }
-                    else if ( face >= 0 && !GetFaceAsset( static_cast<SkyboxFace>( face ) ) ) {
-                        mCubeFaces[static_cast<SkyboxFace>( face )] = mGraphImages[face + 1];
-                    }
-                }
                 continue;
             }
             const filesystem::Path path{ image["TexturePath"].as<std::string>().c_str() };
@@ -481,7 +428,7 @@ namespace mikoto::material {
             if ( existing && existing.GetRef().GetPath() == path ) {
                 continue;
             }
-            auto texture{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
 
             if ( !texture.IsReady() ) {
                 MKT_THROW_RUNTIME_ERROR( "Skybox image could not be loaded." );

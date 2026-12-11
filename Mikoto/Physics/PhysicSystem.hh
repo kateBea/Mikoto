@@ -17,14 +17,13 @@
 
 #include <EASTL/unique_ptr.h>
 
-#include <ankerl/unordered_dense.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Service.hh>
 #include <Core/Singleton.hh>
 
 #include <Physics/PhysicsJolt.hh>
+#include <Physics/PhysicsStep.hh>
 #include <Physics/PhysicsWorld.hh>
 
 #if defined( MIKOTO_ENABLE_PHYSX )
@@ -39,11 +38,6 @@
 #include <Physics/PhysicsBox3D.hh>
 #endif
 
-#include <Renderer/Core/PhysicsDebugRenderer.hh>
-
-namespace mikoto::scene {
-    class World;
-}
 
 namespace mikoto::physics {
 
@@ -51,21 +45,22 @@ namespace mikoto::physics {
         core::u32 mMaxBodies{ 1024 }; // Max simulation bodies
     };
 
-    class PhysicSystem final : public core::ISubsystem, public core::Singleton<PhysicSystem> {
+    /** Process-wide physics state: the engines and their job systems. Each world owns
+     * its own simulation through PhysicsWorldSystem, which this service registers.
+     */
+    class PhysicSystem final : public core::IService, public core::Singleton<PhysicSystem> {
     public:
-        explicit PhysicSystem(const PhysicServiceCreateInfo& options);
+        explicit PhysicSystem( const PhysicServiceCreateInfo& options );
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
-        auto Update(float dt) -> void override;
 
-        auto SetSimulationTarget( scene::World* scene ) -> void;
-        auto RemovePhysicsWorld( scene::World* scene ) -> void;
+        /** Sets the fixed step every world simulates with, clamped to the supported range. */
+        auto SetFixedStepRate( core::u32 stepsPerSecond ) -> void;
 
-        MKT_NODISCARD auto GetDebugRenderer() const -> renderer::PhysicsDebugRenderer*;
-        MKT_NODISCARD auto GetDebugRendererSimple() const -> renderer::PhysicsDebugRendererSimple*;
+        MKT_NODISCARD auto GetFixedStepRate() const -> core::u32;
+        MKT_NODISCARD auto GetFixedStep() const -> core::f32;
 
-        MKT_NODISCARD auto CreatePhysicsWorld(const PhysicsWorldCreateInfo& spec) -> PhysicsWorld*;
         /** Borrows an engine owned by this service; scene worlds must not outlive it. */
         MKT_NODISCARD auto GetJoltEngine() const -> const PhysicsJolt&;
 
@@ -81,16 +76,13 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetBox3DEngine() const -> const PhysicsBox3D&;
 #endif
 
-        MKT_NODISCARD auto GetSimulationTarget() const -> scene::World *;
-
         ~PhysicSystem() override = default;
 
     private:
-        auto InitializeDebugRenderer() -> void;
         auto ShutdownPhysicsEngines() -> void;
 
-        PhysicsWorld* mActiveWorld{};
-
+    private:
+        core::u32 mFixedStepRate{ kDefaultFixedStepRate };
         PhysicsJolt mJoltEngine{};
 
 #if defined( MIKOTO_ENABLE_PHYSX )
@@ -104,11 +96,6 @@ namespace mikoto::physics {
 #if defined( MIKOTO_ENABLE_BOX3D )
         PhysicsBox3D mBox3DEngine{};
 #endif
-
-        eastl::unique_ptr<renderer::PhysicsDebugRenderer> mPhysicsDebugRenderer{};
-        eastl::unique_ptr<renderer::PhysicsDebugRendererSimple> mPhysicsDebugRendererSimple{};
-
-        ankerl::unordered_dense::map<scene::World*, eastl::unique_ptr<PhysicsWorld>> mWorlds{};
     };
 }
 

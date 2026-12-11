@@ -1,0 +1,236 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <exception>
+#include <filesystem>
+#include <limits>
+#include <memory>
+#include <ranges>
+#include <utility>
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <SDL3/SDL_filesystem.h>
+
+#include <EASTL/algorithm.h>
+#include <EASTL/array.h>
+#include <EASTL/hash_map.h>
+#include <EASTL/utility.h>
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/compatibility.hpp>
+
+#include <Theme/PopupStyle.hh>
+
+#include <Animation/AnimationWorld.hh>
+
+#include <Application/ProjectCreationDialog.hh>
+#include <Application/StarterWorld.hh>
+
+#include <Assets/AssetRegistryService.hh>
+#include <Assets/ImageProcessing.hh>
+#include <Assets/Utility.hh>
+
+#include <Core/Core.hh>
+#include <Core/CVar.hh>
+#include <Core/DateTime.hh>
+#include <Engine/Engine.hh>
+#include <Core/Exception.hh>
+#include <Core/LocalizationService.hh>
+#include <Core/Profiler.hh>
+
+#include <Filesystem/File.hh>
+#include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
+
+#include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/ImGuiService.hh>
+#include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Utility.hh>
+
+#include <Logging/Logger.hh>
+
+#include <Material/SkyboxMaterial.hh>
+#include <Material/SurfaceMaterial.hh>
+#include <Material/VolumeMaterial.hh>
+
+#include <Math/Math.hh>
+
+#include <Physics/PhysicSystem.hh>
+
+#include <Platform/ActionManager.hh>
+#include <Platform/CoreEvents.hh>
+#include <Platform/InputSystem.hh>
+
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Gui/CanvasInput.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/Utility.hh>
+
+#include <Scene/Component.hh>
+#include <Threading/TaskService.hh>
+
+#include <Scene/World.hh>
+#include <Scene/SceneManager.hh>
+
+#include <Scripting/Dotnet/DotnetScriptingService.hh>
+#include <Scripting/ScriptingService.hh>
+#if defined( MIKOTO_EDITOR_TRACY_VIEWER )
+#endif
+#include <Application/RenderOutputViews.hh>
+#include <Application/EditorState.hh>
+#include <Application/RendererTools.hh>
+
+namespace mikoto::editor {
+    using namespace mikoto::core;
+    using namespace mikoto::scene;
+    using namespace mikoto::platform;
+    using namespace mikoto::renderer;
+    using namespace mikoto::renderer::rhi;
+
+    auto EditorState::GetPrefab( PrefabModelType model ) -> asset::ModelHandle {
+        MKT_BEGIN_PROFILER();
+        const auto prefab{ mPrefabs.find( model ) };
+        return prefab != mPrefabs.end() ? prefab->second.mRequest.GetIfReady() : asset::ModelHandle{};
+    }
+
+    auto EditorState::GetPrefabReference( PrefabModelType model ) const -> asset::AssetRef<asset::Model> {
+        return mPrefabs.at( model ).mReference;
+    }
+
+    auto EditorState::UpdatePrefabs() -> void {
+        for ( auto &[type, prefab]: mPrefabs ) {
+            // Import-policy changes invalidate requests; acquire the replacement entry.
+            if ( prefab.mRequest.GetState() != asset::AssetState::eUnloaded ) {
+                continue;
+            }
+
+            // Basic types get priorityzed
+            const bool primitive{
+                type == PrefabModelType::eCube ||
+                type == PrefabModelType::eSphere ||
+                type == PrefabModelType::eCylinder ||
+                type == PrefabModelType::eCone
+            };
+
+            const auto priority{ primitive ? asset::LoadPriority::eCritical : asset::LoadPriority::eBackground };
+            prefab.mRequest = asset::AssetRegistryService::Get()->Load<asset::Model>( prefab.mReference, asset::ModelLoadDescription{ .mPriority = priority } );
+        }
+    }
+
+    auto EditorState::SelectEntity( scene::Actor *entity ) -> void {
+        MKT_BEGIN_PROFILER();
+        mSelectedEntityIDs.clear();
+        mSelectedEntity = entity;
+        mSelectedEntityID = 0;
+
+        BumpRevision();
+        mTransformEditRejected = false;
+
+        if ( mEditorRenderer ) {
+            GetPicking( *mEditorRenderer ).CancelPick();
+        }
+
+        ValidateSelection();
+
+        if ( mSelectedEntity ) {
+            mSelectedEntityID = mSelectedEntity->GetComponent<scene::TagComponent>().GetGuid();
+        }
+
+        if ( mSelectedEntityID ) {
+            mSelectedEntityIDs.push_back( mSelectedEntityID );
+        }
+        RefreshHighlights();
+    }
+
+    auto EditorState::SelectEntities( const eastl::vector<core::u64> &ids, bool append ) -> void {
+        auto selection{ append ? mSelectedEntityIDs : eastl::vector<core::u64>{} };
+        for ( const auto id: ids ) {
+            if ( mActiveScene && mActiveScene->FindByID( id ) && eastl::find( selection.begin(), selection.end(), id ) == selection.end() ) {
+                selection.push_back( id );
+            }
+        }
+
+        SelectEntity( selection.empty() ? nullptr : mActiveScene->FindByID( selection.front() ) );
+
+        mSelectedEntityIDs = eastl::move( selection );
+
+        RefreshHighlights();
+    }
+
+    auto EditorState::HasWorkspace() const -> bool {
+        MKT_BEGIN_PROFILER();
+        return mHasProject || mSandboxMode;
+    }
+
+    auto EditorState::ValidateSelection() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mSelectedEntity ) {
+            return;
+        }
+
+        // After initial ownership validation the GUID is known. Avoid scanning
+        // the whole scene every update; compare pointers without dereferencing
+        // the selected entity, which may already have been destroyed.
+        if ( mActiveScene && mSelectedEntityID && mActiveScene->FindByID( mSelectedEntityID ) == mSelectedEntity ) {
+            return;
+        }
+
+        bool exists = false;
+
+        if ( mActiveScene ) {
+            for ( const auto &[id, entity]: mActiveScene->GetActors() ) {
+                if ( entity.get() == mSelectedEntity && ( mSelectedEntityID == 0 || id == mSelectedEntityID ) ) {
+                    exists = true;
+                    break;
+                }
+            }
+        }
+
+        // Compare ownership before dereferencing a pointer whose entity may have been destroyed.
+        if ( !exists ) {
+            mSelectedEntity = nullptr;
+            mSelectedEntityID = 0;
+            BumpRevision();
+
+            if ( mEditorRenderer ) {
+                GetPicking( *mEditorRenderer ).CancelPick();
+            }
+        }
+    }
+
+    auto EditorState::RefreshHighlights() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mActiveScene ) {
+            return;
+        }
+
+        eastl::erase_if( mSelectedEntityIDs, [this]( core::u64 id ) {
+            return !mActiveScene->FindByID( id );
+        } );
+
+        if ( !mSelectedEntity && !mSelectedEntityIDs.empty() ) {
+            mSelectedEntityID = mSelectedEntityIDs.front();
+            mSelectedEntity = mActiveScene->FindByID( mSelectedEntityID );
+        }
+
+        mActiveScene->SetHighlightRoots( mSelectedEntityIDs );
+    }
+}// namespace mikoto::editor

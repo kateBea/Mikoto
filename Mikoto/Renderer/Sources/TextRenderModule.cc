@@ -90,41 +90,36 @@ namespace mikoto::renderer {
             .SetSizeBytes( kMaxGlyphs * sizeof( TextDrawParameters ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
-        graph.RegisterPass<TextRenderingPassParameters>(
-            "MSDFText_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder& b, TextRenderingPassParameters& p ) {
-                b.UseResource( p.mMsdfTextRenderData, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& b ) {
-                SetupTextRenderData( ctx, b );
+        {
+            auto &p{ graph.GetOrCreate<TextRenderingPassParameters>() };
 
-                const auto buffer{ b.Get<TextRenderingPassParameters>().mMsdfTextRenderData };
-                const auto bytes{ sizeof( TextDrawParameters ) * mGlyphCount };
-                const auto address{ mGraphPayload.Prepare( ctx, buffer, bytes ) };
-                for ( auto& glyph: mTextInfo ) {
-                    if ( glyph.mGraph.mProgram != 0 ) {
-                        glyph.mGraph.mProgram += address - 1;
+            graph.AddTask( FGTask::Transfer( "MSDFText_Upload" )
+                .CopyDestination( p.mMsdfTextRenderData )
+                .Executes( [this]( TransferContext& ctx, core::Blackboard& b ) {
+                    SetupTextRenderData( ctx, b );
+
+                    const auto buffer{ b.Get<TextRenderingPassParameters>().mMsdfTextRenderData };
+                    const auto bytes{ sizeof( TextDrawParameters ) * mGlyphCount };
+                    const auto address{ mGraphPayload.Prepare( ctx, buffer, bytes ) };
+                    for ( auto& glyph: mTextInfo ) {
+                        if ( glyph.mGraph.mProgram != 0 ) {
+                            glyph.mGraph.mProgram += address - 1;
+                        }
                     }
-                }
-                mGraphPayload.Upload( ctx, buffer, bytes );
+                    mGraphPayload.Upload( ctx, buffer, bytes );
 
-                if ( mGlyphCount ) {
-                    ctx.Copy( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, 0,
-                        mTextInfo.data(), sizeof( TextDrawParameters ) * mGlyphCount );
-                }
-            } );
+                    if ( mGlyphCount ) {
+                        ctx.Upload( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, 0, mTextInfo.data(), sizeof( TextDrawParameters ) * mGlyphCount );
+                    }
+                } ) );
+        }
 
-        graph.RegisterPass(
-            "MSDFTextPass_Render",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& b ) {
-                builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( FGTask::Raster( "MSDFTextPass_Render" )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
+            .Reads( graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
+            .ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( !mWorldGlyphCount ) {
                     return;
                 }
@@ -136,8 +131,8 @@ namespace mikoto::renderer {
                     core::u32 mBuffer{};
                     core::u32 mGlyphOffset{};
                 } params{
-                    .mSampler = ctx.PushSampler( color.mDefaultSampler ),
-                    .mBuffer = ctx.PushSRV( p.mMsdfTextRenderData ),
+                    .mSampler = ctx.GetSampler( color.mDefaultSampler ),
+                    .mBuffer = ctx.GetSRV( p.mMsdfTextRenderData ),
                     .mGlyphOffset = 0,
                 };
 
@@ -148,7 +143,7 @@ namespace mikoto::renderer {
                     .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
                     .AddRenderTarget( color.mColorImage, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad ) );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                     .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::u32>( dimensions.first ), core::as<core::u32>( dimensions.second ) ) ) );
 
                 for ( const auto& batch: mBatches ) {
@@ -156,16 +151,16 @@ namespace mikoto::renderer {
                         continue;
                     }
 
-                    ctx.BindPipeline( batch.mIsSlug ? p.mSlugWorldPipeline : p.mMsdfPipeline );
+                    ctx.Bind( batch.mIsSlug ? p.mSlugWorldPipeline : p.mMsdfPipeline );
 
                     params.mGlyphOffset = batch.mOffset;
 
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                     ctx.Draw( 6, batch.mCount );
                 }
 
                 ctx.EndRender();
-            } );
+            } ) );
     }
 
     auto TextRenderModule::RegisterScreenPass( FrameGraph& graph ) -> void {
@@ -175,15 +170,11 @@ namespace mikoto::renderer {
         info.mScreenPipeline = graph.Create( CreatePipeline( "MSDFText_Screen", false, false ) );
         info.mSlugScreenPipeline = graph.Create( CreatePipeline( "SlugText_Screen", true, false ) );
 
-        graph.RegisterPass(
-            "MSDFText_ScreenOverlay",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& b ) {
-                builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( FGTask::Raster( "MSDFText_ScreenOverlay" )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
+            .Reads( graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( mGlyphCount <= mWorldGlyphCount ) {
                     return;
                 }
@@ -193,7 +184,7 @@ namespace mikoto::renderer {
 
                 ctx.BeginRender( RenderBeginDescription{}.SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } ).AddRenderTarget( b.Get<PresentationPassData>().mColorImage, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad ) );
                 ctx
-                    .SetViewportState( renderer::rhi::ViewportState{}
+                    .SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::u32>( width ), core::as<core::u32>( height ) ) ) );
 
                 struct DrawParams {
@@ -201,8 +192,8 @@ namespace mikoto::renderer {
                     core::u32 mBuffer{};
                     core::u32 mGlyphOffset{};
                 } params{
-                    .mSampler = ctx.PushSampler( b.Get<GeomShadingModuleInfo>().mDefaultSampler ),
-                    .mBuffer = ctx.PushSRV( p.mMsdfTextRenderData ),
+                    .mSampler = ctx.GetSampler( b.Get<GeomShadingModuleInfo>().mDefaultSampler ),
+                    .mBuffer = ctx.GetSRV( p.mMsdfTextRenderData ),
                     .mGlyphOffset = core::as<core::u32>( mWorldGlyphCount ),
                 };
 
@@ -211,18 +202,18 @@ namespace mikoto::renderer {
                         continue;
                     }
 
-                    ctx.BindPipeline( batch.mIsSlug ? p.mSlugScreenPipeline : p.mScreenPipeline );
+                    ctx.Bind( batch.mIsSlug ? p.mSlugScreenPipeline : p.mScreenPipeline );
 
                     params.mGlyphOffset = batch.mOffset;
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                     ctx.Draw( 6, batch.mCount );
                 }
 
                 ctx.EndRender();
-            } );
+            } ) );
     }
 
-    auto TextRenderModule::SetupTextRenderData( CommandContext& ctx, core::Blackboard& ) -> void {
+    auto TextRenderModule::SetupTextRenderData( TransferContext& ctx, core::Blackboard& ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         mGlyphCount = mWorldGlyphCount = 0;
 
@@ -281,7 +272,7 @@ namespace mikoto::renderer {
 
         const auto textureID = [&]( const renderer::rhi::TextureHandle& texture ) {
             return mAtlasBindings.Resolve( texture, [&]( const renderer::rhi::TextureHandle& page ) {
-                return ctx.PushSRV( ctx.ImportTexture( page ) );
+                return ctx.GetExternalSRV( page );
             } );
         };
 

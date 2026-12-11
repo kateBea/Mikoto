@@ -47,7 +47,7 @@ namespace mikoto::renderer {
         return mSettings;
     }
 
-    auto TerrainNoiseGeneration::GetHeightmap() const -> eastl::shared_ptr<const TerrainHeightmap> {
+    auto TerrainNoiseGeneration::GetHeightmap() const -> eastl::shared_ptr<const asset::Heightmap> {
         return mHeightmap;
     }
 
@@ -56,7 +56,7 @@ namespace mikoto::renderer {
     }
 
     auto TerrainNoiseGeneration::Complete( asset::ImageHandle image ) -> void {
-        mHeightmap = eastl::make_shared<TerrainHeightmap>( eastl::move( image ) );
+        mHeightmap = eastl::make_shared<asset::Heightmap>( eastl::move( image ) );
         mError.clear();
         BumpRevision();
     }
@@ -115,43 +115,5 @@ namespace mikoto::renderer {
                description.mVertexSpacing >= 0.001f && description.mVertexSpacing <= 10'000.0f &&
                description.mHeightScale >= 0.0f && description.mHeightScale <= maxElevation &&
                std::abs( description.mBaseElevation ) <= maxElevation;
-    }
-
-    auto TerrainHeightmap::Sample( core::float2 uv ) const -> core::f32 {
-        const float x{ glm::clamp( uv.x, 0.0f, 1.0f ) * ( mWidth - 1 ) };
-        const float y{ glm::clamp( uv.y, 0.0f, 1.0f ) * ( mHeight - 1 ) };
-
-        const auto x0{ as<core::u32>( x ) }, y0{ as<core::u32>( y ) };
-        const auto x1{ glm::min( x0 + 1, mWidth - 1 ) }, y1{ glm::min( y0 + 1, mHeight - 1 ) };
-
-        const auto at{ [this]( core::u32 col, core::u32 row ) {
-            const auto index{ ( static_cast<core::usize>( row ) * mWidth + col ) * 4 };
-            const auto* data{ mImage->mBufferSpan->GetData() };
-            return mImage->mFormat == asset::ImageFormat::eRGBA32_FLOAT ? 
-                as<const core::f32*>( data )[index] : as<const core::ubyte*>( data )[index] / 255.0f;
-        } };
-
-        return glm::mix( glm::mix( at( x0, y0 ), at( x1, y0 ), x - x0 ),
-            glm::mix( at( x0, y1 ), at( x1, y1 ), x - x0 ), y - y0 );
-    }
-
-    TerrainHeightmap::TerrainHeightmap( asset::ImageHandle image )
-        : mImage{ eastl::move( image ) } {
-        if ( !mImage || !mImage->mBufferSpan || mImage->mWidth < 2 || mImage->mHeight < 2 ||
-             mImage->mWidth > 8192 || mImage->mHeight > 8192 || mImage->mChannels != 4 ||
-             ( mImage->mFormat != asset::ImageFormat::eRGBA8_UINT && mImage->mFormat != asset::ImageFormat::eRGBA32_FLOAT ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Heightmap requires an uncompressed RGBA image, 2 to 8192 pixels per axis." );
-        }
-
-        mWidth = mImage->mWidth;
-        mHeight = mImage->mHeight;
-
-        const core::u32 channelCount{ 4 };
-        const core::usize samples{ as<core::usize>( mWidth ) * mHeight * channelCount };
-        const bool floatingPoint{ mImage->mFormat == asset::ImageFormat::eRGBA32_FLOAT };
-
-        if ( mImage->mBufferSpan->GetSize() < samples * ( floatingPoint ? MKT_SIZEOF( core::f32 ) : 1 ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Heightmap pixel buffer is incomplete." );
-        }
     }
 }

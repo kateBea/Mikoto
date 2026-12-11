@@ -112,9 +112,9 @@ namespace mikoto::renderer {
         auto RegisterSimulationPass( FrameGraph &graph ) -> void;
         auto RegisterSortPass( FrameGraph &graph ) -> void;
 
-        auto UploadAppearance( CommandContext& context, FGBufferHandle buffer ) -> void;
-        auto GatherCpuParticles( CommandContext &ctx ) -> void;
-        auto GatherGpuEmitters( CommandContext &ctx ) -> void;
+        auto UploadAppearance( TransferContext& context, FGBufferHandle buffer ) -> void;
+        auto GatherCpuParticles( TransferContext &ctx ) -> void;
+        auto GatherGpuEmitters( TransferContext &ctx ) -> void;
 
     private:
         // View configuration shared by either simulation path.

@@ -21,6 +21,7 @@
 // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual#inner-and-outer-cone-angles
 static const float MinimumSpotCosineWidth = 0.001;
 
+// a = saturate( ( cos - cos_outer ) / ( cos_inner - cos_outer ) )^2
 float GetSpotConeAttenuation( float cosine, float innerCosine, float outerCosine ) {
     // The editor and legacy scenes also allow equal angles for a hard edge.
     if ( innerCosine <= outerCosine ) {
@@ -29,6 +30,7 @@ float GetSpotConeAttenuation( float cosine, float innerCosine, float outerCosine
 
     float scale = 1.0 / max( MinimumSpotCosineWidth, innerCosine - outerCosine );
     float attenuation = saturate( ( cosine - outerCosine ) * scale );
+
     return attenuation * attenuation;
 }
 
@@ -39,15 +41,18 @@ bool IsPunctualLightContributing( LightInfo light, float3 worldPosition ) {
     if ( light.mActiveLightType != LIGHT_TYPE_POINT && light.mActiveLightType != LIGHT_TYPE_SPOT ) {
         return true;
     }
+
     float3 toLight = light.mPosition.xyz - worldPosition;
     float distanceSquared = dot( toLight, toLight );
     if ( distanceSquared >= light.mRadius * light.mRadius ) {
         return false;
     }
+
     if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
         float3 incoming = toLight / max( sqrt( distanceSquared ), 1e-5 );
         float cosine = dot( normalize( -light.mDirection.xyz ), incoming );
         return GetSpotConeAttenuation( cosine, light.mCutOff, light.mOuterCutOff ) > 0.0;
     }
+
     return true;
 }

@@ -45,5 +45,6 @@ struct CameraInfo {
 float4 CameraClipPosition( float4 worldPosition, CameraInfo camera ) {
     precise float4 viewPosition = mul( camera.mViewMatrix, worldPosition );
     precise float4 clipPosition = mul( camera.mProjection, viewPosition );
+
     return clipPosition;
 }

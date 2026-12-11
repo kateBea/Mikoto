@@ -93,7 +93,7 @@ namespace mikoto::renderer {
     private:
         static auto CreatePipeline( const char* name, bool slug, bool world ) -> FGPipelineDescription;
 
-        auto SetupTextRenderData( CommandContext& ctx, core::Blackboard& b ) -> void;
+        auto SetupTextRenderData( TransferContext& ctx, core::Blackboard& b ) -> void;
 
     private:
         struct DrawBatch {

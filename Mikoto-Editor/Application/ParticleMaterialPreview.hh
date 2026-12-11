@@ -55,6 +55,9 @@ namespace mikoto::editor {
         entt::entity mSimulator{ entt::null };
         entt::entity mGround{ entt::null };
         entt::entity mLight{ entt::null };
+
+        // Holds the environment map the preview world shows and is lit by.
+        entt::entity mSkyboxActor{ entt::null };
     };
 
 }// namespace mikoto::editor

@@ -48,8 +48,8 @@ namespace mikoto::renderer {
 
         auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
         auto PreparePresentationResources( FGNodeBuilder &builder ) -> void;
-        auto Present( CommandContext &context ) -> void;
-        auto RecordDecodeWork( CommandContext &context ) -> void;
+        auto Present( ComputeContext &context ) -> void;
+        auto RecordDecodeWork( VideoContext &context ) -> void;
 
     private:
         eastl::vector<FrameSnapshot> mFrames{};

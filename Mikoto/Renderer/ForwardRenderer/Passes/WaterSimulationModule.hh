@@ -111,7 +111,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetRefraction() -> WaterRefractionModule &;
 
     private:
-        auto FilterWaterSimulators( CommandContext &ctx, core::Blackboard &blackboard ) -> void;
+        auto FilterWaterSimulators( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
         auto RegisterUnderwaterPass( FrameGraph &graph ) -> void;
         auto RegisterCoastPass( FrameGraph &graph ) -> void;
         MKT_NODISCARD auto IsCameraUnderwater() const -> bool;
@@ -124,7 +124,11 @@ namespace mikoto::renderer {
         auto RegisterFftGradientsPass( FrameGraph &graph ) -> void;
         auto RegisterFftMipPasses( FrameGraph &graph ) -> void;
         MKT_NODISCARD auto GetFftInverseDelta( core::usize index ) const -> core::f32;
-        auto PrepareFftInputs( CommandContext &ctx, const WaterSimulationModuleInfo &info ) -> void;
+        auto PrepareFftInputs( TransferContext &ctx, const WaterSimulationModuleInfo &info ) -> void;
+
+        /** The FFT settings to simulate: the authored ones, with wind from the world when asked. */
+        MKT_NODISCARD auto ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent &simulation ) const
+            -> scene::WaterSimulationComponent::FftSettings;
 
     private:
         struct Plane {

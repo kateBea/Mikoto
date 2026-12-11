@@ -55,13 +55,14 @@ namespace mikoto::renderer::rhi {
 
     struct AccelStructureCreateDescription {
         AccelStructureType mType{ AccelStructureType::eBottomLevel };
-        // One opaque triangle geometry. Position is float3 at vertex offset 0;
+        // One opaque triangle geometry. Positions are float3, the first one at mVertexOffset;
         // indices are uint32. Input buffers must declare AccelStructureBuildInput usage.
         BufferHandle mVertices{};
         BufferHandle mIndices{};
         core::u32 mVertexCount{};
         core::u32 mVertexStride{ 12 };
         core::u32 mIndexCount{};
+        core::usize mVertexOffset{};// Byte offset of this mesh's first position in the vertex buffer.
         core::usize mIndexOffset{}; // Byte offset of this mesh in the index buffer.
         eastl::vector<RayTracingInstance> mInstances{};
     };

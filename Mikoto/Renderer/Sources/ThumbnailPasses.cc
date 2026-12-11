@@ -176,17 +176,13 @@ namespace mikoto::renderer {
             mesh.mIndices = graph.ImportBuffer( mesh.mMesh->GetIndexBuffer() );
         }
 
-        graph.RegisterPass(
-            "Preview.Upload",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mSceneBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( mDrawBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( mPaletteBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        graph.AddTask( FGTask::Transfer( "Preview.Upload" )
+            .CopyDestination( mSceneBuffer )
+            .CopyDestination( mDrawBuffer )
+            .CopyDestination( mPaletteBuffer )
+            .Executes( [this]( TransferContext& context, core::Blackboard& ) {
                 Upload( context );
-            } );
+            } ) );
     }
 
     auto ThumbnailPasses::RegisterShadows( FrameGraph& graph ) -> void {
@@ -217,14 +213,13 @@ namespace mikoto::renderer {
             .PushShader( "ThumbnailMesh_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailShadow_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "Preview.Shadows",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                DeclareGeometryReads( builder );
-                builder.UseResource( mShadow, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        {
+            auto task{ FGTask::Raster( "Preview.Shadows" ) };
+
+            DeclareGeometryReads( task );
+            task.DepthAttachment( mShadow );
+
+            graph.AddTask( task.Executes( [this]( RasterContext& context, core::Blackboard& ) {
                 context.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ 1024, 1024 } )
                     .AddDepthTarget( mShadow ) );
@@ -235,7 +230,8 @@ namespace mikoto::renderer {
                 }
 
                 context.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto ThumbnailPasses::RegisterAudioFrame( FrameGraph& graph ) -> void {
@@ -246,25 +242,15 @@ namespace mikoto::renderer {
         // Create resources
 
         // Parse frame and upload data
-        graph.RegisterPass(
-            "AudioFrame_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
+        graph.AddTask( FGTask::Transfer( "AudioFrame_Upload" )
+            .Executes( []( TransferContext&, core::Blackboard& ) {
                 // Nothing
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "AudioFrame_Render",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
+        graph.AddTask( FGTask::Raster( "AudioFrame_Render" )
+            .Executes( []( RasterContext&, core::Blackboard& ) {
                 // Nothing
-            } );
+            } ) );
     }
 
     auto ThumbnailPasses::RegisterEnvironment( FrameGraph& graph ) -> void {
@@ -291,26 +277,22 @@ namespace mikoto::renderer {
 
         mEnvironmentPipeline = graph.Create( fullscreen );
 
-        graph.RegisterPass(
-            "Preview.Environment",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mSceneBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mPrefilter, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mHdr, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        graph.AddTask( FGTask::Raster( "Preview.Environment" )
+            .Reads( mSceneBuffer )
+            .Reads( mPrefilter )
+            .ColorAttachment( mHdr )
+            .Executes( [this]( RasterContext& context, core::Blackboard& ) {
                 context.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( mWidth ), static_cast<core::i32>( mHeight ) } )
                     .AddRenderTarget( mHdr, renderer::rhi::kColorBlack ) );
                 
                 SetViewport( context, mWidth, mHeight );
 
-                context.PushConstants( ParametersFor( context, 2 ) );
-                context.BindPipeline( mEnvironmentPipeline );
+                context.SetParameters( ParametersFor( context, 2 ) );
+                context.Bind( mEnvironmentPipeline );
                 context.Draw( 3 );
                 context.EndRender();
-            } );
+            } ) );
     }
 
     auto ThumbnailPasses::RegisterMaterials( FrameGraph& graph ) -> void {
@@ -351,19 +333,18 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetBlendEnable( true ) );
 
-        graph.RegisterPass(
-            "Preview.Materials",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                DeclareGeometryReads( builder );
-                builder.UseResource( mSheenAlbedo, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mPrefilter, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mShadow, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mDepth, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                builder.UseResource( mHdr, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( mBloomSeed, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        {
+            auto task{ FGTask::Raster( "Preview.Materials" ) };
+
+            DeclareGeometryReads( task );
+            task.Reads( mSheenAlbedo )
+                .Reads( mPrefilter )
+                .Reads( mShadow )
+                .DepthAttachment( mDepth )
+                .ColorAttachment( mHdr )
+                .ColorAttachment( mBloomSeed );
+
+            graph.AddTask( task.Executes( [this]( RasterContext& context, core::Blackboard& ) {
                 context.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( mWidth ), static_cast<core::i32>( mHeight ) } )
                     .AddRenderTarget( mHdr, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad )
@@ -375,7 +356,8 @@ namespace mikoto::renderer {
                 DrawMeshes( context, false );
                 
                 context.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto ThumbnailPasses::RegisterBloom( FrameGraph& graph ) -> void {
@@ -422,20 +404,19 @@ namespace mikoto::renderer {
             {
             const auto width{ eastl::max( 1u, mWidth >> ( level + 1 ) ) };
             const auto height{ eastl::max( 1u, mHeight >> ( level + 1 ) ) };
-            graph.RegisterPass(
-                name,
-                FGPassType::eGraphics,
-                [this, source, detail, output, upsample]( FGNodeBuilder& builder, core::Blackboard& ) {
-                    builder.UseResource( mSceneBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            {
+                auto task{ FGTask::Raster( name ) };
 
-                    if ( upsample ) {
-                        builder.UseResource( detail, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
+                task.Reads( mSceneBuffer )
+                    .Reads( source );
 
-                    builder.UseResource( output, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                },
-                [this, source, detail, output, level, width, height, upsample]( CommandContext& context, core::Blackboard& ) {
+                if ( upsample ) {
+                    task.Reads( detail );
+                }
+
+                task.ColorAttachment( output );
+
+                graph.AddTask( task.Executes( [this, source, detail, output, level, width, height, upsample]( RasterContext& context, core::Blackboard& ) {
                     context.BeginRender( RenderBeginDescription{}
                         .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
                         .AddRenderTarget( output, renderer::rhi::kColorBlack ) );
@@ -443,18 +424,19 @@ namespace mikoto::renderer {
                     SetViewport( context, width, height );
 
                     auto parameters{ ParametersFor( context, upsample ? 5u : 4u ) };
-                    parameters.mColor = context.PushSRV( source );
+                    parameters.mColor = context.GetSRV( source );
                     parameters.mDrawIndex = level;
 
                     if ( upsample ) {
-                        parameters.mBloom = context.PushSRV( detail );
+                        parameters.mBloom = context.GetSRV( detail );
                     }
 
-                    context.PushConstants( parameters );
-                    context.BindPipeline( mBloomPipeline );
+                    context.SetParameters( parameters );
+                    context.Bind( mBloomPipeline );
                     context.Draw( 3 );
                     context.EndRender();
-                } );
+                } ) );
+            }
         };
 
         for ( core::u32 level{}; level < mBloomDown.size(); ++level ) {
@@ -499,25 +481,21 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
             .PushShader( "ThumbnailTonemap_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "Preview.Tonemap",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mSceneBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mHdr, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mBloomUp[0], FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mOutput, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        graph.AddTask( FGTask::Raster( "Preview.Tonemap" )
+            .Reads( mSceneBuffer )
+            .Reads( mHdr )
+            .Reads( mBloomUp[0] )
+            .ColorAttachment( mOutput )
+            .Executes( [this]( RasterContext& context, core::Blackboard& ) {
                 context.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( mWidth ), static_cast<core::i32>( mHeight ) } )
                     .AddRenderTarget( mOutput, renderer::rhi::kColorBlack ) );
                 SetViewport( context, mWidth, mHeight );
-                context.PushConstants( ParametersFor( context, 3 ) );
-                context.BindPipeline( mTonemapPipeline );
+                context.SetParameters( ParametersFor( context, 3 ) );
+                context.Bind( mTonemapPipeline );
                 context.Draw( 3 );
                 context.EndRender();
-            } );
+            } ) );
     }
 
     auto ThumbnailPasses::RegisterReadback( FrameGraph& graph ) -> void {
@@ -526,46 +504,38 @@ namespace mikoto::renderer {
             .SetSizeBytes( core::usize{ mWidth } * mHeight * 4 )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( renderer::rhi::HeapType::eReadback ) );
-        graph.RegisterPass(
-            "Preview.Readback",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mOutput, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( mReadbackBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        graph.AddTask( FGTask::Transfer( "Preview.Readback" )
+            .CopySource( mOutput )
+            .CopyDestination( mReadbackBuffer )
+            .Executes( [this]( TransferContext& context, core::Blackboard& ) {
                 if ( mReadback ) {
-                    context.Copy( mReadbackBuffer, mOutput );
+                    context.CopyTextureToBuffer( mOutput, mReadbackBuffer );
                 }
-            } );
+            } ) );
     }
 
     auto ThumbnailPasses::RegisterSampledOutput( FrameGraph& graph ) -> void {
         // The ImGui consumer is outside this graph. Leave its image in sampled
         // layout after readback; the next execution starts with the graph barrier.
-        graph.RegisterPass(
-            "Preview.SampledOutput",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                // Observe the readback buffer's producer so the sampled-output
-                // transition follows the copy, through resource dependencies.
-                builder.UseResource( mReadbackBuffer, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( mOutput, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-            },
-            []( CommandContext&, core::Blackboard& ) {
-            } );
+        graph.AddTask( FGTask::Raster( "Preview.SampledOutput" )
+            // Observe the readback buffer's producer so the sampled-output
+            // transition follows the copy, through resource dependencies.
+            .CopySource( mReadbackBuffer )
+            .Reads( mOutput )
+            .Executes( []( RasterContext&, core::Blackboard& ) {
+            } ) );
     }
 
-    auto ThumbnailPasses::DeclareGeometryReads( FGNodeBuilder& builder ) const -> void {
-        builder.UseResource( mPaletteBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-        builder.UseResource( mSceneBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-        builder.UseResource( mSceneBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-        builder.UseResource( mDrawBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-        builder.UseResource( mDrawBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+    auto ThumbnailPasses::DeclareGeometryReads( FGTask& task ) const -> void {
+        task.Reads( FGPipelineStage::eVertexShader, mPaletteBuffer )
+            .Reads( FGPipelineStage::eVertexShader, mSceneBuffer )
+            .Reads( FGPipelineStage::ePixelShader, mSceneBuffer )
+            .Reads( FGPipelineStage::eVertexShader, mDrawBuffer )
+            .Reads( FGPipelineStage::ePixelShader, mDrawBuffer );
 
         for ( const auto& mesh: mMeshes ) {
-            builder.UseResource( mesh.mVertices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-            builder.UseResource( mesh.mIndices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            task.Reads( FGPipelineStage::eVertexShader, mesh.mVertices )
+                .Reads( FGPipelineStage::eVertexShader, mesh.mIndices );
         }
     }
 
@@ -648,7 +618,7 @@ namespace mikoto::renderer {
         mSceneData.mBloom = { bloom.mThreshold, bloom.mEnabled ? bloom.mIntensity : 0.0f, bloom.mScatter, bloom.mRadius };
     }
 
-    auto ThumbnailPasses::Upload( CommandContext& context ) -> void {
+    auto ThumbnailPasses::Upload( TransferContext& context ) -> void {
         mGraphPayload.Begin();
         for ( core::usize index{}; index < mMeshes.size(); ++index ) {
             auto& mesh{ mMeshes[index] };
@@ -667,7 +637,7 @@ namespace mikoto::renderer {
 
             data.mNormal = glm::transpose( glm::inverse( data.mModel ) );
             data.mJointCount = mesh.mJointCount;
-            data.mPalette = context.GetDeviceBufferAddress( mPaletteBuffer ) + mesh.mPaletteOffset * sizeof( core::float4x4 );
+            data.mPalette = context.GetAddress( mPaletteBuffer ) + mesh.mPaletteOffset * sizeof( core::float4x4 );
             data.mBaseColor = material.GetBaseColorFactor();
             data.mColorGradient = material.GetColorGradient();
             data.mGraph = mGraphPayload.Append( context, ( mOverride ? mOverride->GetGraph() : material.GetGraph() )->GetProgram() );
@@ -689,7 +659,7 @@ namespace mikoto::renderer {
                 }
 
                 const auto texture{ material.GetTexture( type ) };
-                return texture ? static_cast<core::i32>( context.PushSRV( context.ImportTexture( texture ) ) ) : -1;
+                return texture ? static_cast<core::i32>( context.GetExternalSRV( texture ) ) : -1;
             } };
 
             const auto &iridescence{ material.GetIridescence() };
@@ -708,7 +678,7 @@ namespace mikoto::renderer {
                 customSpecular.mFactorTextureSet, customSpecular.mColorTextureSet };
             data.mSpecularOptions.x = customSpecular.mEnabled;
             data.mSpecularOptions.y = material.GetWorkflow() == material::Workflow::eMetallicRoughness;
-            data.mSheenOptions.w = context.PushSRV( mSheenAlbedo );
+            data.mSheenOptions.w = context.GetSRV( mSheenAlbedo );
             data.mClearCoatNormalIndex = textureID( material::MapType::eClearCoatNormal );
             data.mClearCoatNormalTextureSet = material.GetClearCoatNormalTextureSet();
             data.mClearCoatNormalScale = material.GetClearCoatNormalScale();
@@ -760,7 +730,7 @@ namespace mikoto::renderer {
 
                     for ( core::u32 face{}; face < ( latLong ? 1u : 6u ); ++face ) {
                         const auto texture{ latLong ? sky->GetEquirectangular() : sky->GetFace( faces[face] ) };
-                        const core::i32 id{ texture ? static_cast<core::i32>( context.PushSRV( context.ImportTexture( texture ) ) ) : -1 };
+                        const core::i32 id{ texture ? static_cast<core::i32>( context.GetExternalSRV( texture ) ) : -1 };
                         ( face < 4 ? data.mTextures0[face] : data.mTextures1[face - 4] ) = id;
 
                         if ( texture && ( texture->GetFormat() == renderer::rhi::Format::eRGBA8_UNORM || texture->GetFormat() == renderer::rhi::Format::eBGRA8_UNORM ) ) {
@@ -776,8 +746,8 @@ namespace mikoto::renderer {
                 }
             }
 
-            data.mVertices = context.GetDeviceBufferAddress( mesh.mVertices );
-            data.mIndices = context.GetDeviceBufferAddress( mesh.mIndices );
+            data.mVertices = context.GetAddress( mesh.mVertices );
+            data.mIndices = context.GetAddress( mesh.mIndices );
         }
 
         auto& ground{ mDrawData.back() };
@@ -793,10 +763,10 @@ namespace mikoto::renderer {
                 draw.mGraph.mProgram += programAddress - 1;
             }
         }
-        context.Copy( mSceneBuffer, mSceneData, 0 );
-        context.Copy( mDrawBuffer, 0, mDrawData.data(), mDrawData.size() * sizeof( DrawData ) );
+        context.UploadValue( mSceneBuffer, 0, mSceneData );
+        context.Upload( mDrawBuffer, 0, mDrawData.data(), mDrawData.size() * sizeof( DrawData ) );
         mGraphPayload.Upload( context, mDrawBuffer, mDrawData.size() * sizeof( DrawData ) );
-        context.Copy( mPaletteBuffer, 0, mPalettes.data(), mPalettes.size() * sizeof( core::float4x4 ) );
+        context.Upload( mPaletteBuffer, 0, mPalettes.data(), mPalettes.size() * sizeof( core::float4x4 ) );
     }
 
     auto ThumbnailPasses::RegisterPrefilter( FrameGraph& graph ) -> void {
@@ -851,20 +821,19 @@ namespace mikoto::renderer {
             const core::u32 size{ 1024u >> mip };
 
             for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                graph.RegisterPass(
-                    string::Format( "Preview.EnvironmentMip{}_Face{}_Render", mip, face ),
-                    FGPassType::eGraphics,
-                    [this, source, scratch, mip]( FGNodeBuilder& builder, core::Blackboard& ) {
-                        if ( mip == 0 ) {
-                            builder.UseResource( mSceneBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        }
-                        else {
-                            builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        }
+                {
+                    auto task{ FGTask::Raster( string::Format( "Preview.EnvironmentMip{}_Face{}_Render", mip, face ) ) };
 
-                        builder.UseResource( scratch, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                    },
-                    [this, source, scratch, projection, mipPipeline, mip, face, size]( CommandContext& context, core::Blackboard& ) {
+                    if ( mip == 0 ) {
+                        task.Reads( mSceneBuffer );
+                    }
+                    else {
+                        task.Reads( source );
+                    }
+
+                    task.ColorAttachment( scratch );
+
+                    graph.AddTask( task.Executes( [this, source, scratch, projection, mipPipeline, mip, face, size]( RasterContext& context, core::Blackboard& ) {
                         context.BeginRender( RenderBeginDescription{}
                             .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( size ), static_cast<core::i32>( size ) } )
                             .AddRenderTarget( scratch, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear ) );
@@ -873,8 +842,8 @@ namespace mikoto::renderer {
                         if ( mip == 0 ) {
                             auto parameters{ ParametersFor( context, 6 ) };
                             parameters.mDrawIndex = face;
-                            context.PushConstants( parameters );
-                            context.BindPipeline( projection );
+                            context.SetParameters( parameters );
+                            context.Bind( projection );
                         }
                         else {
                             struct MipParameters {
@@ -886,38 +855,33 @@ namespace mikoto::renderer {
                                 core::u32 mDestinationSize;
                             };
                             const MipParameters parameters{
-                                .mCube = context.PushSRV( source ),
-                                .mSampler = context.PushSampler( mSampler ),
+                                .mCube = context.GetSRV( source ),
+                                .mSampler = context.GetSampler( mSampler ),
                                 .mLevel = mip - 1,
                                 .mFace = face,
                                 .mSourceSize = size * 2,
                                 .mDestinationSize = size,
                             };
-                            context.PushConstants( parameters );
-                            context.BindPipeline( mipPipeline );
+                            context.SetParameters( parameters );
+                            context.Bind( mipPipeline );
                         }
 
                         context.Draw( 3 );
                         context.EndRender();
-                    } );
+                    } ) );
+                }
 
-                graph.RegisterPass(
-                    string::Format( "Preview.EnvironmentMip{}_Face{}_Copy", mip, face ),
-                    FGPassType::eTransfer,
-                    [source, scratch]( FGNodeBuilder& builder, core::Blackboard& ) {
-                        builder.UseResource( scratch, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                        builder.UseResource( source, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                    },
-                    [source, scratch, mip, face, size]( CommandContext& context, core::Blackboard& ) {
-                        context.Copy( scratch, renderer::rhi::TextureSlice{ .mWidth = size, .mHeight = size },
-                            source, 
-                            renderer::rhi::TextureSlice{ 
+                graph.AddTask( FGTask::Transfer( string::Format( "Preview.EnvironmentMip{}_Face{}_Copy", mip, face ) )
+                    .CopySource( scratch )
+                    .CopyDestination( source )
+                    .Executes( [source, scratch, mip, face, size]( TransferContext& context, core::Blackboard& ) {
+                        context.CopyTexture( scratch, renderer::rhi::TextureSlice{ .mWidth = size, .mHeight = size }, source, renderer::rhi::TextureSlice{ 
                                 .mWidth = size, 
                                 .mHeight = size, 
                                 .mMipLevel = mip, 
                                 .mArrayLayer = face 
                             } );
-                    } );
+                    } ) );
             }
         }
 
@@ -943,16 +907,12 @@ namespace mikoto::renderer {
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailPrefilter_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "Preview.Prefilter",
-            FGPassType::eGraphics,
-            [this, source]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mPrefilter, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, source]( CommandContext& context, core::Blackboard& ) {
+        graph.AddTask( FGTask::Raster( "Preview.Prefilter" )
+            .Reads( source )
+            .ColorAttachment( mPrefilter )
+            .Executes( [this, source]( RasterContext& context, core::Blackboard& ) {
                 auto parameters{ ParametersFor( context, 6 ) };
-                parameters.mPrefilter = context.PushSRV( source );
+                parameters.mPrefilter = context.GetSRV( source );
                 parameters.mPrefilterMipCount = kPrefilterMipCount;
 
                 for ( core::u32 mip{}; mip < kPrefilterMipCount; ++mip ) {
@@ -967,54 +927,54 @@ namespace mikoto::renderer {
 
                         SetViewport( context, size, size );
 
-                        context.PushConstants( parameters );
-                        context.BindPipeline( mPrefilterPipeline );
+                        context.SetParameters( parameters );
+                        context.Bind( mPrefilterPipeline );
 
                         context.Draw( 3 );
                         context.EndRender();
                     }
                 }
-            } );
+            } ) );
     }
 
-    auto ThumbnailPasses::ParametersFor( CommandContext& context, core::u32 mode ) const -> Parameters {
+    auto ThumbnailPasses::ParametersFor( RasterContext& context, core::u32 mode ) const -> Parameters {
         Parameters parameters{};
-        parameters.mScene = context.GetDeviceBufferAddress( mSceneBuffer );
-        parameters.mDraws = context.GetDeviceBufferAddress( mDrawBuffer );
-        parameters.mSampler = context.PushSampler( mSampler );
-        parameters.mClampSampler = context.PushSampler( mClampSampler );
+        parameters.mScene = context.GetAddress( mSceneBuffer );
+        parameters.mDraws = context.GetAddress( mDrawBuffer );
+        parameters.mSampler = context.GetSampler( mSampler );
+        parameters.mClampSampler = context.GetSampler( mClampSampler );
         parameters.mMode = mode;
 
         if ( mode == 0 || mode == 2 ) {
-            parameters.mPrefilter = context.PushSRV( mPrefilter );
+            parameters.mPrefilter = context.GetSRV( mPrefilter );
             parameters.mPrefilterMipCount = kPrefilterMipCount;
         }
 
         if ( mode == 0 ) {
-            parameters.mShadow = context.PushSRV( mShadow );
+            parameters.mShadow = context.GetSRV( mShadow );
         }
 
         if ( mode == 3 ) {
-            parameters.mColor = context.PushSRV( mHdr );
-            parameters.mBloom = context.PushSRV( mBloomUp[0] );
+            parameters.mColor = context.GetSRV( mHdr );
+            parameters.mBloom = context.GetSRV( mBloomUp[0] );
         }
 
         if ( mSettings.mEnvironment ) {
-            parameters.mEnvironment = static_cast<core::i32>( context.PushSRV( context.ImportTexture( mSettings.mEnvironment ) ) );
+            parameters.mEnvironment = static_cast<core::i32>( context.GetExternalSRV( mSettings.mEnvironment ) );
         }
 
         return parameters;
     }
 
-    auto ThumbnailPasses::DrawMeshes( CommandContext& context, bool shadow ) -> void {
+    auto ThumbnailPasses::DrawMeshes( RasterContext& context, bool shadow ) -> void {
         auto parameters{ ParametersFor( context, shadow ? 1 : 0 ) };
 
         // Ground and opaque/masked geometry establish depth before transparent
         // surfaces. Transparent meshes are sorted back-to-front by mesh center.
         if ( !shadow && mSettings.mGround ) {
             parameters.mDrawIndex = static_cast<core::u32>( mMeshes.size() );
-            context.PushConstants( parameters );
-            context.BindPipeline( mOpaquePipeline );
+            context.SetParameters( parameters );
+            context.Bind( mOpaquePipeline );
             context.Draw( 6 );
         }
 
@@ -1030,8 +990,8 @@ namespace mikoto::renderer {
             }
 
             parameters.mDrawIndex = index;
-            context.PushConstants( parameters );
-            context.BindPipeline( shadow ? mShadowPipeline : mOpaquePipeline );
+            context.SetParameters( parameters );
+            context.Bind( shadow ? mShadowPipeline : mOpaquePipeline );
             context.Draw( static_cast<core::u32>( mMeshes[index].mMesh->GetCollisionIndices().size() ) );
         }
 
@@ -1044,14 +1004,14 @@ namespace mikoto::renderer {
 
         for ( const core::u32 index: transparent ) {
             parameters.mDrawIndex = index;
-            context.PushConstants( parameters );
-            context.BindPipeline( mTransparentPipeline );
+            context.SetParameters( parameters );
+            context.Bind( mTransparentPipeline );
             context.Draw( static_cast<core::u32>( mMeshes[index].mMesh->GetCollisionIndices().size() ) );
         }
     }
 
-    auto ThumbnailPasses::SetViewport( CommandContext& context, core::u32 width, core::u32 height ) const -> void {
-        context.SetViewportState( renderer::rhi::ViewportState{}
+    auto ThumbnailPasses::SetViewport( RasterContext& context, core::u32 width, core::u32 height ) const -> void {
+        context.SetViewport( renderer::rhi::ViewportState{}
             .AddViewportAndScissorRect( renderer::rhi::Viewport{ as<core::f32>( width ), as<core::f32>( height ) } ) );
     }
 

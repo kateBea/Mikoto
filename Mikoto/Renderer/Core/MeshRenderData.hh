@@ -29,7 +29,7 @@ namespace mikoto::asset {
 
 namespace mikoto::renderer {
 
-    // Order shared with MeshGeometryInfo stream offsets and the packed mesh upload.
+    // Order shared with GeometryMeshRecord stream offsets and the packed mesh upload.
     enum class MeshStream : core::u32 {
         Position = 0,
         Normal = 1,
@@ -81,12 +81,33 @@ namespace mikoto::renderer {
     // are packed once at import, rather than deinterleaved on the render thread.
     // Retaining CPU data allows a renderer/device to rebuild its arena without
     // reading device-local mesh buffers back to the CPU.
+    /** Everything MeshRenderData builds from its vertices, as stored by a cooked model. */
+    struct MeshRenderDataParts {
+        MeshletStreams mMeshlets{};
+        MeshletStreams mOrderedMeshlets{};
+        eastl::vector<core::ubyte> mMeshletData{};
+        eastl::vector<core::u32> mIndices{};
+        eastl::vector<core::u32> mShadowIndices{};
+        eastl::vector<ShadowLod> mShadowLods{};
+        eastl::vector<core::ubyte> mAttributes{};
+        eastl::array<core::u64, kMeshStreamCount> mOffsets{};
+
+        core::float3 mSortCenter{};
+        core::float3 mBoundsExtent{};
+
+        core::u64 mTopologyHash{};
+        core::u32 mVertexCount{};
+        bool mSkinned{};
+    };
+
     class MeshRenderData final : public core::ReferenceCounted<MeshRenderData>, public core::RevisionTracked {
     public:
         MeshRenderData( eastl::span<const asset::VertexDescription_Std430Alignment> vertices,
                         eastl::span<const core::u32> indices, bool skinned );
         /** Private runtime copy for deformable instances; imported mesh sources stay shared. */
         explicit MeshRenderData( const MeshRenderData& source );
+        /** Restores data built earlier, without building meshlets or shadow levels again. */
+        explicit MeshRenderData( MeshRenderDataParts&& parts );
         /** Publish local-space soft-body positions and rebuild area-weighted normals/bounds. */
         auto UpdatePositions( eastl::span<const core::float3> positions ) -> void;
         ~MeshRenderData() override = default;

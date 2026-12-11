@@ -1,0 +1,190 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <glm/glm.hpp>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Material/SurfaceMaterial.hh>
+
+#include <Renderer/Core/MeshMaterialInfo.hh>
+
+namespace mikoto::renderer {
+
+    /** @brief Beer-Lambert attenuation from the same near/far profile; no shadow-depth approximation. */
+    MKT_NODISCARD static auto BuildSubsurfaceTransmission( const material::SubsurfaceSettings &settings ) -> core::float3 {
+        // Artist-authored thickness, as in the reference's SSSSTransmission.hlsl.
+        // This is independent of mesh dimensions; it is not inferred from shadow maps.
+        const core::float3 distance{ glm::mix( settings.mFar, settings.mNear, settings.mNearWeight ) * settings.mScatterScale };
+        core::float3 result{};
+
+        for ( core::i32 channel{}; channel < 3; ++channel ) {
+            result[channel] = glm::exp( -settings.mThickness / glm::max( distance[channel], 0.0001f ) );
+        }
+
+        return result * settings.mTranslucency * glm::clamp( settings.mScatterScale / 10.0f, 0.0f, 1.0f );
+    }
+
+    // Raster lanes reused per shading model: dielectric, subsurface and the stylized
+    // models each repurpose mSurfaceShading / mSubsurfaceColorOpacity.
+    static auto PackRasterShading( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void {
+        const auto model{ source.GetShadingModel() };
+        const auto &subsurface{ source.GetSubsurface() };
+        const auto &shading{ source.GetSurfaceShading() };
+
+        info.mSubsurfaceColorOpacity = { subsurface.mColor, subsurface.mOpacity };
+        info.mSubsurface = {
+            subsurface.mScatterScale, subsurface.mStrength,
+            core::as<core::f32>( model ),
+            core::as<core::f32>( shading.mCellBands )
+        };
+
+        info.mSurfaceShading = {
+            shading.mCoatWeight,
+            shading.mCoatRoughness,
+            shading.mToonThreshold,
+            shading.mToonSoftness
+        };
+
+        if ( model == material::ShadingModel::eDielectric ) {
+            const auto &dielectric{ source.GetDielectric() };
+
+            info.mSurfaceShading = {
+                dielectric.mIndexOfRefraction,
+                dielectric.mTransmission,
+                dielectric.mThickness,
+                dielectric.mAttenuationDistance
+            };
+            info.mSubsurfaceColorOpacity = { dielectric.mAttenuationColor, 1.0f };
+        }
+
+        if ( model == material::ShadingModel::eSubsurfaceScattering ) {
+            info.mSurfaceShading = {
+                subsurface.mTranslucency,
+                subsurface.mDepthRejection,
+                core::as<core::f32>( subsurface.mSamples ),
+                subsurface.mThickness
+            };
+            info.mSubsurfaceTransmission = { BuildSubsurfaceTransmission( subsurface ), 0.0f };
+        }
+
+        // SSS and stylized models are mutually exclusive; reuse this model-specific lane.
+        if ( model == material::ShadingModel::eToonShading || model == material::ShadingModel::eCellShading ) {
+            info.mSubsurfaceColorOpacity = { shading.mContourColor, shading.mContourWidth };
+        }
+    }
+
+    // Path-traced optics in world units:
+    //
+    //   dielectric:  sigma_a = -ln( c ) / d   for attenuation colour c at distance d
+    //   subsurface:  sigma = sigma_mm / units per millimetre
+    //   conductor:   eta + i k, the complex index of refraction
+    static auto PackOptics( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void {
+        const auto model{ source.GetShadingModel() };
+
+        info.mOpticalProperties.x = core::as<core::u32>( model );
+        info.mOpticalProperties.w = source.IsDoubleSided() ? kMaterialDoubleSidedBit : 0u;
+
+        if ( model == material::ShadingModel::eDielectric ) {
+            const auto &optical{ source.GetDielectric() };
+
+            info.mOpticalProperties.y = optical.mThinWalled;
+            info.mOptical = { optical.mIndexOfRefraction, optical.mTransmission, optical.mThickness, 0.0f };
+            info.mAbsorption = { -glm::log( optical.mAttenuationColor ) / optical.mAttenuationDistance, optical.mPhaseAnisotropy };
+            info.mScattering = { optical.mScattering, 0.0f };
+        }
+        else if ( model == material::ShadingModel::eSubsurfaceScattering ) {
+            const auto &optical{ source.GetSubsurface() };
+
+            info.mOptical = { optical.mIndexOfRefraction, 1.0f, 0.0f, 0.0f };
+            info.mAbsorption = { optical.mAbsorption / optical.mUnitsPerMillimeter, optical.mAnisotropy };
+            info.mScattering = { optical.mScattering / optical.mUnitsPerMillimeter, 0.0f };
+        }
+        else if ( model == material::ShadingModel::eConductor ) {
+            const auto &optical{ source.GetConductor() };
+
+            info.mAbsorption = { optical.mEta, 0.0f };
+            info.mScattering = { optical.mK, 0.0f };
+        }
+    }
+
+    auto PackMaterialInfo( const material::SurfaceMaterial &source ) -> MeshMaterialInfo {
+        MeshMaterialInfo info{};
+
+        // Factors. Specular is RGB; its spare component carries the glossiness factor.
+        info.mBaseColorFactor = source.GetBaseColorFactor();
+        info.mEmissiveFactor = core::float4{ source.GetEmissiveFactor(), 1.0f };
+        info.mEmissiveStrength = source.GetEmissiveStrength();
+        info.mDiffuseFactor = source.GetDiffuseFactor();
+        info.mSpecularFactor = core::float4{ core::float3{ source.GetSpecularFactor() }, source.GetGlossinessFactor() };
+        info.mWorkflow = core::as<core::i32>( source.GetWorkflow() );
+        info.mMetallicFactor = source.GetMetallicFactor();
+        info.mRoughnessFactor = source.GetRoughnessFactor();
+        info.mAlphaMask = core::as<core::f32>( source.GetAlphaMask() );
+        info.mAlphaMaskCutoff = source.GetAlphaMaskCutoff();
+        info.mIsBloomy = source.IsBloomy();
+
+        // UV sets and transforms
+        info.mBaseColorTextureSet = source.GetBaseColorTextureSet();
+        info.mMetallicRoughnessTextureSet = source.GetMetallicRoughnessTextureSet();
+        info.mSpecularGlossinessSet = source.GetSpecularGlossinessSet();
+        info.mNormalTextureSet = source.GetNormalTextureSet();
+        info.mOcclusionTextureSet = source.GetOcclusionTextureSet();
+        info.mEmissiveTextureSet = source.GetEmissiveTextureSet();
+        info.mClearCoatNormalTextureSet = source.GetClearCoatNormalTextureSet();
+        info.mClearCoatNormalScale = source.GetClearCoatNormalScale();
+        info.mNormalScale = source.GetNormalScale();
+        info.mUvTransform = source.GetUvTransform();
+
+        for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
+            const auto rows{ source.GetTextureTransformRows( core::as<material::MapType>( map ) ) };
+
+            info.mTextureTransforms[map * 2] = rows[0];
+            info.mTextureTransforms[map * 2 + 1] = rows[1];
+        }
+
+        info.mColorGradient = source.GetColorGradient();
+
+        // Height mapping and procedural tint
+        const auto &height{ source.GetHeightMapping() };
+        info.mHeightMapping = { height.mScale, height.mMidlevel, core::as<core::f32>( height.mMode ), core::as<core::f32>( height.mSteps ) };
+        info.mHeightUVSet = height.mUVSet;
+
+        const auto &checker{ source.GetCheckerboard() };
+        info.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
+        info.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
+        info.mCheckerboardOffset = { checker.mOffset, 0.0f };
+
+        // glTF extensions
+        const auto &iridescence{ source.GetIridescence() };
+        info.mIridescence = { iridescence.mFactor, iridescence.mIOR, iridescence.mThicknessMinimum, iridescence.mThicknessMaximum };
+        info.mIridescenceTextureInfo = { kInvalidTextureID, kInvalidTextureID, iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
+
+        const auto &sheen{ source.GetSheen() };
+        info.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
+        info.mSheenTextureInfo = { kInvalidTextureID, kInvalidTextureID, sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
+        info.mSheenOptions.x = sheen.mUseSimplerVisibilityTerm;
+
+        const auto &specular{ source.GetSpecular() };
+        info.mSpecularColorStrength = { specular.mColorFactor, specular.mFactor };
+        info.mSpecularTextureInfo = { kInvalidTextureID, kInvalidTextureID, specular.mFactorTextureSet, specular.mColorTextureSet };
+        info.mSpecularOptions.x = specular.mEnabled;
+
+        PackRasterShading( source, info );
+        PackOptics( source, info );
+
+        return info;
+    }
+}

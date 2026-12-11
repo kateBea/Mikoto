@@ -167,7 +167,7 @@ namespace mikoto::editor {
         return applied;
     }
 
-    MKT_NODISCARD static auto GetTerrainHeightSamples( const eastl::shared_ptr<const renderer::TerrainHeightmap> &source,
+    MKT_NODISCARD static auto GetTerrainHeightSamples( const eastl::shared_ptr<const asset::Heightmap> &source,
         u32 width, u32 height ) -> eastl::vector<f32> {
         eastl::vector<f32> heights( usize{ width } * height, 0.0f );
         if ( !source ) {
@@ -175,7 +175,7 @@ namespace mikoto::editor {
         }
         // The sculpt grid uses the source's exact dimensions. Copy texels
         // directly, avoiding four bilinear reads and UV conversion per sample.
-        // TerrainHeightmap already validates four-channel float/byte storage.
+        // Heightmap already validates four-channel float/byte storage.
         constexpr usize channelCount{ 4 };
         const auto *pixels{ source->mImage->mBufferSpan->GetData() };
         if ( source->mImage->mFormat == asset::ImageFormat::eRGBA32_FLOAT ) {
@@ -258,7 +258,7 @@ namespace mikoto::editor {
             const bool eroded{ ApplyTerrainErosionBrush( heights, width, height, world, transform, brush, center,
                 x0, x1, y0, y1, glm::clamp( strength * 15.0f, 0.0f, 1.0f ) ) };
             if ( eroded ) {
-                landscape.SetSculptedHeightmap( renderer::CreateTerrainHeightmap( width, height, heights ) );
+                landscape.SetSculptedHeightmap( asset::CreateHeightmap( width, height, heights ) );
             }
             return eroded;
         }
@@ -315,7 +315,7 @@ namespace mikoto::editor {
         }
         if ( changed ) {
             if ( sculpt ) {
-                landscape.SetSculptedHeightmap( renderer::CreateTerrainHeightmap( width, height, heights ) );
+                landscape.SetSculptedHeightmap( asset::CreateHeightmap( width, height, heights ) );
             }
             else {
                 landscape.SetPaintMap( weights );

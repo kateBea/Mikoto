@@ -24,9 +24,9 @@
 #include "base/Memory_Helpers.slang"
 
 struct DrawParams {
-    Pointer mAttributes;
-    Pointer mSkinningPtr;
-    Pointer mGeometryPtr;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mCameraPtr;
 
     Pointer mMaterialsPtr;
@@ -93,14 +93,14 @@ VSOutput main( VSInput input ) {
     uint instanceIndex = input.mBaseInstanceIndex + input.mInstanceIndex;
 
     // Apply skinning
-    MeshGeometryInfo meshInfo = LoadMeshGeometry( parameters.mGeometryPtr, instanceIndex );
+    GeometryInstance meshInfo = LoadDrawInstance( parameters.mScene, parameters.mInstances, instanceIndex );
     // The indexed draw supplies the mesh-local index; fetching the index again
     // would both index twice and defeat the intended hardware vertex reuse.
     uint vertexIndex = input.mVertexID;
-    VertexDescription vertex = PullShadingVertex( meshInfo, parameters.mAttributes, vertexIndex );
+    VertexDescription vertex = PullShadingVertex( meshInfo, vertexIndex );
 
     // Compute world position
-    SkinningResult skinningResult = ApplySkinning( vertex, meshInfo, parameters.mSkinningPtr );
+    SkinningResult skinningResult = ApplySkinning( vertex, meshInfo );
 
     float4 worldPos = skinningResult.mPosition;
     float3 worldNormal = skinningResult.mNormal;
@@ -117,7 +117,7 @@ VSOutput main( VSInput input ) {
     o.mFragmentViewPos = mul( camera.mViewMatrix, worldPos ).xyz;
     o.mNormal = worldNormal;
 
-    o.mDrawIdentity = instanceIndex + 1;
+    o.mDrawIdentity = meshInfo.mSlot + 1;
     o.mMaterialIndex = meshInfo.mMaterialIndex;
     o.mFaceFlags = meshInfo.mFaceFlags;
 

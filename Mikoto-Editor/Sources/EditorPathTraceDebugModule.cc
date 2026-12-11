@@ -31,9 +31,14 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/ImGuiService.hh>
 
+#include <Application/RendererTools.hh>
+
 #include <Layers/EditorPathTraceDebugModule.hh>
 
 namespace mikoto::editor {
+
+    // Display gamma of the showcase view.
+    static constexpr core::f32 kShowcaseGamma{ 2.2f };
     using namespace core;
     using namespace renderer;
     using namespace renderer::rhi;
@@ -54,8 +59,8 @@ namespace mikoto::editor {
                 MKT_THROW_RUNTIME_ERROR( "This showcase requires Vulkan ray tracing or D3D12 DXR." );
             }
 
-            const auto cube{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( filesystem::Path{ "Resources/Prefabs/cube/gltf/scene.gltf" } ) };
-            const auto sphere{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( filesystem::Path{ "Resources/Prefabs/sphere/gltf/scene.gltf" } ) };
+            const auto cube{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ "Resources/Prefabs/cube/gltf/scene.gltf" } ).Get() };
+            const auto sphere{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ "Resources/Prefabs/sphere/gltf/scene.gltf" } ).Get() };
             stage = "creating showcase scene";
             mScene = eastl::make_unique<scene::World>( "Path Tracing Cornell Room" );
             const auto shape{ [&]( core::cstr name, bool round, core::float3 center, core::float3 size, core::float3 color, float metal, float rough, float emission ) {
@@ -124,9 +129,14 @@ namespace mikoto::editor {
 
             stage = "compiling path tracing frame graph";
             mRenderer->Initialize();
-            mRenderer->SetMainCamera( &mCamera );
-            mRenderer->SetGamma( 2.2f );
-            mRenderer->SetEnvironmentLightingEnabled( false );
+            mCamera.SetLook( scene::CameraLook{
+                .mGamma = kShowcaseGamma,
+                .mExposure = mExposure,
+                .mClearFlags = scene::CameraClearFlags::eSkybox,
+            } );
+
+            // Only the showcase's own lights.
+            mScene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eSceneLightsOnly );
 
             stage = "updating showcase scene";
             mScene->Update( 0.0f );
@@ -151,7 +161,9 @@ namespace mikoto::editor {
             }
 
             if ( ImGui::SliderFloat( imgui::widget::LocalizedLabel( "editor_path_trace_debug_module_exposure", "Exposure" ).c_str(), &mExposure, 0.1f, 5.0f ) ) {
-                mRenderer->SetExposure( mExposure );
+                auto look{ mCamera.GetLook() };
+                look.mExposure = mExposure;
+                mCamera.SetLook( look );
             }
 
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "editor_path_trace_debug_module_restart", "Restart" ).c_str() ) ) {
@@ -159,18 +171,19 @@ namespace mikoto::editor {
             }
 
             ImGui::SameLine();
-            ImGui::Text( MKT_LOC( "editor_path_trace_debug_module_samples" ).c_str(), mRenderer->GetPathSampleCount() );
+            const auto &diagnostics{ GetDiagnostics( *mRenderer ) };
+            ImGui::Text( MKT_LOC( "editor_path_trace_debug_module_samples" ).c_str(), diagnostics.GetPathSampleCount() );
 
             try {
-                mRenderer->PrepareWorld( mScene.get() );
-                mRenderer->Render( timeStep );
-                const auto& error{ mRenderer->GetRayTracingError() };
+                mRenderer->PrepareView( { .mWorld = mScene.get(), .mCamera = &mCamera } );
+                mRenderer->Render();
+                const auto& error{ diagnostics.GetRayTracingError() };
 
                 if ( !error.empty() ) {
                     ImGui::TextWrapped( "%s", error.c_str() );
                 }
                 else {
-                    auto output{ mRenderer->GetFinalImage( renderer::FinalImageType::eTonemap_Output ) };
+                    auto output{ mRenderer->GetFinalImage() };
                     const ImVec2 available{ ImGui::GetContentRegionAvail() };
                     const float width{ glm::min( available.x, available.y * 16.0f / 9.0f ) };
 

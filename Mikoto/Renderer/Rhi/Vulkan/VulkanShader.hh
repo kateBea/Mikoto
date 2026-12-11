@@ -27,17 +27,12 @@
 
 namespace mikoto::renderer::vulkan {
 
+    /** A Vulkan shader module from SPIR-V, or from GLSL compiled to SPIR-V with shaderc. */
     class Shader final : public rhi::IShaderModule {
     public:
-        auto GetType() const -> rhi::ShaderType override;
+        explicit Shader( const renderer::rhi::ShaderModuleCreateDescription& desc );
 
-    private:
-        eastl::string mEntryPoint{};
-        rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
-        rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
-
-    public:
-        explicit Shader(const renderer::rhi::ShaderModuleCreateDescription& desc);
+        MKT_NODISCARD auto GetType() const -> rhi::ShaderType override;
 
         auto DumpShaderCode() -> void override;
 
@@ -56,25 +51,23 @@ namespace mikoto::renderer::vulkan {
         auto Initialize() -> void override;
 
         // [Internal usage]
-        auto CompileForSlang() -> void;
-        auto CompileForGlsl() -> void;
-        auto CompileForSpirv() -> void;
+        auto CompileGlsl() -> void;
+        auto CheckStage() -> void;
+        auto CreateModule() -> void;
 
     private:
-        // Slang stuff
-        eastl::string mSlangContents{};
-        eastl::string mGlslContents{};
-        eastl::string mModulePath{ "" };
-        eastl::string mModuleName{ "" };
+        eastl::string mEntryPoint{};
+        eastl::string mSourceName{};
+        rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
+        rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
 
+        eastl::string mGlslSource{};
+        eastl::vector<core::u32> mSpirv{};
 
         VkShaderModule mModule{};
         VkPipelineShaderStageCreateInfo mStageCreateInfo{};
 
-        // SpirV
-        eastl::vector<core::u32> mSpirvContents{};
-
-#if !defined(NDEBUG)
+#if !defined( NDEBUG )
         eastl::string mShaderCode{};
 #endif
     };

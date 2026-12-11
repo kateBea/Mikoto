@@ -22,14 +22,32 @@
 #include <Core/Core.hh>
 #include <Filesystem/Path.hh>
 
+#include <Material/Graph/MaterialIR.hh>
+
 namespace mikoto::material {
-    // Shared with MaterialGraph_Helpers.slang. Postfix expressions keep a small
-    // bounded evaluation stack; compilation rejects expressions exceeding it.
-    inline constexpr core::u32 kMaterialGraphStackSize{ 8 };
+    // Shared with MaterialGraph_Helpers.slang: a register VM over float4 values. Scalars
+    // are kept splatted across all four components.
+    inline constexpr core::u32 kMaterialGraphRegisterCount{ 12 };
+    inline constexpr core::u32 kMaterialGraphNoRegister{ 0xFF };
     inline constexpr core::u32 kMaterialGraphOutputCount{ 8 };
     inline constexpr core::u32 kMaterialGraphMaxInstructions{ 4096 };
     inline constexpr core::u32 kMaterialGraphColorTextureBit{ 1u << 0 };
-    inline constexpr core::u32 kMaterialGraphTextureGradientBit{ 1u << 1 };
+
+    // MaterialGraphInstruction::mOperation.y packs the destination register, the outputs
+    // the instruction contributes to ( passes evaluating a subset skip the rest ) and the
+    // first two sources; .z holds the other two sources, or a sample's texture.
+    inline constexpr core::u32 kMaterialGraphDestinationShift{ 0 };
+    inline constexpr core::u32 kMaterialGraphOutputMaskShift{ 8 };
+    inline constexpr core::u32 kMaterialGraphSource0Shift{ 16 };
+    inline constexpr core::u32 kMaterialGraphSource1Shift{ 24 };
+    inline constexpr core::u32 kMaterialGraphSource2Shift{ 0 };
+    inline constexpr core::u32 kMaterialGraphSource3Shift{ 8 };
+    inline constexpr core::u32 kMaterialGraphFieldMask{ 0xFF };
+
+    // MaterialGraphBinding::mConnectedMask keeps the output bits low and the compiled shape
+    // number ( 0: interpret ) above them; shaders test outputs with single-bit masks.
+    inline constexpr core::u32 kMaterialGraphCompiledShapeShift{ 8 };
+    inline constexpr core::u32 kMaterialGraphMaxCompiledShapes{ 256 };
 
     enum class MaterialGraphOutput : core::u32 {
         eColor,
@@ -43,32 +61,46 @@ namespace mikoto::material {
     };
 
     enum class MaterialGraphOperation : core::u32 {
-        eLiteral,
-        eUV,
-        eWorldPosition,
-        eWorldNormal,
-        eTangent,
-        eVertexColor,
-        eInputColor,
-        eDepth,
-        eParticleAge,
-        eDensity,
-        eHeight,
+        eLiteral,// mValue
+        eInput,// .w: graph::MaterialInput
         eAdd,
         eSubtract,
         eMultiply,
         eDivide,
         ePower,
+        eMinimum,
+        eMaximum,
+        eAbsolute,
+        eFloor,
+        eFraction,
+        eSaturate,
+        eOneMinus,
+        eSine,
+        eCosine,
         eClamp,
         eLerp,
-        eTexture2D,
+        eStep,
+        eSmoothStep,
+        eSelect,
+        eDot,// .w: width
+        eCross,
+        eNormalize,// .w: width
+        eLength,// .w: width
+        eComponent,// .w: index
+        eAppend,// .w: first width | second width << 4
+        eSwizzle,// .w: count << 8 | four 2-bit indices
+        eConvert,// .w: from width | to width << 4 | color << 8
+        eTransform,// .w: from space << 8 | to space
+        eTexture2D,// .z: texture, .w: kMaterialGraphColorTextureBit
         eTextureCube,
         eNormalMap,
-        eStore,
+        eNoise,
+        eVoronoi,
+        eStore,// .w: MaterialGraphOutput
     };
 
     struct MaterialGraphInstruction {
-        // Opcode, destination output, texture binding/type, reserved.
+        // Opcode, packed registers and outputs, sources or texture, immediate.
         core::uint4 mOperation{};
         core::float4 mValue{};
     };
@@ -95,6 +127,7 @@ namespace mikoto::material {
         MaterialGraphProgramHeader mHeader{};
         eastl::vector<MaterialGraphInstruction> mInstructions{};
         eastl::vector<filesystem::Path> mTextures{};
+        core::u64 mShapeHash{};// The encoder's HashProgramShape, for compiled materials.
 
         // CPU-only native settings. Never uploaded with graph bytecode.
         eastl::string mProperties{};
@@ -102,6 +135,10 @@ namespace mikoto::material {
         MKT_NODISCARD auto HasOutput( MaterialGraphOutput output ) const -> bool;
         MKT_NODISCARD auto IsConstant( MaterialGraphOutput output ) const -> bool;
         MKT_NODISCARD auto IsConnected( MaterialGraphOutput output ) const -> bool;
+        /** Whether the code for any of @p outputs ( MaterialGraphOutput bits ) reads @p input.
+         * Normal maps and transforms read the tangent frame ( tangent and world normal ).
+         */
+        MKT_NODISCARD auto ReadsInput( graph::MaterialInput input, core::u32 outputs = ~core::u32{} ) const -> bool;
         MKT_NODISCARD auto operator==( const MaterialGraphProgram& other ) const -> bool;
         MKT_NODISCARD auto GetValue( MaterialGraphOutput output, core::float4 fallback ) const -> core::float4;
 

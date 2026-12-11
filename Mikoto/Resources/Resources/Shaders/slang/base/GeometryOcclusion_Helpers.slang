@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Hi-Z occlusion records and the conservative screen rectangle of a world AABB.
+
 #pragma once
 
 #include "GeometryDraw_Helpers.slang"
@@ -40,6 +42,9 @@ struct OcclusionFrame {
 // separate graph textures per level instead of a reversed-Z/min-reduction sampler.
 // https://github.com/nvpro-samples/vk_lod_clusters/blob/main/shaders/culling.glsl
 // Background and diagrams: https://www.rastergrid.com/blog/2010/10/hierarchical-z-map-based-occlusion-culling/
+//
+// Project the eight corners; the pixel rectangle is their UV bounds padded by one pixel and the
+// depth is their nearest NDC z. Boxes crossing the near plane are reported as not testable.
 bool GetOcclusionRectangle( OcclusionBounds bounds, OcclusionFrame frame,
     out uint2 minimumPixel, out uint2 maximumPixel, out float nearestDepth ) {
     minimumPixel = 0;
@@ -62,6 +67,7 @@ bool GetOcclusionRectangle( OcclusionBounds bounds, OcclusionFrame frame,
             // Keep them visible, as intersectFrustum does in the reference sample.
             return false;
         }
+
         float3 ndc = clip.xyz / clip.w;
         float2 uv = ndc.xy * float2( 0.5, -0.5 ) + 0.5;
         minimumUv = min( minimumUv, uv );
@@ -72,5 +78,6 @@ bool GetOcclusionRectangle( OcclusionBounds bounds, OcclusionFrame frame,
     float2 last = float2( frame.mDimensions - 1 );
     minimumPixel = uint2( clamp( floor( minimumUv * frame.mDimensions - kHiZPixelPadding ), 0.0, last ) );
     maximumPixel = uint2( clamp( floor( maximumUv * frame.mDimensions + kHiZPixelPadding ), 0.0, last ) );
+
     return true;
 }

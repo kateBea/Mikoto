@@ -38,10 +38,10 @@ enum class TerrainDebugFlag : uint {
 struct TerrainParameters {
     float4x4 mWorld;
     Pointer mVertices;
-    Pointer mIndices;
+    Pointer mPatches;   // This landscape's selected patches ( base/TerrainLod_Helpers.slang ).
     Pointer mCamera;
     uint mFirstVertex;
-    uint mFirstIndex;
+    uint mRows;
     uint mColumns;
     uint mDebugFlags;
     BufferReference<TerrainElevationColors> mElevationColors;

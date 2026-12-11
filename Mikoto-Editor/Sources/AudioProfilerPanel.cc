@@ -27,7 +27,7 @@
 
 #include <Panels/AudioProfilerPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
     AudioProfilerPanel::AudioProfilerPanel( const AudioProfilerPanelCreateInfo& info )

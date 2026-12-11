@@ -24,21 +24,51 @@
 #include <Core/Profiler.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Camera.hh>
 
 namespace mikoto::renderer {
 
-    // A bounded shared command arena avoids allocating worst-case storage for every map.
-    static constexpr core::u32 kMaxShadowCommands{ 1'000'000 };
-
     // Shared light budgets used when assigning shadow records and graph resources.
     constexpr core::u32 kMaxShadowLightsPerType{ 5 };
     constexpr core::u32 kDirectionalCascades{ 4 };
     constexpr core::u32 kMaxShadowRecords{ kMaxShadowLightsPerType * 3 };
     constexpr core::usize kMaxShadowViews{ kMaxShadowLightsPerType * ( kDirectionalCascades + 6 + 1 ) };
+    static_assert( kMaxShadowViews <= kGeometryMaxLightViews );
+
+    // Near cascades are redrawn every frame. Farther cascades alternate frames
+    // and keep their previous projection, so receivers sample a matching map.
+    constexpr core::u32 kAlwaysRefreshedCascades{ 2 };
+
+    /** Matches ShadowDrawParams ( base/ShadowMap_Helpers.slang ): every shadow-caster shader's push constants. */
+    struct ShadowDrawParameters {
+        core::u64 mScene{};
+        core::u64 mInstances{};
+        core::u64 mPositions{};// position-only paths: arena ( float3 ) or deformation cache ( float4 ) base
+        core::u64 mRecords{};  // ShadowRecord-layout records
+        core::u64 mMaterials{};
+        core::u32 mSampler{};
+        core::u32 mRecord{};
+        core::u32 mFace{};
+        core::u32 mPadding{};
+    };
+
+    /** One pipeline per light path, for maps of local lights ( radial depth through SV_Depth )
+     * and of directional lights ( projected depth, so early depth testing stays on ). */
+    struct ShadowCasterPipelines {
+        eastl::array<FGPipelineHandle, kGeometryLightPathCount> mLocal{};
+        eastl::array<FGPipelineHandle, kGeometryLightPathCount> mDirectional{};
+    };
+
+    MKT_NODISCARD auto CreateShadowCasterPipelines( FrameGraph &graph, const char *prefix ) -> ShadowCasterPipelines;
+
+    /** Records every light path of one view of @p casters into the bound depth target.
+     * @p parameters holds the records, materials, sampler, record and face; the rest is filled here.
+     * @return Draws submitted. */
+    auto DrawShadowCasters( RasterContext &context, const GeometrySceneInfo &scene, const GeometryViewBatch &casters,
+        core::u32 view, const ShadowCasterPipelines &pipelines, bool directional, ShadowDrawParameters &parameters ) -> core::u32;
 
     enum class ShadowMapQuality {
         eLow,
@@ -52,9 +82,7 @@ namespace mikoto::renderer {
         core::u32 mSubmittedMaps{};
         core::u32 mCasterBatches{};
         core::u32 mSubmittedBatches{};
-        core::u32 mTestedInstances{};
-        core::u32 mCulledInstances{};
-        core::u32 mUnculledViews{};
+        core::u32 mReusedCascades{};
     };
 
     struct ShadowMapInfo {
@@ -63,13 +91,9 @@ namespace mikoto::renderer {
         core::u32 mDirectionalCascadeCount{};
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mGrassReceiverData{};
         FGBufferHandle mRecordsBuffer{};
-        FGBufferHandle mIndirectBuffer{};
-        GeometryMeshDrawStream mUnculledMeshDraws{};
-        FGPipelineHandle mPipeline{};
-        FGPipelineHandle mStaticOpaquePipeline{};
-        FGPipelineHandle mCachedOpaquePipeline{};
-        FGPipelineHandle mDirectionalStaticPipeline{};
-        FGPipelineHandle mDirectionalCachedPipeline{};
+        // Every map is a view of this batch: casters are culled per map on the GPU.
+        const GeometryViewBatch *mViews{};
+        ShadowCasterPipelines mPipelines{};
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mSpot{};
 
         eastl::fixed_vector<FGTextureHandle, kMaxShadowViews, false> mMaps{};
@@ -80,6 +104,9 @@ namespace mikoto::renderer {
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mDirectionalVisibility{};
         FGTextureHandle mVisibilityDepth{};
         eastl::array<core::u32, kMaxShadowLightsPerType> mDirectionalRecords{};
+        // Bit N set: cascade N of that directional slot is redrawn this frame.
+        // Passes that add casters into cascades (grass) must skip reused ones.
+        eastl::array<core::u32, kMaxShadowLightsPerType> mDirectionalRefreshMasks{};
         eastl::array<core::float3, kMaxShadowLightsPerType> mDirectionalToLight{};
     };
 
@@ -89,7 +116,6 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
-        auto SetGeometryManager( GeometryCullModule& geometry ) -> void;
 
         auto SetShadowMappDistance( core::f32 distance = 200 ) -> void;
         /** Sets the maximum rigid-caster simplification error in shadow texels.
@@ -110,6 +136,11 @@ namespace mikoto::renderer {
         auto SetCascadedShadowsEnabled( bool enabled ) -> void;
         auto SetSoftShadowsEnabled( bool enabled ) -> void { mSoftShadowsEnabled = enabled; }
 
+        /** Alternates the far directional cascades between frames.
+         * @param enabled When false, every cascade is redrawn every frame.
+         */
+        auto SetCascadeRotationEnabled( bool enabled ) -> void;
+
         MKT_NODISCARD auto GetDiagnostics() const -> const ShadowDiagnostics&;
 
     private:
@@ -126,27 +157,27 @@ namespace mikoto::renderer {
             core::float4 mBias{};
         };
 
-        struct DrawRange {
-            core::u32 mFirstDraw{};
-            core::u32 mDrawCount{};
-        };
-
+        // One map; its index is its view in the caster batch.
         struct View {
             FGTextureHandle mTarget{};
 
             core::u32 mRecord{};
             core::u32 mFace{};
             core::u32 mSize{};
-            core::u32 mFirstDraw{};
-            core::u32 mDrawCount{};
-            
-            bool mUseUnculled{};
-            eastl::array<DrawRange, kGeometryShadowDrawPathCount> mDrawRanges{};
         };
 
         struct DirectionalCascadeData {
             eastl::array<core::float4x4, kDirectionalCascades> matrices{};
             core::float4 splits{};
+        };
+
+        // Projection each directional cascade map was last rendered with.
+        struct DirectionalCascadeCache {
+            eastl::array<core::float4x4, kDirectionalCascades> mMatrices{};
+            core::float3 mDirection{};
+            core::f32 mDistance{};
+            core::u32 mRecord{};
+            bool mIsValid{};
         };
 
     private:
@@ -167,22 +198,18 @@ namespace mikoto::renderer {
             core::float3 direction, core::u32 resolution,
             core::f32 distance = 200.0f ) -> DirectionalCascadeData;
 
-        auto UploadShadowMaps( CommandContext& ctx, core::Blackboard& b ) -> void;
-        auto RenderShadowMaps( CommandContext& ctx, core::Blackboard& b ) -> void;
-        auto GroupShadowDraws( View &view ) -> void;
+        auto UploadShadowMaps( TransferContext& ctx, core::Blackboard& b ) -> void;
+        auto RenderShadowMaps( RasterContext& ctx, core::Blackboard& b ) -> void;
+        auto BuildCasterViews( eastl::vector<GeometryCullView> &views ) const -> void;
 
     private:
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
         eastl::vector<View> mViews{};
-        eastl::vector<GeometryShadowDrawPath> mShadowDrawPaths{};
-        eastl::vector<DrawIndexedIndirectCommand> mShadowCommands{};
-        eastl::vector<DrawIndexedIndirectCommand> mShadowDrawScratch{};
+        GeometryViewBatch mCasters{};
 
         eastl::array<ShadowMapParameters, kMaxShadowRecords> mRecords{};
-
-        GeometryCullModule* mGeometryManagement{};
 
         core::u32 mDirectionalSize{ 1024 };
         core::u32 mDirectionalCascadeCount{ kDirectionalCascades };
@@ -191,7 +218,11 @@ namespace mikoto::renderer {
         core::f32 mCascadesDistance{ 200 };
         core::f32 mShadowLodMaxError{ .5f };
 
+        eastl::array<DirectionalCascadeCache, kMaxShadowLightsPerType> mCascadeCache{};
+        core::u64 mFrameIndex{};
+
         bool mSoftShadowsEnabled{ true };
+        bool mCascadeRotationEnabled{ true };
         bool mRegistered{};
         ShadowDiagnostics mDiagnostics{};
     };

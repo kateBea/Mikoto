@@ -170,7 +170,7 @@ namespace mikoto::editor {
         hash ^= static_cast<core::u64>( std::filesystem::last_write_time( native ).time_since_epoch().count() );
         hash ^= std::filesystem::file_size( native );
         const bool isAnimation{ source.GetNormalizedExtension() == "mktanim" };
-        auto animation{ isAnimation ? asset::AssetRegistryService::Get()->LoadAsset<asset::Animation>( source ) : core::Ref<asset::Animation>{} };
+        auto animation{ isAnimation ? asset::AssetRegistryService::Get()->LoadNow<asset::Animation>( source ).Get() : core::Ref<asset::Animation>{} };
         if ( isAnimation && !animation ) {
             MKT_THROW_RUNTIME_ERROR( "Cannot load the animation thumbnail source." );
         }
@@ -213,7 +213,7 @@ namespace mikoto::editor {
         if ( animationPreview ) {
             LoadedPreview preview{};
             preview.mCachePath = cached;
-            preview.mRequest = asset::AssetRegistryService::Get()->Request<asset::Model>(
+            preview.mRequest = asset::AssetRegistryService::Get()->Load<asset::Model>(
                 asset::AssetRef<asset::Model>{ GetAnimationPreviewModelPath() },
                 asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } );
             preview.mAnimation = eastl::move( animation );
@@ -235,7 +235,7 @@ namespace mikoto::editor {
         }
 
         if ( isParticle ) {
-            const auto effect{ asset::AssetRegistryService::Get()->LoadAsset<asset::ParticleEffect>( source ) };
+            const auto effect{ asset::AssetRegistryService::Get()->LoadNow<asset::ParticleEffect>( source ).Get() };
 
             if ( !effect ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot load particle effect thumbnail source." );
@@ -267,7 +267,7 @@ namespace mikoto::editor {
             }
 
             if ( !sphere ) {
-                return { {}, {}, cached, source, asset::AssetRegistryService::Get()->Request<asset::Model>( asset::AssetRef<asset::Model>{ MaterialPreviewSpherePath() }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
+                return { {}, {}, cached, source, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ MaterialPreviewSpherePath() }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
             }
 
             return { asset::ImageHandle{}, sphere, cached, source };
@@ -276,7 +276,7 @@ namespace mikoto::editor {
         if ( isModel ) {
             // Share residency with scene imports. The preview owns a demand,
             // not a second import, and drops it when cancelled or rendered.
-            return { {}, {}, cached, {}, asset::AssetRegistryService::Get()->Request<asset::Model>( asset::AssetRef<asset::Model>{ source }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
+            return { {}, {}, cached, {}, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ source }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
         }
 
         auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source, asset::AssetRegistryService::Get()->GetAssetCacheBasePath(), compress ), 512, 512 ) };
@@ -632,7 +632,7 @@ namespace mikoto::editor {
                         filesystem::Path environment{ "Resources/Cubemaps/modern_evening_street_4k.hdr" };
 
                         try {
-                            auto texture{ environment.Exists() ? asset::AssetRegistryService::Get()->LoadAsset<rhi::ITexture>( environment, rhi::TextureDimension::eTexture2D ) : rhi::TextureHandle{} };
+                            auto texture{ environment.Exists() ? asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( environment, rhi::TextureDimension::eTexture2D ).GetResource() : rhi::TextureHandle{} };
 
                             const std::lock_guard lock{ state->mMutex };
                             state->mEnvironment = eastl::move( texture );
@@ -739,7 +739,7 @@ namespace mikoto::editor {
                             for ( core::usize mesh{}; mesh < entry.mReadyModel->GetMeshNodeCount(); ++mesh ) {
                                 for ( const auto& [path, binding]: entry.mReadyModel->GetMeshNode( mesh ).GetProperties().mTextureBindings ) {
                                     if ( !binding.mTexture && !path.IsEmpty() ) {
-                                        entry.mTextureRequests.push_back( asset::AssetRegistryService::Get()->Request<asset::Texture>( asset::TextureLoadDescription{ .mPath = path, .mPriority = LoadPriority::eBackground } ) );
+                                        entry.mTextureRequests.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{ .mPath = path, .mPriority = LoadPriority::eBackground } ) );
                                     }
                                 }
                             }

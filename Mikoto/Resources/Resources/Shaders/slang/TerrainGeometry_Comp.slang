@@ -12,8 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Generate terrain vertices, normals and triangle indices from the height source. Height
-// texture sampling and procedural noise share the uploaded terrain dimensions.
+// Generate a landscape's heightfield grid ( one float4 per grid point: local position and the
+// normalized height ) from its height source. Patches drawn by the LOD walk read this grid;
+// there is no index buffer.
 
 #include "base/Memory_Helpers.slang"
 
@@ -29,18 +30,15 @@ struct TerrainBuildDescription {
     uint mColumns;
     uint mRows;
     uint mFirstVertex;
-    uint mFirstIndex;
-    uint mIndexCount;
     uint mHeightmapWidth;
     uint mHeightmapHeight;
     uint64_t mHeightmapOffset;
     uint mHeightmapSource;
-    uint mPadding;
+    uint mPadding[3];
 };
 
 struct TerrainGeometryParameters {
     RWBufferReference<float4> mVertices;
-    RWBufferReference<uint> mIndices;
     BufferReference<TerrainBuildDescription> mDescriptions;
     Pointer mHeightmapPixels;
     uint mTerrain;
@@ -87,8 +85,8 @@ float SampleTerrainHeight( TerrainBuildDescription description, float2 uv ) {
 
 [shader("compute")]
 [numthreads( kTerrainGeometryGroupSize, 1, 1 )]
-// Each invocation addresses one terrain-grid element. Height samples establish position and
-// finite-difference slopes; the generated index stream connects neighboring grid vertices.
+// One invocation per grid point: x = origin.x + column spacing, z = origin.z + row spacing,
+// y = base + h scale, with h the bilinear height sample at the point's grid UV.
 void main( uint3 thread : SV_DispatchThreadID ) {
     TerrainBuildDescription description = parameters.mDescriptions[parameters.mTerrain];
     uint vertex = thread.x;
@@ -106,23 +104,5 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         description.mOrigin.y + float( row ) * description.mVertexSpacing,
         height );
 
-    // Each quad owns six output indices. Vertex and index writes cover separate
-    // elements, so threads need no atomics or synchronization within this dispatch.
-    uint quadsPerRow = description.mColumns - 1;
-    uint quadCount = quadsPerRow * (description.mRows - 1);
-    if ( vertex < quadCount ) {
-        uint quadRow = vertex / quadsPerRow;
-        uint quadColumn = vertex % quadsPerRow;
-        uint a = quadRow * description.mColumns + quadColumn;
-        uint c = a + description.mColumns;
-        uint index = description.mFirstIndex + vertex * kVerticesPerQuad;
-        // Same counter-clockwise topology as the original CPU grid.
-        parameters.mIndices[index + 0] = a;
-        parameters.mIndices[index + 1] = c;
-        parameters.mIndices[index + 2] = a + 1;
-        parameters.mIndices[index + 3] = a + 1;
-        parameters.mIndices[index + 4] = c;
-        parameters.mIndices[index + 5] = c + 1;
-    }
 }
 

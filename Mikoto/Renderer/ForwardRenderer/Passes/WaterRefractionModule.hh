@@ -20,6 +20,7 @@
 #include <Core/Types.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 
 namespace mikoto::scene {
     class World;
@@ -28,7 +29,6 @@ namespace mikoto::scene {
 
 namespace mikoto::renderer {
     class GeometryShadingModule;
-    class GeometryCullModule;
     class TerrainGenerationModule;
 
     using WaterRefractionPlanes = eastl::fixed_vector<core::float4, 4, true>;
@@ -38,14 +38,14 @@ namespace mikoto::renderer {
         FGTextureHandle mDepth{};
         FGBufferHandle mPlane{};
         FGBufferHandle mFrame{};
-        FGBufferHandle mDrawCommands{};
-        eastl::vector<DrawIndexedIndirectCommand> mDraws{};
+        core::u32 mView{};// view of WaterRefractionInfo::mViews
         core::u32 mWidth{};
         core::u32 mHeight{};
     };
 
     struct WaterRefractionInfo {
         eastl::vector<WaterRefractionLayer> mLayers{};
+        const GeometryViewBatch *mViews{};// one camera-table view per layer, clipped to its water
         core::u32 mWidth{};
         core::u32 mHeight{};
     };
@@ -62,7 +62,7 @@ namespace mikoto::renderer {
         auto SetResolutionScale( core::f32 scale ) -> void;
 
         auto RegisterPasses( FrameGraph &graph, GeometryShadingModule &geometry,
-            TerrainGenerationModule &terrain, GeometryCullModule &geometryManagement, core::u32 capacity ) -> void;
+            TerrainGenerationModule &terrain, core::u32 capacity ) -> void;
 
         /** Collects enabled water planes without allocating GPU resources.
          * @param world Borrowed world; null produces an empty collection.
@@ -84,6 +84,7 @@ namespace mikoto::renderer {
 
     private:
         WaterRefractionPlanes mPlanes{};
+        GeometryViewBatch mViews{};
         const scene::Camera *mCamera{};
         core::f32 mResolutionScale{ .5f };
         rhi::RenderResolution mResolution{};

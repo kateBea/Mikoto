@@ -101,12 +101,21 @@ namespace mikoto::renderer {
     auto IndirectLightingModule::RegisterSurfaceTargets( FrameGraph& graph, rhi::Multisampling samples ) -> void {
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
         auto& info{ graph.GetOrCreate<IndirectLightingModuleInfo>() };
+        // Single-sample opaque shading writes these from a compute shader when
+        // the visibility buffer is on (GeometryShadingModule::RegisterVisibilityShadingPass).
+        const bool visibilityShading{ samples == rhi::Multisampling::eMsaaX1 && graph.GetData<PrepassModuleInfo>().mVisibilityBufferEnabled };
         const auto target{ [&]( core::cstr name, rhi::Multisampling count ) {
+            rhi::TextureUsageFlags usage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
+                                          rhi::TextureUsageFlagsBits::CopySource | rhi::TextureUsageFlagsBits::CopyDest };
+
+            if ( visibilityShading && count == rhi::Multisampling::eMsaaX1 ) {
+                usage = usage | rhi::TextureUsageFlagsBits::UnorderedAccess;
+            }
+
             return graph.Create( FGTextureDescription{}
                 .SetName( name ).SetWidth( width ).SetHeight( height )
                 .SetFormat( rhi::Format::eRGBA16_FLOAT ).SetMultisampling( count )
-                .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
-                           rhi::TextureUsageFlagsBits::CopySource | rhi::TextureUsageFlagsBits::CopyDest ) );
+                .SetUsage( usage ) );
         } };
 
         info.mSurfaceResponse = target( "SSR_SurfaceResponse", rhi::Multisampling::eMsaaX1 );
@@ -134,20 +143,32 @@ namespace mikoto::renderer {
         const auto sceneColor{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        const auto texture{ [&]( core::cstr name, core::u32 x, core::u32 y, rhi::Format format = rhi::Format::eRGBA16_FLOAT ) {
-            return graph.Create( FGTextureDescription{}
-                .SetName( name ).SetWidth( x ).SetHeight( y ).SetFormat( format )
+        const auto description{ []( core::cstr name, core::u32 x, core::u32 y, rhi::Format format ) {
+            return FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( x )
+                .SetHeight( y )
+                .SetFormat( format )
                 .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess |
-                           rhi::TextureUsageFlagsBits::CopySource | rhi::TextureUsageFlagsBits::CopyDest ) );
+                           rhi::TextureUsageFlagsBits::CopySource | rhi::TextureUsageFlagsBits::CopyDest );
+        } };
+
+        // Pyramids, trace results and the composite are rebuilt every frame and
+        // alias other per-frame memory; only the temporal pair persists.
+        const auto texture{ [&]( core::cstr name, core::u32 x, core::u32 y, rhi::Format format = rhi::Format::eRGBA16_FLOAT ) {
+            return graph.CreateTransient( description( name, x, y, format ) );
+        } };
+        const auto persistentTexture{ [&]( core::cstr name, core::u32 x, core::u32 y, rhi::Format format = rhi::Format::eRGBA16_FLOAT ) {
+            return graph.Create( description( name, x, y, format ) );
         } };
         const auto pipeline{ [&]( core::cstr name, core::cstr shader ) {
             return graph.Create( FGPipelineDescription{}.SetName( name )
                 .SetPipelineType( rhi::PipelineType::eCompute ).PushShader( shader, FGStageType::eCompute ) );
         } };
-        const auto dispatch{ []( CommandContext& ctx, FGPipelineHandle pipeline, const auto& parameters,
+        const auto dispatch{ []( ComputeContext& ctx, FGPipelineHandle pipeline, const auto& parameters,
             core::u32 x, core::u32 y ) {
-            ctx.BindPipeline( pipeline );
-            ctx.PushConstants( parameters );
+            ctx.Bind( pipeline );
+            ctx.SetParameters( parameters );
             ctx.Dispatch( ( x + 7 ) / 8, ( y + 7 ) / 8, 1 );
         } };
 
@@ -158,11 +179,9 @@ namespace mikoto::renderer {
         const auto sampler{ graph.Create( FGSamplerDescription{}.SetName( "SSR_LinearClamp" )
             .SetFilter( rhi::SamplerFilter::eLinear ).SetWrap( rhi::SamplerWrapMode::eClampToEdge ) ) };
 
-        graph.RegisterPass( "SSR_Upload", FGPassType::eTransfer,
-            [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( frameBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [=, this]( CommandContext& ctx, core::Blackboard& ) {
+        graph.AddTask( FGTask::Transfer( "SSR_Upload" )
+            .CopyDestination( frameBuffer )
+            .Executes( [=, this]( TransferContext& ctx, core::Blackboard& ) {
                 if ( !mCanRenderReflections ) {
                     return;
                 }
@@ -179,23 +198,26 @@ namespace mikoto::renderer {
                 frame.mFilter = { mSettings.mHistoryWeight, core::as<core::f32>( mSettings.mSpatialSamples ), mSettings.mIntensity, 0 };
                 frame.mControl = { mFrameIndex, mReflectionHistoryValid ? 1u : 0u,
                     nearClip.z / nearClip.w > farClip.z / farClip.w ? 1u : 0u, mSettings.mMaxSteps };
-                ctx.Copy( frameBuffer, frame, 0 );
-            } );
+                ctx.UploadValue( frameBuffer, 0, frame );
+            } ) );
 
         if ( samples != rhi::Multisampling::eMsaaX1 ) {
-            graph.RegisterPass( "SSR_ResolveSurface", FGPassType::eGraphics,
-                [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                    for ( auto input: { surface.mRasterSurfaceResponse, surface.mRasterEnvironmentSpecular } ) {
-                        builder.UseResource( input, FGPipelineStage::eResolve, FGResourceAccess::eRead );
-                    }
-                    for ( auto output: { surface.mSurfaceResponse, surface.mEnvironmentSpecular } ) {
-                        builder.UseResource( output, FGPipelineStage::eResolve, FGResourceAccess::eWrite );
-                    }
-                },
-                [=]( CommandContext& ctx, core::Blackboard& ) {
-                    ctx.ResolveTexture( surface.mRasterSurfaceResponse, surface.mSurfaceResponse );
-                    ctx.ResolveTexture( surface.mRasterEnvironmentSpecular, surface.mEnvironmentSpecular );
-                } );
+            {
+                auto task{ FGTask::Transfer( "SSR_ResolveSurface" ) };
+
+                for ( auto input: { surface.mRasterSurfaceResponse, surface.mRasterEnvironmentSpecular } ) {
+                    task.Reads( FGPipelineStage::eResolve, input );
+                }
+
+                for ( auto output: { surface.mSurfaceResponse, surface.mEnvironmentSpecular } ) {
+                    task.Writes( FGPipelineStage::eResolve, output );
+                }
+
+                graph.AddTask( task.Executes( [=]( TransferContext& ctx, core::Blackboard& ) {
+                    ctx.Resolve( surface.mRasterSurfaceResponse, surface.mSurfaceResponse );
+                    ctx.Resolve( surface.mRasterEnvironmentSpecular, surface.mEnvironmentSpecular );
+                } ) );
+            }
         }
 
         std::array<FGTextureHandle, kMaxReflectionMips> depths{};
@@ -207,14 +229,12 @@ namespace mikoto::renderer {
         const auto colorPipeline{ pipeline( "SSR_ColorPyramid", "SSR_Color_Comp.slang" ) };
         const auto reduce{ [&, this]( core::cstr name, FGTextureHandle input, FGTextureHandle output,
             core::u32 x, core::u32 y, core::u32 mode, FGPipelineHandle shader ) {
-            graph.RegisterPass( name, FGPassType::eCompute,
-                [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                    builder.UseResource( frameBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( camera, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                },
-                [=, this]( CommandContext& ctx, core::Blackboard& ) {
+            graph.AddTask( FGTask::Compute( name )
+                .Reads( input )
+                .Writes( output )
+                .Reads( frameBuffer )
+                .Reads( camera )
+                .Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                     if ( !mCanRenderReflections ) {
                         return;
                     }
@@ -227,16 +247,16 @@ namespace mikoto::renderer {
                         core::u32 mHeight;
                         core::u32 mMode;
                     } parameters{
-                        .mFrame = ctx.GetDeviceBufferAddress( frameBuffer ),
-                        .mCamera = ctx.GetDeviceBufferAddress( camera ),
-                        .mInput = ctx.PushSRV( input ),
-                        .mOutput = ctx.PushUAV( output ),
+                        .mFrame = ctx.GetAddress( frameBuffer ),
+                        .mCamera = ctx.GetAddress( camera ),
+                        .mInput = ctx.GetSRV( input ),
+                        .mOutput = ctx.GetUAV( output ),
                         .mWidth = x,
                         .mHeight = y,
                         .mMode = mode,
                     };
                     dispatch( ctx, shader, parameters, x, y );
-                } );
+                } ) );
         } };
 
         while ( mipCount < kMaxReflectionMips ) {
@@ -265,31 +285,35 @@ namespace mikoto::renderer {
         const auto directions{ texture( "SSR_DirectionPdf", traceWidth, traceHeight, rhi::Format::eRGBA32_FLOAT ) };
         const auto resolved{ texture( "SSR_SpatialResolve", width, height ) };
         const auto reflectionDistance{ texture( "SSR_ReflectionDistance", width, height ) };
-        const auto filtered{ texture( "SSR_TemporalResolve", width, height ) };
-        const auto metadata{ texture( "SSR_CurrentMetadata", width, height, rhi::Format::eRGBA32_FLOAT ) };
-        const auto history{ texture( "SSR_ReflectionHistory", width, height ) };
-        const auto historyMetadata{ texture( "SSR_MetadataHistory", width, height, rhi::Format::eRGBA32_FLOAT ) };
+        const auto filtered{ persistentTexture( "SSR_TemporalResolve", width, height ) };
+        const auto metadata{ persistentTexture( "SSR_CurrentMetadata", width, height, rhi::Format::eRGBA32_FLOAT ) };
+        const auto history{ persistentTexture( "SSR_ReflectionHistory", width, height ) };
+        const auto historyMetadata{ persistentTexture( "SSR_MetadataHistory", width, height, rhi::Format::eRGBA32_FLOAT ) };
         const auto composite{ texture( "SSR_Composite", width, height ) };
         const auto tracePipeline{ pipeline( "SSR_Trace", "SSR_Trace_Comp.slang" ) };
         const auto resolvePipeline{ pipeline( "SSR_Resolve", "SSR_Resolve_Comp.slang" ) };
         const auto temporalPipeline{ pipeline( "SSR_Temporal", "SSR_Temporal_Comp.slang" ) };
         const auto compositePipeline{ pipeline( "SSR_Composite", "SSR_Composite_Comp.slang" ) };
 
-        graph.RegisterPass( "SSR_Trace", FGPassType::eCompute,
-            [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( frameBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( camera, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( auto input: { position, normal, surface.mSurfaceResponse } ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                for ( core::u32 mip{}; mip < mipCount; ++mip ) {
-                    builder.UseResource( depths[mip], FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                for ( auto output: { hitPoints, directions } ) {
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-            },
-            [=, this]( CommandContext& ctx, core::Blackboard& ) {
+        {
+            auto task{ FGTask::Compute( "SSR_Trace" ) };
+
+            task.Reads( frameBuffer )
+                .Reads( camera );
+
+            for ( auto input: { position, normal, surface.mSurfaceResponse } ) {
+                task.Reads( input );
+            }
+
+            for ( core::u32 mip{}; mip < mipCount; ++mip ) {
+                task.Reads( depths[mip] );
+            }
+
+            for ( auto output: { hitPoints, directions } ) {
+                task.Writes( output );
+            }
+
+            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 if ( !mCanRenderReflections ) {
                     return;
                 }
@@ -304,37 +328,42 @@ namespace mikoto::renderer {
                     core::u32 mHits;
                     core::u32 mDirections;
                 } parameters{
-                    .mFrame = ctx.GetDeviceBufferAddress( frameBuffer ),
-                    .mCamera = ctx.GetDeviceBufferAddress( camera ),
+                    .mFrame = ctx.GetAddress( frameBuffer ),
+                    .mCamera = ctx.GetAddress( camera ),
                     .mDepthMips = {},
                     .mMipCount = mipCount,
-                    .mPosition = ctx.PushSRV( position ),
-                    .mNormal = ctx.PushSRV( normal ),
-                    .mSurface = ctx.PushSRV( surface.mSurfaceResponse ),
-                    .mHits = ctx.PushUAV( hitPoints ),
-                    .mDirections = ctx.PushUAV( directions ),
+                    .mPosition = ctx.GetSRV( position ),
+                    .mNormal = ctx.GetSRV( normal ),
+                    .mSurface = ctx.GetSRV( surface.mSurfaceResponse ),
+                    .mHits = ctx.GetUAV( hitPoints ),
+                    .mDirections = ctx.GetUAV( directions ),
                 };
                 for ( core::u32 mip{}; mip < mipCount; ++mip ) {
-                    parameters.mDepthMips[mip] = ctx.PushSRV( depths[mip] );
+                    parameters.mDepthMips[mip] = ctx.GetSRV( depths[mip] );
                 }
                 dispatch( ctx, tracePipeline, parameters, traceWidth, traceHeight );
-            } );
+            } ) );
+        }
 
-        graph.RegisterPass( "SSR_SpatialResolve", FGPassType::eCompute,
-            [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( frameBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( camera, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( auto input: { position, normal, surface.mSurfaceResponse, hitPoints, directions } ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                for ( core::u32 mip{}; mip < mipCount; ++mip ) {
-                    builder.UseResource( colors[mip], FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                for ( auto output: { resolved, reflectionDistance } ) {
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-            },
-            [=, this]( CommandContext& ctx, core::Blackboard& ) {
+        {
+            auto task{ FGTask::Compute( "SSR_SpatialResolve" ) };
+
+            task.Reads( frameBuffer )
+                .Reads( camera );
+
+            for ( auto input: { position, normal, surface.mSurfaceResponse, hitPoints, directions } ) {
+                task.Reads( input );
+            }
+
+            for ( core::u32 mip{}; mip < mipCount; ++mip ) {
+                task.Reads( colors[mip] );
+            }
+
+            for ( auto output: { resolved, reflectionDistance } ) {
+                task.Writes( output );
+            }
+
+            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 if ( !mCanRenderReflections ) {
                     return;
                 }
@@ -352,40 +381,47 @@ namespace mikoto::renderer {
                     core::u32 mDistance;
                     core::u32 mSampler;
                 } parameters{
-                    .mFrame = ctx.GetDeviceBufferAddress( frameBuffer ),
-                    .mCamera = ctx.GetDeviceBufferAddress( camera ),
+                    .mFrame = ctx.GetAddress( frameBuffer ),
+                    .mCamera = ctx.GetAddress( camera ),
                     .mColorMips = {},
                     .mMipCount = mipCount,
-                    .mPosition = ctx.PushSRV( position ),
-                    .mNormal = ctx.PushSRV( normal ),
-                    .mSurface = ctx.PushSRV( surface.mSurfaceResponse ),
-                    .mHits = ctx.PushSRV( hitPoints ),
-                    .mDirections = ctx.PushSRV( directions ),
-                    .mOutput = ctx.PushUAV( resolved ),
-                    .mDistance = ctx.PushUAV( reflectionDistance ),
-                    .mSampler = ctx.PushSampler( sampler ),
+                    .mPosition = ctx.GetSRV( position ),
+                    .mNormal = ctx.GetSRV( normal ),
+                    .mSurface = ctx.GetSRV( surface.mSurfaceResponse ),
+                    .mHits = ctx.GetSRV( hitPoints ),
+                    .mDirections = ctx.GetSRV( directions ),
+                    .mOutput = ctx.GetUAV( resolved ),
+                    .mDistance = ctx.GetUAV( reflectionDistance ),
+                    .mSampler = ctx.GetSampler( sampler ),
                 };
                 for ( core::u32 mip{}; mip < mipCount; ++mip ) {
-                    parameters.mColorMips[mip] = ctx.PushSRV( colors[mip] );
+                    parameters.mColorMips[mip] = ctx.GetSRV( colors[mip] );
                 }
                 dispatch( ctx, resolvePipeline, parameters, width, height );
-            } );
+            } ) );
+        }
 
-        graph.RegisterPass( "SSR_Temporal", FGPassType::eCompute,
-            [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( frameBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( camera, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( auto input: { resolved, reflectionDistance, position, normal, surface.mSurfaceResponse, history, historyMetadata } ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                for ( auto output: { filtered, metadata } ) {
-                    builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-            },
-            [=, this]( CommandContext& ctx, core::Blackboard& ) {
+        {
+            auto task{ FGTask::Compute( "SSR_Temporal" ) };
+
+            task.Reads( frameBuffer )
+                .Reads( camera );
+
+            for ( auto input: { resolved, reflectionDistance, position, normal, surface.mSurfaceResponse, history, historyMetadata } ) {
+                task.Reads( input );
+            }
+
+            for ( auto output: { filtered, metadata } ) {
+                task.Writes( output );
+            }
+
+            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 if ( !mCanRenderReflections ) {
+                    // The history pair still swaps after this pass; its contents are stale.
+                    mReflectionHistoryValid = false;
                     return;
                 }
+
                 struct Parameters {
                     SPointer mFrame;
                     SPointer mCamera;
@@ -400,31 +436,35 @@ namespace mikoto::renderer {
                     core::u32 mMetadataOutput;
                     core::u32 mSampler;
                 } parameters{
-                    .mFrame = ctx.GetDeviceBufferAddress( frameBuffer ),
-                    .mCamera = ctx.GetDeviceBufferAddress( camera ),
-                    .mCurrent = ctx.PushSRV( resolved ),
-                    .mDistance = ctx.PushSRV( reflectionDistance ),
-                    .mPosition = ctx.PushSRV( position ),
-                    .mNormal = ctx.PushSRV( normal ),
-                    .mSurface = ctx.PushSRV( surface.mSurfaceResponse ),
-                    .mHistory = ctx.PushSRV( history ),
-                    .mHistoryMetadata = ctx.PushSRV( historyMetadata ),
-                    .mOutput = ctx.PushUAV( filtered ),
-                    .mMetadataOutput = ctx.PushUAV( metadata ),
-                    .mSampler = ctx.PushSampler( sampler ),
+                    .mFrame = ctx.GetAddress( frameBuffer ),
+                    .mCamera = ctx.GetAddress( camera ),
+                    .mCurrent = ctx.GetSRV( resolved ),
+                    .mDistance = ctx.GetSRV( reflectionDistance ),
+                    .mPosition = ctx.GetSRV( position ),
+                    .mNormal = ctx.GetSRV( normal ),
+                    .mSurface = ctx.GetSRV( surface.mSurfaceResponse ),
+                    .mHistory = ctx.GetSRV( history ),
+                    .mHistoryMetadata = ctx.GetSRV( historyMetadata ),
+                    .mOutput = ctx.GetUAV( filtered ),
+                    .mMetadataOutput = ctx.GetUAV( metadata ),
+                    .mSampler = ctx.GetSampler( sampler ),
                 };
                 dispatch( ctx, temporalPipeline, parameters, width, height );
-            } );
+            } ) );
+        }
 
-        graph.RegisterPass( "SSR_Composite", FGPassType::eCompute,
-            [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( frameBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( auto input: { sceneColor, filtered, surface.mEnvironmentSpecular } ) {
-                    builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( composite, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [=, this]( CommandContext& ctx, core::Blackboard& ) {
+        {
+            auto task{ FGTask::Compute( "SSR_Composite" ) };
+
+            task.Reads( frameBuffer );
+
+            for ( auto input: { sceneColor, filtered, surface.mEnvironmentSpecular } ) {
+                task.Reads( input );
+            }
+
+            task.Writes( composite );
+
+            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 if ( !mCanRenderReflections ) {
                     return;
                 }
@@ -435,39 +475,38 @@ namespace mikoto::renderer {
                     core::u32 mEnvironment;
                     core::u32 mOutput;
                 } parameters{
-                    .mFrame = ctx.GetDeviceBufferAddress( frameBuffer ),
-                    .mScene = ctx.PushSRV( sceneColor ),
-                    .mReflection = ctx.PushSRV( filtered ),
-                    .mEnvironment = ctx.PushSRV( surface.mEnvironmentSpecular ),
-                    .mOutput = ctx.PushUAV( composite ),
+                    .mFrame = ctx.GetAddress( frameBuffer ),
+                    .mScene = ctx.GetSRV( sceneColor ),
+                    .mReflection = ctx.GetSRV( filtered ),
+                    .mEnvironment = ctx.GetSRV( surface.mEnvironmentSpecular ),
+                    .mOutput = ctx.GetUAV( composite ),
                 };
                 dispatch( ctx, compositePipeline, parameters, width, height );
-            } );
+            } ) );
+        }
 
-        graph.RegisterPass( "SSR_Store", FGPassType::eGraphics,
-            [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                for ( auto input: { composite, filtered, metadata } ) {
-                    builder.UseResource( input, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                }
-                for ( auto output: { sceneColor, history, historyMetadata } ) {
-                    builder.UseResource( output, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-            },
-            [=, this]( CommandContext& ctx, core::Blackboard& ) {
+        // Ping-pong: the temporal result becomes next frame's history by exchanging
+        // storage after SSR_Temporal, instead of copying two full-resolution images.
+        graph.SwapTexturesAfterPass( "SSR_Temporal", filtered, history );
+        graph.SwapTexturesAfterPass( "SSR_Temporal", metadata, historyMetadata );
+
+        graph.AddTask( FGTask::Transfer( "SSR_Store" )
+            .CopySource( composite )
+            .CopyDestination( sceneColor )
+            .Executes( [=, this]( TransferContext& ctx, core::Blackboard& ) {
                 if ( !mCanRenderReflections ) {
                     return;
                 }
+
                 // Copy back to the existing HDR handle so later glass, water and
                 // post-process passes keep their established render-target bindings.
-                const rhi::TextureSlice slice{ 
-                    .mWidth = width, 
-                    .mHeight = height, 
-                    .mDepth = 1 
+                const rhi::TextureSlice slice{
+                    .mWidth = width,
+                    .mHeight = height,
+                    .mDepth = 1,
                 };
-                
-                ctx.Copy( composite, slice, sceneColor, slice );
-                ctx.Copy( filtered, slice, history, slice );
-                ctx.Copy( metadata, slice, historyMetadata, slice );
+
+                ctx.CopyTexture( composite, slice, sceneColor, slice );
 
                 mPreviousView = mCamera->GetViewMatrix();
                 mPreviousProjection = mCamera->GetProjection();
@@ -475,9 +514,8 @@ namespace mikoto::renderer {
                 mPreviousViewProjection = mPreviousProjection * mPreviousView;
 
                 mReflectionHistoryValid = true;
-                
                 ++mFrameIndex;
-            } );
+            } ) );
     }
 
 }// namespace mikoto::renderer

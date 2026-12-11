@@ -12,51 +12,33 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Meshlet debug view: parameters and vertex pulling shared by its vertex and mesh shaders.
+// Both paths draw the camera's final opaque and mask streams; the fragment stage colours each
+// pixel by the import-time meshlet of its original triangle, so the two paths must agree.
+
 #pragma once
 
 #include "Animation_Helpers.slang"
 #include "Camera_Helpers.slang"
-#include "GeometryDraw_Helpers.slang"
+#include "Geometry_Helpers.slang"
 #include "Material_Helpers.slang"
 #include "Memory_Helpers.slang"
-
 #include "MeshletGeometry_Helpers.slang"
 
 struct MeshletDebugParameters {
-    Pointer mGeometry;
-    Pointer mSkinning;
-    Pointer mAttributes;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mCamera;
     Pointer mMaterials;
-    Pointer mMeshlets;
-    Pointer mMeshletVertices;
-    Pointer mMeshletTriangles;
-    Pointer mTriangleMeshletIds;
-    Pointer mDrawCommands;
-    uint mDrawIndex;
-    uint mFirstInstance;
-    uint mMeshletOffset;
-    uint mJobCount;
     uint mColorSeed;
     uint mSampler;
-    Pointer mVisibleMeshlets;
-    Pointer mCullFrame;
-    uint mMeshletCount;
-    uint mCullMode;
-};
-
-static const uint kMeshletTaskGroupSize = 32;
-static const uint kMeshletDispatchHeaderWords = 4;// X,Y,Z indirect counts and alignment padding.
-static const uint kMeshletCullCompute = 1;
-static const uint kMeshletCullTask = 2;
-
-struct MeshletTaskPayload {
-    uint mJobs[kMeshletTaskGroupSize];
 };
 
 struct MeshletDebugVertex {
     nointerpolation uint mMaterialIndex : TEXCOORD0;
     nointerpolation uint mFaceFlags : TEXCOORD4;
+    nointerpolation uint mMeshletTriangleIds : TEXCOORD5;
     float2 mUv0 : TEXCOORD1;
     float2 mUv1 : TEXCOORD2;
     float mVertexAlpha : TEXCOORD3;
@@ -66,23 +48,26 @@ struct MeshletDebugVertex {
     float4 mPosition : SV_Position;
 };
 
-MeshletDebugVertex GetMeshletDebugVertex( MeshletDebugParameters parameters, uint vertexIndex, uint instanceIndex ) {
-    MeshGeometryInfo mesh = LoadMeshGeometry( parameters.mGeometry, instanceIndex );
-    VertexDescription vertex = PullCoverageVertex( mesh, parameters.mAttributes, vertexIndex );
-    float4 worldPosition = ApplySkinningPosition( vertex, mesh, parameters.mSkinning );
+// Pull, skin and project one vertex. Material-graph coverage inputs (normal, position, colour)
+// are carried only for materials whose graph reads them.
+MeshletDebugVertex GetMeshletDebugVertex( MeshletDebugParameters parameters, uint vertexIndex, GeometryInstance mesh ) {
+    VertexDescription vertex = PullCoverageVertex( mesh, vertexIndex );
+    float4 worldPosition = ApplySkinningPosition( vertex, mesh );
 
-    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
-    
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+
     MeshletDebugVertex output;
     output.mPosition = CameraClipPosition( worldPosition, camera );
     output.mMaterialIndex = mesh.mMaterialIndex;
     output.mFaceFlags = mesh.mFaceFlags;
+    output.mMeshletTriangleIds = mesh.mMeshletTriangleIds;
     output.mUv0 = vertex.mUv0;
     output.mUv1 = vertex.mUv1;
     output.mVertexAlpha = vertex.mColor.a;
     output.mGraphPosition = worldPosition.xyz;
     output.mGraphColor = vertex.mColor;
     output.mGraphNormal = ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
-        ApplySkinning( vertex, mesh, parameters.mSkinning ).mNormal : float3( 0, 1, 0 );
+        ApplySkinning( vertex, mesh ).mNormal : float3( 0, 1, 0 );
+
     return output;
 }

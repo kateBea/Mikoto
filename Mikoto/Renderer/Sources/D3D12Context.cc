@@ -30,6 +30,8 @@
 #include <Filesystem/Path.hh>
 #include <Filesystem/FileService.hh>
 
+#include <Renderer/Core/RenderSystem.hh>
+
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
@@ -728,24 +730,21 @@ namespace mikoto::renderer::d3d12 {
         // Disabled for now, doing Image copy
         return;
 
-        // Create shaders
-        filesystem::FileHandle vsShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/SwapChainBlit_Vert.slang" ) };
-        auto vertexShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( vsShader )
-            .SetModuleName( vsShader->GetName() )
-            .SetModulePath( vsShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::eVertex ) };
-        mVertexShader = mDevice->CreateShader( vertexShaderDescription );
+        // Created during device initialization, before modules can load through the
+        // library: compile to native code and create the modules here.
+        auto *library{ RenderSystem::Get().GetShaderLibrary() };
+        const auto createShader{ [&]( eastl::string_view uri, renderer::rhi::ShaderType stage ) {
+            const auto code{ library->Compile( uri, stage ) };
 
-        filesystem::FileHandle pxShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/SwapChainBlit_Frag.slang" ) };
-        auto fragmentShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( pxShader )
-            .SetModuleName( pxShader->GetName() )
-            .SetModulePath( pxShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::ePixel ) };
-        mPixelShader = mDevice->CreateShader( fragmentShaderDescription );
+            return mDevice->CreateShader( renderer::rhi::ShaderModuleCreateDescription{}
+                    .SetContents( code.mCode.data(), code.mCode.size() )
+                    .SetLanguage( code.mLanguage )
+                    .SetStage( stage )
+                    .SetSourceName( code.mSourceName ) );
+        } };
+
+        mVertexShader = createShader( "SwapChainBlit_Vert.slang", renderer::rhi::ShaderType::eVertex );
+        mPixelShader = createShader( "SwapChainBlit_Frag.slang", renderer::rhi::ShaderType::ePixel );
 
         auto layoutDesc{ renderer::rhi::BindingLayoutDescription{}
             .SetRegisterSpace( 0 )

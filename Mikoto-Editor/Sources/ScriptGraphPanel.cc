@@ -30,7 +30,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/ImGuiService.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 #include <Scene/Component.hh>
 #include <Scripting/ScriptingService.hh>
 
@@ -176,10 +176,9 @@ namespace mikoto::editor {
     }
 
     auto ScriptGraphPanel::OnRender( core::f32 ) -> void {
-        if ( mState && mState->mRequestScriptGraph ) {
-            mState->mRequestScriptGraph = false;
+        if ( auto requested{ mState ? mState->mOpen.mScriptGraph.Take() : eastl::nullopt } ) {
             mPanelIsVisible = true;
-            mPendingPath = mState->mEditScriptGraphPath;
+            mPendingPath = *requested;
             if ( mDirty ) {
                 mConfirmOpen = true;
             }

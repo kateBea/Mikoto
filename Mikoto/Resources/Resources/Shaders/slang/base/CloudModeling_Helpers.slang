@@ -19,6 +19,14 @@
 
 #include "CloudFormation_Helpers.slang"
 
+// Coarse density from seeded formations on an XZ lattice of ceil( sqrt( count ) ) cells:
+//
+//   1. Each nearby formation is placed with jitter, sized by regional coverage
+//      c' = saturate( coverage + ( weather.r - 0.5 ) * weatherInfluence ) and shaped by
+//      form = profile + ( weather.g - 0.5 ) * 2 * formInfluence; the nearest SDF distance d wins.
+//   2. d is normalized by the shaping width ( lobe scale inside, shell width outside ).
+//   3. profile = billow < d' ? 0 : saturate( billow ( 1 - d' ) ), where billow is the shape
+//      noise lerped from 0.5 by the variation, then faded out within 0.04 of the volume border.
 float CloudSeededProfile( CloudsFrameData frame, CloudRecord cloud, float3 local ) {
     uint count = clamp( uint( cloud.mFormation.x ), 1u, 64u );
     uint side = uint( ceil( sqrt( float( count ) ) ) );
@@ -26,10 +34,12 @@ float CloudSeededProfile( CloudsFrameData frame, CloudRecord cloud, float3 local
     float3 extent = CloudMetricExtent( cloud );
     float3 p = local * extent;
     float spacing = min( extent.x, extent.z ) / side;
+
     float coverage = saturate( cloud.mShape.x );
     if ( coverage <= 0 ) {
         return 0;
     }
+
     float variation = saturate( cloud.mFormation.z );
     float scale = clamp( cloud.mFormation.y, .2, 3.0 );
     float distance = 1e20;
@@ -47,6 +57,7 @@ float CloudSeededProfile( CloudsFrameData frame, CloudRecord cloud, float3 local
                 continue;
             }
             uint seed = cloud.mFlags.z ^ ( id * 911u + 17u );
+
             float3 random = float3( CloudFormationRandom( seed ), CloudFormationRandom( seed + 1 ), CloudFormationRandom( seed + 2 ) );
             float2 center = ( ( float2( q ) + .5 + ( random.xz - .5 ) * variation * .65 ) / side - .5 ) * extent.xz;
             float3 samplePosition = float3( center.x, 0, center.y );
@@ -56,6 +67,7 @@ float CloudSeededProfile( CloudsFrameData frame, CloudRecord cloud, float3 local
             if ( regional < .02 ) {
                 continue;
             }
+
             float form = clamp( cloud.mProfile.x + ( weather.g - .5 ) * cloud.mWeather.z * 2, 0, 3 );
             float radius = spacing * ( .14 + regional * .38 ) * scale * lerp( .8, 1.2, random.x * variation );
             float height = -.08 + ( random.y - .5 ) * .20 * variation * cloud.mWeather.w;
@@ -63,6 +75,7 @@ float CloudSeededProfile( CloudsFrameData frame, CloudRecord cloud, float3 local
             distance = min( distance, body );
         }
     }
+
     float3 materialPosition = CloudMaterialPosition( cloud, local );
     float seedOffset = float( cloud.mFlags.z % 4096u ) * .0137;
     float3 noisePosition = materialPosition * max( cloud.mDensityDetail.y, .000001 ) * .5 + seedOffset;
@@ -75,5 +88,6 @@ float CloudSeededProfile( CloudsFrameData frame, CloudRecord cloud, float3 local
     float billow = lerp( .5, noise.r, variation );
     float profile = billow < normalizedDistance ? 0 : saturate( billow * ( 1 - normalizedDistance ) );
     float border = smoothstep( 0, .04, .5 - max( abs( local.x ), max( abs( local.y ), abs( local.z ) ) ) );
+
     return profile * border;
 }

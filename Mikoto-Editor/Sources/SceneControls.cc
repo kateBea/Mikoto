@@ -28,7 +28,7 @@
 
 #include <Panels/SceneControls.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
 
@@ -73,7 +73,7 @@ namespace mikoto::editor {
 
         if ( visibility.mPlay ) {
             if ( button( 0 ) ) {
-                state.mRequestPlay();
+                state.mCommands.mRequestPlay();
             }
 
             imgui::SetCursorHandOnLastItemHovered();
@@ -110,7 +110,7 @@ namespace mikoto::editor {
 
             if ( button( 2 ) ) {
                 if ( running ) {
-                    state.mRequestStop();
+                    state.mCommands.mRequestStop();
                 }
                 else if ( hasScene ) {
                     state.mActiveScene->SetState( scene::WorldState::eIdle );

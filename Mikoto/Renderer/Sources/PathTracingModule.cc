@@ -87,35 +87,34 @@ namespace mikoto::renderer {
         // copy is rebuilt each frame, so particles/text/wind cannot leave trails
         // or contaminate later samples. Fullscreen sampling also handles differing
         // trace/viewport extents without native API blits or hidden barriers.
-        graph.RegisterPass(
-            "PathTracing_SceneComposite",
-            FGPassType::eGraphics,
-            [source]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &info{ blackboard.Get<PathTracingInfo>() };
-                builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mSceneColor, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [viewportResolution, source]( CommandContext &context, core::Blackboard &blackboard ) {
-                const auto &info{ blackboard.Get<PathTracingInfo>() };
-                const auto [width, height]{ rhi::InferDimensions( viewportResolution ) };
-                struct Parameters {
-                    core::u32 mSource{};
-                    core::u32 mSampler{};
-                } parameters{
-                    .mSource = context.PushSRV( source ),
-                    .mSampler = context.PushSampler( info.mSceneSampler ),
-                };
+        {
+            const auto &info{ graph.GetData<PathTracingInfo>() };
 
-                context.PushConstants( parameters );
-                context.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
-                    .AddRenderTarget( info.mSceneColor, rhi::Color{}, rhi::LoadOp::eClear ) );
-                context.SetViewportState( rhi::ViewportState{}
-                    .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
-                context.BindPipeline( info.mSceneComposite );
-                context.Draw( 3 );
-                context.EndRender();
-            } );
+            graph.AddTask( FGTask::Raster( "PathTracing_SceneComposite" )
+                .Reads( source )
+                .ColorAttachment( info.mSceneColor )
+                .Executes( [viewportResolution, source]( RasterContext &context, core::Blackboard &blackboard ) {
+                    const auto &info{ blackboard.Get<PathTracingInfo>() };
+                    const auto [width, height]{ rhi::InferDimensions( viewportResolution ) };
+                    struct Parameters {
+                        core::u32 mSource{};
+                        core::u32 mSampler{};
+                    } parameters{
+                        .mSource = context.GetSRV( source ),
+                        .mSampler = context.GetSampler( info.mSceneSampler ),
+                    };
+
+                    context.SetParameters( parameters );
+                    context.BeginRender( RenderBeginDescription{}
+                        .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                        .AddRenderTarget( info.mSceneColor, rhi::Color{}, rhi::LoadOp::eClear ) );
+                    context.SetViewport( rhi::ViewportState{}
+                        .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
+                    context.Bind( info.mSceneComposite );
+                    context.Draw( 3 );
+                    context.EndRender();
+                } ) );
+        }
     }
 
     auto PathTracingModule::ResetAccumulation() -> void {

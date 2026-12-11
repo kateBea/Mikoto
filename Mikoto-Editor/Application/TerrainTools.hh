@@ -48,7 +48,7 @@ namespace mikoto::editor {
     };
 
     struct TerrainEditSnapshot {
-        eastl::shared_ptr<const renderer::TerrainHeightmap> mHeightmap{};
+        eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
         eastl::shared_ptr<const renderer::TerrainPaintMap> mPaintMap{};
     };
 

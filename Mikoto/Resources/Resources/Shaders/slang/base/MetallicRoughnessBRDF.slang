@@ -12,18 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Diffuse and microfacet BRDF terms for metallic-roughness shading. Fresnel, geometric masking
-// and normal distribution are evaluated separately before direct-light composition.
+// Metallic-roughness BRDF terms for raster shading. The direct-light BRDF is the
+// Cook-Torrance microfacet model plus a diffuse lobe:
+//
+//   f( l, v ) = Diffuse + F( v.h ) G( l, v ) D( h ) / ( 4 (n.l)(n.v) )
+//
+// Each term is a separate function so alternative models can be swapped in.
+//
+// Ref: https://github.com/KhronosGroup/glTF-Sample-Viewer/blob/glTF-WebGL-PBR/shaders/pbr-frag.glsl
+// https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#appendix-b-brdf-implementation
 
 #pragma once
 
 #include "Math_Helpers.slang"
 
-// Shared BRDF terms from PBR_Shading_Frag.slang.
-// https://github.com/KhronosGroup/glTF-Sample-Viewer/blob/glTF-WebGL-PBR/shaders/pbr-frag.glsl
-// Encapsulate the various inputs used by the various functions in the shading equation
-// We store values in this struct to simplify the integration of alternative implementations
-// of the shading terms, outlined in the Readme.MD Appendix.
+// Inputs shared by every term of the shading equation.
 struct PBRInfo {
     float mNdotL;// cos angle between normal and light direction
     float mNdotV;// cos angle between normal and view direction
@@ -40,13 +43,19 @@ struct PBRInfo {
     float3 mSpecularColor;     // color contribution from specular lighting
 };
 
-// Basic Lambertian diffuse
-// Implementation from Lambert's Photometria https://archive.org/details/lambertsphotome00lambgoog
+// Lambertian diffuse: f_d = c_diff / pi.
+// Ref: Lambert's Photometria, https://archive.org/details/lambertsphotome00lambgoog
 float3 Diffuse( PBRInfo pbrInputs ) {
     return pbrInputs.mDiffuseColor / PI_Value;
 }
 
-// Disney Implementation of diffuse from Physically-Based Shading at Disney by Brent Burley. See Section 5.3.
+// Burley (Disney) diffuse, with retro-reflection at grazing angles on rough surfaces:
+//
+//   F_D90 = 1/2 + 2 alpha (l.h)^2
+//   f_d   = c_diff / pi ( 1 + ( F_D90 - 1 )( 1 - n.l )^5 )( 1 + ( F_D90 - 1 )( 1 - n.v )^5 )
+//
+// (f90 below is F_D90 - 1.)
+// Ref: Burley, "Physically-Based Shading at Disney", SIGGRAPH 2012, section 5.3
 // http://blog.selfshadow.com/publications/s2012-shading-course/burley/s2012_pbs_disney_brdf_notes_v3.pdf
 float3 DiffuseBurley( PBRInfo pbrInputs ) {
     float f90 = 2.0 * pbrInputs.mLdotH * pbrInputs.mLdotH * pbrInputs.mAlphaRoughness - 0.5;
@@ -55,14 +64,18 @@ float3 DiffuseBurley( PBRInfo pbrInputs ) {
            ( 1.0 + f90 * pow( ( 1.0 - pbrInputs.mNdotV ), 5.0 ) );
 }
 
-// The following equation models the Fresnel reflectance term of the spec equation (aka F())
+// Fresnel term F, Schlick's approximation:
+//   F = R0 + ( R90 - R0 )( 1 - v.h )^5
 float3 SpecularReflection( PBRInfo pbrInputs ) {
     return pbrInputs.mReflectance0 +
            ( pbrInputs.mReflectance90 - pbrInputs.mReflectance0 ) * pow( clamp( 1.0 - pbrInputs.mVdotH, 0.0, 1.0 ), 5.0 );
 }
 
-// This calculates the specular geometric attenuation (aka G()),
-// where rougher material will reflect less light back to the viewer.
+// Geometric attenuation G: separable Smith masking-shadowing for GGX, G = G1( l ) G1( v ),
+//
+//   G1( x ) = 2 (n.x) / ( (n.x) + sqrt( alpha^2 + ( 1 - alpha^2 )(n.x)^2 ) )
+//
+// Rougher surfaces shadow and mask more of their own microfacets.
 float GeometricOcclusion( PBRInfo pbrInputs ) {
     float NdotL = pbrInputs.mNdotL;
     float NdotV = pbrInputs.mNdotV;
@@ -73,9 +86,12 @@ float GeometricOcclusion( PBRInfo pbrInputs ) {
     return attenuationL * attenuationV;
 }
 
-// The following equation(s) model the distribution of microfacet normals across the area being drawn (aka D())
-// Implementation from "Average Irregularity Representation of a Roughened Surface for Ray Reflection" by T. S. Trowbridge, and K. P. Reitz
-// Follows the distribution function recommended in the SIGGRAPH 2013 course notes from EPIC Games
+// Normal distribution D: Trowbridge-Reitz (GGX),
+//
+//   D = alpha^2 / ( pi ( (n.h)^2 ( alpha^2 - 1 ) + 1 )^2 )
+//
+// as recommended in Epic's SIGGRAPH 2013 course notes.
+// Ref: Trowbridge & Reitz, "Average Irregularity Representation of a Roughened Surface for Ray Reflection"
 float MicrofacetDistribution( PBRInfo pbrInputs ) {
     float roughnessSq = pbrInputs.mAlphaRoughness * pbrInputs.mAlphaRoughness;
     float f = ( pbrInputs.mNdotH * roughnessSq - pbrInputs.mNdotH ) * pbrInputs.mNdotH + 1.0;

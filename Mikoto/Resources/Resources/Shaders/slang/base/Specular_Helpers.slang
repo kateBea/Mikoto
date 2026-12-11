@@ -23,16 +23,23 @@ float3 GetSpecularInterfaceF0( float3 interfaceF0, float3 color ) {
     return saturate( interfaceF0 * color );
 }
 
+// IEC 61966-2-1 sRGB decoding of the specular colour texture.
 float3 GetSpecularLinearColor( float3 color ) {
     return select( color <= 0.04045, color / 12.92, pow( ( color + 0.055 ) / 1.055, 2.4 ) );
 }
 
+// Schlick with an explicit grazing value: F = F0 + ( F90 - F0 ) ( 1 - |cos| )^5.
 float3 GetSpecularFresnel( float3 f0, float f90, float cosine ) {
     return f0 + ( f90 - f0 ) * pow( 1.0 - saturate( abs( cosine ) ), 5.0 );
 }
 
+// Energy left for the diffuse base below the dielectric specular layer:
+//
+//   scale = 1 - max_rgb( F( F0 * strength, strength, cos ) )
+//
+// One scalar preserves the diffuse hue beneath coloured reflection.
 float GetSpecularDiffuseScale( float3 dielectricF0, float strength, float cosine ) {
     float3 reflection = GetSpecularFresnel( dielectricF0 * strength, strength, cosine );
-    // One scalar preserves the diffuse hue beneath coloured reflection.
+
     return 1.0 - max( reflection.r, max( reflection.g, reflection.b ) );
 }

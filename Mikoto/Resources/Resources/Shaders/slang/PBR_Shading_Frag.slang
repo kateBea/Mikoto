@@ -43,10 +43,15 @@
 #include "base/Iridescence_Helpers.slang"
 #include "base/Specular_Helpers.slang"
 
+// Bit on mSsaoTextureID: the AO texture also holds a world-space bent normal in yzw
+// ( CORTAO ). Matches kAoBentNormalBit in PostProcessModule.hh.
+static const uint kAoBentNormalBit = 1u << 30;
+static const uint kInvalidAoTexture = 0xFFFFFFFFu;
+
 struct DrawParams {
-    Pointer mAttributes;
-    Pointer mSkinningPtr;
-    Pointer mGeometryPtr;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mCameraPtr;
 
     Pointer mMaterialsPtr;
@@ -86,7 +91,14 @@ MKT_DECLARE_STRUCTURED_SRV buffers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures2D;
 MKT_DECLARE_TEXTURE_SRV( TextureCube ) texturesCube;
 
+#if defined( MKT_PBR_VISIBILITY )
+// The visibility-buffer compute entry assembles these per thread from its own
+// push constants and a per-frame buffer (128 bytes of draw state do not fit
+// beside the visibility-buffer bindings).
+static DrawParams parameters;
+#else
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
+#endif
 
 struct BaseInputs {
     float3 mIridescence;
@@ -446,11 +458,15 @@ float ShadowTexel( uint recordIndex, ShadowMetadata record, uint face, float3 sa
 // Fernando, "Percentage-Closer Soft Shadows", SIGGRAPH 2005:
 // https://download.nvidia.com/developer/presentations/2005/SIGGRAPH/PCSS.pdf
 // Myers, Fernando and Bavoil's 2008 integration guide supplies the three-stage
-// implementation below; disk taps use Mikoto's golden-angle distribution.
+// implementation below: blocker search, penumbra estimate
+//   w_penumbra = ( d_receiver - d_blocker ) * w_light / d_blocker
+// (directional lights, with parallel rays, drop the division by d_blocker)
+// and filtering over that width.
 // https://developer.download.nvidia.com/assets/gamedev/docs/PCSS_Integration.pdf
-// Distribute shadow-filter taps over a disk using the golden angle. The square-root radial
-// mapping gives approximately uniform sample density over disk area.
-// Blocker search and soft filtering share one disk; fallback PCF uses a 3x3 neighborhood.
+//
+// Taps lie on a golden-angle (Vogel) disk, r_i = sqrt( ( i + 0.5 ) / N ), phi_i = i * 2.39996,
+// which spreads them evenly over the disk area. Blocker search and filtering share the
+// disk; the fallback PCF uses a 3x3 neighbourhood.
 static const uint kShadowDiskSampleCount = 24;
 static const uint kShadowPcfTapCount = 9;
 static const float kShadowGoldenAngle = 2.39996323;
@@ -653,9 +669,35 @@ float LightShadow( LightInfo light, float3 world, float3 normal, float viewDepth
     return ShadowPCF( recordIndex, record, 0, world, normal, bias );
 }
 
-[shader( "fragment" )]
-FSOutput main( FSInput input ) {
-    FSOutput output = ( FSOutput )0;
+
+// Screen-space derivatives of the interpolated surface attributes. The fragment
+// entry takes them from the hardware; the visibility-buffer compute entry
+// reconstructs them analytically from the triangle (there are no helper lanes).
+struct PbrSurfaceDerivatives {
+    float2 mUv0Dx;
+    float2 mUv0Dy;
+    float2 mUv1Dx;
+    float2 mUv1Dy;
+    float3 mWorldDx;
+    float3 mWorldDy;
+    float3 mNormalDx;
+    float3 mNormalDy;
+};
+
+// Samples a material map with the footprint of its own UV set and transform.
+float4 SamplePbrMaterialMap( Texture2D map, SamplerState mapSampler, MaterialParameters material, uint mapKind, uint uvSet,
+    float2 uv0, float2 uv1, PbrSurfaceDerivatives derivatives ) {
+    float2 uv = GetMaterialTextureUV( material, mapKind, uvSet == 0 ? uv0 : uv1 );
+    float2 uvDx = GetMaterialTextureGradient( material, mapKind, uvSet == 0 ? derivatives.mUv0Dx : derivatives.mUv1Dx );
+    float2 uvDy = GetMaterialTextureGradient( material, mapKind, uvSet == 0 ? derivatives.mUv0Dy : derivatives.mUv1Dy );
+    return map.SampleGrad( mapSampler, uv, uvDx, uvDy );
+}
+
+// Whole forward surface shading, shared by the raster pass and the visibility-buffer
+// compute pass. Derivatives are explicit (SampleGrad throughout). Returns false where
+// the fragment shader discards: coverage, sidedness and the water clip plane.
+bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOutput output ) {
+    output = ( FSOutput )0;
 
     BufferReference<MaterialParameters> materialsBuffer = ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr;
     MaterialParameters material = materialsBuffer[input.mMaterialIndex];
@@ -672,25 +714,33 @@ FSOutput main( FSInput input ) {
     // Capture texture derivatives before material-dependent branches and alpha rejection.
     // Explicit gradients preserve mip selection when neighboring fragments take different
     // control-flow paths.
-    float2 uv0Dx = ddx( input.mTexCoord0 );
-    float2 uv0Dy = ddy( input.mTexCoord0 );
-    float2 uv1Dx = ddx( input.mTexCoord1 );
-    float2 uv1Dy = ddy( input.mTexCoord1 );
+    // The UV transform is affine, so it scales the raw interpolant derivatives.
+    float2 uv0Dx = derivatives.mUv0Dx * material.mUvTransform.xy;
+    float2 uv0Dy = derivatives.mUv0Dy * material.mUvTransform.xy;
+    float2 uv1Dx = derivatives.mUv1Dx * material.mUvTransform.xy;
+    float2 uv1Dy = derivatives.mUv1Dy * material.mUvTransform.xy;
+    derivatives.mUv0Dx = uv0Dx;
+    derivatives.mUv0Dy = uv0Dy;
+    derivatives.mUv1Dx = uv1Dx;
+    derivatives.mUv1Dy = uv1Dy;
 
     // Evaluate derivatives before discard and divergent light loops. Normal
     // maps and interpolated vertex normals do not describe the rasterized plane.
-    float3 receiverNormal = cross( ddx( input.mFragmentWorldPos ), ddy( input.mFragmentWorldPos ) );
+    float3 receiverNormal = cross( derivatives.mWorldDx, derivatives.mWorldDy );
     float receiverNormalLength = length( receiverNormal );
     receiverNormal = receiverNormalLength > 1e-12 ? receiverNormal / receiverNormalLength : normalize( input.mNormal );
 
-    float3 flatNormal = SurfaceFaceNormal( ddx( input.mFragmentWorldPos ), ddy( input.mFragmentWorldPos ), input.mNormal );
+    float3 flatNormal = SurfaceFaceNormal( derivatives.mWorldDx, derivatives.mWorldDy, input.mNormal );
     bool waterRefraction = ( parameters.mPrefilterMipLevelsAndSkybox & kPbrWaterRefractionPass ) != 0;
     if ( waterRefraction ) {
         float4 plane = buffers[parameters.mRayIndirect].LoadByteOffset<float4>( 0 );
-        ClipWaterRefraction( input.mFragmentWorldPos, plane );
+        // ClipWaterRefraction: keep geometry below the mean water plane.
+        if ( dot( float4( input.mFragmentWorldPos, 1 ), plane ) > 0 ) {
+            return false;
+        }
     }
     if ( MaterialBackfaceDiscard( input.mFaceFlags, input.mIsFrontFace ) ) {
-        discard;
+        return false;
     }
 
     uint shadingModel = uint( material.mSubsurface.z );
@@ -708,9 +758,9 @@ FSOutput main( FSInput input ) {
 
     SamplerState samplerBasic = samplers[parameters.mSamplerBasicID];// Normal 2D samplers
 
-    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mTexCoord0, input.mFragmentWorldPos,
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputsGrad( input.mTexCoord0, input.mFragmentWorldPos,
         normalize( input.mNormal ), float4( input.mVertexColor ), uv0Dx, uv0Dy,
-        ddx( input.mFragmentWorldPos ), ddy( input.mFragmentWorldPos ) );
+        derivatives.mWorldDx, derivatives.mWorldDy, derivatives.mNormalDx, derivatives.mNormalDy );
     MaterialGraphResult graphResult = EvaluateMaterialGraph( material.mGraph, graphInput, samplerBasic );
     ApplySurfaceGraphFactors( material, graphResult );
     graphResult.mMask &= material.mGraph.mConnectedMask;
@@ -718,7 +768,7 @@ FSOutput main( FSInput input ) {
     float3 heightDu = 0;
     float3 heightDv = 0;
     float2 heightUV = material.mHeightUVSet == 0 ? input.mTexCoord0 : input.mTexCoord1;
-    bool heightFrame = HeightTangents( ddx( input.mFragmentWorldPos ), ddy( input.mFragmentWorldPos ),
+    bool heightFrame = HeightTangents( derivatives.mWorldDx, derivatives.mWorldDy,
         material.mHeightUVSet == 0 ? uv0Dx : uv1Dx, material.mHeightUVSet == 0 ? uv0Dy : uv1Dy, heightDu, heightDv );
     if ( material.mHeightIndex >= 0 && uint( material.mHeightMapping.z ) == 2 && heightFrame ) {
         heightUV = HeightParallax( textures2D[NonUniformResourceIndex( material.mHeightIndex )], samplerBasic, heightUV,
@@ -750,7 +800,8 @@ FSOutput main( FSInput input ) {
         // The albedo may be defined from a base texture or a flat color
         if ( material.mAlbedoIndex != INVALID_TEXTURE_INDEX ) {
             Texture2D colorMap = textures2D[NonUniformResourceIndex( material.mAlbedoIndex )];
-            baseColor = SRGBtoLINEAR( colorMap.Sample( samplerBasic, GetMaterialTextureUV( material, GetMaterialBaseMap( material ), ( material.mBaseColorTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) ) ) * material.mBaseColorFactor;
+            baseColor = SRGBtoLINEAR( SamplePbrMaterialMap( colorMap, samplerBasic, material, GetMaterialBaseMap( material ),
+                material.mBaseColorTextureSet, input.mTexCoord0, input.mTexCoord1, derivatives ) ) * material.mBaseColorFactor;
         }
         else {
             baseColor = material.mBaseColorFactor;
@@ -762,8 +813,8 @@ FSOutput main( FSInput input ) {
         // decoding only colour channels for the specular/glossiness workflow.
         float4 specGloss = float4( 1.0 );
         if ( material.mSpecularGlossinessIndex != INVALID_TEXTURE_INDEX ) {
-            specGloss = textures2D[NonUniformResourceIndex( material.mSpecularGlossinessIndex )].Sample(
-                samplerBasic, GetMaterialTextureUV( material, MaterialMapSpecularGlossiness, ( material.mSpecularGlossinessSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) );
+            specGloss = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSpecularGlossinessIndex )], samplerBasic,
+                material, MaterialMapSpecularGlossiness, material.mSpecularGlossinessSet, input.mTexCoord0, input.mTexCoord1, derivatives );
         }
         // Factors multiply linear texture values before the metallic/roughness
         // conversion. Glossiness uses raw alpha, including the no-texture value 1.
@@ -771,8 +822,8 @@ FSOutput main( FSInput input ) {
         perceptualRoughness = 1.0 - specGloss.a * material.mSpecularFactor.w;
         const float epsilon = 1e-6;
         float4 diffuse = material.mDiffuseIndex != INVALID_TEXTURE_INDEX
-                             ? SRGBtoLINEAR( textures2D[NonUniformResourceIndex( material.mDiffuseIndex )].Sample(
-                                   samplerBasic, ( GetMaterialTextureUV( material, GetMaterialBaseMap( material ), ( material.mBaseColorTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) ) ) )
+                             ? SRGBtoLINEAR( SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mDiffuseIndex )], samplerBasic,
+                                   material, GetMaterialBaseMap( material ), material.mBaseColorTextureSet, input.mTexCoord0, input.mTexCoord1, derivatives ) )
                              : float4( 1.0 );
         diffuse *= material.mDiffuseFactor;
         float3 specular = SRGBtoLINEAR( specGloss ).rgb * material.mSpecularFactor.rgb;
@@ -790,7 +841,7 @@ FSOutput main( FSInput input ) {
     }
 
     if ( material.mCheckerboardColorA.w != 0.0 ) {
-        baseColor.rgb *= CheckerboardColor( input.mFragmentWorldPos, fwidth( input.mFragmentWorldPos ), flatNormal,
+        baseColor.rgb *= CheckerboardColor( input.mFragmentWorldPos, ( abs( derivatives.mWorldDx ) + abs( derivatives.mWorldDy ) ), flatNormal,
             material.mCheckerboardColorA.rgb, material.mCheckerboardColorB, material.mCheckerboardOffset.xyz );
     }
 
@@ -806,7 +857,7 @@ FSOutput main( FSInput input ) {
     // there once; only fractional coverage belongs in the sorted blend pass.
     bool transparentPass = ( parameters.mPrefilterMipLevelsAndSkybox & PBR_TRANSPARENT_SURFACE_PASS ) != 0;
     if ( MaterialSurfaceDiscard( material, baseColor.a, transparentPass ) ) {
-        discard;
+        return false;
     }
     // Rejected cutout/blend fragments never need roughness or metallic data.
     // Keep the full texel so a matching packed AO channel can reuse this read.
@@ -848,18 +899,17 @@ FSOutput main( FSInput input ) {
                                           : float3( 1.0, 0.55, 0.04 );
         // Preserve material cutouts, sidedness and transparent opacity in debug mode.
         output.mColor = float4( tint, baseColor.a );
-        return output;
+        return true;
     }
 
     if ( shadingModel == SURFACE_UNLIT ) {
         float3 emission = material.mEmissiveFactor.rgb * material.mEmissiveStrength;
         if ( material.mEmissiveIndex != INVALID_TEXTURE_INDEX ) {
-            emission *= SRGBtoLINEAR( textures2D[NonUniformResourceIndex( material.mEmissiveIndex )].Sample(
-                                          samplerBasic, GetMaterialTextureUV( material, MaterialMapEmissive, ( material.mEmissiveTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) ) ) )
-                            .rgb;
+            emission *= SRGBtoLINEAR( SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mEmissiveIndex )], samplerBasic,
+                material, MaterialMapEmissive, material.mEmissiveTextureSet, input.mTexCoord0, input.mTexCoord1, derivatives ) ).rgb;
         }
         output.mColor = float4( baseColor.rgb + emission, baseColor.a );
-        return output;
+        return true;
     }
 
     // KHR_materials_iridescence is a Fresnel layer over metallic/roughness,
@@ -871,12 +921,12 @@ FSOutput main( FSInput input ) {
         float factorSample = 1.0;
         float thicknessSample = 1.0;
         if ( info.x >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapIridescence, info.z == 0 ? input.mTexCoord0 : input.mTexCoord1 );
-            factorSample = textures2D[NonUniformResourceIndex( info.x )].Sample( samplerBasic, uv ).r;
+            factorSample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( info.x )], samplerBasic,
+                material, MaterialMapIridescence, info.z, input.mTexCoord0, input.mTexCoord1, derivatives ).r;
         }
         if ( info.y >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapIridescenceThickness, info.w == 0 ? input.mTexCoord0 : input.mTexCoord1 );
-            thicknessSample = textures2D[NonUniformResourceIndex( info.y )].Sample( samplerBasic, uv ).g;
+            thicknessSample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( info.y )], samplerBasic,
+                material, MaterialMapIridescenceThickness, info.w, input.mTexCoord0, input.mTexCoord1, derivatives ).g;
         }
         iridescence = GetIridescenceParameters( material.mIridescence, factorSample, thicknessSample );
     }
@@ -903,12 +953,12 @@ FSOutput main( FSInput input ) {
         specularStrength = material.mSpecularColorStrength.a;
         float3 specularColorFactor = material.mSpecularColorStrength.rgb;
         if ( material.mSpecularTextureInfo.x >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularStrength, ( material.mSpecularTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            specularStrength *= textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.x )].Sample( samplerBasic, uv ).a;
+            specularStrength *= SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.x )], samplerBasic,
+                material, MaterialMapSpecularStrength, material.mSpecularTextureInfo.z, input.mTexCoord0, input.mTexCoord1, derivatives ).a;
         }
         if ( material.mSpecularTextureInfo.y >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularColor, ( material.mSpecularTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            specularColorFactor *= GetSpecularLinearColor( textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.y )].Sample( samplerBasic, uv ).rgb );
+            specularColorFactor *= GetSpecularLinearColor( SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.y )], samplerBasic,
+                material, MaterialMapSpecularColor, material.mSpecularTextureInfo.w, input.mTexCoord0, input.mTexCoord1, derivatives ).rgb );
         }
         f0 = GetSpecularInterfaceF0( f0, specularColorFactor );
     }
@@ -943,15 +993,19 @@ FSOutput main( FSInput input ) {
 
     float2 normalUvSet = GetMaterialTextureUV( material, MaterialMapNormal, ( material.mNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
     float3 n = ( shadingModel != SURFACE_FLAT && material.mNormalIndex != INVALID_UV_SET )
-                   ? GetNormalFromMap( textures2D[NonUniformResourceIndex( material.mNormalIndex )], samplerBasic,
-                         normalUvSet, input.mNormal, input.mFragmentWorldPos, material.mNormalScale )
+                   ? GetNormalFromMapGrad( textures2D[NonUniformResourceIndex( material.mNormalIndex )], samplerBasic, normalUvSet,
+                         GetMaterialTextureGradient( material, MaterialMapNormal, material.mNormalTextureSet == 0 ? uv0Dx : uv1Dx ),
+                         GetMaterialTextureGradient( material, MaterialMapNormal, material.mNormalTextureSet == 0 ? uv0Dy : uv1Dy ),
+                         input.mNormal, derivatives.mWorldDx, derivatives.mWorldDy, material.mNormalScale )
                    : normalize( input.mNormal );
 
     float3 coatNormal = normalize( input.mNormal );
     if ( shadingModel == SURFACE_CLEAR_COAT && material.mClearCoatNormalIndex >= 0 ) {
         float2 coatUv = GetMaterialTextureUV( material, MaterialMapClearCoatNormal, ( material.mClearCoatNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-        coatNormal = GetClearCoatNormalFromMap( textures2D[NonUniformResourceIndex( material.mClearCoatNormalIndex )],
-            samplerBasic, coatUv, input.mNormal, input.mFragmentWorldPos, material.mClearCoatNormalScale );
+        coatNormal = GetClearCoatNormalFromMapGrad( textures2D[NonUniformResourceIndex( material.mClearCoatNormalIndex )], samplerBasic, coatUv,
+            GetMaterialTextureGradient( material, MaterialMapClearCoatNormal, material.mClearCoatNormalTextureSet == 0 ? uv0Dx : uv1Dx ),
+            GetMaterialTextureGradient( material, MaterialMapClearCoatNormal, material.mClearCoatNormalTextureSet == 0 ? uv0Dy : uv1Dy ),
+            input.mNormal, derivatives.mWorldDx, derivatives.mWorldDy, material.mClearCoatNormalScale );
     }
     if ( shadingModel == SURFACE_FLAT ) {
         n = flatNormal;
@@ -984,13 +1038,13 @@ FSOutput main( FSInput input ) {
     float sheenAlbedo = 0.0;
     if ( any( sheen.rgb > 0.0 ) ) {
         if ( material.mSheenTextureInfo.x >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSheenColor, ( material.mSheenTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            float3 sample = textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.x )].Sample( samplerBasic, uv ).rgb;
+            float3 sample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.x )], samplerBasic,
+                material, MaterialMapSheenColor, material.mSheenTextureInfo.z, input.mTexCoord0, input.mTexCoord1, derivatives ).rgb;
             sheen.rgb *= GetSheenLinearColor( sample );
         }
         if ( material.mSheenTextureInfo.y >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSheenRoughness, ( material.mSheenTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            sheen.a *= textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.y )].Sample( samplerBasic, uv ).a;
+            sheen.a *= SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.y )], samplerBasic,
+                material, MaterialMapSheenRoughness, material.mSheenTextureInfo.w, input.mTexCoord0, input.mTexCoord1, derivatives ).a;
         }
         sheenAlbedo = GetSheenDirectionalAlbedo( textures2D[material.mSheenOptions.w],
             saturate( dot( n, v ) ), sheen.a, useSimplerVisibilityTerm );
@@ -1129,9 +1183,30 @@ FSOutput main( FSInput input ) {
     float3 iblLighting = float3( 0.0 );
     float3 environmentSpecular = float3( 0.0 );
 
-    if ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u ) {
+    // Screen-space occlusion and, with CORTAO, the bent normal: the mean unoccluded direction.
+    // Diffuse environment light is gathered around the bent normal instead of the surface
+    // normal, so light arrives from where the surroundings leave the sky open.
+    float screenOcclusion = 1.0;
+    float3 diffuseNormal = n;
+    bool environmentLighting = ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u;
+
+    if ( environmentLighting && parameters.mSsaoTextureID != kInvalidAoTexture ) {
+        uint aoTexture = parameters.mSsaoTextureID & ~kAoBentNormalBit;
+        uint width;
+        uint height;
+        textures2D[aoTexture].GetDimensions( width, height );
+        int2 pixel = clamp( int2( input.mScreenPos.xy ), int2( 0 ), int2( width, height ) - 1 );
+        float4 ao = textures2D[aoTexture].Load( int3( pixel, 0 ) );
+        screenOcclusion = pow( saturate( ao.r ), max( parameters.mSsaoIntensity, 0.0 ) );
+
+        if ( ( parameters.mSsaoTextureID & kAoBentNormalBit ) != 0 && dot( ao.yzw, ao.yzw ) > 0.25 ) {
+            diffuseNormal = normalize( ao.yzw );
+        }
+    }
+
+    if ( environmentLighting ) {
         iblLighting = GetIBLContribution( NdotV, customSpecular ? diffuseColor * GetSpecularDiffuseScale( f0, specularStrength, NdotV ) : diffuseColor,
-            specularColor, customSpecular ? reflectance90 : 1.0, perceptualRoughness, n, reflection,
+            specularColor, customSpecular ? reflectance90 : 1.0, perceptualRoughness, diffuseNormal, reflection,
             brdfLUT, irradianceMap, prefilteredMap, samplerCube, useRayLighting, environmentSpecular,
             iridescence, f0 * specularStrength, baseColor.rgb, metallic, diffuseAlbedo * diffuseFactor );
         if ( any( sheen.rgb > 0.0 ) ) {
@@ -1171,14 +1246,7 @@ FSOutput main( FSInput input ) {
     if ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u ) {
         // Screen-space and material occlusion affect ambient illumination only.
         // Multiplying by color a second time used to square and darken the result.
-        if ( parameters.mSsaoTextureID != 0xFFFFFFFFu ) {
-            uint width;
-            uint height;
-            textures2D[parameters.mSsaoTextureID].GetDimensions( width, height );
-            int2 pixel = clamp( int2( input.mScreenPos.xy ), int2( 0 ), int2( width, height ) - 1 );
-            ambientOcclusion = pow( saturate( textures2D[parameters.mSsaoTextureID].Load( int3( pixel, 0 ) ).r ),
-                max( parameters.mSsaoIntensity, 0.0 ) );
-        }
+        ambientOcclusion = screenOcclusion;
 
         if ( material.mAoIndex != INVALID_TEXTURE_INDEX ) {
             float2 aoUV = GetMaterialTextureUV( material, MaterialMapOcclusion, ( material.mOcclusionTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
@@ -1192,8 +1260,7 @@ FSOutput main( FSInput input ) {
             else {
                 ambientOcclusion *= textures2D[NonUniformResourceIndex( material.mAoIndex )].SampleGrad(
                                                                                                samplerBasic, aoUV, GetMaterialTextureGradient( material, MaterialMapOcclusion, ( material.mOcclusionTextureSet == 0 ? uv0Dx : uv1Dx ) ),
-                                                                                               GetMaterialTextureGradient( material, MaterialMapOcclusion, ( material.mOcclusionTextureSet == 0 ? uv0Dy : uv1Dy ) ) )
-                                        .r;
+                                                                                               GetMaterialTextureGradient( material, MaterialMapOcclusion, ( material.mOcclusionTextureSet == 0 ? uv0Dy : uv1Dy ) ) ).r;
             }
         }
     }
@@ -1234,10 +1301,9 @@ FSOutput main( FSInput input ) {
     float3 emissiveContrib = material.mEmissiveFactor.xyz * material.mEmissiveStrength;
     if ( material.mEmissiveIndex != INVALID_TEXTURE_INDEX ) {
         Texture2D emissiveMap = textures2D[NonUniformResourceIndex( material.mEmissiveIndex )];
-        float2 emissiveUvSet = GetMaterialTextureUV( material, MaterialMapEmissive, ( material.mEmissiveTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-
         // Emissive textures are sRGB, just as in the bloom/G-buffer pass.
-        float3 emissive = SRGBtoLINEAR( emissiveMap.Sample( samplerBasic, emissiveUvSet ) ).rgb;
+        float3 emissive = SRGBtoLINEAR( SamplePbrMaterialMap( emissiveMap, samplerBasic, material, MaterialMapEmissive,
+            material.mEmissiveTextureSet, input.mTexCoord0, input.mTexCoord1, derivatives ) ).rgb;
 
         emissiveContrib *= emissive;
     }
@@ -1309,5 +1375,30 @@ FSOutput main( FSInput input ) {
 #endif
     output.mColor = float4( color, baseColor.a );
 
+    return true;
+}
+
+#if !defined( MKT_PBR_VISIBILITY )
+[shader( "fragment" )]
+FSOutput main( FSInput input ) {
+    // Hardware derivatives of the raw interpolants, taken before any branch.
+    // ShadePbrSurface applies the material UV transform to them.
+    PbrSurfaceDerivatives derivatives;
+    derivatives.mUv0Dx = ddx( input.mTexCoord0 );
+    derivatives.mUv0Dy = ddy( input.mTexCoord0 );
+    derivatives.mUv1Dx = ddx( input.mTexCoord1 );
+    derivatives.mUv1Dy = ddy( input.mTexCoord1 );
+    derivatives.mWorldDx = ddx( input.mFragmentWorldPos );
+    derivatives.mWorldDy = ddy( input.mFragmentWorldPos );
+    derivatives.mNormalDx = ddx( normalize( input.mNormal ) );
+    derivatives.mNormalDy = ddy( normalize( input.mNormal ) );
+
+    FSOutput output;
+
+    if ( !ShadePbrSurface( input, derivatives, output ) ) {
+        discard;
+    }
+
     return output;
 }
+#endif

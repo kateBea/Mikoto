@@ -43,9 +43,8 @@ struct VSOutput {
 };
 
 struct DrawParams {
-    Pointer mGeometryPtr;
-    Pointer mSkinningPtr;
-    Pointer mAttributes;
+    Pointer mScene;
+    Pointer mInstances;
 
     Pointer mCameraBda;
     Pointer mMaterialsPtr;
@@ -62,14 +61,14 @@ VSOutput main( VSInput input ) {
     uint instanceIndex = input.mBaseInstanceIndex + input.mInstanceIndex;
 
     // Apply skinning
-    MeshGeometryInfo meshInfo = LoadMeshGeometry( parameters.mGeometryPtr, instanceIndex );
+    GeometryInstance meshInfo = LoadDrawInstance( parameters.mScene, parameters.mInstances, instanceIndex );
     // The indexed draw supplies the mesh-local index; fetching the index again
     // would both index twice and defeat the intended hardware vertex reuse.
     uint vertexIndex = input.mVertexID;
-    VertexDescription vertex = PullCoverageVertex( meshInfo, parameters.mAttributes, vertexIndex );
+    VertexDescription vertex = PullCoverageVertex( meshInfo, vertexIndex );
 
     // Compute world position
-    float4 worldPos = ApplySkinningPosition( vertex, meshInfo, parameters.mSkinningPtr );
+    float4 worldPos = ApplySkinningPosition( vertex, meshInfo );
 
     BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCameraBda;
 
@@ -85,7 +84,7 @@ VSOutput main( VSInput input ) {
     o.mGraphPosition = worldPos.xyz;
     o.mGraphColor = vertex.mColor;
     o.mGraphNormal = ( meshInfo.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
-        ApplySkinning( vertex, meshInfo, parameters.mSkinningPtr ).mNormal : float3( 0, 1, 0 );
+        ApplySkinning( vertex, meshInfo ).mNormal : float3( 0, 1, 0 );
 
     return o;
 }

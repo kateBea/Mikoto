@@ -16,10 +16,10 @@
 // material blending and grass placement masks.
 
 #pragma once
-#include "MaterialGraph_Helpers.slang"
 
-#include "Memory_Helpers.slang"
 #include "ColorGradient_Helpers.slang"
+#include "MaterialGraph_Helpers.slang"
+#include "Memory_Helpers.slang"
 
 // Matches the four authored material/paint channels in TerrainSurfaceData on the CPU.
 static const uint kTerrainMaterialLayerCount = 4;
@@ -46,15 +46,24 @@ struct TerrainSurfaceData {
     MaterialGraphBinding mGraph;
 };
 
-// Paint channels and procedural height/slope controls meet at this shared weight query. Grass
-// masks and terrain shading therefore agree on the authored layer coverage.
+// Normalized layer weights at a terrain point. Painted terrains bilinearly filter their weight
+// map; otherwise each layer i is procedural, from its height band [ lo, hi ] (softened by w)
+// and the slope s = smoothstep( 0.15, 0.65, 1 - |n_y| ):
+//
+//   band_i = smoothstep( lo - w, lo + w, h ) ( 1 - smoothstep( hi - w, hi + w, h ) )
+//   w_i    = lerp( band_i ( 1 - s ), s, slopePreference_i )
+//
+// Weights are normalized to sum to one; an empty result selects layer 0. Grass masks and
+// terrain shading share this query, so they agree on the authored layer coverage.
 float4 TerrainWeights( TerrainSurfaceData surface, float2 uv, float height, float normalY ) {
     float4 weights = 0;
+
     if ( surface.mWeights.x >= 2 && surface.mWeights.y >= 2 ) {
         float2 pixel = saturate( uv ) * float2( surface.mWeights.xy - 1 );
         uint2 lo = uint2( floor( pixel ) );
         uint2 hi = min( lo + 1, surface.mWeights.xy - 1 );
         float2 blend = frac( pixel );
+
         uint offset = surface.mWeights.z;
         float4 a = LoadBufferValue<float4>( surface.mWeightBuffer, 16 * ( offset + lo.y * surface.mWeights.x + lo.x ) );
         float4 b = LoadBufferValue<float4>( surface.mWeightBuffer, 16 * ( offset + lo.y * surface.mWeights.x + hi.x ) );
@@ -65,6 +74,7 @@ float4 TerrainWeights( TerrainSurfaceData surface, float2 uv, float height, floa
     else {
         float width = max( surface.mOptions.x, .001 );
         float slope = smoothstep( .15, .65, 1 - abs( normalY ) );
+
         for ( uint layer = 0; layer < kTerrainMaterialLayerCount; ++layer ) {
             TerrainLayerData source = surface.mLayers[layer];
             float low = smoothstep( source.mHeightRange.x - width, source.mHeightRange.x + width, height );
@@ -72,6 +82,8 @@ float4 TerrainWeights( TerrainSurfaceData surface, float2 uv, float height, floa
             weights[layer] = lerp( low * high * ( 1 - slope ), slope, saturate( source.mUVNormalSlope.w ) );
         }
     }
+
     float total = dot( weights, 1 );
+
     return total > 1e-6 ? weights / total : float4( 1, 0, 0, 0 );
 }

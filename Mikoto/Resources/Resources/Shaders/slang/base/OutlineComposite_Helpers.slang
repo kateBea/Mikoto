@@ -27,9 +27,12 @@ struct DrawParams {
     uint mInterior;
     uint mPadding;
 };
+
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 
+// Outline coverage from the distance d to the nearest seed, with a one-pixel antialiased
+// fringe (Golus): alpha = colour.a * saturate( width - d + 1 ). Output is premultiplied.
 float4 EvaluateOutline( int2 pixel, float2 sampleUV ) {
     float2 encoded = textures[parameters.mSeeds].Load( int3( pixel, 0 ) ).rg;
     if ( !IsOutlineSeedValid( encoded ) ) {
@@ -42,7 +45,7 @@ float4 EvaluateOutline( int2 pixel, float2 sampleUV ) {
     float2 dimensions = float2( width, height );
     float2 nearest = DecodeOutlineSeed( encoded, dimensions );
     float distance = length( sampleUV * dimensions - nearest );
-    // Golus's one-pixel fringe makes the distance threshold antialiased.
+
     float alpha = parameters.mColor.a * saturate( parameters.mWidth - distance + 1.0f );
     if ( alpha <= 0.0f ) {
         discard;

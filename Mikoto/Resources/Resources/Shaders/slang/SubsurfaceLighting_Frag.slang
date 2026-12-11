@@ -38,10 +38,13 @@
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 
+// The AO index may carry the bent-normal bit ( 1 << 30, see PBR_Shading_Frag.slang ).
+static const uint kAoTextureIndexMask = ~( 1u << 30 );
+
 struct DrawParams {
-    Pointer mAttributes;
-    Pointer mSkinningPtr;
-    Pointer mGeometryPtr;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mCameraPtr;
 
     Pointer mMaterialsPtr;
@@ -1017,9 +1020,9 @@ FSOutput main( FSInput input ) {
         if ( parameters.mSsaoTextureID != 0xFFFFFFFFu ) {
             uint width;
             uint height;
-            textures2D[parameters.mSsaoTextureID].GetDimensions( width, height );
+            textures2D[parameters.mSsaoTextureID & kAoTextureIndexMask].GetDimensions( width, height );
             int2 pixel = clamp( int2( input.mScreenPos.xy ), int2( 0 ), int2( width, height ) - 1 );
-            ambientOcclusion = pow( saturate( textures2D[parameters.mSsaoTextureID].Load( int3( pixel, 0 ) ).r ),
+            ambientOcclusion = pow( saturate( textures2D[parameters.mSsaoTextureID & kAoTextureIndexMask].Load( int3( pixel, 0 ) ).r ),
                 max( parameters.mSsaoIntensity, 0.0 ) );
         }
 

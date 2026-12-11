@@ -17,9 +17,11 @@
 
 #pragma once
 
-// Keep alpha rounding consistent with the forward renderer's depth and color passes.
+// A blended surface is translucent below alpha 1 - 1e-6, so alpha rounding stays consistent
+// with the forward renderer's depth and color passes.
 // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#alpha-coverage
 bool IsTranslucentBlend( float alpha, bool blend ) {
     static const float kOpaqueAlpha = 1.0 - 1e-6;
+
     return blend && alpha < kOpaqueAlpha;
 }

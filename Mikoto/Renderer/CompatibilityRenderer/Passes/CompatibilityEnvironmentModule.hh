@@ -11,74 +11,75 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
-
 #ifndef MIKOTO_RENDERER_COMPATIBILITY_RENDERER_ENVIRONMENT_MODULE_HH
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_ENVIRONMENT_MODULE_HH
 
 #include <EASTL/array.h>
+#include <EASTL/string_view.h>
 
-#include <Renderer/Rhi/Buffer.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/Descriptor.hh>
-#include <Renderer/Rhi/CommandList.hh>
 
 namespace mikoto::material {
     class SkyboxMaterial;
 }
 
 namespace mikoto::renderer {
+    class FGTask;
+    class FrameGraph;
+    class RasterContext;
+    class ShaderContext;
+    struct CompatibilityFrameConstants;
+    struct CompatibilityTargets;
+
+    /** The sky this frame: a panorama or six faces, read straight from the skybox material. */
     struct CompatibilityEnvironment {
-        static constexpr core::usize kTextureCount{ 7 };
+        static constexpr core::usize kSourceCount{ 7 };// Panorama, then the six faces.
 
-        eastl::array<rhi::TextureHandle, kTextureCount> mTextures{};
-        rhi::TextureHandle mFilteredLighting{};
-        rhi::TextureHandle mBrdfLut{};
-        rhi::TextureHandle mFallback{};
-        rhi::SamplerHandle mSampler{};
-
-        // Strength, sky blur, last mip and source type, as packed in CompatibilityFrame.slang.
-        core::float4 mParameters{};
+        eastl::array<rhi::TextureHandle, kSourceCount> mSources{};
+        core::float4 mParameters{};// Strength, sky blur, last source mip, source kind ( CompatibilityFrame.slang ).
         bool mHasSkybox{};
-
-        static auto DeclareBindings( rhi::BindingLayoutDescription& layout ) -> void;
-        auto AddBindings( rhi::BindingTableDescription& bindings ) const -> void;
-        static auto DeclareLightingBindings( rhi::BindingLayoutDescription& layout ) -> void;
-        auto AddLightingBindings( rhi::BindingTableDescription& bindings ) const -> void;
+        bool mLit{};// The filtered lighting atlas holds this sky.
     };
 
-    /** Resolves environment textures shared by the skybox and PBR passes. */
+    /** The skybox, its image-based lighting atlas and the BRDF table. The atlas is baked
+     * only when the sky changes ( an on-wake pass ).
+     */
     class CompatibilityEnvironmentModule {
     public:
-        auto Initialize( rhi::IGpuDevice* device ) -> void;
-        MKT_NODISCARD auto Prepare(
-            rhi::ICommandList* commands,
-            const material::SkyboxMaterial* skybox,
-            core::f32 strength, core::f32 blur ) -> CompatibilityEnvironment;
-        auto RecordSkybox(
-            rhi::ICommandList* commands,
-            const CompatibilityEnvironment& environment,
-            rhi::IBuffer& frameUniform ) -> void;
+        static constexpr eastl::string_view kBakePass{ "Compatibility.EnvironmentBake" };
+
+        /** Creates the environment targets in the graph and registers the bake passes. */
+        auto Register( FrameGraph &graph, CompatibilityTargets &targets ) -> void;
+
+        /** Resolves this frame's sky and wakes the bake when it changed. */
+        auto Prepare( FrameGraph &graph, const material::SkyboxMaterial *skybox, core::f32 strength, core::f32 blur ) -> void;
+
+        MKT_NODISCARD auto GetEnvironment() const -> const CompatibilityEnvironment & { return mEnvironment; }
+
+        /** Fixed slots of the sky sources ( CompatibilityEnvironment.slang ) and of the lighting atlas and BRDF table. */
+        static auto AddSourceBindings( FGPipelineDescription &pipeline ) -> void;
+        static auto AddLightingBindings( FGPipelineDescription &pipeline ) -> void;
+
+        /** Declares the graph textures the bindings below may read. */
+        static auto DeclareReads( FGTask &task, const CompatibilityTargets &targets ) -> void;
+
+        auto BindSources( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
+        auto BindLighting( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
+
+        /** Draws the sky behind the scene, inside the scene pass. */
+        auto DrawSkybox( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityFrameConstants &frame ) const -> void;
 
     private:
-        auto BakeLighting( rhi::ICommandList* commands, const CompatibilityEnvironment& environment ) -> void;
+        CompatibilityEnvironment mEnvironment{};
+        eastl::array<rhi::TextureHandle, CompatibilityEnvironment::kSourceCount> mBakedSources{};
+        bool mBaked{};
 
-        rhi::IGpuDevice* mDevice{};
-        rhi::TextureHandle mFallback{};
-        rhi::SamplerHandle mSampler{};
-        rhi::BindingLayoutHandle mBindings{};
-        rhi::PipelineLayoutHandle mLayout{};
-        rhi::PipelineHandle mPipeline{};
-        rhi::PipelineHandle mBakePipeline{};
-        rhi::BufferHandle mBakeUniform{};
-        rhi::PipelineLayoutHandle mBrdfLayout{};
-        rhi::PipelineHandle mBrdfPipeline{};
-
-        rhi::TextureHandle mFilteredLighting{};
-        rhi::TextureHandle mBrdfLut{};
-        eastl::array<rhi::TextureHandle, CompatibilityEnvironment::kTextureCount> mBakedSources{};
-        bool mFallbackUploaded{};
+        FGPipelineHandle mSkyboxPipeline{};
+        FGPipelineHandle mBakePipeline{};
+        FGPipelineHandle mBrdfPipeline{};
     };
 }// namespace mikoto::renderer
 

@@ -1,0 +1,250 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// GPU records of the scene geometry. Every struct here is mirrored field for field by
+// base/Geometry_Types.slang; the static_asserts pin the sizes both sides rely on.
+//
+//   GeometrySceneRecord      one per frame: the addresses of every table below
+//   GeometryMeshRecord       one per resident mesh: arena streams, index range, meshlets, LODs
+//   GeometryInstanceRecord   one per instance slot: mesh, material, flags, world bounds
+//   float3x4                 one per instance slot: object-to-world rows (separate stream)
+//   GeometryDrawRecord       one per draw of a draw set: index range and instance-list range
+//
+// Views cull instances into per-view instance lists; a draw's indirect command addresses
+// its own range of that list through firstInstance.
+
+#ifndef MIKOTO_RENDERER_CORE_GEOMETRY_TYPES_HH
+#define MIKOTO_RENDERER_CORE_GEOMETRY_TYPES_HH
+
+#include <EASTL/array.h>
+
+#include <glm/glm.hpp>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+namespace mikoto::renderer {
+
+    // Capacities. Instance and mesh slots are reused, so these bound live objects only.
+    inline constexpr core::u32 kGeometryMaxInstances{ 700'000 };
+    inline constexpr core::u32 kGeometryMaxMeshes{ 100'000 };
+    inline constexpr core::u32 kGeometryMaxMaterials{ 700'000 };
+    inline constexpr core::u32 kGeometryInvalidIndex{ ~core::u32{} };
+
+    // Arena budgets. 48-byte mesh starts keep every float4 stream 16-byte aligned and
+    // every float3 position base a multiple of its 12-byte stride.
+    inline constexpr core::usize kGeometryAttributeBudget{ 1024ull * 1024 * 1024 };
+    inline constexpr core::usize kGeometryIndexBudget{ 1024ull * 1024 * 1024 };
+    inline constexpr core::usize kGeometryAttributeAlignment{ 48 };
+    inline constexpr core::usize kGeometryMeshletAlignment{ 16 };
+    inline constexpr core::usize kGeometryDeformationBudget{ 512ull * 1024 * 1024 };
+
+    inline constexpr core::usize kGeometryStaticPositionStride{ sizeof( core::float3 ) };
+    inline constexpr core::usize kGeometryCachedPositionStride{ sizeof( core::float4 ) };
+
+    // GeometryInstanceRecord::mFlags. The low byte keeps the face-flag layout every
+    // geometry shader tests (MaterialFrontFacing, MaterialBackfaceDiscard).
+    inline constexpr core::u32 kGeometryDoubleSidedBit{ 1u << 0 };
+    inline constexpr core::u32 kGeometryMirroredBit{ 1u << 1 };
+    inline constexpr core::u32 kGeometryDebugShift{ 2 };// 2 bits: culling-camera diagnostics
+    inline constexpr core::u32 kGeometryDebugMask{ 3u << kGeometryDebugShift };
+    inline constexpr core::u32 kGeometryCoverageAttributesBit{ 1u << 4 };// opacity graph reads normals/tangents/RGB
+    inline constexpr core::u32 kGeometryFaceFlagsMask{ 0xFFu };
+    inline constexpr core::u32 kGeometryAlphaShift{ 8 };// 2 bits: material::AlphaMode
+    inline constexpr core::u32 kGeometryAlphaMask{ 3u << kGeometryAlphaShift };
+    inline constexpr core::u32 kGeometryHighlightedBit{ 1u << 10 };
+    inline constexpr core::u32 kGeometryCullableBit{ 1u << 11 };// bounds contain every pose
+    inline constexpr core::u32 kGeometryStaticBit{ 1u << 12 };  // arena positions are final: position-only fast path
+    inline constexpr core::u32 kGeometryWindBit{ 1u << 13 };    // foliage wind deforms the vertices
+    inline constexpr core::u32 kGeometryLiveBit{ 1u << 14 };    // the slot holds an instance
+
+    // Alpha classes, in the order of a view's draw segments.
+    enum class GeometryClass : core::u32 {
+        eOpaque = 0,
+        eMask = 1,
+        eBlend = 2,
+        eCount = 3,
+    };
+    inline constexpr core::u32 kGeometryClassCount{ core::as<core::u32>( GeometryClass::eCount ) };
+
+    /** Addresses of the scene tables, uploaded once per frame (storage can move when it grows). */
+    struct alignas( 16 ) GeometrySceneRecord {
+        core::u64 mInstances{};      // GeometryInstanceRecord[slot]
+        core::u64 mTransforms{};     // float3x4[slot], rows
+        core::u64 mMeshes{};         // GeometryMeshRecord[mesh]
+        core::u64 mAttributes{};     // attribute arena: offsets in mesh records are bytes into it
+        core::u64 mIndices{};        // index arena: mesh-local u32 indices
+        core::u64 mMeshlets{};       // meshlet arena: offsets in mesh records are bytes into it
+        core::u64 mMaterials{};      // MeshMaterialInfo[material]
+        core::u64 mMaterialDeforms{};// GeometryMaterialDeform[material]
+        core::u64 mPalettes{};       // float4x4[ kMaxBonesPerMesh ] per palette
+        core::u64 mDeformation{};    // float4 positions then normals per deformation job
+        core::u64 mWind{};           // float4 per wind slot: sampled velocity, scene time
+        core::u64 mShadowLods{};     // GeometryShadowLod[]
+        core::u32 mInstanceCount{};  // slot capacity in use
+        core::u32 mWindEnabled{};    // 0 freezes foliage for this view
+        core::u32 mPadding0{};
+        core::u32 mPadding1{};
+    };
+    static_assert( sizeof( GeometrySceneRecord ) == 112 );
+
+    /** One resident mesh. Stream offsets are bytes into the attribute arena; an absent
+     * joint stream is zero. Meshlet offsets are bytes into the meshlet arena. */
+    struct alignas( 16 ) GeometryMeshRecord {
+        core::float3 mCenter{};      // local bounds
+        core::u32 mVertexCount{};
+        core::float3 mExtent{};
+        core::u32 mFirstIndex{};     // in the index arena
+        core::u32 mIndexCount{};
+        core::u32 mPositionOffset{};
+        core::u32 mNormalOffset{};
+        core::u32 mColorOffset{};
+        core::u32 mUv0Offset{};
+        core::u32 mUv1Offset{};
+        core::u32 mJoints0Offset{};
+        core::u32 mWeights0Offset{};
+        core::u32 mJoints1Offset{};
+        core::u32 mWeights1Offset{};
+        core::u32 mMeshletCount{};
+        core::u32 mMeshletDescriptions{};
+        core::u32 mMeshletVertices{};
+        core::u32 mMeshletTriangles{};
+        core::u32 mShadowLodOffset{};// first GeometryShadowLod; LOD 0 is the full mesh
+        core::u32 mShadowLodCount{};
+        core::u32 mMeshletTriangleIds{};// meshlet of each original triangle ( meshlet debug view )
+        core::u32 mPadding0{};
+        core::u32 mPadding1{};
+        core::u32 mPadding2{};
+    };
+    static_assert( sizeof( GeometryMeshRecord ) == 112 );
+
+    /** One shadow LOD: an index range in the arena and its object-space error. */
+    struct GeometryShadowLod {
+        core::u32 mFirstIndex{};
+        core::u32 mIndexCount{};
+        core::f32 mError{};
+        core::u32 mPadding{};
+    };
+    static_assert( sizeof( GeometryShadowLod ) == 16 );
+
+    /** One instance slot. Bounds are world space; mScale is the largest axis scale. */
+    struct alignas( 16 ) GeometryInstanceRecord {
+        core::u32 mMesh{};       // GeometryMeshRecord index
+        core::u32 mMaterial{};
+        core::u32 mObjectID{};
+        core::u32 mFlags{};
+        core::u32 mPalette{};    // palette slot + 1; 0 = bind pose
+        core::u32 mDeformation{};// first float4 of cached positions + 1; normals follow vertexCount later
+        core::u32 mWind{};       // wind slot + 1
+        core::u32 mCameraDraw{}; // draw of the camera set
+        core::float3 mCenter{};
+        core::u32 mLightDraw{};  // first draw of the light set (static instances: one per shadow LOD)
+        core::float3 mExtent{};
+        core::f32 mScale{};
+    };
+    static_assert( sizeof( GeometryInstanceRecord ) == 64 );
+
+    /** Per-material deformation controls, indexed like the material table. */
+    struct GeometryMaterialDeform {
+        core::float4 mFoliageMotion{};// height, trunk bend, branch motion, leaf flutter
+        core::float4 mFoliageShape{}; // local root height, frequency
+    };
+    static_assert( sizeof( GeometryMaterialDeform ) == 32 );
+
+    /** One draw of a draw set: what its indirect command draws, and where its instances go.
+     * The command template is { mIndexCount, 0, mFirstIndex, mVertexOffset, mFirstInstance }. */
+    struct GeometryDrawRecord {
+        core::u32 mIndexCount{};
+        core::u32 mFirstIndex{};
+        core::i32 mVertexOffset{};
+        core::u32 mFirstInstance{};// base of this draw's range in the view's instance list
+        core::u32 mCapacity{};     // instances that may land here
+        core::u32 mClass{};        // GeometryClass
+        core::u32 mMesh{};
+        core::u32 mPadding{};
+    };
+    static_assert( sizeof( GeometryDrawRecord ) == 32 );
+
+    // Views per light-view batch dispatch (shadow faces, cloud shadows, water captures).
+    inline constexpr core::u32 kGeometryMaxLightViews{ 128 };// views per batch: shadow maps, cloud casters, captures
+    inline constexpr core::u32 kGeometryCullGroupSize{ 64 };
+    inline constexpr core::u32 kGeometryHiZMaxLevels{ 16 };
+    inline constexpr core::u32 kGeometryHiZLevelsPerPass{ 4 };
+
+    // GeometryCullView::mFlags.
+    inline constexpr core::u32 kGeometryCullFrustumBit{ 1u << 0 };
+    inline constexpr core::u32 kGeometryCullClipPlaneBit{ 1u << 1 };
+    inline constexpr core::u32 kGeometryCullPositionOnlyBit{ 1u << 2 };// skip non-static instances
+    inline constexpr core::u32 kGeometryCullShadowLodBit{ 1u << 3 };
+    inline constexpr core::u32 kGeometryCullOcclusionBit{ 1u << 4 };
+    inline constexpr core::u32 kGeometryCullHistoryBit{ 1u << 5 };     // seed from last frame's visibility
+    inline constexpr core::u32 kGeometryCullOpaqueOnlyBit{ 1u << 6 };  // light views: blend casts no shadow
+
+    /** One culling view. Light views use the same record, one per batch entry. */
+    struct alignas( 16 ) GeometryCullView {
+        eastl::array<core::float4, 7> mPlanes{};// inward planes; [6] is the optional clip plane
+        core::float4x4 mViewProjection{ 1.0f };
+        core::u32 mFlags{};
+        core::u32 mShadowResolution{};          // texels across the view, for LOD selection
+        core::f32 mShadowError{};               // allowed LOD error in texels
+        core::u32 mPadding0{};
+        core::u64 mHiZFrame{};                  // GeometryHiZFrame, 0 without occlusion
+        core::u64 mPadding1{};
+    };
+    static_assert( sizeof( GeometryCullView ) == 208 );
+
+    /** Hi-Z pyramid descriptors for occlusion tests. */
+    struct alignas( 16 ) GeometryHiZFrame {
+        core::float4x4 mViewProjection{ 1.0f };
+        core::uint2 mDimensions{};
+        core::u32 mLevelCount{};
+        core::u32 mEnabled{};
+        eastl::array<core::u32, kGeometryHiZMaxLevels> mLevels{};
+    };
+    static_assert( sizeof( GeometryHiZFrame ) == 144 );
+
+    /** A mesh-shader job: one visible instance and its first meshlet. */
+    struct GeometryMeshletJob {
+        core::u32 mInstance{};
+        core::u32 mFirstMeshlet{};
+    };
+
+    /** Head of a class region of meshlet jobs: task dispatch arguments, then culling inputs. */
+    struct GeometryJobHeader {
+        core::u32 mGroupsX{};
+        core::u32 mGroupsY{};
+        core::u32 mGroupsZ{};
+        core::u32 mJobCount{};
+        core::u64 mCullView{};
+        core::u32 mFlags{};
+        core::u32 mPadding{};
+    };
+    static_assert( sizeof( GeometryJobHeader ) == 32 );
+    inline constexpr core::u32 kGeometryJobHiZBit{ 1u << 0 };
+
+    inline constexpr auto GetGeometryJobRegionBytes( core::u32 capacity ) -> core::usize {
+        return sizeof( GeometryJobHeader ) + core::usize{ capacity } * sizeof( GeometryMeshletJob );
+    }
+
+    // Meshlets per task-shader group (and per job when task shaders cull).
+    inline constexpr core::u32 kGeometryTaskMeshlets{ 32 };
+    inline constexpr core::u32 kGeometryMaxDispatchGroups{ 65'535 };
+
+    // Visibility-buffer identity: x = instance slot; y = index-buffer triangle, or with
+    // the high bit set ( meshlet << 7 ) | meshlet-local triangle from the mesh-shader path.
+    inline constexpr core::u32 kGeometryVisibilityMeshletBit{ 1u << 31 };
+    inline constexpr core::u32 kGeometryVisibilityTriangleBits{ 7 };
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_CORE_GEOMETRY_TYPES_HH

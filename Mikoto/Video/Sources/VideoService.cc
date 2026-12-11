@@ -28,6 +28,7 @@
 
 #include <Video/AacDecoder.hh>
 #include <Video/VideoService.hh>
+#include <Video/VideoWorldSystem.hh>
 
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
@@ -210,9 +211,13 @@ namespace mikoto::video {
 
         mAcceptingJobs = true;
         mIsInitialized = true;
+
+        VideoWorldSystem::Register();
     }
 
     auto VideoService::Shutdown() -> void {
+        VideoWorldSystem::Unregister();
+
         {
             std::unique_lock lock{ mJobsMutex };
             mAcceptingJobs = false;
@@ -441,7 +446,7 @@ namespace mikoto::video {
 
     auto VideoService::RegisterPlayback( const asset::AssetRef<asset::VideoClip> &clip,
         const PlaybackSettings &settings, bool preview ) -> VideoPlaybackHandle {
-        auto playback{ VideoPlaybackHandle::New( asset::AssetRegistryService::Get()->Request<asset::VideoClip>( clip ), settings, preview ) };
+        auto playback{ VideoPlaybackHandle::New( asset::AssetRegistryService::Get()->Load<asset::VideoClip>( clip ), settings, preview ) };
         mPlaybacks.insert( playback.GetPtr() );
         playback->mRegistered = true;
         return playback;

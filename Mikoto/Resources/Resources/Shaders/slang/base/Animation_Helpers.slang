@@ -38,12 +38,11 @@ struct SkinningResult {
     float3 mNormal;
 };
 
-// Depth-only consumers need neither normal attributes nor normal skinning.
-// Keep weight validation, normalization and the unweighted-vertex fallback
-// identical to ApplySkinning so their depth matches the shaded surface.
-// Blend the weighted bone transforms for a position-only query. Early geometry passes can avoid
-// loading normal/tangent data.
-float4 ApplySkinningPosition( VertexDescription vertex, MeshGeometryInfo meshInfo, Pointer skinningBufferPtr ) {
+// Position-only skinning for depth-only passes, which need no normals:
+//   p' = ( sum_i w_i M_i ) p / sum_i w_i
+// Weight validation, normalization and the unweighted-vertex fallback match
+// ApplySkinning exactly, so depth agrees with the shaded surface.
+float4 ApplySkinningPosition( VertexDescription vertex, GeometryInstance meshInfo ) {
     float4 position = float4( vertex.mPosition, meshInfo.mSkinnedPositions != 0 ? vertex.mPad0 : 1.0 );
 
     if ( meshInfo.mSkinningMatricesID > 0 && meshInfo.mSkinnedPositions == 0 ) {
@@ -51,7 +50,7 @@ float4 ApplySkinningPosition( VertexDescription vertex, MeshGeometryInfo meshInf
         float4 accumulated = float4( 0.0 );
 
         uint palette = meshInfo.mSkinningMatricesID - 1;
-        BufferReference<float4x4> palettes = ( BufferReference<float4x4> )skinningBufferPtr;
+        BufferReference<float4x4> palettes = ( BufferReference<float4x4> )meshInfo.mPalettes;
 
         for ( uint influence = 0; influence < MAX_BONE_INFLUENCE; ++influence ) {
             uint joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
@@ -112,16 +111,16 @@ SkinningResult ComputeSkinLocalVertex( VertexDescription vertex, uint paletteInd
 
 // Transform position, normal and tangent through the weighted bone matrices. Direction
 // attributes use their directional components rather than position translation.
-SkinningResult ApplySkinning( VertexDescription vertex, MeshGeometryInfo meshInfo, Pointer skinningBufferPtr ) {
+SkinningResult ApplySkinning( VertexDescription vertex, GeometryInstance meshInfo ) {
     float4x4 model = meshInfo.mTransform;
     float3 normal = vertex.mNormal;
     if ( meshInfo.mSkinningMatricesID > 0 && meshInfo.mSkinnedPositions == 0 ) {
-        SkinningResult local = ComputeSkinLocalVertex( vertex, meshInfo.mSkinningMatricesID - 1, skinningBufferPtr );
+        SkinningResult local = ComputeSkinLocalVertex( vertex, meshInfo.mSkinningMatricesID - 1, meshInfo.mPalettes );
         normal = local.mNormal;
     }
 
     // Same position path as depth/picking, independent of normal math.
-    float4 worldPos = ApplySkinningPosition( vertex, meshInfo, skinningBufferPtr );
+    float4 worldPos = ApplySkinningPosition( vertex, meshInfo );
     float3 worldNormal = mul( ( float3x3 )model, normal );
 
     // Visibility animation can collapse a mesh to zero scale. Avoid normalizing

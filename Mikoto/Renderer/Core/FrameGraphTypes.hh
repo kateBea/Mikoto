@@ -187,6 +187,9 @@ namespace mikoto::renderer {
         // Rebuilds must reload or replace initializer data released after upload.
         bool mInitializersReleased{};
         filesystem::Path mSourcePath{};
+
+        // Storage is placed by the transient allocator, aliasing other transients.
+        bool mIsTransient{};
     };
 
     struct FGResourceTrack {
@@ -272,6 +275,13 @@ namespace mikoto::renderer {
         bool mEnableDepthWrite{ true };
         rhi::BlendState mAlphaBlendState{};
 
+        // Fixed resource slots and vertex input, for graphs without bindless tables
+        // (FrameGraph::IsBindless). Bindless graphs reject them.
+        eastl::vector<rhi::BindingLayoutItem> mBindings{};
+        rhi::ShaderFlags mBindingVisibility{ rhi::ShaderFlagsBits::All };
+        eastl::vector<rhi::VertexBindingDescription> mVertexStreams{};
+        eastl::vector<rhi::VertexAttributeDescription> mVertexAttributes{};
+
         auto SetCullMode( renderer::rhi::CullMode mode ) -> FGPipelineDescription &;
         auto SetPolygonMode( renderer::rhi::PolygonMode mode ) -> FGPipelineDescription &;
 
@@ -289,6 +299,11 @@ namespace mikoto::renderer {
         auto SetPipelineType( renderer::rhi::PipelineType type ) -> FGPipelineDescription &;
         auto PushShader( const filesystem::Path &path, FGStageType stage, eastl::string_view entryPoint = "main" ) -> FGPipelineDescription &;
         auto SetTopology( renderer::rhi::PrimitiveTopology ) -> FGPipelineDescription &;
+
+        auto AddBinding( const rhi::BindingLayoutItem &item ) -> FGPipelineDescription &;
+        auto SetBindingVisibility( rhi::ShaderFlags visibility ) -> FGPipelineDescription &;
+        auto AddVertexStream( const rhi::VertexBindingDescription &stream ) -> FGPipelineDescription &;
+        auto AddVertexAttribute( const rhi::VertexAttributeDescription &attribute ) -> FGPipelineDescription &;
     };
 
     struct FGBufferDescription {
@@ -321,10 +336,19 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
-    // One mesh range in the shared build buffers and its TLAS instance transform.
+    // A vertex/index buffer pair that bottom-level builds read positions and indices from.
+    struct FGAccelerationSource {
+        FGBufferHandle mVertices{};
+        FGBufferHandle mIndices{};
+    };
+
+    // One mesh range in a build source and its TLAS instance transform. Indices are
+    // relative to the range's first vertex, found at mVertexOffset bytes into the source.
     struct FGAccelerationGeometry {
+        core::u32 mSource{};// Index into the sources passed to the build.
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
+        core::u32 mVertexOffset{};
         core::u32 mVertexCount{};
         core::u32 mVertexStride{ 12 };
         eastl::array<float, 12> mTransform{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
@@ -376,20 +400,18 @@ namespace mikoto::renderer {
             rhi::PipelineStageFlags stages, rhi::BarrierAccessFlags accesses ) const -> FGBarrierHistory;
     };
 
-    /** Retained local-shape BLAS metadata, independent of any camera. */
+    /** Retained local-shape BLAS metadata, independent of any camera. A built structure
+     * owns its geometry, so the revision identifies it even after its inputs move.
+     */
     struct FGCachedBottomLevel {
         core::u64 mRevision{};
-        core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
         core::u32 mVertexCount{};
         core::u32 mVertexStride{};
 
-        rhi::BufferHandle mVertices{};
-        rhi::BufferHandle mIndices{};
-
         rhi::AccelStructureHandle mStructure{};
 
-        MKT_NODISCARD auto CanReuse( const FGAccelerationGeometry &geometry, const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool;
+        MKT_NODISCARD auto CanReuse( const FGAccelerationGeometry &geometry ) const -> bool;
     };
 
     /** World-owned acceleration data; graph handles/descriptors remain local. */
@@ -426,6 +448,9 @@ namespace mikoto::renderer {
 
         // Registration allocates only this slot; compilation creates its GPU object.
         bool mNeedsRebuild{ true };
+
+        // Contents are undefined at the first use of every frame (aliased memory).
+        bool mIsTransient{};
     };
 
     /** Resolves the layout for a graph-declared sampled/storage/attachment use. */

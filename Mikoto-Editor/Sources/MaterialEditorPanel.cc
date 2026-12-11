@@ -41,7 +41,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Material/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
@@ -101,7 +101,6 @@ namespace mikoto::editor {
         mDomainMaterials.fill( material::MaterialHandle{} );
 
         mGraph.Reset();
-        mGraphPropertyRevision = ~core::u64{};
         mError.clear();
 
         mMaterial = dynamic_cast<material::SurfaceMaterial *>( mMaterialResource.GetPtr() ) ? mMaterialResource.As<material::SurfaceMaterial>() : core::Ref<material::SurfaceMaterial>{};
@@ -119,21 +118,6 @@ namespace mikoto::editor {
         mParticlePreview.reset();
         mWorldPreview.reset();
         mUnsaved = mMaterialResource && material::GetMaterialSourcePath( *mMaterialResource ).IsEmpty();
-        if ( mMaterialResource && !mMaterialResource->GetGraph()->GetNodes().empty() &&
-            mMaterialResource->GetGraph()->GetNodes().front().mType == material::MaterialNodeType::eBuiltInMaterial ) {
-            auto* graph{ mMaterialResource->GetGraph() };
-            const auto document{ YAML::Dump( graph->Serialize() ) };
-            graph->RemoveReconstructedDefaults();
-            if ( document != YAML::Dump( graph->Serialize() ) ) {
-                mUnsaved = true;
-                try {
-                    mMaterialResource->ApplyGraph();
-                }
-                catch ( const std::exception& error ) {
-                    mError = error.what();
-                }
-            }
-        }
     }
 
     auto MaterialEditorPanel::RequestPreviewModel() -> void {
@@ -179,10 +163,12 @@ namespace mikoto::editor {
 
     auto MaterialEditorPanel::OnRender( float timeStep ) -> void {
         MKT_BEGIN_PROFILER();
-        const bool openRequested{ mEditorState->mRequestMaterialEditor };
-        mEditorState->mRequestMaterialEditor = false;
+        // An open request switches this workspace to its material.
+        auto requested{ mEditorState->mOpen.mMaterial.Take() };
+        const bool openRequested{ requested.has_value() };
 
-        if ( openRequested ) {
+        if ( requested ) {
+            mEditorState->mEditMaterial = eastl::move( *requested );
             mPanelIsVisible = true;
         }
 
@@ -317,6 +303,7 @@ namespace mikoto::editor {
                     ImGui::SeparatorText( MKT_LOC( "material_editor_details" ).c_str() );
                     ImGui::PushItemWidth( -140.0f );
                     DrawMaterial();
+                    DrawParameters();
                     DrawLighting();
                     ImGui::PopItemWidth();
                 }
@@ -336,19 +323,12 @@ namespace mikoto::editor {
     }
 
     auto MaterialEditorPanel::DrawGraph() -> void {
-        material::MaterialGraph* graph{ mMaterialResource ? mMaterialResource->GetGraph() : nullptr };
-        bool initialized{};
+        auto* graph{ mMaterialResource ? mMaterialResource->GetGraph() : nullptr };
 
-        if ( graph && graph->GetNodes().empty() ) {
-            mMaterialResource->ReconstructGraph();
-            initialized = true;
+        if ( graph && graph->IsInstance() ) {
+            DrawInstance( *graph );
         }
-
-        if ( graph ) {
-            if ( mMaterial && mGraphPropertyRevision != mMaterial->GetRevision() && !initialized ) {
-                mMaterial->SynchronizeGraphProperties();
-                mUnsaved = true;
-            }
+        else if ( graph ) {
             core::cstr surfaceLabel{};
 
             if ( mMaterial ) {
@@ -386,7 +366,7 @@ namespace mikoto::editor {
             }
 
             const auto revision{ graph->GetRevision() };
-            if ( mGraph.Render( *graph, surfaceLabel, mMaterialResource.GetPtr() ) || initialized ) {
+            if ( mGraph.Render( *graph, surfaceLabel ) ) {
                 mUnsaved = true;
                 try {
                     mMaterialResource->ApplyGraph();
@@ -399,12 +379,38 @@ namespace mikoto::editor {
                     mError = error.what();
                 }
             }
-            if ( mMaterial ) {
-                mGraphPropertyRevision = mMaterial->GetRevision();
-            }
         }
         else {
             ImGui::TextDisabled( MKT_LOC( "material_editor_this_material_type_has_no_authoring_graph" ).c_str() );
+        }
+    }
+
+    auto MaterialEditorPanel::DrawParameters() -> void {
+        auto *graph{ mMaterialResource ? mMaterialResource->GetGraph() : nullptr };
+
+        if ( !graph || !graph->HasGraph() ) {
+            return;
+        }
+
+        if ( !ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "material_editor_parameters", "Parameters" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+            return;
+        }
+
+        const auto revision{ graph->GetRevision() };
+
+        if ( !mGraph.DrawParameters( *graph ) ) {
+            return;
+        }
+
+        mUnsaved = true;
+
+        try {
+            mMaterialResource->ApplyGraph();
+            mPreviewDirty |= revision != graph->GetRevision();
+            mError.clear();
+        }
+        catch ( const std::exception &error ) {
+            mError = error.what();
         }
     }
 
@@ -567,7 +573,7 @@ namespace mikoto::editor {
                 SetAsset( selectedMaterial );
             }
 
-            mEditorState->mRequestMaterialEditor = true;
+            mEditorState->mOpen.mMaterial.Request( mEditorState->mEditMaterial );
         }
 
         ImGui::EndDisabled();
@@ -625,7 +631,17 @@ namespace mikoto::editor {
 
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if ( mMaterialResource ) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled( !mMaterialResource || !mMaterialResource->GetGraph() || mEditorState->mSandboxMode );
+
+        if ( ImGui::Button( "Create instance..." ) ) {
+            CreateInstance();
+        }
+
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+
+        if ( mMaterialResource && !mMaterialResource->GetGraph()->IsInstance() ) {
             mUnsaved |= mGraph.DrawToolbar( *mMaterialResource->GetGraph() );
         }
         ImGui::TextDisabled( "%s%s", mMaterialResource ? mMaterialResource->GetName().c_str() : "Untitled material", mUnsaved ? " *" : "" );
@@ -841,7 +857,7 @@ namespace mikoto::editor {
                 const auto path{ OpenFileDialog( filters ) };
 
                 if ( !path.IsEmpty() ) {
-                    auto loaded{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+                    auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
 
                     if ( !loaded.IsReady() ) {
                         MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_texture_could_not_be_loaded" ).c_str() );
@@ -1178,15 +1194,6 @@ namespace mikoto::editor {
 
         mPreviewDirty |= changed;
         mUnsaved |= changed;
-        if ( changed && !mMaterialResource->GetGraph()->GetNodes().empty() ) {
-            mMaterialResource->SynchronizeGraphProperties();
-            try {
-                mMaterialResource->ApplyGraph();
-            }
-            catch ( const std::exception& error ) {
-                mError = error.what();
-            }
-        }
     }
 
     auto MaterialEditorPanel::DrawLighting() -> void {
@@ -1231,14 +1238,88 @@ namespace mikoto::editor {
     }
 
     auto MaterialEditorPanel::LoadMaterial() -> void {
+        const auto path{ OpenFileDialog( { { MKT_LOC( "material_editor_mikoto_material" ).c_str(), "mktmtl" } } ) };
+
+        if ( !path.IsEmpty() ) {
+            OpenMaterial( path );
+        }
+    }
+
+    auto MaterialEditorPanel::CreateInstance() -> void {
+        if ( !mMaterialResource ) {
+            return;
+        }
+
+        const auto source{ material::GetMaterialSourcePath( *mMaterialResource ) };
+
+        if ( source.IsEmpty() || mUnsaved ) {
+            mError = "Save the material before making an instance of it.";
+            return;
+        }
+
         try {
-            const auto path{ OpenFileDialog( { { MKT_LOC( "material_editor_mikoto_material" ).c_str(), "mktmtl" } } ) };
+            // The instance starts as a copy: same settings and parameter values, the parent's graph.
+            auto instance{ material::CloneMaterial( *mMaterialResource ) };
+            auto *graph{ instance->GetGraph() };
+
+            if ( !graph || !graph->SetParent( source.GetC_Str() ) ) {
+                mError = "This material cannot have instances.";
+                return;
+            }
+
+            instance->SetName( mMaterialResource->GetName() + " Instance" );
+
+            const auto suggested{ eastl::string{ source.GetStem() } + "_Instance.mktmtl" };
+            const auto path{ SaveFileDialog( suggested, { { MKT_LOC( "material_editor_mikoto_material" ).c_str(), "mktmtl" } }, source.GetDirectory() ) };
 
             if ( path.IsEmpty() ) {
                 return;
             }
 
-            if ( auto material{ asset::AssetRegistryService::Get()->LoadAsset<asset::Material>( path ) } ) {
+            instance->Serialize( path );
+            OpenMaterial( path );
+        } catch ( const std::exception &error ) {
+            mError = error.what();
+        }
+    }
+
+    auto MaterialEditorPanel::DrawInstance( material::graph::MaterialGraphState &graph ) -> void {
+        const filesystem::Path parent{ graph.GetParent().c_str() };
+
+        ImGui::TextWrapped( "Instance of %s. Its graph comes from the parent; change the graph there, and set this "
+                            "material's parameter values in Details.", eastl::string{ parent.GetFilename() }.c_str() );
+
+        if ( ImGui::Button( "Open parent" ) ) {
+            OpenMaterial( parent );
+            return;
+        }
+
+        ImGui::SameLine();
+
+        // Applying pulls the parent's current graph.
+        if ( ImGui::Button( "Reload parent" ) ) {
+            try {
+                mMaterialResource->ApplyGraph();
+                mPreviewDirty = true;
+                mError.clear();
+            } catch ( const std::exception &error ) {
+                mError = error.what();
+            }
+        }
+
+        ImGui::SameLine();
+
+        if ( ImGui::Button( "Detach from parent" ) ) {
+            graph.DetachFromParent();
+            mUnsaved = true;
+        }
+
+        ImGui::SetItemTooltip( "Keep the parent's graph as this material's own." );
+    }
+
+    auto MaterialEditorPanel::OpenMaterial( const filesystem::Path &path ) -> void {
+        try {
+            if ( auto material{ asset::AssetRegistryService::Get()->LoadNow<asset::Material>( path ).Get() } ) {
                 mEditorState->mEditMaterial = eastl::move( material );
                 const auto resource{ mEditorState->mEditMaterial->GetResource() };
 
@@ -1246,7 +1327,7 @@ namespace mikoto::editor {
                     SetAsset( resource );
                 }
 
-                mEditorState->mRequestMaterialEditor = true;
+                mEditorState->mOpen.mMaterial.Request( mEditorState->mEditMaterial );
                 mError.clear();
             }
         } catch ( const std::exception &error ) {
@@ -1265,7 +1346,7 @@ namespace mikoto::editor {
             const auto& source{ material::GetMaterialSourcePath( *asset->GetResource() ) };
             auto path{ material::GetMaterialSavePath( *asset->GetResource(), mEditorState->mActiveScenePath ) };
             if ( choosePath || source.IsEmpty() ) {
-                const auto assets{ mEditorState->mGetProjectAssets ? mEditorState->mGetProjectAssets() : filesystem::Path{} };
+                const auto assets{ mEditorState->mCommands.mGetProjectAssets ? mEditorState->mCommands.mGetProjectAssets() : filesystem::Path{} };
                 const auto directory{ assets.IsEmpty() ? material::GetMaterialAssetDirectory( mEditorState->mActiveScenePath ) :
                     filesystem::Path{ assets.GetPathTyped<std::filesystem::path>() / "Materials" } };
                 std::filesystem::create_directories( directory.GetPathTyped<std::filesystem::path>() );
@@ -1378,7 +1459,7 @@ namespace mikoto::editor {
                         const auto path{ OpenFileDialog( { { MKT_LOC( "material_editor_image" ).c_str(), "hdr,png,jpg,jpeg,tga,exr,ktx2" } } ) };
 
                         if ( !path.IsEmpty() ) {
-                            auto texture{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+                            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
 
                             if ( !texture.IsReady() ) {
                                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_could_not_load_skybox_image" ).c_str() );
@@ -1417,14 +1498,5 @@ namespace mikoto::editor {
 
         mPreviewDirty |= changed;
         mUnsaved |= changed;
-        if ( changed && !mMaterialResource->GetGraph()->GetNodes().empty() ) {
-            mMaterialResource->SynchronizeGraphProperties();
-            try {
-                mMaterialResource->ApplyGraph();
-            }
-            catch ( const std::exception& error ) {
-                mError = error.what();
-            }
-        }
     }
 }// namespace mikoto::editor

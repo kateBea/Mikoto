@@ -69,6 +69,13 @@ namespace mikoto::renderer::d3d12 {
         auto FreeImage( ImageAllocation& allocation ) -> void;
         auto AllocateImage( ImageAllocation& allocation ) -> HRESULT ;
 
+        // Creates the image inside existing heap memory; the image owns no allocation.
+        auto AllocateAliasingImage( ImageAllocation& allocation, D3D12MA::Allocation* memory, core::u64 offset ) -> HRESULT;
+
+        // Raw heap memory for placed resources (D3D12MA::Allocator::AllocateMemory).
+        auto AllocateMemory( const D3D12MA::ALLOCATION_DESC& description,
+            const D3D12_RESOURCE_ALLOCATION_INFO& info, D3D12MA::Allocation** allocation ) -> HRESULT;
+
         auto FreeBuffer( BufferAllocation& allocation ) -> void;
         auto AllocateBuffer( BufferAllocation& allocation ) -> HRESULT ;
 

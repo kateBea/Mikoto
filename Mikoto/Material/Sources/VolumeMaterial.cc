@@ -22,55 +22,23 @@
 
 #include <Filesystem/FileService.hh>
 
+#include <Material/Graph/MaterialPaths.hh>
 #include <Material/VolumeMaterial.hh>
 
 namespace mikoto::material {
-    auto VolumeMaterial::ReconstructGraph() -> void {
-        if ( !mGraph.GetNodes().empty() ) {
-            return;
-        }
-        const VolumeMaterial defaults{};
-        mGraph.InitializeFromMaterial( SerializeProperties(), defaults.SerializeProperties() );
-    }
-
-    auto VolumeMaterial::SynchronizeGraphProperties() -> void {
-        mGraph.UpdateMaterialProperties( SerializeProperties() );
-    }
-
     auto VolumeMaterial::ApplyGraph() -> void {
-        eastl::vector<eastl::string> diagnostics{};
-        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
-            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
-            if ( encoded == mAppliedGraphProperties ) {
-                return;
-            }
-            const auto previous{ SerializeProperties() };
-            try {
-                RestoreProperties( properties );
-            }
-            catch ( ... ) {
-                RestoreProperties( previous );
-                throw;
-            }
-            mAppliedGraphProperties = encoded;
-        } ) ) {
-            eastl::string message{ "Material graph:\n" };
-            for ( const auto& diagnostic: diagnostics ) {
-                message += diagnostic;
-                message += '\n';
-            }
-            MKT_THROW_RUNTIME_ERROR( message );
+        if ( !mGraph.Apply() ) {
+            MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
         }
     }
 
-    auto VolumeMaterial::GetGraph() -> MaterialGraph* {
+    auto VolumeMaterial::GetGraph() -> graph::MaterialGraphState * {
         return &mGraph;
     }
 
-    auto VolumeMaterial::GetGraph() const -> const MaterialGraph* {
+    auto VolumeMaterial::GetGraph() const -> const graph::MaterialGraphState * {
         return &mGraph;
     }
-
 
     auto VolumeMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
@@ -81,8 +49,6 @@ namespace mikoto::material {
     auto VolumeMaterial::IsCompressionEnabled() const -> bool {
         return false;
     }
-
-
 
     auto VolumeMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;
@@ -592,14 +558,15 @@ namespace mikoto::material {
         YAML::Node root{};
         root["Version"] = mCloudGrid.empty() ? 1 : 2;
         root["Type"] = "VolumeMaterial";
-        if ( !mGraph.GetNodes().empty() ) {
+        if ( mGraph.IsAuthored() ) {
             auto graph{ mGraph.Serialize() };
             const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
             const auto relativize{ [&]( const auto& self, YAML::Node value ) -> void {
                 if ( value.IsMap() ) {
                     for ( auto entry: value ) {
                         const auto key{ entry.first.as<std::string>() };
-                        if ( ( key == "TexturePath" || key == "Asset" ) && !entry.second.as<std::string>().empty() ) {
+                        const bool texture{ key == "Data" && value["Type"] && ( value["Type"].as<std::string>() == "Texture2D" || value["Type"].as<std::string>() == "TextureCube" ) };
+                        if ( ( key == "TexturePath" || key == "Asset" || texture ) && entry.second.IsScalar() && !entry.second.as<std::string>().empty() ) {
                             const auto path{ std::filesystem::absolute( std::filesystem::path{ entry.second.as<std::string>() } ) };
                             const auto relative{ path.lexically_relative( directory ) };
                             value[key] = ( relative.empty() ? path : relative ).generic_string();
@@ -616,13 +583,14 @@ namespace mikoto::material {
                 }
             } };
             relativize( relativize, graph );
+            graph::RelativizeGraphPaths( graph, directory );
             root["Material"]["Graph"] = graph;
         }
         root["Name"] = mName.c_str();
         auto node{ root["Material"] };
         const auto graph{ YAML::Clone( node["Graph"] ) };
         node = SerializeProperties();
-        if ( !mGraph.GetNodes().empty() ) {
+        if ( mGraph.IsAuthored() ) {
             node["Graph"] = graph;
         }
         for ( auto layer: node["CloudAuthoring"]["Layers"] ) {
@@ -736,7 +704,8 @@ namespace mikoto::material {
                 if ( value.IsMap() ) {
                     for ( auto entry: value ) {
                         const auto key{ entry.first.as<std::string>() };
-                        if ( ( key == "TexturePath" || key == "Asset" ) && !entry.second.as<std::string>().empty() ) {
+                        const bool texture{ key == "Data" && value["Type"] && ( value["Type"].as<std::string>() == "Texture2D" || value["Type"].as<std::string>() == "TextureCube" ) };
+                        if ( ( key == "TexturePath" || key == "Asset" || texture ) && entry.second.IsScalar() && !entry.second.as<std::string>().empty() ) {
                             const std::filesystem::path path{ entry.second.as<std::string>() };
                             value[key] = ( path.is_relative() ? directory / path : path ).lexically_normal().string();
                         }
@@ -752,10 +721,10 @@ namespace mikoto::material {
                 }
             } };
             resolve( resolve, graph );
+            graph::ResolveGraphPaths( graph, directory );
             candidate->mGraph.Deserialize( graph );
         }
         mGraph = eastl::move( candidate->mGraph );
-        mAppliedGraphProperties.clear();
         mSettings = candidate->mSettings;
         mColorGradient = candidate->mColorGradient;
         mCloudAuthoring = eastl::move( candidate->mCloudAuthoring );

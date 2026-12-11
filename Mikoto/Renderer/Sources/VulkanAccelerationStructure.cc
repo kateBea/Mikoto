@@ -134,7 +134,7 @@ namespace mikoto::renderer::vulkan {
             triangleGeometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
             triangleGeometry.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
 
-            triangleGeometry.vertexData.deviceAddress = mCreationDescription.mVertices->GetGpuDeviceAddress();
+            triangleGeometry.vertexData.deviceAddress = mCreationDescription.mVertices->GetGpuDeviceAddress() + mCreationDescription.mVertexOffset;
             triangleGeometry.vertexStride = mCreationDescription.mVertexStride;
             triangleGeometry.maxVertex = mCreationDescription.mVertexCount - 1;
 

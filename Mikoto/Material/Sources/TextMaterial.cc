@@ -23,60 +23,30 @@
 
 #include <Filesystem/FileService.hh>
 
+#include <Material/Graph/MaterialPaths.hh>
 #include <Material/TextMaterial.hh>
 
 namespace mikoto::material {
-    auto TextMaterial::ReconstructGraph() -> void {
-        if ( !mGraph.GetNodes().empty() ) {
-            return;
-        }
-        const TextMaterial defaults{};
-        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
-    }
-
-    auto TextMaterial::SynchronizeGraphProperties() -> void {
-        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
-    }
-
     auto TextMaterial::ApplyGraph() -> void {
-        eastl::vector<eastl::string> diagnostics{};
-        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
-            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
-            if ( encoded == mAppliedGraphProperties ) {
-                return;
-            }
-            const auto previous{ SerializeProperties( false ) };
-            try {
-                RestoreProperties( properties );
-            }
-            catch ( ... ) {
-                RestoreProperties( previous );
-                throw;
-            }
-            mAppliedGraphProperties = encoded;
-        } ) ) {
-            eastl::string message{ "Material graph:\n" };
-            for ( const auto& diagnostic: diagnostics ) {
-                message += diagnostic;
-                message += '\n';
-            }
-            MKT_THROW_RUNTIME_ERROR( message );
+        if ( !mGraph.Apply() ) {
+            MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
         }
+
+        // Constants a link sets also become the material's own settings.
         const auto& program{ mGraph.GetProgram() };
         const auto binding{ program.GetBinding() };
-        if ( program.IsConstant( MaterialGraphOutput::eColor ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eColor ) && program.IsConnected( MaterialGraphOutput::eColor ) ) {
             mColor = core::float4{ core::float3{ binding.mColorOpacity }, mColor.a };
         }
     }
 
-    auto TextMaterial::GetGraph() -> MaterialGraph* {
+    auto TextMaterial::GetGraph() -> graph::MaterialGraphState * {
         return &mGraph;
     }
 
-    auto TextMaterial::GetGraph() const -> const MaterialGraph* {
+    auto TextMaterial::GetGraph() const -> const graph::MaterialGraphState * {
         return &mGraph;
     }
-
 
     auto TextMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
@@ -183,6 +153,7 @@ namespace mikoto::material {
         } };
 
         relativize( relativize, root["Material"] );
+        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -267,6 +238,7 @@ namespace mikoto::material {
         } };
 
         resolve( resolve, root["Material"] );
+        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<TextMaterial>::New( root["Name"].as<std::string>( "Material" ).c_str() ) };
@@ -275,7 +247,6 @@ namespace mikoto::material {
 
         mSourcePath = file->GetPath();
         mGraph = eastl::move( value->mGraph );
-        mAppliedGraphProperties.clear();
         mName = eastl::move( value->mName );
         mColor = eastl::move( value->mColor );
         mOpacity = eastl::move( value->mOpacity );
@@ -298,7 +269,7 @@ namespace mikoto::material {
         data["Color"] = WriteColor( GetColor() );
         data["Opacity"] = GetOpacity();
 
-        if ( includeGraph && !mGraph.GetNodes().empty() ) {
+        if ( includeGraph && mGraph.IsAuthored() ) {
             data["Graph"] = mGraph.Serialize();
         }
         return data;

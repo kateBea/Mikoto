@@ -18,10 +18,10 @@
 #pragma once
 
 #include "Base.slang"
+#include "Foliage_Helpers.slang"
 #include "Material_Helpers.slang"
 #include "Memory_Helpers.slang"
 #include "ShadowMap_Helpers.slang"
-#include "Foliage_Helpers.slang"
 
 struct ShadowOpaqueOutput {
     float4 mPosition : SV_Position;
@@ -36,25 +36,31 @@ struct ShadowOpaqueDirectionalOutput {
     nointerpolation uint mFaceFlags : TEXCOORD0;
 };
 
+// clip = ViewProjection_face * foliage( M p ). Directional depth is already the rasterizer's
+// projected z, so this exports no world position, radial-depth metadata or material/coverage
+// attributes.
 ShadowOpaqueDirectionalOutput GetOpaqueDirectionalShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
-    // Directional depth is already the rasterizer's projected z. Export no
-    // world position, radial-depth metadata or material/coverage attributes.
-    MeshGeometryInfo mesh = LoadMeshGeometry( draw.mGeometry, instance );
+    GeometryInstance mesh = LoadDrawInstance( draw.mScene, draw.mInstances, instance );
     float4 world = mul( mesh.mTransform, position );
     world.xyz = DeformFoliagePosition( world.xyz, mesh );
+
     float4x4 viewProjection = LoadBufferValue<float4x4>( draw.mRecords,
         draw.mRecord * sizeof( ShadowRecord ) + draw.mFace * sizeof( float4x4 ) );
+
     ShadowOpaqueDirectionalOutput output;
     output.mPosition = mul( viewProjection, world );
     output.mFaceFlags = mesh.mFaceFlags;
+
     return output;
 }
 
+// Point and spot lights also export the world position and light record: their fragment
+// shader writes the radial distance to the light, divided by its range, as depth.
 ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
     // Position storage and static/cached selection are known before this read.
     // The mesh record supplies only transform, winding and foliage deformation;
     // no member of it determines the address of the preceding position fetch.
-    MeshGeometryInfo mesh = LoadMeshGeometry( draw.mGeometry, instance );
+    GeometryInstance mesh = LoadDrawInstance( draw.mScene, draw.mInstances, instance );
     float4 world = mul( mesh.mTransform, position );
     world.xyz = DeformFoliagePosition( world.xyz, mesh );
 
@@ -67,5 +73,6 @@ ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, Shadow
     output.mLightPositionRange = light.mPositionRange;
     output.mLightType = light.mLightType;
     output.mFaceFlags = mesh.mFaceFlags;
+
     return output;
 }

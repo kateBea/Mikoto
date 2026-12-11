@@ -39,7 +39,7 @@
 
 #include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
@@ -479,18 +479,14 @@ namespace mikoto::material {
         auto ApplySubsurfacePreset( core::u32 preset ) -> void;
         MKT_NODISCARD auto GetSubsurface() const -> const SubsurfaceSettings &;
 
-        auto ReconstructGraph() -> void override;
-        auto SynchronizeGraphProperties() -> void override;
         auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph * override;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph * override;
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
         MKT_NODISCARD auto GetName() const -> const eastl::string & override;
 
         ~SurfaceMaterial() override = default;
 
     private:
-        // Avoid reloading resources when compiling an unchanged feature document.
-        eastl::string mAppliedGraphProperties{};
 
         // YAML is an implementation detail of the ISerializable entry points.
         MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
@@ -500,7 +496,7 @@ namespace mikoto::material {
 
         eastl::string mName{};
         ColorGradientSettings mColorGradient{};
-        SurfaceMaterialGraph mGraph{};
+        graph::MaterialGraphState mGraph{ graph::MaterialDomain::eSurface };
         ShadingModel mShadingModel{};
         SubsurfaceSettings mSubsurface{};
         SurfaceShadingSettings mSurfaceShading{};

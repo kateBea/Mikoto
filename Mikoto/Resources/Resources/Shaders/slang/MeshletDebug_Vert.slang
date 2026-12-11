@@ -21,5 +21,6 @@ MKT_DECLARE_PUSH_CONSTANT( MeshletDebugParameters, parameters );
 [shader( "vertex" )]
 MeshletDebugVertex main( uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID,
     uint firstInstance : SV_StartInstanceLocation ) {
-    return GetMeshletDebugVertex( parameters, vertexId, firstInstance + instanceId );
+    GeometryInstance mesh = LoadDrawInstance( parameters.mScene, parameters.mInstances, firstInstance + instanceId );
+    return GetMeshletDebugVertex( parameters, vertexId, mesh );
 }

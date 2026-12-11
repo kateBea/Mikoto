@@ -24,6 +24,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Rhi/GpuMemory.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
@@ -86,6 +87,13 @@ namespace mikoto::renderer::vulkan {
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
+        // Binds the image into @p block at @p offset instead of a dedicated
+        // allocation. Must be called before Initialize; the block stays alive.
+        auto SetPlacement( rhi::GpuMemoryBlockHandle block, core::usize offset ) -> void;
+
+        // Native creation parameters, available before the image exists.
+        MKT_NODISCARD auto GetImageCreateInfo() const -> VkImageCreateInfo;
+
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
@@ -140,6 +148,10 @@ namespace mikoto::renderer::vulkan {
 
         VkImageAspectFlags mAspectFlags{};
         ImageAllocation mImageAllocation{};
+
+        // Placed (aliased) storage; empty for dedicated allocations.
+        rhi::GpuMemoryBlockHandle mPlacementBlock{};
+        core::usize mPlacementOffset{};
 
         // For every face we keep a list of mips
         // For every mip we keep a view

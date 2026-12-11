@@ -11,60 +11,71 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
 #ifndef MIKOTO_RENDERER_COMPATIBILITY_RENDERER_SELECTION_MODULE_HH
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_SELECTION_MODULE_HH
 
 #include <EASTL/optional.h>
+#include <EASTL/span.h>
+#include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/CommandList.hh>
+#include <Core/Types.hh>
 
-#include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
+#include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Rhi/Texture.hh>
 #include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
 
 namespace mikoto::renderer {
-    class CompatibilityGeometryModule;
-    struct CompatibilityEnvironment;
+    namespace rhi {
+        class IGpuDevice;
+    }
 
-    /** Renders visible entity IDs and the selection mask for editor tools. */
+    class FrameGraph;
+    class CompatibilityEnvironmentModule;
+    class CompatibilityFrameModule;
+    class CompatibilityGeometryModule;
+    struct CompatibilityTargets;
+
+    /** Editor overlays: visible entity IDs ( picking, rectangle selection ) and the selection outline. */
     class CompatibilitySelectionModule {
     public:
-        auto Initialize( rhi::IGpuDevice* device ) -> void;
+        static constexpr eastl::string_view kSelectionPass{ "Compatibility.Selection" };
+        static constexpr eastl::string_view kOutlinePass{ "Compatibility.Outline" };
+
+        struct OutlineSettings {
+            core::float4 mColor{};
+            core::f32 mWidth{};
+            bool mOutputForPreview{};
+        };
+
+        /** Creates the ID targets and registers the ID and outline passes; the outline reads @p display. */
+        auto Register( FrameGraph &graph, CompatibilityTargets &targets, FGTextureHandle display,
+            const CompatibilityGeometryModule &geometry, const CompatibilityEnvironmentModule &environment,
+            const CompatibilityFrameModule &frame ) -> void;
+
+        auto SetDevice( rhi::IGpuDevice *device ) -> void { mDevice = device; }
+        auto SetOutline( const OutlineSettings &settings ) -> void { mOutline = settings; }
+
+        /** The executed graph's ID image, read back on the CPU after submission. */
+        auto SetImage( rhi::TextureHandle image ) -> void;
+
         auto Cancel() -> void;
-        MKT_NODISCARD auto Request( const ReadPixelViewportInfo& viewport, rhi::Extent2D size ) -> bool;
+        MKT_NODISCARD auto Request( const ReadPixelViewportInfo &viewport, rhi::Extent2D size ) -> bool;
+        MKT_NODISCARD auto NeedsIds() const -> bool { return mPending.has_value(); }
+
         /** Returns the completed pick result and clears the pending request. */
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32>;
-        MKT_NODISCARD auto ReadRectangle(
-            const ReadPixelViewportInfo& first,
-            const ReadPixelViewportInfo& last ) const -> eastl::vector<core::u32>;
-        MKT_NODISCARD auto NeedsPass() const -> bool { return mPending.has_value(); }
-        MKT_NODISCARD auto GetImage() const -> const rhi::TextureHandle& { return mImage; }
-
-        auto Record(
-            rhi::ICommandList* commands,
-            rhi::Extent2D size,
-            CompatibilityGeometryModule& geometry,
-            const CompatibilityEnvironment& environment,
-            rhi::IBuffer& frameUniform ) -> void;
-        MKT_NODISCARD auto RecordOutline(
-            rhi::ICommandList* commands,
-            rhi::TextureHandle sceneImage,
-            const core::float4& color, core::f32 width,
-            bool outputForPreview ) -> rhi::TextureHandle;
+        MKT_NODISCARD auto ReadRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32>;
 
     private:
         auto ReadRegion( core::uint2 offset, rhi::Extent2D size, eastl::span<core::uint2> pixels ) const -> bool;
 
-        rhi::IGpuDevice* mDevice{};
+        rhi::IGpuDevice *mDevice{};
         rhi::TextureHandle mImage{};
-        rhi::TextureHandle mDepth{};
-        rhi::TextureHandle mOutlineImage{};
-        CompatibilityFullscreenPass mOutline{};
+        FGPipelineHandle mOutlinePipeline{};
+        OutlineSettings mOutline{};
         eastl::optional<ReadPixelViewportInfo> mPending{};
-        bool mRecorded{};
     };
-}
+}// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_COMPATIBILITY_RENDERER_SELECTION_MODULE_HH

@@ -24,6 +24,7 @@
 
 #include <Assets/Importer.hh>
 #include <Assets/AssetModel.hh>
+#include <Assets/ModelCook.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -45,7 +46,7 @@ namespace mikoto::asset {
         auto ImportModel( const ModelLoadDescription& loadInfo ) -> ModelHandle;
 
     private:
-        auto ConstructModel(ModelDataDescription& data, const ModelLoadDescription &loadInfo  ) -> ModelHandle;
+        auto ConstructModel( CookedModel& model, const ModelLoadDescription& loadInfo ) -> ModelHandle;
 
     private:
         renderer::rhi::IGpuDevice* mDevice{ nullptr };

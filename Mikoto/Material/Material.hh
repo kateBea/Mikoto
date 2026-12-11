@@ -23,7 +23,9 @@
 #include <Core/ReferenceCounted.hh>
 
 namespace mikoto::material {
-    class MaterialGraph;
+    namespace graph {
+        class MaterialGraphState;
+    }
 
     /**
      * @brief Base interface for material resource management.
@@ -39,12 +41,6 @@ namespace mikoto::material {
          */
         virtual auto SetName( eastl::string_view newName ) -> void = 0;
 
-        /** Creates feature nodes from native settings only when no graph is authored.
-         * Reconstruction is lazy and does not change rendering or overwrite saved graphs.
-         */
-        virtual auto ReconstructGraph() -> void = 0;
-        /** Reflects native property edits in reconstructed nodes while preserving graph connections. */
-        virtual auto SynchronizeGraphProperties() -> void = 0;
 
         /** Publishes graph changes for rendering; an invalid graph retains its last valid program.
          * @throws RuntimeException When compilation reports an incomplete or invalid graph.
@@ -54,11 +50,11 @@ namespace mikoto::material {
         /** Retrieves the editable graph owned by this material.
          * @return Borrowed graph; call ApplyGraph after changing its authored values or connections.
          */
-        MKT_NODISCARD virtual auto GetGraph() -> MaterialGraph* = 0;
+        MKT_NODISCARD virtual auto GetGraph() -> graph::MaterialGraphState* = 0;
         /** Retrieves the material's graph and its last compiled program.
          * @return Borrowed graph, valid for the material's lifetime.
          */
-        MKT_NODISCARD virtual auto GetGraph() const -> const MaterialGraph* = 0;
+        MKT_NODISCARD virtual auto GetGraph() const -> const graph::MaterialGraphState* = 0;
 
 
         /**

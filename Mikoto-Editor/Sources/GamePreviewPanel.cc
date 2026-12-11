@@ -19,7 +19,7 @@
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/Utility.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Panels/GamePreviewPanel.hh>
 

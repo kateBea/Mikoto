@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "base/MeshletDebug_Helpers.slang"
+#include "base/GeometryTask_Helpers.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( MeshletDebugParameters, parameters );
 
@@ -20,46 +21,31 @@ struct MeshletDebugPrimitive {
     uint mPrimitiveId : SV_PrimitiveID;
 };
 
-// A task payload selects one surviving meshlet job. Foundation uses the same local
-// remap/micro-index pattern; Mikoto keeps its existing instance culling and deformation.
+// One workgroup per meshlet that survived GeometryTask_Amp. Foundation uses the same local
+// remap/micro-index pattern.
 // https://github.com/lukasino1214/foundation/blob/master/src/graphics/virtual_geometry/tasks/draw_meshlets.slang
 // https://gpuopen.com/learn/mesh_shaders/mesh_shaders-from_vertex_shader_to_mesh_shader/
 [shader( "mesh" )]
 [outputtopology( "triangle" )]
 [numthreads( kMeshletGroupSize, 1, 1 )]
-void main( uint threadId : SV_GroupIndex, uint3 groupId : SV_GroupID,
-    in payload MeshletTaskPayload payload,
-    OutputVertices<MeshletDebugVertex, kMeshletMaxVertices> outputVertices,
-    OutputIndices<uint3, kMeshletMaxTriangles> outputTriangles,
-    OutputPrimitives<MeshletDebugPrimitive, kMeshletMaxTriangles> outputPrimitives ) {
-    uint job = payload.mJobs[groupId.x];
-    uint instanceIndex = parameters.mFirstInstance + job / parameters.mMeshletCount;
-    uint meshletId = parameters.mMeshletOffset + job % parameters.mMeshletCount;
-    DrawIndexedIndirectCommand draw = ( ( BufferReference<DrawIndexedIndirectCommand> )parameters.mDrawCommands )[parameters.mDrawIndex];
-    bool isInstanceVisible = instanceIndex - draw.mFirstInstance < draw.mInstanceCount;
-    MeshletDescription meshlet = {};
-    if ( isInstanceVisible ) {
-        meshlet = ( ( BufferReference<MeshletDescription> )parameters.mMeshlets )[meshletId];
+void main( uint thread : SV_GroupIndex, uint3 group : SV_GroupID, in payload GeometryTaskPayload payload,
+    OutputVertices<MeshletDebugVertex, kMeshletMaxVertices> vertices,
+    OutputIndices<uint3, kMeshletMaxTriangles> triangles,
+    OutputPrimitives<MeshletDebugPrimitive, kMeshletMaxTriangles> primitives ) {
+    GeometryMeshWork work = GetGeometryMeshWork( parameters.mScene, payload, group.x );
+    SetMeshOutputCounts( work.mMeshlet.mVertexCount, work.mMeshlet.mTriangleCount );
+
+    if ( thread < work.mMeshlet.mVertexCount ) {
+        vertices[thread] = GetMeshletDebugVertex( parameters, GetGeometryMeshletVertex( work.mInstance, work.mMeshlet, thread ), work.mInstance );
     }
 
-    // D3D12 requires one SetMeshOutputCounts call, even on disjoint branches.
-    SetMeshOutputCounts( meshlet.mVertexCount, meshlet.mTriangleCount );
+    // Threads stride over triangles independently of vertex emission. Packed local
+    // indices address this workgroup's output vertices, not the global arena.
+    for ( uint triangle = thread; triangle < work.mMeshlet.mTriangleCount; triangle += kMeshletGroupSize ) {
+        MeshletTriangle source = GetGeometryMeshletTriangle( work.mInstance, work.mMeshlet, triangle );
+        triangles[triangle] = UnpackGeometryMeshletTriangle( source );
 
-    if ( threadId < meshlet.mVertexCount ) {
-        uint vertexIndex = ( ( BufferReference<uint> )parameters.mMeshletVertices )[meshlet.mVertexOffset + threadId];
-        outputVertices[threadId] = GetMeshletDebugVertex( parameters, vertexIndex, instanceIndex );
-    }
-
-    // Threads stride over triangles independently of vertex emission. Packed
-    // local indices address this workgroup's output vertices, not the global arena.
-    for ( uint triangle = threadId; triangle < meshlet.mTriangleCount; triangle += kMeshletGroupSize ) {
-        MeshletTriangle record = ( ( BufferReference<MeshletTriangle> )parameters.mMeshletTriangles )[meshlet.mTriangleOffset + triangle];
-        uint packedIndices = record.mVertexIndices;
-
-        outputTriangles[triangle] = uint3( packedIndices & kMeshletIndexMask,
-            ( packedIndices >> kMeshletIndexBits ) & kMeshletIndexMask,
-            ( packedIndices >> ( kMeshletIndexBits * 2 ) ) & kMeshletIndexMask );
-
-        outputPrimitives[triangle].mPrimitiveId = record.mOriginalTriangle;
+        // The original triangle, so the colour lookup matches the vertex path.
+        primitives[triangle].mPrimitiveId = source.mOriginalTriangle;
     }
 }

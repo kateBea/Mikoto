@@ -14,9 +14,6 @@
 
 #include <EASTL/array.h>
 
-#include <slang.h>
-#include <slang-com-ptr.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Platform.hh>
@@ -52,7 +49,7 @@ namespace mikoto::renderer::d3d12 {
     using namespace mikoto::renderer::rhi;
 
     Shader::Shader( const rhi::ShaderModuleCreateDescription& desc )
-        : mEntryPoint{ desc.mEntryPoint }, mStage{ desc.mType }, mLanguage{ desc.mLanguage }, mModulePath{ desc.mModulePath }, mModuleName{ desc.mModuleName } {
+        : mEntryPoint{ desc.mEntryPoint }, mStage{ desc.mType }, mLanguage{ desc.mLanguage }, mSourceName{ desc.mSourceName } {
         MKT_BEGIN_PROFILER();
         if ( mLanguage == ShaderLanguage::eDXIL ) {
             Microsoft::WRL::ComPtr<IDxcUtils> utils{};
@@ -110,9 +107,6 @@ namespace mikoto::renderer::d3d12 {
         MKT_BEGIN_PROFILER_NAMED();
 
         switch ( mLanguage ) {
-            case renderer::rhi::ShaderLanguage::eSlang:
-                PrepareForSlang();
-                break;
             case renderer::rhi::ShaderLanguage::eHLSL:
                 PrepareForHlsl();
                 break;
@@ -124,67 +118,14 @@ namespace mikoto::renderer::d3d12 {
         }
 
         if ( !mIsAllocated ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "D3D12 shader '{}' failed to initialize (entry point '{}').", mModulePath, mEntryPoint ).c_str() );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "D3D12 shader '{}' failed to initialize (entry point '{}').", mSourceName, mEntryPoint ).c_str() );
         }
-    }
-
-    auto Shader::PrepareForSlang() -> void {
-        MKT_BEGIN_PROFILER();
-
-        // Slang produces HLSL; release its session before invoking DXC.
-        // https://docs.shader-slang.org/en/latest/compilation-api.html
-        {
-            auto lease{ RenderSystem::Get().AcquireSlangSession() };
-            auto* session{ lease.GetSession( mStage ) };
-            Slang::ComPtr<slang::IModule> module{};
-            Slang::ComPtr<slang::IComponentType> program{};
-            Slang::ComPtr<slang::IBlob> diagnostics{};
-
-            module = session->loadModuleFromSource( mModuleName.c_str(), mModulePath.c_str(), nullptr, diagnostics.writeRef() );
-
-            if ( !module ) {
-                MKT_THROW_RUNTIME_ERROR( diagnostics ? static_cast<const char*>( diagnostics->getBufferPointer() ) : "Cannot load D3D12 shader module." );
-            }
-
-            // Compose only the requested entry point and stage.
-            Slang::ComPtr<slang::IEntryPoint> entryPoint{};
-            SlangResult res{ module->findEntryPointByName( mEntryPoint.c_str(), entryPoint.writeRef() ) };
-
-            if ( !SLANG_SUCCEEDED( res ) || !entryPoint ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot find D3D12 shader entry point." );
-            }
-
-            const eastl::array<slang::IComponentType*, 2> components{ module.get(), entryPoint.get() };
-            SlangResult compositeResult{ session->createCompositeComponentType(
-                components.data(),
-                core::as<SlangInt>( components.size() ),
-                program.writeRef(), diagnostics.writeRef() ) };
-
-            if ( !SLANG_SUCCEEDED( compositeResult ) || !program ) {
-                MKT_THROW_RUNTIME_ERROR( diagnostics ? static_cast<const char*>( diagnostics->getBufferPointer() ) : "Cannot compose D3D12 shader program." );
-            }
-
-            // The D3D12 Slang target emits HLSL for the backend's DXC policy.
-            Slang::ComPtr<slang::IBlob> code{};
-            SlangResult getEntryPointCodeResult{ program->getEntryPointCode(
-                0,// entry index
-                0,// target index
-                code.writeRef(), diagnostics.writeRef() ) };
-
-            if ( !SLANG_SUCCEEDED( getEntryPointCodeResult ) || !code ) {
-                MKT_THROW_RUNTIME_ERROR( diagnostics ? static_cast<const char*>( diagnostics->getBufferPointer() ) : "Cannot emit D3D12 shader HLSL." );
-            }
-
-            mSource.assign( static_cast<const char*>( code->getBufferPointer() ), code->getBufferSize() );
-        }
-
-        PrepareForHlsl();
     }
 
     auto Shader::PrepareForDxIL() -> void {
         MKT_BEGIN_PROFILER();
 
-        // Cached DXIL is ready for pipeline creation and never enters Slang/DXC.
+        // Cached DXIL is ready for pipeline creation and never enters DXC.
         // https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_shader_bytecode
         mIsAllocated = mBytecode && mBytecode->GetBufferSize() != 0;
     }
@@ -195,7 +136,7 @@ namespace mikoto::renderer::d3d12 {
         Context* ctx{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() ) };
         auto description{ ShaderCompileDescription{}
             .SetSource( mSource )
-            .SetSourceName( mModuleName )
+            .SetSourceName( mSourceName )
             .SetEntryPoint( mEntryPoint )
             .SetProfile( mStage )
 #if !defined( NDEBUG )
@@ -218,7 +159,7 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Shader::GetSourceName() const -> eastl::string_view {
-        return mModulePath;
+        return mSourceName;
     }
 }
 #endif

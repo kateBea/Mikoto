@@ -14,8 +14,9 @@
 
 #include <ranges>
 
+#include <EASTL/heap.h>
 #include <EASTL/utility.h>
-#include <EASTL/queue.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -232,28 +233,41 @@ namespace mikoto::renderer {
 
         MKT_BEGIN_PROFILER();
 
-        // TopoSort Kahn's Topological Sort
-        eastl::queue<eastl::string> q{};
-        ankerl::unordered_dense::map<eastl::string, core::u32> inDegrees{};
+        // Kahn's topological sort. Ready passes form a min-heap of registration
+        // indices, so ties follow registration order rather than hash-map order,
+        // and each module's pass chain stays contiguous (see BuildFramePassOrder).
         auto& passesMap{ mNodeControl->mNodes };
+        const auto& passOrder{ mNodeControl->mPassOrder };
 
-        for ( const auto& pass: passesMap | std::views::values ) {
-            inDegrees[pass.mName] = passesMap.at( pass.mName ).mInDegree;
+        ankerl::unordered_dense::map<eastl::string, core::u32> inDegrees{};
+        ankerl::unordered_dense::map<eastl::string, core::usize> registration{};
+        eastl::vector<core::usize> ready{};
+        const auto readyOrder{ []( core::usize left, core::usize right ) {
+            return left > right;
+        } };
 
-            if ( inDegrees[pass.mName] == 0 ) {
-                q.push( pass.mName );// no dependencies -> ready immediately
+        for ( core::usize index{}; index < passOrder.size(); ++index ) {
+            const auto& name{ passOrder[index] };
+            registration[name] = index;
+            inDegrees[name] = passesMap.at( name ).mInDegree;
+
+            if ( inDegrees[name] == 0 ) {
+                ready.push_back( index );
+                eastl::push_heap( ready.begin(), ready.end(), readyOrder );
             }
         }
 
-        while ( !q.empty() ) {
-            eastl::string cur{ q.front() };
-            q.pop();
+        while ( !ready.empty() ) {
+            eastl::pop_heap( ready.begin(), ready.end(), readyOrder );
+            const auto& current{ passOrder[ready.back()] };
+            ready.pop_back();
 
-            mExecutionPlan->mSortedPasses.push_back( cur );
+            mExecutionPlan->mSortedPasses.push_back( current );
 
-            for ( const auto& succ: passesMap.at( cur ).mSuccessors ) {
-                if ( --inDegrees[succ] == 0 ) {// all successors dependencies are done?
-                    q.push( succ );            // successor is now ready
+            for ( const auto& successor: passesMap.at( current ).mSuccessors ) {
+                if ( --inDegrees[successor] == 0 ) {
+                    ready.push_back( registration.at( successor ) );
+                    eastl::push_heap( ready.begin(), ready.end(), readyOrder );
                 }
             }
         }

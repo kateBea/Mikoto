@@ -127,7 +127,7 @@ namespace mikoto::renderer::d3d12 {
             mGeometryDescription.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;
 
             auto& triangleGeometry{ mGeometryDescription.Triangles };
-            triangleGeometry.VertexBuffer.StartAddress = mCreationDescription.mVertices->GetGpuDeviceAddress();
+            triangleGeometry.VertexBuffer.StartAddress = mCreationDescription.mVertices->GetGpuDeviceAddress() + mCreationDescription.mVertexOffset;
             triangleGeometry.VertexBuffer.StrideInBytes = mCreationDescription.mVertexStride;
             triangleGeometry.VertexCount = mCreationDescription.mVertexCount;
             triangleGeometry.IndexFormat = DXGI_FORMAT_R32_UINT;

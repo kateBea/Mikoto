@@ -21,6 +21,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 
+#include <Filesystem/FileService.hh>
+
 #include <Assets/AssetParticleEffect.hh>
 #include <Assets/AssetRegistryService.hh>
 
@@ -103,7 +105,7 @@ namespace mikoto::asset {
                     path = effectFile.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() / path;
                 }
 
-                const auto asset{ AssetRegistryService::Get()->LoadAsset<Material>( filesystem::Path{ path.lexically_normal() } ) };
+                const auto asset{ AssetRegistryService::Get()->LoadNow<Material>( filesystem::Path{ path.lexically_normal() } ).Get() };
                 const auto material{ asset ? asset->GetResource() : material::MaterialHandle{} };
 
                 if ( !dynamic_cast<const material::ParticleMaterial*>( material.GetPtr() ) ) {
@@ -126,5 +128,26 @@ namespace mikoto::asset {
     auto ParticleEffect::GetResidentMemoryUsage() const -> AssetMemoryUsage {
         return { sizeof( *this ) + mEmitters.capacity() * sizeof( renderer::ParticleEmitterHandle ) +
             mEmitters.size() * sizeof( renderer::ParticleEmitter ), 0 };
+    }
+
+    auto ParticleEffect::Save( const filesystem::Path& path ) const -> void {
+        MKT_BEGIN_PROFILER();
+
+        YAML::Emitter out{};
+        out << YAML::BeginMap << YAML::Key << "ParticleEffect" << YAML::Value;
+        Serialize( out, path );
+        out << YAML::EndMap;
+
+        if ( !out.good() ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot serialize particle effect." );
+        }
+
+        auto file{ filesystem::FileService::Get()->CreateNewFile( path ) };
+
+        if ( !file ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot open particle effect file for writing." );
+        }
+
+        file->Write( eastl::string_view{ out.c_str(), out.size() } );
     }
 }// namespace mikoto::asset

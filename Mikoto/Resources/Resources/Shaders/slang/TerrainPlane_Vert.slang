@@ -15,6 +15,6 @@
 #include "base/TerrainVertex_Helpers.slang"
 
 [shader( "vertex" )]
-TerrainVaryings main( uint vertexID : SV_VertexID ) {
-    return GetTerrainVertex( vertexID );
+TerrainVaryings main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
+    return GetTerrainVertex( vertexID, instanceID );
 }

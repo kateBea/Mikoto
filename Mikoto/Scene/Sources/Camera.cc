@@ -47,6 +47,14 @@ namespace mikoto::scene {
         return mAutoExposureRevision;
     }
 
+    auto Camera::SetLook( const CameraLook &look ) -> void {
+        mLook = look;
+    }
+
+    auto Camera::GetLook() const -> const CameraLook & {
+        return mLook;
+    }
+
 
 
     auto Camera::SetClipPlanes( core::f32 nearPlane, core::f32 farPlane ) -> void {

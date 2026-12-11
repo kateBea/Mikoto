@@ -23,7 +23,7 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
@@ -59,22 +59,22 @@ namespace mikoto::renderer {
 
         // Export a sampled-ready image for ImGui or another view's material.
         // Presentation copies restore this layout, keeping graph history valid.
-        graph.RegisterPass(
-            "ResourceTransition",
-            FGPassType::eGraphics,
-            [rayTracingConsumers]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                const auto& presentData{ blackboard.Get<PresentationPassData>() };
+        {
+            const auto& presentData{ graph.GetData<PresentationPassData>() };
 
-                builder.UseResource( presentData.mColorImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( presentData.mColorImage, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            auto task{ FGTask::Raster( "ResourceTransition" ) };
 
-                if ( rayTracingConsumers ) {
-                    builder.UseResource( presentData.mColorImage, FGPipelineStage::eRayTracingShader, FGResourceAccess::eRead );
-                }
-            },
-            []( CommandContext&, core::Blackboard& ) {
+            task.Reads( presentData.mColorImage )
+                .Reads( FGPipelineStage::eComputeShader, presentData.mColorImage );
+
+            if ( rayTracingConsumers ) {
+                task.Reads( FGPipelineStage::eRayTracingShader, presentData.mColorImage );
+            }
+
+            graph.AddTask( task.Executes( []( RasterContext&, core::Blackboard& ) {
                 // Nothing
-            } );
+            } ) );
+        }
     }
 
     auto PresentationModule::GetTargetImage( const core::Blackboard& b ) -> FGTextureHandle {
@@ -213,7 +213,7 @@ namespace mikoto::renderer {
             .PushShader( "SSAODebug_Frag.slang", FGStageType::ePixel ) ) };
 
         FGPipelineHandle reconstructionDebugPipeline{};
-        if ( const auto *rays{ graph.GetBlackBoard().TryGet<RayTracingInfo>() };
+        if ( const auto *rays{ graph.GetBlackboard().TryGet<RayTracingInfo>() };
              rays && rays->mReconstruction.mNoisyColor.mHandle ) {
             reconstructionDebugPipeline = graph.Create( FGPipelineDescription{}
                 .SetName( "DLSS_InputPreviewPipeline" )
@@ -228,91 +228,86 @@ namespace mikoto::renderer {
                 .PushShader( "DlssDebug_Frag.slang", FGStageType::ePixel ) );
         }
 
-        graph.RegisterPass(
-            "FinalImage_Resolve",
-            FGPassType::eGraphics,
-            [source]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                // NRD alone provides a validation attachment. Declare its read
-                // when allocated; readiness is updated later during filtering.
-                if ( const auto *denoiser{ blackboard.TryGet<DenoiserModuleInfo>() };
-                     denoiser && denoiser->mValidation.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-                    builder.UseResource( denoiser->mValidation, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
+        {
+            const auto &presentData{ graph.GetData<PresentationPassData>() };
+            const auto *rays{ graph.TryGetData<RayTracingInfo>() };
 
-                if ( const auto *rays{ blackboard.TryGet<RayTracingInfo>() } ) {
-                    for ( auto texture: rays->mReconstruction.GetTextures() ) {
-                        if ( texture.mHandle ) {
-                            builder.UseResource( texture, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        }
+            auto task{ FGTask::Raster( "FinalImage_Resolve" ) };
+
+            // NRD alone provides a validation attachment. Declare its read
+            // when allocated; readiness is updated later during filtering.
+            if ( const auto *denoiser{ graph.TryGetData<DenoiserModuleInfo>() };
+                 denoiser && denoiser->mValidation.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+                task.Reads( denoiser->mValidation );
+            }
+
+            if ( rays ) {
+                for ( auto texture: rays->mReconstruction.GetTextures() ) {
+                    if ( texture.mHandle ) {
+                        task.Reads( texture );
                     }
                 }
-                if ( source.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-                    builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    if ( blackboard.Contains<RayTracingInfo>() ) {
-                        builder.UseResource( blackboard.Get<RayTracingInfo>().mAmbientOcclusion, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                    builder.UseResource( blackboard.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                    return;
+            }
+
+            if ( source.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+                task.Reads( source );
+
+                if ( rays ) {
+                    task.Reads( rays->mAmbientOcclusion );
                 }
+            }
+            else {
                 // Declare all selectable sources up front. Output selection
                 // can then change without rebuilding the graph, while each
                 // source still receives the required read synchronization.
-                const auto& wireframeData{ blackboard.Get<WireframeData>() };
-                const auto& presentData{ blackboard.Get<PresentationPassData>() };
-                const auto& prePassData{ blackboard.Get<PrepassModuleInfo>() };
-                const auto& shadingPassData{ blackboard.Get<GeomShadingModuleInfo>() };
-                const auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
+                const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
+                const auto &shadingPassData{ graph.GetData<GeomShadingModuleInfo>() };
+                const auto &displayEffectsData{ graph.GetData<DisplayEffectsModuleInfo>() };
+                const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
 
-                const auto AddPresentImage{ [&]( FGTextureHandle handle ) {
-                    if ( handle.mHandle == FGResourceManager::kInvalidResourceHandle ) {
-                        return;
+                const FGTextureHandle sources[]{
+                    prePassData.mGBufferPositionTarget,
+                    prePassData.mGBufferNormalTarget,
+                    prePassData.mGBufferColorTarget,
+                    prePassData.mGBufferEmissiveTarget,
+
+                    displayEffectsData.mChromaAbRenderTarget,
+                    displayEffectsData.mVignetteCompositeTarget,
+                    postProcessData.mScreenSpaceAoTarget,
+
+                    graph.GetData<WireframeData>().mColorImage,
+                    graph.GetData<OverdrawDebugViewData>().mColorImage,
+                    graph.GetData<MeshletDebugViewData>().mColorImage,
+
+                    shadingPassData.mTonemapColor,
+                    shadingPassData.mColorImage,
+
+                    postProcessData.mBeforeToneMapping.mColorImage,
+                    postProcessData.mAfterToneMapping.mColorImage,
+
+                    prePassData.mDepthPrepassColorTarget,
+                    rays ? rays->mAmbientOcclusion : FGTextureHandle{},
+                    prePassData.mPrepassDepthTarget,
+                };
+
+                for ( const auto handle: sources ) {
+                    if ( handle.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+                        task.Reads( handle );
                     }
-
-                    builder.UseResource( handle, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                } };
-
-                AddPresentImage( prePassData.mGBufferPositionTarget );
-                AddPresentImage( prePassData.mGBufferNormalTarget );
-                AddPresentImage( prePassData.mGBufferColorTarget );
-                AddPresentImage( prePassData.mGBufferEmissiveTarget );
-
-                AddPresentImage( displayEffectsData.mChromaAbRenderTarget );
-                AddPresentImage( displayEffectsData.mVignetteCompositeTarget );
-                AddPresentImage( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget );
-
-                AddPresentImage( wireframeData.mColorImage );
-                AddPresentImage( blackboard.Get<OverdrawDebugViewData>().mColorImage );
-                const auto meshletImage{ blackboard.Get<MeshletDebugViewData>().mColorImage };
-
-                if ( meshletImage.mHandle ) {
-                    AddPresentImage( meshletImage );
-                }
-
-                AddPresentImage( shadingPassData.mTonemapColor );
-                AddPresentImage( shadingPassData.mColorImage );
-
-                const auto& postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
-                AddPresentImage( postProcessData.mBeforeToneMapping.mColorImage );
-                AddPresentImage( postProcessData.mAfterToneMapping.mColorImage );
-
-                AddPresentImage( prePassData.mDepthPrepassColorTarget );
-
-                if ( blackboard.Contains<RayTracingInfo>() ) {
-                    AddPresentImage( blackboard.Get<RayTracingInfo>().mAmbientOcclusion );
                 }
 
                 // Debug presentation reads the culling result on the GPU. Declare
                 // its compute-to-fragment dependency even though the heatmap
                 // pipeline is selected only when that output is requested.
-                AddPresentImage( prePassData.mPrepassDepthTarget );
-                builder.UseResource( prePassData.mClusterBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                task.Reads( prePassData.mClusterBuffer )
+                    .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+            }
 
-                builder.UseResource( presentData.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, source, ssaoDebugPipeline, reconstructionDebugPipeline]( CommandContext& ctx, core::Blackboard& b ) {
+            task.ColorAttachment( presentData.mColorImage );
+
+            graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, reconstructionDebugPipeline]( RasterContext& ctx, core::Blackboard& b ) {
                 const auto& presentData{ b.Get<PresentationPassData>() };
-                const auto& geometryData{ b.Get<GeometryCullModuleInfo>() };
+                const auto& geometryData{ b.Get<GeometrySceneInfo>() };
 
                 const bool fixedSource{ source.mHandle != FGResourceManager::kInvalidResourceHandle };
                 const bool heatmap{ !fixedSource && ( mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ||
@@ -330,11 +325,11 @@ namespace mikoto::renderer {
                         core::u32 mSampler{};
                         core::u32 mMode{};
                     } parameters{
-                        .mTexture = ctx.PushSRV( GetTargetImage( b ) ),
-                        .mSampler = ctx.PushSampler( geometryData.mBasicSampler ),
+                        .mTexture = ctx.GetSRV( GetTargetImage( b ) ),
+                        .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
                         .mMode = static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eDlssNoisyColor ),
                     };
-                    ctx.PushConstants( parameters );
+                    ctx.SetParameters( parameters );
                 }
                 else if ( heatmap ) {
                     const auto& prepass{ b.Get<PrepassModuleInfo>() };
@@ -349,27 +344,27 @@ namespace mikoto::renderer {
                         core::u32 mMode{};
                         core::f32 mOpacity{ 0.55f };
                     } params{
-                        .mClusters = ctx.GetDeviceBufferAddress( prepass.mClusterBuffer ),
-                        .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                        .mClusters = ctx.GetAddress( prepass.mClusterBuffer ),
+                        .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                         .mGridSize = prepass.mGridSize,
-                        .mSceneTexture = ctx.PushSRV( GetTargetImage( b ) ),
-                        .mDepthTexture = ctx.PushSRV( prepass.mPrepassDepthTarget ),
-                        .mSampler = ctx.PushSampler( geometryData.mBasicSampler ),
+                        .mSceneTexture = ctx.GetSRV( GetTargetImage( b ) ),
+                        .mDepthTexture = ctx.GetSRV( prepass.mPrepassDepthTarget ),
+                        .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
                         .mClusterCount = prepass.mClusterCount,
                         .mMode = static_cast<core::u32>( mPresentTarget == FinalImageType::eClusterGrid ? ClusterVisualizationMode::eGrid :
                             mPresentTarget == FinalImageType::eClusterHeatmapOverlay ? ClusterVisualizationMode::eOverlay : ClusterVisualizationMode::eHeatmap )
                     };
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                 }
                 else {
                     struct DrawParams {
                         core::u32 mTextureIndex{};
                         core::u32 mSamplerIndex{};
                     } params{
-                        .mTextureIndex = ctx.PushSRV( fixedSource && !rayAoDebug && !denoiserDebug && !reconstructionTarget ? source : GetTargetImage( b ) ),
-                        .mSamplerIndex = ctx.PushSampler( geometryData.mBasicSampler )
+                        .mTextureIndex = ctx.GetSRV( fixedSource && !rayAoDebug && !denoiserDebug && !reconstructionTarget ? source : GetTargetImage( b ) ),
+                        .mSamplerIndex = ctx.GetSampler( geometryData.mBasicSampler )
                     };
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                 }
 
                 const auto dimensions{ InferDimensions( mResolution ) };
@@ -379,7 +374,7 @@ namespace mikoto::renderer {
                     .AddRenderTarget( presentData.mColorImage, renderer::rhi::Color{ .0f }, renderer::rhi::LoadOp::eClear ) };
                 ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                     .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
                 // Debug views select their own fragment shaders within the existing presentation draw.
@@ -395,11 +390,12 @@ namespace mikoto::renderer {
                     pipeline = ssaoDebugPipeline;
                 }
 
-                ctx.BindPipeline( pipeline );
+                ctx.Bind( pipeline );
                 ctx.Draw( 3 );
 
                 ctx.EndRender();
-            } );
+            } ) );
+        }
 
 
     }

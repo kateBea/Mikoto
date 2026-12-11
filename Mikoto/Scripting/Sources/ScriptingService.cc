@@ -25,6 +25,7 @@
 #include <Scene/World.hh>
 #endif
 
+#include <Scripting/ScriptWorldSystem.hh>
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Dotnet/DotnetScriptingService.hh>
 
@@ -58,6 +59,8 @@ namespace mikoto::scripting {
         mDotnetService->Initialize();
         mNativeService->Initialize();
 
+        ScriptWorldSystem::Register();
+
         mIsInitialized = true;
     }
 
@@ -69,6 +72,8 @@ namespace mikoto::scripting {
         }
 
         MKT_CORE_LOGGER_INFO( "Shutting down ScriptingService..." );
+
+        ScriptWorldSystem::Unregister();
 
         if ( mNativeService ) {
             mNativeService->Shutdown();
@@ -109,14 +114,6 @@ namespace mikoto::scripting {
         if ( mNativeService ) {
             mNativeService->Update( timeStep );
         }
-
-#if MIKOTO_MODULE_PHYSICS
-        if ( auto *physics{ physics::PhysicSystem::GetPtr() } ) {
-            if ( auto *scene{ physics->GetSimulationTarget() } ) {
-                scene->DispatchPhysicsEvents();
-            }
-        }
-#endif
     }
 
     auto ScriptingService::CreateScript( ScriptLanguage language, const filesystem::Path& path ) -> bool {

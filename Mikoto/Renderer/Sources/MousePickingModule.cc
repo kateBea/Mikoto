@@ -31,7 +31,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 
@@ -111,6 +111,10 @@ namespace mikoto::renderer {
         mQueuedPick = pixel;
         mPickResult.reset();
         return true;
+    }
+
+    auto MousePickingModule::SetContinuousRendering( bool enabled ) -> void {
+        mRendersContinuously = enabled;
     }
 
     auto MousePickingModule::GetPickResult() -> eastl::optional<core::u32> {
@@ -235,61 +239,53 @@ namespace mikoto::renderer {
             .PushShader( "MousePick_Frag.slang", FGStageType::ePixel ) };
         info.mPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass(
-            "ObjectSelection_Render",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
-                const auto &mousePickingData{ blackboard.Get<MousePickingModuleInfo>() };
-                const auto &geometryData{ blackboard.Get<GeometryCullModuleInfo>() };
+        {
+            const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
+            const auto &mousePickingData{ graph.GetData<MousePickingModuleInfo>() };
+            const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-                builder.UseResource( cameraData.mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            auto task{ FGTask::Raster( "ObjectSelection_Render" ) };
 
-                builder.UseResource( geometryData.mGeometryBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            task.Reads( FGPipelineStage::eVertexShader, cameraData.mCameraData )
+                .Reads( scene.mMaterialBuffer );
 
-                builder.UseResource( geometryData.mAttributeBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            // Vertex path only: the final stream keeps vertex lists for every class.
+            UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
 
-                builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+            task.DepthAttachment( mousePickingData.mDepthImage );
 
-                if ( geometryData.mIndirectCountBuffer.mHandle ) {
-                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
+            task.ColorAttachment( mousePickingData.mColorImage );
+
+            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
+                // The ID image is consumed by the readback below, which copies it on
+                // the frame a pick is queued, and by the texture-drop hover overlay.
+                // Redrawing the whole scene on every other frame cost as much as the
+                // main depth prepass. The pick condition matches the readback's, so a
+                // copy never reads an image that was not drawn this frame.
+                const bool pickThisFrame{ mQueuedPick && !mIsReadbackInFlight };
+
+                if ( !pickThisFrame && !mRendersContinuously ) {
+                    return;
                 }
-                else {
-                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
 
-                builder.UseResource( mousePickingData.mDepthImage, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-
-                builder.UseResource( mousePickingData.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
                 const auto &mousePickingData{ b.Get<MousePickingModuleInfo>() };
                 const auto &cameraPassData{ b.Get<CameraModuleInfo>() };
-                const auto &geometryData{ b.Get<GeometryCullModuleInfo>() };
+                const auto &scene{ b.Get<GeometrySceneInfo>() };
+                const auto &view{ b.Get<GeometryViewInfo>() };
 
+                // Matches MousePick_Vert DrawParams.
                 struct DrawParams {
-                    SPointer mGeometryBuffer{};
-                    SPointer mSkinningBuffer{};
-                    SPointer mAttributes{};
+                    SPointer mScene{};
+                    SPointer mInstances{};
 
                     SPointer mCameraBuffer{};
                     SPointer mMaterialsBuffer{};
                     core::u32 mBasicSamplerID{};
                 } params{
-                    .mGeometryBuffer = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
-                    .mSkinningBuffer = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
-
-                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
-                    .mCameraBuffer = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData ),
-                    .mMaterialsBuffer = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
-                    .mBasicSamplerID = ctx.PushSampler( geometryData.mMaterialSampler )
+                    .mCameraBuffer = ctx.GetAddress( cameraPassData.mCameraData ),
+                    .mMaterialsBuffer = ctx.GetAddress( scene.mMaterialBuffer ),
+                    .mBasicSamplerID = ctx.GetSampler( scene.mMaterialSampler )
                 };
-
-                ctx.PushConstants( params );
 
                 const auto dimensions{ InferDimensions( mResolution ) };
 
@@ -299,69 +295,66 @@ namespace mikoto::renderer {
                     .AddRenderTarget( mousePickingData.mColorImage, renderer::rhi::Color{ 0.f }, renderer::rhi::LoadOp::eClear ) };
                 ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-                ctx.BindPipeline( mousePickingData.mPipeline );
+                const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
 
-                ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                    .SetIndexBuffer( geometryData.mIndexBuffer )
-                    .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                    .SetCountBuffer( geometryData.mIndirectCountBuffer )
-                    .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
-                    .SetDrawCount( geometryData.mDrawCount ) );
-
-                ctx.EndRender();
-            } );
-
-        // Maybe change this to compute
-        graph.RegisterPass(
-            "ObjectSelection_Readback",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &mousePicking{ blackboard.Get<MousePickingModuleInfo>() };
-
-                builder.UseResource( mousePicking.mReadBackBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( mousePicking.mColorImage, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-            },
-            [this, &graph]( CommandContext &ctx, core::Blackboard &b ) {
-                if ( !mQueuedPick || mIsReadbackInFlight ) {
-                    return;
+                for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                    RecordGeometryClass( ctx, scene, view, addresses, GeometryStream::eFinal, geometryClass,
+                        GeometryPipelines{ .mVertex = mousePickingData.mPipeline }, params );
                 }
 
-                const auto pixel{ *mQueuedPick };
-                const auto revision{ GetRevision() };
-                const auto generation{ mReadbackGeneration };
-                const auto &data{ b.Get<MousePickingModuleInfo>() };
+                ctx.EndRender();
+            } ) );
+        }
 
-                mQueuedPick.reset();
-                mIsReadbackInFlight = true;
+        // Maybe change this to compute
+        {
+            const auto &mousePicking{ graph.GetData<MousePickingModuleInfo>() };
 
-                ctx.Copy( data.mReadBackBuffer, data.mColorImage );
+            graph.AddTask( FGTask::Transfer( "ObjectSelection_Readback" )
+                .CopyDestination( mousePicking.mReadBackBuffer )
+                .CopySource( mousePicking.mColorImage )
+                .Executes( [this, &graph]( TransferContext &ctx, core::Blackboard &b ) {
+                    if ( !mQueuedPick || mIsReadbackInFlight ) {
+                        return;
+                    }
 
-                // Register only after recording a copy. This is an asynchronous operation
-                // we do not know when the above copy will be done for us to memcpy back.
-                graph.RegisterReadback(
-                    [this, pixel, revision, generation]( core::Blackboard &blackboard, const FGResourceManager &manager ) {
-                        // An old completion must never publish into, or release,
-                        // a newer graph's selection buffer.
-                        if ( generation != mReadbackGeneration ) {
-                            return;
-                        }
+                    const auto pixel{ *mQueuedPick };
+                    const auto revision{ GetRevision() };
+                    const auto generation{ mReadbackGeneration };
+                    const auto &data{ b.Get<MousePickingModuleInfo>() };
 
-                        const auto &data{ blackboard.Get<MousePickingModuleInfo>() };
+                    mQueuedPick.reset();
+                    mIsReadbackInFlight = true;
 
-                        if ( const void *address{ manager.GetBufferMappedAddress( data.mReadBackBuffer ) } ) {
-                            if ( IsRevision( revision ) ) {
-                                std::memcpy( mData.data(), address, mData.size() * MKT_SIZEOF( core::u32 ) );
+                    ctx.CopyTextureToBuffer( data.mColorImage, data.mReadBackBuffer );
 
-                                mIsReadbackDone = true;
-                                mPickResult = ReadPixel( pixel.mX, pixel.mY );
+                    // Register only after recording a copy. This is an asynchronous operation
+                    // we do not know when the above copy will be done for us to memcpy back.
+                    graph.RegisterReadback(
+                        [this, pixel, revision, generation]( core::Blackboard &blackboard, const FGResourceManager &manager ) {
+                            // An old completion must never publish into, or release,
+                            // a newer graph's selection buffer.
+                            if ( generation != mReadbackGeneration ) {
+                                return;
                             }
-                        }
 
-                        mIsReadbackInFlight = false;
-                    } );
-            } );
+                            const auto &data{ blackboard.Get<MousePickingModuleInfo>() };
+
+                            if ( const void *address{ manager.GetBufferMappedAddress( data.mReadBackBuffer ) } ) {
+                                if ( IsRevision( revision ) ) {
+                                    std::memcpy( mData.data(), address, mData.size() * MKT_SIZEOF( core::u32 ) );
+
+                                    mIsReadbackDone = true;
+                                    mPickResult = ReadPixel( pixel.mX, pixel.mY );
+                                }
+                            }
+
+                            mIsReadbackInFlight = false;
+                        } );
+                } ) );
+        }
     }
 }// namespace mikoto::renderer

@@ -12,25 +12,34 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Sample analytical lights, emissive geometry and the environment. Multiple-importance weights
-// combine light sampling with paths that encounter emitters through BSDF sampling.
+// Next-event estimation: sample analytic lights, emissive triangles and the
+// environment, and weight them against BSDF-sampled paths that hit the same
+// emitters with multiple importance sampling.
+//
+// Light selection is one discrete distribution over
+//   [ analytic lights..., emissive group, environment ]
+// whose probabilities enter both the light-sampling estimate and the reverse
+// pdf used when a BSDF path hits an emitter.
+//
+// Ref: https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
 
 #pragma once
 
 #include "PunctualLighting_Helpers.slang"
 
-// Both BSDF and light sampling can generate the same path. The power heuristic
-// combines their contributions while preserving each strategy's PDF.
-// Balance two sampling strategies with the squared-PDF power heuristic. A strategy with a much
-// larger PDF receives most of the contribution weight.
-// Veach power heuristic with beta=2; one sample from each strategy.
-// https://pbr-book.org/4ed/Monte_Carlo_Integration/Improving_Efficiency#MultipleImportanceSampling
+// Veach's power heuristic (beta = 2), one sample per strategy:
+//
+//   w_s = p_s^2 / ( p_s^2 + p_c^2 )
+//
+// Both pdfs are divided by their maximum first, so a tiny emitter with a huge
+// pdf cannot overflow the squares.
+// Ref: https://pbr-book.org/4ed/Monte_Carlo_Integration/Improving_Efficiency#MultipleImportanceSampling
 float PowerHeuristic( float sampledPDF, float competingPDF ) {
-    // Scaling first avoids overflowing when a small emitter has a very large PDF.
     float scale = max( sampledPDF, competingPDF );
     if ( scale <= 0.0 ) {
         return 0.0;
     }
+
     sampledPDF /= scale;
     competingPDF /= scale;
     return sampledPDF * sampledPDF / ( sampledPDF * sampledPDF + competingPDF * competingPDF );
@@ -47,11 +56,10 @@ uint GetLightCount( bool shouldIncludeAnalyticalLights = true ) {
     return ( shouldIncludeAnalyticalLights ? scene.mLightCount : 0u ) + ( scene.mEmitterCount > 0 ? 1u : 0u ) + ( HasEnvironment() ? 1u : 0u );
 }
 
-// PBRT PowerLightSampler's discrete PMF is part of BOTH light proposals and MIS.
-// Mikoto uses a binary-search CDF and a small uniform mixture rather than an alias table.
-// https://pbr-book.org/4ed/Light_Sources/Light_Sampling#PowerLightSampler
-// Build the discrete light-selection distribution used for direct sampling. Selection
-// probabilities must also be included when evaluating the reverse emitter PDF.
+// Power-proportional light selection (PBRT PowerLightSampler) stored as a CDF
+// (binary search) mixed with a small uniform term instead of an alias table.
+// Each entry is ( pmf, cdf ).
+// Ref: https://pbr-book.org/4ed/Light_Sources/Light_Sampling#PowerLightSampler
 float2 GetLightDistributionEntry( uint index ) {
     return LoadBufferValue<float2>( Parameters.mData, Parameters.mLightDistribution + index * sizeof( float2 ) );
 }
@@ -73,8 +81,7 @@ float GetLightSelectionProbability( uint index, uint count ) {
     return GetLightDistributionEntry( index ).y / ( upper - lower );
 }
 
-// Sample one emitter connection and return its direction, radiance and probability.
-// Geometry/solid-angle conversion depends on the selected emitter type.
+// Picks a light index from the selection distribution; probability receives its pmf.
 uint SampleLight( float sample, bool shouldIncludeAnalyticalLights, out float probability ) {
     uint count = GetLightCount( shouldIncludeAnalyticalLights );
     uint first = shouldIncludeAnalyticalLights ? 0u : GetSceneData().mLightCount;
@@ -100,16 +107,18 @@ uint SampleLight( float sample, bool shouldIncludeAnalyticalLights, out float pr
     return low;
 }
 
-// Evaluate the probability of sampling this environment direction. Emitter-hit weighting uses
-// the same distribution as explicit environment sampling.
+// Solid-angle pdf of reaching a sky direction by light sampling: the environment
+// is sampled uniformly over the sphere, so pdf = P( environment ) / ( 4 pi ).
 float GetEnvironmentSamplingPDF( uint count ) {
     return count > 0 && HasEnvironment() ? INV_FOUR_PI * GetLightSelectionProbability(
                                                              GetSceneData().mLightCount + ( GetSceneData().mEmitterCount > 0 ? 1u : 0u ), count )
                                          : 0.0;
 }
 
-// Evaluate the light-sampling PDF for an emissive surface reached by another strategy. This is
-// the reverse probability used for multiple-importance weighting.
+// Reverse pdf for an emissive triangle hit by a BSDF path: the probability light
+// sampling would have produced the same point, in solid angle from `previous`:
+//
+//   pdf_w = P( group ) P( triangle | group ) / area * d^2 / |cos theta_light|
 float GetEmitterSamplingPDF( uint triangle, Surface light, float3 previous, uint count ) {
     SceneRecord scene = GetSceneData();
     if ( count == 0 ) {
@@ -240,11 +249,13 @@ float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout uin
     return result;
 }
 
-// PBRT SampleLd: choose a light, sample it, then compare its full PDF with the BSDF.
-// The emissive group retains its power/area CDF; other entries use uniform selection.
-// https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
-// Connect the surface to a sampled light and test transmittance along the connection. Divide by
-// the light PDF and apply the matching BSDF/phase value and MIS weight.
+// One next-event estimate (PBRT SampleLd):
+//
+//   L_d = f( v, l ) |n.l| L_e( l ) T( x, y ) / pdf_light * w_light
+//
+// with T the transmittance along the shadow ray and w_light the power heuristic
+// against the BSDF pdf. Delta lights take w = 1. Within the emissive group the
+// triangle is chosen by its power/area CDF.
 float3 SampleDirectLighting( Surface surface, float3 view, inout uint random, uint lobes = ALL_LOBES, bool shouldIncludeAnalyticalLights = true,
     MediumStack media = ( MediumStack )0, bool areShadowsEnabled = true ) {
     SceneRecord scene = GetSceneData();
@@ -294,7 +305,7 @@ float3 SampleDirectLighting( Surface surface, float3 view, inout uint random, ui
         EmitterRecord emitter = LoadBufferValue<EmitterRecord>( Parameters.mData, scene.mEmitterOffset + low * sizeof( EmitterRecord ) );
         float2 sample = SamplePCG2D( random );
         float u = sqrt( sample.x );
-        light = EvaluateSurface( emitter.mTriangle, float2( u * ( 1.0 - sample.y ), u * sample.y ) );
+        light = EvaluateSurface( emitter.mInstance, emitter.mTriangle, float2( u * ( 1.0 - sample.y ), u * sample.y ) );
         float3 delta = light.mPosition - surface.mPosition;
         float distance2 = dot( delta, delta );
         if ( distance2 <= 0.0 ) {

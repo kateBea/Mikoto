@@ -20,7 +20,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtx/compatibility.hpp>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Animation/SkinningPalette.hh>
 #include <Animation/Utility.hh>
 
@@ -33,6 +33,8 @@
 
 #include <Physics/PhysicSystem.hh>
 
+#include <Renderer/Core/PhysicsDebugRenderer.hh>
+#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
@@ -66,11 +68,6 @@ namespace mikoto::renderer {
     auto DebugOverlayModule::SetCamera( const scene::Camera *camera ) -> void {
         MKT_BEGIN_PROFILER();
         mCamera = camera;
-    }
-
-    auto DebugOverlayModule::SetGeometryManager( GeometryCullModule &geom ) -> void {
-        MKT_BEGIN_PROFILER();
-        mGeometryCullModule = MKT_ADDRESSOF( geom );
     }
 
     auto DebugOverlayModule::GetSceneVolumeSettings() -> SceneVolumeSettings & {
@@ -116,30 +113,22 @@ namespace mikoto::renderer {
             .PushShader( "PhysicsDebugOverlay_Vert.slang", FGStageType::eVertex )
             .PushShader( "PhysicsDebugOverlay_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.RegisterPass(
-            "SceneVolumes_Upload",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mVolumeLinesBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard & ) {
+        graph.AddTask( FGTask::Transfer( "SceneVolumes_Upload" )
+            .CopyDestination( mVolumeLinesBuffer )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                 GatherSceneVolumes();
 
                 if ( !mVolumeLines.empty() ) {
-                    ctx.Copy( mVolumeLinesBuffer, 0, mVolumeLines.data(), mVolumeLines.size() * sizeof( DebugLine ) );
+                    ctx.Upload( mVolumeLinesBuffer, 0, mVolumeLines.data(), mVolumeLines.size() * sizeof( DebugLine ) );
                 }
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "DebugOverlaySceneVolumes_Render",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( mVolumeLinesBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Raster( "DebugOverlaySceneVolumes_Render" )
+            .Reads( FGPipelineStage::eVertexShader, mVolumeLinesBuffer )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( mVolumeLines.empty() ) {
                     return;
                 }
@@ -152,23 +141,23 @@ namespace mikoto::renderer {
                     float mLineWidth;
                     float mPadding;
                 } params{
-                    .mLines = ctx.GetDeviceBufferAddress( mVolumeLinesBuffer ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mLines = ctx.GetAddress( mVolumeLinesBuffer ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mViewport = core::float2{ width, height },
                     .mLineWidth = mSceneVolumeSettings.mLineWidth,
                     .mPadding = 0,
                 };
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
                     .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad )
                     .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad ) );
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
-                ctx.BindPipeline( pipeline );
+                ctx.Bind( pipeline );
                 ctx.Draw( 6, core::as<core::u32>( mVolumeLines.size() ) );
                 ctx.EndRender();
-            } );
+            } ) );
     }
 
     auto DebugOverlayModule::GatherWindAreas() -> void {
@@ -181,7 +170,7 @@ namespace mikoto::renderer {
         // Use the simulation snapshot so disabled/singular areas and the area
         // budget match physics and grass. Sampling the combined field also
         // makes overlapping zones visible without inventing a second model.
-        const auto field{ mScene->GetWindField() };
+        const auto &field{ mScene->GetWindField() };
         constexpr core::float4 boundaryColor{ .35f, .8f, 1.0f, 1.0f };
         constexpr core::float4 falloffColor{ .2f, .45f, .55f, 1.0f };
         constexpr core::float4 velocityColor{ 1.0f, .8f, .25f, 1.0f };
@@ -193,7 +182,7 @@ namespace mikoto::renderer {
         };
 
         const auto arrow = [&]( const core::float3 &origin, core::f32 length ) {
-            const auto velocity{ scene::SampleWind( field, origin ) };
+            const auto velocity{ field.Sample( origin ) };
             const float speed{ glm::length( velocity ) };
 
             if ( speed < .001f ) {
@@ -209,7 +198,7 @@ namespace mikoto::renderer {
             line( tip, tip - direction * size * .25f - side * size * .15f, velocityColor );
         };
 
-        for ( const auto &area: field.mAreas ) {
+        for ( const auto &area: field.GetAreas() ) {
             const auto world{ glm::inverse( area.mWorldToLocal ) };
             const auto shape{ static_cast<scene::WindAreaShape>( area.mControl.x ) };
             const auto point = [&]( const core::float3 &local ) {
@@ -392,8 +381,7 @@ namespace mikoto::renderer {
                 bool skinned{};
 
                 if ( entity.HasComponent<scene::SkinnedMeshRenderer>() ) {
-                    auto *animations{ animation::AnimationSystem::GetPtr() };
-                    const auto *animator{ animations ? animations->GetAnimator( entity.GetComponent<scene::SkinnedMeshRenderer>().GetAnimatorID() ) : nullptr };
+                    const auto *animator{ mScene->GetAnimation().Find( entity.GetComponent<scene::SkinnedMeshRenderer>().GetAnimatorID() ) };
 
                     if ( animator ) {
                         const auto &pose{ animator->GetJointModelMatrices( mesh->GetSkinBinding().mRigIndex ) };
@@ -543,16 +531,12 @@ namespace mikoto::renderer {
                 .SetName( "PhysicsDebug_ThroughGeometry" )
                 .SetDepthTest( false ) ) };
 
-        graph.RegisterPass(
-            "PhysicsDebug_Upload",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mPhysicsLines, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard & ) {
+        graph.AddTask( FGTask::Transfer( "PhysicsDebug_Upload" )
+            .CopyDestination( mPhysicsLines )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                 mPhysicsLineCount = 0;
                 mDroppedPhysicsLines = 0;
-                auto *renderer{ physics::PhysicSystem::Get()->GetDebugRendererSimple() };
+                auto *renderer{ RenderSystem::Get().GetPhysicsDebugRenderer() };
 
                 if ( !renderer ) {
                     return;
@@ -579,20 +563,16 @@ namespace mikoto::renderer {
                 mDroppedPhysicsLines = renderer->GetDroppedLineCount();
 
                 if ( !lines.empty() ) {
-                    ctx.Copy( mPhysicsLines, 0, lines.data(), lines.size() * sizeof( DebugLine ) );
+                    ctx.Upload( mPhysicsLines, 0, lines.data(), lines.size() * sizeof( DebugLine ) );
                 }
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "DebugOverlayColliders_Render",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( mPhysicsLines, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, depthPipeline, overlayPipeline]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Raster( "DebugOverlayColliders_Render" )
+            .Reads( FGPipelineStage::eVertexShader, mPhysicsLines )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this, depthPipeline, overlayPipeline]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !mPhysicsSettings.mEnabled || mPhysicsLineCount == 0 ) {
                     return;
                 }
@@ -604,25 +584,25 @@ namespace mikoto::renderer {
                     float mLineWidth;
                     float mPadding;
                 } params{
-                    .mLines = ctx.GetDeviceBufferAddress( mPhysicsLines ),
-                    .mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mLines = ctx.GetAddress( mPhysicsLines ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mViewport = core::float2{ InferDimensions( mResolution ).first, InferDimensions( mResolution ).second },
                     .mLineWidth = mPhysicsSettings.mLineWidth,
                     .mPadding = 0,
                 };
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
                 const auto [width, height]{ InferDimensions( mResolution ) };
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
                     .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad )
                     .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad ) );
                 ctx
-                    .SetViewportState( renderer::rhi::ViewportState{}
+                    .SetViewport( renderer::rhi::ViewportState{}
                             .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
-                ctx.BindPipeline( mPhysicsSettings.mShowThroughGeometry ? overlayPipeline : depthPipeline );
+                ctx.Bind( mPhysicsSettings.mShowThroughGeometry ? overlayPipeline : depthPipeline );
                 ctx.Draw( 6, mPhysicsLineCount );
                 ctx.EndRender();
-            } );
+            } ) );
 #endif
     }
 }// namespace mikoto::renderer

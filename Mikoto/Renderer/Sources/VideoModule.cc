@@ -16,7 +16,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VideoModule.hh>
 
 namespace mikoto::renderer {
@@ -98,24 +98,25 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "VideoPresent_Comp.slang", FGStageType::eCompute ) );
 
-        graph.RegisterFramePass(
-            "Video_Decode",
-            FGPassType::eVideo,
-            [this]( FGNodeBuilder &builder, Blackboard & ) {
-                PrepareDecodeResources( builder );
-            },
-            [this]( CommandContext &context, Blackboard & ) {
+        // Decode and presentation images are imported per frame, so both tasks
+        // declare their resources in frame setups instead of statically.
+        graph.AddTask( FGTask::Video( "Video_Decode" )
+            .Executes( [this]( VideoContext &context, Blackboard & ) {
                 RecordDecodeWork( context );
-            } );
-        graph.RegisterFramePass(
-            "Video_Presentation",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, Blackboard & ) {
-                PreparePresentationResources( builder );
-            },
-            [this]( CommandContext &context, Blackboard & ) {
+            } ) );
+
+        graph.SetFrameResourceSetup( "Video_Decode", [this]( FGNodeBuilder &builder, Blackboard & ) {
+            PrepareDecodeResources( builder );
+        } );
+
+        graph.AddTask( FGTask::Compute( "Video_Presentation" )
+            .Executes( [this]( ComputeContext &context, Blackboard & ) {
                 Present( context );
-            } );
+            } ) );
+
+        graph.SetFrameResourceSetup( "Video_Presentation", [this]( FGNodeBuilder &builder, Blackboard & ) {
+            PreparePresentationResources( builder );
+        } );
     }
 
     auto VideoModule::PrepareDecodeResources( FGNodeBuilder &builder ) -> void {
@@ -183,8 +184,8 @@ namespace mikoto::renderer {
         if ( !mPipeline.mHandle ) {
             return;
         }
-        const auto *geometry{ graph.GetBlackBoard().TryGet<GeometryCullModuleInfo>() };
-        const auto materialBuffer{ geometry ? geometry->mMaterialsBuffer.mHandle : 0 };
+        const auto *geometry{ graph.GetBlackboard().TryGet<GeometrySceneInfo>() };
+        const auto materialBuffer{ geometry ? geometry->mMaterialBuffer.mHandle : 0 };
         for ( const auto &[name, pass]: graph.GetNodeControl().mNodes ) {
             eastl::vector<FGPipelineStage> stages{};
             if ( const auto material{ pass.mResourceUsages.find( materialBuffer ) }; materialBuffer && material != pass.mResourceUsages.end() &&
@@ -226,7 +227,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto VideoModule::RecordDecodeWork( CommandContext &context ) -> void {
+    auto VideoModule::RecordDecodeWork( VideoContext &context ) -> void {
         for ( auto &snapshot: mFrames ) {
             for ( auto &work: snapshot.mDecodes ) {
                 context.DecodeVideo( work.mDescription );
@@ -236,7 +237,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto VideoModule::Present( CommandContext& context ) -> void {
+    auto VideoModule::Present( ComputeContext& context ) -> void {
         for ( auto &snapshot: mFrames ) {
             const auto &frame{ snapshot.mFrame };
             auto &playback{ snapshot.mPlayback };
@@ -255,11 +256,11 @@ namespace mikoto::renderer {
             constants.mWidth = output->GetWidth();
             constants.mHeight = output->GetHeight();
 
-            constants.mLuma = context.PushSRV( snapshot.mLuma );
-            constants.mChroma = context.PushSRV( snapshot.mChroma );
+            constants.mLuma = context.GetSRV( snapshot.mLuma );
+            constants.mChroma = context.GetSRV( snapshot.mChroma );
             
-            constants.mSampler = context.PushSampler( mSampler );
-            constants.mOutput = context.PushUAV( snapshot.mOutputImage );
+            constants.mSampler = context.GetSampler( mSampler );
+            constants.mOutput = context.GetUAV( snapshot.mOutputImage );
             
             constants.mTransfer = track.mTransferCharacteristics;
             constants.mMatrix = track.mMatrixCoefficients;
@@ -276,8 +277,8 @@ namespace mikoto::renderer {
 
             constants.mChromaOffset = track.mChromaOffset / decodedExtent;
 
-            context.BindPipeline( mPipeline );
-            context.PushConstants( constants );
+            context.Bind( mPipeline );
+            context.SetParameters( constants );
             context.Dispatch( ( output->GetWidth() + 7 ) / 8, ( output->GetHeight() + 7 ) / 8, 1 );
 
             playback->MarkPresented( frame->mGeneration );

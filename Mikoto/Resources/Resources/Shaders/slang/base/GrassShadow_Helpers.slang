@@ -16,9 +16,10 @@
 // fragment stages address the same grass description and light record.
 
 #pragma once
-#include "Memory_Helpers.slang"
+
 #include "Camera_Helpers.slang"
 #include "Grass_Shared.slang"
+#include "Memory_Helpers.slang"
 #include "ShadowMap_Helpers.slang"
 #include "TerrainSurface_Helpers.slang"
 
@@ -44,6 +45,7 @@ struct GrassShadowParameters {
     float3 mToLight;
     uint mPadding1;
 };
+
 MKT_DECLARE_PUSH_CONSTANT( GrassShadowParameters, parameters );
 
 struct GrassShadowVaryings {

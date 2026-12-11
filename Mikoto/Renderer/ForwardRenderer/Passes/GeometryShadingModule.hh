@@ -30,7 +30,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 
 #include <Scene/World.hh>
@@ -74,6 +74,10 @@ namespace mikoto::renderer {
         FGTextureHandle mIrradianceCubeRT{};
 
         FGPipelineHandle mShadingPipeline{};
+
+        // Opaque shading from the visibility buffer (replaces the PBR_Radiance raster).
+        FGPipelineHandle mVisibilityShadingPipeline{};
+        FGBufferHandle mVisibilityShadingFrame{};
         FGPipelineHandle mSkyboxRenderPipeline{};
         FGPipelineHandle mSkyboxProjectionPipeline_FlatImage{};
         FGPipelineHandle mSkyboxProjectionPipeline_Graphics{};
@@ -141,7 +145,6 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
-        auto SetGeometryManager( GeometryCullModule& geom ) -> void;
 
         /** @brief Selects environment target capacity before graph registration.
          * Missing environments use tiny placeholders so bindings remain valid.
@@ -187,6 +190,10 @@ namespace mikoto::renderer {
             core::u32 mRefractionIndex{};
         };
         auto RegisterShadingPass( FrameGraph &graph, const ShadingPass &pass ) -> void;
+        auto RegisterVisibilityShadingPass( FrameGraph &graph, bool captureReflections ) -> void;
+
+        // Single-sample opaque shading runs from the visibility buffer when it is on.
+        MKT_NODISCARD auto IsVisibilityShadingEnabled( const FrameGraph &graph ) const -> bool;
 
         auto RegisterContourShell( FrameGraph &graph ) -> void;
 
@@ -223,7 +230,6 @@ namespace mikoto::renderer {
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
-        GeometryCullModule* mGeometryManagement{};
 
         rhi::Color mClearColor{ renderer::rhi::kColorBlue };
 

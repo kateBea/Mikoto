@@ -219,6 +219,20 @@ namespace mikoto::asset {
             return !mEntry->mInvalidated && mEntry->mState == AssetState::eReady ? mEntry->mAsset : core::Ref<T>{};
         }
 
+        /** The asset when it is ready, otherwise empty. */
+        MKT_NODISCARD auto Get() const -> core::Ref<T> {
+            return GetIfReady();
+        }
+
+        /** The backend resource of a ready asset (texture, font, audio, material), otherwise empty. */
+        MKT_NODISCARD auto GetResource() const
+            requires requires( const T &asset ) { asset.GetResource(); }
+        {
+            const auto asset{ GetIfReady() };
+
+            return asset ? asset->GetResource() : decltype( asset->GetResource() ){};
+        }
+
         MKT_NODISCARD auto GetError() const -> eastl::string {
             if ( !mEntry ) { 
                 return {}; 

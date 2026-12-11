@@ -18,16 +18,8 @@
 
 namespace mikoto::renderer::rhi {
 
-
-    auto ShaderModuleCreateDescription::SetModulePath( eastl::string_view path ) -> ShaderModuleCreateDescription & {
-        MKT_BEGIN_PROFILER();
-        mModulePath = path;
-        return *this;
-    }
-
-    auto ShaderModuleCreateDescription::SetModuleName( eastl::string_view name ) -> ShaderModuleCreateDescription & {
-        MKT_BEGIN_PROFILER();
-        mModuleName = name;
+    auto ShaderModuleCreateDescription::SetSourceName( eastl::string_view name ) -> ShaderModuleCreateDescription & {
+        mSourceName = name;
         return *this;
     }
 
@@ -42,9 +34,9 @@ namespace mikoto::renderer::rhi {
         return SetContents( file->GetContentsBytes(), file->GetSize() );
     }
 
-    auto ShaderModuleCreateDescription::SetContents( void *pContents, core::usize contentsByteSize ) -> ShaderModuleCreateDescription & {
+    auto ShaderModuleCreateDescription::SetContents( const void *contents, core::usize contentsByteSize ) -> ShaderModuleCreateDescription & {
         MKT_BEGIN_PROFILER();
-        mShaderContents = pContents;
+        mShaderContents = contents;
         mShaderContentsSize = contentsByteSize;
 
         return *this;

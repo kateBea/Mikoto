@@ -34,7 +34,7 @@
 #include <Panels/SettingsPanel.hh>
 #include <Application/MaterialProperties.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
     using namespace core;

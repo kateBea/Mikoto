@@ -41,6 +41,11 @@ namespace mikoto::renderer {
         auto ReplaceBufferStorage( FGBufferHandle handle, core::usize bytes ) -> void;
 
         auto SetResource( FGResourceHandle handle, core::Ref<core::Resource> resource ) -> void;
+
+        /** Exchanges the GPU storage and access history behind two handles (history ping-pong).
+         * Declarations keep their handles; the next recording sees the other allocation.
+         */
+        auto SwapResourceStorage( FGResourceHandle first, FGResourceHandle second ) -> void;
         /** Resolves external allocations before recording; unchanged sources preserve history. */
         auto ResolveImports() -> void;
 
@@ -63,20 +68,10 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GrowBuffer( FGBufferHandle handle, core::usize bytes ) -> bool;
 
-        MKT_NODISCARD auto GetBufferRevision() const -> core::u64;
         MKT_NODISCARD auto GetGpuDeviceAddress( FGBufferHandle handle ) -> core::u64;
 
-        MKT_NODISCARD auto ImportTexture( renderer::rhi::TextureHandle handle ) -> FGTextureHandle;
-        MKT_NODISCARD auto ImportBuffer( renderer::rhi::BufferHandle handle ) -> FGBufferHandle;
         MKT_NODISCARD auto ImportBuffer( FGBufferImportSource source ) -> FGBufferHandle;
         MKT_NODISCARD auto ImportAccelerationStructure( FGAccelerationImportSource source ) -> FGAccelerationStructureHandle;
-
-        /** Imports a runtime sampled dependency, deduplicated within this graph.
-         * Upload completion and shader-readable state remain the caller's responsibility.
-         * Importing retains the texture without allocating a descriptor. The handle
-         * remains valid until explicitly freed or this manager is destroyed.
-         */
-        MKT_NODISCARD auto ImportSampledTexture( renderer::rhi::TextureHandle texture ) -> FGTextureHandle;
 
     private:
         auto RefreshImportedResource( FGResource &entry, core::Ref<core::Resource> resource ) -> void;
@@ -86,7 +81,6 @@ namespace mikoto::renderer {
 
         mutable std::mutex mResourceMutex{};
 
-        core::u64 mBufferRevision{};
         eastl::atomic<core::u32> mResourceCount{};
 
         ankerl::unordered_dense::map<core::Resource *, FGResourceHandle> mImportedResources{};

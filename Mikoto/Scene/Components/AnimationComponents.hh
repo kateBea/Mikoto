@@ -1,0 +1,123 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_SCENE_COMPONENTS_ANIMATION_COMPONENTS_HH
+#define MIKOTO_SCENE_COMPONENTS_ANIMATION_COMPONENTS_HH
+
+#include <array>
+#include <string>
+
+#include <EASTL/array.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/utility.h>
+#include <EASTL/vector.h>
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/compatibility.hpp>
+#include <glm/gtx/quaternion.hpp>
+
+#include <Animation/KeyframeClip.hh>
+
+#include <Core/Core.hh>
+#include <Core/Profiler.hh>
+#include <Core/Types.hh>
+
+#include <Scene/Components/RenderingComponents.hh>
+
+namespace mikoto::scene {
+    class Actor;
+
+    // Authored clip data is copied/serialized. Playback and preview snapshots
+    // belong to this scene instance, never to a shared imported model asset.
+    class KeyframeAnimationComponent {
+    public:
+        KeyframeAnimationComponent() = default;
+        KeyframeAnimationComponent( const KeyframeAnimationComponent &other );
+        auto operator=( const KeyframeAnimationComponent &other ) -> KeyframeAnimationComponent &;
+        KeyframeAnimationComponent( KeyframeAnimationComponent && ) noexcept = default;
+        auto operator=( KeyframeAnimationComponent && ) noexcept -> KeyframeAnimationComponent & = default;
+
+        auto Play( Actor &entity, bool preview ) -> void;
+        auto Pause() -> void;
+        auto Stop( Actor &entity ) -> void;
+        auto Seek( Actor &entity, core::f64 frame ) -> void;
+        auto Update( Actor &entity, core::f64 seconds ) -> void;
+        auto Apply( Actor &entity ) const -> void;
+        MKT_NODISCARD auto GetFrame() const -> core::f64;
+        MKT_NODISCARD auto IsPlaying() const -> bool;
+        MKT_NODISCARD auto IsPreviewing() const -> bool;
+        MKT_NODISCARD auto GetRestTransform() const -> const core::float4x4 &;
+        auto RestoreLightProperties( LightComponent &light ) const -> void;
+        MKT_NODISCARD static auto ReadProperty( const Actor &entity, animation::KeyframeChannel channel ) -> core::float3;
+
+        animation::KeyframeClip mClip{};
+
+    private:
+        auto CaptureRest( const Actor &entity ) -> void;
+        core::float4x4 mRestTransform{ 1.0f };
+        std::array<core::float3, 3> mRestLightColors{};
+        std::array<core::f32, 3> mRestLightIntensities{};
+        core::f64 mFrame{};
+        bool mPlaying{};
+        bool mPreviewing{};
+        bool mHasSnapshot{};
+        bool mHadLight{};
+    };
+
+    class AnimatorComponent {
+    public:
+        explicit AnimatorComponent( core::u64 ID = 0 );
+
+        AnimatorComponent( const AnimatorComponent &other ) = default;
+        AnimatorComponent( AnimatorComponent &&other ) = default;
+
+        auto operator=( const AnimatorComponent &other ) -> AnimatorComponent & = default;
+        auto operator=( AnimatorComponent &&other ) -> AnimatorComponent & = default;
+
+        auto SetAnimatorID( core::u64 ID ) -> void;
+
+        MKT_NODISCARD auto GetAnimatorID() const -> core::u64;
+
+        ~AnimatorComponent() = default;
+
+    private:
+        core::u64 mAnimatorID{};
+    };
+
+    class SkinnedMeshRenderer {
+    public:
+        explicit SkinnedMeshRenderer( core::u64 ID = 0 );
+
+        SkinnedMeshRenderer( const SkinnedMeshRenderer &other ) = default;
+        SkinnedMeshRenderer( SkinnedMeshRenderer &&other ) = default;
+
+        auto operator=( const SkinnedMeshRenderer &other ) -> SkinnedMeshRenderer & = default;
+        auto operator=( SkinnedMeshRenderer &&other ) -> SkinnedMeshRenderer & = default;
+
+        auto SetAnimatorID( core::u64 id ) -> void;
+
+        MKT_NODISCARD auto GetAnimatorID() const -> core::u64;
+
+        ~SkinnedMeshRenderer() = default;
+
+    private:
+        core::u64 mAnimatorID{};
+    };
+}// namespace mikoto::scene
+
+#endif// MIKOTO_SCENE_COMPONENTS_ANIMATION_COMPONENTS_HH

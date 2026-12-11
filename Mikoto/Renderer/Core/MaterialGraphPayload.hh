@@ -25,13 +25,13 @@
 #include <Renderer/Core/FrameGraphTypes.hh>
 
 namespace mikoto::renderer {
-    class CommandContext;
+    class TransferContext;
 
     /** Per-view bindings appended to an existing material buffer, with the same graph dependencies. */
     class MaterialGraphPayload final {
     public:
         auto Begin() -> void;
-        auto Upload( CommandContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> void;
+        auto Upload( TransferContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> void;
 
         MKT_NODISCARD auto HasChanges() const -> bool;
 
@@ -40,12 +40,12 @@ namespace mikoto::renderer {
          * @param program Last valid, material-owned program.
          * @return Packed constants with an offset token; resolve its program address after Prepare().
          */
-        MKT_NODISCARD auto Append( CommandContext& context, const material::MaterialGraphProgram& program ) -> material::MaterialGraphBinding;
+        MKT_NODISCARD auto Append( TransferContext& context, const material::MaterialGraphProgram& program ) -> material::MaterialGraphBinding;
 
         /** Sizes the existing parameter buffer before any GPU addresses are published.
          * @return Device address of the appended instruction area.
          */
-        MKT_NODISCARD auto Prepare( CommandContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> core::u64;
+        MKT_NODISCARD auto Prepare( TransferContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> core::u64;
 
     private:
         struct TextureBinding {

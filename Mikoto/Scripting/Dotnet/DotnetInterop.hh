@@ -26,6 +26,13 @@ namespace mikoto::scripting {
         core::f32 mZ{};
     };
 
+    struct ManagedVector4 {
+        core::f32 mX{};
+        core::f32 mY{};
+        core::f32 mZ{};
+        core::f32 mW{};
+    };
+
     // These operation values and float-buffer layouts match MathTypes.cs.
     enum class ManagedVectorOperation : core::u32 {
         eConstruct,
@@ -132,7 +139,7 @@ namespace mikoto::scripting {
 
     struct ManagedNativeApi {
         core::u32 mSize{};
-        core::u32 mVersion{ 12 };
+        core::u32 mVersion{ 14 };
         core::i32 ( *mGetTransform )( core::u64, core::u64, core::i32, ManagedVector3* ){};
         core::i32 ( *mSetTransform )( core::u64, core::u64, core::i32, const ManagedVector3* ){};
         core::i32 ( *mIsKeyPressed )( core::i32 ){};
@@ -169,6 +176,9 @@ namespace mikoto::scripting {
         core::i32 ( *mSetAudioPlayback )( core::u64, core::u64, core::f32, core::f32, core::i32 ){};
         core::i32 ( *mGetVehicleVelocity )( core::u64, core::u64, ManagedVector3* ){};
         core::i32 ( *mResetVehiclePose )( core::u64, core::u64, const ManagedVector3*, const ManagedVector3* ){};
+        core::i32 ( *mAddWindEmitter )( core::u64, core::u64, core::u32, const ManagedVector3*, core::f32, const ManagedVector3*, core::f32, core::f32 ){};
+        core::i32 ( *mSetCollectionValue )( core::cstr, core::cstr, const ManagedVector4* ){};
+        core::i32 ( *mClearCollectionValues )(){};
     };
 
     enum class ManagedOperation : core::u32 {

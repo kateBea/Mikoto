@@ -36,19 +36,22 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-// Track active media, sample scattering events and evaluate shadow transmittance. Surface
-// boundary crossings update the medium state used for the next ray segment.
+// Participating media along paths: a path-local stack of nested media updated
+// at boundary crossings, homogeneous distance sampling and shadow transmittance.
+//
+// Distance sampling picks one RGB channel c uniformly, samples t ~ sigma_t[c] e^( -sigma_t[c] t ),
+// and divides by the channel-mixture density
+//   p( t ) = 1/3 sum_c sigma_t[c] e^( -sigma_t[c] t )
+// Henyey-Greenstein follows PBRT v4's convention (both directions point away).
+//
+// Ref: https://pbr-book.org/3ed-2018/Volume_Scattering/Media
+// https://github.com/mmp/pbrt-v3/blob/master/src/media/homogeneous.cpp
+// https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions
+// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/sampling.cpp
 
 #pragma once
 
 #include "VolumeTracking_Helpers.slang"
-
-// Homogeneous-medium distance sampling and its RGB channel-mixture density follow PBRT.
-// https://pbr-book.org/3ed-2018/Volume_Scattering/Media
-// https://github.com/mmp/pbrt-v3/blob/master/src/media/homogeneous.cpp
-// Henyey-Greenstein convention/sampling follows PBRT v4 (both directions point away).
-// https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions
-// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/sampling.cpp
 
 // Resolve the optical coefficients of the selected nested medium. An empty stack represents the
 // exterior with unit refractive index.

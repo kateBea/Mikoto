@@ -18,6 +18,7 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
 #include <Memory/Allocator.hh>
@@ -35,6 +36,7 @@
 #include <Platform/Windows/Windows.hh>
 
 #include <Renderer/Rhi/D3D12/D3D12Device.hh>
+#include <Renderer/Rhi/D3D12/D3D12MemoryBlock.hh>
 #include <Renderer/Rhi/D3D12/D3D12Texture.hh>
 #include <Renderer/Rhi/D3D12/Direct3D12Helpers.hh>
 
@@ -545,6 +547,51 @@ namespace mikoto::renderer::d3d12 {
         return mShaderResourceIndex;
     }
 
+    auto Texture::SetPlacement( rhi::GpuMemoryBlockHandle block, core::usize offset ) -> void {
+        MKT_ASSERT( !mIsAllocated, "A texture must be placed before it is initialized" );
+        mPlacementBlock = eastl::move( block );
+        mPlacementOffset = offset;
+    }
+
+    auto Texture::GetResourceDescription() const -> D3D12_RESOURCE_DESC {
+        D3D12_RESOURCE_DESC description{};
+        description.Dimension = d3d12::GetDimension( mDimension );
+        description.Alignment = 0;
+        description.Width = mWidth;
+        description.Height = mHeight;
+        description.DepthOrArraySize = static_cast<UINT16>(
+            mDimension == rhi::TextureDimension::eTexture3D ? mDepth : mDimension == rhi::TextureDimension::eTextureCube ? 6u
+                                                                                                                         : glm::max( 1u, mSubResources.mNumArraySlices ) );
+        description.MipLevels = mMipCount;
+        description.Format = d3d12::GetFormat( mFormat );
+
+        // Depth attachments are also sampled by SSAO, shadows and post effects.
+        switch ( description.Format ) {
+            case DXGI_FORMAT_D32_FLOAT:
+                description.Format = DXGI_FORMAT_R32_TYPELESS;
+                break;
+            case DXGI_FORMAT_D16_UNORM:
+                description.Format = DXGI_FORMAT_R16_TYPELESS;
+                break;
+            case DXGI_FORMAT_D24_UNORM_S8_UINT:
+                description.Format = DXGI_FORMAT_R24G8_TYPELESS;
+                break;
+            case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+                description.Format = DXGI_FORMAT_R32G8X24_TYPELESS;
+                break;
+            default:
+                break;
+        }
+
+        description.SampleDesc.Quality = 0;
+        description.SampleDesc.Count = d3d12::GetSampleCount( mMultisampling );
+
+        description.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        description.Flags = d3d12::GetResourceFlags( mTextureUsage );
+
+        return description;
+    }
+
     auto Texture::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         Device *device{ core::checked_cast<Device *>( mDevice ) };
@@ -562,38 +609,7 @@ namespace mikoto::renderer::d3d12 {
         // before partial operations. The optimized clear value does not initialize them.
 
         if ( !mIsExternalImage ) {
-            mImageAllocation.mDesc.Dimension = d3d12::GetDimension( mDimension );
-            mImageAllocation.mDesc.Alignment = 0;
-            mImageAllocation.mDesc.Width = mWidth;
-            mImageAllocation.mDesc.Height = mHeight;
-            mImageAllocation.mDesc.DepthOrArraySize = static_cast<UINT16>(
-                mDimension == rhi::TextureDimension::eTexture3D ? mDepth : mDimension == rhi::TextureDimension::eTextureCube ? 6u
-                                                                                                                             : glm::max( 1u, mSubResources.mNumArraySlices ) );
-            mImageAllocation.mDesc.MipLevels = mMipCount;
-            mImageAllocation.mDesc.Format = d3d12::GetFormat( mFormat );
-            // Depth attachments are also sampled by SSAO, shadows and post effects.
-            switch ( mImageAllocation.mDesc.Format ) {
-                case DXGI_FORMAT_D32_FLOAT:
-                    mImageAllocation.mDesc.Format = DXGI_FORMAT_R32_TYPELESS;
-                    break;
-                case DXGI_FORMAT_D16_UNORM:
-                    mImageAllocation.mDesc.Format = DXGI_FORMAT_R16_TYPELESS;
-                    break;
-                case DXGI_FORMAT_D24_UNORM_S8_UINT:
-                    mImageAllocation.mDesc.Format = DXGI_FORMAT_R24G8_TYPELESS;
-                    break;
-                case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
-                    mImageAllocation.mDesc.Format = DXGI_FORMAT_R32G8X24_TYPELESS;
-                    break;
-                default:
-                    break;
-            }
-
-            mImageAllocation.mDesc.SampleDesc.Quality = 0;
-            mImageAllocation.mDesc.SampleDesc.Count = d3d12::GetSampleCount( mMultisampling );
-
-            mImageAllocation.mDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-            mImageAllocation.mDesc.Flags = d3d12::GetResourceFlags( mTextureUsage );
+            mImageAllocation.mDesc = GetResourceDescription();
 
             mImageAllocation.mAllocDesc.HeapType = d3d12::GetHeapType( mHeapType );
             mImageAllocation.mAllocDesc.ExtraHeapFlags |= D3D12_HEAP_FLAG_CREATE_NOT_ZEROED;
@@ -630,7 +646,14 @@ namespace mikoto::renderer::d3d12 {
             mImageAllocation.mInitialLayout = d3d12::GetBarrierLayout( mInitialLayout );
 
             auto *allocator{ device->GetAllocator() };
-            ThrowIfFailed( allocator->AllocateImage( mImageAllocation ) );
+
+            if ( mPlacementBlock ) {
+                const auto *block{ core::checked_cast<MemoryBlock *>( mPlacementBlock.GetPtr() ) };
+                ThrowIfFailed( allocator->AllocateAliasingImage( mImageAllocation, block->GetAllocation(), mPlacementOffset ) );
+            }
+            else {
+                ThrowIfFailed( allocator->AllocateImage( mImageAllocation ) );
+            }
         }
 
         if ( mTextureUsage & renderer::rhi::TextureUsageFlagsBits::RenderTarget ) {

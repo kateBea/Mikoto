@@ -26,11 +26,12 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/compatibility.hpp>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Animation/SkinningPalette.hh>
 #include <Animation/Utility.hh>
 
 #include <Application/PropertyWidgets.hh>
+#include <Application/RendererTools.hh>
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/Prefab.hh>
@@ -53,7 +54,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/AnimationAssignment.hh>
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
 
@@ -323,11 +324,11 @@ namespace mikoto::editor {
                  core::as<core::cstr>( workspacePayload->Data )[workspacePayload->DataSize - 1] == '\0' ) {
                 const filesystem::Path path{ eastl::string_view{ core::as<core::cstr>( workspacePayload->Data ), core::as<core::usize>( workspacePayload->DataSize - 1 ) } };
 
-                if ( scenePayload && mEditorState->mOpenScene ) {
-                    mEditorState->mOpenScene( path );
+                if ( scenePayload && mEditorState->mCommands.mOpenScene ) {
+                    mEditorState->mCommands.mOpenScene( path );
                 }
-                else if ( projectPayload && mEditorState->mOpenProject ) {
-                    mEditorState->mOpenProject( path );
+                else if ( projectPayload && mEditorState->mCommands.mOpenProject ) {
+                    mEditorState->mCommands.mOpenProject( path );
                 }
             }
 
@@ -392,9 +393,11 @@ namespace mikoto::editor {
 
         ImGui::SetCursorPos( mStartCursorPos );
 
-        mEditorState->mEditorRenderer->SetInfoOverlayEnabled( mEnablePerformanceOverlay );
+        EditRendererSettings( *mEditorState->mEditorRenderer, [this]( renderer::SceneRenderSettings &settings ) {
+            settings.mView.mInfoOverlay = mEnablePerformanceOverlay;
+        } );
 
-        if ( mEnablePerformanceOverlay && !mEditorState->mEditorRenderer->HasFrameGraph() ) {
+        if ( mEnablePerformanceOverlay && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
             DrawPerformanceOverlay( false );
         }
 
@@ -631,7 +634,7 @@ namespace mikoto::editor {
             ImGui::Text( "%.1f FPS (%.1f ms)", ImGui::GetIO().Framerate, 1000.0f / ImGui::GetIO().Framerate );
 
             if ( !showOnlyFps && mEditorState->mEditorRenderer ) {
-                const auto statistics{ mEditorState->mEditorRenderer->GetStatistics() };
+                const auto statistics{ GetDiagnostics( *mEditorState->mEditorRenderer ).GetStatistics() };
                 const auto &commands{ statistics.mCommands };
                 ImGui::Text( "GPU: %.*s", core::as<int>( statistics.mGraphicsDeviceName.size() ), statistics.mGraphicsDeviceName.data() );
 
@@ -817,7 +820,7 @@ namespace mikoto::editor {
         mMaterialPickPending = mPickForMaterial = mMaterialDelivered = false;
 
         if ( mEditorState->mEditorRenderer ) {
-            mEditorState->mEditorRenderer->SetTextureDropHover( 0 );
+            SetHoverHighlight( *mEditorState->mEditorRenderer, 0 );
         }
 
         mPickScene = nullptr;
@@ -826,14 +829,14 @@ namespace mikoto::editor {
         mRightMouseGesture = RightMouseGesture::eIdle;
 
         if ( mEditorState->mEditorRenderer ) {
-            mEditorState->mEditorRenderer->CancelPick();
+            GetPicking( *mEditorState->mEditorRenderer ).CancelPick();
         }
     }
 
     auto ViewportPanel::ApplyPickingResult() -> void {
         // Apply a GPU picking result only if it is still relevant.
         if ( mEditorState->mEditorRenderer ) {
-            if ( auto result{ mEditorState->mEditorRenderer->GetPickResult() };
+            if ( auto result{ GetPicking( *mEditorState->mEditorRenderer ).GetPickResult() };
                 result &&
                 mEditorState->mActiveScene &&
                 mPickScene == mEditorState->mActiveScene &&
@@ -858,7 +861,7 @@ namespace mikoto::editor {
                     mMaterialTargetID = selected && selected->HasComponent<scene::MeshComponent>() ? *result : 0;
                     const auto *payload{ ImGui::GetDragDropPayload() };
                     const bool dragging{ payload && payload->IsDataType( "CONTENT_BROWSER_TEXT_MATERIAL" ) };
-                    mEditorState->mEditorRenderer->SetTextureDropHover( !mMaterialDelivered && dragging ? mMaterialTargetID : 0 );
+                    SetHoverHighlight( *mEditorState->mEditorRenderer, !mMaterialDelivered && dragging ? mMaterialTargetID : 0 );
                     if ( mMaterialDelivered ) {
                         mMaterialDelivered = false;
                         mOpenMaterialPopup = true;
@@ -870,7 +873,7 @@ namespace mikoto::editor {
                     mTexturePickPending = false;
                     mPickForTexture = false;
                     mTextureTargetID = selected && selected->HasComponent<scene::MeshComponent>() ? *result : 0;
-                    mEditorState->mEditorRenderer->SetTextureDropHover( mTextureDelivered ? 0 : mTextureTargetID );
+                    SetHoverHighlight( *mEditorState->mEditorRenderer, mTextureDelivered ? 0 : mTextureTargetID );
                     if ( mTextureDelivered ) {
                         mOpenTexturePopup = true;
                     }
@@ -881,7 +884,7 @@ namespace mikoto::editor {
                     mPickRectangle = false;
 
                     // Only visible ID pixels contribute; projected origins bypass depth testing.
-                    const auto ids{ mEditorState->mEditorRenderer->ReadSelectionRectangle( mPendingRectangleFirst, mPendingRectangleLast ) };
+                    const auto ids{ GetPicking( *mEditorState->mEditorRenderer ).ReadSelectionRectangle( mPendingRectangleFirst, mPendingRectangleLast ) };
                     eastl::vector<core::u64> selection{};
                     for ( const auto id: ids ) {
                         auto *entity{ mEditorState->mActiveScene->FindByID( id ) };
@@ -1286,7 +1289,7 @@ namespace mikoto::editor {
                 const renderer::ReadPixelViewportInfo info{ mBoxEnd.x, mBoxEnd.y,
                     mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
 
-                if ( mEditorState->mEditorRenderer->RequestPick( info ) ) {
+                if ( GetPicking( *mEditorState->mEditorRenderer ).RequestPick( info ) ) {
                     mPickRectangle = mBoxDragged;
                     mPickAppend = mBoxAppend;
                     mPendingRectangleFirst = { mBoxStart.x, mBoxStart.y,
@@ -1351,7 +1354,7 @@ namespace mikoto::editor {
         // Freeze the release position and use the normal asynchronous GPU pick.
         // Retry a busy readback slot without a CPU wait or changing selection.
         if ( mAnimationDropWorld && !mPickForAnimation &&
-             mEditorState->mEditorRenderer->RequestPick( mAnimationDropViewport ) ) {
+             GetPicking( *mEditorState->mEditorRenderer ).RequestPick( mAnimationDropViewport ) ) {
             mPickForAnimation = true;
             mPickScene = mAnimationDropWorld.GetPtr();
         }
@@ -1376,10 +1379,10 @@ namespace mikoto::editor {
                         const auto mouse{ ImGui::GetMousePos() };
                         const renderer::ReadPixelViewportInfo info{ mouse.x, mouse.y, mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
                         if ( payload->IsDelivery() ) {
-                            mEditorState->mEditorRenderer->CancelPick();
+                            GetPicking( *mEditorState->mEditorRenderer ).CancelPick();
                         }
 
-                        if ( mEditorState->mEditorRenderer->RequestPick( info ) ) {
+                        if ( GetPicking( *mEditorState->mEditorRenderer ).RequestPick( info ) ) {
                             mTexturePickPending = mPickForTexture = true;
                             mTextureDelivered = payload->IsDelivery();
                             mPickRectangle = mPickForContext = mPickForMaterial = false;
@@ -1393,7 +1396,7 @@ namespace mikoto::editor {
         }
 
         if ( !ImGui::GetDragDropPayload() ) {
-            mEditorState->mEditorRenderer->SetTextureDropHover( 0 );
+            SetHoverHighlight( *mEditorState->mEditorRenderer, 0 );
         }
 
         if ( mOpenTexturePopup ) {
@@ -1475,7 +1478,7 @@ namespace mikoto::editor {
 
             if ( ImGui::Button( mTextureImported ? "Apply" : "Import and apply", buttonSize ) ) {
                 mTextureError.clear();
-                mTextureRequest = asset::AssetRegistryService::Get()->Request<asset::Texture>( asset::AssetRef<asset::Texture>{ mTextureDropPath },
+                mTextureRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ mTextureDropPath },
                     asset::TextureLoadDescription{ .mPath = mTextureDropPath, .mDimension = renderer::rhi::TextureDimension::eTexture2D } );
             }
 
@@ -1595,7 +1598,7 @@ namespace mikoto::editor {
                         mMaterialDropScene = mEditorState->mActiveScene;
                         mMaterialTargetID = 0;
                         mMaterialUnique = false;
-                        mMaterialRequest = asset::AssetRegistryService::Get()->Request<asset::Material>( asset::AssetRef<asset::Material>{ path },
+                        mMaterialRequest = asset::AssetRegistryService::Get()->Load<asset::Material>( asset::AssetRef<asset::Material>{ path },
                             asset::MaterialLoadDescription{ .mPath = path } );
                     }
 
@@ -1605,7 +1608,7 @@ namespace mikoto::editor {
                     }
 
                     if ( payload->IsDelivery() ) {
-                        mEditorState->mEditorRenderer->CancelPick();
+                        GetPicking( *mEditorState->mEditorRenderer ).CancelPick();
                         mMaterialPickPending = mPickForMaterial = false;
                         mMaterialDelivered = true;
                     }
@@ -1622,7 +1625,7 @@ namespace mikoto::editor {
 
         if ( hovering || mMaterialDelivered ) {
             if ( surface && !mMaterialPickPending ) {
-                if ( mEditorState->mEditorRenderer->RequestPick( mMaterialDropViewport ) ) {
+                if ( GetPicking( *mEditorState->mEditorRenderer ).RequestPick( mMaterialDropViewport ) ) {
                     mMaterialPickPending = mPickForMaterial = true;
                     mPickForTexture = mPickRectangle = mPickForContext = false;
                     mPickScene = mMaterialDropScene;
@@ -1630,7 +1633,7 @@ namespace mikoto::editor {
                 }
             }
             else if ( !surface ) {
-                mEditorState->mEditorRenderer->SetTextureDropHover( 0 );
+                SetHoverHighlight( *mEditorState->mEditorRenderer, 0 );
                 if ( mMaterialDelivered && ( resource || mMaterialRequest.GetState() == asset::AssetState::eFailed ) ) {
                     mMaterialDelivered = false;
                     mOpenMaterialPopup = true;
@@ -1797,7 +1800,7 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( mEditorState->mEditorRenderer->RequestPick( renderer::ReadPixelViewportInfo{
+        if ( GetPicking( *mEditorState->mEditorRenderer ).RequestPick( renderer::ReadPixelViewportInfo{
                  .mX = mouse.x,
                  .mY = mouse.y,
                  .mViewportX = mViewport.mX,
@@ -2125,8 +2128,8 @@ namespace mikoto::editor {
                 const bool orthographic{ mEditorState->mActiveCamera && mEditorState->mActiveCamera->IsOrthographic() };
                 const auto iconProjection{ imgui::GetStringFromUnicode( orthographic ? 58301 : 58381 ) };
 
-                if ( imgui::widget::IconButton( "SceneProjection", iconProjection.c_str(), buttonSize ) && mEditorState->mRequestEditorProjection ) {
-                    mEditorState->mRequestEditorProjection( orthographic ? scene::ProjectionType::ePerspective : scene::ProjectionType::eOrthographic );
+                if ( imgui::widget::IconButton( "SceneProjection", iconProjection.c_str(), buttonSize ) && mEditorState->mCommands.mRequestEditorProjection ) {
+                    mEditorState->mCommands.mRequestEditorProjection( orthographic ? scene::ProjectionType::ePerspective : scene::ProjectionType::eOrthographic );
                 }
 
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( orthographic ? "viewport_tool_orthographic" : "viewport_tool_perspective" ).c_str() );
@@ -2234,8 +2237,7 @@ namespace mikoto::editor {
                         bool posed{};
 
                         if ( entity.HasComponent<scene::SkinnedMeshRenderer>() && !node->GetSkinningVertices().empty() ) {
-                            auto *animations{ animation::AnimationSystem::GetPtr() };
-                            const auto *animator{ animations ? animations->GetAnimator( entity.GetComponent<scene::SkinnedMeshRenderer>().GetAnimatorID() ) : nullptr };
+                            const auto *animator{ mEditorState->mActiveScene->GetAnimation().Find( entity.GetComponent<scene::SkinnedMeshRenderer>().GetAnimatorID() ) };
 
                             if ( animator && !animator->GetJointModelMatrices( node->GetSkinBinding().mRigIndex ).empty() ) {
                                 const auto &pose{ animator->GetJointModelMatrices( node->GetSkinBinding().mRigIndex ) };
@@ -2693,8 +2695,8 @@ namespace mikoto::editor {
                 const bool projectionClicked{ compact ? imgui::widget::IconButton( "SceneProjection", ICON_MD_VIDEOCAM, buttonSize )
                                                       : ImGui::Button( projectionButtonLabel.c_str(), { projectionWidth, buttonSize.y } ) };
 
-                if ( projectionClicked && mEditorState->mRequestEditorProjection ) {
-                    mEditorState->mRequestEditorProjection( orthographic ? scene::ProjectionType::ePerspective : scene::ProjectionType::eOrthographic );
+                if ( projectionClicked && mEditorState->mCommands.mRequestEditorProjection ) {
+                    mEditorState->mCommands.mRequestEditorProjection( orthographic ? scene::ProjectionType::ePerspective : scene::ProjectionType::eOrthographic );
                 }
 
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( orthographic ? "viewport_tool_orthographic" : "viewport_tool_perspective" ).c_str() );
@@ -2714,11 +2716,14 @@ namespace mikoto::editor {
 
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_gizmos" ).c_str() );
                 ImGui::SameLine();
-                auto *physics{ mEditorState->mEditorRenderer ? &mEditorState->mEditorRenderer->GetPhysicsDebugSettings() : nullptr };
-                ImGui::BeginDisabled( !physics );
+                auto *sceneRenderer{ mEditorState->mEditorRenderer };
+                const bool physicsShown{ sceneRenderer && sceneRenderer->GetSettings().mView.mPhysicsDebug.mEnabled };
+                ImGui::BeginDisabled( !sceneRenderer );
 
-                if ( imgui::widget::ToggleIconButton( "ScenePhysics", ICON_MD_BUG_REPORT, physics && physics->mEnabled, buttonSize ) && physics ) {
-                    physics->mEnabled = !physics->mEnabled;
+                if ( imgui::widget::ToggleIconButton( "ScenePhysics", ICON_MD_BUG_REPORT, physicsShown, buttonSize ) && sceneRenderer ) {
+                    EditRendererSettings( *sceneRenderer, []( renderer::SceneRenderSettings &settings ) {
+                        settings.mView.mPhysicsDebug.mEnabled = !settings.mView.mPhysicsDebug.mEnabled;
+                    } );
                 }
 
                 ImGui::EndDisabled();
@@ -2913,27 +2918,26 @@ namespace mikoto::editor {
             }
 
             if ( mEditorState->mEditorRenderer && BeginViewSettingsGroup( "viewport_physics_settings" ) ) {
-                auto &physics{ mEditorState->mEditorRenderer->GetPhysicsDebugSettings() };
+                auto settings{ mEditorState->mEditorRenderer->GetSettings() };
+                auto &physics{ settings.mView.mPhysicsDebug };
                 ViewSettingsProperty( MKT_LOC( "viewport_show_physics_colliders" ).c_str() );
-                imgui::CheckBox( "##ShowPhysicsColliders", physics.mEnabled );
+                bool changed{ imgui::CheckBox( "##ShowPhysicsColliders", physics.mEnabled ) };
                 int filter{ physics.mSelectedOnly ? 1 : 0 };
                 ViewSettingsProperty( MKT_LOC( "viewport_physics_collider_mode" ).c_str() );
 
                 if ( ImGui::Combo( "##PhysicsColliderMode", &filter, MKT_LOC( "viewport_all_entities_selected_entity" ).c_str() ) ) {
                     physics.mSelectedOnly = filter == 1;
+                    changed = true;
                 }
 
-                physics.mSelectedEntity = mEditorState->mSelectedEntityID;
+                if ( changed ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+
                 ImGui::EndTable();
             }
 
             ImGui::EndPopup();
-        }
-
-        if ( mEditorState->mEditorRenderer ) {
-            auto &physics = mEditorState->mEditorRenderer->GetPhysicsDebugSettings();
-            physics.mSelectedEntity = mEditorState->mSelectedEntityID;
-            physics.mLineWidth = mEditorState->mViewSettings.mLineWidth;
         }
 
         ImGui::SetCursorPos( cursor );
@@ -3082,8 +3086,7 @@ namespace mikoto::editor {
             bool skinned{};
 
             if ( entity.HasComponent<scene::SkinnedMeshRenderer>() ) {
-                auto *animations = animation::AnimationSystem::GetPtr();
-                animator = animations ? animations->GetAnimator( entity.GetComponent<scene::SkinnedMeshRenderer>().GetAnimatorID() ) : nullptr;
+                animator = scene->GetAnimation().Find( entity.GetComponent<scene::SkinnedMeshRenderer>().GetAnimatorID() );
 
                 if ( animator && showWireframe ) {
                     const auto &pose = animator->GetJointModelMatrices( mesh->GetSkinBinding().mRigIndex );

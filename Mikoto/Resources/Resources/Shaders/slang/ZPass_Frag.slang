@@ -41,9 +41,8 @@ struct FSInput {
 };
 
 struct DrawParams {
-    Pointer mGeometryBufferID;
-    Pointer mSkinningBufferID;
-    Pointer mAttributes;
+    Pointer mScene;
+    Pointer mInstances;
 
     Pointer mCameraBda;
     Pointer mMaterialsPtr;
@@ -64,15 +63,19 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
 
     MaterialParameters material =
             ( ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr )[input.mMaterialIndex];
-    // Include only the fully opaque coverage of BLEND materials. Fractional
-    // coverage must not hide surfaces behind glass in the later blend pass.
-    float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
-    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
-        normalize( input.mGraphNormal ), input.mGraphColor,
-        ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
-    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
-        samplers[parameters.mBasicSamplerID], GraphOpacity ) );
+
+    // Opaque materials never reject coverage, so only masked and blended ones
+    // evaluate the graph's opacity and fetch alpha. Include only the fully opaque
+    // coverage of BLEND materials: fractional coverage must not hide surfaces
+    // behind glass in the later blend pass.
     if ( material.mAlphaMask == PBR_ALPHA_MASK || material.mAlphaMask == PBR_ALPHA_BLEND ) {
+        float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
+        MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
+            normalize( input.mGraphNormal ), input.mGraphColor,
+            ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
+            samplers[parameters.mBasicSamplerID], GraphOpacity ) );
+
         int textureIndex = MaterialAlphaTexture( material );
 
         float alpha = textureIndex == INVALID_TEXTURE_INDEX

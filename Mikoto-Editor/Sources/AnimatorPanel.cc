@@ -40,7 +40,7 @@
 #include <Panels/AnimatorPanel.hh>
 
 #include <Application/AnimationAssignment.hh>
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
 

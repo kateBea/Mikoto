@@ -123,11 +123,10 @@ float4 SampleWaterFft( Pointer field, uint offset, WaterFftSample sample, uint s
     return lerp( lerp( a, b, sample.mBlend.x ), lerp( c, d, sample.mBlend.x ), sample.mBlend.y );
 }
 
-// GPU Gems 1, chapter 1: sum directional waves at the REST position. Sampling
-// subsequent waves at an already displaced position would change the model.
-// Local XZ is the water plane; speed is world units/second before entity scale.
-// Evaluate the wave model and its surface derivatives at the rest position. Tangents produce a
-// shading normal consistent with the displaced mesh.
+// Sum of directional waves evaluated at the REST position (GPU Gems 1, chapter 1);
+// sampling later waves at an already displaced position would change the model.
+// The analytic tangents give a shading normal consistent with the displaced mesh.
+// Local XZ is the water plane; speed is in world units per second before entity scale.
 void EvaluateWater( float3 rest, WaterSurface surface, Pointer waveAddress,
     out float3 position, out float3 tangentX, out float3 tangentZ ) {
     position = rest;
@@ -251,11 +250,14 @@ float WaterPersistentFoam( WaterSurface surface, float2 rest, float fallback ) {
     return lerp( fallback, foam, smoothstep( 1, 16, edge ) );
 }
 
-// Adapted from Wicked's oceanSurfaceVS.hlsl/oceanSurfaceHF.hlsli. The screen
-// grid follows the view; wave/rest coordinates remain anchored in world space.
-// Reconstruct in view space to avoid kilometre-scale ray cancellation.
-// Intersect a projected-grid camera ray with the water reference plane. Horizon handling bounds
-// the finite mesh used to represent the distant ocean.
+// Projected-grid ocean: the camera ray through a screen-grid vertex is intersected
+// with the water plane (origin p0, normal n):
+//   t = ( ( p0 - o ) . n ) / ( d . n )
+// The ray direction is built from view-space points to avoid kilometre-scale
+// cancellation. The grid follows the view while wave/rest coordinates stay anchored
+// in world space; hits beyond the far plane and rays near the horizon are clamped
+// back onto the plane to keep the mesh finite.
+// Ref: Wicked Engine oceanSurfaceVS.hlsl / oceanSurfaceHF.hlsli
 float3 WaterProjectedOceanRest( WaterSurface surface, CameraInfo camera, float2 uv ) {
     float2 ndc = ( uv * 2 - 1 ) * 1.15;
     ndc.y = -ndc.y;

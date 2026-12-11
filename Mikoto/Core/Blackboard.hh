@@ -28,6 +28,8 @@
 #include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
+#include <Core/Exception.hh>
+#include <Core/String.hh>
 #include <Core/Types.hh>
 
 #include <Logging/Assert.hh>
@@ -56,10 +58,17 @@ namespace mikoto::core {
             return mStorage.contains(typeid(T));
         }
 
+        // A missing entry names its type: a bare map lookup failure does not say
+        // which module's data was read before the module registered it.
         template <typename T>
         MKT_NODISCARD auto Get() -> T& {
-            MKT_ASSERT(Contains<T>(), "Type not found in Blackboard.");
-            return eastl::any_cast<T&>(mStorage.at(typeid(T)));
+            auto *value{ TryGet<T>() };
+
+            if ( !value ) {
+                MKT_THROW_OUT_OF_RANGE( string::Format( "Blackboard has no {}.", typeid( T ).name() ) );
+            }
+
+            return *value;
         }
 
         template <typename T>
@@ -70,8 +79,13 @@ namespace mikoto::core {
 
         template <typename T>
         MKT_NODISCARD auto Get() const -> const T& {
-            MKT_ASSERT(Contains<T>(), "Type not found in Blackboard.");
-            return eastl::any_cast<const T&>(mStorage.at(typeid(T)));
+            const auto *value{ TryGet<T>() };
+
+            if ( !value ) {
+                MKT_THROW_OUT_OF_RANGE( string::Format( "Blackboard has no {}.", typeid( T ).name() ) );
+            }
+
+            return *value;
         }
 
         template <typename T>

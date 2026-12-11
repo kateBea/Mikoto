@@ -714,6 +714,10 @@ namespace mikoto::renderer::vulkan {
 
         auto SetDebugName(eastl::string_view name) -> void override;
 
+        MKT_NODISCARD auto GetDescription() const -> const rhi::PipelineLayoutCreateDescription& override {
+            return mDescription;
+        }
+
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
@@ -782,6 +786,12 @@ namespace mikoto::renderer::vulkan {
 
         // Creates a video buffer through the shared allocator using the supplied codec profile.
         MKT_NODISCARD auto CreateBuffer( const rhi::BufferCreateDescription& description, const VkVideoProfileInfoKHR& profile ) -> rhi::BufferHandle;
+
+        MKT_NODISCARD auto CreateMemoryBlock( const rhi::GpuMemoryBlockDescription& description ) -> rhi::GpuMemoryBlockHandle override;
+        MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription& description,
+            rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
+        MKT_NODISCARD auto SupportsPlacedResources() const -> bool override;
+        MKT_NODISCARD auto GetMemoryRequirements( const rhi::TextureCreateDescription& description ) const -> rhi::GpuMemoryRequirements override;
 
         MKT_NODISCARD auto CreateDenoiser( const rhi::DenoiserDescription &description ) -> rhi::DenoiserHandle override;
         MKT_NODISCARD auto GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes override;

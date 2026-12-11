@@ -17,6 +17,7 @@
 
 #include <Application/PropertyWidgets.hh>
 #include <Application/RenderOutputViews.hh>
+#include <Application/RendererTools.hh>
 
 #include <Core/Core.hh>
 #include <Core/LocalizationService.hh>
@@ -30,7 +31,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Memory/Allocator.hh>
 
@@ -141,13 +142,7 @@ namespace mikoto::editor {
                 string::Format( "{}", shadows.mCasterBatches ).c_str() );
             RendererMetricRow( MKT_LOC( "renderer_shadow_batches_label" ).c_str(),
                 string::Format( "{}", shadows.mSubmittedBatches ).c_str() );
-            RendererMetricRow( MKT_LOC( "renderer_shadow_culled_pairs_label" ).c_str(),
-                string::Format( "{} / {}", shadows.mCulledInstances, shadows.mTestedInstances ).c_str() );
-
-            if ( shadows.mUnculledViews != 0 ) {
-                RendererMetricRow( MKT_LOC( "renderer_shadow_fallback_views_label" ).c_str(),
-                    string::Format( "{}", shadows.mUnculledViews ).c_str() );
-            }
+            // Casters are culled per map on the GPU, so no CPU culling counts exist.
 
             ImGui::EndTable();
         }
@@ -159,13 +154,13 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_POWER_SETTINGS_NEW, mPanelName );
 
-        if ( !mEditorState->mEditorRenderer || !mEditorState->mEditorRenderer->HasFrameGraph() ) {
+        if ( !mEditorState->mEditorRenderer || !mEditorState->mEditorRenderer->IsRenderAvailable() ) {
             return;
         }
 
         // Construct the node graph for pass dependencies
         imgui::GraphEditorBuilder builder{};
-        auto &nodeControl{ mEditorState->mEditorRenderer->GetNodeControl() };
+        auto &nodeControl{ GetGraphInspection( *mEditorState->mEditorRenderer ).GetNodeControl() };
 
         for ( const auto &entry: nodeControl.mNodes ) {
             const auto &passName{ entry.first };
@@ -208,7 +203,7 @@ namespace mikoto::editor {
             ImGui::TextWrapped( "Preparing renderer pipelines..." );
         }
 
-        if ( !sceneRenderer.HasFrameGraph() ) {
+        if ( sceneRenderer.GetType() == renderer::SceneRendererType::eCompatibility ) {
             auto changed{ false };
             auto settings{ sceneRenderer.GetSettings() };
 
@@ -227,7 +222,7 @@ namespace mikoto::editor {
                     ImGui::EndTable();
                 }
 
-                DrawShadowDiagnostics( sceneRenderer.GetShadowDiagnostics() );
+                DrawShadowDiagnostics( GetDiagnostics( sceneRenderer ).GetShadowDiagnostics() );
             }
 
             if ( ImGui::CollapsingHeader( MKT_LOC( "renderer_entity_selection_outline" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
@@ -293,7 +288,7 @@ namespace mikoto::editor {
                     }
 
                     RendererControlRow( MKT_LOC( "renderer_output_view" ).c_str() );
-                    ImGui::BeginDisabled( !renderer.HasFrameGraph() );
+                    ImGui::BeginDisabled( !renderer.IsRenderAvailable() );
                     if ( ImGui::BeginCombo( "##renderer_output_view", GetRenderOutputLabel( renderer ).c_str(), ImGuiComboFlags_HeightLargest ) ) {
                         DrawRenderOutputChoices( renderer, mEditorState->mFinalComposition );
                         ImGui::EndCombo();
@@ -312,9 +307,8 @@ namespace mikoto::editor {
 
                 if ( BeginRendererRows( "InfiniteGridSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    if ( imgui::CheckBox( "##infinite_grid_enabled", visible ) ) {
-                        renderer.SetEnableInfiniteGrid( visible );
-                    }
+                    // The scene view applies it every frame ( EditorLayer::RenderScene ).
+                    imgui::CheckBox( "##infinite_grid_enabled", visible );
 
                     ImGui::BeginDisabled( !visible );
                     RendererControlRow( MKT_LOC( "renderer_grid_cell_size" ).c_str() );
@@ -367,7 +361,7 @@ namespace mikoto::editor {
                         changed |= ImGui::SliderInt( "##renderer_maximum_bounces", &bounces, 1, 32 );
                         const bool temporal{ settings.mDenoiser.mEnabled &&
                             ( settings.mDenoiser.mBackend == renderer::DenoiserBackend::eDlss ||
-                                ( settings.mDenoiser.mBackend == renderer::DenoiserBackend::eNrd && renderer.IsDenoiserActive() ) ) };
+                                ( settings.mDenoiser.mBackend == renderer::DenoiserBackend::eNrd && GetDiagnostics( renderer ).IsDenoiserActive() ) ) };
                         ImGui::BeginDisabled( temporal );
                         RendererControlRow( MKT_LOC( "renderer_sample_limit" ).c_str() );
                         changed |= ImGui::InputInt( "##renderer_sample_limit", &limit );
@@ -381,7 +375,7 @@ namespace mikoto::editor {
                         }
                         else {
                             RendererMetricRow( MKT_LOC( "renderer_accumulated_samples_label" ).c_str(),
-                                string::Format( "{}", renderer.GetPathSampleCount() ).c_str() );
+                                string::Format( "{}", GetDiagnostics( renderer ).GetPathSampleCount() ).c_str() );
                         }
 
                         RendererControlRow( MKT_LOC( "renderer_accumulation" ).c_str() );
@@ -468,7 +462,8 @@ namespace mikoto::editor {
                     changed |= imgui::CheckBox( "##renderer_ao_cosine", tracing.mUseCosineWeightedAoSampling );
                     RendererControlRow( MKT_LOC( "renderer_ao_debug" ).c_str() );
                     if ( ImGui::Button( imgui::widget::LocalizedLabel( "renderer_ao_debug", "View ray-traced AO" ).c_str() ) ) {
-                        mEditorState->mFinalComposition = renderer.GetFinalImage( renderer::FinalImageType::eRayTracedAmbientOcclusion );
+                        settings.mView.mFinalImage = renderer::FinalImageType::eRayTracedAmbientOcclusion;
+                        changed = true;
                     }
                     ImGui::EndTable();
                 }
@@ -481,8 +476,8 @@ namespace mikoto::editor {
                 else if ( !hybridSupported ) {
                     ImGui::TextWrapped( "%s", MKT_LOC( "renderer_hybrid_effects_require_the_vulkan_or_d3d12_scene_renderer" ).c_str() );
                 }
-                if ( !renderer.GetRayTracingError().empty() ) {
-                    ImGui::TextWrapped( "%s", renderer.GetRayTracingError().c_str() );
+                if ( const auto &error{ GetDiagnostics( renderer ).GetRayTracingError() }; !error.empty() ) {
+                    ImGui::TextWrapped( "%s", error.c_str() );
                 }
             }
 
@@ -586,7 +581,7 @@ namespace mikoto::editor {
                     ImGui::EndTable();
                 }
 
-                DrawShadowDiagnostics( renderer.GetShadowDiagnostics() );
+                DrawShadowDiagnostics( GetDiagnostics( renderer ).GetShadowDiagnostics() );
 
                 ImGui::SeparatorText( MKT_LOC( "renderer_ssr_title" ).c_str() );
                 const bool replaced{ settings.mRayTracing.mPathTracingEnabled || settings.mRayTracing.mReflectionsEnabled };
@@ -642,7 +637,7 @@ namespace mikoto::editor {
                     }
                     RendererControlRow( "Enabled" );
                     changed |= imgui::CheckBox( "##DenoiserEnabled", denoiser.mEnabled );
-                    RendererMetricRow( "Current view", renderer.IsPreparing() ? "Preparing" : renderer.IsDenoiserActive() ? "Filtering" : denoiser.mEnabled ? ( denoiser.mBackend == renderer::DenoiserBackend::eDlss ? "Raw HDR fallback" : "Progressive / no matching RT signal" ) : "Disabled" );
+                    RendererMetricRow( "Current view", renderer.IsPreparing() ? "Preparing" : GetDiagnostics( renderer ).IsDenoiserActive() ? "Filtering" : denoiser.mEnabled ? ( denoiser.mBackend == renderer::DenoiserBackend::eDlss ? "Raw HDR fallback" : "Progressive / no matching RT signal" ) : "Disabled" );
                     ImGui::EndTable();
                 }
 
@@ -752,7 +747,7 @@ namespace mikoto::editor {
                 }
                 else {
                     if ( BeginRendererRows( "DlssSettings" ) ) {
-                        const auto input{ renderer.GetTraceDimensions() };
+                        const auto input{ GetDiagnostics( renderer ).GetTraceDimensions() };
                         const auto [width, height]{ renderer::rhi::InferDimensions( renderer.GetRenderResolution() ) };
                         RendererMetricRow( "Trace input", string::Format( "{} x {}", input.x, input.y ).c_str() );
                         RendererMetricRow( "Viewport output", string::Format( "{} x {}", width, height ).c_str() );
@@ -796,7 +791,7 @@ namespace mikoto::editor {
                     if ( BeginRendererRows( "DlssGuidePreviews" ) ) {
                         RendererControlRow( "Viewport output" );
                         const char *previewLabels[]{ "Rendered image", "Noisy HDR", "Diffuse albedo", "Specular albedo", "Normals", "Depth", "Motion vectors", "Roughness" };
-                        const auto target{ renderer.GetFinalImageType() };
+                        const auto target{ settings.mView.mFinalImage };
                         const auto first{ static_cast<int>( renderer::FinalImageType::eDlssNoisyColor ) };
                         const auto last{ static_cast<int>( renderer::FinalImageType::eDlssRoughness ) };
                         const auto targetIndex{ static_cast<int>( target ) };
@@ -804,13 +799,14 @@ namespace mikoto::editor {
                         if ( ImGui::Combo( "##dlss_preview", &preview, previewLabels, IM_ARRAYSIZE( previewLabels ) ) ) {
                             const auto output{ preview == 0 ? renderer::FinalImageType::eTonemap_Output :
                                 static_cast<renderer::FinalImageType>( first + preview - 1 ) };
-                            ( void )renderer.GetFinalImage( output );
-                            denoiser.mReconstructionGuides = preview != 0;
+                            // The renderer adds the guide passes for a guide image.
+                            settings.mView.mFinalImage = output;
+                            changed = true;
                         }
                         ImGui::EndTable();
                     }
                     if ( denoiser.mBackend == renderer::DenoiserBackend::eDlss ) {
-                        const auto &error{ renderer.GetRayTracingError() };
+                        const auto &error{ GetDiagnostics( renderer ).GetRayTracingError() };
                         if ( !error.empty() ) {
                             ImGui::TextWrapped( "%s Raw HDR is shown while reconstruction is unavailable.", error.c_str() );
                         }
@@ -917,7 +913,7 @@ namespace mikoto::editor {
                         changed = true;
 
                         if ( settings.mVisualizeDepthOfField ) {
-                            mEditorState->mFinalComposition = renderer.GetFinalImage( renderer::FinalImageType::eTonemap_Output );
+                            settings.mView.mFinalImage = renderer::FinalImageType::eTonemap_Output;
                         }
                     }
 
@@ -946,7 +942,7 @@ namespace mikoto::editor {
             }
 
             if ( changed ) {
-                renderer.CancelPick();
+                GetPicking( renderer ).CancelPick();
                 renderer.ApplySettings( settings );
                 mEditorState->mResolution = settings.mResolution;
             }
@@ -977,10 +973,9 @@ namespace mikoto::editor {
                 RendererControlRow( MKT_LOC( "renderer_tone_mapper" ).c_str() );
                 if ( ImGui::Combo( "##ToneMapping", &selected, names.data(), static_cast<core::i32>( names.size() ) ) ) {
                     const auto type{ static_cast<renderer::ToneMapper>( selected ) };
-                    // Scene ownership preserves the choice through save/load and
-                    // the editor's Play snapshot. Apply it immediately for preview.
+                    // The scene owns the choice: it survives save, load and the Play snapshot,
+                    // and every renderer of the scene reads it.
                     scene->SetToneMapping( type );
-                    mEditorState->mEditorRenderer->SetTonemapType( type );
                 }
 
                 ImGui::EndTable();
@@ -1011,13 +1006,31 @@ namespace mikoto::editor {
                 ImGui::SameLine();
                 imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_hiz_occlusion_culling_help" ).c_str() );
 
+                // Toggling rebuilds the frame graph (SameRenderGraphSettings), like occlusion culling.
+                RendererControlRow( MKT_LOC( "renderer_visibility_buffer" ).c_str() );
+                ImGui::BeginDisabled( settings.mRayTracing.mPathTracingEnabled );
+                if ( imgui::CheckBox( "##renderer_visibility_buffer", settings.mVisibilityBufferEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_visibility_buffer_help" ).c_str() );
+
+                // Applied every frame by the frame graph; no rebuild.
+                RendererControlRow( MKT_LOC( "renderer_async_compute" ).c_str() );
+                if ( imgui::CheckBox( "##renderer_async_compute", settings.mAsyncComputeEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_async_compute_help" ).c_str() );
+
                 RendererControlRow( MKT_LOC( "renderer_visualize_main_camera_frustum" ).c_str() );
                 if ( imgui::CheckBox( "##renderer_visualize_main_camera_frustum", settings.mVisualizeFrustum ) ) {
-                    mEditorState->mEditorRenderer->ApplySettings( settings );
-
                     if ( settings.mVisualizeFrustum ) {
-                        mEditorState->mFinalComposition = mEditorState->mEditorRenderer->GetFinalImage( renderer::FinalImageType::eTonemap_Output );
+                        settings.mView.mFinalImage = renderer::FinalImageType::eTonemap_Output;
                     }
+
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
                 }
 
                 ImGui::SameLine();
@@ -1031,20 +1044,27 @@ namespace mikoto::editor {
             }
         } );
         imgui::DrawNode( MKT_LOC( "renderer_bloom" ).c_str(), [this]() -> void {
-            auto &bloom{ mEditorState->mEditorRenderer->GetBloomSettings() };
+            auto settings{ mEditorState->mEditorRenderer->GetSettings() };
+            auto &bloom{ settings.mBloom };
+            bool changed{};
+
             if ( BeginRendererRows( "BloomSettings" ) ) {
                 RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                imgui::CheckBox( "##renderer_enabled", bloom.mEnabled );
+                changed |= imgui::CheckBox( "##renderer_enabled", bloom.mEnabled );
                 RendererControlRow( MKT_LOC( "renderer_threshold" ).c_str() );
-                imgui::Slider( "##renderer_threshold", bloom.mThreshold, core::float2{ 0.0f, 100.0f }, "%.2f" );
+                changed |= imgui::Slider( "##renderer_threshold", bloom.mThreshold, core::float2{ 0.0f, 100.0f }, "%.2f" );
                 RendererControlRow( MKT_LOC( "renderer_intensity" ).c_str() );
-                imgui::Slider( "##renderer_intensity", bloom.mIntensity, core::float2{ 0.0f, 10.0f }, "%.2f" );
+                changed |= imgui::Slider( "##renderer_intensity", bloom.mIntensity, core::float2{ 0.0f, 10.0f }, "%.2f" );
                 RendererControlRow( MKT_LOC( "renderer_scatter" ).c_str() );
-                imgui::Slider( "##renderer_scatter", bloom.mScatter, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                changed |= imgui::Slider( "##renderer_scatter", bloom.mScatter, core::float2{ 0.0f, 1.0f }, "%.2f" );
                 RendererControlRow( MKT_LOC( "renderer_radius" ).c_str() );
-                imgui::Slider( "##renderer_radius", bloom.mRadius, core::float2{ 0.5f, 3.0f }, "%.2f" );
+                changed |= imgui::Slider( "##renderer_radius", bloom.mRadius, core::float2{ 0.5f, 3.0f }, "%.2f" );
 
                 ImGui::EndTable();
+            }
+
+            if ( changed ) {
+                mEditorState->mEditorRenderer->ApplySettings( settings );
             }
 
             ImGui::TextWrapped( "%s", MKT_LOC( "renderer_bloom_uses_emissive_materials_with_enable_bloom_checked_intensity_sets" ).c_str() );

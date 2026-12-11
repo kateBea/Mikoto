@@ -12,191 +12,53 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
+#include <EASTL/fixed_hash_set.h>
+#include <EASTL/hash_map.h>
+
 #include <Core/Core.hh>
 #include <Core/Platform.hh>
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
 #include <Logging/Assert.hh>
-
-#include <Memory/Allocator.hh>
+#include <Logging/Logger.hh>
 
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/FrameGraphPass.hh>
+#include <Renderer/Core/FrameGraphPassRecording.hh>
 #include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Rhi/Denoiser.hh>
+#include <Renderer/Rhi/Utility.hh>
 
 namespace mikoto::renderer {
 
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
-    /**
-     * @brief Maps a graph stage to synchronization stages.
-     * @param state Frame-graph pipeline stage.
-     * @returns Participating RHI pipeline-stage flags.
-     */
-    MKT_NODISCARD static constexpr auto GetPipelineStages( const FGPipelineStage state ) -> renderer::rhi::PipelineStageFlags {
-        switch ( state ) {
-            case FGPipelineStage::eUnknown:
-                return renderer::rhi::PipelineStageFlagsBits::None;
-
-            case FGPipelineStage::eConstantBuffer:
-                return renderer::rhi::PipelineStageFlagsBits::AllGraphics | renderer::rhi::PipelineStageFlagsBits::ComputeShader;
-            case FGPipelineStage::eVertexBuffer:
-                return renderer::rhi::PipelineStageFlagsBits::VertexInput;
-            case FGPipelineStage::eIndexBuffer:
-                return renderer::rhi::PipelineStageFlagsBits::IndexInput;
-            case FGPipelineStage::eIndirectArgument:
-                return renderer::rhi::PipelineStageFlagsBits::DrawIndirect;
-
-            case FGPipelineStage::eTaskShader:
-                return rhi::PipelineStageFlagsBits::TaskShader;
-            case FGPipelineStage::eMeshShader:
-                return rhi::PipelineStageFlagsBits::MeshShader;
-            case FGPipelineStage::eVertexShader:
-                return renderer::rhi::PipelineStageFlagsBits::VertexShader;
-            case FGPipelineStage::eHullShader:
-                return renderer::rhi::PipelineStageFlagsBits::HullShader;
-            case FGPipelineStage::eDomainShader:
-                return renderer::rhi::PipelineStageFlagsBits::DomainShader;
-            case FGPipelineStage::eGeometryShader:
-                return renderer::rhi::PipelineStageFlagsBits::GeometryShader;
-            case FGPipelineStage::eComputeShader:
-                return renderer::rhi::PipelineStageFlagsBits::ComputeShader;
-            case FGPipelineStage::eRayTracingShader:
-                return renderer::rhi::PipelineStageFlagsBits::RayTracingShader;
-            case FGPipelineStage::ePixelShader:
-                return renderer::rhi::PipelineStageFlagsBits::PixelShader;
-
-            case FGPipelineStage::eRenderTarget:
-                return renderer::rhi::PipelineStageFlagsBits::RenderTarget;
-            case FGPipelineStage::eDepthTarget:
-                return renderer::rhi::PipelineStageFlagsBits::EarlyFragmentTests | renderer::rhi::PipelineStageFlagsBits::LateFragmentTests;
-
-            // Small Copy uploads use vkCmdUpdateBuffer (CLEAR stage);
-            // larger uploads use vkCmdCopyBuffer (COPY stage).
-            case FGPipelineStage::eCopy:
-                return renderer::rhi::PipelineStageFlagsBits::Copy | renderer::rhi::PipelineStageFlagsBits::Clear;
-            case FGPipelineStage::eResolve:
-                return renderer::rhi::PipelineStageFlagsBits::Resolve;
-            case FGPipelineStage::ePresent:
-                return renderer::rhi::PipelineStageFlagsBits::Bottom;
-            case FGPipelineStage::eVideoDecodeSource:
-            case FGPipelineStage::eVideoDecodeOutput:
-            case FGPipelineStage::eVideoDecodeReference:
-                return rhi::PipelineStageFlagsBits::VideoDecode;
-
-            case FGPipelineStage::eAccelStructRead:
-            case FGPipelineStage::eAccelStructWrite:
-            case FGPipelineStage::eAccelStructBuildInput:
-            case FGPipelineStage::eAccelStructBuildBlas:
-                return renderer::rhi::PipelineStageFlagsBits::AccelerationStructureBuild;
-        }
-
-        return renderer::rhi::PipelineStageFlagsBits::AllCommands;
-    }
-
-    /**
-     * @brief Derives a barrier-access mask from a declared resource use.
-     * @param stage Frame-graph pipeline stage declaring the use.
-     * @param access Read or write access declared by the pass.
-     * @param type Texture or buffer resource kind.
-     * @returns Access flags for the stage, mode and resource kind.
-     */
-    MKT_NODISCARD static constexpr auto GetBarrierAccess( FGPipelineStage stage, FGResourceAccess access, FGResourceType type ) -> renderer::rhi::BarrierAccessFlags {
-        using BAccessFlags = renderer::rhi::BarrierAccessFlagsBits;
-
-        if ( access == FGResourceAccess::eNone ) {
-            return BAccessFlags::None;
-        }
-
-        const bool writes{ access == FGResourceAccess::eWrite };
-
-        switch ( stage ) {
-            case FGPipelineStage::eConstantBuffer:
-                return BAccessFlags::ConstantBuffer;
-            case FGPipelineStage::eVertexBuffer:
-                return BAccessFlags::VertexAttributeRead;
-            case FGPipelineStage::eIndexBuffer:
-                return BAccessFlags::IndexRead;
-            case FGPipelineStage::eIndirectArgument:
-                return BAccessFlags::IndirectCommandRead;
-            // Load operations, blending, and depth testing can read attachments
-            // even when the graph declaration describes a render-target write.
-            case FGPipelineStage::eRenderTarget:
-                return BAccessFlags::ColorAttachmentRead | BAccessFlags::ColorAttachmentWrite;
-            case FGPipelineStage::eDepthTarget:
-                // Read-only depth attachments test existing depth without writing it.
-                // Their access mask must agree with DepthStencilReadOnly layout.
-                return writes ? BAccessFlags::DepthStencilRead | BAccessFlags::DepthStencilWrite : BAccessFlags::DepthStencilRead;
-            case FGPipelineStage::eCopy:
-                return writes ? BAccessFlags::TransferWrite : BAccessFlags::TransferRead;
-            case FGPipelineStage::eResolve:
-                return writes ? BAccessFlags::ResolveWrite : BAccessFlags::ResolveRead;
-            case FGPipelineStage::eVideoDecodeSource:
-                return BAccessFlags::VideoDecodeRead;
-            case FGPipelineStage::eVideoDecodeOutput:
-                return BAccessFlags::VideoDecodeWrite;
-            case FGPipelineStage::eVideoDecodeReference:
-                return writes ? BAccessFlags::VideoDecodeRead | BAccessFlags::VideoDecodeWrite : BAccessFlags::VideoDecodeRead;
-            case FGPipelineStage::ePresent:
-            case FGPipelineStage::eUnknown:
-                return BAccessFlags::None;
-            case FGPipelineStage::eAccelStructRead:
-                return BAccessFlags::AccelerationStructureRead;
-            case FGPipelineStage::eAccelStructWrite:
-            case FGPipelineStage::eAccelStructBuildBlas:
-                return BAccessFlags::AccelerationStructureRead | BAccessFlags::AccelerationStructureWrite;
-            case FGPipelineStage::eAccelStructBuildInput:
-                return BAccessFlags::AccelerationStructureBuildInputRead;
-            default:
-                if ( writes ) {
-                    // Shader writes can be read-modify-write operations.
-                    return BAccessFlags::ShaderStorageRead | BAccessFlags::ShaderStorageWrite;
-                }
-
-                if ( access == FGResourceAccess::eReadStorage ) {
-                    return BAccessFlags::ShaderStorageRead;
-                }
-                return type == FGResourceType::eTexture ? BAccessFlags::ShaderSampledRead : BAccessFlags::StructuredBufferRead;
-        }
-    }
+    // =================================================
+    // Draw descriptions
+    // =================================================
 
     RenderBeginDescription::RenderTargetState::operator FGTextureHandle() const {
-        MKT_BEGIN_PROFILER();
         return mRenderTarget;
     }
 
-    auto DrawIndirectState::SetBuffer( FGBufferHandle handle ) -> DrawIndirectState & {
-        MKT_BEGIN_PROFILER();
-        mIndirectBuffer = handle;
-        return *this;
-    }
-
-    auto DrawIndirectState::SetDrawCount( core::u32 count ) -> DrawIndirectState & {
-        MKT_BEGIN_PROFILER();
-        mInstanceCount = count;
-        return *this;
-    }
-
     auto RenderBeginDescription::Clear() -> void {
-        MKT_BEGIN_PROFILER();
         mCurrentRenderTargets.clear();
         mDepthTarget = {};
         mRenderArea = {};
     }
 
-    auto RenderBeginDescription::SetRenderArea( const renderer::rhi::Rect &rec ) -> RenderBeginDescription & {
-        MKT_BEGIN_PROFILER();
+    auto RenderBeginDescription::SetRenderArea( const rhi::Rect &rec ) -> RenderBeginDescription & {
         mRenderArea = rec;
         return *this;
     }
 
-    auto RenderBeginDescription::AddDepthTarget( FGTextureHandle target, renderer::rhi::LoadOp op ) -> RenderBeginDescription & {
-        MKT_BEGIN_PROFILER();
+    auto RenderBeginDescription::AddDepthTarget( FGTextureHandle target, rhi::LoadOp op ) -> RenderBeginDescription & {
         mDepthTarget = RenderTargetState{
-            .mClearColor = renderer::rhi::kColorWhite,
+            .mClearColor = rhi::kColorWhite,
             .mLoadOp = op,
             .mRenderTarget = target,
         };
@@ -204,8 +66,7 @@ namespace mikoto::renderer {
         return *this;
     }
 
-    auto RenderBeginDescription::AddRenderTarget( FGTextureHandle target, const renderer::rhi::Color &c, renderer::rhi::LoadOp op, core::u32 faceIndex, core::u32 mipLevel ) -> RenderBeginDescription & {
-        MKT_BEGIN_PROFILER();
+    auto RenderBeginDescription::AddRenderTarget( FGTextureHandle target, const rhi::Color &c, rhi::LoadOp op, core::u32 faceIndex, core::u32 mipLevel ) -> RenderBeginDescription & {
         mCurrentRenderTargets.emplace_back( RenderTargetState{
             .mClearColor = c,
             .mLoadOp = op,
@@ -217,453 +78,19 @@ namespace mikoto::renderer {
         return *this;
     }
 
-    auto CommandContext::SetVideoRecording( FGScheduler *scheduler ) -> void {
-        mScheduler = scheduler;
+    auto DrawIndirectState::SetBuffer( FGBufferHandle handle ) -> DrawIndirectState & {
+        mIndirectBuffer = handle;
+        return *this;
     }
 
-    auto CommandContext::DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void {
-        if ( !mCommands || mCommands->GetQueueType() != rhi::QueueType::eVideoDecode || !mScheduler ) {
-            MKT_THROW_RUNTIME_ERROR( "DecodeVideo must be recorded by a video graph pass." );
-        }
-
-        const bool coincident{ description.mDecoder->UsesCoincidentOutput() };
-
-        if ( !coincident ) {
-            mScheduler->UseVideoResource( mCommands.GetPtr(), description.mOutput->GetImage(), false, true );
-        }
-
-        if ( description.mReconstruction.mSurface ) {
-            mScheduler->UseVideoResource( mCommands.GetPtr(), description.mReconstruction.mSurface->GetImage(), true, coincident );
-        }
-
-        for ( const auto &reference: description.mReferences ) {
-            // Coincident DPB images may be displayed later in presentation order.
-            // Return reference reads to graphics too, not only this batch's outputs.
-            mScheduler->UseVideoResource( mCommands.GetPtr(), reference.mSurface->GetImage(), true, coincident );
-        }
-
-        mCommands->DecodeVideo( description );
+    auto DrawIndirectState::SetDrawCount( core::u32 count ) -> DrawIndirectState & {
+        mInstanceCount = count;
+        return *this;
     }
 
-    CommandContext::CommandContext( FrameGraphPass *pass, FGResourceManager *resourceManager,
-        FrameGraphDescriptorAllocator *descriptorAllocator,
-        rhi::PipelineLayoutHandle pipelineLayout, FGStatisticsManager *statsManager )
-        : mNode{ pass }, mResourceManager{ resourceManager }, mDescriptorAllocator{ descriptorAllocator }, mPipelineLayout{ eastl::move( pipelineLayout ) } {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( mNode, "Frame graph node cannot be null" );
-        MKT_ASSERT( mResourceManager, "Resource manager cannot be null" );
-        MKT_ASSERT( mDescriptorAllocator, "Descriptor allocator cannot be null" );
-        MKT_ASSERT( mPipelineLayout, "Pipeline layout cannot be empty" );
-        MKT_ASSERT( statsManager, "Stats manager cannot be null" );
-
-        mNodeStatistics = statsManager->GetNode( pass->mName );
-
-        mCommands = pass->mCommandList;
-    }
-
-    auto CommandContext::BeginRender( const RenderBeginDescription &gs ) -> void {
-        MKT_BEGIN_PROFILER();
-        auto graphicsState{ renderer::rhi::RenderPassDescription{}
-                .SetRenderArea( gs.mRenderArea ) };
-
-        if ( gs.mDepthTarget.mRenderTarget.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-            graphicsState.AddDepthTarget( mResourceManager->Get( gs.mDepthTarget.mRenderTarget.mHandle ).mResource, gs.mDepthTarget.mLoadOp );
-        }
-
-        for ( const auto &colorImage: gs.mCurrentRenderTargets ) {
-            renderer::rhi::TextureHandle texture{ mResourceManager->Get( colorImage.mRenderTarget.mHandle ).mResource };
-
-            if ( !texture.IsEmpty() ) {
-                graphicsState.AddRenderTarget( texture,
-                    colorImage.mClearColor,
-                    colorImage.mLoadOp,
-                    renderer::rhi::TextureSubresourceSet{
-                        colorImage.mMipLevel, // mBaseMipLevel
-                        1,                    // mNumMipLevels
-                        colorImage.mFaceIndex,// mBaseArraySlice (0 = +X, 1 = -X, etc.)
-                        1                     // mNumArraySlices (Face count)
-                    } );
-            }
-        }
-
-        mCommands->BeginRenderPass( graphicsState );
-    }
-
-    auto CommandContext::EndRender() -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->EndRenderPass();
-    }
-
-    auto CommandContext::SetViewportState( const renderer::rhi::ViewportState &vs ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->SetViewportState( vs );
-    }
-
-    auto CommandContext::GetDeviceBufferAddress( FGBufferHandle handle ) -> core::u64 {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-        return ( core::u64 )CacheGpuDeviceAddress( handle );
-    }
-
-    auto CommandContext::PushSRV( FGTextureHandle handle ) -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ mResourceManager->Get( handle.mHandle ) };
-        auto *texture{ core::checked_cast<rhi::ITexture *>( resource.mResource.GetPtr() ) };
-
-        return mDescriptorAllocator->AllocateTextureIndex_SRV( texture );
-    }
-
-    auto CommandContext::PushUAV( FGTextureHandle handle ) -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ mResourceManager->Get( handle.mHandle ) };
-        auto *texture{ core::checked_cast<rhi::ITexture *>( resource.mResource.GetPtr() ) };
-
-        return mDescriptorAllocator->AllocateTextureIndex_UAV( texture );
-    }
-
-    auto CommandContext::PushSRV( FGAccelerationStructureHandle handle ) -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ mResourceManager->Get( handle.mHandle ) };
-        auto *structure{ core::checked_cast<rhi::IAccelerationStructure *>( resource.mResource.GetPtr() ) };
-
-        return mDescriptorAllocator->AllocateAccelerationStructureIndex( structure );
-    }
-
-    auto CommandContext::BuildAccelerationStructures(
-        FGAccelerationStructureHandle handle,
-        FGBufferHandle vertices, FGBufferHandle indices,
-        eastl::span<const FGAccelerationGeometry> geometries ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-        MKT_ASSERT( mCommands, "Acceleration structure builds require a command list" );
-
-        auto *device{ mCommands->GetOwningDevice() };
-        rhi::BufferHandle vertexBuffer{};
-        rhi::BufferHandle indexBuffer{};
-
-        if ( !geometries.empty() ) {
-            vertexBuffer = mResourceManager->Get( vertices.mHandle ).mResource;
-            indexBuffer = mResourceManager->Get( indices.mHandle ).mResource;
-        }
-
-        auto &resource{ mResourceManager->Get( handle.mHandle ) };
-        auto &cached{ resource.mSharedAcceleration ? resource.mSharedAcceleration->mBottomLevels :
-                                                    mBottomLevelCache[handle.mHandle] };
-        cached.resize( geometries.size() );
-
-        rhi::AccelStructureCreateDescription top{
-            .mType = rhi::AccelStructureType::eTopLevel
-        };
-        top.mInstances.reserve( geometries.size() );
-        core::usize slot{};
-
-        // Rebuild changed local shapes; instance transforms belong to the TLAS.
-        // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html
-        for ( const auto &geometry: geometries ) {
-            auto &entry{ cached[slot++] };
-
-            if ( !entry.CanReuse( geometry, vertexBuffer, indexBuffer ) ) {
-                const rhi::AccelStructureCreateDescription bottom{
-                    .mType = rhi::AccelStructureType::eBottomLevel,
-                    .mVertices = vertexBuffer,
-                    .mIndices = indexBuffer,
-                    .mVertexCount = geometry.mVertexCount,
-                    .mVertexStride = geometry.mVertexStride,
-                    .mIndexCount = geometry.mIndexCount,
-                    .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 )
-                };
-
-                auto structure{ device->CreateAccelStructure( bottom ) };
-                mCommands->Build( structure.GetPtr() );
-
-                entry = CachedBottomLevel{
-                    .mRevision = geometry.mRevision,
-                    .mFirstIndex = geometry.mFirstIndex,
-                    .mIndexCount = geometry.mIndexCount,
-                    .mVertexCount = geometry.mVertexCount,
-                    .mVertexStride = geometry.mVertexStride,
-                    .mVertices = vertexBuffer,
-                    .mIndices = indexBuffer,
-                    .mStructure = eastl::move( structure )
-                };
-            }
-
-            top.mInstances.push_back( rhi::RayTracingInstance{
-                .mBottomLevel = entry.mStructure,
-                .mTransform = geometry.mTransform,
-                .mInstanceID = geometry.mInstanceID,
-                .mMask = geometry.mMask } );
-        }
-
-        auto structure{ device->CreateAccelStructure( top ) };
-        mCommands->Build( structure.GetPtr() );
-
-        // Publishing the result keeps descriptor allocation lazy until its first shader use.
-        mResourceManager->SetResource( handle.mHandle, structure );
-    }
-
-    auto CommandContext::PushSampler( FGSamplerHandle handle ) -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ mResourceManager->Get( handle.mHandle ) };
-        auto *sampler{ core::checked_cast<rhi::ISampler *>( resource.mResource.GetPtr() ) };
-
-        return mDescriptorAllocator->AllocateSamplerIndex( sampler );
-    }
-
-    auto CommandContext::PushSRV( FGBufferHandle handle ) -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ mResourceManager->Get( handle.mHandle ) };
-        auto *buffer{ core::checked_cast<rhi::IBuffer *>( resource.mResource.GetPtr() ) };
-
-        return mDescriptorAllocator->AllocateBufferIndex_SRV( buffer );
-    }
-
-    auto CommandContext::PushUAV( FGBufferHandle handle ) -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ mResourceManager->Get( handle.mHandle ) };
-        auto *buffer{ core::checked_cast<rhi::IBuffer *>( resource.mResource.GetPtr() ) };
-
-        return mDescriptorAllocator->AllocateBufferIndex_UAV( buffer );
-    }
-
-    auto CommandContext::SubmitBarriers( const ankerl::unordered_dense::map<FGResourceHandle, eastl::pair<eastl::string, FGBarrier>> &barriers ) -> void {
-        eastl::vector<eastl::pair<FGResource *, FGBarrier>> resolved{};
-        resolved.reserve( barriers.size() );
-
-        for ( const auto &[resourceID, namedBarrier]: barriers ) {
-            resolved.emplace_back( &mResourceManager->Get( resourceID ), namedBarrier.second );
-        }
-
-        SubmitBarriers( resolved );
-    }
-
-    auto CommandContext::SubmitBarriers( const eastl::vector<eastl::pair<FGResource *, FGBarrier>> &barriers ) -> void {
-        MKT_BEGIN_PROFILER();
-        RefreshBufferCaches();
-
-        if ( barriers.empty() ) {
-            return;
-        }
-
-        struct PendingState {
-            FGResource *mResource{};
-            FGBarrierHistory mHistory{};
-        };
-
-        renderer::rhi::BarrierDescription description{};
-        eastl::fixed_vector<PendingState, 20> pendingStates{};
-        pendingStates.reserve( barriers.size() );
-
-        for ( const auto &[entry, required]: barriers ) {
-            FGResource &resource{ *entry };
-
-            if ( resource.mType == FGResourceType::eAccelerationStructure ) {
-                // Graph edges order build and trace passes. Native Build records the
-                // AS-write to AS-read barrier, including BLAS-to-TLAS visibility.
-                continue;
-            }
-
-            auto *deviceResource{ core::checked_cast<renderer::rhi::DeviceObject *>( resource.mResource.GetPtr() ) };
-            const auto &history{ resource.GetBarrierHistory() };
-            auto layoutBefore{ history.mLayout };
-            auto stageBefore{ history.mStages };
-            auto accessBefore{ history.mAccess };
-
-            if ( !history.mIsValid ) {
-                // Creation metadata describes only first use. Imported producers
-                // seed graph history explicitly; buffers require no image layout.
-                if ( resource.mType == FGResourceType::eTexture ) {
-                    layoutBefore = core::checked_cast<rhi::ITexture *>( deviceResource )->GetInitialLayout();
-                }
-                if ( resource.mType != FGResourceType::eTexture || layoutBefore != rhi::TextureLayoutBits::Unknown ) {
-                    stageBefore = rhi::PipelineStageFlagsBits::AllCommands;
-                    accessBefore = rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite;
-                }
-            }
-            // Queue acquisitions and earlier intra-pass copies are more recent
-            // than persistent graph history (notably newly decoded video images).
-            if ( const auto recorded{ mCommands->GetResourceUsage( deviceResource ) } ) {
-                layoutBefore = recorded->mLayout;
-                stageBefore = recorded->mStages;
-                accessBefore = recorded->mAccess;
-            }
-            const auto layoutAfter{ resource.mType == FGResourceType::eTexture ?
-                GetTextureLayout( required.mNewStages.front(), required.mNewAccess ) : rhi::TextureLayoutBits::Unknown };
-
-            renderer::rhi::PipelineStageFlags stageAfter{ renderer::rhi::PipelineStageFlagsBits::None };
-            renderer::rhi::BarrierAccessFlags accessAfter{ renderer::rhi::BarrierAccessFlagsBits::None };
-
-            // Stages remain individual graph declarations. Only the barrier's
-            // execution and memory scopes are unions, as in Vulkan sync2.
-            for ( const auto stage: required.mNewStages ) {
-                stageAfter |= GetPipelineStages( stage );
-                accessAfter |= GetBarrierAccess( stage, required.mNewAccess, resource.mType );
-            }
-
-            switch ( resource.mType ) {
-                case FGResourceType::eDenoiser: {
-                    if ( !core::checked_cast<rhi::IDenoiser *>( deviceResource )->IsReady() ) {
-                        break;
-                    }
-                    // The SDK owns hidden weights/scratch/history allocations.
-                    // Cover those allocations with graph-generated global visibility.
-                    description.mMemory.push_back( rhi::MemoryBarrierDescription{
-                        .mStageBefore = stageBefore,
-                        .mAccessBefore = accessBefore,
-                        .mStageAfter = stageAfter,
-                        .mAccessAfter = accessAfter,
-                    } );
-                    break;
-                }
-                case FGResourceType::eTexture: {
-                    description.AddTexture( renderer::rhi::TextureBarrierDescription{}
-                            .SetTexture( core::checked_cast<renderer::rhi::ITexture *>( resource.mResource.GetPtr() ) )
-                            .SetBeforeLayout( layoutBefore )
-                            .SetBeforeStage( stageBefore )
-                            .SetBeforeAccess( accessBefore )
-                            .SetAfterLayout( layoutAfter )
-                            .SetAfterStage( stageAfter )
-                            .SetAfterAccess( accessAfter ) );
-                    break;
-                }
-
-                case FGResourceType::eBuffer: {
-                    description.AddBuffer( renderer::rhi::BufferBarrierDescription{}
-                            .SetBuffer( core::checked_cast<renderer::rhi::IBuffer *>( resource.mResource.GetPtr() ) )
-                            .SetBeforeStage( stageBefore )
-                            .SetBeforeAccess( accessBefore )
-                            .SetAfterStage( stageAfter )
-                            .SetAfterAccess( accessAfter ) );
-                    break;
-                }
-
-                default:
-                    MKT_ASSERT( false, "Unknown resource type" );
-                    continue;
-            }
-
-            // Keep all outstanding reader scopes until a write or layout change.
-            // A barrier is still emitted between reads: it carries availability
-            // from the preceding writer to consumers at a different shader stage.
-            const auto nextHistory{ history.Next( layoutAfter, stageAfter, accessAfter ) };
-            pendingStates.push_back( PendingState{ .mResource = &resource, .mHistory = nextHistory } );
-        }
-
-        mCommands->SetBarrier( description );
-
-        // Publish only after recording. Compilation and skipped passes must not
-        // advance either the layout or its access history.
-        for ( auto &pending: pendingStates ) {
-            pending.mResource->GetBarrierHistory() = pending.mHistory;
-        }
-    }
-
-    auto CommandContext::ImportSampledTexture( renderer::rhi::TextureHandle texture ) -> FGTextureHandle {
-        return mResourceManager->ImportSampledTexture( eastl::move( texture ) );
-    }
-
-    auto CommandContext::UseImportedTexture( FGTextureHandle texture ) -> core::u32 {
-        return PushSRV( texture );
-    }
-
-    auto CommandContext::ImportTexture( renderer::rhi::TextureHandle handle ) -> FGTextureHandle {
-        MKT_BEGIN_PROFILER();
-        // Imported textures need to be synchronized externally
-        // Before the frame graph runs the client needs to make sure the resource
-        // is in the specific state the resource will be used in
-        return mResourceManager->ImportTexture( handle );
-    }
-
-    auto CommandContext::ImportSampler( renderer::rhi::SamplerHandle ) -> FGSamplerHandle {
-        MKT_BEGIN_PROFILER();
-        return {};
-    }
-
-    auto CommandContext::ImportBuffer( renderer::rhi::BufferHandle handle ) -> FGBufferHandle {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-        return mResourceManager->ImportBuffer( handle );
-    }
-
-    auto CommandContext::SetPolygonLineWidth( core::f32 width ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->SetPolygonLineWidth( width );
-    }
-
-    auto CommandContext::BindPipeline( FGPipelineHandle handle ) -> void {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-        FGResource pipeline{ mResourceManager->Get( handle.mHandle ) };
-        auto *resource{ core::checked_cast<renderer::rhi::IPipeline *>( pipeline.mResource.GetPtr() ) };
-        // Graphics, compute and ray tracing use separate binding state. Select
-        // the graph's shared layout/table for the pipeline being recorded.
-        auto table{ mDescriptorAllocator->GetDescriptorTable() };
-        mCommands->BindPipelineResources( renderer::rhi::BindResourcesDescription{}
-                .AddResourceSet( 0, table.GetPtr() )
-                .SetPipelineLayout( mPipelineLayout.GetPtr() )
-                .SetBindPoint( resource->GetPipelineType() ) );
-        mCommands->BindPipeline( resource );
-    }
-
-    auto CommandContext::BindShaderTable( rhi::ShaderTableHandle table ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->BindShaderTable( table.GetPtr() );
-    }
-
-    auto CommandContext::BindShaderTable( FGShaderTableHandle table ) -> void {
-        BindShaderTable( rhi::ShaderTableHandle{ mResourceManager->Get( table.mHandle ).mResource } );
-    }
-
-    auto CommandContext::Draw( core::u32 vertexCount, core::u32 instanceCount ) -> void {
-        MKT_BEGIN_PROFILER();
-        renderer::rhi::IPipelineLayout *layout{ mPipelineLayout.GetPtr() };
-        mCommands->SetPushConstants( layout, mPushConstantsData.data(), kMaxPushConstantSize, renderer::rhi::ShaderFlagsBits::All );
-        mCommands->Draw( renderer::rhi::DrawArguments{}
-                .SetVertexCount( vertexCount )
-                .SetInstanceCount( instanceCount ) );
-    }
-
-    auto CommandContext::DrawIndirect( const DrawIndirectState &state ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( state.mInstanceCount == 0 ) {
-            return;
-        }
-
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-        FGResource resource{ mResourceManager->Get( state.mIndirectBuffer.mHandle ) };
-
-        renderer::rhi::IPipelineLayout *layout{ mPipelineLayout.GetPtr() };
-        mCommands->SetPushConstants( layout, mPushConstantsData.data(), kMaxPushConstantSize, renderer::rhi::ShaderFlagsBits::All );
-        mCommands->BindIndirectBuffer( core::checked_cast<renderer::rhi::IBuffer *>( resource.mResource.GetPtr() ) );
-        mCommands->DrawIndirect( state.mFirstDraw * sizeof( DrawIndirectCommand ), state.mInstanceCount );
-    }
-
-    auto CommandContext::DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( state.mDrawCount == 0 ) {
-            return;
-        }
-
-        rhi::IBuffer *indices{ CacheResource( state.mIndexBuffer ) };
-        rhi::IBuffer *arguments{ CacheResource( state.mIndirectBuffer ) };
-        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(),
-            kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
-
-        // The graph declares index-input and indirect-argument reads. Native
-        // binding/recording stays in the RHI; no descriptors or layout changes.
-        mCommands->BindIndexBuffer( indices );
-        mCommands->BindIndirectBuffer( arguments );
-        const auto offset{ state.mFirstDraw * sizeof( DrawIndexedIndirectCommand ) };
-
-        if ( state.mCountBuffer.mHandle ) {
-            rhi::IBuffer *counts{ CacheResource( state.mCountBuffer ) };
-            mCommands->DrawIndexedIndirectCount( counts, offset, state.mCountOffset, state.mDrawCount );
-        } else {
-            mCommands->DrawIndexedIndirect( offset, state.mDrawCount );
-        }
+    auto DrawIndirectState::SetFirstDraw( core::u32 first ) -> DrawIndirectState & {
+        mFirstDraw = first;
+        return *this;
     }
 
     auto DrawIndexedIndirectState::SetCountBuffer( FGBufferHandle handle ) -> DrawIndexedIndirectState & {
@@ -696,39 +123,562 @@ namespace mikoto::renderer {
         return *this;
     }
 
-    auto CommandContext::DispatchMesh( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void {
+    // =================================================
+    // Pass recording
+    // =================================================
+
+    FGPassRecording::FGPassRecording( FrameGraphPass &pass, FGResourceManager &resources, rhi::IGpuDevice *device,
+        FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands )
+        : mPass{ pass }, mResources{ resources }, mDevice{ device }, mDescriptors{ descriptors }, mLayout{ layout }, mCommands{ commands } {
+    }
+
+    auto FGPassRecording::GetPass() -> FrameGraphPass & {
+        return mPass;
+    }
+
+    auto FGPassRecording::GetResources() -> FGResourceManager & {
+        return mResources;
+    }
+
+    auto FGPassRecording::GetDescriptors() -> FrameGraphDescriptorAllocator & {
+        if ( !mDescriptors ) {
+            MKT_THROW_LOGIC_ERROR( "This frame graph has no bindless table; bind resources by slot." );
+        }
+
+        return *mDescriptors;
+    }
+
+    auto FGPassRecording::GetLayout() -> rhi::IPipelineLayout & {
+        if ( !mLayout ) {
+            MKT_THROW_LOGIC_ERROR( "This frame graph has no shared bindless layout." );
+        }
+
+        return *mLayout;
+    }
+
+    auto FGPassRecording::GetDevice() -> rhi::IGpuDevice & {
+        return *mDevice;
+    }
+
+    auto FGPassRecording::IsBindless() const -> bool {
+        return mDescriptors != nullptr;
+    }
+
+    auto FGPassRecording::GetCommands() -> rhi::ICommandList & {
+        return mCommands;
+    }
+
+    auto FGPassRecording::GetBuffer( FGBufferHandle handle ) -> rhi::IBuffer * {
+        NoteUse( handle.mHandle );
+        return core::checked_cast<rhi::IBuffer *>( mResources.Get( handle.mHandle ).mResource.GetPtr() );
+    }
+
+    auto FGPassRecording::GetTexture( FGTextureHandle handle ) -> rhi::ITexture * {
+        NoteUse( handle.mHandle );
+        return core::checked_cast<rhi::ITexture *>( mResources.Get( handle.mHandle ).mResource.GetPtr() );
+    }
+
+    auto FGPassRecording::NoteUse( FGResourceHandle handle ) -> void {
+        if ( handle == FGResourceManager::kInvalidResourceHandle ) {
+            return;
+        }
+
+        // Declared uses are the common case and return here.
+        if ( mPass.mResourceUsages.contains( handle ) || mPass.mFrameResourceUsages.contains( handle ) ) {
+            return;
+        }
+
+        const bool added{ mPass.mUndeclaredUses.insert( handle ).second };
+
+#if !defined( NDEBUG )
+        if ( added ) {
+            MKT_CORE_LOGGER_WARN( "Pass '{}' uses resource {} without declaring it; the graph places no barrier for it.", mPass.mName.c_str(), handle );
+        }
+#else
+        ( void )added;
+#endif
+    }
+
+    auto FGPassRecording::SetParameters( const void *data, core::u32 bytes ) -> void {
+        if ( !IsBindless() ) {
+            MKT_THROW_LOGIC_ERROR( "Graphs without bindless tables have no push constants; use BindConstants." );
+        }
+
+        MKT_ASSERT( bytes <= rhi::kMaxPushConstantSize, "Parameters exceed the push-constant block" );
+
+        std::memcpy( mParameters.data(), data, bytes );
+        mParameterBytes = bytes;
+        mParametersPending = bytes > 0;
+    }
+
+    auto FGPassRecording::InvalidateParameters() -> void {
+        mParametersPending = mParameterBytes > 0;
+    }
+
+    auto FGPassRecording::FlushParameters() -> void {
+        if ( !mParametersPending ) {
+            return;
+        }
+
+        mCommands.SetPushConstants( mLayout, mParameters.data(), mParameterBytes, rhi::ShaderFlagsBits::All );
+        mParametersPending = false;
+    }
+
+    auto FGPassRecording::SetExplicitPipeline( rhi::IPipeline &pipeline ) -> void {
+        // Slots belong to the layout they were set for.
+        mExplicitPipeline = &pipeline;
+        mBindings.mBindings.clear();
+        mBindingsPending = false;
+    }
+
+    auto FGPassRecording::SetBinding( const rhi::BindingTableItem &item ) -> void {
+        if ( !mExplicitPipeline ) {
+            MKT_THROW_LOGIC_ERROR( "Bind a fixed-slot pipeline before binding its resources." );
+        }
+
+        // Constant, texture and sampler slots are separate register ranges.
+        auto &bindings{ mBindings.mBindings };
+        const auto same{ eastl::find_if( bindings.begin(), bindings.end(), [&item]( const rhi::BindingTableItem &bound ) {
+            return bound.mBindingIndex == item.mBindingIndex && bound.mResourceType == item.mResourceType;
+        } ) };
+
+        if ( same != bindings.end() ) {
+            *same = item;
+        }
+        else {
+            bindings.push_back( item );
+        }
+
+        mBindingsPending = true;
+    }
+
+    auto FGPassRecording::FlushBindings() -> void {
+        if ( !mBindingsPending ) {
+            return;
+        }
+
+        auto layout{ mExplicitPipeline->GetPipelineLayout() };
+        const auto &layouts{ layout->GetDescription().mBindingLayouts };
+
+        if ( layouts.empty() ) {
+            MKT_THROW_LOGIC_ERROR( "Resources were bound to a pipeline that declares no slots." );
+        }
+
+        // A new table per change: an earlier draw keeps the table it was recorded with.
+        auto table{ mDevice->CreateBindingTable( mBindings, layouts.front() ) };
+
+        if ( !table ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot create a fixed-slot binding table." );
+        }
+
+        mCommands.BindPipelineResources( rhi::BindResourcesDescription{}
+                .AddResourceSet( 0, table.GetPtr() )
+                .SetPipelineLayout( layout.GetPtr() )
+                .SetBindPoint( mExplicitPipeline->GetPipelineType() ) );
+        mBindingsPending = false;
+    }
+
+    auto FGPassRecording::PrepareWork() -> void {
+        if ( IsBindless() ) {
+            FlushParameters();
+        }
+        else {
+            FlushBindings();
+        }
+    }
+
+    // =================================================
+    // PassContext
+    // =================================================
+
+    PassContext::PassContext( FGPassRecording &recording )
+        : mRecording{ recording } {
+    }
+
+    auto PassContext::GetAddress( FGBufferHandle buffer ) -> core::u64 {
+        return core::as<core::u64>( mRecording.GetBuffer( buffer )->GetShaderDeviceAddress() );
+    }
+
+    auto PassContext::GetSRV( FGTextureHandle texture ) -> core::u32 {
+        return mRecording.GetDescriptors().AllocateTextureIndex_SRV( mRecording.GetTexture( texture ) );
+    }
+
+    auto PassContext::GetSRV( FGBufferHandle buffer ) -> core::u32 {
+        return mRecording.GetDescriptors().AllocateBufferIndex_SRV( mRecording.GetBuffer( buffer ) );
+    }
+
+    auto PassContext::GetSRV( FGAccelerationStructureHandle structure ) -> core::u32 {
+        mRecording.NoteUse( structure.mHandle );
+
+        auto &resource{ mRecording.GetResources().Get( structure.mHandle ) };
+        auto *native{ core::checked_cast<rhi::IAccelerationStructure *>( resource.mResource.GetPtr() ) };
+
+        return mRecording.GetDescriptors().AllocateAccelerationStructureIndex( native );
+    }
+
+    auto PassContext::GetUAV( FGTextureHandle texture ) -> core::u32 {
+        return mRecording.GetDescriptors().AllocateTextureIndex_UAV( mRecording.GetTexture( texture ) );
+    }
+
+    auto PassContext::GetUAV( FGBufferHandle buffer ) -> core::u32 {
+        return mRecording.GetDescriptors().AllocateBufferIndex_UAV( mRecording.GetBuffer( buffer ) );
+    }
+
+    auto PassContext::GetSampler( FGSamplerHandle sampler ) -> core::u32 {
+        auto &resource{ mRecording.GetResources().Get( sampler.mHandle ) };
+        auto *native{ core::checked_cast<rhi::ISampler *>( resource.mResource.GetPtr() ) };
+
+        return mRecording.GetDescriptors().AllocateSamplerIndex( native );
+    }
+
+    auto PassContext::GetExternalSRV( rhi::TextureHandle texture ) -> core::u32 {
+        if ( !texture ) {
+            MKT_THROW_INVALID_ARGUMENT( "An external texture index requires a texture." );
+        }
+
+        return mRecording.GetDescriptors().AllocateTextureIndex_SRV( texture.GetPtr() );
+    }
+
+    // =================================================
+    // TransferContext
+    // =================================================
+
+    auto TransferContext::Upload( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void {
+        if ( bytes == 0 ) {
+            return;
+        }
+
+        MKT_ASSERT( data, "A nonempty upload requires CPU data" );
+        mRecording.GetCommands().Write( mRecording.GetBuffer( buffer ), offset, data, bytes );
+    }
+
+    auto TransferContext::UploadTexture( FGTextureHandle texture, const void *data, core::usize bytes ) -> void {
+        MKT_ASSERT( data && bytes > 0, "A texture upload requires CPU data" );
+        mRecording.GetCommands().Write( mRecording.GetTexture( texture ), data, bytes );
+    }
+
+    auto TransferContext::CopyBuffer( FGBufferHandle source, FGBufferHandle destination ) -> void {
+        mRecording.GetCommands().Copy( mRecording.GetBuffer( source ), mRecording.GetBuffer( destination ) );
+    }
+
+    auto TransferContext::CopyTextureToBuffer( FGTextureHandle source, FGBufferHandle destination ) -> void {
+        mRecording.GetCommands().Copy( mRecording.GetBuffer( destination ), mRecording.GetTexture( source ) );
+    }
+
+    auto TransferContext::CopyTexture( FGTextureHandle source, const rhi::TextureSlice &sourceSlice,
+        FGTextureHandle destination, const rhi::TextureSlice &destinationSlice ) -> void {
+        MKT_ASSERT( source.mHandle != destination.mHandle, "Whole-resource copy barriers require distinct textures" );
+
+        MKT_ASSERT(
+            sourceSlice.mWidth == destinationSlice.mWidth &&
+            sourceSlice.mHeight == destinationSlice.mHeight &&
+            sourceSlice.mDepth == destinationSlice.mDepth,
+            "Texture copies require equally sized regions; resampling belongs in a shader pass" );
+
+        mRecording.GetCommands().Copy( mRecording.GetTexture( source ), sourceSlice, mRecording.GetTexture( destination ), destinationSlice );
+    }
+
+    auto TransferContext::Resolve( FGTextureHandle source, FGTextureHandle destination ) -> void {
+        auto *src{ mRecording.GetTexture( source ) };
+        auto *dst{ mRecording.GetTexture( destination ) };
+
+        MKT_ASSERT( src->GetWidth() == dst->GetWidth() && src->GetHeight() == dst->GetHeight(), "Resolve extents must match" );
+
+        const rhi::TextureSlice slice{
+            .mWidth = core::as<core::u32>( src->GetWidth() ),
+            .mHeight = core::as<core::u32>( src->GetHeight() ),
+        };
+
+        mRecording.GetCommands().Resolve( src, slice, dst, slice );
+    }
+
+    auto TransferContext::EnsureBufferCapacity( FGBufferHandle buffer, core::usize bytes ) -> bool {
+        return mRecording.GetResources().GrowBuffer( buffer, bytes );
+    }
+
+    // =================================================
+    // ShaderContext
+    // =================================================
+
+    auto ShaderContext::Bind( FGPipelineHandle pipeline ) -> void {
+        auto &resource{ mRecording.GetResources().Get( pipeline.mHandle ) };
+        auto *native{ core::checked_cast<rhi::IPipeline *>( resource.mResource.GetPtr() ) };
+
+        if ( !mRecording.IsBindless() ) {
+            mRecording.GetCommands().BindPipeline( native );
+            mRecording.SetExplicitPipeline( *native );
+            return;
+        }
+
+        auto table{ mRecording.GetDescriptors().GetDescriptorTable() };
+        auto &commands{ mRecording.GetCommands() };
+
+        // Graphics, compute and ray tracing keep separate binding state: bind the
+        // graph's shared layout and table at the pipeline's own bind point.
+        commands.BindPipelineResources( rhi::BindResourcesDescription{}
+                .AddResourceSet( 0, table.GetPtr() )
+                .SetPipelineLayout( &mRecording.GetLayout() )
+                .SetBindPoint( native->GetPipelineType() ) );
+        commands.BindPipeline( native );
+
+        mRecording.InvalidateParameters();
+    }
+
+    auto ShaderContext::BindConstants( core::u32 slot, const void *data, core::usize bytes ) -> void {
+        MKT_ASSERT( data && bytes > 0, "Constants require CPU data" );
+
+        // Fresh upload storage: earlier draws keep reading their own bytes.
+        auto buffer{ mRecording.GetDevice().CreateBuffer( rhi::BufferCreateDescription{}
+                .SetHeapType( rhi::HeapType::eUpload )
+                .SetCpuAccessType( rhi::AccessType::eWrite )
+                .SetBufferUsage( rhi::BufferUsageFlagsBits::Constant | rhi::BufferUsageFlagsBits::CopyDest )
+                .SetResourceType( rhi::ResourceType::eConstantBuffer )
+                .SetByteSize( bytes ) ) };
+
+        if ( !buffer ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot create a constant buffer for a fixed-slot binding." );
+        }
+
+        mRecording.GetCommands().Write( buffer.GetPtr(), data, bytes );
+        mRecording.SetBinding( rhi::BindingTableItem::ConstantBuffer( slot, buffer.GetPtr() ) );
+    }
+
+    auto ShaderContext::BindTexture( core::u32 slot, FGTextureHandle texture ) -> void {
+        mRecording.SetBinding( rhi::BindingTableItem::TextureSRV( slot, mRecording.GetTexture( texture ) ) );
+    }
+
+    auto ShaderContext::BindSampler( core::u32 slot, FGSamplerHandle sampler ) -> void {
+        auto &resource{ mRecording.GetResources().Get( sampler.mHandle ) };
+        mRecording.SetBinding( rhi::BindingTableItem::Sampler( slot, core::checked_cast<rhi::ISampler *>( resource.mResource.GetPtr() ) ) );
+    }
+
+    auto ShaderContext::BindBuffer( core::u32 slot, FGBufferHandle buffer ) -> void {
+        mRecording.SetBinding( rhi::BindingTableItem::RawBufferSRV( slot, mRecording.GetBuffer( buffer ) ) );
+    }
+
+    auto ShaderContext::BindExternalTexture( core::u32 slot, const rhi::TextureHandle &texture ) -> void {
+        if ( !texture ) {
+            MKT_THROW_INVALID_ARGUMENT( "An external texture binding requires a texture." );
+        }
+
+        // The binding table holds a mutable pointer; the handle's reference keeps the texture alive.
+        auto external{ texture };
+        mRecording.SetBinding( rhi::BindingTableItem::TextureSRV( slot, external.GetPtr() ) );
+    }
+
+    // =================================================
+    // ComputeContext
+    // =================================================
+
+    auto ComputeContext::Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().Dispatch( groupsX, groupsY, groupsZ );
+    }
+
+    auto ComputeContext::BindShaderTable( FGShaderTableHandle table ) -> void {
+        rhi::ShaderTableHandle native{ mRecording.GetResources().Get( table.mHandle ).mResource };
+        mRecording.GetCommands().BindShaderTable( native.GetPtr() );
+    }
+
+    auto ComputeContext::DispatchRays( core::u32 width, core::u32 height ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().DispatchRays( { .mWidth = width, .mHeight = height } );
+    }
+
+    auto ComputeContext::BuildAccelerationStructures(
+        FGAccelerationStructureHandle handle,
+        eastl::span<const FGAccelerationSource> sources,
+        eastl::span<const FGAccelerationGeometry> geometries ) -> void {
         MKT_BEGIN_PROFILER();
-        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(), kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
-        mCommands->DispatchMesh( groupX, groupY, groupZ );
+
+        auto &commands{ mRecording.GetCommands() };
+        auto &resources{ mRecording.GetResources() };
+        auto *device{ commands.GetOwningDevice() };
+
+        // Resolve each source once; geometries only name the pair they read.
+        eastl::vector<eastl::pair<rhi::BufferHandle, rhi::BufferHandle>> buffers{};
+        buffers.reserve( sources.size() );
+
+        for ( const auto &source: sources ) {
+            buffers.emplace_back( rhi::BufferHandle{ resources.Get( source.mVertices.mHandle ).mResource },
+                rhi::BufferHandle{ resources.Get( source.mIndices.mHandle ).mResource } );
+        }
+
+        auto &resource{ resources.Get( handle.mHandle ) };
+
+        // Graph-created structures keep their cache in storage of their own.
+        if ( !resource.mSharedAcceleration ) {
+            resource.mSharedAcceleration = eastl::make_shared<FGSharedAccelerationStorage>();
+        }
+
+        auto &cached{ resource.mSharedAcceleration->mBottomLevels };
+        cached.resize( geometries.size() );
+
+        rhi::AccelStructureCreateDescription top{
+            .mType = rhi::AccelStructureType::eTopLevel
+        };
+
+        top.mInstances.reserve( geometries.size() );
+
+        // Instances of the same local shape (equal nonzero revision and index count)
+        // share one BLAS: N copies of a rock are one build and one allocation, placed
+        // N times by the TLAS. Seed the table with last build's structures so a shape
+        // keeps its BLAS while its instances are added, removed or reordered.
+        eastl::hash_map<core::u64, const FGCachedBottomLevel *> shared{};
+        const auto previous{ cached };
+
+        for ( const auto &entry: previous ) {
+            if ( entry.mRevision && entry.mStructure ) {
+                shared.emplace( entry.mRevision, &entry );
+            }
+        }
+
+        // Rebuild changed local shapes; instance transforms belong to the TLAS.
+        // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html
+        for ( core::usize slot{}; slot < geometries.size(); ++slot ) {
+            const auto &geometry{ geometries[slot] };
+            auto &entry{ cached[slot] };
+            const auto match{ geometry.mRevision ? shared.find( geometry.mRevision ) : shared.end() };
+
+            if ( entry.CanReuse( geometry ) ) {
+                shared[geometry.mRevision] = &entry;
+            }
+            else if ( match != shared.end() && match->second->CanReuse( geometry ) ) {
+                // Same local shape as another instance: reuse its built structure.
+                entry = *match->second;
+            }
+            else {
+                MKT_ASSERT( geometry.mSource < buffers.size(), "Acceleration geometry names a missing source" );
+
+                const auto &[vertexBuffer, indexBuffer]{ buffers[geometry.mSource] };
+                const rhi::AccelStructureCreateDescription bottom{
+                    .mType = rhi::AccelStructureType::eBottomLevel,
+                    .mVertices = vertexBuffer,
+                    .mIndices = indexBuffer,
+                    .mVertexCount = geometry.mVertexCount,
+                    .mVertexStride = geometry.mVertexStride,
+                    .mIndexCount = geometry.mIndexCount,
+                    .mVertexOffset = geometry.mVertexOffset,
+                    .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 )
+                };
+
+                auto structure{ device->CreateAccelStructure( bottom ) };
+                commands.Build( structure.GetPtr() );
+
+                entry = FGCachedBottomLevel{
+                    .mRevision = geometry.mRevision,
+                    .mIndexCount = geometry.mIndexCount,
+                    .mVertexCount = geometry.mVertexCount,
+                    .mVertexStride = geometry.mVertexStride,
+                    .mStructure = eastl::move( structure )
+                };
+
+                if ( geometry.mRevision ) {
+                    shared[geometry.mRevision] = &entry;
+                }
+            }
+
+            top.mInstances.push_back( rhi::RayTracingInstance{
+                .mBottomLevel = entry.mStructure,
+                .mTransform = geometry.mTransform,
+                .mInstanceID = geometry.mInstanceID,
+                .mMask = geometry.mMask } );
+        }
+
+        auto structure{ device->CreateAccelStructure( top ) };
+        commands.Build( structure.GetPtr() );
+
+        // Publishing the result keeps descriptor allocation lazy until its first shader use.
+        resources.SetResource( handle.mHandle, structure );
     }
 
-    auto CommandContext::DispatchMeshIndirect( FGBufferHandle arguments, core::u32 offset ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(), kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
-        mCommands->DispatchMeshIndirect( CacheResource( arguments ), offset );
-    }
+    auto ComputeContext::DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void {
+        MKT_ASSERT( dispatch.mDevice && dispatch.mPipeline, "External compute requires a device and pipeline." );
 
-    auto CommandContext::Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void {
-        MKT_BEGIN_PROFILER();
-        renderer::rhi::IPipelineLayout *layout{ mPipelineLayout.GetPtr() };
-        mCommands->SetPushConstants( layout, mPushConstantsData.data(), kMaxPushConstantSize, renderer::rhi::ShaderFlagsBits::All );
-        mCommands->Dispatch( groupX, groupY, groupZ );
-    }
+        constexpr core::u32 kResourceSet{ 0 };
+        constexpr core::u32 kConstantSet{ 1 };
+        constexpr core::usize kMaxTransitions{ 64 };
 
-    auto CommandContext::GetDenoiser( FGDenoiserHandle denoiser ) -> rhi::IDenoiser * {
-        return core::checked_cast<rhi::IDenoiser *>( mResourceManager->Get( denoiser.mHandle ).mResource.GetPtr() );
-    }
+        auto &commands{ mRecording.GetCommands() };
 
-    auto CommandContext::InitializeDenoiser( FGDenoiserHandle denoiser ) -> bool {
-        return mCommands->InitializeDenoiser( GetDenoiser( denoiser ) );
-    }
+        BindingTableDescription resources{};
+        BindingTableDescription constants{};
+        BarrierDescription before{};
+        BarrierDescription after{};
+        eastl::fixed_hash_set<FGResourceHandle, kMaxTransitions> transitioned{};
 
-    auto CommandContext::DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult {
-        const auto texture{ [this]( FGTextureHandle handle ) -> rhi::ITexture * {
-            return handle.mHandle ? CacheResource( handle ) : nullptr;
+        // Sampled inputs move General -> ShaderResource for the dispatch and back after it;
+        // storage images stay General.
+        const auto barrier{ []( ITexture *texture, bool restore, bool storage ) {
+            constexpr auto kStorageAccess{ BarrierAccessFlagsBits::ShaderStorageRead | BarrierAccessFlagsBits::ShaderStorageWrite };
+
+            TextureBarrierDescription description{};
+            description.mTexture = texture;
+            description.mStageBefore = description.mStageAfter = PipelineStageFlagsBits::ComputeShader;
+            description.mLayoutBefore = restore ? TextureLayoutBits::ShaderResource : TextureLayoutBits::General;
+            description.mLayoutAfter = restore || storage ? TextureLayoutBits::General : TextureLayoutBits::ShaderResource;
+            description.mAccessBefore = restore ? BarrierAccessFlagsBits::ShaderSampledRead : kStorageAccess;
+            description.mAccessAfter = restore || storage ? kStorageAccess : BarrierAccessFlagsBits::ShaderSampledRead;
+
+            return description;
         } };
 
-        const rhi::DenoiserDispatch resolved{
+        for ( const auto &input: dispatch.mTextures ) {
+            auto *texture{ mRecording.GetTexture( input.mTexture ) };
+
+            resources.AddItem( input.mStorage ? BindingTableItem::TextureUAV( input.mSlot, texture ) : BindingTableItem::TextureSRV( input.mSlot, texture ) );
+
+            if ( input.mInternal && transitioned.insert( input.mTexture.mHandle ).second ) {
+                before.mTextures.push_back( barrier( texture, false, input.mStorage ) );
+
+                if ( !input.mStorage ) {
+                    after.mTextures.push_back( barrier( texture, true, false ) );
+                }
+            }
+        }
+
+        if ( !before.mTextures.empty() ) {
+            commands.SetBarrier( before );
+        }
+
+        constants.AddItem( BindingTableItem::ConstantBuffer( dispatch.mConstantSlot, mRecording.GetBuffer( dispatch.mConstants ) ) );
+
+        for ( core::u32 i{}; i < dispatch.mSamplers.size(); ++i ) {
+            auto sampler{ dispatch.mSamplers[i] };
+            constants.AddItem( BindingTableItem::Sampler( dispatch.mSamplerSlot + i, sampler.GetPtr() ) );
+        }
+
+        auto resourceTable{ dispatch.mDevice->CreateBindingTable( resources, dispatch.mResourceLayout ) };
+        auto constantTable{ dispatch.mDevice->CreateBindingTable( constants, dispatch.mConstantLayout ) };
+        auto pipeline{ dispatch.mPipeline };
+
+        commands.BindPipeline( pipeline.GetPtr() );
+        commands.BindPipelineResources( BindResourcesDescription{}
+                .SetPipelineLayout( pipeline->GetPipelineLayout().GetPtr() )
+                .SetBindPoint( PipelineType::eCompute )
+                .AddResourceSet( kResourceSet, resourceTable.GetPtr() )
+                .AddResourceSet( kConstantSet, constantTable.GetPtr() ) );
+        commands.Dispatch( dispatch.mGroups.x, dispatch.mGroups.y, dispatch.mGroups.z );
+
+        if ( !after.mTextures.empty() ) {
+            commands.SetBarrier( after );
+        }
+
+        // The SDK pipeline used a layout of its own.
+        mRecording.InvalidateParameters();
+    }
+
+    static auto GetNativeDenoiser( FGPassRecording &recording, FGDenoiserHandle denoiser ) -> rhi::IDenoiser * {
+        recording.NoteUse( denoiser.mHandle );
+        return core::checked_cast<rhi::IDenoiser *>( recording.GetResources().Get( denoiser.mHandle ).mResource.GetPtr() );
+    }
+
+    static auto ResolveDenoiserDispatch( FGPassRecording &recording, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserDispatch {
+        const auto texture{ [&recording]( FGTextureHandle handle ) -> rhi::ITexture * {
+            return handle.mHandle ? recording.GetTexture( handle ) : nullptr;
+        } };
+
+        return rhi::DenoiserDispatch{
             .mColor = texture( dispatch.mColor ),
             .mDiffuseAlbedo = texture( dispatch.mDiffuseAlbedo ),
             .mSpecularAlbedo = texture( dispatch.mSpecularAlbedo ),
@@ -738,281 +688,191 @@ namespace mikoto::renderer {
             .mOutput = texture( dispatch.mOutput ),
             .mFrame = dispatch.mFrame,
         };
-
-        return mCommands->DispatchDenoiser( GetDenoiser( denoiser ), resolved );
     }
 
-    auto CommandContext::GetTexture( FGTextureHandle texture ) -> rhi::ITexture * {
-        return CacheResource( texture );
+    auto ComputeContext::InitializeDenoiser( FGDenoiserHandle denoiser ) -> bool {
+        const bool initialized{ mRecording.GetCommands().InitializeDenoiser( GetNativeDenoiser( mRecording, denoiser ) ) };
+
+        mRecording.InvalidateParameters();
+        return initialized;
     }
 
-    auto CommandContext::DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void {
-        MKT_ASSERT( dispatch.mDevice && dispatch.mPipeline, "External compute requires a device and pipeline." );
+    auto ComputeContext::DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult {
+        const auto result{ mRecording.GetCommands().DispatchDenoiser( GetNativeDenoiser( mRecording, denoiser ), ResolveDenoiserDispatch( mRecording, dispatch ) ) };
 
-        BindingTableDescription resources{};
-        BindingTableDescription constants{};
-        BarrierDescription before{};
-        BarrierDescription after{};
-        eastl::fixed_hash_set<FGResourceHandle, 64> transitioned{};
-        const auto barrier{ []( ITexture *texture, bool restore, bool storage ) {
-            TextureBarrierDescription b{};
-            b.mTexture = texture;
-            b.mStageBefore = b.mStageAfter = PipelineStageFlagsBits::ComputeShader;
-            b.mLayoutBefore = restore ? TextureLayoutBits::ShaderResource : TextureLayoutBits::General;
-            b.mLayoutAfter = restore || storage ? TextureLayoutBits::General : TextureLayoutBits::ShaderResource;
-            b.mAccessBefore = restore ? BarrierAccessFlagsBits::ShaderSampledRead : BarrierAccessFlagsBits::ShaderStorageRead | BarrierAccessFlagsBits::ShaderStorageWrite;
-            b.mAccessAfter = restore || storage ? BarrierAccessFlagsBits::ShaderStorageRead | BarrierAccessFlagsBits::ShaderStorageWrite : BarrierAccessFlagsBits::ShaderSampledRead;
-            return b;
-        } };
+        mRecording.InvalidateParameters();
+        return result;
+    }
 
-        for ( const auto &input: dispatch.mTextures ) {
-            auto *texture{ CacheResource( input.mTexture ) };
-            resources.AddItem( input.mStorage ? BindingTableItem::TextureUAV( input.mSlot, texture ) : BindingTableItem::TextureSRV( input.mSlot, texture ) );
-            if ( input.mInternal && transitioned.insert( input.mTexture.mHandle ).second ) {
-                before.mTextures.push_back( barrier( texture, false, input.mStorage ) );
-                if ( !input.mStorage ) {
-                    after.mTextures.push_back( barrier( texture, true, false ) );
-                }
+    auto ComputeContext::GetDenoiserError( FGDenoiserHandle denoiser ) -> eastl::string {
+        return GetNativeDenoiser( mRecording, denoiser )->GetError();
+    }
+
+    // =================================================
+    // RasterContext
+    // =================================================
+
+    auto RasterContext::BeginRender( const RenderBeginDescription &description ) -> void {
+        auto &resources{ mRecording.GetResources() };
+        auto pass{ rhi::RenderPassDescription{}.SetRenderArea( description.mRenderArea ) };
+
+        if ( description.mDepthTarget.mRenderTarget.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+            pass.AddDepthTarget( resources.Get( description.mDepthTarget.mRenderTarget.mHandle ).mResource, description.mDepthTarget.mLoadOp );
+        }
+
+        for ( const auto &target: description.mCurrentRenderTargets ) {
+            rhi::TextureHandle texture{ resources.Get( target.mRenderTarget.mHandle ).mResource };
+
+            if ( texture.IsEmpty() ) {
+                continue;
             }
+
+            // One mip and one array slice (a cube face) per attachment.
+            pass.AddRenderTarget( texture, target.mClearColor, target.mLoadOp,
+                rhi::TextureSubresourceSet{ target.mMipLevel, 1, target.mFaceIndex, 1 } );
         }
 
-        if ( !before.mTextures.empty() ) {
-            mCommands->SetBarrier( before );
+        mRecording.GetCommands().BeginRenderPass( pass );
+    }
+
+    auto RasterContext::EndRender() -> void {
+        mRecording.GetCommands().EndRenderPass();
+    }
+
+    auto RasterContext::SetViewport( const rhi::ViewportState &viewport ) -> void {
+        mRecording.GetCommands().SetViewportState( viewport );
+    }
+
+    auto RasterContext::SetLineWidth( core::f32 width ) -> void {
+        mRecording.GetCommands().SetPolygonLineWidth( width );
+    }
+
+    auto RasterContext::Draw( core::u32 vertexCount, core::u32 instanceCount ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().Draw( rhi::DrawArguments{}
+                .SetVertexCount( vertexCount )
+                .SetInstanceCount( instanceCount ) );
+    }
+
+    auto RasterContext::BindVertexBuffer( const FGBufferHandle buffer, const core::u32 stride, const core::u32 slot, const core::u64 offset ) -> void {
+        mRecording.GetCommands().BindVertexBuffer( rhi::VertexBufferBinding{
+            .mBuffer = mRecording.GetBuffer( buffer ),
+            .mSlot = slot,
+            .mOffset = offset,
+            .mElementStride = stride,
+        } );
+    }
+
+    auto RasterContext::BindIndexBuffer( const FGBufferHandle buffer ) -> void {
+        mRecording.GetCommands().BindIndexBuffer( mRecording.GetBuffer( buffer ) );
+    }
+
+    auto RasterContext::DrawIndexed( const core::u32 indexCount, const core::u32 instanceCount, const core::u32 firstIndex, const core::i32 vertexOffset ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().DrawIndexed( rhi::DrawArguments{}
+                .SetIndexCount( indexCount )
+                .SetInstanceCount( instanceCount )
+                .SetFirstIndex( firstIndex )
+                .SetVertexOffset( vertexOffset ) );
+    }
+
+    auto RasterContext::DrawIndirect( const DrawIndirectState &state ) -> void {
+        if ( state.mInstanceCount == 0 ) {
+            return;
         }
 
-        auto resourceTable{ dispatch.mDevice->CreateBindingTable( resources, dispatch.mResourceLayout ) };
-        constants.AddItem( BindingTableItem::ConstantBuffer( dispatch.mConstantSlot, CacheResource( dispatch.mConstants ) ) );
-        
-        for ( core::u32 i{}; i < dispatch.mSamplers.size(); ++i ) {
-            auto sampler{ dispatch.mSamplers[i] };
-            constants.AddItem( BindingTableItem::Sampler( dispatch.mSamplerSlot + i, sampler.GetPtr() ) );
+        auto &commands{ mRecording.GetCommands() };
+
+        mRecording.PrepareWork();
+        commands.BindIndirectBuffer( mRecording.GetBuffer( state.mIndirectBuffer ) );
+        commands.DrawIndirect( state.mFirstDraw * sizeof( DrawIndirectCommand ), state.mInstanceCount );
+    }
+
+    auto RasterContext::DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void {
+        if ( state.mDrawCount == 0 ) {
+            return;
         }
 
-        auto constantTable{ dispatch.mDevice->CreateBindingTable( constants, dispatch.mConstantLayout ) };
-        auto pipeline{ dispatch.mPipeline };
-        mCommands->BindPipeline( pipeline.GetPtr() );
-        mCommands->BindPipelineResources( BindResourcesDescription{}
-                .SetPipelineLayout( dispatch.mPipeline->GetPipelineLayout().GetPtr() )
-                .SetBindPoint( PipelineType::eCompute )
-                .AddResourceSet( 0, resourceTable.GetPtr() )
-                .AddResourceSet( 1, constantTable.GetPtr() ) );
-        mCommands->Dispatch( dispatch.mGroups.x, dispatch.mGroups.y, dispatch.mGroups.z );
+        auto &commands{ mRecording.GetCommands() };
+        const auto offset{ state.mFirstDraw * sizeof( DrawIndexedIndirectCommand ) };
 
-        if ( !after.mTextures.empty() ) {
-            mCommands->SetBarrier( after );
+        mRecording.PrepareWork();
+        commands.BindIndexBuffer( mRecording.GetBuffer( state.mIndexBuffer ) );
+        commands.BindIndirectBuffer( mRecording.GetBuffer( state.mIndirectBuffer ) );
+
+        if ( state.mCountBuffer.mHandle ) {
+            commands.DrawIndexedIndirectCount( mRecording.GetBuffer( state.mCountBuffer ), offset, state.mCountOffset, state.mDrawCount );
         }
-    }
-
-    auto CommandContext::DispatchRays( core::u32 width, core::u32 height ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->SetPushConstants( mPipelineLayout.GetPtr(), mPushConstantsData.data(), rhi::kMaxPushConstantSize, rhi::ShaderFlagsBits::All );
-        mCommands->DispatchRays( { .mWidth = width, .mHeight = height } );
-    }
-
-    auto CommandContext::ForgetResource( FGResourceHandle handle ) -> void {
-        mCachedBda.erase( handle );
-        mCachedBuffers.erase( handle );
-        mCachedTextures.erase( handle );
-    }
-
-    auto CommandContext::RefreshBufferCaches() -> void {
-        const auto revision{ mResourceManager->GetBufferRevision() };
-
-        if ( revision != mBufferRevision ) {
-            // Contexts survive across frames. A stable graph handle must never
-            // leave another pass with an address or native pointer for an old buffer.
-            mCachedBda.clear();
-            mCachedBuffers.clear();
-            mBufferRevision = revision;
+        else {
+            commands.DrawIndexedIndirect( offset, state.mDrawCount );
         }
     }
 
-    auto CommandContext::ReplaceBufferStorage( FGBufferHandle buffer, core::usize bytes ) -> void {
-        mResourceManager->ReplaceBufferStorage( buffer, bytes );
-        RefreshBufferCaches();
+    auto RasterContext::DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().DispatchMesh( groupsX, groupsY, groupsZ );
     }
 
-    auto CommandContext::EnsureBufferCapacity( FGBufferHandle buffer, core::usize bytes ) -> bool {
-        const bool changed{ mResourceManager->GrowBuffer( buffer, bytes ) };
-        RefreshBufferCaches();
-        return changed;
+    auto RasterContext::DispatchMeshIndirect( FGBufferHandle arguments, core::u32 offset ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().DispatchMeshIndirect( mRecording.GetBuffer( arguments ), offset );
     }
 
-    auto CommandContext::Copy( FGBufferHandle dstBuffer, FGBufferHandle srcBuffer ) -> void {
-        MKT_BEGIN_PROFILER();
+    // =================================================
+    // VideoContext
+    // =================================================
 
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-
-        renderer::rhi::IBuffer *srcResource{ CacheResource( srcBuffer ) };
-        renderer::rhi::IBuffer *dstResource{ CacheResource( dstBuffer ) };
-
-        mCommands->Copy( srcResource, dstResource );
+    VideoContext::VideoContext( FGPassRecording &recording )
+        : mRecording{ recording } {
     }
 
-    auto CommandContext::Copy( FGBufferHandle dstBuffer, renderer::rhi::IBuffer *src, core::usize dstOffset ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto VideoContext::DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void {
+        auto &commands{ mRecording.GetCommands() };
 
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-
-        renderer::rhi::IBuffer *resource{ CacheResource( dstBuffer ) };
-
-        mCommands->Copy( src, resource, dstOffset );
-    }
-
-    auto CommandContext::Copy( FGBufferHandle dstBuffer, core::usize offset, const void *ptr, core::usize sizeBytes ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-
-        renderer::rhi::IBuffer *buffer{ CacheResource( dstBuffer ) };
-        mCommands->Write( buffer, offset, ptr, sizeBytes );
-    }
-
-    auto CommandContext::Copy( FGBufferHandle dstBuffer, FGTextureHandle srcImage ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-
-        renderer::rhi::IBuffer *buffer{ CacheResource( dstBuffer ) };
-        renderer::rhi::ITexture *image{ CacheResource( srcImage ) };
-
-        mCommands->Copy( buffer, image );
-    }
-
-    auto CommandContext::Copy( FGTextureHandle destImage, const void *data, core::usize size ) -> void {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-        renderer::rhi::ITexture *image{ CacheResource( destImage ) };
-        mCommands->Write( image, data, size );
-    }
-
-    auto CommandContext::Copy( FGTextureHandle source, const renderer::rhi::TextureSlice &sourceSlice, FGTextureHandle destination, const renderer::rhi::TextureSlice &destinationSlice ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        MKT_ASSERT( source.mHandle != destination.mHandle, "Whole-resource copy barriers require distinct textures" );
-
-        MKT_ASSERT(
-            sourceSlice.mWidth == destinationSlice.mWidth &&
-            sourceSlice.mHeight == destinationSlice.mHeight &&
-            sourceSlice.mDepth == destinationSlice.mDepth,
-            "Texture copies require equally sized regions; resampling belongs in a shader pass" );
-
-        mCommands->Copy( CacheResource( source ), sourceSlice, CacheResource( destination ), destinationSlice );
-    }
-
-    auto CommandContext::BuildAccelerationStructure( rhi::AccelStructureHandle structure ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->Build( structure.GetPtr() );
-    }
-
-    auto CommandContext::Copy( rhi::BufferHandle destination, core::usize offset, const void *data, core::usize sizeBytes ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCommands->Write( destination.GetPtr(), offset, data, sizeBytes );
-    }
-
-    auto CommandContext::ResolveTexture( FGTextureHandle source, FGTextureHandle destination ) -> void {
-        auto *src{ CacheResource( source ) };
-        auto *dst{ CacheResource( destination ) };
-
-        MKT_ASSERT( src->GetWidth() == dst->GetWidth() && src->GetHeight() == dst->GetHeight(), "Resolve extents must match" );
-
-        const rhi::TextureSlice slice{ .mWidth = static_cast<core::u32>( src->GetWidth() ), .mHeight = static_cast<core::u32>( src->GetHeight() ) };
-        mCommands->Resolve( src, slice, dst, slice );
-    }
-
-    auto CommandContext::CacheGpuDeviceAddress( FGBufferHandle handle ) -> rhi::DeviceAddress {
-        MKT_BEGIN_PROFILER();
-        // PrepareWorld and other views can replace storage before recording.
-        RefreshBufferCaches();
-
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-
-        auto itFind{ mCachedBda.find( handle.mHandle ) };
-
-        if ( itFind == mCachedBda.end() ) {
-            FGResource resource{ mResourceManager->Get( handle.mHandle ) };
-            renderer::rhi::IBuffer *buffer{ core::checked_cast<renderer::rhi::IBuffer *>( resource.mResource.GetPtr() ) };
-            itFind = mCachedBda.try_emplace( itFind, handle.mHandle, buffer->GetShaderDeviceAddress() );
+        if ( commands.GetQueueType() != rhi::QueueType::eVideoDecode ) {
+            MKT_THROW_RUNTIME_ERROR( "Video decode must be recorded on the decode queue." );
         }
 
-        return itFind->second;
+        commands.DecodeVideo( description );
     }
 
-    auto CommandContext::CacheResource( FGBufferHandle handle ) -> renderer::rhi::IBuffer * {
-        MKT_BEGIN_PROFILER();
-        RefreshBufferCaches();
-
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-
-        auto itFind{ mCachedBuffers.find( handle.mHandle ) };
-
-        if ( itFind == mCachedBuffers.end() ) {
-            FGResource resource{ mResourceManager->Get( handle.mHandle ) };
-            renderer::rhi::IBuffer *buffer{ core::checked_cast<renderer::rhi::IBuffer *>( resource.mResource.GetPtr() ) };
-            itFind = mCachedBuffers.try_emplace( itFind, handle.mHandle, buffer );
-        }
-
-        return itFind->second;
-    }
-
-    auto CommandContext::CacheResource( FGTextureHandle handle ) -> renderer::rhi::ITexture * {
-        MKT_BEGIN_PROFILER();
-
-        MKT_ASSERT( mResourceManager, "FrameGraph Resource manager cannot be null" );
-
-        auto itFind{ mCachedTextures.find( handle.mHandle ) };
-
-        if ( itFind == mCachedTextures.end() ) {
-            FGResource resource{ mResourceManager->Get( handle.mHandle ) };
-            renderer::rhi::ITexture *texture{ core::checked_cast<renderer::rhi::ITexture *>( resource.mResource.GetPtr() ) };
-            itFind = mCachedTextures.try_emplace( itFind, handle.mHandle, texture );
-        }
-
-        return itFind->second;
-    }
-
-    auto DrawIndirectState::SetFirstDraw( core::u32 first ) -> DrawIndirectState & {
-        mFirstDraw = first;
-        return *this;
-    }
-
-    auto CommandContext::ResetCallCounts( bool newRecording ) -> void {
-        mStatisticsBaseline = newRecording ? rhi::CommandListStatistics{} : mCommands->GetStatistics();
-    }
-
-    auto CommandContext::GetStatistics() const -> rhi::CommandListStatistics {
-        return mCommands->GetStatistics() - mStatisticsBaseline;
-    }
-
-    auto CommandContext::GetDrawCallCount() const -> core::u32 {
-        return core::as<core::u32>( GetStatistics().mDrawCallCount );
-    }
-
-    auto CommandContext::GetDispatchCallCount() const -> core::u32 {
-        return core::as<core::u32>( GetStatistics().mDispatchCallCount );
-    }
+    // =================================================
+    // BufferUploadBatch
+    // =================================================
 
     auto BufferUploadBatch::Clear() -> void {
-        mUploads.clear();
+        mRecords.clear();
+        mBytes.clear();
     }
 
-    auto BufferUploadBatch::Copy( FGBufferHandle buffer, core::usize offset, const void *data, core::usize sizeBytes ) -> void {
-        if ( sizeBytes == 0 ) {
+    auto BufferUploadBatch::Upload( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void {
+        if ( bytes == 0 ) {
             return;
         }
 
         MKT_ASSERT( data, "A nonempty upload requires CPU data" );
-        Upload upload{ .mBuffer = buffer, .mOffset = offset };
-        const auto *bytes{ static_cast<const core::ubyte *>( data ) };
-        upload.mBytes.assign( bytes, bytes + sizeBytes );
-        mUploads.push_back( eastl::move( upload ) );
+
+        const auto *source{ static_cast<const core::ubyte *>( data ) };
+
+        mRecords.push_back( Record{
+            .mBuffer = buffer,
+            .mOffset = offset,
+            .mFirstByte = mBytes.size(),
+            .mByteCount = bytes,
+        } );
+
+        mBytes.insert( mBytes.end(), source, source + bytes );
     }
 
-    auto BufferUploadBatch::Submit( CommandContext &context ) -> void {
-        for ( const auto &upload: mUploads ) {
-            context.Copy( upload.mBuffer, upload.mOffset, upload.mBytes.data(), upload.mBytes.size() );
+    auto BufferUploadBatch::Submit( TransferContext &context ) -> void {
+        for ( const auto &record: mRecords ) {
+            context.Upload( record.mBuffer, record.mOffset, mBytes.data() + record.mFirstByte, record.mByteCount );
         }
 
         Clear();
+    }
+
+    auto BufferUploadBatch::IsEmpty() const -> bool {
+        return mRecords.empty();
     }
 }// namespace mikoto::renderer

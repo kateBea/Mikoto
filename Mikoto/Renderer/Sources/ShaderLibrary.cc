@@ -1,0 +1,466 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <chrono>
+#include <cstring>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <system_error>
+
+#include <yaml-cpp/yaml.h>
+
+#include <EASTL/algorithm.h>
+
+#include <Core/Core.hh>
+#include <Core/Exception.hh>
+#include <Core/Profiler.hh>
+#include <Core/String.hh>
+#include <Core/Types.hh>
+
+#include <Logging/Logger.hh>
+
+#include <Renderer/Core/ShaderLibrary.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/Shader.hh>
+
+#include <Shaders/ShaderCompiler.hh>
+
+namespace mikoto::renderer {
+
+    using namespace mikoto::core;
+    using namespace mikoto::renderer::rhi;
+
+    // Cache metadata layout version; bump it when the identity or file layout changes.
+    static constexpr i32 kCacheVersion{ 2 };
+    static constexpr eastl::string_view kCacheExtension{ ".mktshader" };
+
+    // FNV-1a, 64-bit: local cache identity only, never a security decision.
+    // https://www.ietf.org/archive/id/draft-eastlake-fnv-25.html
+    static constexpr u64 kHashOffsetBasis{ 14695981039346656037ull };
+    static constexpr u64 kHashPrime{ 1099511628211ull };
+
+    // The first word of every SPIR-V module.
+    // https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#Magic
+    static constexpr u32 kSpirvMagic{ 0x07230203u };
+
+    static auto IsRayTracingStage( ShaderType stage ) -> bool {
+        switch ( stage ) {
+            case ShaderType::eRayGeneration:
+            case ShaderType::eIntersection:
+            case ShaderType::eAnyHit:
+            case ShaderType::eClosestHit:
+            case ShaderType::eMiss:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // The compiler target each backend accepts. Vulkan takes SPIR-V straight from
+    // Slang; OpenGL takes SPIR-V that its backend cross-compiles to GLSL (keeping
+    // combined samplers); D3D11 and D3D12 take HLSL that their backends compile.
+    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage ) -> shaders::ShaderTargetDescription {
+        shaders::ShaderTargetDescription target{};
+
+#if defined( NDEBUG )
+        target.mDebugInfo = shaders::ShaderDebugInfo::eStandard;
+#else
+        target.mDebugInfo = shaders::ShaderDebugInfo::eMaximal;
+        target.mMacros.push_back( { "MKT_DEBUG" } );
+#endif
+
+        switch ( api ) {
+            case GraphicsAPI::eVulkan:
+                target.mTarget = shaders::ShaderTarget::eSPIRV;
+                target.mProfile = "spirv_1_6";
+                target.mEmitSpirvDirectly = true;
+                target.mMacros.push_back( { "MKT_SUPPORT_VULKAN" } );
+
+                // Same vertex positions in depth, shadow and colour passes.
+                // https://github.com/shader-slang/slang/issues/12198
+                target.mPreciseFloatingPoint = stage == ShaderType::eVertex;
+
+                // Maximal optimization expands the large ray program and slows its
+                // driver compilation; no optimization traces slowly.
+                if ( IsRayTracingStage( stage ) ) {
+                    target.mOptimization = shaders::ShaderOptimization::eDefault;
+                    target.mDebugInfo = shaders::ShaderDebugInfo::eNone;
+                }
+                break;
+            case GraphicsAPI::eOpenGL:
+                target.mTarget = shaders::ShaderTarget::eSPIRV;
+                target.mProfile = "spirv_1_5";
+                target.mMacros = { { "MKT_SUPPORT_OPENGL" } };
+                break;
+            case GraphicsAPI::eD3D11:
+                target.mTarget = shaders::ShaderTarget::eHLSL;
+                target.mProfile = "sm_5_0";
+                target.mMacros.push_back( { "MKT_SUPPORT_D3D11" } );
+                break;
+            case GraphicsAPI::eD3D12:
+                target.mTarget = shaders::ShaderTarget::eHLSL;
+                target.mProfile = "sm_6_8";
+                target.mMacros.push_back( { "MKT_SUPPORT_D3D12" } );
+                break;
+            default:
+                MKT_THROW_INVALID_ARGUMENT( "No shader target for this graphics API." );
+        }
+
+        return target;
+    }
+
+    static auto GetLanguage( shaders::ShaderTarget target ) -> ShaderLanguage {
+        switch ( target ) {
+            case shaders::ShaderTarget::eSPIRV:
+                return ShaderLanguage::eSPIRV;
+            case shaders::ShaderTarget::eHLSL:
+                return ShaderLanguage::eHLSL;
+            case shaders::ShaderTarget::eGLSL:
+                return ShaderLanguage::eGLSL;
+        }
+
+        return ShaderLanguage::eInvalid;
+    }
+
+    // The language a backend's finished module holds, when it can be stored and
+    // handed back later: Vulkan keeps SPIR-V, D3D12 keeps the DXIL its DXC produced.
+    static auto GetCachedLanguage( GraphicsAPI api ) -> ShaderLanguage {
+        switch ( api ) {
+            case GraphicsAPI::eVulkan:
+                return ShaderLanguage::eSPIRV;
+            case GraphicsAPI::eD3D12:
+                return ShaderLanguage::eDXIL;
+            default:
+                return ShaderLanguage::eInvalid;
+        }
+    }
+
+    static auto Hash( const void *data, usize size ) -> std::string {
+        u64 hash{ kHashOffsetBasis };
+        const auto *bytes{ static_cast<const ubyte *>( data ) };
+
+        for ( usize i{}; i < size; ++i ) {
+            hash = ( hash ^ bytes[i] ) * kHashPrime;
+        }
+
+        return string::Format( "{:016x}", hash ).c_str();
+    }
+
+    static auto ReadFile( const std::filesystem::path &path ) -> std::string {
+        std::ifstream file{ path, std::ios::binary };
+
+        if ( !file ) {
+            return {};
+        }
+
+        return std::string{ std::istreambuf_iterator<char>{ file }, {} };
+    }
+
+    static auto HashFile( const std::filesystem::path &path ) -> std::string {
+        const auto bytes{ ReadFile( path ) };
+        return Hash( bytes.data(), bytes.size() );
+    }
+
+    // Returns cached code when the identity matches, every dependency still hashes
+    // the same and the code itself is intact; anything else is an ordinary miss.
+    static auto LoadCache( const std::filesystem::path &metadataPath, const std::string &identity, ShaderLanguage language ) -> eastl::vector<ubyte> {
+        try {
+            const auto node{ YAML::LoadFile( metadataPath.string() ) };
+
+            if ( node["Version"].as<i32>() != kCacheVersion || node["Identity"].as<std::string>() != identity || !node["Dependencies"].IsSequence() ) {
+                return {};
+            }
+
+            for ( const auto &dependency: node["Dependencies"] ) {
+                if ( HashFile( dependency["Path"].as<std::string>() ) != dependency["Hash"].as<std::string>() ) {
+                    return {};
+                }
+            }
+
+            const auto code{ ReadFile( std::filesystem::path{ metadataPath }.replace_extension( node["CodeFile"].as<std::string>() ) ) };
+
+            if ( code.empty() || Hash( code.data(), code.size() ) != node["CodeHash"].as<std::string>() ) {
+                return {};
+            }
+
+            if ( language == ShaderLanguage::eSPIRV && ( code.size() < sizeof( u32 ) || *reinterpret_cast<const u32 *>( code.data() ) != kSpirvMagic ) ) {
+                return {};
+            }
+
+            eastl::vector<ubyte> result( code.size() );
+            std::memcpy( result.data(), code.data(), code.size() );
+
+            return result;
+        } catch ( const std::exception & ) {
+            return {};
+        }
+    }
+
+    // Writes the code first and the metadata last, each through a temporary file, so
+    // a reader never sees metadata pointing at incomplete code.
+    static auto PublishCache( const std::filesystem::path &metadataPath, const std::string &identity, ShaderLanguage language,
+        const eastl::vector<eastl::string> &dependencies, const void *code, usize codeSize ) -> void {
+        const std::string codeExtension{ language == ShaderLanguage::eSPIRV ? ".spv" : ".dxil" };
+        const auto suffix{ ".tmp-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) };
+
+        const auto publish{ [&]( const std::filesystem::path &path, const void *data, usize size ) {
+            const std::filesystem::path temporary{ path.string() + suffix };
+            std::error_code error{};
+
+            {
+                std::ofstream file{ temporary, std::ios::binary | std::ios::trunc };
+                file.write( static_cast<const char *>( data ), static_cast<std::streamsize>( size ) );
+
+                if ( !file ) {
+                    std::filesystem::remove( temporary, error );
+                    return;
+                }
+            }
+
+            std::filesystem::remove( path, error );
+            std::filesystem::rename( temporary, path, error );
+
+            if ( error ) {
+                std::filesystem::remove( temporary, error );
+            }
+        } };
+
+        YAML::Node metadata{};
+        metadata["Version"] = kCacheVersion;
+        metadata["Identity"] = identity;
+        metadata["CodeFile"] = codeExtension;
+        metadata["CodeHash"] = Hash( code, codeSize );
+
+        for ( const auto &dependency: dependencies ) {
+            YAML::Node entry{};
+            entry["Path"] = dependency.c_str();
+            entry["Hash"] = HashFile( dependency.c_str() );
+            metadata["Dependencies"].push_back( entry );
+        }
+
+        std::filesystem::create_directories( metadataPath.parent_path() );
+        publish( std::filesystem::path{ metadataPath }.replace_extension( codeExtension ), code, codeSize );
+
+        const auto text{ YAML::Dump( metadata ) };
+        publish( metadataPath, text.data(), text.size() );
+    }
+
+    ShaderLibrary::ShaderLibrary( const ShaderLibraryDescription &description )
+        : mApi{ description.mApi },
+          mCompiler{ description.mCompiler },
+          mRootPath{ description.mRootPath },
+          mCachePath{ description.mCachePath },
+          mCacheShaders{ description.mCacheShaders && GetCachedLanguage( description.mApi ) != ShaderLanguage::eInvalid } {
+    }
+
+    ShaderLibrary::~ShaderLibrary() {
+        std::unique_lock lock{ mMutex };
+
+        mCompilationsFinished.wait( lock, [this] {
+            return mPendingCompilations == 0;
+        } );
+
+        mVariants.clear();
+    }
+
+    auto ShaderLibrary::SetDevice( IGpuDevice *device ) -> void {
+        const std::lock_guard lock{ mMutex };
+        mDevice = device;
+    }
+
+    auto ShaderLibrary::Resolve( eastl::string_view uri ) const -> filesystem::Path {
+        return filesystem::PathBuilder{}.SetPath( mRootPath ).SetPath( eastl::string{ uri } ).Build();
+    }
+
+    auto ShaderLibrary::FindVariant( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint ) -> Variant * {
+        const auto found{ eastl::find_if( mVariants.begin(), mVariants.end(), [&]( const Variant &variant ) {
+            return variant.mStage == stage && variant.mEntryPoint == entryPoint && variant.mPath == path;
+        } ) };
+
+        return found != mVariants.end() ? found : nullptr;
+    }
+
+    auto ShaderLibrary::CompileNative( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint,
+        eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode {
+        if ( !mCompiler ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}' is not cached and no shader compiler was given.", path.GetPath() ) );
+        }
+
+        const auto target{ GetCompileTarget( mApi, stage ) };
+        auto compiled{ mCompiler->Compile( shaders::ShaderCompileRequest{
+            .mSourcePath{ path.GetAbsolute() },
+            .mEntryPoint = eastl::string{ entryPoint },
+            .mTarget = target,
+        } ) };
+
+        if ( dependencies ) {
+            *dependencies = eastl::move( compiled.mDependencies );
+        }
+
+        return NativeShaderCode{
+            .mCode = eastl::move( compiled.mCode ),
+            .mLanguage = GetLanguage( target.mTarget ),
+            .mStage = stage,
+            .mEntryPoint = eastl::string{ entryPoint },
+            .mSourceName = eastl::string{ path.GetPath() },
+        };
+    }
+
+    auto ShaderLibrary::Compile( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint ) -> NativeShaderCode {
+        MKT_BEGIN_PROFILER_NAMED();
+        return CompileNative( Resolve( uri ), stage, entryPoint, nullptr );
+    }
+
+    auto ShaderLibrary::CreateModule( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint ) -> ShaderModuleHandle {
+        if ( !mDevice ) {
+            MKT_THROW_RUNTIME_ERROR( "The shader library has no device to create modules on." );
+        }
+
+        const auto cachedLanguage{ GetCachedLanguage( mApi ) };
+        const auto absolute{ path.GetAbsolute() };
+        std::string identity{};
+        std::filesystem::path metadataPath{};
+
+        if ( mCacheShaders ) {
+            identity = string::Format( "mktshader|{}|{}|{}|{}|{}", absolute.c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
+                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage ) ).c_str() : "" ).c_str();
+
+            metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / ( Hash( identity.data(), identity.size() ) + std::string{ kCacheExtension.data(), kCacheExtension.size() } );
+
+            const auto cached{ LoadCache( metadataPath, identity, cachedLanguage ) };
+
+            if ( !cached.empty() ) {
+                return mDevice->CreateShader( ShaderModuleCreateDescription{}
+                        .SetContents( const_cast<ubyte *>( cached.data() ), cached.size() )
+                        .SetLanguage( cachedLanguage )
+                        .SetStage( stage )
+                        .SetEntryPoint( entryPoint )
+                        .SetSourceName( absolute ) );
+            }
+        }
+
+        eastl::vector<eastl::string> dependencies{};
+        auto native{ CompileNative( path, stage, entryPoint, &dependencies ) };
+
+        auto module{ mDevice->CreateShader( ShaderModuleCreateDescription{}
+                .SetContents( native.mCode.data(), native.mCode.size() )
+                .SetLanguage( native.mLanguage )
+                .SetStage( stage )
+                .SetEntryPoint( entryPoint )
+                .SetSourceName( absolute ) ) };
+
+        if ( mCacheShaders && module && module->GetContents() && module->GetContentsByteSize() > 0 ) {
+            try {
+                PublishCache( metadataPath, identity, cachedLanguage, dependencies, module->GetContents(), module->GetContentsByteSize() );
+            } catch ( const std::exception &error ) {
+                MKT_CORE_LOGGER_WARN( "Cannot store shader cache '{}': {}", metadataPath.string(), error.what() );
+            }
+        }
+
+        return module;
+    }
+
+    auto ShaderLibrary::GetShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint ) -> ShaderModuleHandle {
+        MKT_BEGIN_PROFILER();
+
+        const auto path{ Resolve( uri ) };
+        std::shared_future<ShaderModuleHandle> result{};
+
+        {
+            const std::lock_guard lock{ mMutex };
+
+            if ( const auto *variant{ FindVariant( path, stage, entryPoint ) } ) {
+                result = variant->mResult;
+            }
+        }
+
+        if ( result.valid() && result.wait_for( std::chrono::seconds{ 0 } ) == std::future_status::ready ) {
+            try {
+                return result.get();
+            } catch ( ... ) {
+                // A failed compilation is forgotten so LoadShader() can retry it.
+            }
+        }
+
+        return ShaderModuleHandle::CreateEmpty();
+    }
+
+    auto ShaderLibrary::LoadShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint ) -> ShaderModuleHandle {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        const auto path{ Resolve( uri ) };
+        std::promise<ShaderModuleHandle> compilation{};
+        std::shared_future<ShaderModuleHandle> result{};
+        bool ownsCompilation{};
+
+        {
+            const std::lock_guard lock{ mMutex };
+
+            if ( const auto *variant{ FindVariant( path, stage, entryPoint ) } ) {
+                result = variant->mResult;
+            }
+            else {
+                result = compilation.get_future().share();
+                mVariants.push_back( Variant{ .mPath = path, .mStage = stage, .mEntryPoint = eastl::string{ entryPoint }, .mResult = result } );
+                ++mPendingCompilations;
+                ownsCompilation = true;
+            }
+        }
+
+        // Others wait for the owner's single compilation, without the lock.
+        if ( !ownsCompilation ) {
+            return result.get();
+        }
+
+        bool failed{};
+
+        try {
+            auto module{ CreateModule( path, stage, entryPoint ) };
+            failed = !module;
+            compilation.set_value( eastl::move( module ) );
+        } catch ( ... ) {
+            failed = true;
+            compilation.set_exception( std::current_exception() );
+        }
+
+        {
+            const std::lock_guard lock{ mMutex };
+
+            // Every waiter sees the same failure; a later request retries.
+            if ( failed ) {
+                eastl::erase_if( mVariants, [&]( const Variant &variant ) {
+                    return variant.mStage == stage && variant.mEntryPoint == entryPoint && variant.mPath == path;
+                } );
+            }
+
+            --mPendingCompilations;
+            mCompilationsFinished.notify_all();
+        }
+
+        return result.get();
+    }
+
+    auto ShaderLibrary::Clear() -> void {
+        std::unique_lock lock{ mMutex };
+
+        mCompilationsFinished.wait( lock, [this] {
+            return mPendingCompilations == 0;
+        } );
+
+        mVariants.clear();
+    }
+}// namespace mikoto::renderer

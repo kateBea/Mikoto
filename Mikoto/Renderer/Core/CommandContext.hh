@@ -12,16 +12,40 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// =================================================
+// Command contexts, one per task kind. The kind of an FGTask decides which context
+// its execute callback receives, so a draw in a compute task or a dispatch in a
+// transfer task does not compile:
+//
+//  graph.AddTask( FGTask::Compute( "Blur" )
+//      .Reads( source )
+//      .Writes( target )
+//      .Executes( []( ComputeContext &ctx ) {
+//          ctx.Bind( pipeline );
+//          ctx.SetParameters( BlurParameters{ .mSource = ctx.GetSRV( source ), .mTarget = ctx.GetUAV( target ) } );
+//          ctx.Dispatch( groupsX, groupsY, 1 );
+//      } ) );
+//
+// Contexts only record. Barriers, queue handover and statistics belong to the batch
+// recorder; resource sizing belongs to the preparation step.
+// =================================================
+
 #ifndef MIKOTO_RENDERER_CORE_COMMAND_CONTEXT_HH
 #define MIKOTO_RENDERER_CORE_COMMAND_CONTEXT_HH
 
+#include <cstring>
+#include <type_traits>
+
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/array.h>
 #include <EASTL/fixed_hash_map.h>
 #include <EASTL/fixed_hash_set.h>
 #include <EASTL/fixed_vector.h>
 #include <EASTL/hash_map.h>
+#include <EASTL/iterator.h>
 #include <EASTL/span.h>
+#include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
@@ -36,16 +60,20 @@
 #include <Memory/BufferSpan.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/FrameGraphPassRecording.hh>
+#include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
 
+    // Matches non-indexed indirect commands on Vulkan and D3D12.
+    // https://docs.vulkan.org/refpages/latest/refpages/source/VkDrawIndirectCommand.html
     struct DrawIndirectCommand {
         core::u32 mVertexCount{};
         core::u32 mInstanceCount{};
-        core::u32 mFirstVertex{};// Generally 0, start from very first vertex
+        core::u32 mFirstVertex{};
         core::u32 mFirstInstance{};
     };
 
@@ -133,185 +161,231 @@ namespace mikoto::renderer {
         core::uint3 mGroups{ 1, 1, 1 };
     };
 
-    class CommandContext final {
+    /** Lookups every context shares: the device addresses and descriptor indices a pass
+     * writes into its parameters or into uploaded tables.
+     */
+    class PassContext {
     public:
-        CommandContext( 
-            FrameGraphPass *pass, 
-            FGResourceManager *resourceManager,
-            FrameGraphDescriptorAllocator *descriptorAllocator,
-            rhi::PipelineLayoutHandle pipelineLayout, FGStatisticsManager *statsManager );
+        explicit PassContext( FGPassRecording &recording );
 
-        auto SetVideoRecording( FGScheduler *scheduler ) -> void;
-        auto DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void;
+        MKT_NODISCARD auto GetAddress( FGBufferHandle buffer ) -> core::u64;
 
-        auto BeginRender( const RenderBeginDescription &gs ) -> void;
-        auto EndRender() -> void;
+        MKT_NODISCARD auto GetSRV( FGTextureHandle texture ) -> core::u32;
+        MKT_NODISCARD auto GetSRV( FGBufferHandle buffer ) -> core::u32;
+        MKT_NODISCARD auto GetSRV( FGAccelerationStructureHandle structure ) -> core::u32;
 
-        auto SetViewportState( const rhi::ViewportState &vs ) -> void;
+        MKT_NODISCARD auto GetUAV( FGTextureHandle texture ) -> core::u32;
+        MKT_NODISCARD auto GetUAV( FGBufferHandle buffer ) -> core::u32;
 
-        // Not all backends support this, and those who do which is basically vulkan
-        // support is limited to and dependent on the hardware
-        auto SetPolygonLineWidth( core::f32 width ) -> void;
+        MKT_NODISCARD auto GetSampler( FGSamplerHandle sampler ) -> core::u32;
 
-        MKT_NODISCARD auto GetDeviceBufferAddress( FGBufferHandle handle ) -> core::u64;
+        /** Descriptor index of a texture sampled straight from its owner (asset, font or GUI
+         * images), outside graph tracking. The owner keeps it shader-readable.
+         */
+        MKT_NODISCARD auto GetExternalSRV( rhi::TextureHandle texture ) -> core::u32;
 
-        // Resource handle types select the descriptor overload.
-        MKT_NODISCARD auto PushSRV( FGTextureHandle handle ) -> core::u32;
-        MKT_NODISCARD auto PushSRV( FGBufferHandle handle ) -> core::u32;
-        MKT_NODISCARD auto PushSRV( FGAccelerationStructureHandle handle ) -> core::u32;
+    protected:
+        FGPassRecording &mRecording;
+    };
 
-        MKT_NODISCARD auto PushUAV( FGTextureHandle handle ) -> core::u32;
-        MKT_NODISCARD auto PushUAV( FGBufferHandle handle ) -> core::u32;
+    /** Uploads and copies. Arguments are always source first, destination second. */
+    class TransferContext final : public PassContext {
+    public:
+        static constexpr FGPassType kPassType{ FGPassType::eTransfer };
 
-        MKT_NODISCARD auto PushSampler( FGSamplerHandle handle ) -> core::u32;
+        using PassContext::PassContext;
 
-        /** Reuses this pass context's unchanged BLASes, builds the TLAS and publishes it to the manager.
-         * Cached shapes are grouped by the target handle and survive across graph executions.
-         * Recompiling the graph recreates its contexts and discards these caches.
+        auto Upload( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void;
+
+        template<typename T>
+            requires std::is_trivially_copyable_v<T>
+        auto UploadValue( FGBufferHandle buffer, core::usize offset, const T &value ) -> void {
+            Upload( buffer, offset, MKT_ADDRESSOF( value ), sizeof( T ) );
+        }
+
+        /** Uploads a contiguous range: a vector, array, span or fixed vector. */
+        template<typename Range>
+        auto UploadArray( FGBufferHandle buffer, core::usize offset, const Range &values ) -> void {
+            using Element = std::remove_cvref_t<decltype( *eastl::data( values ) )>;
+            static_assert( std::is_trivially_copyable_v<Element>, "Uploaded elements must be trivially copyable." );
+
+            Upload( buffer, offset, eastl::data( values ), eastl::size( values ) * sizeof( Element ) );
+        }
+
+        auto UploadTexture( FGTextureHandle texture, const void *data, core::usize bytes ) -> void;
+
+        auto CopyBuffer( FGBufferHandle source, FGBufferHandle destination ) -> void;
+        auto CopyTextureToBuffer( FGTextureHandle source, FGBufferHandle destination ) -> void;
+
+        /** An exact region copy between distinct textures of equally sized regions. */
+        auto CopyTexture( FGTextureHandle source, const rhi::TextureSlice &sourceSlice,
+            FGTextureHandle destination, const rhi::TextureSlice &destinationSlice ) -> void;
+
+        /** Resolves a multisampled texture into a single-sampled one of the same extent. */
+        auto Resolve( FGTextureHandle source, FGTextureHandle destination ) -> void;
+
+        /** Transitional, until sizing moves to the preparation step: grows a buffer this
+         * pass writes before it uploads into it. Existing bytes are not copied.
+         * @return True when the storage was replaced.
+         */
+        auto EnsureBufferCapacity( FGBufferHandle buffer, core::usize bytes ) -> bool;
+    };
+
+    /** Pipeline binding and parameters, shared by raster and compute work. */
+    class ShaderContext : public PassContext {
+    public:
+        using PassContext::PassContext;
+
+        auto Bind( FGPipelineHandle pipeline ) -> void;
+
+        /** Sets the parameter block (push constants) read by following draws or dispatches.
+         * Exactly sizeof( T ) bytes are pushed, so T must match the shader's block.
+         */
+        template<typename T>
+        auto SetParameters( const T &parameters ) -> void {
+            static_assert( std::is_trivially_copyable_v<T>, "Parameters must be trivially copyable." );
+            static_assert( sizeof( T ) <= rhi::kMaxPushConstantSize, "Parameters exceed the graph's push-constant block." );
+            static_assert( sizeof( T ) % kParameterAlignment == 0, "Parameters must be a whole number of 32-bit values." );
+
+            mRecording.SetParameters( MKT_ADDRESSOF( parameters ), sizeof( T ) );
+        }
+
+        // Fixed slots, for graphs without bindless tables (FrameGraph::IsBindless). Each
+        // slot holds until it is rebound or another pipeline is bound, and the slots go
+        // to the GPU as one table at the next draw or dispatch.
+
+        /** Copies the bytes into a fresh constant buffer bound at the slot. */
+        auto BindConstants( core::u32 slot, const void *data, core::usize bytes ) -> void;
+
+        template<typename T>
+        auto BindConstants( core::u32 slot, const T &constants ) -> void {
+            static_assert( std::is_trivially_copyable_v<T>, "Constants must be trivially copyable." );
+            BindConstants( slot, MKT_ADDRESSOF( constants ), sizeof( T ) );
+        }
+
+        auto BindTexture( core::u32 slot, FGTextureHandle texture ) -> void;
+        auto BindSampler( core::u32 slot, FGSamplerHandle sampler ) -> void;
+        auto BindBuffer( core::u32 slot, FGBufferHandle buffer ) -> void;
+
+        /** A texture read straight from its owner (asset or material images), outside graph
+         * tracking, like GetExternalSRV. The owner keeps it shader-readable.
+         */
+        auto BindExternalTexture( core::u32 slot, const rhi::TextureHandle &texture ) -> void;
+    };
+
+    /** Dispatches, ray tracing, acceleration-structure builds and denoisers. */
+    class ComputeContext final : public ShaderContext {
+    public:
+        static constexpr FGPassType kPassType{ FGPassType::eCompute };
+
+        using ShaderContext::ShaderContext;
+
+        auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void;
+
+        auto BindShaderTable( FGShaderTableHandle table ) -> void;
+        auto DispatchRays( core::u32 width, core::u32 height ) -> void;
+
+        /** Builds changed BLASes, reusing unchanged shapes, then the TLAS, and publishes it.
+         * The BLAS cache lives with the acceleration structure's storage (shared by every
+         * view importing it, or owned by the graph resource), so recompiling keeps it.
+         *
+         * @param sources Vertex/index buffers selected by each geometry's mSource.
          */
         auto BuildAccelerationStructures(
             FGAccelerationStructureHandle handle,
-            FGBufferHandle vertices, FGBufferHandle indices,
+            eastl::span<const FGAccelerationSource> sources,
             eastl::span<const FGAccelerationGeometry> geometries ) -> void;
 
-        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle ) -> FGTextureHandle;
-        MKT_NODISCARD auto ImportSampler( rhi::SamplerHandle handle ) -> FGSamplerHandle;
-        MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle handle ) -> FGBufferHandle;
-
-        auto BindPipeline( FGPipelineHandle handle ) -> void;
-        auto BindShaderTable( rhi::ShaderTableHandle table ) -> void;
-        auto BindShaderTable( FGShaderTableHandle table ) -> void;
-
-        auto Draw( core::u32 vertexCount, core::u32 instanceCount = 1 ) -> void;
-        auto DrawIndirect( const DrawIndirectState &state ) -> void;
-        auto DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void;
-        // Graphics work: requires a mesh pipeline and an active render scope.
-        auto DispatchMesh( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void;
-        auto DispatchMeshIndirect( FGBufferHandle arguments, core::u32 offset ) -> void;
-        auto Dispatch( core::u32 groupX, core::u32 groupY, core::u32 groupZ ) -> void;
-
-        auto DispatchRays( core::u32 width, core::u32 height ) -> void;
         auto DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void;
 
         // Denoiser state and images must be declared by the pass. These operations
         // record through the RHI and never submit work or expose native commands.
         MKT_NODISCARD auto InitializeDenoiser( FGDenoiserHandle denoiser ) -> bool;
         MKT_NODISCARD auto DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult;
-        MKT_NODISCARD auto GetDenoiser( FGDenoiserHandle denoiser ) -> rhi::IDenoiser *;
-        MKT_NODISCARD auto GetTexture( FGTextureHandle texture ) -> rhi::ITexture *;
-
-        auto BuildAccelerationStructure( rhi::AccelStructureHandle structure ) -> void;
-
-        MKT_NODISCARD auto ImportSampledTexture( rhi::TextureHandle texture ) -> FGTextureHandle;
-        MKT_NODISCARD auto UseImportedTexture( FGTextureHandle texture ) -> core::u32;
-
-        auto ResetCallCounts( bool newRecording = false ) -> void;
-        MKT_NODISCARD auto GetStatistics() const -> rhi::CommandListStatistics;
-        MKT_NODISCARD auto GetDrawCallCount() const -> core::u32;
-        MKT_NODISCARD auto GetDispatchCallCount() const -> core::u32;
-
-        // CPU allocation only: call in a preparation pass, then initialize the
-        // complete replacement in a following upload pass. Existing bytes are not copied.
-        auto EnsureBufferCapacity( FGBufferHandle buffer, core::usize bytes ) -> bool;
-        auto ReplaceBufferStorage( FGBufferHandle buffer, core::usize bytes ) -> void;
-
-        auto Copy( FGBufferHandle dstBuffer, FGBufferHandle srcBuffer ) -> void;
-        auto Copy( FGBufferHandle dstBuffer, rhi::IBuffer *src, core::usize dstOffset ) -> void;
-
-        auto Copy( FGBufferHandle dstBuffer, FGTextureHandle srcImage ) -> void;
-
-        auto Copy( FGTextureHandle destImage, const void *data, core::usize sizeBytes ) -> void;
-
-        // The pass declares source as copy/read and destination as copy/write.
-        // This records an exact region copy; all barriers belong to the graph.
-        auto Copy( FGTextureHandle source, const rhi::TextureSlice &sourceSlice, FGTextureHandle destination, const rhi::TextureSlice &destinationSlice ) -> void;
-        auto ResolveTexture( FGTextureHandle source, FGTextureHandle destination ) -> void;
-
-        auto Copy( FGBufferHandle dstBuffer, const auto &data, core::usize offset ) -> void {
-            MKT_BEGIN_PROFILER();
-            Copy( dstBuffer, offset, MKT_ADDRESSOF( data ), MKT_SIZEOF( data ) );
-        }
-
-        auto Copy( FGBufferHandle dstBuffer, core::usize offset, const void *ptr, core::usize sizeBytes ) -> void;
-        auto Copy( rhi::BufferHandle destination, core::usize offset, const void *data, core::usize sizeBytes ) -> void;
-
-        auto PushConstants( const auto &data ) -> void {
-            const void *ptr{ MKT_ADDRESSOF( data ) };
-            const core::usize size{ MKT_SIZEOF( data ) };
-
-            if ( size > mPushConstantsData.size() ) {
-                MKT_THROW_OUT_OF_RANGE( "Graph push constant write exceeds the buffer." );
-            }
-
-            mPushConstantsData.fill( 0 );
-            std::memcpy( mPushConstantsData.data(), ptr, size );
-        }
-
-    private:
-        using CachedBottomLevel = FGCachedBottomLevel;
-
-        friend class FrameGraph;
-
-    private:
-        // [Internal usage]
-        auto RefreshBufferCaches() -> void;
-        auto ForgetResource( FGResourceHandle handle ) -> void;
-
-        auto SubmitBarriers( const eastl::vector<eastl::pair<FGResource *, FGBarrier>> &barriers ) -> void;
-        auto SubmitBarriers( const ankerl::unordered_dense::map<FGResourceHandle, eastl::pair<eastl::string, FGBarrier>> &barriers ) -> void;
-
-        auto CacheResource( FGBufferHandle handle ) -> renderer::rhi::IBuffer *;
-        auto CacheResource( FGTextureHandle handle ) -> renderer::rhi::ITexture *;
-        auto CacheGpuDeviceAddress( FGBufferHandle handle ) -> rhi::DeviceAddress;
-
-    private:
-        FrameGraphPass *mNode{};
-        FGResourceManager *mResourceManager{};
-        FrameGraphDescriptorAllocator *mDescriptorAllocator{};
-
-        FGNodeStatistics *mNodeStatistics{};
-        rhi::CommandListStatistics mStatisticsBaseline{};
-
-        rhi::CommandListHandle mCommands{};
-        FGScheduler *mScheduler{};
-        rhi::PipelineLayoutHandle mPipelineLayout{};
-
-        core::u64 mBufferRevision{};
-
-        // Contexts are pass-local; separate targets within the pass keep independent caches.
-        eastl::hash_map<FGResourceHandle, eastl::vector<CachedBottomLevel>> mBottomLevelCache{};
-
-        eastl::fixed_hash_map<FGResourceHandle, rhi::DeviceAddress, 20> mCachedBda{};
-
-        eastl::fixed_hash_map<FGResourceHandle, rhi::IBuffer *, 20> mCachedBuffers{};
-        eastl::fixed_hash_map<FGResourceHandle, rhi::ITexture *, 20> mCachedTextures{};
-
-        eastl::array<core::ubyte, rhi::kMaxPushConstantSize> mPushConstantsData{};
+        MKT_NODISCARD auto GetDenoiserError( FGDenoiserHandle denoiser ) -> eastl::string;
     };
 
-    /** Owns CPU upload bytes between a preparation pass and its transfer pass.
-     * Submit() records only copies; resource declarations supply every barrier.
+    /** Draws. Until raster attachments are declared on the task, the task begins and ends
+     * its render scope and sets the viewport itself.
+     */
+    class RasterContext final : public ShaderContext {
+    public:
+        static constexpr FGPassType kPassType{ FGPassType::eGraphics };
+
+        using ShaderContext::ShaderContext;
+
+        auto BeginRender( const RenderBeginDescription &description ) -> void;
+        auto EndRender() -> void;
+        auto SetViewport( const rhi::ViewportState &viewport ) -> void;
+
+        /** Wide lines are optional hardware support (Vulkan only, device dependent). */
+        auto SetLineWidth( core::f32 width ) -> void;
+
+        auto Draw( core::u32 vertexCount, core::u32 instanceCount = 1 ) -> void;
+
+        /** Conventional vertex input (declare the buffers with FGTask::VertexBuffer/IndexBuffer).
+         * For pipelines with a vertex layout, such as the compatibility renderer's.
+         */
+        auto BindVertexBuffer( FGBufferHandle buffer, core::u32 stride, core::u32 slot = 0, core::u64 offset = 0 ) -> void;
+        auto BindIndexBuffer( FGBufferHandle buffer ) -> void;
+
+        auto DrawIndexed( core::u32 indexCount, core::u32 instanceCount = 1, core::u32 firstIndex = 0, core::i32 vertexOffset = 0 ) -> void;
+
+        auto DrawIndirect( const DrawIndirectState &state ) -> void;
+        auto DrawIndexedIndirect( const DrawIndexedIndirectState &state ) -> void;
+
+        /** Mesh-shader work: requires a mesh pipeline and an active render scope. */
+        auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void;
+        auto DispatchMeshIndirect( FGBufferHandle arguments, core::u32 offset ) -> void;
+    };
+
+    /** Video decode on the decode queue. */
+    class VideoContext final {
+    public:
+        static constexpr FGPassType kPassType{ FGPassType::eVideo };
+
+        explicit VideoContext( FGPassRecording &recording );
+
+        /** The pass declares its bitstream, output and reference images; the graph
+         * transitions them and moves them between queues around the decode batch.
+         */
+        auto DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void;
+
+    private:
+        FGPassRecording &mRecording;
+    };
+
+    /** CPU bytes recorded by a preparation pass and uploaded by a later transfer pass.
+     * Every upload shares one byte store. Submit() records only copies; resource
+     * declarations supply every barrier.
      */
     class BufferUploadBatch final {
     public:
         auto Clear() -> void;
-        auto Copy( FGBufferHandle buffer, core::usize offset, const void *data, core::usize sizeBytes ) -> void;
-       
-        auto Copy( FGBufferHandle buffer, const auto &value, core::usize offset ) -> void {
-            Copy( buffer, offset, MKT_ADDRESSOF( value ), sizeof( value ) );
+
+        auto Upload( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void;
+
+        template<typename T>
+            requires std::is_trivially_copyable_v<T>
+        auto UploadValue( FGBufferHandle buffer, core::usize offset, const T &value ) -> void {
+            Upload( buffer, offset, MKT_ADDRESSOF( value ), sizeof( T ) );
         }
 
-        auto Submit( CommandContext &context ) -> void;
+        auto Submit( TransferContext &context ) -> void;
+
+        MKT_NODISCARD auto IsEmpty() const -> bool;
 
     private:
-        struct Upload {
+        struct Record {
             FGBufferHandle mBuffer{};
             core::usize mOffset{};
-            eastl::vector<core::ubyte> mBytes{};
+            core::usize mFirstByte{};
+            core::usize mByteCount{};
         };
 
     private:
-        eastl::vector<Upload> mUploads{};
+        eastl::vector<Record> mRecords{};
+        eastl::vector<core::ubyte> mBytes{};
     };
 }// namespace mikoto::renderer
 

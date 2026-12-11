@@ -12,19 +12,28 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Trace short hemisphere rays from visible surfaces to estimate ambient visibility. The AO mode
-// shares scene intersection and camera-ray conventions with the path tracer.
+// Ray-traced ambient occlusion: short hemisphere rays from the first visible
+// surface, accumulated progressively in a history of its own. It shares scene
+// intersection and camera rays with the path tracer but never consumes the
+// transport sample stream.
+//
+// Ref: PBRT-v4 AOIntegrator::Li
+// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/cpu/integrators.cpp#L1281
+// https://pbrt.org/fileformat-v4#integrators (ambientocclusion: cossample, maxdistance)
 
 #pragma once
 
-// Ambient occlusion estimates visibility with its own progressive history.
-
-// PBRT AOIntegrator::Li: geometric-normal hemisphere visibility, normalized so open space is one.
-// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/cpu/integrators.cpp#L1281
-// https://pbrt.org/fileformat-v4#integrators (ambientocclusion: cossample, maxdistance)
+// Monte Carlo estimate of the cosine-weighted visibility around the geometric normal n:
+//
+//   AO = 1/pi * Integral_H V( w ) ( n . w ) dw  ~=  V( w ) ( n . w ) / ( pi * pdf( w ) )
+//
+// so an unoccluded hemisphere evaluates to exactly one. Two sampling strategies:
+//   cosine:  pdf = cos( theta ) / pi   (concentric disk lifted to the hemisphere)
+//   uniform: pdf = 1 / ( 2 pi )        (cos( theta ) = u, phi = 2 pi v)
 float AmbientOcclusion( Surface surface, float3 view, float2 sample, bool useCosineWeightedSampling,
     float maxDistance, inout uint random ) {
     float3 normal = dot( surface.mGeometricNormal, view ) >= 0.0 ? surface.mGeometricNormal : -surface.mGeometricNormal;
+
     float3 local;
     float pdf;
     if ( useCosineWeightedSampling ) {
@@ -38,6 +47,7 @@ float AmbientOcclusion( Surface surface, float3 view, float2 sample, bool useCos
         local = float3( sine * cos( phi ), sine * sin( phi ), sample.x );
         pdf = 1.0 / ( 2.0 * PI );
     }
+
     if ( pdf <= 0.0 ) {
         return 0.0;
     }
@@ -46,6 +56,9 @@ float AmbientOcclusion( Surface surface, float3 view, float2 sample, bool useCos
     return IsDirectionVisible( surface, direction, maxDistance, random ) ? max( 0.0, dot( direction, normal ) ) / ( PI * pdf ) : 0.0;
 }
 
+// Adds this frame's samples to the running mean:
+//   mean' = ( mean * previous + sum ) / ( previous + count )
+// until MAX_OCCLUSION_HISTORY_SAMPLES have been accumulated.
 void RenderAmbientOcclusion( uint2 pixel ) {
     if ( Parameters.mOcclusion.x == 0 ) {
         return;
@@ -56,12 +69,15 @@ void RenderAmbientOcclusion( uint2 pixel ) {
     if ( count == 0 ) {
         return;
     }
+
     // AO owns its sample stream/history and never perturbs the transport estimator.
     uint random = ( pixel.x + pixel.y * DispatchRaysDimensions().x + 1u ) ^
         ( Parameters.mFrame.x * SAMPLE_STREAMS_PER_FRAME * SAMPLE_SEED_STRIDE ) ^ OCCLUSION_SEED_SALT;
+
     float3 origin;
     float3 direction;
     GenerateCameraRay( pixel, kPixelCenter, origin, direction );
+
     Surface surface;
     Hit hit;
     float sum = 0.0;
@@ -72,6 +88,7 @@ void RenderAmbientOcclusion( uint2 pixel ) {
                 Parameters.mOcclusionMaxDistance, random );
         }
     }
+
     float history = previous > 0 ? RayTextures[Parameters.mOcclusionHistory].Load( int3( pixel, 0 ) ).r : 0.0;
     float average = ( history * float( previous ) + sum ) / float( previous + count );
     RayImages[Parameters.mOcclusionOutput][pixel] = float4( average, average, average, 1.0 );

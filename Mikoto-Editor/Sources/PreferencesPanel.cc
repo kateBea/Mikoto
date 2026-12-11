@@ -40,11 +40,13 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/SettingsPanel.hh>
 #include <Panels/ViewportPanel.hh>
+
+#include <Physics/PhysicsStep.hh>
 
 #include <Platform/ActionManager.hh>
 
@@ -682,18 +684,31 @@ namespace mikoto::editor {
             if ( section( 4, MKT_LOC( "preferences_assets_search" ).c_str() ) ) {
                 ImGui::SeparatorText( MKT_LOC( "preferences_project_assets" ).c_str() );
                 const bool editable{ mState->mHasProject && !mState->mRuntimeActive &&
-                                     mState->mGetTextureCompression && mState->mSetTextureCompression };
-                bool compression{ mState->mGetTextureCompression && mState->mGetTextureCompression() };
+                                     mState->mCommands.mGetTextureCompression && mState->mCommands.mSetTextureCompression };
+                bool compression{ mState->mCommands.mGetTextureCompression && mState->mCommands.mGetTextureCompression() };
                 ImGui::BeginDisabled( !editable );
 
                 if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_compress_textures" ).c_str(), compression ) ) {
                     // This is project data, not a global preferences.toml value.
-                    mState->mSetTextureCompression( compression );
+                    mState->mCommands.mSetTextureCompression( compression );
                 }
 
                 ImGui::EndDisabled();
                 ImGui::TextWrapped( MKT_LOC( "preferences_compression_load_help" ).c_str() );
                 ImGui::TextWrapped( MKT_LOC( "preferences_compression_save_help" ).c_str() );
+
+                ImGui::SeparatorText( MKT_LOC( "preferences_project_physics" ).c_str() );
+                const bool stepEditable{ mState->mHasProject && !mState->mRuntimeActive && mState->mCommands.mGetPhysicsStepRate && mState->mCommands.mSetPhysicsStepRate };
+                auto stepRate{ static_cast<int>( mState->mCommands.mGetPhysicsStepRate ? mState->mCommands.mGetPhysicsStepRate() : physics::kDefaultFixedStepRate ) };
+                ImGui::BeginDisabled( !stepEditable );
+
+                if ( ImGui::SliderInt( imgui::widget::LocalizedLabel( "preferences_physics_step_rate" ).c_str(), &stepRate,
+                         static_cast<int>( physics::kMinFixedStepRate ), static_cast<int>( physics::kMaxFixedStepRate ) ) ) {
+                    mState->mCommands.mSetPhysicsStepRate( static_cast<core::u32>( stepRate ) );
+                }
+
+                ImGui::EndDisabled();
+                ImGui::TextWrapped( MKT_LOC( "preferences_physics_step_rate_help" ).c_str() );
 
                 if ( !mState->mHasProject ) {
                     ImGui::TextDisabled( MKT_LOC( "preferences_project_required" ).c_str() );

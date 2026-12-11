@@ -50,6 +50,24 @@ namespace mikoto::renderer {
         return {};
     }
 
+    auto rhi::IGpuDevice::CreateMemoryBlock( const GpuMemoryBlockDescription& ) -> GpuMemoryBlockHandle {
+        return {};
+    }
+
+    auto rhi::IGpuDevice::CreatePlacedTexture( const TextureCreateDescription& description,
+        GpuMemoryBlockHandle, core::usize ) -> TextureHandle {
+        // No placement support: every transient keeps a dedicated allocation.
+        return CreateTexture( description );
+    }
+
+    auto rhi::IGpuDevice::SupportsPlacedResources() const -> bool {
+        return false;
+    }
+
+    auto rhi::IGpuDevice::GetMemoryRequirements( const TextureCreateDescription& ) const -> GpuMemoryRequirements {
+        return {};
+    }
+
     auto renderer::rhi::IGpuDevice::GetMaxSceneMultisampling() const -> Multisampling {
         for ( auto index{ core::as<core::u32>( Multisampling::eMsaaX16 ) }; index > 0; --index ) {
             const auto samples{ core::as<Multisampling>( index ) };

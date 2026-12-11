@@ -25,6 +25,8 @@
 
 #include <Scene/Component.hh>
 
+#include <Application/RendererTools.hh>
+
 namespace mikoto::editor {
 
     ParticleMaterialPreview::ParticleMaterialPreview( renderer::rhi::IGpuDevice *device, const asset::ModelHandle &ground ) {
@@ -68,6 +70,10 @@ namespace mikoto::editor {
         mLight = light->Get();
         light->AddComponent<scene::LightComponent>();
 
+        auto *environmentActor{ mScene->CreateActor( "Preview environment" ) };
+        environmentActor->AddComponent<scene::SkyboxMaterialComponent>();
+        mSkyboxActor = environmentActor->Get();
+
         mPostProcess = core::Ref<material::PostProcessMaterial>::New( "Particle preview bloom" );
         mScene->CreateActor( "Preview post process" )->AddComponent<scene::PostProcessMaterialComponent>( mPostProcess );
         mScene->Update( 0.0f );
@@ -80,13 +86,12 @@ namespace mikoto::editor {
                         .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
                         .Build();
 
-        mRenderer->SetEditorOverlaysEnabled( false );
-        mRenderer->SetEnableSsao( false );
-        mRenderer->SetEnableInfiniteGrid( true );
-        mRenderer->SetRenderBackground( renderer::SceneBackgroundType::ePrefilterMap );
+        EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
+            settings.mSsaoEnabled = false;
+            settings.mView.mInfiniteGrid = true;
+        } );
 
         mRenderer->Initialize();
-        mRenderer->SetMainCamera( &mCamera );
     }
 
     ParticleMaterialPreview::~ParticleMaterialPreview() {
@@ -136,7 +141,7 @@ namespace mikoto::editor {
             if ( mEnvironment ) {
                 mSkybox = core::Ref<material::SkyboxMaterial>::New(
                     material::SkyboxMaterialDescription{}.SetEquirectangular( environment ) );
-                mRenderer->SetSkyboxMaterial( mSkybox );
+                mScene->GetRegistry().get<scene::SkyboxMaterialComponent>( mSkyboxActor ).SetMaterial( mSkybox );
             }
         }
 
@@ -145,9 +150,15 @@ namespace mikoto::editor {
         }
 
         mPostProcess->SetBloomSettings( settings.mBloom );
-        mRenderer->SetExposure( settings.mExposure );
-        mRenderer->SetSkyboxBlur( settings.mBackgroundBlur );
-        mRenderer->SetEnableInfiniteGrid( settings.mInfiniteGrid );
+        auto look{ kDefaultViewLook };
+        look.mExposure = settings.mExposure;
+        look.mSkyboxBlur = settings.mBackgroundBlur;
+        look.mClearFlags = scene::CameraClearFlags::eBlurredSkybox;
+        mCamera.SetLook( look );
+
+        EditRendererSettings( *mRenderer, [&settings]( renderer::SceneRenderSettings &rendererSettings ) {
+            rendererSettings.mView.mInfiniteGrid = settings.mInfiniteGrid;
+        } );
 
         if ( mGround != entt::null ) {
             mScene->GetRegistry().get<scene::TagComponent>( mGround ).SetActive( settings.mGround );
@@ -181,8 +192,8 @@ namespace mikoto::editor {
         mCamera.LookAt( target + settings.mDistance * cameraOffset, target );
 
         simulator.Update( glm::clamp( timeStep, 0.0f, 0.1f ), emitterWorld, 1 );
-        mRenderer->PrepareWorld( mScene.get() );
-        mRenderer->Render( timeStep );
+        mRenderer->PrepareView( { .mWorld = mScene.get(), .mCamera = &mCamera } );
+        mRenderer->Render();
 
         return mRenderer->GetFinalImage();
     }

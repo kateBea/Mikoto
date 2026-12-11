@@ -42,7 +42,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <Animation/AnimationController.hh>
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Animation/Animator.hh>
 #include <Animation/KeyframeClip.hh>
 #include <Animation/Utility.hh>
@@ -776,11 +776,11 @@ namespace mikoto::scene {
             const auto font = c["FontPath"].as<std::string>( "" );
 
             if ( !texture.empty() ) {
-                command.SetTexture( asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( filesystem::Path{ texture.c_str() }, rhi::TextureDimension::eTexture2D ) );
+                command.SetTexture( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ texture.c_str() }, rhi::TextureDimension::eTexture2D ) );
             }
 
             if ( !font.empty() ) {
-                command.mFont = asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( filesystem::Path{ font.c_str() } );
+                command.mFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ font.c_str() } ).GetResource();
             }
 
             result.GetEditableCommands().push_back( command );
@@ -1228,7 +1228,7 @@ namespace mikoto::scene {
         if ( mShareMaterialAssets ) {
             // Prefab instances share file-backed material assets through the normal
             // registry cache. World replacement keeps its existing snapshot policy.
-            const auto materialAsset{ asset::AssetRegistryService::Get()->LoadAsset<asset::Material>( path ) };
+            const auto materialAsset{ asset::AssetRegistryService::Get()->LoadNow<asset::Material>( path ).Get() };
 
             if ( !materialAsset ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot load the prefab material asset." );
@@ -1783,7 +1783,8 @@ namespace mikoto::scene {
                 << YAML::Key << "WaterDepth" << YAML::Value << fft.mWaterDepth
                 << YAML::Key << "SwellHeight" << YAML::Value << fft.mSwellHeight
                 << YAML::Key << "SwellPeriod" << YAML::Value << fft.mSwellPeriod
-                << YAML::Key << "SwellDirection" << YAML::Value << fft.mSwellDirection << YAML::EndMap
+                << YAML::Key << "SwellDirection" << YAML::Value << fft.mSwellDirection
+                << YAML::Key << "UseWorldWind" << YAML::Value << fft.mUseWorldWind << YAML::EndMap
                 << YAML::Key << "Waves" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &wave: water.GetWaves() ) {
@@ -2180,13 +2181,13 @@ namespace mikoto::scene {
         }
     }
 
-    static auto SerializeComponent( const AnimatorComponent &component, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const AnimatorComponent &component, YAML::Emitter &emitter, const animation::AnimationWorld &animations ) -> void {
         MKT_BEGIN_PROFILER();
         YAML::Node node{};
 
         node["ID"] = component.GetAnimatorID();
 
-        if ( auto *animator{ animation::AnimationSystem::Get()->GetAnimator( component.GetAnimatorID() ) } ) {
+        if ( const auto *animator{ animations.Find( component.GetAnimatorID() ) } ) {
             node["ModelPath"] = animator->GetModel()->GetPath().GetC_Str();
 
             if ( const auto *clip{ animator->GetCurrentAnimation() } ) {
@@ -2218,7 +2219,7 @@ namespace mikoto::scene {
         emitter << YAML::Key << "ScriptPath" << YAML::Value << scriptComponent.GetFilePath().GetC_Str();
         emitter << YAML::Key << "Language" << YAML::Value << ( scriptComponent.GetLanguage() == scripting::ScriptLanguage::eNative ? "Cpp" : scriptComponent.GetLanguage() == scripting::ScriptLanguage::eCSharp ? "CSharp"
                                                                                                                                                                                                                  : "Lua" );
-        emitter << YAML::Key << "ClassName" << YAML::Value << scriptComponent.GetClassName().c_str();
+        emitter << YAML::Key << "ClassName" << YAML::Value << scriptComponent.GetScriptClassName().c_str();
         emitter << YAML::Key << "Properties" << YAML::Value << scriptComponent.GetProperties().c_str();
         emitter << YAML::EndMap;
     }
@@ -2330,7 +2331,10 @@ namespace mikoto::scene {
             SerializeComponent( root->GetComponent<PostProcessVolumeComponent>(), emitter, materialFiles );
         }
 
-        MKT_SERIALIZE_COMPONENT_IF_PRESENT( AnimatorComponent, "AnimatorComponent" );
+        if ( root->HasComponent<AnimatorComponent>() ) {
+            emitter << YAML::Key << "AnimatorComponent" << YAML::Value;
+            SerializeComponent( root->GetComponent<AnimatorComponent>(), emitter, scene.GetAnimation() );
+        }
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( KeyframeAnimationComponent, "KeyframeAnimationComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( SkinnedMeshRenderer, "SkinnedMeshRenderer" );
 
@@ -2652,25 +2656,11 @@ namespace mikoto::scene {
         audio::AudioService::Get()->ReleaseListener( reg.get<AudioListenerComponent>( e ).GetListenerPtr() );
     }
 
-    static auto OnAnimatorRemoved( entt::registry &reg, entt::entity entity ) -> void {
+    auto World::OnAnimatorRemoved( entt::registry &reg, entt::entity entity ) -> void {
         MKT_BEGIN_PROFILER();
         // The owning component controls the animator lifetime, including scene
         // unload and failed Play deserialization, not only the Stop button.
-        animation::AnimationSystem::Get()->UnregisterAnimation( reg.get<AnimatorComponent>( entity ).GetAnimatorID() );
-    }
-
-    static auto OnScriptRemoved( entt::registry &reg, entt::entity entity ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( auto script{ reg.get<ScriptComponent>( entity ).GetHandle() } ) {
-            script->Stop();
-
-            if ( auto *service{ scripting::ScriptingService::GetPtr() } ) {
-                if ( auto *lua{ service->GetLuaScriptingService() } ) {
-                    lua->ReleaseEntityScripts( script->GetEntity() );
-                }
-            }
-        }
+        mAnimation.Destroy( reg.get<AnimatorComponent>( entity ).GetAnimatorID() );
     }
 
     auto World::ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void {
@@ -3057,8 +3047,8 @@ namespace mikoto::scene {
                     record.mMeshIndex = mesh["MeshIndex"].as<int>();
 
                     if ( !path.empty() ) {
-                        record.mModel = asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( filesystem::Path{
-                            path.c_str() } );
+                        record.mModel = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{
+                            path.c_str() } ).Get();
 
                         if ( record.mModel.IsEmpty() || record.mMeshIndex < 0 || static_cast<core::usize>( record.mMeshIndex ) >= record.mModel->GetMeshNodeCount() ) {
                             MKT_THROW_RUNTIME_ERROR( "Scene mesh could not be loaded." );
@@ -3160,8 +3150,8 @@ namespace mikoto::scene {
                 }
 
                 if ( const auto node{ record.mAnimatorNode }; node && node["ModelPath"] ) {
-                    record.mAnimatorModel = asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( filesystem::Path{
-                        node["ModelPath"].as<std::string>().c_str() } );
+                    record.mAnimatorModel = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{
+                        node["ModelPath"].as<std::string>().c_str() } ).Get();
 
                     if ( record.mAnimatorModel.IsEmpty() ) {
                         MKT_THROW_RUNTIME_ERROR( "Animator model could not be loaded." );
@@ -3413,7 +3403,7 @@ namespace mikoto::scene {
 
                         if ( !path.empty() ) {
                             record.mText->SetFont(
-                                asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( filesystem::Path{ path.c_str() } ) );
+                                asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ path.c_str() } ).GetResource() );
                         }
                     }
 
@@ -3701,7 +3691,7 @@ namespace mikoto::scene {
                         const auto bytes{ readPixels( edited, "Pixels", sizeof( core::f32 ) ) };
                         eastl::vector<core::f32> heights( bytes.size() / sizeof( core::f32 ) );
                         std::memcpy( heights.data(), bytes.data(), bytes.size() );
-                        landscape.SetSculptedHeightmap( renderer::CreateTerrainHeightmap( edited["Width"].as<core::u32>(), edited["Height"].as<core::u32>(), heights ) );
+                        landscape.SetSculptedHeightmap( asset::CreateHeightmap( edited["Width"].as<core::u32>(), edited["Height"].as<core::u32>(), heights ) );
                     }
                     if ( const auto painted{ node["PaintMap"] } ) {
                         const auto bytes{ readPixels( painted, "Weights", sizeof( core::float4 ) ) };
@@ -3846,7 +3836,8 @@ namespace mikoto::scene {
                             .mWaterDepth = fft["WaterDepth"].as<core::f32>( defaults.mWaterDepth ),
                             .mSwellHeight = fft["SwellHeight"].as<core::f32>( 0.0f ),
                             .mSwellPeriod = fft["SwellPeriod"].as<core::f32>( defaults.mSwellPeriod ),
-                            .mSwellDirection = fft["SwellDirection"].as<core::f32>( defaults.mSwellDirection ) } );
+                            .mSwellDirection = fft["SwellDirection"].as<core::f32>( defaults.mSwellDirection ),
+                            .mUseWorldWind = fft["UseWorldWind"].as<bool>( false ) } );
                     }
 
                     if ( const auto waves{ node["Waves"] } ) {
@@ -3990,7 +3981,7 @@ namespace mikoto::scene {
             }
 
             // Scripts must not execute while siblings and cross-references are incomplete.
-            // UpdatePlaying loads them on the next world update after reconstruction.
+            // The script system loads them on the next world update after reconstruction.
             mLoadingActorArchive = true;
             createdActors.reserve( records.size() );
             registeredAnimators.reserve( records.size() );
@@ -4016,11 +4007,11 @@ namespace mikoto::scene {
                         MKT_THROW_RUNTIME_ERROR( "Scene contains an invalid or duplicate animator ID." );
                     }
 
-                    const core::u64 id{ animation::AnimationSystem::Get()->RegisterAnimation( record.mAnimatorModel ) };
+                    const core::u64 id{ mAnimation.Create( record.mAnimatorModel ) };
                     registeredAnimators.push_back( id );
                     animatorIDs.emplace( savedID, id );
 
-                    auto *animator{ animation::AnimationSystem::Get()->GetAnimator( id ) };
+                    auto *animator{ mAnimation.Find( id ) };
 
                     if ( !animator ) {
                         ( "Unable to register the scene animator" );
@@ -4041,7 +4032,7 @@ namespace mikoto::scene {
 
                     if ( record.mAnimatorNode["AnimationPath"] ) {
                         const filesystem::Path path{ record.mAnimatorNode["AnimationPath"].as<std::string>().c_str() };
-                        auto clip{ asset::AssetRegistryService::Get()->LoadAsset<asset::Animation>( path ) };
+                        auto clip{ asset::AssetRegistryService::Get()->LoadNow<asset::Animation>( path ).Get() };
                         animator->SetAnimation( clip, asset::AssetRef<asset::Animation>{ path } );
                         if ( !clip || animator->GetCurrentAnimation() != clip->GetResource() ) {
                             MKT_THROW_RUNTIME_ERROR( "Saved animation uses an incompatible skeleton." );
@@ -4410,7 +4401,7 @@ namespace mikoto::scene {
             }
 
             for ( const auto id: registeredAnimators ) {
-                animation::AnimationSystem::Get()->UnregisterAnimation( id );
+                mAnimation.Destroy( id );
             }
 
             mLoadingActorArchive = false;
@@ -4427,28 +4418,6 @@ namespace mikoto::scene {
         }
 
         Deserialize( filesystem::FileHandle::New( filename ) );
-    }
-
-    auto WorldSerializer::Serialize( const core::ISerializable *serializable, const filesystem::Path &saveFilePath ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !serializable || saveFilePath.IsEmpty() ) {
-            return;
-        }
-
-        serializable->Serialize( saveFilePath );
-    }
-
-    auto WorldSerializer::Deserialize( const filesystem::Path &saveFilePath ) -> core::Ref<core::ISerializable> {
-        MKT_BEGIN_PROFILER();
-
-        if ( saveFilePath.IsEmpty() ) {
-            return core::Ref<core::ISerializable>::CreateEmpty();
-        }
-
-        core::Ref<core::ISerializable> result{ core::Ref<World>::New() };
-        result->Deserialize( saveFilePath );
-        return result;
     }
 
     // https://skypjack.github.io/entt/index.html
@@ -4524,15 +4493,11 @@ namespace mikoto::scene {
         mRegistry.on_construct<SkyboxMaterialComponent>().connect<&OnSkyboxMaterialAdded>();
 
         // Animation
-        mRegistry.on_destroy<AnimatorComponent>().connect<&OnAnimatorRemoved>();
+        mRegistry.on_destroy<AnimatorComponent>().connect<&World::OnAnimatorRemoved>( this );
 
         // Audio
         mRegistry.on_construct<AudioListenerComponent>().connect<&OnAudioListenerAdded>();
         mRegistry.on_destroy<AudioListenerComponent>().connect<&OnAudioListenerRemoved>();
-
-        // Script
-        mRegistry.on_construct<ScriptComponent>().connect<&World::OnScriptAdded>( this );
-        mRegistry.on_destroy<ScriptComponent>().connect<&OnScriptRemoved>();
 
         // Physics
         mRegistry.on_construct<RigidBodyComponent>().connect<&World::OnRigidBodyAdded>( this );
@@ -4553,13 +4518,23 @@ namespace mikoto::scene {
         mRegistry.on_destroy<SphereColliderComponent>().connect<&World::OnColliderRemoved>( this );
         mRegistry.on_destroy<CapsuleColliderComponent>().connect<&World::OnColliderRemoved>( this );
 
-        // Component callbacks must be connected before the world creates entity bodies.
-        physics::PhysicsWorldCreateInfo spec{
-            .mScene = this,
-            .mGravity = physics::PhysicsWorld::GetGravityFor( physics::GravityBody::eEarth )
-        };
-        mPhysicsWorld = physics::PhysicSystem::Get()->CreatePhysicsWorld( spec );
+        // Systems connect their observers after the world's own; the physics system
+        // creates this world's simulation before any entity exists.
+        // Phase order also orders state notifications, independent of which service
+        // happened to register first; registration order holds within a phase.
+        auto systems{ WorldSystemRegistry::CreateSystems() };
 
+        for ( core::u32 phase{}; phase < static_cast<core::u32>( WorldPhase::eCount ); ++phase ) {
+            for ( auto &system: systems ) {
+                if ( system && static_cast<core::u32>( system->GetPhase() ) == phase ) {
+                    mSystems.push_back( eastl::move( system ) );
+                }
+            }
+        }
+
+        for ( auto &system: mSystems ) {
+            system->Attach( *this );
+        }
     }
 
     auto World::OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void {
@@ -4614,35 +4589,6 @@ namespace mikoto::scene {
         }
     }
 
-    auto World::OnScriptAdded( entt::registry &registry, entt::entity handle ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mLoadingActorArchive ) {
-            return;
-        }
-        const auto language{ registry.get<ScriptComponent>( handle ).GetLanguage() };
-        scripting::ScriptHandle script{};
-        Actor *entity{ FindByHandle( handle ) };
-        const filesystem::Path path{ registry.get<ScriptComponent>( handle ).GetFilePath() };
-
-        if ( entity ) {
-            if ( path.IsEmpty() && mWorldState != WorldState::ePlaying ) {
-                script = scripting::ScriptingService::Get()->CreateScript( language, entity, mWorldState != WorldState::ePlaying );
-            }
-            else if ( !path.IsEmpty() && mWorldState == WorldState::ePlaying ) {
-                script = scripting::ScriptingService::Get()->LoadScript( language, path, entity, false );
-            }
-        }
-        // Script loading can execute user code. Its component address is not
-        // stable across that call if user code changes the registry.
-        if ( registry.valid( handle ) ) {
-            if ( auto *component{ registry.try_get<ScriptComponent>( handle ) } ) {
-                component->SetScript( script );
-            }
-        }
-    }
-
-
     auto World::GetWorldStats() const -> const WorldStatistics & {
         MKT_BEGIN_PROFILER();
         return mStatistics;
@@ -4668,10 +4614,8 @@ namespace mikoto::scene {
     auto World::Clear() -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( auto *scripting{ scripting::ScriptingService::GetPtr() } ) {
-            if ( auto *dotnet{ scripting->GetDotnetScriptingService() } ) {
-                dotnet->Stop( *this );
-            }
+        for ( auto &system: mSystems ) {
+            system->OnClear( *this );
         }
 
         if ( mPhysicsWorld ) {
@@ -4717,11 +4661,33 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
         Clear();
 
-        if ( mPhysicsWorld ) {
-            physics::PhysicSystem::Get()->RemovePhysicsWorld( this );
+        for ( auto &system: mSystems ) {
+            system->Detach( *this );
         }
+
+        mSystems.clear();
     }
 
+
+    auto World::SetPhysicsWorld( physics::PhysicsWorld *physics ) -> void {
+        mPhysicsWorld = physics;
+    }
+
+    auto World::GetWind() -> WindField & {
+        return mWind;
+    }
+
+    auto World::GetWindField() const -> const WindField & {
+        return mWind;
+    }
+
+    auto World::GetAnimation() -> animation::AnimationWorld & {
+        return mAnimation;
+    }
+
+    auto World::GetAnimation() const -> const animation::AnimationWorld & {
+        return mAnimation;
+    }
 
     auto World::GetPhysicsWorld() const -> physics::PhysicsWorld * {
         MKT_BEGIN_PROFILER();
@@ -4805,261 +4771,32 @@ namespace mikoto::scene {
         UpdateWorldTransformations();
     }
 
-    auto World::UpdatePlaying( core::f64 timeStep ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        // Script callbacks can add components or queue entity removal. Snapshot
-        // handles, then resolve each one again instead of retaining view references.
-        mScriptUpdateEntities.clear();
-
-        for ( const auto handle: mRegistry.view<ScriptComponent, TagComponent>() ) {
-            mScriptUpdateEntities.push_back( handle );
-        }
-
-        for ( const auto entity: mScriptUpdateEntities ) {
-            if ( !mRegistry.valid( entity ) ) {
-                continue;
-            }
-
-            const auto *tag{ mRegistry.try_get<TagComponent>( entity ) };
-            auto *script{ mRegistry.try_get<ScriptComponent>( entity ) };
-
-            if ( tag && tag->IsActive() && script ) {
-                // Newly added or reassigned components load through the same language factory.
-                if ( script->GetHandle().IsEmpty() ) {
-                    OnScriptAdded( mRegistry, entity );
-                    script = mRegistry.valid( entity ) ? mRegistry.try_get<ScriptComponent>( entity ) : nullptr;
-                }
-
-                scripting::ScriptHandle handle{ script ? script->GetHandle() : scripting::ScriptHandle{} };
-
-                if ( handle ) {
-                    handle->Update( timeStep );
-                }
-            }
-        }
-    }
-
     auto World::IsPlaying() const -> bool {
         return mWorldState == WorldState::ePlaying;
     }
 
-    auto World::GetWaterTime() const -> core::f64 {
-        return mWaterTime;
+    auto World::GetTime() const -> const WorldTime & {
+        return mTime;
     }
 
-    auto World::GetVolumeTime() const -> core::f64 {
-        return mVolumeTime;
+    auto World::IsLoadingActorArchive() const -> bool {
+        return mLoadingActorArchive;
     }
 
     auto World::SetState( WorldState state ) -> void {
         MKT_BEGIN_PROFILER();
 
+        const auto previous{ mWorldState };
+
         if ( state == WorldState::eIdle ) {
-            mVolumeTime = 0;
-            mWaterTime = 0;
-            // Workspace changes also request Idle on an already-idle scene.
-            // Restore previews before it is hidden or used as the Play source.
-            for ( auto [handle, animation]: mRegistry.view<KeyframeAnimationComponent>().each() ) {
-                if ( animation.IsPreviewing() ) {
-                    if ( auto *entity{ FindByHandle( handle ) } ) {
-                        animation.Stop( *entity );
-                    }
-                }
-            }
-        }
-
-        if ( state == WorldState::eIdle || state != mWorldState ) {
-            // Also stop editor-owned audio when the workspace is hidden or
-            // cloned for Play; only the destination scene should remain audible.
-            for ( auto [entity, video]: mRegistry.view<VideoComponent>().each() ) {
-                video.ReleasePlayback();
-            }
-        }
-
-        if ( state == mWorldState ) {
-            return;
-        }
-
-        if ( mWorldState == WorldState::ePlaying ) {
-
-            for ( auto [entity, script]: mRegistry.view<ScriptComponent>().each() ) {
-                if ( auto handle{ script.GetHandle() } ) {
-                    handle->Stop();
-                }
-            }
-
-            scripting::ScriptingService::Get()->GetDotnetScriptingService()->Stop( *this );
+            mTime = WorldTime{};
         }
 
         mWorldState = state;
 
-        for ( auto [handle, animation]: mRegistry.view<KeyframeAnimationComponent>().each() ) {
-            if ( auto *entity{ FindByHandle( handle ) } ) {
-                animation.Stop( *entity );
-
-                if ( state == WorldState::ePlaying && animation.mClip.mPlayOnStart ) {
-                    animation.Play( *entity, false );
-                }
-            }
+        for ( auto &system: mSystems ) {
+            system->OnStateChanged( *this, previous, state );
         }
-
-        if ( state != WorldState::eIdle ) {
-            physics::PhysicSystem::Get()->SetSimulationTarget( this );
-        }
-
-        if ( state != WorldState::ePlaying ) {
-            return;
-        }
-
-        if ( mPhysicsWorld ) {
-            mPhysicsWorld->RestartContactNotifications();
-        }
-
-        eastl::fixed_vector<entt::entity, 32> scripts{};
-
-        for ( const auto handle: mRegistry.view<ScriptComponent>() ) {
-            scripts.push_back( handle );
-        }
-
-        for ( const auto handle: scripts ) {
-            if ( !mRegistry.valid( handle ) ) {
-                continue;
-            }
-
-            auto *script{ mRegistry.try_get<ScriptComponent>( handle ) };
-
-            if ( !script || script->GetFilePath().IsEmpty() ) {
-                continue;
-            }
-
-            const filesystem::Path path{ script->GetFilePath() };
-            auto loaded{ scripting::ScriptingService::Get()->LoadScript( script->GetLanguage(), path, FindByHandle( handle ), false ) };
-            // Loading can execute Lua initialization, which can change ECS storage.
-            // Reacquire the component instead of retaining a reference across it.
-            if ( mRegistry.valid( handle ) ) {
-                if ( auto *current{ mRegistry.try_get<ScriptComponent>( handle ) } ) {
-                    current->SetScript( loaded );
-
-                    if ( loaded ) {
-                        loaded->Start( *this );
-                    }
-                }
-            }
-        }
-    }
-
-    auto World::UpdateAudioListenerAndSources( core::f32 timeStep ) -> void {
-        MKT_BEGIN_PROFILER();
-        auto *device{ audio::AudioService::Get()->GetDevice() };
-        auto mixers{ mRegistry.view<AudioMixerComponent, TagComponent>() };
-        auto groups{ mRegistry.view<AudioMixerGroupComponent, TagComponent>() };
-
-        for ( auto [handle, component, tag]: mixers.each() ) {
-            if ( auto *mixer{ component.GetMixer( device ) } ) {
-                mixer->SetVolume( component.GetVolume(), component.IsMuted() || !tag.IsActive() );
-                mixer->BeginUpdate();
-            }
-        }
-
-        for ( auto [handle, group, tag]: groups.each() ) {
-            auto *owner{ FindByID( group.mMixerID ) };
-
-            if ( owner && owner->HasComponent<AudioMixerComponent>() ) {
-                if ( auto *mixer{ owner->GetComponent<AudioMixerComponent>().GetMixer( device ) } ) {
-                    // A failed bus allocation falls back to the device when sources are routed below.
-                    ( void )mixer->UpdateGroup( tag.GetGuid(), group.mVolume, group.mMuted || !tag.IsActive() );
-                }
-            }
-        }
-
-        for ( auto [handle, group, tag]: groups.each() ) {
-            auto *owner{ FindByID( group.mMixerID ) };
-
-            if ( owner && owner->HasComponent<AudioMixerComponent>() ) {
-                if ( auto *mixer{ owner->GetComponent<AudioMixerComponent>().GetMixer( device ) } ) {
-                    if ( !mixer->RouteGroup( tag.GetGuid(), group.mOutputID ) ) {
-                        mixer->RouteGroup( tag.GetGuid(), 0 );
-                    }
-                }
-            }
-        }
-
-        for ( auto [handle, component, tag]: mixers.each() ) {
-            if ( auto *mixer{ component.GetMixer( device ) } ) {
-                mixer->EndUpdate();
-            }
-        }
-        // Update listeners
-        auto viewListeners{ mRegistry.view<TransformComponent, AudioListenerComponent, TagComponent>() };
-
-        for ( const auto &entity: viewListeners ) {
-            TransformComponent &transformComponent{ mRegistry.get<TransformComponent>( entity ) };
-            AudioListenerComponent &audioListenerComponent{ mRegistry.get<AudioListenerComponent>( entity ) };
-
-            if ( audioListenerComponent.IsActive() ) {
-                auto &listener{ audioListenerComponent.GetListener() };
-                const auto &world{ transformComponent.GetWorldTransform() };
-                const bool active{ audioListenerComponent.IsEnabled() && mRegistry.get<TagComponent>( entity ).IsActive() };
-                listener.UpdatePosition( mikoto::core::float3{ world[3] }, active ? timeStep : 0.0f );
-
-                const core::float3 forward{ -core::float3{ world[2] } };
-                const core::float3 up{ core::float3{ world[1] } };
-
-                listener.SetOrientation( forward.x, forward.y, forward.z, up.x, up.y, up.z );
-                listener.SetEnabled( active );
-            }
-        }
-
-        // Update sources
-        auto viewSources{ mRegistry.view<TransformComponent, AudioSourceComponent, TagComponent>() };
-
-        for ( const auto &entity: viewSources ) {
-            TransformComponent &transformComponent{ mRegistry.get<TransformComponent>( entity ) };
-            AudioSourceComponent &audioSourceComponent{ mRegistry.get<AudioSourceComponent>( entity ) };
-
-            audio::AudioSourceHandle source{ audioSourceComponent.GetSource() };
-
-            if ( !source.IsEmpty() ) {
-                auto *output{ FindByID( audioSourceComponent.mOutputID ) };
-                core::u64 groupID{};
-
-                if ( output && output->HasComponent<AudioMixerGroupComponent>() ) {
-                    groupID = output->GetComponent<TagComponent>().GetGuid();
-                    output = FindByID( output->GetComponent<AudioMixerGroupComponent>().mMixerID );
-                }
-
-                auto *mixer{ output && output->HasComponent<AudioMixerComponent>() ? output->GetComponent<AudioMixerComponent>().GetMixer( device ) : nullptr };
-
-                if ( !source->SetOutput( mixer, mixer ? groupID : 0 ) ) {
-                    source->SetOutput( nullptr );
-                }
-
-                const bool active = mRegistry.get<TagComponent>( entity ).IsActive();
-                source->UpdatePosition( mikoto::core::float3{ transformComponent.GetWorldTransform()[3] }, active ? timeStep : 0.0f );
-
-                if ( !active ) {
-                    source->Stop();
-                }
-            }
-        }
-    }
-
-    auto World::Update( renderer::ISceneRenderer *renderer ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !renderer ) {
-            return;
-        }
-
-        // Scene data owns the environment; it must also reach the renderer
-        // when the inspector is closed, scripts change it, or Play swaps scenes.
-        const auto environment{ GetEnvironmentMaterial() };
-
-        renderer->SetSkyboxMaterial( environment );
-        renderer->SetEnvironmentLightingEnabled( GetEnvironmentLightingSource() != EnvironmentLightingSource::eSceneLightsOnly );
-        renderer->SetTonemapType( mToneMapping );
-        renderer->SetAmbientScale( GetEnvironmentIntensity() );
     }
 
     auto World::SetToneMapping( renderer::ToneMapper type ) -> void {
@@ -5116,19 +4853,10 @@ namespace mikoto::scene {
         return false;
     }
 
-    auto World::UpdateParticles( core::f32 timeStep ) -> void {
-        MKT_BEGIN_PROFILER();
-        if ( !IsPlaying() && !IsSimulating() ) {
-            return;
-        }
-
-        // Scene updates publish script/keyframe transforms before spawning.
-        // Renderers only consume snapshots/ticks: extra viewports never advance
-        // an emitter twice, and idle scenes retain their paused particle state.
-        for ( auto [entity, simulator, transform, tag]:
-            mRegistry.view<ParticleSimulatorComponent, TransformComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() ) {
-                simulator.Update( timeStep, transform.GetWorldTransform(), tag.GetGuid() );
+    auto World::RunSystems( WorldPhase phase, WorldFrame &frame ) -> void {
+        for ( auto &system: mSystems ) {
+            if ( system->GetPhase() == phase ) {
+                system->Update( frame );
             }
         }
     }
@@ -5138,137 +4866,32 @@ namespace mikoto::scene {
 
         ProcessPendingCommands();
 
-        // Idle players start with silent posters; Inspector controls can advance them explicitly.
-        if ( auto *videos{ video::VideoService::GetPtr() }; videos && videos->IsInitialized() ) {
-            videos->Update();
-
-            for ( auto [entity, video, tag]: mRegistry.view<VideoComponent, TagComponent>().each() ) {
-                const auto *transform{ mRegistry.try_get<TransformComponent>( entity ) };
-                const core::float3 position{ transform ? core::float3{ transform->GetWorldTransform()[3] } : core::float3{} };
-                video.UpdatePlayback( timeStep, !IsPlaying(), tag.IsActive(), position );
-            }
-        }
+        // One clock per world: every view samples it and rendering never advances it.
+        mTime.mDelta = glm::max( timeStep, 0.0f );
+        mTime.mPreviewTime += mTime.mDelta;
+        ++mTime.mFrame;
 
         if ( mWorldState != WorldState::eIdle ) {
-            // One scene clock keeps wind identical in Game and Scene viewports.
-            mVolumeTime += glm::max( timeStep, 0.0f );
-            physics::PhysicSystem::Get()->SetSimulationTarget( this );
-
-            if ( mWorldState == WorldState::ePlaying ) {
-                UpdatePlaying( timeStep );
-            }
+            mTime.mSimulationTime += mTime.mDelta;
         }
 
-        // Keyframed properties are applied after scripts and before world matrices,
-        // physics synchronization, and audio. Preview uses the same evaluator as
-        // Play; it never schedules a second update through AnimationSystem.
-        for ( auto [handle, animation, tag]:
-            mRegistry.view<KeyframeAnimationComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() && ( IsPlaying() || ( mWorldState == WorldState::eIdle && animation.IsPreviewing() ) ) ) {
-                if ( auto *entity{ FindByHandle( handle ) } ) {
-                    animation.Update( *entity, timeStep );
-                }
-            }
-        }
+        WorldFrame frame{ .mWorld = *this, .mTime = mTime, .mState = mWorldState };
 
-        // Simulate runs physics and particles; Play also executes scripts. Publish their
-        // local-transform edits before physics synchronization and spatial audio.
-        // PhysicSystem owns the actual simulation step, avoiding a double step here.
+        RunSystems( WorldPhase::eScripts, frame );
+        RunSystems( WorldPhase::eAnimation, frame );
+
+        // Publish script and keyframe edits before physics synchronization and the
+        // spatial systems.
         UpdateWorldTransformations();
         UpdateMeshResidency();
 
-        if ( mPhysicsWorld ) {
-            mPhysicsWorld->Synchronize();
-        }
+        RunSystems( WorldPhase::ePhysics, frame );
+        RunSystems( WorldPhase::eSimulation, frame );
 
-        UpdateParticles( timeStep );
-
-        UpdateAudioListenerAndSources( timeStep );
-
-        // Local contact/foam time also runs without an ocean-simulation component.
-        // All views sample this clock; rendering never advances it.
-        mWaterTime += glm::max( timeStep, 0.0f );
-
-        // Preview water in idle as well as Play/Simulate. Renderer passes only read
-        // this clock, so extra viewports never advance the simulation twice.
-        for ( auto [entity, water, tag]: mRegistry.view<WaterSimulationComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() ) {
-                water.Update( timeStep );
-            }
-        }
-
-        // Publish synchronized world changes before any view prepares rendering.
-        // This revision belongs to this world update, independent of render ticks
-        // and of how many views execute or skip rendering.
+        // This revision belongs to the world update, independent of how many views render.
         BumpRevision();
 
-        // Once everything is synchronized, capture additional views without advancing the scene.
-        auto captures{ mRegistry.view<TextureRenderComponent, TagComponent>() };
-
-        if ( captures.begin() == captures.end() ) {
-            return;
-        }
-
-        // Legacy pointer-only references are resolved once, then upgraded to scene entity IDs.
-        ankerl::unordered_dense::map<const Camera *, entt::entity> cameras{};
-
-        for ( const auto [entity, camera, transform, tag]: mRegistry.view<CameraComponent, TransformComponent, TagComponent>().each() ) {
-            if ( camera.HasCamera() ) {
-                cameras.emplace( &camera.GetCamera(), entity );
-            }
-        }
-
-        struct CaptureView {
-            TextureRenderComponent *mCapture{};
-            const CameraComponent *mCamera{};
-            core::float4x4 mCameraWorld{};
-            material::MaterialHandle mSource{};
-        };
-        constexpr core::usize kInlineCaptureViews{ 4 };
-        eastl::fixed_vector<CaptureView, kInlineCaptureViews> views{};
-
-        for ( auto [entity, capture, tag]: captures.each() ) {
-            if ( !tag.IsActive() || ( !capture.GetCamera() && !capture.GetCameraEntityID() ) ) {
-                continue;
-            }
-
-            auto *cameraEntity{ capture.GetCameraEntityID() ? FindByID( capture.GetCameraEntityID() ) : nullptr };
-
-            if ( !capture.GetCameraEntityID() ) {
-                const auto found{ cameras.find( capture.GetCamera() ) };
-                cameraEntity = found == cameras.end() ? nullptr : FindByHandle( found->second );
-            }
-
-            if ( !cameraEntity || !cameraEntity->HasComponent<CameraComponent>() ||
-                 !cameraEntity->GetComponent<CameraComponent>().HasCamera() ) {
-                capture.SetCamera( nullptr );
-                continue;
-            }
-
-            if ( !cameraEntity->GetComponent<TagComponent>().IsActive() ) {
-                continue;
-            }
-
-            const auto &camera{ cameraEntity->GetComponent<CameraComponent>() };
-            capture.SetCamera( &camera.GetCamera(), cameraEntity->GetComponent<TagComponent>().GetGuid() );
-
-            const auto *material{ mRegistry.try_get<MaterialComponent>( entity ) };
-            const auto source{ material ? material->GetMaterial() : material::MaterialHandle{} };
-            capture.PrepareMaterial( source );
-            views.push_back( CaptureView{
-                .mCapture = &capture,
-                .mCamera = &camera,
-                .mCameraWorld = cameraEntity->GetComponent<TransformComponent>().GetWorldTransform(),
-                .mSource = source,
-            } );
-        }
-
-        // Every capture's identity exists before the first view prepares shared
-        // world data. Capture order and individual refresh rates cannot select a
-        // temporary authored material for all other views.
-        for ( const auto &view: views ) {
-            view.mCapture->Update( *this, *view.mCamera, view.mCameraWorld, view.mSource, timeStep );
-        }
+        RunSystems( WorldPhase::ePublish, frame );
     }
 
     auto World::GetEnvironmentIntensity() const -> core::f32 {
@@ -5675,7 +5298,7 @@ namespace mikoto::scene {
                     core::u64 animatorID{};
 
                     if ( createInfo.mModel->IsSkinned() ) {
-                        animatorID = animation::AnimationSystem::Get()->RegisterAnimation( createInfo.mModel );
+                        animatorID = mAnimation.Create( createInfo.mModel );
                         result->AddComponent<AnimatorComponent>( animatorID );
                     }
 
@@ -5685,7 +5308,7 @@ namespace mikoto::scene {
                 }
                 else {
                     if ( createInfo.mModel->IsSkinned() ) {
-                        core::u64 animatorID{ animation::AnimationSystem::Get()->RegisterAnimation( createInfo.mModel ) };
+                        core::u64 animatorID{ mAnimation.Create( createInfo.mModel ) };
                         result->AddComponent<AnimatorComponent>( animatorID );
                         if ( createInfo.mModel->GetMeshNode( 0 ).HasGeometry() ) {
                             result->AddComponent<SkinnedMeshRenderer>( animatorID );
@@ -6251,7 +5874,7 @@ namespace mikoto::scene {
                     // Rebind a fresh script instance to the duplicate, never copy the
                     // original entity's runtime script handle.
                     const auto &script{ source->GetComponent<ScriptComponent>() };
-                    result->AddComponent<ScriptComponent>( script.GetFilePath(), script.GetLanguage(), script.GetClassName() )
+                    result->AddComponent<ScriptComponent>( script.GetFilePath(), script.GetLanguage(), script.GetScriptClassName() )
                         .SetProperties( script.GetProperties() );
                 }
 
@@ -6265,8 +5888,8 @@ namespace mikoto::scene {
                 }
 
                 if ( sourceAnimator ) {
-                    auto *animations{ animation::AnimationSystem::GetPtr() };
-                    auto *original{ animations->GetAnimator( sourceAnimator ) };
+                    auto &animations{ mAnimation };
+                    const auto *original{ animations.Find( sourceAnimator ) };
 
                     if ( original ) {
                         auto mapped{ animatorIDs.find( sourceAnimator ) };
@@ -6276,16 +5899,16 @@ namespace mikoto::scene {
                             animatorID = mapped->second;
                         }
                         else {
-                            animatorID = animations->RegisterAnimation( original->GetModel() );
+                            animatorID = animations.Create( original->GetModel() );
 
                             try {
                                 result->AddComponent<AnimatorComponent>( animatorID );
                             } catch ( ... ) {
-                                animations->UnregisterAnimation( animatorID );
+                                animations.Destroy( animatorID );
                                 throw;
                             }
 
-                            auto *animator{ animations->GetAnimator( animatorID ) };
+                            auto *animator{ animations.Find( animatorID ) };
 
                             if ( !animator ) {
                                 MKT_THROW_RUNTIME_ERROR( "Cannot duplicate animator" );
@@ -6750,7 +6373,7 @@ namespace mikoto::scene {
         // A retry invalidates the registry entry. Start a new request while
         // preserving the root and any mesh children already created.
         if ( command.mModelRequest.GetState() == asset::AssetState::eUnloaded ) {
-            command.mModelRequest = asset::AssetRegistryService::Get()->Request<asset::Model>( command.mCreateInfo.mModelAsset );
+            command.mModelRequest = asset::AssetRegistryService::Get()->Load<asset::Model>( command.mCreateInfo.mModelAsset );
             command.mFailureReported = false;
         }
 
@@ -6818,7 +6441,7 @@ namespace mikoto::scene {
 
         if ( model->IsSkinned() ) {
             if ( !root->HasComponent<AnimatorComponent>() ) {
-                root->AddComponent<AnimatorComponent>( animation::AnimationSystem::Get()->RegisterAnimation( model ) );
+                root->AddComponent<AnimatorComponent>( mAnimation.Create( model ) );
             }
 
             command.mAnimatorID = root->GetComponent<AnimatorComponent>().GetAnimatorID();

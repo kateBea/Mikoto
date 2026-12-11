@@ -48,6 +48,13 @@
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
 
+#include <Scene/Camera.hh>
+
+namespace mikoto::scene {
+    class World;
+    class SceneCamera;
+}
+
 namespace mikoto::renderer {
 
     class ISceneRenderer;
@@ -79,6 +86,33 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Build() const -> eastl::unique_ptr<ISceneRenderer>;
     };
 
+    /**
+     * Display options of one view. They change no graph unless noted, and they are not
+     * saved with the project: each view sets its own after copying another view's settings.
+     */
+    struct SceneViewOptions {
+        // Image presented by GetFinalImage(). Meshlet views and DLSS guide images rebuild the graph.
+        FinalImageType mFinalImage{ FinalImageType::eTonemap_Output };
+
+        // Selection outlines, armatures and the overlays below; off for game views and previews.
+        bool mEditorOverlays{};
+        bool mInfoOverlay{};
+        bool mInfiniteGrid{};
+
+        // Mesh edges drawn over the shaded image.
+        bool mWireframeOverlay{};
+
+        // Flips the output for sampling in an editor viewport ( compatibility renderer ).
+        bool mOutputForPreview{};
+
+        // Entity highlighted while a texture or material is dragged over it; zero for none.
+        core::u32 mHoverHighlight{};
+
+        ArmatureDebugMode mArmatureDebugMode{ ArmatureDebugMode::eDisabled };
+        physics::PhysicsDebugDrawSettings mPhysicsDebug{};
+        SceneVolumeSettings mSceneVolumes{};
+    };
+
     struct SceneRenderSettings {
         RayTracingConfiguration mRayTracing{};
         DenoiserSettings mDenoiser{};
@@ -108,400 +142,181 @@ namespace mikoto::renderer {
         bool mFrustumCullingEnabled{ true };
         bool mOcclusionCullingEnabled{ true };
 
+        // Raster path: write depth and visibility IDs once and resolve the G-buffer guides
+        // from them, instead of the forward depth prepass and G-buffer raster. Rebuilds the graph.
+        bool mVisibilityBufferEnabled{ true };
+
+        // Runs compute-tagged passes (GTAO/SSAO, shadow visibility, water FFT,
+        // particles) on a separate compute queue. Applied per frame; no rebuild.
+        bool mAsyncComputeEnabled{ true };
+
         core::f32 mSelectionOutlineWidth{ 3.0f };
         core::float4 mSelectionOutlineColor{ 1.0f, 0.55f, 0.08f, 1.0f };
+
+        SceneViewOptions mView{};
 
         auto Sanitize() -> void;
     };
 
-    /**
-     * @brief Scene rendering and inspection operations shared by editor, runtime and captures.
-     * @details Support depends on the concrete renderer. CompatibilityRenderer provides
-     * scene rendering with fixed bindings. Frame graph diagnostics require ForwardRenderer.
-     * Returned references and pointers are borrowed; reacquire state-owned views after
-     * graph replacement, reinitialization or shutdown.
-     * @see ForwardRenderer
-     * @see CompatibilityRenderer
-     */
-    class ISceneRenderer : public IRenderer {
+    /** What one view renders this frame. Pointers are borrowed until the next PrepareView(). */
+    struct ViewInputs {
+        const scene::World *mWorld{};
+        const scene::SceneCamera *mCamera{};
+
+        // Extra camera whose frustum is drawn when SceneRenderSettings::mVisualizeFrustum is on.
+        const scene::Camera *mCullingDebugCamera{};
+    };
+
+    /** What a renderer takes from the world each frame; the world owns these values. */
+    struct SceneEnvironment {
+        material::MaterialHandle mSkybox{};
+        ToneMapper mToneMapper{ ToneMapper::eAces };
+        core::f32 mIntensity{ 1.0f };
+        bool mLightingEnabled{ true };
+    };
+
+    /** Reads the environment of @p world; a null world gives the defaults. */
+    MKT_NODISCARD auto GetSceneEnvironment( const scene::World *world ) -> SceneEnvironment;
+
+    /** The background a camera's clear flags select. */
+    MKT_NODISCARD auto GetSceneBackground( scene::CameraClearFlags flags ) -> SceneBackgroundType;
+
+    /** Entity picking against the view's selection image. */
+    class IScenePicking {
     public:
         /**
-         * @brief Starts a fluent scene-renderer description without initializing a renderer.
-         * @return Builder defaulting to ForwardPlus, 1080p and single-sample rendering.
-         * Set the device and call SceneRendererCreateInfo::Build() to create an implementation.
-         */
-        MKT_NODISCARD static auto Create() -> SceneRendererCreateInfo;
-
-
-        /**
-         * @brief Creates the passes and resources needed by the configured rendering path.
-         * Call after construction and before Render().
-         */
-        virtual auto Initialize() -> void override = 0;
-
-
-        /**
-         * @brief Releases the active rendering state and ends this renderer's use of its device.
-         * The device itself remains owned by the caller.
-         */
-        virtual auto Shutdown() -> void override = 0;
-
-
-        /**
-         * @brief Binds a world and prepares its shared rendering data after synchronization.
-         * Unchanged world revisions reuse their preparation across views. Call after
-         * World::Update() or edits and before Render(); changing worlds rebinds the view.
-         * @param world Borrowed world; keep it alive while bound. nullptr detaches it.
-         */
-        virtual auto PrepareWorld( const scene::World *world ) -> void = 0;
-
-        /**
-         * @brief Renders the prepared world using this view's current camera and settings.
-         * Shared world preparation is performed by PrepareWorld(), not this call.
-         * @param timeStep Elapsed seconds for this view; rendering does not advance the world.
-         */
-        virtual auto Render( core::f32 timeStep ) -> void = 0;
-
-
-        /**
-         * @brief Selects the camera used for scene rendering, picking and camera-dependent passes.
-         * @param camera Borrowed camera that must remain valid while used; nullptr clears it.
-         */
-        virtual auto SetMainCamera( const scene::SceneCamera *camera ) -> void = 0;
-
-
-        /**
-         * @brief Selects an additional camera for frustum-classification visualization.
-         * @param camera Borrowed debug camera, or nullptr to clear it.
-         * ForwardRenderer uses it when SceneRenderSettings::mVisualizeFrustum is enabled;
-         * it does not replace the main rendering camera.
-         */
-        virtual auto SetCullingDebugCamera( const scene::Camera *camera ) -> void = 0;
-
-
-        /**
-         * @brief Controls selection outlines and armature visualization for this view.
-         * @param enabled Whether these editor overlays may be drawn.
-         */
-        virtual auto SetEditorOverlaysEnabled( bool enabled ) -> void = 0;
-        virtual auto SetInfoOverlayEnabled( bool enabled ) -> void = 0;
-
-        /** Selects the image orientation used when sampling the output in an editor preview. */
-        virtual auto SetOutputForPreview( bool preview ) -> void = 0;
-
-
-        /**
-         * @brief Sets the color used when the scene background is a clear color.
-         * @param color Background clear color.
-         */
-        virtual auto SetClearColor( const rhi::Color &color ) -> void = 0;
-
-
-        /**
-         * @brief Selects the operator that maps scene-linear HDR color to display color.
-         * @param type Tone-mapping operator.
-         */
-        virtual auto SetTonemapType( ToneMapper type ) -> void = 0;
-
-
-        /**
-         * @brief Sets the gamma adjustment used by display-color processing.
-         * @param gamma Gamma value; 1.0 disables the gamma adjustment.
-         */
-        virtual auto SetGamma( core::f32 gamma ) -> void = 0;
-
-
-        /**
-         * @brief Sets the brightness scale used before tone mapping.
-         * @param exposure Linear exposure multiplier.
-         */
-        virtual auto SetExposure( core::f32 exposure ) -> void = 0;
-
-
-        /**
-         * @brief Controls the screen-space ambient-occlusion contribution to raster shading.
-         * @param enabled Whether SSAO contributes; material occlusion maps remain independent.
-         */
-        virtual auto SetEnableSsao( bool enabled ) -> void = 0;
-
-
-        /**
-         * @brief Sets the blur used when sampling the environment background.
-         * @param blur Background blur amount.
-         */
-        virtual auto SetSkyboxBlur( core::f32 blur ) -> void = 0;
-
-
-        /**
-         * @brief Scales the configured environment-lighting contribution.
-         * @param ambient Environment intensity multiplier.
-         */
-        virtual auto SetAmbientScale( core::f32 ambient ) -> void = 0;
-
-
-        /**
-         * @brief Selects the skybox material and environment textures.
-         * @param material SkyboxMaterial handle, or an empty handle to clear the environment.
-         * ForwardRenderer requires an initialized graph and treats missing required textures
-         * as an empty environment. Changed inputs schedule derived-map updates.
-         */
-        virtual auto SetSkyboxMaterial( material::MaterialHandle material ) -> void = 0;
-
-
-        /**
-         * @brief Controls lighting from the configured environment independently of its visibility.
-         * @param enabled Whether the configured environment contributes lighting.
-         */
-        virtual auto SetEnvironmentLightingEnabled( bool enabled ) -> void = 0;
-
-
-        /**
-         * @brief Selects a clear color, skybox or blurred environment as the visible background.
-         * @param background Background source; environment-lighting controls are separate.
-         */
-        virtual auto SetRenderBackground( SceneBackgroundType background ) -> void = 0;
-
-
-        /**
-         * @brief Controls the infinite-grid pass when available in the active rendering path.
-         * @param enabled Whether to draw the grid.
-         */
-        virtual auto SetEnableInfiniteGrid( bool enabled ) -> void = 0;
-
-
-        /**
-         * @brief Controls the wireframe overlay merged into the shaded output.
-         * @param enabled Whether to overlay mesh edges; a selected wireframe debug output
-         * can still require the wireframe pass when this overlay is disabled.
-         */
-        virtual auto SetEnablePolygonComplexity( bool enabled ) -> void = 0;
-
-
-        /**
-         * @brief Highlights the entity currently targeted by a texture drag-and-drop operation.
-         * @param id Picking/entity ID to highlight; zero clears the hover highlight.
-         */
-        virtual auto SetTextureDropHover( core::u32 id ) -> void = 0;
-
-
-        /**
-         * @brief Selects skeleton visualization and whether ordinary meshes remain visible.
-         * @param mode Disabled, armature with mesh, or armature only.
-         * ForwardRenderer applies this mode only while editor overlays are enabled.
-         */
-        virtual auto SetArmatureDebugMode( ArmatureDebugMode mode ) -> void = 0;
-
-        MKT_NODISCARD virtual auto GetStatistics() const -> FrameGraphStatistics = 0;
-
-
-        /**
-         * @brief Replaces the stored scene-rendering configuration.
-         * @param settings Requested settings, copied into the renderer.
-         * ForwardRenderer sanitizes values, limits features to device support and defers
-         * required graph rebuilds until PrepareWorld().
-         */
-        virtual auto ApplySettings( SceneRenderSettings settings ) -> void = 0;
-
-
-        /**
-         * @brief Returns a copy of the stored configuration, including pending changes.
-         * @return Settings snapshot; apply edits through ApplySettings().
-         */
-        MKT_NODISCARD virtual auto GetSettings() const -> SceneRenderSettings = 0;
-
-
-        /**
-         * @brief Reports the renderer's output-resolution preset.
-         * @return Current resolution; ForwardRenderer reports its active render state,
-         * so a requested resize becomes visible here after the graph is rebuilt.
-         */
-        MKT_NODISCARD virtual auto GetRenderResolution() const -> rhi::RenderResolution = 0;
-
-        /** Returns the active transport size, which can differ from display size. */
-        MKT_NODISCARD virtual auto GetTraceDimensions() const -> core::uint2 = 0;
-        MKT_NODISCARD virtual auto GetFinalImageType() const -> FinalImageType = 0;
-
-
-        /**
-         * @brief Provides editable bloom configuration.
-         * @return Borrowed renderer-owned settings; ForwardRenderer applies edits on PrepareWorld().
-         */
-        MKT_NODISCARD virtual auto GetBloomSettings() -> BloomSettings & = 0;
-
-
-        /**
-         * @brief Resets progressive path-tracing accumulation for subsequent rendering.
-         */
-        virtual auto ResetPathAccumulation() -> void = 0;
-
-        /** Hides the outgoing scene's image until a frame of the new scene is submitted.
-         * Keeps its GPU resources alive while background pipeline preparation completes.
-         */
-        virtual auto InvalidateSceneOutput() -> void = 0;
-
-
-        /**
-         * @brief Reports the path tracer's current accumulation counter.
-         * @return Samples recorded since the last reset; zero when no samples are accumulated.
-         * This counter does not imply that submitted GPU work has completed.
-         */
-        MKT_NODISCARD virtual auto GetPathSampleCount() const -> core::u32 = 0;
-        /** Reports pending renderer preparation; only a frame of the same scene may remain visible. */
-        MKT_NODISCARD virtual auto IsPreparing() const -> bool = 0;
-
-        MKT_NODISCARD virtual auto IsDenoiserActive() const -> bool = 0;
-
-
-        /**
-         * @brief Exposes the diagnostic from the selected ray-tracing module.
-         * @return Borrowed error string, empty when no diagnostic is recorded.
-         */
-        MKT_NODISCARD virtual auto GetRayTracingError() const -> const eastl::string & = 0;
-
-
-        /**
-         * @brief Selects the presented output and returns its current texture.
-         * @param type Output/debug image to present; ForwardRenderer remembers this selection.
-         * @return Retained texture handle, or empty when no output is available.
-         * Selection changes take effect during subsequent rendering. Retrieving a handle
-         * does not render the image or wait for GPU completion.
-         */
-        MKT_NODISCARD virtual auto GetFinalImage( FinalImageType type ) -> rhi::TextureHandle = 0;
-
-
-        /**
-         * @brief Returns the current texture for the remembered presentation selection.
-         * @return Retained texture handle, or empty when no output is available.
-         * Does not render the image or wait for GPU completion.
-         */
-        MKT_NODISCARD virtual auto GetFinalImage() -> rhi::TextureHandle = 0;
-
-
-        /**
-         * @brief Cancels the pending pick and discards any unconsumed pick result.
-         * Outstanding readbacks may finish, but their cancelled results are not published.
-         */
-        virtual auto CancelPick() -> void = 0;
-
-
-        /**
-         * @brief Queues an asynchronous entity-ID query against the selection image.
-         * @param viewport Pointer position and displayed viewport rectangle in the same
-         * coordinate space, with a top-left viewport origin.
-         * @return True when queued; false for an invalid position or unavailable picking state.
-         * A new accepted request replaces the previous request and clears its result.
-         * Rendering/readback processing must continue before GetPickResult() can return it.
+         * Queues an asynchronous entity-ID query.
+         *
+         * @param viewport Pointer position and displayed viewport rectangle, top-left origin.
+         * @return True when queued. A new request replaces the previous one and its result.
          */
         MKT_NODISCARD virtual auto RequestPick( const ReadPixelViewportInfo &viewport ) -> bool = 0;
 
-
         /**
-         * @brief Takes and clears the latest completed asynchronous pick result.
-         * @return Entity ID, zero for a completed background hit, or eastl::nullopt when
-         * no unconsumed result is available. Does not wait for a pending readback.
+         * Takes the latest completed pick.
+         *
+         * @return Entity ID, zero for a background hit, or no value while none is complete.
          */
         MKT_NODISCARD virtual auto GetPickResult() -> eastl::optional<core::u32> = 0;
 
+        /** Drops the pending pick; a readback still in flight is not published. */
+        virtual auto CancelPick() -> void = 0;
 
         /**
-         * @brief Reads visible entity IDs inside a rectangle from the last completed ID snapshot.
-         * @param first First corner and its displayed viewport rectangle.
-         * @param last Opposite corner in the same viewport and coordinate space.
-         * @return Sorted unique nonzero IDs, or empty for invalid coordinates, unavailable
-         * readback data or a rectangle containing no entities. Does not start a readback.
+         * Reads the visible entity IDs in a rectangle of the last completed ID image.
+         *
+         * @return Sorted unique nonzero IDs; empty when unavailable.
          */
         MKT_NODISCARD virtual auto ReadSelectionRectangle( const ReadPixelViewportInfo &first,
             const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> = 0;
 
+        virtual ~IScenePicking() = default;
+    };
 
-        /**
-         * @brief Provides editable physics-debug drawing controls.
-         * @return Borrowed settings for the physics overlay; reacquire after state replacement.
-         */
-        MKT_NODISCARD virtual auto GetPhysicsDebugSettings() -> physics::PhysicsDebugDrawSettings & = 0;
-
-
-        /**
-         * @brief Provides debug drawing controls for bounds, camera frustums and light ranges.
-         * @return Borrowed overlay settings for diagnostic scene geometry.
-         */
-        MKT_NODISCARD virtual auto GetSceneVolumeSettings() -> SceneVolumeSettings & = 0;
-
-
-        /**
-         * @brief Reports physics-debug lines retained by the latest executed gather pass.
-         * @return Line count, or zero when no lines were gathered.
-         */
+    /** Counters and errors for diagnostics panels. */
+    class ISceneDiagnostics {
+    public:
+        MKT_NODISCARD virtual auto GetStatistics() const -> FrameGraphStatistics = 0;
+        MKT_NODISCARD virtual auto GetShadowDiagnostics() const -> const ShadowDiagnostics & = 0;
+        MKT_NODISCARD virtual auto GetSharedMaterialCount() const -> core::usize = 0;
         MKT_NODISCARD virtual auto GetPhysicsDebugLineCount() const -> core::u32 = 0;
-
-
-        /**
-         * @brief Reports physics-debug lines omitted because the debug renderer reached capacity.
-         * @return Dropped-line count from the latest executed gather pass.
-         */
         MKT_NODISCARD virtual auto GetDroppedPhysicsDebugLineCount() const -> core::usize = 0;
 
+        /** Samples accumulated since the last reset; zero outside path tracing. */
+        MKT_NODISCARD virtual auto GetPathSampleCount() const -> core::u32 = 0;
+        MKT_NODISCARD virtual auto IsDenoiserActive() const -> bool = 0;
 
-        /**
-         * @brief Exposes the latest staged instance-buffer upload statistics.
-         * @return Borrowed byte, changed-record, copy-call and scatter-dispatch counters.
-         */
-        MKT_NODISCARD virtual auto GetInstanceUploadStatistics() const -> const SceneUploadStatistics & = 0;
+        /** @return The ray-tracing or denoiser diagnostic, empty when there is none. */
+        MKT_NODISCARD virtual auto GetRayTracingError() const -> const eastl::string & = 0;
 
+        /** Size the path tracer renders at, which DLSS can make smaller than the output. */
+        MKT_NODISCARD virtual auto GetTraceDimensions() const -> core::uint2 = 0;
 
-        /**
-         * @brief Exposes the latest staged material-buffer upload statistics.
-         * @return Borrowed byte, changed-record, copy-call and scatter-dispatch counters.
-         */
-        MKT_NODISCARD virtual auto GetMaterialUploadStatistics() const -> const SceneUploadStatistics & = 0;
+        virtual ~ISceneDiagnostics() = default;
+    };
 
-
-        /**
-         * @brief Reports distinct material entries retained by this renderer's geometry cache.
-         * @return Distinct cached materials within this renderer; instances can share entries.
-         */
-        MKT_NODISCARD virtual auto GetSharedMaterialCount() const -> core::usize = 0;
-
-
-        /**
-         * @brief Exposes shadow-light, map-submission and caster-culling counters.
-         * @return Borrowed diagnostics for the most recently updated shadow state.
-         */
-        MKT_NODISCARD virtual auto GetShadowDiagnostics() const -> const ShadowDiagnostics & = 0;
-
-
-        /**
-         * @brief Indicates whether this renderer currently owns a frame graph.
-         * @return True when a graph exists; this does not guarantee an available output image.
-         */
-        MKT_NODISCARD virtual auto HasFrameGraph() const -> bool = 0;
-
-        /** @brief Returns whether the renderer is initialized and can produce a scene image. */
-        MKT_NODISCARD virtual auto IsRenderAvailable() const -> bool = 0;
-
-
-        /**
-         * @brief Exposes frame-graph node descriptions and execution-control state for inspection.
-         * @return Borrowed node control, or an empty control when no graph is available.
-         */
+    /** Frame-graph introspection; references are valid until the graph is replaced. */
+    class IGraphInspection {
+    public:
         MKT_NODISCARD virtual auto GetNodeControl() const -> const FGNodeControl & = 0;
-
-
-        /**
-         * @brief Exposes the current frame-graph statistics indexed by pass name.
-         * @return Borrowed statistics map, empty when no graph is available.
-         */
         MKT_NODISCARD virtual auto GetPassStatistics() const
             -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & = 0;
 
-
-        /**
-         * @brief Provides access to the active frame graph's GPU query profiler.
-         * @return Borrowed profiler, or nullptr when unavailable; reacquire after graph replacement.
-         * Query results may describe earlier submissions because GPU collection is asynchronous.
-         */
+        /** @return The graph's GPU query profiler, or null when there is no graph. */
         MKT_NODISCARD virtual auto GetGpuProfiler() const -> GpuQueryProfiler * = 0;
 
+        virtual ~IGraphInspection() = default;
+    };
+
+    /**
+     * Renders one view of a world: editor viewports, game views, captures, previews.
+     *
+     * The view gives its world and camera to PrepareView() and then calls Render(). The
+     * world supplies the environment ( GetSceneEnvironment ) and the camera its look
+     * ( scene::CameraLook ); everything else comes from SceneRenderSettings. Picking,
+     * diagnostics and graph inspection are optional capabilities, null when unsupported.
+     */
+    class ISceneRenderer : public IRenderer {
+    public:
+        /**
+         * Starts a renderer description; set the device and call Build().
+         *
+         * @return Builder defaulting to ForwardPlus, 1080p and single-sample rendering.
+         */
+        MKT_NODISCARD static auto Create() -> SceneRendererCreateInfo;
+
+        /** Creates the passes and resources for the current settings; call before Render(). */
+        virtual auto Initialize() -> void override = 0;
+
+        /** Releases this renderer's state; the device stays owned by the caller. */
+        virtual auto Shutdown() -> void override = 0;
+
+        /** @return Which implementation this is; the compatibility renderer has fewer features. */
+        MKT_NODISCARD virtual auto GetType() const -> SceneRendererType = 0;
+
+        /**
+         * Binds this frame's world and camera and prepares the shared world data.
+         * Call after World::Update() and before Render(). Changing worlds hides the old image.
+         */
+        virtual auto PrepareView( const ViewInputs &inputs ) -> void = 0;
+
+        /** Renders the prepared view; it never advances the world. */
+        virtual auto Render() -> void = 0;
+
+        /**
+         * Replaces the settings. Values are sanitized and limited to device support; graph
+         * changes are built in the background and take effect when ready ( IsPreparing ).
+         */
+        virtual auto ApplySettings( SceneRenderSettings settings ) -> void = 0;
+
+        /** @return The settings, including changes not yet built. */
+        MKT_NODISCARD virtual auto GetSettings() const -> SceneRenderSettings = 0;
+
+        /**
+         * Gets the image selected by SceneViewOptions::mFinalImage.
+         *
+         * @return Its texture, or empty when there is no image yet. Does not wait for the GPU.
+         */
+        MKT_NODISCARD virtual auto GetFinalImage() -> rhi::TextureHandle = 0;
+
+        /** @return The resolution of the active graph; a requested change shows once it is built. */
+        MKT_NODISCARD virtual auto GetRenderResolution() const -> rhi::RenderResolution = 0;
+
+        /** @return True while a graph change is pending; only a frame of the same world stays visible. */
+        MKT_NODISCARD virtual auto IsPreparing() const -> bool = 0;
+
+        /** @return True once initialized and able to produce an image. */
+        MKT_NODISCARD virtual auto IsRenderAvailable() const -> bool = 0;
+
+        /** Restarts progressive path-tracing accumulation. */
+        virtual auto ResetPathAccumulation() -> void = 0;
+
+        /** Hides the current image until a frame of the next world is rendered. */
+        virtual auto InvalidateSceneOutput() -> void = 0;
+
+        MKT_NODISCARD virtual auto GetPicking() -> IScenePicking * { return nullptr; }
+        MKT_NODISCARD virtual auto GetDiagnostics() const -> const ISceneDiagnostics * { return nullptr; }
+        MKT_NODISCARD virtual auto GetGraphInspection() const -> const IGraphInspection * { return nullptr; }
     };
 }// namespace mikoto::renderer
 

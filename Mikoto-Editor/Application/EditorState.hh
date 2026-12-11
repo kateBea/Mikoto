@@ -1,0 +1,300 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_APPLICATION_EDITOR_STATE_HH
+#define MIKOTO_APPLICATION_EDITOR_STATE_HH
+
+#include <ankerl/unordered_dense.h>
+
+#include <EASTL/functional.h>
+#include <EASTL/optional.h>
+#include <EASTL/memory.h>
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
+
+#include <Theme/Theme.hh>
+
+#include <Application/AnimationAssignment.hh>
+#include <Application/AssetImportDialog.hh>
+#include <Application/ProjectCreationDialog.hh>
+#include <Application/TerrainTools.hh>
+#include <Application/WorkspaceOperation.hh>
+
+#include <Assets/AssetAudioClip.hh>
+#include <Assets/AssetMaterial.hh>
+#include <Assets/AssetModel.hh>
+#include <Assets/AssetRegistryService.hh>
+#include <Assets/ImageProcessing.hh>
+
+#include <Core/Core.hh>
+#include <Engine/Layer.hh>
+#include <Core/Registry.hh>
+
+#include <Panels/Panel.hh>
+#include <Panels/WorldSelector.hh>
+
+#include <Platform/ActionManager.hh>
+#include <Platform/Event.hh>
+#include <Platform/Window.hh>
+
+#include <Project/Project.hh>
+#include <Project/ProjectSerializer.hh>
+
+#include <Renderer/Core/PhysicsDebugRenderer.hh>
+#include <Renderer/Core/SceneRenderer.hh>
+#include <Renderer/Core/ThumbnailRenderer.hh>
+#include <Renderer/Rhi/Types.hh>
+
+#include <Scene/Actor.hh>
+#include <Scene/World.hh>
+#include <Scene/SceneCamera.hh>
+
+namespace mikoto::platform {
+    class KeyPressedEvent;
+    class ContentDroppedEvent;
+}// namespace mikoto::platform
+
+namespace mikoto::editor {
+
+    enum class PrefabModelType {
+        eCube,
+        eSphere,
+        eCone,
+        eCylinder,
+        eBunny,
+        eMitsuba,
+        eTeapot,
+        eMissGalaxy,
+        eTree01,
+        eTree02,
+        eTree03,
+        eTree04,
+        eMedievalDoor,
+        eSponza,
+    };
+
+    enum class ScreenPresentTarget {
+        ePanels,
+        eScene,
+        eGame
+    };
+
+    /** A one-shot request between editor parts: the asker sets it, the owner takes it once. */
+    template<typename T>
+    class EditorRequest {
+    public:
+        auto Request( T value ) -> void {
+            mValue = eastl::move( value );
+        }
+
+        MKT_NODISCARD auto Take() -> eastl::optional<T> {
+            auto value{ eastl::move( mValue ) };
+            mValue.reset();
+            return value;
+        }
+
+    private:
+        eastl::optional<T> mValue{};
+    };
+
+    /** Assets and files a panel was asked to open; the panel that edits each kind takes it. */
+    struct EditorOpenRequests {
+        EditorRequest<core::Ref<asset::Material>> mMaterial{};
+        EditorRequest<filesystem::Path> mMaterialFunction{};
+        EditorRequest<filesystem::Path> mParameterCollection{};
+        EditorRequest<filesystem::Path> mScriptGraph{};
+        EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
+        EditorRequest<filesystem::Path> mAnimation{};
+    };
+
+    /** What panels may ask the editor to do; the EditorLayer fills these at startup. */
+    struct EditorCommands {
+        eastl::function<void( const filesystem::Path &, core::u64 )> mImportAnimationForActor{};
+        eastl::function<filesystem::Path()> mGetProjectAssets{};
+        eastl::function<void()> mRequestPlay{};
+        eastl::function<void()> mRequestStop{};
+        eastl::function<void( const filesystem::Path & )> mOpenParticle{};
+        eastl::function<void( const asset::ParticleEffectHandle & )> mEditParticleEffect{};
+        eastl::function<void( const filesystem::Path & )> mOpenScene{};
+        eastl::function<void( const filesystem::Path & )> mOpenProject{};
+        eastl::function<void( scene::ProjectionType )> mRequestEditorProjection{};
+        eastl::function<bool()> mGetTextureCompression{};
+        eastl::function<void( bool )> mSetTextureCompression{};
+        eastl::function<core::u32()> mGetPhysicsStepRate{};
+        eastl::function<void( core::u32 )> mSetPhysicsStepRate{};
+    };
+
+    // The inherited revision tracks selection identity for picking and gizmo consumers.
+    struct EditorState : core::RevisionTracked {
+        struct ViewSettings {
+            enum class ToolsLayout : core::u8 {
+                eDefault,
+                eClassic
+            };
+
+            enum class OrientationAnchor : core::u8 {
+                eBottomLeft,
+                eBottomRight,
+                eTopLeft,
+                eTopRight
+            };
+
+            enum class SoftBodyVertexVisibility : core::u8 {
+                eHidden,
+                eSelected,
+                eAll
+            };
+
+            SoftBodyVertexVisibility mSoftBodyVertexVisibility{ SoftBodyVertexVisibility::eSelected };
+            ToolsLayout mToolsLayout{ ToolsLayout::eDefault };
+            OrientationAnchor mOrientationAnchor{ OrientationAnchor::eBottomLeft };
+            OrientationAnchor mClassicOrientationAnchor{ OrientationAnchor::eBottomLeft };
+
+            bool mShowIcons{ true };
+            bool mShowViewportControls{};
+            bool mShowCameraFrustums{};
+            bool mShowPointLightRanges{};
+            bool mShowSpotLightRanges{};
+            bool mCameraLightVolumesSelectedOnly{ true };
+            bool mShowGizmos{ true };
+            bool mShowGizmosInPlayMode{ true };
+            bool mShowGrid{ true };
+            bool mShowBounds{};
+            renderer::WindDebugView mWindDebugView{ renderer::WindDebugView::eDisabled };
+            bool mShowSelectedWireframe{};
+            renderer::ArmatureDebugMode mArmatureDebugMode{ renderer::ArmatureDebugMode::eDisabled };
+            bool mSelectRoot{};
+            bool mExposureOverride{};
+            core::f32 mExposure{ 1.0f };
+            core::f32 mLineWidth{ 1.0f };
+        } mViewSettings{};
+
+        struct ToolbarSettings {
+            bool mSave{ true };
+            bool mOpen{ true };
+            bool mGame{ true };
+            bool mRenderer{ true };
+            bool mStats{ true };
+            bool mPreferences{ true };
+            bool mPlay{ true };
+            bool mSimulate{ true };
+            bool mStop{ true };
+        } mToolbarSettings{};
+
+        bool mShowStatusDateTime{ true };
+
+        static constexpr core::float4 kDefaultHeaderGradientColor{
+            16.0f / 255.0f,
+            17.0f / 255.0f,
+            18.0f / 255.0f,
+            140.0f / 255.0f
+        };
+
+        core::float4 mHeaderGradientColor{ kDefaultHeaderGradientColor };
+
+        TerrainToolState mTerrainTool{};
+
+        bool mHasProject{};
+        bool mHasUnsavedChanges{};
+        bool mSavedSceneCompression{};
+        bool mSandboxMode{};
+        bool mRuntimeActive{};
+        bool mCenterPivot{ true };
+        bool mTransformChildren{ true };
+        bool mTransformEditRejected{};
+
+        filesystem::Path mExternalEditor{};
+        filesystem::Path mScriptSolution{};
+        filesystem::Path mScriptProject{};
+
+        // Both the Content Browser and entity inspector select this asset for
+        // the shared material graph workspace. Its resource is edited and saved directly.
+        core::Ref<asset::Material> mEditMaterial{};
+        EditorOpenRequests mOpen{};
+        EditorCommands mCommands{};
+
+        // Only the file identity is shared; the Audio panel owns its playback device and listener.
+        AnimationAssignments mAnimationAssignments{};
+
+
+        scene::World *mActiveScene{};
+        filesystem::Path mActiveScenePath{};
+        scene::Actor *mSelectedEntity{};
+        core::u64 mSelectedEntityID{};
+        eastl::vector<core::u64> mSelectedEntityIDs{};
+
+        scene::SceneCamera *mActiveCamera{};
+        const scene::SceneCamera *mGameCamera{};
+        bool mScenePreviewRequested{};
+        bool mGamePreviewRequested{};
+
+        // Maximized viewports stay within the editor chrome and keep their docked windows intact.
+        ScreenPresentTarget mScreenPresentTarget{ ScreenPresentTarget::ePanels };
+        ViewportInfo mMaximizedViewport{};
+
+        core::float2 mGamePreviewSize{ 1920.0f, 1080.0f };
+        scene::SceneCamera *mEditorCamera{};
+        renderer::ISceneRenderer *mGameRenderer{};
+        renderer::ISceneRenderer *mEditorRenderer{};
+        renderer::ThumbnailRenderer *mThumbnailRenderer{};
+        renderer::PhysicsDebugRenderer *mPhysicsDebugRenderer{};
+        renderer::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};
+
+        Theme *mActiveTheme{};
+
+        // Image that will be used for presentation
+        renderer::rhi::TextureHandle mFinalComposition{};
+
+        // Current desired resolution. If changed a resize on the final
+        // composition should be performed.
+        renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
+
+        struct Prefab {
+            asset::AssetRef<asset::Model> mReference{};
+            asset::AssetHandle<asset::Model> mRequest{};
+        };
+
+        // Keep residency demands alive while the editor offers these prefabs.
+        ankerl::unordered_dense::map<PrefabModelType, Prefab> mPrefabs{};
+
+        // Upload meshes to my project
+        EditorUploadContext mUploadContext{};
+
+        auto ValidateSelection() -> void;
+        auto RefreshHighlights() -> void;
+        auto SelectEntity( scene::Actor *entity ) -> void;
+        auto SelectEntities( const eastl::vector<core::u64> &ids, bool append = false ) -> void;
+
+        MKT_NODISCARD auto HasWorkspace() const -> bool;
+
+        /** @brief Gets resident prefab geometry without waiting for streaming.
+         * @param model Built-in prefab to look up.
+         * @return Loaded model, or an empty handle while unavailable.
+         */
+        MKT_NODISCARD auto GetPrefab( PrefabModelType model ) -> asset::ModelHandle;
+
+        /** @brief Gets the asset identity for deferred scene creation.
+         * @param model Registered built-in prefab to look up.
+         * @return Reference valid even before the model finishes loading.
+         */
+        MKT_NODISCARD auto GetPrefabReference( PrefabModelType model ) const -> asset::AssetRef<asset::Model>;
+
+        /** @brief Requests unloaded prefabs and renews demands after cache invalidation. */
+        auto UpdatePrefabs() -> void;
+    };
+}// namespace mikoto::editor
+
+#endif// MIKOTO_APPLICATION_EDITOR_STATE_HH

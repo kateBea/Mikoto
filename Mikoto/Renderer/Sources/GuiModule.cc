@@ -49,10 +49,6 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
-    auto GuiModule::SetGeometryManager( GeometryCullModule& geom ) -> void {
-        mGeometryCullModule = &geom;
-    }
-
     auto GuiModule::RegisterUploadPass( FrameGraph& graph ) -> void {
         mBuffer = graph.Create( FGBufferDescription{}
             .SetName( "Canvas_Quads" )
@@ -62,15 +58,11 @@ namespace mikoto::renderer {
 
         // Build one ordered stream before drawing; the frame graph orders its
         // transfer write before either canvas pipeline reads the buffer.
-        graph.RegisterPass(
-            "Canvas_Upload",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& ) {
+        graph.AddTask( FGTask::Transfer( "Canvas_Upload" )
+            .CopyDestination( mBuffer )
+            .Executes( [this]( TransferContext& ctx, core::Blackboard& ) {
                 Upload( ctx );
-            } );
+            } ) );
     }
 
     auto GuiModule::RegisterRenderPass( FrameGraph& graph ) -> void {
@@ -97,17 +89,12 @@ namespace mikoto::renderer {
             .SetName( "Canvas_Overlay" )
             .SetDepthTest( false ) );
 
-        graph.RegisterPass(
-            "Canvas_Render",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& b ) {
-                builder.UseResource( mBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( mBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-
-                builder.UseResource( b.Get<PresentationPassData>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
-            },
-            [this, worldPipeline, overlayPipeline]( CommandContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( FGTask::Raster( "Canvas_Render" )
+            .Reads( FGPipelineStage::eVertexShader, mBuffer )
+            .Reads( mBuffer )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .Executes( [this, worldPipeline, overlayPipeline]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( mQuads.empty() ) {
                     return;
                 }
@@ -119,7 +106,7 @@ namespace mikoto::renderer {
                     .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, renderer::rhi::Color{}, renderer::rhi::LoadOp::eLoad )
                     .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad ) );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                     .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
 
                 struct Parameters {
@@ -127,30 +114,30 @@ namespace mikoto::renderer {
                     core::u32 mSampler;
                     core::u32 mOffset;
                 } params{
-                    .mQuads = ctx.GetDeviceBufferAddress( mBuffer ),
-                    .mSampler = ctx.PushSampler( mSampler ),
+                    .mQuads = ctx.GetAddress( mBuffer ),
+                    .mSampler = ctx.GetSampler( mSampler ),
                     .mOffset = 0,
                 };
 
                 if ( mWorldQuads ) {
-                    ctx.BindPipeline( worldPipeline );
-                    ctx.PushConstants( params );
+                    ctx.Bind( worldPipeline );
+                    ctx.SetParameters( params );
                     ctx.Draw( 6, mWorldQuads );
                 }
 
                 if ( mQuads.size() > mWorldQuads ) {
                     params.mOffset = mWorldQuads;
 
-                    ctx.BindPipeline( overlayPipeline );
-                    ctx.PushConstants( params );
+                    ctx.Bind( overlayPipeline );
+                    ctx.SetParameters( params );
                     ctx.Draw( 6, core::as<core::u32>( mQuads.size() ) - mWorldQuads );
                 }
 
                 ctx.EndRender();
-            } );
+            } ) );
     }
 
-    auto GuiModule::Upload( CommandContext& ctx ) -> void {
+    auto GuiModule::Upload( TransferContext& ctx ) -> void {
         mQuads.clear();
         mWorldQuads = 0;
 
@@ -193,7 +180,7 @@ namespace mikoto::renderer {
             const auto [entry, inserted] = textures.try_emplace( texture.GetPtr(), 0 );
 
             if ( inserted ) {
-                entry->second = ctx.PushSRV( ctx.ImportTexture( texture ) );
+                entry->second = ctx.GetExternalSRV( texture );
             }
 
             return entry->second;
@@ -386,7 +373,7 @@ namespace mikoto::renderer {
 
                 if ( font.IsEmpty() ) {
                     if ( mDefaultFont.IsEmpty() ) {
-                        mDefaultFont = asset::AssetRegistryService::Get()->LoadAsset<Font>( filesystem::Path{ "Resources/Fonts/Open_Sans/static/OpenSans-Regular.ttf" } );
+                        mDefaultFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ "Resources/Fonts/Open_Sans/static/OpenSans-Regular.ttf" } ).GetResource();
                     }
 
                     font = mDefaultFont;
@@ -459,7 +446,7 @@ namespace mikoto::renderer {
         mReportedCapacity = truncated;
 
         if ( !mQuads.empty() ) {
-            ctx.Copy( mBuffer, 0, mQuads.data(), mQuads.size() * sizeof( Quad ) );
+            ctx.Upload( mBuffer, 0, mQuads.data(), mQuads.size() * sizeof( Quad ) );
         }
     }
 }// namespace mikoto::renderer

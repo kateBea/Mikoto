@@ -30,7 +30,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Animation/Animator.hh>
 #include <Animation/Skeleton.hh>
 #include <Animation/SkinnedAnimation.hh>
@@ -52,6 +52,7 @@
 #include <Engine/RuntimeConsole.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
 
 #include <ImGui/IconsFontAwesome6.h>
@@ -61,7 +62,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/AnimationAssignment.hh>
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
 
@@ -248,7 +249,7 @@ namespace mikoto::editor {
         const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
 
         if ( !path.IsEmpty() ) {
-            auto texture{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
 
             if ( texture.IsReady() ) {
                 standardMat.SetTexture( mapType, texture );
@@ -268,7 +269,7 @@ namespace mikoto::editor {
         const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
 
         if ( !path.IsEmpty() ) {
-            auto textureHandle{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+            auto textureHandle{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
 
             if ( textureHandle.IsReady() ) {
                 skyboxMat.SetFace( face, textureHandle );
@@ -289,7 +290,7 @@ namespace mikoto::editor {
         const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
 
         if ( !path.IsEmpty() ) {
-            auto textureHandle{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+            auto textureHandle{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
 
             if ( textureHandle.IsReady() ) {
                 skyboxMat.SetEquirectangular( textureHandle );
@@ -356,7 +357,7 @@ namespace mikoto::editor {
                 if ( ImGui::BeginDragDropTarget() ) {
                     if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
                         const filesystem::Path droppedPath{ static_cast<cstr>( payload->Data ) };
-                        auto loaded{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( droppedPath, renderer::rhi::TextureDimension::eTexture2D ) };
+                        auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( droppedPath, renderer::rhi::TextureDimension::eTexture2D ) };
 
                         if ( loaded.IsReady() ) {
                             material.SetTexture( type, loaded );
@@ -2464,7 +2465,7 @@ namespace mikoto::editor {
                 const auto state{ preview.mRequest.GetState() };
 
                 if ( !preview.mRequest || state == asset::AssetState::eUnloaded || state == asset::AssetState::eEvicting ) {
-                    preview.mRequest = assets->Request<asset::Texture>( asset::AssetRef<asset::Texture>{ path } );
+                    preview.mRequest = assets->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path } );
                 }
 
                 if ( const auto loaded{ preview.mRequest.GetIfReady() } ) {
@@ -2891,8 +2892,7 @@ namespace mikoto::editor {
         if ( scriptComponent.GetFilePath().IsExtension( "mkscriptgraph" ) ) {
             ImGui::TextDisabled( "Actor script graph" );
             if ( ImGui::Button( "Open graph" ) ) {
-                mState->mEditScriptGraphPath = scriptComponent.GetFilePath();
-                mState->mRequestScriptGraph = true;
+                mState->mOpen.mScriptGraph.Request( scriptComponent.GetFilePath() );
             }
             return;
         }
@@ -3039,7 +3039,7 @@ namespace mikoto::editor {
 
         const auto id{ entity.GetComponent<scene::AnimatorComponent>().GetAnimatorID() };
 
-        if ( auto animator{ animation::AnimationSystem::Get()->GetAnimator( id ) } ) {
+        if ( auto animator{ mState->mActiveScene->GetAnimation().Find( id ) } ) {
             DrawActorAnimationSlot( *mState, entity.GetComponent<scene::TagComponent>().GetGuid() );
             DrawAnimatorSettings( *animator );
         }
@@ -3095,7 +3095,7 @@ namespace mikoto::editor {
             }
 
             const auto id{ owner->GetComponent<scene::AnimatorComponent>().GetAnimatorID() };
-            const auto *animator{ animation::AnimationSystem::Get()->GetAnimator( id ) };
+            const auto *animator{ mState->mActiveScene->GetAnimation().Find( id ) };
 
             if ( animator && animator->GetModel() == model ) {
                 skinnedMeshRendererComp.SetAnimatorID( id );
@@ -3111,7 +3111,7 @@ namespace mikoto::editor {
 
             for ( const auto handle: animators ) {
                 const auto id{ animators.get<scene::AnimatorComponent>( handle ).GetAnimatorID() };
-                const auto *animator{ animation::AnimationSystem::Get()->GetAnimator( id ) };
+                const auto *animator{ mState->mActiveScene->GetAnimation().Find( id ) };
 
                 if ( !animator || animator->GetModel() != model ) {
                     continue;
@@ -3218,8 +3218,7 @@ namespace mikoto::editor {
             }
         } };
         if ( ImGui::Button( material ? material->GetName().c_str() : "No appearance graph", { -1, 0 } ) && material ) {
-            mState->mEditMaterial = core::Ref<asset::Material>::New( material );
-            mState->mRequestMaterialEditor = true;
+            mState->mOpen.mMaterial.Request( core::Ref<asset::Material>::New( material ) );
         }
         imgui::widget::ItemTooltip( "The graph changes the painted landscape appearance. Layer painting remains below." );
         if ( ImGui::BeginDragDropTarget() ) {
@@ -3644,8 +3643,12 @@ namespace mikoto::editor {
             }
 
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_patch_length" ), &settings.mPatchLength, { FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength }, "%.1f", true );
+            changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "water_fft_use_world_wind", "Use world wind" ).c_str(), settings.mUseWorldWind );
+            ImGui::SetItemTooltip( "Wind speed and direction follow the scene's prevailing wind at this water" );
+            ImGui::BeginDisabled( settings.mUseWorldWind );
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_wind_speed" ), &settings.mWindSpeed, { 0.0f, FftSettings::kMaxWindSpeed }, "%.1f", true );
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_wind_direction" ), &settings.mWindDirection, { -180.0f, 180.0f }, "%.1f", true );
+            ImGui::EndDisabled();
 
             changed |= DrawFloatProperty( MKT_LOC( "water_amplitude" ), &settings.mAmplitude, { 0.0f, FftSettings::kMaxAmplitude }, "%.2f", true );
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_choppiness" ), &settings.mChoppiness, { 0.0f, FftSettings::kMaxChoppiness }, "%.2f", true );
@@ -3893,7 +3896,7 @@ namespace mikoto::editor {
                 filesystem::Path modelPath{ OpenFileDialog( filters ) };
 
                 if ( !modelPath.IsEmpty() ) {
-                    asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( modelPath ) };
+                    asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( modelPath ).Get() };
                     threading::TaskService::Get()->PushMainThreadTask( [scene, rootHandle, model]() -> void {
                         if ( !scene || model.IsEmpty() ) {
                             return;
@@ -4145,7 +4148,7 @@ namespace mikoto::editor {
                         }
 
                         auto &textComponent{ pEntity->GetComponent<TextComponent>() };
-                        FontHandle font{ asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( path ) };
+                        FontHandle font{ asset::AssetRegistryService::Get()->LoadNow<asset::Font>( path ).GetResource() };
                         if ( !font.IsEmpty() ) {
                             textComponent.SetFont( font );
                         }
@@ -4675,9 +4678,9 @@ namespace mikoto::editor {
                 // the user may have closed this scene while the file was loading.
                 threading::TaskService::Get()->ExecuteWorkerTask(
                     [pEntity = MKT_ADDRESSOF( entity ), path] {
-                        const auto audioHandle{ asset::AssetRegistryService::Get()->LoadAsset<audio::Audio>(
+                        const auto audioHandle{ asset::AssetRegistryService::Get()->LoadNow<asset::AudioClip>(
                             asset::AudioLoadDescription{
-                                .mFile = filesystem::FileService::Get()->LoadFile( path ) } ) };
+                                .mFile = filesystem::FileService::Get()->LoadFile( path ) } ).GetResource() };
                         if ( audioHandle.IsEmpty() || !pEntity->HasComponent<AudioSourceComponent>() ) {
                             return;
                         }
@@ -4982,10 +4985,6 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( !mState->mEditorRenderer ) {
-            return;
-        }
-
         scene::CameraComponent &cameraComponent{ entity.GetComponent<scene::CameraComponent>() };
         const eastl::array<std::string, 2> kCameraProjectionTypeNames{ MKT_LOC( "inspector_orthographic" ).c_str(), MKT_LOC( "inspector_perspective" ).c_str() };
 
@@ -5020,31 +5019,7 @@ namespace mikoto::editor {
             scene::CameraClearFlags newClearFlags{ imgui::Combo( choicesAlpha, currentClearFlags ) };
 
             if ( newClearFlags != currentClearFlags ) {
-                auto GetRenderBackground{
-                    []( scene::CameraClearFlags rb ) {
-                        switch ( rb ) {
-                            case scene::CameraClearFlags::eSkybox:
-                                return renderer::SceneBackgroundType::eSkybox;
-                            case scene::CameraClearFlags::eBlurredSkybox:
-                                return renderer::SceneBackgroundType::ePrefilterMap;
-                            case scene::CameraClearFlags::eClearColor:
-                                return renderer::SceneBackgroundType::eClearColor;
-                            default:;
-                        }
-
-                        return renderer::SceneBackgroundType::eClearColor;
-                    }
-                };
-
                 cameraComponent.SetClearFlags( newClearFlags );
-
-                mState->mEditorRenderer->SetGamma( cameraComponent.GetGamma() );
-                mState->mEditorRenderer->SetExposure( cameraComponent.GetExposure() );
-                mState->mEditorRenderer->SetRenderBackground( GetRenderBackground( newClearFlags ) );
-
-                if ( newClearFlags == scene::CameraClearFlags::eClearColor ) {
-                    mState->mEditorRenderer->SetClearColor( cameraComponent.GetClearColor() );
-                }
             }
 
             if ( newClearFlags == scene::CameraClearFlags::eClearColor ) {
@@ -5057,7 +5032,6 @@ namespace mikoto::editor {
 
                 if ( ImGui::ColorEdit4( "##CameraClearColor", glm::value_ptr( colorFloat4 ), colorEditFlags ) ) {
                     cameraComponent.SetClearColor( colorFloat4 );
-                    mState->mEditorRenderer->SetClearColor( colorFloat4 );
                 }
             }
 
@@ -5073,7 +5047,6 @@ namespace mikoto::editor {
                 ImGui::SetNextItemWidth( -rightInset );
                 if ( DrawFloatProperty( "##CameraSkyboxBlurrSlider", MKT_ADDRESSOF( blur ), { 0.0, 1.0f }, "%.3f", false ) ) {
                     cameraComponent.SetSkyboxBlur( blur );
-                    mState->mEditorRenderer->SetSkyboxBlur( blur );
                 }
 
                 if ( ImGui::IsItemHovered() ) {
@@ -5092,7 +5065,6 @@ namespace mikoto::editor {
             ImGui::SetNextItemWidth( -rightInset );
             if ( DrawFloatProperty( "##CameraExposureSlider", MKT_ADDRESSOF( exposure ), { 0.1, 10.0f }, "%.3f", false ) ) {
                 cameraComponent.SetExposure( exposure );
-                mState->mEditorRenderer->SetExposure( cameraComponent.GetExposure() );
             }
 
             if ( ImGui::IsItemHovered() ) {
@@ -5109,7 +5081,6 @@ namespace mikoto::editor {
             ImGui::SetNextItemWidth( -rightInset );
             if ( DrawFloatProperty( "##CameraGammaSlider", MKT_ADDRESSOF( gamma ), { 0.1, 10.0f }, "%.3f", false ) ) {
                 cameraComponent.SetGamma( gamma );
-                mState->mEditorRenderer->SetGamma( cameraComponent.GetGamma() );
             }
 
             if ( ImGui::IsItemHovered() ) {
@@ -5282,7 +5253,7 @@ namespace mikoto::editor {
             }
             if ( ImGui::BeginDragDropTarget() ) {
                 if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                    map->SetEquirectangular( asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>(
+                    map->SetEquirectangular( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>(
                         filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) );
                 }
                 ImGui::EndDragDropTarget();
@@ -5338,7 +5309,6 @@ namespace mikoto::editor {
 
         if ( newSkyboxType != currentSkyboxType ) {
             material->SetType( newSkyboxType );
-            mState->mEditorRenderer->SetSkyboxMaterial( sbComponent.GetMaterial() );
         }
 
         ImGui::Spacing();
@@ -5390,7 +5360,7 @@ namespace mikoto::editor {
 
                     if ( ImGui::BeginDragDropTarget() ) {
                         if ( const ImGuiPayload *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                            auto cubeMap{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) };
+                            auto cubeMap{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) };
                             material->SetFace( kCubeFaces[i].first, cubeMap );
 
                             engine::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
@@ -5418,22 +5388,6 @@ namespace mikoto::editor {
 
                 ImGui::EndTable();
             }
-
-            {
-                ImGui::Spacing();
-                ImGui::Separator();
-                ImGui::Spacing();
-
-                imgui::ImGuiScopedStyleVar borderSize{ ImGuiStyleVar_FrameBorderSize, 1.5f };
-
-                if ( ImGui::Button( string::Format( fmt::runtime( MKT_LOC( "inspector_apply" ).c_str() ), ICON_MD_CLOUD_DOWNLOAD ).c_str() ) ) {
-                    mState->mEditorRenderer->SetSkyboxMaterial( sbComponent.GetMaterial() );
-                }
-
-                if ( ImGui::IsItemHovered() ) {
-                    ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-                }
-            }
         }
         else if ( material->IsType( material::SkyboxType::eEquirectangular ) ) {
             if ( ImGui::BeginTable( "##SetupSkyboxComponentTable_FlatImage", columnCount, specularTableFlags ) ) {
@@ -5453,15 +5407,13 @@ namespace mikoto::editor {
                 if ( drawTextureButton( "##SetupSkyboxComponentTable_FlatImage01", imgui::ImGuiService::Get()->GetTextureID( face.GetPtr() ) ) ) {
                     if ( material ) {
                         LoadMaterialTexture( *material );
-                        mState->mEditorRenderer->SetSkyboxMaterial( sbComponent.GetMaterial() );
                     }
                 }
 
                 if ( ImGui::BeginDragDropTarget() ) {
                     if ( const ImGuiPayload *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                        auto cubeMap{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) };
+                        auto cubeMap{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) };
                         material->SetEquirectangular( cubeMap );
-                        mState->mEditorRenderer->SetSkyboxMaterial( sbComponent.GetMaterial() );
 
                         engine::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
                     }
@@ -5518,7 +5470,6 @@ namespace mikoto::editor {
         DrawProperty( MKT_LOC( "inspector_ambient_scale" ).c_str(), MKT_LOC( "inspector_ambientscale" ).c_str(), ambientScale, 0.0f, 10.0f, labelWidth, sliderWidth );
 
         material->SetAmbientScale( ambientScale );
-        mState->mEditorRenderer->SetAmbientScale( material->GetAmbientScale() );
     }
 
     template<typename Component>
@@ -5624,7 +5575,7 @@ namespace mikoto::editor {
                 if ( ImGui::Button( "Trigger flash" ) ) {
                     settings.mEnabled = true;
                     volume.SetLightning( settings );
-                    volume.TriggerLightning( mState->mActiveScene->GetVolumeTime() );
+                    volume.TriggerLightning( mState->mActiveScene->GetTime().mSimulationTime );
                 }
                 ImGui::EndDisabled();
                 if ( !running ) {
@@ -5649,8 +5600,7 @@ namespace mikoto::editor {
             }
         } };
         if ( ImGui::Button( volumeMaterial ? volumeMaterial->GetName().c_str() : MKT_LOC( "volume_none" ).c_str(), ImVec2{ -1, 0 } ) && volumeMaterial ) {
-            mState->mEditMaterial = core::Ref<asset::Material>::New( volumeMaterial );
-            mState->mRequestMaterialEditor = true;
+            mState->mOpen.mMaterial.Request( core::Ref<asset::Material>::New( volumeMaterial ) );
         }
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "volume_material_help" ).c_str() );
         if ( ImGui::BeginDragDropTarget() ) {
@@ -5748,8 +5698,7 @@ namespace mikoto::editor {
             DrawPostProcessBloom( *material );
             DrawPostProcessChromaticAberration( *material );
             if ( ImGui::Button( MKT_LOC( "fx_edit_material" ).c_str(), { -1.0f, ImGui::GetFrameHeight() } ) ) {
-                mState->mEditMaterial = core::Ref<asset::Material>::New( handle );
-                mState->mRequestMaterialEditor = true;
+                mState->mOpen.mMaterial.Request( core::Ref<asset::Material>::New( handle ) );
             }
         }
     }
@@ -5847,8 +5796,7 @@ namespace mikoto::editor {
         ImGui::Spacing();
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_open_in_graph_editor", "Open in graph editor" ).c_str(), ImVec2{ -1.0f, 0.0f } ) ) {
-            mState->mEditMaterial = core::Ref<asset::Material>::New( postProcessComponent.GetMaterial() );
-            mState->mRequestMaterialEditor = true;
+            mState->mOpen.mMaterial.Request( core::Ref<asset::Material>::New( postProcessComponent.GetMaterial() ) );
         }
     }
 
@@ -6288,7 +6236,7 @@ namespace mikoto::editor {
             const auto file{ filesystem::OpenFileDialog( { filter } ) };
             if ( !file.IsEmpty() ) {
                 try {
-                    auto effect{ assets.LoadAsset<asset::ParticleEffect>( file ) };
+                    auto effect{ assets.LoadNow<asset::ParticleEffect>( file ).Get() };
                     if ( effect ) {
                         simulator.SetEffect( eastl::move( effect ) );
                     }
@@ -6297,14 +6245,14 @@ namespace mikoto::editor {
                 }
             }
         }
-        if ( edit && mState->mEditParticleEffect ) {
-            mState->mEditParticleEffect( simulator.GetEffect() );
+        if ( edit && mState->mCommands.mEditParticleEffect ) {
+            mState->mCommands.mEditParticleEffect( simulator.GetEffect() );
         }
         if ( save ) {
             const auto file{ filesystem::SaveFileDialog( "Effect.mktpart", { filter } ) };
             if ( !file.IsEmpty() ) {
                 try {
-                    assets.SaveParticleEffect( *simulator.GetEffect(), file );
+                    assets.Save( *simulator.GetEffect(), file );
                 } catch ( const std::exception &error ) {
                     MKT_CORE_LOGGER_ERROR( "Cannot save particle effect: {}", error.what() );
                 }
@@ -6715,7 +6663,7 @@ namespace mikoto::editor {
                 const auto path = filesystem::OpenFileDialog( filters );
 
                 if ( !path.IsEmpty() ) {
-                    c.SetTexture( asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, rhi::TextureDimension::eTexture2D ) );
+                    c.SetTexture( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, rhi::TextureDimension::eTexture2D ) );
                 }
             }
 
@@ -6756,7 +6704,7 @@ namespace mikoto::editor {
                 const auto path = filesystem::OpenFileDialog( filters );
 
                 if ( !path.IsEmpty() ) {
-                    c.mFont = asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( path );
+                    c.mFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( path ).GetResource();
                 }
             }
 

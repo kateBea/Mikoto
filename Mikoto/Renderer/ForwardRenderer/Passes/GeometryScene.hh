@@ -1,0 +1,300 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_GEOMETRY_SCENE_HH
+#define MIKOTO_RENDERER_FORWARD_RENDERER_GEOMETRY_SCENE_HH
+
+#include <ankerl/unordered_dense.h>
+
+#include <EASTL/array.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/vector.h>
+
+#include <entt/entity/entity.hpp>
+
+#include <Assets/AssetModel.hh>
+
+#include <Core/Core.hh>
+#include <Core/ReferenceCounted.hh>
+#include <Core/Types.hh>
+
+#include <Material/SurfaceMaterial.hh>
+
+#include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/GeometryTypes.hh>
+#include <Renderer/Core/MeshMaterialInfo.hh>
+#include <Renderer/Core/MeshRenderData.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryArena.hh>
+
+namespace mikoto::animation {
+    class AnimationWorld;
+}
+
+namespace mikoto::scene {
+    class World;
+}
+
+namespace mikoto::renderer {
+
+    class ComputeContext;
+
+    class TransferContext;
+    struct GeometrySceneInfo;
+
+    /** CPU world-space results shared by every renderer of one scene (World::GetGeometryCache).
+     * No component pointers are retained, so EnTT storage moves cannot invalidate it. */
+    struct SceneGeometryCache : public core::RevisionTracked {
+        struct Entry {
+            entt::entity mEntity{ entt::null };
+            core::u64 mRevision{};
+            core::u64 mWorldRevision{};
+            core::u64 mMeshRevision{};
+            MeshRenderDataHandle mMesh{};
+            core::RefConst<asset::Model> mModel{};// Pins the immutable mesh node and its skin binding.
+            const asset::MeshNode *mNode{};
+            bool mPosed{};
+            core::float4x4 mTransform{ 1.0f };
+            core::float3 mCenter{};
+            core::float3 mExtent{};
+            bool mMirrored{};
+        };
+
+        // Entity index addresses the entry; the full handle rejects recycled generations.
+        eastl::vector<Entry> mEntries{};
+
+        auto InvalidateMembership( entt::entity entity ) -> void;
+        MKT_NODISCARD auto Resolve( entt::entity entity ) -> Entry &;
+    };
+
+    /** Which draw set an instance belongs to in light views. */
+    enum class GeometryLightPath : core::u32 {
+        eStatic,  // opaque, arena positions: instanced per (mesh, shadow LOD), position-only
+        eCached,  // opaque, deformation cache positions: one draw per instance, position-only
+        eGeneral, // everything else: instanced per mesh, full vertex pulling
+        eCount
+    };
+    inline constexpr core::u32 kGeometryLightPathCount{ core::as<core::u32>( GeometryLightPath::eCount ) };
+
+    /** A draw table and where each class (or light path) starts in it. */
+    struct GeometryDrawTable {
+        eastl::vector<GeometryDrawRecord> mDraws{};
+        eastl::array<core::u32, 4> mFirstDraw{};// per class (camera) or light path, plus the end
+        core::u32 mInstanceCapacity{};          // instances one view's list must hold
+        core::u32 mJobCapacity{};               // task-shader jobs ( 32 meshlets each ) per class region
+        core::u64 mRevision{};
+    };
+
+    /** Settings that change what the world extracts. Views with differing settings
+     * (wind preview) override them on the GPU, never in world records. */
+    struct GeometryWorldSettings {
+    };
+
+    /** World-owned scene geometry, shared by every view of one world:
+     *
+     *   instances    ECS extraction driven by GeometryChanges: stable slots, records,
+     *                transforms, world bounds and classification
+     *   materials    one packed MeshMaterialInfo per material revision; views add descriptors
+     *   deformation  skinning palettes and cached deformation jobs (skinning, displacement)
+     *   draw tables  camera and light draw sets, rebuilt only when membership or class changes
+     *
+     * Preparation runs once per world change on the CPU; the first view to execute after it
+     * records the uploads and deformation, later views find them current.
+     */
+    class GeometryWorld {
+    public:
+        GeometryWorld();
+
+        /** Extracts changes since the last preparation and sizes every GPU table. */
+        auto Prepare( FGResourcePreparationContext &context, const GeometrySceneInfo &info,
+            const scene::World *world, const GeometryWorldSettings &settings ) -> void;
+
+        /** Records the world uploads once per preparation. @return True if this call recorded them. */
+        auto Upload( TransferContext &context, const GeometrySceneInfo &info ) -> bool;
+
+        /** Dispatches pending deformation jobs (palette, displacement or mesh changes only). */
+        auto Deform( ComputeContext &context, const GeometrySceneInfo &info, FGPipelineHandle pipeline ) -> void;
+
+        /** Re-extracts every instance at the next preparation ( external world reset ). */
+        auto Invalidate() -> void;
+
+        /** World graph work ( phase 12 ): imports every world storage, prepares the world and
+         * uploads its tables once a frame. Views import the same storages and only read them.
+         */
+        auto RegisterWorldGraph( FrameGraph &graph ) -> void;
+        auto PrepareWorldGraph( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
+
+        /** A view draws meshlets: the world graph must import and upload the meshlet arena.
+         * @return True the first time, when the world graph has to be built again.
+         */
+        auto RequireMeshlets() -> bool;
+
+        /** A view builds ray-tracing structures from the arenas, which then need build-input usage. */
+        auto RequireAccelerationBuildInput() -> void;
+
+        const scene::World *mGraphWorld{};// The world the world graph prepares.
+        bool mMeshletsRequired{};
+
+        MKT_NODISCARD auto IsUploadPending() const -> bool;
+        MKT_NODISCARD auto IsDeformationPending() const -> bool;
+
+        struct MaterialSlot {
+            material::MaterialHandle mSource{};
+            const material::SurfaceMaterial *mSurface{};
+            core::u64 mRevision{ ~core::u64{} };// packed parameters' source revision
+            core::u64 mLastSeen{};
+            MeshMaterialInfo mParameters{};       // descriptor-free; views resolve textures
+            core::u32 mClass{};                   // GeometryClass from the alpha mode
+            core::u32 mFaceFlags{};               // double-sided, coverage attributes
+            bool mHasContours{};
+            bool mHasGraph{};
+            bool mWind{};
+            bool mDisplacement{};
+            bool mSubsurface{};
+        };
+
+        struct InstanceSlot {
+            entt::entity mEntity{ entt::null };
+            core::u64 mLastSeen{};
+            core::u64 mDerivedRevision{};
+            core::u32 mMesh{ kGeometryInvalidIndex };    // arena slot
+            core::u32 mMaterial{ kGeometryInvalidIndex };
+            core::u32 mPalette{ kGeometryInvalidIndex };
+            core::u32 mJob{ kGeometryInvalidIndex };     // deformation job
+            core::u32 mWindSlot{ kGeometryInvalidIndex };
+            core::u32 mObjectID{};
+            bool mHighlighted{};
+            bool mDynamic{};// re-examined every preparation (skinned, deformed mesh, video, capture)
+        };
+
+        // Instances.
+        eastl::vector<InstanceSlot> mInstances{};
+        eastl::vector<GeometryInstanceRecord> mRecords{};
+        eastl::vector<eastl::array<core::float4, 3>> mTransforms{};
+        eastl::vector<core::u32> mEntitySlots{};// entity index -> slot
+        eastl::vector<core::u32> mFreeInstances{};
+        eastl::vector<core::u32> mLiveInstances{};// slots in deterministic order, rebuilt with membership
+        eastl::vector<core::u32> mMeshUsers{};    // live instances per arena slot
+        eastl::vector<core::u32> mDynamicInstances{};
+        eastl::vector<entt::entity> mQueued{};
+        eastl::vector<entt::entity> mQueuedFlags{};// entity index -> queued handle, deduplicates the queue
+
+        // Materials.
+        eastl::vector<MaterialSlot> mMaterials{};
+        eastl::vector<GeometryMaterialDeform> mMaterialDeforms{};
+        eastl::vector<material::SubsurfaceKernel> mSubsurfaceKernels{};
+        ankerl::unordered_dense::map<const material::IMaterial *, core::u32> mMaterialSlots{};
+        eastl::vector<core::u32> mFreeMaterials{};
+        core::u64 mMaterialRevision{};// bumps when any live material's packed data changes
+
+        // Deformation.
+        struct PaletteSlot {
+            core::u64 mAnimator{};
+            const asset::MeshNode *mNode{};
+            core::RefConst<asset::Model> mModel{};
+            core::u64 mPoseRevision{ ~core::u64{} };
+            core::u64 mLastSeen{};
+            bool mValid{};
+        };
+        struct DeformationJob {
+            core::u32 mMesh{};
+            core::u32 mPalette{ kGeometryInvalidIndex };
+            core::u32 mMaterial{ kGeometryInvalidIndex };// displacement source, or invalid
+            core::u32 mVertexCount{};
+            core::u32 mOffset{};// first float4 of positions; normals follow mVertexCount later
+            core::u64 mInputRevision{ ~core::u64{} };
+            core::u64 mDeformedRevision{};
+            core::u64 mLastSeen{};
+        };
+        eastl::vector<PaletteSlot> mPalettes{};
+        eastl::vector<eastl::array<core::float4x4, asset::kMaxBonesPerMesh>> mPaletteData{};
+        // ( animator, node ) -> palette. Core's eastl::pair hash does not instantiate, so
+        // the key is folded here: multiply spreads the animator id, the u64 hash avalanches.
+        using PaletteKey = eastl::pair<core::u64, const asset::MeshNode *>;
+        struct PaletteKeyHash {
+            using is_avalanching = void;
+
+            auto operator()( const PaletteKey &key ) const noexcept -> core::u64 {
+                const auto node{ static_cast<core::u64>( reinterpret_cast<std::uintptr_t>( key.second ) ) };
+                return ankerl::unordered_dense::hash<core::u64>{}( key.first * 0x9e3779b97f4a7c15ull ^ node );
+            }
+        };
+        ankerl::unordered_dense::map<PaletteKey, core::u32, PaletteKeyHash> mPaletteSlots{};
+        eastl::vector<core::u32> mFreePalettes{};
+        eastl::vector<DeformationJob> mJobs{};
+        ankerl::unordered_dense::map<core::u64, core::u32> mJobSlots{};// ( mesh, palette, material ) -> job
+        core::u32 mDeformationFloat4s{};
+        bool mWarnedDeformationCapacity{};
+
+        // Wind slots: instance slot per wind entry, sampled on the GPU every frame.
+        eastl::vector<core::u32> mWindInstances{};
+
+        // Draw tables.
+        GeometryDrawTable mCameraDraws{};
+        GeometryDrawTable mLightDraws{};
+
+        GeometryArena mArena{};
+        eastl::shared_ptr<SceneGeometryCache> mSharedCache{};
+
+        // Revisions. Preparation advances only when the world changed.
+        core::u64 mPreparationRevision{};
+        core::u64 mUploadedRevision{ ~core::u64{} };
+        core::u64 mContentRevision{};   // any record, transform or deformation change
+        core::u64 mMembershipRevision{};// instance set, mesh or class changes
+        core::RevisionTracked::Revision mChangesCursor{};
+        core::u64 mPreparedWorldRevision{ ~core::u64{} };
+        const scene::World *mPreparedWorld{};
+        bool mRebuild{ true };
+        bool mMembershipDirty{ true };
+
+        // Pending GPU writes, drained by Upload.
+        eastl::vector<core::u32> mDirtyRecords{};
+        eastl::vector<core::u32> mDirtyTransforms{};
+        eastl::vector<core::u32> mDirtyMaterialDeforms{};
+        eastl::vector<core::u32> mDirtySubsurface{};
+        eastl::vector<core::u32> mDirtyPalettes{};
+        bool mDrawTablesDirty{ true };
+        bool mWindListDirty{ true };
+
+        eastl::shared_ptr<FGSharedBufferStorage> mInstanceStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mTransformStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mMaterialDeformStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mSubsurfaceStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mPaletteStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mDeformationStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mWindStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mWindListStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mCameraDrawStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mLightDrawStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+
+    private:
+        auto Clear() -> void;
+        auto RebuildMembership( const scene::World &world ) -> void;
+        auto ProcessEntity( const scene::World &world, entt::entity entity ) -> void;
+        auto Queue( entt::entity entity ) -> void;
+        auto RetireUnused() -> void;
+        auto ReleaseInstance( core::u32 slot ) -> void;
+
+        MKT_NODISCARD auto ResolveInstance( entt::entity entity ) -> core::u32;
+        MKT_NODISCARD auto ResolveMaterial( const material::MaterialHandle &source ) -> core::u32;
+        MKT_NODISCARD auto ResolvePalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node, core::RefConst<asset::Model> model ) -> core::u32;
+        MKT_NODISCARD auto ResolveJob( core::u32 mesh, core::u32 palette, core::u32 material ) -> core::u32;
+
+        auto RefreshMaterial( core::u32 slot ) -> bool;
+        auto WriteInstance( core::u32 slot, const SceneGeometryCache::Entry &derived ) -> void;
+        auto BuildDrawTables() -> void;
+        auto ScheduleJobs( bool retire ) -> void;
+    };
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_FORWARD_RENDERER_GEOMETRY_SCENE_HH

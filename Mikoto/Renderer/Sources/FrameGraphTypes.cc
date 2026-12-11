@@ -16,12 +16,10 @@
 
 namespace mikoto::renderer {
 
-    auto FGCachedBottomLevel::CanReuse( const FGAccelerationGeometry &geometry,
-        const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool {
+    auto FGCachedBottomLevel::CanReuse( const FGAccelerationGeometry &geometry ) const -> bool {
         return geometry.mRevision && mRevision == geometry.mRevision && mStructure &&
-               mFirstIndex == geometry.mFirstIndex && mIndexCount == geometry.mIndexCount &&
-               mVertexCount == geometry.mVertexCount && mVertexStride == geometry.mVertexStride &&
-               mVertices.GetPtr() == vertices.GetPtr() && mIndices.GetPtr() == indices.GetPtr();
+               mIndexCount == geometry.mIndexCount && mVertexCount == geometry.mVertexCount &&
+               mVertexStride == geometry.mVertexStride;
     }
 
     auto FGResource::GetBarrierHistory() -> FGBarrierHistory & {
@@ -206,6 +204,26 @@ namespace mikoto::renderer {
     auto FGPipelineDescription::AddColorFormat( renderer::rhi::Format format ) -> FGPipelineDescription & {
         MKT_BEGIN_PROFILER();
         mColorFormats.push_back( format );
+        return *this;
+    }
+
+    auto FGPipelineDescription::AddBinding( const rhi::BindingLayoutItem &item ) -> FGPipelineDescription & {
+        mBindings.push_back( item );
+        return *this;
+    }
+
+    auto FGPipelineDescription::SetBindingVisibility( rhi::ShaderFlags visibility ) -> FGPipelineDescription & {
+        mBindingVisibility = visibility;
+        return *this;
+    }
+
+    auto FGPipelineDescription::AddVertexStream( const rhi::VertexBindingDescription &stream ) -> FGPipelineDescription & {
+        mVertexStreams.push_back( stream );
+        return *this;
+    }
+
+    auto FGPipelineDescription::AddVertexAttribute( const rhi::VertexAttributeDescription &attribute ) -> FGPipelineDescription & {
+        mVertexAttributes.push_back( attribute );
         return *this;
     }
 

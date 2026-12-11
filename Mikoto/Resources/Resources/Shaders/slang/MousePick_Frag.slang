@@ -24,9 +24,9 @@
 #include "base/Memory_Helpers.slang"
 
 struct DrawParams {
-    Pointer mGeometryPtr;
-    Pointer mSkinningPtr;
-    Pointer mAttributes;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mCameraBda;
     Pointer mMaterialsPtr;
     uint mBasicSamplerID;

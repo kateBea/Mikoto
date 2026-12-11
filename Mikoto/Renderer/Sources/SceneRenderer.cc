@@ -28,10 +28,36 @@
 #include <Renderer/ForwardRenderer/Passes/OutlineModule.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
+#include <Scene/World.hh>
+
 namespace mikoto::renderer {
 
     auto ISceneRenderer::Create() -> SceneRendererCreateInfo {
         return {};
+    }
+
+    auto GetSceneEnvironment( const scene::World *world ) -> SceneEnvironment {
+        if ( !world ) {
+            return {};
+        }
+
+        return SceneEnvironment{
+            .mSkybox = world->GetEnvironmentMaterial(),
+            .mToneMapper = world->GetToneMapping(),
+            .mIntensity = world->GetEnvironmentIntensity(),
+            .mLightingEnabled = world->GetEnvironmentLightingSource() != scene::EnvironmentLightingSource::eSceneLightsOnly,
+        };
+    }
+
+    auto GetSceneBackground( const scene::CameraClearFlags flags ) -> SceneBackgroundType {
+        switch ( flags ) {
+            case scene::CameraClearFlags::eSkybox:
+                return SceneBackgroundType::eSkybox;
+            case scene::CameraClearFlags::eBlurredSkybox:
+                return SceneBackgroundType::ePrefilterMap;
+            default:
+                return SceneBackgroundType::eClearColor;
+        }
     }
 
     auto SceneRendererCreateInfo::Build() const -> eastl::unique_ptr<ISceneRenderer> {
@@ -166,6 +192,10 @@ namespace mikoto::renderer {
 
         for ( int axis{}; axis < 4; ++axis ) {
             mSelectionOutlineColor[axis] = glm::clamp( mSelectionOutlineColor[axis], 0.0f, 1.0f );
+        }
+
+        if ( mView.mArmatureDebugMode > ArmatureDebugMode::eArmatureOnly ) {
+            mView.mArmatureDebugMode = ArmatureDebugMode::eDisabled;
         }
     }
 

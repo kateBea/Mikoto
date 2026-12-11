@@ -252,7 +252,7 @@ namespace mikoto::scripting {
                 const auto& component{ entity->GetComponent<scene::ScriptComponent>() };
 
                 if ( component.GetFilePath().GetAbsolute() == path.GetAbsolute() ) {
-                    className = component.GetClassName();
+                    className = component.GetScriptClassName();
                 }
             }
             // Properties must be available on assignment and scene load, even

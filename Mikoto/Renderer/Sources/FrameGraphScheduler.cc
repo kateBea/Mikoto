@@ -12,23 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <EASTL/utility.h>
-#include <EASTL/sort.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
+#include <EASTL/utility.h>
 
 #include <ankerl/unordered_dense.h>
 
-#include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/Profiler.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Core/FrameGraphScheduler.hh>
+#include <Renderer/Core/RenderSystem.hh>
 
 namespace mikoto::renderer {
 
-    static auto AddFenceValue( auto& entries, const rhi::SignalInfo& info ) -> void {
-        for ( auto& entry: entries ) {
+    // Keeps one entry per fence: the highest value waited for or signaled.
+    static auto AddFenceValue( auto &entries, const rhi::SignalInfo &info ) -> void {
+        for ( auto &entry: entries ) {
             if ( entry.mSignalFence == info.mSignalFence ) {
                 entry.mSignalValue = eastl::max( entry.mSignalValue, info.mSignalValue );
                 return;
@@ -38,249 +38,45 @@ namespace mikoto::renderer {
         entries.push_back( info );
     }
 
-    static auto VideoBarrier( rhi::ITexture* texture, const rhi::ResourceUsage& before, bool reference ) -> rhi::TextureBarrierDescription {
-
-        return rhi::TextureBarrierDescription{}
-            .SetTexture( texture )
-            .SetBeforeLayout( before.mLayout )
-            .SetBeforeStage( before.mStages )
-            .SetBeforeAccess( before.mAccess )
-            .SetAfterLayout( reference ? rhi::TextureLayoutBits::VideoDecodeReference : rhi::TextureLayoutBits::VideoDecodeOutput )
-            .SetAfterStage( rhi::PipelineStageFlagsBits::VideoDecode )
-            .SetAfterAccess( reference ? rhi::BarrierAccessFlagsBits::VideoDecodeRead | rhi::BarrierAccessFlagsBits::VideoDecodeWrite :
-                rhi::BarrierAccessFlagsBits::VideoDecodeWrite );
-    }
-
-    FGScheduler::FGScheduler( rhi::IGpuDevice* device )
+    FGScheduler::FGScheduler( rhi::IGpuDevice *device )
         : mDevice{ device } {
         if ( !mDevice ) {
             MKT_THROW_INVALID_ARGUMENT( "Frame graph scheduler requires a GPU device." );
         }
-
-        mGraphicsQueue = mDevice->GetQueue( rhi::QueueType::eGraphics );
-        mTransferQueue = mDevice->GetQueue( rhi::QueueType::eTransfer );
-        mComputeQueue = mDevice->GetQueue( rhi::QueueType::eCompute );
-        mVideoDecodeQueue = mDevice->GetQueue( rhi::QueueType::eVideoDecode );
-        mVideoEnCodeQueue = mDevice->GetQueue( rhi::QueueType::eVideoEncode );
     }
 
-    auto FGScheduler::PushRenderCommandList( const rhi::SubmitInfo& info ) -> void {
-        auto submission{ info };
-
-        if ( mVideoReady ) {
-            submission.AddWait( mVideoFence, mVideoReady );
-            mVideoReady = 0;
-        }
-
-        PushCommandList( submission, mGraphicsQueue, rhi::QueueType::eGraphics );
-    }
-
-    auto FGScheduler::BeginVideoWork() -> void {
-        mVideoOutputs.clear();
-
-        // Once the decoder, graph and in-flight recordings release an image,
-        // this history is its sole owner and can be retired without leaking pools.
-        for ( auto entry{ mVideoUsages.begin() }; entry != mVideoUsages.end(); ) {
-            if ( entry->second.mTexture->GetRefCount() == 1 ) {
-                entry = mVideoUsages.erase( entry );
-            }
-            else {
-                ++entry;
-            }
-        }
-
-        mVideoUsed = false;
-        mReleaseRecording = false;
-    }
-
-    auto FGScheduler::HasVideoWork() const -> bool {
-        return mVideoUsed;
-    }
-
-    auto FGScheduler::UseVideoResource(
-        rhi::ICommandList* commands,
-        rhi::TextureHandle texture,
-        bool reference, bool graphicsOutput ) -> void
-    {
-        if ( !mVideoDecodeQueue || !texture ) {
-            MKT_THROW_RUNTIME_ERROR( "A video pass requires a decode queue and an image." );
-        }
-
-        // An idle video pass must not leave an unsubmitted recording behind.
-        if ( !mVideoUsed ) {
-            commands->Open( { .mScopeName = "Frame graph video decode" } );
-        }
-
-        const auto found{ mVideoUsages.find( texture.GetPtr() ) };
-        const bool hasHistory{ found != mVideoUsages.end() };
-        const rhi::ResourceUsage before{ hasHistory ? found->second.mUsage : rhi::ResourceUsage{ .mLayout = texture->GetInitialLayout() } };
-        const bool graphicsOwned{ hasHistory && before.mLayout == rhi::TextureLayoutBits::ShaderResource };
-        auto barrier{ VideoBarrier( texture.GetPtr(), before, reference ) };
-
-        // Release previous graphics readers before recycling an output on the video queue.
-        // https://docs.vulkan.org/spec/latest/chapters/synchronization.html#synchronization-queue-transfers
-        if ( graphicsOwned && mVideoDecodeQueue != mGraphicsQueue ) {
-            if ( !mGraphicsRelease ) {
-                mGraphicsRelease = mDevice->CreateCommandList( rhi::QueueType::eGraphics );
-            }
-
-            if ( !mReleaseRecording ) {
-                mGraphicsRelease->Open( { .mScopeName = "Release video images from graphics" } );
-                mReleaseRecording = true;
-            }
-
-            mGraphicsRelease->ReleaseResource( barrier, mVideoDecodeQueue );
-            commands->AcquireResource( barrier, mGraphicsQueue );
-        } else {
-            commands->SetBarrier( rhi::BarrierDescription{}.AddTexture( barrier ) );
-        }
-
-        mVideoUsages[texture.GetPtr()] = {
-            .mTexture = texture,
-            .mUsage = {
-                .mStages = barrier.mStageAfter,
-                .mAccess = barrier.mAccessAfter,
-                .mLayout = barrier.mLayoutAfter,
-            },
-        };
-        mVideoUsed = true;
-
-        if ( graphicsOutput && eastl::find( mVideoOutputs.begin(), mVideoOutputs.end(), texture ) == mVideoOutputs.end() ) {
-            mVideoOutputs.push_back( eastl::move( texture ) );
-        }
-    }
-
-    auto FGScheduler::RestoreGraphicsResources( rhi::ICommandList* graphics, rhi::ICommandList& video ) -> void {
-        // Backend decode commands can refine a DPB image's read/write role.
-        // Commit the usage actually recorded, including non-displayed references.
-        for ( auto& [image, entry]: mVideoUsages ) {
-            if ( const auto recorded{ video.GetTextureUsage( image ) } ) {
-                entry.mUsage = *recorded;
-            }
-        }
-        for ( auto texture: mVideoOutputs ) {
-            auto barrier{ rhi::TextureBarrierDescription{}
-                .SetTexture( texture.GetPtr() )
-                .SetBeforeLayout( mVideoUsages.at( texture.GetPtr() ).mUsage.mLayout )
-                .SetBeforeStage( mVideoUsages.at( texture.GetPtr() ).mUsage.mStages )
-                .SetBeforeAccess( mVideoUsages.at( texture.GetPtr() ).mUsage.mAccess )
-                .SetAfterLayout( rhi::TextureLayoutBits::ShaderResource )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::ComputeShader )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderSampledRead ) };
-
-            if ( mVideoDecodeQueue != mGraphicsQueue ) {
-                video.ReleaseResource( barrier, mGraphicsQueue );
-                graphics->AcquireResource( barrier, mVideoDecodeQueue );
-            }
-            else {
-                graphics->SetBarrier( rhi::BarrierDescription{}.AddTexture( barrier ) );
-            }
-
-            mVideoUsages.at( texture.GetPtr() ).mUsage = {
-                .mStages = barrier.mStageAfter,
-                .mAccess = barrier.mAccessAfter,
-                .mLayout = barrier.mLayoutAfter,
-            };
-        }
-    }
-
-    auto FGScheduler::PushVideoCommandList( rhi::CommandListHandle commands ) -> void {
-        if ( !mVideoUsed ) {
-            return;
-        }
-
-        if ( !mVideoFence ) {
-            mVideoFence = mDevice->CreateFence( 0 );
-        }
-
-        auto videoSubmitInfo{ rhi::SubmitInfo{}
-            .AddCommandList( eastl::move( commands ) )
-        };
-
-        if ( mReleaseRecording ) {
-            mGraphicsRelease->Close();
-            const auto released{ ++mVideoFenceValue };
-
-            PushCommandList(
-                rhi::SubmitInfo{}
-                    .AddCommandList( mGraphicsRelease )
-                    .AddSignal( mVideoFence, released ),
-                mGraphicsQueue, rhi::QueueType::eGraphics );
-
-            videoSubmitInfo.AddWait( mVideoFence, released );
-        }
-
-        mVideoReady = ++mVideoFenceValue;
-        videoSubmitInfo.AddSignal( mVideoFence, mVideoReady );
-
-        PushCommandList( videoSubmitInfo, mVideoDecodeQueue, rhi::QueueType::eVideoDecode );
-    }
-
-    auto FGScheduler::PushComputeCommandList( const rhi::SubmitInfo& info ) -> void {
-        PushCommandList( info, mComputeQueue, rhi::QueueType::eCompute );
-    }
-
-    auto FGScheduler::PushTransferCommandList( const rhi::SubmitInfo& info ) -> void {
-        PushCommandList( info, mTransferQueue, rhi::QueueType::eTransfer );
-    }
-
-    auto FGScheduler::PushCommandList( const rhi::SubmitInfo& info, rhi::IQueue* queue, rhi::QueueType type ) -> void {
+    auto FGScheduler::Push( rhi::QueueType queue, const rhi::SubmitInfo &info ) -> void {
         MKT_BEGIN_PROFILER();
-
-        if ( !queue ) {
-            MKT_THROW_INVALID_ARGUMENT( "Frame graph submission targets an unavailable queue." );
-        }
 
         if ( info.mCommands.empty() && info.mWaits.empty() && info.mSignals.empty() ) {
             return;
         }
 
-        Submission submission{ .mQueue = queue, .mQueueType = type };
-        ankerl::unordered_dense::set<const rhi::ICommandList*> commands{};
+        Submission submission{
+            .mQueueType = queue,
+            .mQueue = mDevice->GetQueue( queue ),
+        };
 
-        for ( const auto& command: info.mCommands ) {
-            if ( !command || command->GetOwningDevice() != mDevice ||
-                 mDevice->GetQueue( command->GetQueueType() ) != queue ) {
-                MKT_THROW_INVALID_ARGUMENT( "Frame graph command list must belong to the target device and queue." );
-            }
+        submission.mInfo.mCommands = info.mCommands;
 
-            if ( !commands.insert( command.GetPtr() ).second ) {
-                MKT_THROW_INVALID_ARGUMENT( "Frame graph submission contains the same command list twice." );
-            }
-
-            submission.mInfo.mCommands.push_back( command );
-        }
-
-        for ( const auto& wait: info.mWaits ) {
-            if ( !wait.mSignalFence || wait.mSignalFence->GetOwningDevice() != mDevice ) {
-                MKT_THROW_INVALID_ARGUMENT( "Frame graph wait requires a fence from the target device." );
-            }
-
+        for ( const auto &wait: info.mWaits ) {
             AddFenceValue( submission.mInfo.mWaits, wait );
         }
 
-        for ( const auto& signal: info.mSignals ) {
-            if ( !signal.mSignalFence || signal.mSignalFence->GetOwningDevice() != mDevice ) {
-                MKT_THROW_INVALID_ARGUMENT( "Frame graph signal requires a fence from the target device." );
-            }
-
+        for ( const auto &signal: info.mSignals ) {
             AddFenceValue( submission.mInfo.mSignals, signal );
         }
 
-        for ( const auto& signal: submission.mInfo.mSignals ) {
-            for ( const auto& wait: submission.mInfo.mWaits ) {
-                if ( signal.mSignalFence == wait.mSignalFence && signal.mSignalValue <= wait.mSignalValue ) {
-                    MKT_THROW_INVALID_ARGUMENT( "A submission must signal a value greater than its wait on the same fence." );
-                }
-            }
-        }
+        Validate( submission );
 
         const std::lock_guard lock{ mMutex };
 
-        for ( const auto& pending: mSubmissions ) {
-            for ( const auto& command: pending.mInfo.mCommands ) {
-                if ( commands.contains( command.GetPtr() ) ) {
-                    MKT_THROW_INVALID_ARGUMENT( "A command list cannot be queued for execution more than once." );
+        for ( const auto &pending: mSubmissions ) {
+            for ( const auto &queued: pending.mInfo.mCommands ) {
+                for ( const auto &command: submission.mInfo.mCommands ) {
+                    if ( queued.GetPtr() == command.GetPtr() ) {
+                        MKT_THROW_INVALID_ARGUMENT( "A command list cannot be queued for execution more than once." );
+                    }
                 }
             }
         }
@@ -288,8 +84,51 @@ namespace mikoto::renderer {
         mSubmissions.push_back( eastl::move( submission ) );
     }
 
-    auto FGScheduler::ResolveDependencies() -> void {
+    auto FGScheduler::Validate( const Submission &submission ) const -> void {
+        if ( !submission.mQueue ) {
+            MKT_THROW_INVALID_ARGUMENT( "Frame graph submission targets an unavailable queue." );
+        }
+
+        const auto &commands{ submission.mInfo.mCommands };
+
+        for ( core::usize index{}; index < commands.size(); ++index ) {
+            const auto &command{ commands[index] };
+
+            if ( !command || command->GetOwningDevice() != mDevice || mDevice->GetQueue( command->GetQueueType() ) != submission.mQueue ) {
+                MKT_THROW_INVALID_ARGUMENT( "Frame graph command list must belong to the target device and queue." );
+            }
+
+            for ( core::usize previous{}; previous < index; ++previous ) {
+                if ( commands[previous].GetPtr() == command.GetPtr() ) {
+                    MKT_THROW_INVALID_ARGUMENT( "Frame graph submission contains the same command list twice." );
+                }
+            }
+        }
+
+        const auto checkFence{ [this]( const rhi::SignalInfo &info, core::cstr message ) {
+            if ( !info.mSignalFence || info.mSignalFence->GetOwningDevice() != mDevice ) {
+                MKT_THROW_INVALID_ARGUMENT( message );
+            }
+        } };
+
+        for ( const auto &wait: submission.mInfo.mWaits ) {
+            checkFence( wait, "Frame graph wait requires a fence from the target device." );
+        }
+
+        for ( const auto &signal: submission.mInfo.mSignals ) {
+            checkFence( signal, "Frame graph signal requires a fence from the target device." );
+
+            for ( const auto &wait: submission.mInfo.mWaits ) {
+                if ( signal.mSignalFence == wait.mSignalFence && signal.mSignalValue <= wait.mSignalValue ) {
+                    MKT_THROW_INVALID_ARGUMENT( "A submission must signal a value greater than its wait on the same fence." );
+                }
+            }
+        }
+    }
+
+    auto FGScheduler::GetExecutionOrder() -> eastl::vector<core::usize> {
         MKT_BEGIN_PROFILER();
+
         struct Signal {
             core::usize mSubmission{};
             core::u64 mValue{};
@@ -300,9 +139,10 @@ namespace mikoto::renderer {
             core::u64 mCompleted{};
             eastl::vector<Signal> mSignals{};
         };
-        
-        ankerl::unordered_dense::map<const rhi::IFence*, Fence> fences{};
-        const auto fenceState = [&]( const rhi::FenceHandle& fence ) -> Fence& {
+
+        ankerl::unordered_dense::map<const rhi::IFence *, Fence> fences{};
+
+        const auto getFence{ [&fences]( const rhi::FenceHandle &fence ) -> Fence & {
             auto [entry, inserted]{ fences.try_emplace( fence.GetPtr() ) };
 
             if ( inserted ) {
@@ -311,21 +151,23 @@ namespace mikoto::renderer {
             }
 
             return entry->second;
-        };
+        } };
 
-        eastl::vector<eastl::vector<core::usize>> successors( mSubmissions.size() );
-        eastl::vector<core::usize> inDegree( mSubmissions.size(), 0 );
-        const auto depend = [&]( core::usize producer, core::usize consumer ) {
+        const auto count{ mSubmissions.size() };
+        eastl::vector<eastl::vector<core::usize>> successors( count );
+        eastl::vector<core::usize> inDegree( count, 0 );
+
+        const auto depend{ [&]( core::usize producer, core::usize consumer ) {
             if ( producer != consumer &&
                  eastl::find( successors[producer].begin(), successors[producer].end(), consumer ) == successors[producer].end() ) {
                 successors[producer].push_back( consumer );
                 ++inDegree[consumer];
             }
-        };
+        } };
 
-        for ( core::usize index{}; index < mSubmissions.size(); ++index ) {
-            for ( const auto& signal: mSubmissions[index].mInfo.mSignals ) {
-                auto& fence{ fenceState( signal.mSignalFence ) };
+        for ( core::usize index{}; index < count; ++index ) {
+            for ( const auto &signal: mSubmissions[index].mInfo.mSignals ) {
+                auto &fence{ getFence( signal.mSignalFence ) };
 
                 if ( signal.mSignalValue <= fence.mCompleted ) {
                     MKT_THROW_INVALID_ARGUMENT( "Frame graph fence signals must increase beyond their completed value." );
@@ -335,34 +177,33 @@ namespace mikoto::renderer {
             }
         }
 
-        for ( auto& [handle, fence]: fences ) {
-            eastl::sort( fence.mSignals.begin(), fence.mSignals.end(), []( const Signal& left, const Signal& right ) {
+        // Signals of one fence happen in value order.
+        for ( auto &[handle, fence]: fences ) {
+            eastl::sort( fence.mSignals.begin(), fence.mSignals.end(), []( const Signal &left, const Signal &right ) {
                 return left.mValue < right.mValue;
             } );
 
             for ( core::usize index{ 1 }; index < fence.mSignals.size(); ++index ) {
-                const auto& previous{ fence.mSignals[index - 1] };
-                const auto& signal{ fence.mSignals[index] };
-
-                if ( previous.mValue == signal.mValue ) {
+                if ( fence.mSignals[index - 1].mValue == fence.mSignals[index].mValue ) {
                     MKT_THROW_INVALID_ARGUMENT( "Two frame graph submissions cannot signal the same fence value." );
                 }
 
-                depend( previous.mSubmission, signal.mSubmission );
+                depend( fence.mSignals[index - 1].mSubmission, fence.mSignals[index].mSubmission );
             }
         }
 
-        for ( core::usize index{}; index < mSubmissions.size(); ++index ) {
-            for ( const auto& wait: mSubmissions[index].mInfo.mWaits ) {
-                const auto& fence{ fenceState( wait.mSignalFence ) };
+        // A wait follows the first submission signaling at least its value. Waits with no
+        // pushed producer stay external.
+        for ( core::usize index{}; index < count; ++index ) {
+            for ( const auto &wait: mSubmissions[index].mInfo.mWaits ) {
+                const auto &fence{ getFence( wait.mSignalFence ) };
 
                 if ( wait.mSignalValue <= fence.mCompleted ) {
                     continue;
                 }
 
-                for ( const auto& signal: fence.mSignals ) {
+                for ( const auto &signal: fence.mSignals ) {
                     if ( signal.mValue >= wait.mSignalValue ) {
-                        // A wait preceding this submission's own signal needs an external producer.
                         depend( signal.mSubmission, index );
                         break;
                     }
@@ -370,26 +211,28 @@ namespace mikoto::renderer {
             }
         }
 
-        mExecutionOrder.clear();
-        mExecutionOrder.reserve( mSubmissions.size() );
-        eastl::vector<bool> scheduled( mSubmissions.size(), false );
+        // Kahn's sort, always taking the earliest pushed ready submission so the push
+        // order holds wherever no dependency requires another.
+        eastl::vector<core::usize> order{};
+        eastl::vector<bool> scheduled( count, false );
+        order.reserve( count );
 
-        while ( mExecutionOrder.size() < mSubmissions.size() ) {
-            core::usize next{ mSubmissions.size() };
-            // A stable choice keeps the original push order when no dependency requires reordering.
-            for ( core::usize index{}; index < mSubmissions.size(); ++index ) {
+        while ( order.size() < count ) {
+            core::usize next{ count };
+
+            for ( core::usize index{}; index < count; ++index ) {
                 if ( !scheduled[index] && inDegree[index] == 0 ) {
                     next = index;
                     break;
                 }
             }
 
-            if ( next == mSubmissions.size() ) {
+            if ( next == count ) {
                 MKT_THROW_RUNTIME_ERROR( "Frame graph submissions contain a fence dependency cycle." );
             }
 
             scheduled[next] = true;
-            mExecutionOrder.push_back( next );
+            order.push_back( next );
 
             for ( const auto successor: successors[next] ) {
                 --inDegree[successor];
@@ -397,55 +240,54 @@ namespace mikoto::renderer {
         }
 
         // Host submission order alone cannot order signals on different GPU queues.
-        // Chain increasing values of the same timeline with an actual GPU wait.
-        for ( const auto& [handle, fence]: fences ) {
+        // Chain increasing values of the same fence with an actual GPU wait.
+        for ( const auto &[handle, fence]: fences ) {
             for ( core::usize index{ 1 }; index < fence.mSignals.size(); ++index ) {
-                const auto& previous{ fence.mSignals[index - 1] };
-                const auto& signal{ fence.mSignals[index] };
+                const auto &previous{ fence.mSignals[index - 1] };
+                const auto &signal{ fence.mSignals[index] };
 
                 if ( mSubmissions[previous.mSubmission].mQueue != mSubmissions[signal.mSubmission].mQueue ) {
-                    AddFenceValue( mSubmissions[signal.mSubmission].mInfo.mWaits,
-                        rhi::SignalInfo{ previous.mValue, fence.mHandle } );
+                    AddFenceValue( mSubmissions[signal.mSubmission].mInfo.mWaits, rhi::SignalInfo{ previous.mValue, fence.mHandle } );
                 }
             }
         }
+
+        return order;
     }
 
     auto FGScheduler::Execute() -> void {
         MKT_BEGIN_PROFILER();
+
         const std::lock_guard lock{ mMutex };
 
         if ( mSubmissions.empty() ) {
             return;
         }
 
-        ResolveDependencies();
-
+        const auto order{ GetExecutionOrder() };
         core::usize enqueued{};
 
         try {
-            for ( const auto index: mExecutionOrder ) {
-                // Keep native execution on the render-context thread, including OpenGL.
-                // Separate batches preserve waits/signals even when queue roles alias.
+            for ( const auto index: order ) {
+                // Native execution stays on the render-context thread, including OpenGL.
+                // Separate batches preserve waits and signals even when queue roles alias.
                 auto info{ mSubmissions[index].mInfo };
                 RenderSystem::Get()->BatchSubmission( eastl::move( info ), mSubmissions[index].mQueueType );
                 ++enqueued;
             }
         } catch ( ... ) {
-            // Accepted batches already belong to the render context; do not enqueue them twice on retry.
+            // Accepted batches already belong to the render context; never enqueue them twice.
             for ( core::usize index{}; index < enqueued; ++index ) {
-                mSubmissions[mExecutionOrder[index]].mQueue = nullptr;
+                mSubmissions[order[index]].mQueue = nullptr;
             }
 
-            eastl::erase_if( mSubmissions, []( const Submission& submission ) {
+            eastl::erase_if( mSubmissions, []( const Submission &submission ) {
                 return !submission.mQueue;
             } );
 
-            mExecutionOrder.clear();
             throw;
         }
 
         mSubmissions.clear();
-        mExecutionOrder.clear();
     }
 }// namespace mikoto::renderer

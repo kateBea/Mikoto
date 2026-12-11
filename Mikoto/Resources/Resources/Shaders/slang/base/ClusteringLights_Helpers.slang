@@ -30,7 +30,6 @@ static const uint kClusterLightMaskBits = 32;
 static const uint kClusterLightMaskWords = ( kMaxClusteredLights + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits;
 static const uint kClusterLightStorageWords = kClusterLightMaskWords > MAX_LIGHT_CLUSTERS ? kClusterLightMaskWords : MAX_LIGHT_CLUSTERS;
 
-
 static const float LIGHT_MIN_INFLUENCE = 0.001f;
 
 // ============================================================================
@@ -90,9 +89,11 @@ struct ClusterLightIterator {
     bool mUsesGlobalList;
 };
 
+// Three modes: the global list ( no cluster ), a sparse index list of up to MAX_LIGHT_CLUSTERS
+// entries, or a dense bit mask of one bit per active light ( mPadding[0] set ).
 ClusterLightIterator GetClusterLightIterator( uint64_t address, uint clusterIndex,
     ClusterHeader cluster, uint activeLightCount, bool hasCluster = true ) {
-    ClusterLightIterator iterator = (ClusterLightIterator)0;
+    ClusterLightIterator iterator = ( ClusterLightIterator )0;
     iterator.mAddress = address;
     iterator.mClusterIndex = clusterIndex;
     iterator.mActiveLightCount = activeLightCount;
@@ -100,18 +101,24 @@ ClusterLightIterator GetClusterLightIterator( uint64_t address, uint clusterInde
     iterator.mUsesMask = hasCluster && cluster.mPadding[0] != 0;
     iterator.mEntryCount = !hasCluster ? activeLightCount : iterator.mUsesMask ?
         ( activeLightCount + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits : min( cluster.mCount, MAX_LIGHT_CLUSTERS );
+
     return iterator;
 }
 
+// Next light of the cluster. Mask mode skips empty words, then takes the lowest set bit and
+// clears it ( mask &= mask - 1 ): light = word * 32 + firstbitlow( mask ).
 bool GetNextClusterLight( inout ClusterLightIterator iterator, out uint lightIndex ) {
     lightIndex = 0;
+
     if ( !iterator.mUsesMask ) {
         if ( iterator.mNextEntry >= iterator.mEntryCount ) {
             return false;
         }
+
         lightIndex = iterator.mUsesGlobalList ? iterator.mNextEntry :
             LoadClusterLight( iterator.mAddress, iterator.mClusterIndex, iterator.mNextEntry );
         ++iterator.mNextEntry;
+
         return lightIndex < iterator.mActiveLightCount;
     }
 
@@ -122,8 +129,10 @@ bool GetNextClusterLight( inout ClusterLightIterator iterator, out uint lightInd
         iterator.mMask = LoadClusterLight( iterator.mAddress, iterator.mClusterIndex, iterator.mNextEntry );
         ++iterator.mNextEntry;
     }
+
     lightIndex = ( iterator.mNextEntry - 1 ) * kClusterLightMaskBits + uint( firstbitlow( iterator.mMask ) );
     iterator.mMask &= iterator.mMask - 1;
+
     return lightIndex < iterator.mActiveLightCount;
 }
 
@@ -131,24 +140,28 @@ bool GetNextClusterLight( inout ClusterLightIterator iterator, out uint lightInd
 // HELPERS
 // ============================================================================
 
-// Map fragment screen coordinates and view depth to the flattened cluster grid. Logarithmic
-// depth slices allocate more cluster detail near the camera.
+// Flattened cluster index of a fragment. X/Y are screen tiles from the top-left pixel; Z inverts
+// LightCullingAABBGen's logarithmic slices, which allocate more detail near the camera:
+//
+//   slice = floor( ln( -z / near ) * S / ln( far / near ) ),   index = x + y X + slice X Y
+//
+// Forward shading and debug presentation share this exact lookup, for perspective and
+// orthographic cameras alike.
 uint ComputeTileIndex( float3 viewPos, float3 gridSize, float2 planes, float4 fragCoord, float2 screenDimensions ) {
-    // Share the exact lookup between forward shading and debug presentation.
-    // X/Y use top-left render pixels; Z inverts LightCullingAABBGen's logarithmic slices.
-    // LightCullingAABBGen uses these slices for perspective and orthographic cameras alike.
     float nearZ = max( planes.x, 1e-4 );
     float farZ = max( planes.y, nearZ + 1e-4 );
     uint zTile = uint( clamp( floor( log( max( -viewPos.z, nearZ ) / nearZ ) * gridSize.z / log( farZ / nearZ ) ), 0.0,
                               gridSize.z - 1 ) );
+
     float2 tileSize = screenDimensions / gridSize.xy;
     uint xTile = uint( clamp( floor( fragCoord.x / tileSize.x ), 0.0, gridSize.x - 1 ) );
     uint yTile = uint( clamp( floor( fragCoord.y / tileSize.y ), 0.0, gridSize.y - 1 ) );
+
     return xTile + yTile * uint( gridSize.x ) + zTile * uint( gridSize.x * gridSize.y );
 }
 
+// Distance at which inverse-square intensity I / d^2 falls to the influence threshold: sqrt( I / threshold ).
 float GetPointLightRadius( float intensity ) {
-    // dist = sqrt(I / threshold)
     return sqrt( intensity / LIGHT_MIN_INFLUENCE );
 }
 
@@ -156,6 +169,7 @@ float GetLightAttenuation( float dist ) {
     return 1.0 / ( dist * dist );
 }
 
+// Blue -> green -> red ramp over 0 .. MAX_LIGHT_CLUSTERS lights.
 float3 GetHeatMapColor( uint count ) {
     float intensity = clamp( float( count ) / float( MAX_LIGHT_CLUSTERS ), 0.0, 1.0 );
 
@@ -163,17 +177,21 @@ float3 GetHeatMapColor( uint count ) {
     color.r = intensity;
     color.g = 1.0 - abs( intensity - 0.5 ) * 2.0;
     color.b = 1.0 - intensity;
+
     return color;
 }
 
+// Point where the line from start to end crosses the view plane -z = zDistance.
 float3 LineIntersectionWithZPlane( float3 startPoint, float3 endPoint, float zDistance ) {
     float3 direction = endPoint - startPoint;
     float3 normal = float3( 0.0, 0.0, -1.0 );
 
     float t = ( zDistance - dot( normal, startPoint ) ) / dot( normal, direction );
+
     return startPoint + t * direction;
 }
 
+// View-space point on the near plane under a screen pixel.
 float3 ScreenToView( float2 screenCoord, float2 screenDimensions, float4x4 viewInverseProj ) {
     float2 res = screenDimensions;
 
@@ -209,6 +227,15 @@ bool TestSphereAABBPointLight( BufferReference<LightInfo> lightPtr, uint32_t ind
     return SphereAABBIntersection( center, radius, aabbMin, aabbMax );
 }
 
+// Spot light against a cluster, in three tests that never drop a contributing light:
+//
+//   1. The range sphere around the apex.
+//   2. Wronski's tight sphere around the spherical sector: for cos >= 1/sqrt( 2 ) centred
+//      R / ( 2 cos ) along the axis with that radius, otherwise centred R cos with radius R sin.
+//   3. The cluster's bounding sphere ( centre c, radius r ) against the infinite cone: with
+//      axial a = ( c - apex ).axis and radial distance d, reject when a < -r or
+//      d cos - a sin > r.
+//
 // Cone/sphere rejection follows Wronski, also compared by Coenen:
 // https://bartwronski.com/2017/04/13/cull-that-cone/
 // https://simoncoenen.com/blog/programming/graphics/SpotlightCulling#method-3-bounding-spheres-around-aabbs-conesphere
@@ -220,6 +247,7 @@ bool TestSpotAABB( LightInfo light, ClusterHeader cluster, float4x4 view ) {
          !SphereAABBIntersection( apex, light.mRadius, cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz ) ) {
         return false;
     }
+
     float3 axis = normalize( mul( view, float4( light.mDirection.xyz, 0 ) ).xyz );
     float3 center = ( cluster.mMinPoint.xyz + cluster.mMaxPoint.xyz ) * 0.5;
     float radius = length( ( cluster.mMaxPoint.xyz - cluster.mMinPoint.xyz ) * 0.5 );
@@ -238,6 +266,7 @@ bool TestSpotAABB( LightInfo light, ClusterHeader cluster, float4x4 view ) {
     if ( !SphereAABBIntersection( apex + axis * sphereOffset, sphereRadius, cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz ) ) {
         return false;
     }
+
     // Bounding sphere against the infinite cone and its forward half-space.
     // The preceding finite-range sphere test limits the cone without false negatives.
     return axial >= -radius && radial * cosine - axial * sine <= radius;

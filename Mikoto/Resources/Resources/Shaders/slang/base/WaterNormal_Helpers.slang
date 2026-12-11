@@ -26,33 +26,43 @@ struct WaterGradientSample {
     float4 mMoments;
 };
 
+// The camera sees the underside when the screen-derivative normal, turned towards the
+// viewer, points against the water's up axis.
 bool IsWaterUnderside( float3 worldDx, float3 worldDy, float3 up, float3 view ) {
     float3 geometricNormal = cross( worldDx, worldDy );
     geometricNormal *= dot( geometricNormal, view ) < 0 ? -1.0 : 1.0;
+
     return dot( geometricNormal, up ) < 0;
 }
 
+// Keep a detail normal in the visible hemisphere without changing which medium the camera
+// occupies: n' = n - 2 min( n.v, 0 ) v reflects only its negative view component.
 float3 GetWaterFacingNormal( float3 normal, float3 view, bool underside ) {
     normal *= underside ? -1.0 : 1.0;
-    // Keep a detail normal in the visible hemisphere without changing which
-    // medium the camera occupies. Reflect only its negative view component.
+
     return normal - 2 * min( dot( normal, view ), 0.0 ) * view;
 }
 
+// Bilinear, wrapping fetch of one gradient mip level. FFT level zero samples integer grid
+// points; each 2x2 reduction shifts the centre by half a source cell, so mip r of N samples at
+//
+//   x = frac( uv ) r - 0.5 ( 1 - r / N )
+//
+// which keeps waves from sliding sideways while crossing a fractional LOD boundary.
 WaterGradientSample GetWaterFftGradientLevel( Pointer field, uint patchOffset, float2 uv, uint level ) {
     uint resolution = kWaterFftResolution >> level;
     uint mask = resolution - 1;
-    // FFT level zero samples integer grid points. A 2x2 reduction shifts the
-    // centre by half a source cell; account for this at every mip to avoid
-    // waves sliding sideways while crossing a fractional LOD boundary.
+
     float centreShift = .5 * ( 1 - float( resolution ) / kWaterFftResolution );
     float2 samplePosition = frac( uv ) * resolution - centreShift;
     uint2 lower = uint2( int2( floor( samplePosition ) ) ) & mask;
     uint2 upper = ( lower + 1 ) & mask;
     float2 blend = frac( samplePosition );
+
     uint offset = GetWaterFftGradientPatchOffset( patchOffset ) +
         GetWaterFftGradientMipOffset( level ) * kWaterFftGradientComponents;
     BufferReference<float4> values = ( BufferReference<float4> )field;
+
     WaterGradientSample result;
     for ( uint component = 0; component < kWaterFftGradientComponents; ++component ) {
         float4 a = values[offset + ( lower.y * resolution + lower.x ) * kWaterFftGradientComponents + component];
@@ -70,9 +80,18 @@ WaterGradientSample GetWaterFftGradientLevel( Pointer field, uint patchOffset, f
             result.mMoments = filtered;
         }
     }
+
     return result;
 }
 
+// Filtered tangents and unresolved slope variance of one FFT cascade over the pixel footprint.
+// A small anisotropic trilinear filter takes up to four taps along the footprint's major axis,
+// at LOD = log2( max( minor, major / 4 ) texels ). From the filtered first and second slope
+// moments:
+//
+//   var_x = E[ s_x^2 ] - E[ s_x ]^2,   var_z likewise,   cov = E[ s_x s_z ] - E[ s_x ] E[ s_z ]
+//
+// with cov clamped to sqrt( var_x var_z ) so the 2x2 covariance stays positive semidefinite.
 void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, float2 rest,
     float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float3 slopeVariance ) {
     float dxLength = length( restDx );
@@ -110,6 +129,7 @@ void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, floa
 
     tangentX = filteredX.xyz;
     tangentZ = filteredZ.xyz;
+
     float2 meanSlope = float2( filteredX.y, filteredZ.y );
     float2 diagonal = max( float2( filteredX.w, filteredZ.w ) - meanSlope * meanSlope, 0.0 );
     float covariance = mixedMoment - meanSlope.x * meanSlope.y;
@@ -117,11 +137,14 @@ void GetWaterFftCascadeNormalTangents( WaterSurface surface, Pointer field, floa
     slopeVariance = float3( diagonal, clamp( covariance, -bound, bound ) );
 }
 
+// Sum of all FFT cascades. Tangents add their perturbations from the flat ( 1, 0, 0 ) and
+// ( 0, 0, 1 ); slope variances add directly.
 void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest,
     float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float3 slopeVariance ) {
     tangentX = float3( 1, 0, 0 );
     tangentZ = float3( 0, 0, 1 );
     slopeVariance = 0;
+
     for ( uint cascade = 0; cascade < uint( surface.mFft.w ); ++cascade ) {
         WaterSurface band = surface;
         band.mFft.x = surface.mFft[cascade];
@@ -138,30 +161,42 @@ void GetWaterFftNormalTangents( WaterSurface surface, Pointer field, float2 rest
     }
 }
 
+// Analytic tangents of a sum of sine (or Gerstner) waves. For direction D, amplitude A,
+// angular frequency w and phase phi, the height slope is
+//
+//   ds = A w cos( w D.p + phi ) D
+//
+// Each wave fades out by v = 1 - smoothstep( 0.25, 0.5, cycles per pixel ) before it aliases
+// (GPU Gems ch. 1, applied to the pixel footprint), and its removed energy moves into the
+// slope variance: 0.5 ( A w )^2 ( 1 - v^2 ) ( D_x^2, D_z^2, D_x D_z ), the mean of cos^2 being 1/2.
+// Gerstner waves (mode 1) also compress horizontally by Q w sin( w D.p + phi ) D.
+// https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models
 void GetWaterWaveNormalTangents( WaterSurface surface, Pointer waveAddress, float2 rest,
     float2 restDx, float2 restDy, out float3 tangentX, out float3 tangentZ, out float3 slopeVariance ) {
     tangentX = float3( 1, 0, 0 );
     tangentZ = float3( 0, 0, 1 );
     slopeVariance = 0;
+
     BufferReference<WaterWave> waves = ( BufferReference<WaterWave> )waveAddress;
     for ( uint index = 0; index < surface.mSimulation.y; ++index ) {
         WaterWave wave = waves[surface.mSimulation.x + index];
         float2 direction = wave.mDirectionAmplitudeFrequency.xy;
         float frequency = wave.mDirectionAmplitudeFrequency.w;
         float slopeAmplitude = wave.mDirectionAmplitudeFrequency.z * frequency;
+
         float cyclesPerPixel = frequency * max( abs( dot( direction, restDx ) ), abs( dot( direction, restDy ) ) ) / kWaterFftTau;
-        // Apply the wavelength-relative attenuation described in GPU Gems to
-        // the pixel footprint. Long waves survive after fine ripples alias.
-        // https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models
         float visible = 1 - smoothstep( kWaterWaveFilterStartCycles, kWaterWaveFilterEndCycles, cyclesPerPixel );
+
         float sine;
         float cosine;
         sincos( frequency * dot( direction, rest ) + wave.mPhaseHorizontal.x, sine, cosine );
+
         float slope = slopeAmplitude * cosine * visible;
         tangentX.y += direction.x * slope;
         tangentZ.y += direction.y * slope;
         slopeVariance += .5 * slopeAmplitude * slopeAmplitude * ( 1 - visible * visible ) *
             float3( direction * direction, direction.x * direction.y );
+
         if ( surface.mSimulation.z == 1 ) {
             float compression = wave.mPhaseHorizontal.y * frequency * sine * visible;
             tangentX.xz -= compression * direction.x * direction;

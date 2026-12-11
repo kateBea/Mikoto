@@ -33,9 +33,14 @@ struct ColorGradientSettings {
     uint4 mOptions;
 };
 
+// Colour at a coordinate. The coordinate is normalized to the authored range,
+// u = ( x - lo ) / ( hi - lo ), then repeated ( frac ) or clamped. Stops are walked in order,
+// each lerping towards its colour by saturate( ( u - p_prev ) / ( p - p_prev ) ); coincident
+// stops make a hard step.
 float4 EvaluateColorGradient( ColorGradientSettings gradient, float coordinate ) {
     float value = ( coordinate - gradient.mRange.x ) / max( gradient.mRange.y - gradient.mRange.x, 0.0001 );
     value = gradient.mOptions.w != 0 ? frac( value ) : saturate( value );
+
     float4 color = gradient.mColors[0];
     for ( uint stop = 1; stop < gradient.mOptions.z; ++stop ) {
         float previous = gradient.mPositions[( stop - 1 ) / 4][( stop - 1 ) % 4];
@@ -43,9 +48,11 @@ float4 EvaluateColorGradient( ColorGradientSettings gradient, float coordinate )
         float weight = position == previous ? ( value >= position ? 1.0 : 0.0 ) : saturate( ( value - previous ) / ( position - previous ) );
         color = lerp( color, gradient.mColors[stop], weight );
     }
+
     return color;
 }
 
+// The input the gradient is driven by, selected by mOptions.y ( kGradient* ).
 float GetColorGradientCoordinate( ColorGradientSettings gradient, float2 uv, float3 worldPosition,
     float lifetime, float density, float depth, float luminance ) {
     switch ( gradient.mOptions.y ) {
@@ -79,10 +86,12 @@ float GetColorGradientCoordinate( ColorGradientSettings gradient, float2 uv, flo
     }
 }
 
+// Multiplicative tint, blended in by the strength mRange.z.
 float4 ApplyColorGradient( float4 color, ColorGradientSettings gradient, float coordinate ) {
     if ( gradient.mOptions.x == 0 ) {
         return color;
     }
+
     return lerp( color, color * EvaluateColorGradient( gradient, coordinate ), gradient.mRange.z );
 }
 

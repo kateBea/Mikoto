@@ -21,6 +21,7 @@
 
 #include <Assets/Asset.hh>
 #include <Assets/AssetTexture.hh>
+#include <Assets/Heightmap.hh>
 #include <Assets/Image.hh>
 
 #include <Core/Core.hh>
@@ -151,19 +152,8 @@ namespace mikoto::renderer {
     /** Immutable image shared by scene copies, terrain sampling and its preview.
      * Red supplies height: LDR is linear [0, 1]; HDR retains its float values.
      * Image row zero maps to the terrain's minimum local Z. */
-    struct TerrainHeightmap {
-        explicit TerrainHeightmap( asset::ImageHandle image );
-
-        core::u32 mWidth{};
-        core::u32 mHeight{};
-        asset::ImageHandle mImage{};
-
-        MKT_NODISCARD auto Sample( core::float2 uv ) const -> core::f32;
-    };
-
     MKT_NODISCARD auto TerrainAutomaticWeights( core::f32 height, core::f32 normalY, const TerrainSurfaceSettings &surface ) -> core::float4;
-    MKT_NODISCARD auto CreateTerrainHeightmap( core::u32 width, core::u32 height, const eastl::vector<core::f32> &heights ) -> eastl::shared_ptr<const TerrainHeightmap>;
-    MKT_NODISCARD auto IntersectTerrain( const WorldDescription &world, const eastl::shared_ptr<const TerrainHeightmap> &heights, core::float3 origin, core::float3 direction, core::float3 &position ) -> bool;
+    MKT_NODISCARD auto IntersectTerrain( const WorldDescription &world, const eastl::shared_ptr<const asset::Heightmap> &heights, core::float3 origin, core::float3 direction, core::float3 &position ) -> bool;
 
     /** A generation request owns its immutable settings and eventual image.
      * Readback completes on the render thread. Holding this request in the callback
@@ -178,12 +168,12 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
         MKT_NODISCARD auto GetSettings() const -> TerrainNoiseSettings;
-        MKT_NODISCARD auto GetHeightmap() const -> eastl::shared_ptr<const TerrainHeightmap>;
+        MKT_NODISCARD auto GetHeightmap() const -> eastl::shared_ptr<const asset::Heightmap>;
 
     private:
         eastl::string mError{};
         TerrainNoiseSettings mSettings{};
-        eastl::shared_ptr<const TerrainHeightmap> mHeightmap{};
+        eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
     };
 
 }// namespace mikoto::renderer

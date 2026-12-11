@@ -12,19 +12,32 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Evaluate background radiance from atmosphere or the environment map. World-to-planet
-// conversion and direction mapping match the scene environment settings.
+// Background radiance for rays that leave the scene, from (in priority order)
+// the physical atmosphere, six environment faces or an equirectangular panorama.
+// Direction mappings match the raster sky so both paths see the same sky.
 
 #pragma once
-
-// Sample the scene atmosphere, environment faces or panorama in world space.
 
 bool HasAtmosphere() {
     return GetViewEffects().mControl.x != 0.0;
 }
+
+// Camera position in planet space, clamped above the ground sphere.
 float3 GetAtmosphereWorldOrigin( AtmosphereData a, float3 world ) {
     return AtmosClampGround( a, AtmosPlanetPosition( a, world ) );
 }
+
+// Radiance arriving along -direction.
+//
+// Atmosphere: the sky-view LUT, plus (primary rays only) the sun disk as a
+// uniform-radiance disk of angular radius a, L_sun = E_sun / ( pi sin^2( a ) ),
+// attenuated by the transmittance towards the sun. Secondary rays omit the disk
+// because the sun is sampled explicitly as a directional light.
+//
+// Faces: the dominant axis picks the face and the other two components divided
+// by it give the face uv in [-1, 1] (inverse of the raster cube directions).
+//
+// Panorama: u = atan2( z, x ) / 2 pi + 1/2, v = acos( y ) / pi.
 float3 EvaluateEnvironmentRadiance( float3 direction, bool isPrimaryCameraRay = false ) {
     if ( HasAtmosphere() ) {
         AtmosphereData a = Atmosphere();

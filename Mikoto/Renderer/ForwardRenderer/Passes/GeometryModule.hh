@@ -1,0 +1,380 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_GEOMETRY_MODULE_HH
+#define MIKOTO_RENDERER_FORWARD_RENDERER_GEOMETRY_MODULE_HH
+
+#include <EASTL/array.h>
+#include <EASTL/functional.h>
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+#include <EASTL/vector.h>
+
+#include <Core/Blackboard.hh>
+#include <Core/Core.hh>
+#include <Core/ReferenceCounted.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/GeometryTypes.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
+#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
+
+#include <Scene/Camera.hh>
+#include <Scene/World.hh>
+
+namespace mikoto::renderer {
+
+    class WorldRenderState;
+
+    /** Scene tables every geometry pass reads. World storage is imported; the material
+     * table and the scene record belong to the view (descriptors are graph-local). */
+    struct GeometrySceneInfo {
+        FGBufferHandle mSceneBuffer{};// GeometrySceneRecord
+        FGBufferHandle mAttributeBuffer{};
+        FGBufferHandle mIndexBuffer{};
+        FGBufferHandle mMeshletBuffer{};// only with mesh shaders
+        FGBufferHandle mMeshBuffer{};
+        FGBufferHandle mShadowLodBuffer{};
+        FGBufferHandle mInstanceBuffer{};
+        FGBufferHandle mTransformBuffer{};
+        FGBufferHandle mMaterialBuffer{};
+        FGBufferHandle mMaterialDeformBuffer{};
+        FGBufferHandle mSubsurfaceBuffer{};
+        FGBufferHandle mPaletteBuffer{};
+        FGBufferHandle mDeformationBuffer{};
+        FGBufferHandle mWindBuffer{};
+        FGBufferHandle mWindListBuffer{};
+        FGBufferHandle mCameraDrawBuffer{};
+        FGBufferHandle mLightDrawBuffer{};
+
+        FGSamplerHandle mBasicSampler{};
+        FGSamplerHandle mMaterialSampler{};
+
+        bool mUseMeshShaders{};// opaque and mask camera draws use task + mesh shaders
+
+        // Refreshed every frame before any consumer records.
+        GeometryDrawTable const *mCameraDraws{};
+        GeometryDrawTable const *mLightDraws{};
+        core::u32 mInstanceSlotCount{};
+        core::u32 mCoverageInstanceCount{};// mask + blend instances; zero skips coverage pipelines
+        bool mHasStylizedContours{};
+        bool mMeshesVisible{ true };
+    };
+
+    /** One culled stream of the camera view. */
+    enum class GeometryStream : core::u32 {
+        eFinal,   // every visible instance: shading, picking, debug views
+        eSeed,    // occlusion: last frame's visible set, drawn into the first depth
+        eRecovery,// occlusion: visible now but absent from the seed
+        eCount
+    };
+    inline constexpr core::u32 kGeometryStreamCount{ core::as<core::u32>( GeometryStream::eCount ) };
+
+    /** Indirect draws and instances of one stream. Commands hold the working area
+     * ( one per camera draw ) followed by the output area, where each class starts at
+     * its table offset: compacted when counts are available, blend in view order. */
+    struct GeometryDrawList {
+        FGBufferHandle mCommands{};
+        FGBufferHandle mInstances{};// slot per drawn instance
+        FGBufferHandle mCounts{};   // u32 per class: drawn commands ( count path ) and meshlet jobs
+        FGBufferHandle mJobs{};     // mesh path, per class: GeometryJobHeader ( task arguments ), then jobs
+    };
+
+    struct GeometryViewInfo {
+        eastl::array<GeometryDrawList, kGeometryStreamCount> mStreams{};
+        FGBufferHandle mCullView{};  // GeometryCullView
+        FGBufferHandle mBlendOrder{};// camera draw index per blend rank
+        FGBufferHandle mHistory{};   // u32 visibility bit per instance slot ( occlusion )
+        FGBufferHandle mHiZFrame{};  // GeometryHiZFrame
+        eastl::array<FGTextureHandle, kGeometryHiZMaxLevels> mHiZLevels{};
+        core::u32 mHiZLevelCount{};
+        core::u32 mJobCapacity{};    // meshlet jobs per class region
+        bool mOcclusion{};
+        bool mIndirectCount{};
+    };
+
+    /** Shader prefix of every geometry draw: the scene record and the stream's instance list. */
+    struct GeometryDrawAddresses {
+        core::u64 mScene{};
+        core::u64 mInstances{};  // vertex path: slot per drawn instance
+        core::u64 mJobs{};       // mesh path: class regions ( GeometryJobHeader, then jobs )
+        core::u32 mJobCapacity{};
+
+        /** The push-constant instance pointer of a class: list base, or its job region on the mesh path. */
+        MKT_NODISCARD auto GetInstances( GeometryClass geometryClass, bool meshPath ) const -> core::u64;
+    };
+
+    // ------------------------------------------------------------------------------------
+    // Consumer helpers: declare what a geometry draw reads, then record it.
+    // ------------------------------------------------------------------------------------
+
+    /** Declares every scene table a geometry shader may read at @p stage. */
+    auto UseGeometryScene( FGTask &task, const GeometrySceneInfo &scene, FGPipelineStage stage ) -> void;
+    /** Declares a stream's indirect arguments, counts and instance list ( and meshlet jobs ). */
+    auto UseGeometryStream( FGTask &task, const GeometrySceneInfo &scene, const GeometryViewInfo &view, GeometryStream stream, FGPipelineStage stage ) -> void;
+
+    MKT_NODISCARD auto GetGeometryAddresses( RasterContext &context, const GeometrySceneInfo &scene,
+        const GeometryViewInfo &view, GeometryStream stream ) -> GeometryDrawAddresses;
+
+    /** Whether @p geometryClass of the camera streams draws through task and mesh shaders. */
+    MKT_NODISCARD auto IsGeometryMeshPath( const GeometrySceneInfo &scene, GeometryClass geometryClass ) -> bool;
+
+    /** Records the indexed draws of one class. Push constants must already be set. */
+    auto DrawGeometryStream( RasterContext &context, const GeometrySceneInfo &scene, const GeometryViewInfo &view,
+        GeometryStream stream, GeometryClass geometryClass ) -> void;
+    /** Records the task-shader dispatch of one class ( mesh path ). Push constants must already be set. */
+    auto DispatchGeometryStream( RasterContext &context, const GeometryViewInfo &view, GeometryStream stream, GeometryClass geometryClass ) -> void;
+
+    /** The two pipelines of one geometry pass. */
+    struct GeometryPipelines {
+        FGPipelineHandle mVertex{};// indexed draws: blend always, every class without mesh shaders
+        FGPipelineHandle mMesh{};  // GeometryTask_Amp + mesh shader; null without mesh shaders
+    };
+
+    /** Builds a pass's pipelines from @p base, which holds the fixed state and the fragment stage:
+     * the vertex path always, the task + mesh path when the scene draws through mesh shaders. */
+    MKT_NODISCARD auto CreateGeometryPipelines( FrameGraph &graph, const GeometrySceneInfo &scene, const char *name,
+        const FGPipelineDescription &base, const char *vertexShader, const char *meshShader ) -> GeometryPipelines;
+
+    /** Declares the scene tables and one stream for a raster pass, on whichever paths it uses. */
+    auto UseGeometryDraws( FGTask &task, const GeometrySceneInfo &scene, const GeometryViewInfo &view, GeometryStream stream ) -> void;
+
+    /** Whether a class of the camera table has any draw this frame. */
+    MKT_NODISCARD auto HasGeometryClass( const GeometrySceneInfo &scene, GeometryClass geometryClass ) -> bool;
+
+    /** Records one class of a stream. @p parameters starts with the geometry prefix
+     * { u64 mScene; u64 mInstances; }, filled here; the class's pipeline is bound here too.
+     *
+     * A pass without a mesh pipeline draws every class on the vertex path. Only the final
+     * stream keeps vertex lists for mesh-path classes, so vertex-only passes draw eFinal. */
+    template<typename Parameters>
+    auto RecordGeometryClass( RasterContext &context, const GeometrySceneInfo &scene, const GeometryViewInfo &view,
+        const GeometryDrawAddresses &addresses, GeometryStream stream, GeometryClass geometryClass,
+        const GeometryPipelines &pipelines, Parameters &parameters ) -> void {
+        if ( !HasGeometryClass( scene, geometryClass ) ) {
+            return;
+        }
+
+        const bool meshPath{ IsGeometryMeshPath( scene, geometryClass ) && pipelines.mMesh.mHandle };
+        parameters.mScene = addresses.mScene;
+        parameters.mInstances = addresses.GetInstances( geometryClass, meshPath );
+
+        context.Bind( meshPath ? pipelines.mMesh : pipelines.mVertex );
+        context.SetParameters( parameters );
+
+        if ( meshPath ) {
+            DispatchGeometryStream( context, view, stream, geometryClass );
+        }
+        else {
+            DrawGeometryStream( context, scene, view, stream, geometryClass );
+        }
+    }
+
+    /** A view culled against the frustum of @p viewProjection ( kGeometryCullFrustumBit is added ),
+     * and against @p clipPlane when given: geometry where dot( plane, p ) < 0 is dropped. */
+    MKT_NODISCARD auto MakeGeometryCullView( const core::float4x4 &viewProjection, core::u32 flags = 0,
+        const core::float4 *clipPlane = nullptr ) -> GeometryCullView;
+
+    /** Which draw table a view batch culls. */
+    enum class GeometryDrawSet : core::u32 {
+        eLight, // light paths ( static / cached / general ): shadows and light captures
+        eCamera,// classes ( opaque / mask / blend ), vertex path: clip-plane captures
+    };
+
+    /** Light, capture and reflection views, culled on the GPU in one dispatch per batch.
+     *
+     * Each view gets its own copy of the draw table and instance list. Light batches: static opaque
+     * instances pick a shadow LOD per view; positions come straight from the arena
+     * ( kGeometryStaticPositionStride ) or the deformation cache ( kGeometryCachedPositionStride )
+     * through the draw's vertexOffset.
+     */
+    class GeometryViewBatch {
+    public:
+        /** Registers the batch's lists and its reset, cull and finalize passes.
+         * @param after Written by the pass that prepares the views; the upload follows it. */
+        auto Register( FrameGraph &graph, eastl::string_view name, core::u32 maxViews,
+            GeometryDrawSet set = GeometryDrawSet::eLight, FGBufferHandle after = {} ) -> void;
+        /** Fills this frame's views at upload time, after CPU frame preparation. */
+        using ViewSource = eastl::function<void( eastl::vector<GeometryCullView> & )>;
+
+        /** Sets this frame's views ( at most the registered maximum ). */
+        auto SetViews( eastl::span<const GeometryCullView> views ) -> void;
+        /** Replaces SetViews: @p source runs at the start of every upload. */
+        auto SetViewSource( ViewSource source ) -> void;
+
+        auto Use( FGTask &task, FGPipelineStage stage ) const -> void;
+        MKT_NODISCARD auto GetInstanceList( RasterContext &context, core::u32 view ) const -> core::u64;
+        /** Records one light path of one view ( light batches ). Push constants must already be set. */
+        auto Draw( RasterContext &context, const GeometrySceneInfo &scene, core::u32 view, GeometryLightPath path ) const -> void;
+        /** Records one class of one view ( camera batches ). Push constants must already be set. */
+        auto Draw( RasterContext &context, const GeometrySceneInfo &scene, core::u32 view, GeometryClass geometryClass ) const -> void;
+
+        MKT_NODISCARD auto GetViewCount() const -> core::u32;
+        MKT_NODISCARD auto GetCommands() const -> FGBufferHandle;
+
+    private:
+        MKT_NODISCARD auto GetDrawBuffer( const GeometrySceneInfo &scene ) const -> FGBufferHandle;
+        auto DrawSegment( RasterContext &context, const GeometrySceneInfo &scene, core::u32 view, core::usize segment ) const -> void;
+
+        eastl::string mName{};
+        GeometryDrawSet mSet{};
+        ViewSource mSource{};
+        eastl::vector<GeometryCullView> mViews{};
+        core::u32 mMaxViews{};
+        FGBufferHandle mViewBuffer{};
+        FGBufferHandle mCommands{};
+        FGBufferHandle mInstances{};
+        FGBufferHandle mCounts{};
+        core::u32 mDrawCount{};       // light draws per view this frame
+        core::u32 mInstanceCapacity{};// instances per view this frame
+        eastl::array<core::u32, 4> mFirstDraw{};
+        bool mIndirectCount{};
+    };
+
+    struct GeometryStatistics {
+        core::u32 mInstances{};
+        core::u32 mMeshes{};
+        core::u32 mMaterials{};
+        core::u32 mCameraDraws{};
+        core::u32 mLightDraws{};
+        core::u32 mDeformationJobs{};
+        core::u32 mWindInstances{};
+    };
+
+    /** Per-view geometry: binds the world's scene geometry into this view's graph, resolves
+     * material descriptors, culls the camera ( frustum, two-phase Hi-Z occlusion ) and
+     * publishes GeometrySceneInfo / GeometryViewInfo for every geometry consumer.
+     *
+     * Registration order: RegisterScene, RegisterCameraCulling, then after the seed depth
+     * RegisterOcclusionCulling. The recovery depth pass belongs to the depth prepass.
+     */
+    class GeometryModule final {
+    public:
+        GeometryModule();
+        ~GeometryModule();
+
+        auto RegisterScene( FrameGraph &graph ) -> void;
+
+        /** Runs the world's own graph ( phase 12 ): prepare before this view's preparation,
+         * execute before this view's graph. The first view in a frame does the work.
+         */
+        auto PrepareWorldGraph( core::u64 frame ) -> void;
+        auto ExecuteWorldGraph( core::u64 frame ) -> void;
+        auto RegisterCameraCulling( FrameGraph &graph ) -> void;
+        /** After the seed depth: Hi-Z, final cull and stream finalization ( occlusion only ). */
+        auto RegisterOcclusionCulling( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
+
+        auto SetScene( const scene::World *scene ) -> void;
+        auto SetCamera( const scene::Camera *camera ) -> void;
+        auto SetCullingDebugCamera( const scene::Camera *camera ) -> void;
+        auto SetFrustumCullingEnabled( bool enabled ) -> void;
+        auto SetOcclusionCullingEnabled( bool enabled ) -> void;
+        auto SetMeshesVisible( bool visible ) -> void;
+        auto SetFoliageWindEnabled( bool enabled ) -> void;
+        auto SetMeshShadersAllowed( bool allowed ) -> void;
+        auto SetAccelerationBuildInputEnabled( bool enabled ) -> void;
+
+        /** World extraction and table sizing, once per frame before execution. */
+        auto PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
+
+        MKT_NODISCARD auto IsOcclusionCullingEnabled() const -> bool;
+        MKT_NODISCARD auto HasStylizedContours() const -> bool;
+        MKT_NODISCARD auto GetStatistics() const -> GeometryStatistics;
+        MKT_NODISCARD auto GetSharedMaterialCount() const -> core::usize;
+        /** Changes with any instance, transform, material or deformation edit ( shadow caching ). */
+        MKT_NODISCARD auto GetContentRevision() const -> core::u64;
+
+        /** Arena range of a resident mesh, for ray tracing. */
+        MKT_NODISCARD auto FindMeshAllocation( const MeshRenderData *mesh ) const -> const GeometryMeshAllocation *;
+        MKT_NODISCARD auto GetGeometryLayoutRevision() const -> core::u64;
+
+        /** Instance slot of @p entity in the world geometry, or kGeometryInvalidIndex. */
+        MKT_NODISCARD auto FindInstanceSlot( entt::entity entity ) const -> core::u32;
+        /** The slot's object-to-world transform, exactly as geometry shaders read it. */
+        MKT_NODISCARD auto GetInstanceTransform( core::u32 slot ) const -> core::float4x4;
+        /** Changes whenever the slot's deformation cache output ( skinning, displacement ) changes; zero if it has none. */
+        MKT_NODISCARD auto GetDeformationRevision( core::u32 slot ) const -> core::u64;
+
+        /** Highlighted instances as single-instance draws ( outline ); slots go to @p instances. */
+        auto AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands, eastl::vector<core::u32> &instances ) const -> void;
+
+    private:
+        auto RegisterSceneImports( FrameGraph &graph ) -> void;
+        auto RegisterSceneUpload( FrameGraph &graph ) -> void;
+        auto RegisterDeformation( FrameGraph &graph ) -> void;
+        auto RegisterViewLists( FrameGraph &graph ) -> void;
+        auto RegisterCull( FrameGraph &graph, eastl::string_view name, GeometryStream stream, bool finalCull ) -> void;
+        auto RegisterFinalize( FrameGraph &graph, GeometryStream stream ) -> void;
+        auto RegisterHiZ( FrameGraph &graph, core::uint2 size ) -> void;
+
+        auto ResolveMaterials( TransferContext &context, const GeometrySceneInfo &info ) -> void;
+        auto PrepareView( TransferContext &context, core::Blackboard &blackboard ) -> void;
+        auto PrepareStreams( TransferContext &context, core::Blackboard &blackboard ) -> void;
+        auto SortBlendDraws() -> void;
+        MKT_NODISCARD auto BuildCullView( bool occlusion ) const -> GeometryCullView;
+        MKT_NODISCARD auto PushTexture( TransferContext &context, const rhi::TextureHandle &texture ) -> core::i32;
+
+        core::Ref<WorldRenderState> mWorldState{};
+        GeometryWorld *mWorld{};
+        const scene::World *mScene{};
+        const scene::Camera *mCamera{};
+        const scene::Camera *mCullingDebugCamera{};
+
+        SheenModule mSheenModule{};
+        FGTextureHandle mSheenAlbedo{};
+
+        // View material table: world parameters plus this graph's descriptors.
+        eastl::vector<MeshMaterialInfo> mMaterials{};
+        eastl::vector<core::u32> mDirtyMaterials{};
+        eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
+        MaterialGraphPayload mGraphPayload{};
+        ankerl::unordered_dense::map<const rhi::ITexture *, core::i32> mFrameTextures{};
+        core::u64 mResidencyRevision{ ~core::u64{} };
+        core::u64 mMaterialContentRevision{};
+        core::u64 mMaterialAddress{};
+        bool mHasStylizedContours{};
+
+        // Self-capture: a capture's own material samples its output, so this view substitutes it.
+        ankerl::unordered_dense::map<core::u32, material::MaterialHandle> mCaptureMaterials{};
+
+        // Blend draws in back-to-front order for this camera.
+        eastl::vector<core::u32> mBlendOrder{};
+        eastl::vector<core::u64> mBlendKeys{};
+
+        core::u64 mSeenMembershipRevision{ ~core::u64{} };
+        core::u64 mHistoryRevision{ ~core::u64{} };
+
+        bool mFrustumCullingEnabled{ true };
+        bool mOcclusionCullingEnabled{};
+        bool mOcclusionHistoryValid{};
+        bool mMeshesVisible{ true };
+        bool mFoliageWindEnabled{ true };
+        bool mMeshShadersAllowed{ true };
+        bool mAccelerationBuildInput{};
+        bool mIndirectCount{};
+        bool mUseMeshShaders{};
+
+        FGPipelineHandle mWindPipeline{};
+        FGPipelineHandle mDeformPipeline{};
+        FGPipelineHandle mResetPipeline{};
+        FGPipelineHandle mCullPipeline{};
+        FGPipelineHandle mFinalizePipeline{};
+        FGPipelineHandle mHiZPipeline{};
+    };
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_FORWARD_RENDERER_GEOMETRY_MODULE_HH

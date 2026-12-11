@@ -21,10 +21,11 @@
 #include <Core/ReferenceCounted.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
+#include <Renderer/Core/WorldRenderGraph.hh>
 
 namespace mikoto::renderer {
 
@@ -46,9 +47,9 @@ namespace mikoto::renderer {
          *
          * @return Persistent geometry slots, arenas and deformation storage.
          */
-        MKT_NODISCARD auto GetGeometry() -> WorldGeometryData &;
+        MKT_NODISCARD auto GetGeometry() -> GeometryWorld &;
 
-        MKT_NODISCARD auto GetGeometry() const -> const WorldGeometryData &;
+        MKT_NODISCARD auto GetGeometry() const -> const GeometryWorld &;
 
         /** Retrieves shared world-space light parameters before graph-local binding.
          *
@@ -67,12 +68,16 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetWater() -> WorldWaterData &;
 
+        /** The world's own frame graph, run once a frame before its views ( phase 12 ). */
+        MKT_NODISCARD auto GetRenderGraph() -> WorldRenderGraph & { return mGraph; }
+
         ~WorldRenderState() override;
 
     private:
         eastl::optional<WorldWaterData> mWater{};
         WorldLightData mLights{};
-        WorldGeometryData mGeometry{};
+        GeometryWorld mGeometry{};
+        WorldRenderGraph mGraph{};
         eastl::optional<WorldRayTracingData> mRayTracing{};
     };
 }// namespace mikoto::renderer

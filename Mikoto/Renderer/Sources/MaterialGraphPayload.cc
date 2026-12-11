@@ -38,7 +38,7 @@ namespace mikoto::renderer {
         return mBytes != mUploadedBytes;
     }
 
-    auto MaterialGraphPayload::Append( CommandContext& context, const material::MaterialGraphProgram& program ) -> material::MaterialGraphBinding {
+    auto MaterialGraphPayload::Append( TransferContext& context, const material::MaterialGraphProgram& program ) -> material::MaterialGraphBinding {
         auto binding{ program.GetBinding() };
         if ( program.mInstructions.empty() ) {
             return binding;
@@ -64,7 +64,7 @@ namespace mikoto::renderer {
             if ( !texture.mRequested ) {
                 texture.mRequested = true;
                 try {
-                    texture.mRequest = asset::AssetRegistryService::Get()->Request<asset::Texture>( asset::TextureLoadDescription{
+                    texture.mRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
                         .mPath = path,
                         .mDimension = cube ? rhi::TextureDimension::eTextureCube : rhi::TextureDimension::eTexture2D,
                         .mPriority = asset::LoadPriority::eBackground,
@@ -82,8 +82,7 @@ namespace mikoto::renderer {
                 if ( format.mKind == rhi::FormatKind::Float || format.mIsSRGB ) {
                     instruction.mOperation.w &= ~material::kMaterialGraphColorTextureBit;
                 }
-                const auto imported{ context.ImportSampledTexture( asset->GetResource() ) };
-                instruction.mOperation.z = context.PushSRV( imported );
+                instruction.mOperation.z = context.GetExternalSRV( asset->GetResource() );
             }
             std::memcpy( mBytes.data() + instructionsOffset + index * sizeof( instruction ), &instruction, sizeof( instruction ) );
         }
@@ -93,7 +92,7 @@ namespace mikoto::renderer {
         return binding;
     }
 
-    auto MaterialGraphPayload::Prepare( CommandContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> core::u64 {
+    auto MaterialGraphPayload::Prepare( TransferContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> core::u64 {
         for ( auto entry{ mTextures.begin() }; entry != mTextures.end(); ) {
             if ( !entry->second.mUsed ) {
                 entry = mTextures.erase( entry );
@@ -104,12 +103,12 @@ namespace mikoto::renderer {
         }
         const auto offset{ AlignGraphPayload( parameterBytes ) };
         context.EnsureBufferCapacity( buffer, offset + mBytes.size() );
-        return context.GetDeviceBufferAddress( buffer ) + offset;
+        return context.GetAddress( buffer ) + offset;
     }
 
-    auto MaterialGraphPayload::Upload( CommandContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> void {
+    auto MaterialGraphPayload::Upload( TransferContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> void {
         const auto offset{ AlignGraphPayload( parameterBytes ) };
-        const auto address{ context.GetDeviceBufferAddress( buffer ) };
+        const auto address{ context.GetAddress( buffer ) };
         if ( mBytes.empty() ) {
             mUploadedBytes.clear();
             return;
@@ -117,7 +116,7 @@ namespace mikoto::renderer {
         if ( mUploadedAddress == address && mUploadedOffset == offset && mBytes == mUploadedBytes ) {
             return;
         }
-        context.Copy( buffer, offset, mBytes.data(), mBytes.size() );
+        context.Upload( buffer, offset, mBytes.data(), mBytes.size() );
         mUploadedAddress = address;
         mUploadedOffset = offset;
         mUploadedBytes = mBytes;

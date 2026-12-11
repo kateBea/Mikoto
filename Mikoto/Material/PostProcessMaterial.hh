@@ -24,7 +24,7 @@
 
 #include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 #include <Material/PostProcessSettings.hh>
 
 #include <Renderer/Rhi/Types.hh>
@@ -114,17 +114,13 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetTintColor() const -> const core::float4&;
         MKT_NODISCARD auto Evaluate( const core::float3& color ) const -> core::float3;
 
-        auto ReconstructGraph() -> void override;
-        auto SynchronizeGraphProperties() -> void override;
         auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph* override;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph* override;
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
 
         ~PostProcessMaterial() override;
 
     private:
-        // Avoid reloading resources when compiling an unchanged feature document.
-        eastl::string mAppliedGraphProperties{};
 
         // [Internal usage]
         auto RestoreProperties( const YAML::Node& node ) -> void;
@@ -148,7 +144,7 @@ namespace mikoto::material {
         PostProcessStage mStage{ PostProcessStage::eBeforeToneMapping };
         PostProcessMaterialCategory mCategory{ PostProcessMaterialCategory::eBuiltIn };
 
-        PostprocessMaterialGraph mGraph{};
+        graph::MaterialGraphState mGraph{ graph::MaterialDomain::ePostProcess };
 
         mutable filesystem::Path mSourcePath{};
     };

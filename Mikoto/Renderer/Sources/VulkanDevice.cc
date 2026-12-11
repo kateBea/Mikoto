@@ -66,6 +66,7 @@
 #include <Renderer/Rhi/Vulkan/VulkanDenoiser.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
+#include <Renderer/Rhi/Vulkan/VulkanMemoryBlock.hh>
 #include <Renderer/Rhi/Vulkan/VulkanPipeline.hh>
 #include <Renderer/Rhi/Vulkan/VulkanQueryPool.hh>
 #include <Renderer/Rhi/Vulkan/VulkanTexture.hh>
@@ -492,6 +493,78 @@ namespace mikoto::renderer::vulkan {
         texture->Initialize( this );
 
         return texture;
+    }
+
+    auto Device::CreateMemoryBlock( const renderer::rhi::GpuMemoryBlockDescription &description ) -> renderer::rhi::GpuMemoryBlockHandle {
+        MKT_BEGIN_PROFILER();
+        renderer::rhi::GpuMemoryBlockHandle block{ core::Ref<MemoryBlock>::New( description ) };
+
+        if ( block.IsEmpty() ) {
+            MKT_CORE_LOGGER_ERROR( "VulkanDevice - Failed to allocate memory block" );
+            return renderer::rhi::GpuMemoryBlockHandle::CreateEmpty();
+        }
+
+        block->Initialize( this );
+
+        return block;
+    }
+
+    auto Device::CreatePlacedTexture( const renderer::rhi::TextureCreateDescription &description,
+        renderer::rhi::GpuMemoryBlockHandle block, core::usize offset ) -> renderer::rhi::TextureHandle {
+        MKT_BEGIN_PROFILER();
+
+        if ( block.IsEmpty() ) {
+            return CreateTexture( description );
+        }
+
+        auto texture{ core::Ref<Texture>::New( description ) };
+
+        if ( texture.IsEmpty() ) {
+            MKT_CORE_LOGGER_ERROR( "VulkanDevice - Failed to allocate placed texture" );
+            return renderer::rhi::TextureHandle::CreateEmpty();
+        }
+
+        texture->SetPlacement( eastl::move( block ), offset );
+
+        // Initialize( IGpuDevice* ) is reached through the interface; Texture hides it.
+        renderer::rhi::TextureHandle placed{ eastl::move( texture ) };
+        placed->Initialize( this );
+
+        return placed;
+    }
+
+    auto Device::SupportsPlacedResources() const -> bool {
+        return true;
+    }
+
+    auto Device::GetMemoryRequirements( const renderer::rhi::TextureCreateDescription &description ) const -> renderer::rhi::GpuMemoryRequirements {
+        MKT_BEGIN_PROFILER();
+
+        // The texture object is only a parameter translator here; no image is created.
+        // vkGetDeviceImageMemoryRequirements is core in Vulkan 1.3, which this device requires.
+        const auto texture{ core::Ref<Texture>::New( description ) };
+        const auto createInfo{ texture->GetImageCreateInfo() };
+
+        const VkDeviceImageMemoryRequirements query{
+            .sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS,
+            .pCreateInfo = MKT_ADDRESSOF( createInfo ),
+        };
+        VkMemoryRequirements2 requirements{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
+        };
+        vkGetDeviceImageMemoryRequirements( mLogicalDevice, MKT_ADDRESSOF( query ), MKT_ADDRESSOF( requirements ) );
+
+        constexpr auto attachmentUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget |
+                                        renderer::rhi::TextureUsageFlagsBits::DepthTarget |
+                                        renderer::rhi::TextureUsageFlagsBits::DepthStencilTarget };
+
+        return renderer::rhi::GpuMemoryRequirements{
+            .mSize = requirements.memoryRequirements.size,
+            .mAlignment = requirements.memoryRequirements.alignment,
+            .mMemoryTypeBits = requirements.memoryRequirements.memoryTypeBits,
+            .mClass = ( description.mUsage & attachmentUsage ) ? renderer::rhi::GpuMemoryClass::eRenderTargets
+                                                               : renderer::rhi::GpuMemoryClass::eTextures,
+        };
     }
 
     auto Device::CreateTextureNative( renderer::rhi::ObjectType type, renderer::rhi::Object object, const renderer::rhi::TextureCreateDescription &description ) -> renderer::rhi::TextureHandle {
@@ -1351,7 +1424,9 @@ namespace mikoto::renderer::vulkan {
         // Right we are only looking for graphics, transfer, compute and optionally present
         ankerl::unordered_dense::set<core::u32> queueFamilies{};
         queueFamilies.emplace( mPhysicalDevice->GetFamilyIndexWithSupport( renderer::rhi::QueueOpSupportFlagsBits::Graphics ) );
-        queueFamilies.emplace( mPhysicalDevice->GetFamilyIndexWithSupport( renderer::rhi::QueueOpSupportFlagsBits::Compute ) );
+        // Async compute needs its own family; without one, compute shares the graphics queue.
+        queueFamilies.emplace( mPhysicalDevice->GetDedicatedQueueWithSupport(
+            renderer::rhi::QueueOpSupportFlagsBits::Compute, renderer::rhi::QueueOpSupportFlagsBits::Graphics )->FamilyIndex );
         queueFamilies.emplace( mPhysicalDevice->GetFamilyIndexWithSupport( renderer::rhi::QueueOpSupportFlagsBits::Transfer ) );
 
         if ( mEnabled11Features.samplerYcbcrConversion ) {
@@ -1438,7 +1513,9 @@ namespace mikoto::renderer::vulkan {
         // Dedicated transfer/compute queues can be introduced through the existing queue API.
         ankerl::unordered_dense::map<renderer::rhi::QueueType, const VulkanQueueData *> queuesIndices{};
         queuesIndices[renderer::rhi::QueueType::eGraphics] = mPhysicalDevice->GetQueueWithSupport( renderer::rhi::QueueOpSupportFlagsBits::Graphics );
-        queuesIndices[renderer::rhi::QueueType::eCompute] = mPhysicalDevice->GetQueueWithSupport( renderer::rhi::QueueOpSupportFlagsBits::Compute );
+        // A compute-only family runs frame-graph async compute beside graphics.
+        queuesIndices[renderer::rhi::QueueType::eCompute] = mPhysicalDevice->GetDedicatedQueueWithSupport(
+            renderer::rhi::QueueOpSupportFlagsBits::Compute, renderer::rhi::QueueOpSupportFlagsBits::Graphics );
         queuesIndices[renderer::rhi::QueueType::eTransfer] = mPhysicalDevice->GetQueueWithSupport( renderer::rhi::QueueOpSupportFlagsBits::Transfer );
 
         if ( mEnabled11Features.samplerYcbcrConversion &&

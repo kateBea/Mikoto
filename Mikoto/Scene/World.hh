@@ -32,6 +32,8 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <Animation/AnimationWorld.hh>
+
 #include <Assets/AssetModel.hh>
 
 #include <Core/Core.hh>
@@ -47,6 +49,7 @@
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
+#include <Scene/WorldSystem.hh>
 
 namespace mikoto::physics {
     class PhysicsWorld;
@@ -62,12 +65,6 @@ namespace mikoto::renderer {
 namespace mikoto::scene {
 
     inline constexpr core::usize kNoTransformParent{ eastl::numeric_limits<core::usize>::max() };
-
-    enum class WorldState {
-        eIdle,
-        ePlaying,
-        eSimulating
-    };
 
     enum class EnvironmentLightingSource : core::u8 {
         eEnvironmentMap,
@@ -141,7 +138,6 @@ namespace mikoto::scene {
 
         auto UpdateStreamingView( const void *owner, const Camera &camera, bool retainDistant = false ) const -> void;
 
-        auto Update( renderer::ISceneRenderer *renderer ) -> void;
         auto SetEnvironmentLightingSource( EnvironmentLightingSource source ) -> void;
 
         auto SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void;
@@ -241,14 +237,20 @@ namespace mikoto::scene {
         MKT_NODISCARD auto ReparentActor( core::u64 entityID, core::u64 parentID ) -> bool;
 
         MKT_NODISCARD auto IsPlaying() const -> bool;
-        MKT_NODISCARD auto GetVolumeTime() const -> core::f64;
-        /** Retrieves water's world-update clock, including idle previews.
-         * @return Seconds advanced by world updates, independent of view rendering.
-         */
-        MKT_NODISCARD auto GetWaterTime() const -> core::f64;
 
-        /** Collects active wind areas in stable entity order; independent of the renderer. */
-        MKT_NODISCARD auto GetWindField() const -> WindField;
+        /** The world's clock; only Update advances it, so every view samples the same time. */
+        MKT_NODISCARD auto GetTime() const -> const WorldTime &;
+
+        /** True while an archive or document is being instantiated; component observers
+         * skip work the loader finishes itself.
+         */
+        MKT_NODISCARD auto IsLoadingActorArchive() const -> bool;
+
+        /** The wind of this world, refreshed by its wind system every update. Gameplay adds
+         * emitters through GetWind(); renderers and physics sample GetWindField().
+         */
+        MKT_NODISCARD auto GetWind() -> WindField &;
+        MKT_NODISCARD auto GetWindField() const -> const WindField &;
         MKT_NODISCARD auto IsSimulating() const -> bool;
 
         MKT_NODISCARD auto GetWorldStats() const -> const WorldStatistics&;
@@ -275,6 +277,18 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetPhysicsWorld() const -> physics::PhysicsWorld *;
 
+        /** The animators of this world; component animator IDs are local to it. */
+        MKT_NODISCARD auto GetAnimation() -> animation::AnimationWorld &;
+        MKT_NODISCARD auto GetAnimation() const -> const animation::AnimationWorld &;
+
+        /** Set by the world's physics system while it is attached. */
+        auto SetPhysicsWorld( physics::PhysicsWorld *physics ) -> void;
+
+        /** Recomputes world matrices from local ones in parent-first order. Physics calls it
+         * after writing body poses back.
+         */
+        auto UpdateWorldTransformations() -> void;
+
         MKT_NODISCARD auto GetRootActors() const -> const ankerl::unordered_dense::set<Actor *> &;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
@@ -291,10 +305,6 @@ namespace mikoto::scene {
         ~World() override;
 
     private:
-        // TODO: Remove these are from a different module
-        friend class physics::PhysicsWorld;
-        friend class physics::PhysicSystem;
-
         struct ActorCommand {
             enum class Type {
                 eCreate,
@@ -342,11 +352,10 @@ namespace mikoto::scene {
         MKT_NODISCARD auto WouldCreateHierarchyCycle( core::u64 entityID, core::u64 parentID ) const -> bool;
         MKT_NODISCARD auto CreateActorSingle( const ActorCreateInfo &createInfo ) -> Actor *;
 
-        auto UpdatePlaying( core::f64 timeStep ) -> void;
+        auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
 
-        auto OnScriptAdded( entt::registry &reg, entt::entity e ) -> void;
         auto OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void;
-        auto UpdateParticles( core::f32 timeStep ) -> void;
+        auto OnAnimatorRemoved( entt::registry &reg, entt::entity e ) -> void;
 
         template<typename Collider>
         auto OnColliderAdded( entt::registry &reg, entt::entity e ) -> void;
@@ -359,8 +368,6 @@ namespace mikoto::scene {
         auto BindGeometryChanges( entt::registry &registry, entt::entity entity ) -> void;
 
         auto RebuildTransformOrder() -> void;
-        auto UpdateWorldTransformations() -> void;
-        auto UpdateAudioListenerAndSources( core::f32 timeStep ) -> void;
 
         auto WorkerDestroyActor( core::u64 entityID ) -> void;
         auto WorkerCreateActor( const ActorCreateInfo &info ) -> void;
@@ -389,6 +396,9 @@ namespace mikoto::scene {
         bool mCompressionEnabled{};
         // Outlives registry storage; detached component copies hold weak bindings.
         eastl::shared_ptr<GeometryChanges> mGeometryChanges{ eastl::make_shared<GeometryChanges>() };
+        // Declared before the registry so animator removal callbacks can always reach it.
+        animation::AnimationWorld mAnimation{};
+        WindField mWind{};
         entt::registry mRegistry{};
         WorldState mWorldState{ WorldState::eIdle };
 
@@ -401,8 +411,10 @@ namespace mikoto::scene {
 
         physics::PhysicsWorld *mPhysicsWorld{};
 
-        core::f64 mVolumeTime{};
-        core::f64 mWaterTime{};
+        WorldTime mTime{};
+
+        // Installed from WorldSystemRegistry at construction, run by phase in Update.
+        eastl::vector<eastl::unique_ptr<WorldSystem>> mSystems{};
 
         // Deletion and creation is deferred until we call update
         mutable std::mutex mCommandQueueMutex{};
@@ -411,8 +423,6 @@ namespace mikoto::scene {
 
         core::u64 mCommandGeneration{};
         bool mProcessingEntityCommands{};
-
-        eastl::vector<entt::entity> mScriptUpdateEntities{};
 
         // Unique because iterators are invalidated on resize
         ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> mEntities{};
@@ -454,12 +464,6 @@ namespace mikoto::scene {
     };
 
     using WorldHandle = core::Ref<World>;
-
-    class WorldSerializer final : public core::ISerializer {
-    public:
-        auto Serialize( const core::ISerializable *serializable, const filesystem::Path &saveFilePath ) -> void override;
-        auto Deserialize( const filesystem::Path &saveFilePath ) -> core::Ref<core::ISerializable> override;
-    };
 }// namespace mikoto::scene
 
 #include <Scene/World.inl>

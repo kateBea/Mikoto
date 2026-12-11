@@ -1,0 +1,93 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+
+#include <Application/RendererTools.hh>
+
+namespace mikoto::editor {
+
+    class NullPicking final : public renderer::IScenePicking {
+    public:
+        auto RequestPick( const renderer::ReadPixelViewportInfo & ) -> bool override { return false; }
+        auto GetPickResult() -> eastl::optional<core::u32> override { return eastl::nullopt; }
+        auto CancelPick() -> void override {}
+
+        auto ReadSelectionRectangle( const renderer::ReadPixelViewportInfo &, const renderer::ReadPixelViewportInfo & ) const
+            -> eastl::vector<core::u32> override {
+            return {};
+        }
+    };
+
+    class NullDiagnostics final : public renderer::ISceneDiagnostics {
+    public:
+        auto GetStatistics() const -> renderer::FrameGraphStatistics override { return {}; }
+        auto GetShadowDiagnostics() const -> const renderer::ShadowDiagnostics & override { return mShadows; }
+        auto GetSharedMaterialCount() const -> core::usize override { return {}; }
+        auto GetPhysicsDebugLineCount() const -> core::u32 override { return {}; }
+        auto GetDroppedPhysicsDebugLineCount() const -> core::usize override { return {}; }
+        auto GetPathSampleCount() const -> core::u32 override { return {}; }
+        auto IsDenoiserActive() const -> bool override { return false; }
+        auto GetRayTracingError() const -> const eastl::string & override { return mError; }
+        auto GetTraceDimensions() const -> core::uint2 override { return {}; }
+
+    private:
+        renderer::ShadowDiagnostics mShadows{};
+        eastl::string mError{};
+    };
+
+    class NullGraphInspection final : public renderer::IGraphInspection {
+    public:
+        auto GetNodeControl() const -> const renderer::FGNodeControl & override { return mNodes; }
+
+        auto GetPassStatistics() const -> const ankerl::unordered_dense::map<eastl::string, renderer::FGNodeStatistics> & override {
+            return mStatistics;
+        }
+
+        auto GetGpuProfiler() const -> renderer::GpuQueryProfiler * override { return nullptr; }
+
+    private:
+        renderer::FGNodeControl mNodes{};
+        ankerl::unordered_dense::map<eastl::string, renderer::FGNodeStatistics> mStatistics{};
+    };
+
+    auto SetHoverHighlight( renderer::ISceneRenderer &renderer, const core::u32 id ) -> void {
+        EditRendererSettings( renderer, [id]( renderer::SceneRenderSettings &settings ) {
+            settings.mView.mHoverHighlight = id;
+        } );
+    }
+
+    auto SelectFinalImage( renderer::ISceneRenderer &renderer, const renderer::FinalImageType type ) -> void {
+        EditRendererSettings( renderer, [type]( renderer::SceneRenderSettings &settings ) {
+            settings.mView.mFinalImage = type;
+        } );
+    }
+
+    auto GetPicking( renderer::ISceneRenderer &renderer ) -> renderer::IScenePicking & {
+        static NullPicking none{};
+        auto *picking{ renderer.GetPicking() };
+        return picking ? *picking : none;
+    }
+
+    auto GetDiagnostics( const renderer::ISceneRenderer &renderer ) -> const renderer::ISceneDiagnostics & {
+        static const NullDiagnostics none{};
+        const auto *diagnostics{ renderer.GetDiagnostics() };
+        return diagnostics ? *diagnostics : none;
+    }
+
+    auto GetGraphInspection( const renderer::ISceneRenderer &renderer ) -> const renderer::IGraphInspection & {
+        static const NullGraphInspection none{};
+        const auto *inspection{ renderer.GetGraphInspection() };
+        return inspection ? *inspection : none;
+    }
+}// namespace mikoto::editor

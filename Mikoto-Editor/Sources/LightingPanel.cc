@@ -40,7 +40,7 @@
 
 #include <Panels/LightingPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
 
@@ -157,7 +157,7 @@ namespace mikoto::editor {
                 const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
 
                 if ( !path.IsEmpty() ) {
-                    const auto texture{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+                    const auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
 
                     if ( !texture.IsReady() ) {
                         mEnvironmentError = MKT_LOC( "lighting_could_not_load_the_environment_map" ).c_str();

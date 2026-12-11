@@ -228,7 +228,7 @@ namespace mikoto::editor {
         }
 
         if ( !droppedPath.IsEmpty() ) {
-            auto loaded{ asset::AssetRegistryService::Get()->LoadAssetHandle<asset::Texture>(
+            auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>(
                 droppedPath, renderer::rhi::TextureDimension::eTexture2D ) };
 
             if ( !loaded.IsReady() ) {
@@ -312,7 +312,7 @@ namespace mikoto::editor {
         }
 
         if ( !materialPath.IsEmpty() ) {
-            const auto asset{ asset::AssetRegistryService::Get()->LoadAsset<asset::Material>( materialPath ) };
+            const auto asset{ asset::AssetRegistryService::Get()->LoadNow<asset::Material>( materialPath ).Get() };
             const auto loaded{ asset ? asset->GetResource() : material::MaterialHandle{} };
 
             if ( !dynamic_cast<const material::ParticleMaterial *>( loaded.GetPtr() ) ) {

@@ -164,11 +164,11 @@ namespace mikoto::renderer {
             core::u32 mPrefilter{};
             core::u32 mPrefilterMipCount{};
         };
-        auto Upload( CommandContext& context ) -> void;
-        auto DeclareGeometryReads( FGNodeBuilder& builder ) const -> void;
-        auto DrawMeshes( CommandContext& context, bool shadow ) -> void;
-        auto ParametersFor( CommandContext& context, core::u32 mode ) const -> Parameters;
-        auto SetViewport( CommandContext& context, core::u32 width, core::u32 height ) const -> void;
+        auto Upload( TransferContext& context ) -> void;
+        auto DeclareGeometryReads( FGTask& task ) const -> void;
+        auto DrawMeshes( RasterContext& context, bool shadow ) -> void;
+        auto ParametersFor( RasterContext& context, core::u32 mode ) const -> Parameters;
+        auto SetViewport( RasterContext& context, core::u32 width, core::u32 height ) const -> void;
 
         core::u32 mWidth{};
         core::u32 mHeight{};

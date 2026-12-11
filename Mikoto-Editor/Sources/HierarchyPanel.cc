@@ -47,7 +47,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/AnimationAssignment.hh>
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Memory/Allocator.hh>
 
@@ -1052,7 +1052,7 @@ namespace mikoto::editor {
                 .mFile = filesystem::FileService::Get()->LoadFile( path ),
                 .mExtractTextures = true,
             };
-            const asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( description ) };
+            const asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( description ).Get() };
 
             if ( model.IsEmpty() ) {
                 return;
@@ -1102,7 +1102,7 @@ namespace mikoto::editor {
                 .mExtractTextures = true,
             };
 
-            asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( description ) };
+            asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( description ).Get() };
 
             if ( model.IsEmpty() ) {
                 return;
@@ -1391,7 +1391,7 @@ namespace mikoto::editor {
             const bool sourceFile{ path.GetNormalizedExtension() == "lua" || path.GetNormalizedExtension() == "cs" || path.GetNormalizedExtension() == "cpp" };
 
             if ( sourceFile && mScriptRequests[value].GetState() == asset::AssetState::eUnloaded ) {
-                mScriptRequests[value] = asset::AssetRegistryService::Get()->Request<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
+                mScriptRequests[value] = asset::AssetRegistryService::Get()->Load<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
             }
 
             const auto state{ sourceFile ? mScriptRequests[value].GetState() : asset::AssetState::eFailed };
@@ -1424,7 +1424,7 @@ namespace mikoto::editor {
             if ( sourceFile && state == asset::AssetState::eFailed ) {
                 if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "hierarchy_retry", "Retry" ).c_str() ) ) {
                     asset::AssetRegistryService::Get()->ReloadScriptSource( path );
-                    mScriptRequests[value] = asset::AssetRegistryService::Get()->Request<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
+                    mScriptRequests[value] = asset::AssetRegistryService::Get()->Load<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
                 }
 
                 if ( ImGui::IsItemHovered() ) {
@@ -1473,7 +1473,7 @@ namespace mikoto::editor {
             auto &request{ mScriptRequests[key] };
 
             if ( request.GetState() == asset::AssetState::eUnloaded ) {
-                request = asset::AssetRegistryService::Get()->Request<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
+                request = asset::AssetRegistryService::Get()->Load<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
             }
 
             const auto source{ request.GetIfReady() };

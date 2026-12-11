@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+
 #include <chrono>
 #include <exception>
 
 #include <EASTL/string.h>
-#include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
@@ -25,511 +25,280 @@
 
 #include <Logging/Logger.hh>
 
+#include <Material/SkyboxMaterial.hh>
+#include <Material/SurfaceMaterial.hh>
+
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/ForwardRenderer/ForwardPipeline.hh>
 #include <Renderer/ForwardRenderer/ForwardRenderer.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
+#include <Scene/Component.hh>
+#include <Scene/SceneCamera.hh>
+#include <Scene/World.hh>
+
 namespace mikoto::renderer {
 
-    using namespace mikoto::core;
-    using namespace mikoto::scene;
-    using namespace mikoto::material;
-    using namespace mikoto::renderer::rhi;
+    // Passes that draw meshes; armature-only mode hides them and restores each one's state after.
+    static constexpr eastl::array<core::cstr, 4> kSurfacePasses{
+        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "ParticleSimulation_Graphics"
+    };
 
-    MKT_NODISCARD static auto SameRenderGraphSettings( const SceneRenderSettings &a, const SceneRenderSettings &b ) -> bool {
-        const auto usesDenoiser{ []( const SceneRenderSettings &value ) {
-            return value.mDenoiser.mEnabled && ( value.mRayTracing.mPathTracingEnabled ||
-                                                   value.mRayTracing.mGlobalIlluminationEnabled || value.mRayTracing.mReflectionsEnabled );
-        } };
+    static constexpr core::cstr kWireframePass{ "WireframePass" };
+    static constexpr core::cstr kInfiniteGridPass{ "InfiniteGrid" };
+    static constexpr core::cstr kSelectionPass{ "ObjectSelection_Render" };
+    static constexpr core::cstr kPrefilterPass{ "PrefilterPass" };
+    static constexpr core::cstr kIrradiancePass{ "IrradiancePass" };
 
-        const auto usesGuides{ []( const SceneRenderSettings &value ) {
-            return value.mDenoiser.mReconstructionGuides || ( value.mDenoiser.mEnabled &&
-                value.mDenoiser.mBackend == DenoiserBackend::eDlss && value.mRayTracing.mPathTracingEnabled );
-        } };
+    static auto IsMeshletView( const FinalImageType type ) -> bool {
+        return type == FinalImageType::eMeshlets || type == FinalImageType::eMeshletsIndexed;
+    }
 
-        return a.mRayTracing.mPathTracingEnabled == b.mRayTracing.mPathTracingEnabled &&
-               a.mDenoiser.mEnabled == b.mDenoiser.mEnabled && a.mDenoiser.mBackend == b.mDenoiser.mBackend &&
-               ( a.mDenoiser.mBackend != DenoiserBackend::eNrd || a.mDenoiser.mType == b.mDenoiser.mType ) &&
-               ( a.mDenoiser.mBackend != DenoiserBackend::eOidn || a.mDenoiser.mOidnQuality == b.mDenoiser.mOidnQuality ) &&
-               ( a.mDenoiser.mBackend != DenoiserBackend::eDlss ||
-                   ( a.mDenoiser.mDlssInputResolution == b.mDenoiser.mDlssInputResolution && a.mDenoiser.mDlssPreset == b.mDenoiser.mDlssPreset ) ) &&
-               usesGuides( a ) == usesGuides( b ) &&
-               usesDenoiser( a ) == usesDenoiser( b ) &&
-               a.mScreenSpaceReflections.mEnabled == b.mScreenSpaceReflections.mEnabled &&
-               a.mScreenSpaceReflections.mHalfResolution == b.mScreenSpaceReflections.mHalfResolution &&
-               a.mClouds.mHalfResolution == b.mClouds.mHalfResolution &&
-               a.mClouds.mFieldResolution == b.mClouds.mFieldResolution &&
-               a.mShadowQuality == b.mShadowQuality && a.mCascadedShadowsEnabled == b.mCascadedShadowsEnabled &&
-               a.mResolution == b.mResolution && a.mMultisampling == b.mMultisampling &&
-               a.mOcclusionCullingEnabled == b.mOcclusionCullingEnabled &&
-               a.mGtao.mEnabled == b.mGtao.mEnabled &&
-               a.mGtao.mDenoisePasses == b.mGtao.mDenoisePasses;
+    // DLSS ray-reconstruction input previews need the guide images.
+    static auto IsReconstructionGuideView( const FinalImageType type ) -> bool {
+        return type >= FinalImageType::eDlssNoisyColor && type <= FinalImageType::eDlssRoughness;
+    }
+
+    static auto SetPassEnabled( FrameGraph &graph, const core::cstr pass, const bool enabled ) -> void {
+        if ( !graph.IsPassPresent( pass ) ) {
+            return;
+        }
+
+        if ( enabled ) {
+            graph.EnablePass( pass );
+        }
+        else {
+            graph.DisablePass( pass );
+        }
     }
 
     ForwardRenderer::ForwardRenderer( const SceneRendererCreateInfo &createInfo )
-        : mDevice{ createInfo.mDevice },
-          mTargetResolution{ createInfo.mResolution },
-          mViewportConvention{ createInfo.mViewportConvention },
-          mState{ eastl::make_shared<WorldViewState>( createInfo.mResolution ) } {
-        mSettings.mResolution = createInfo.mResolution;
-        mSettings.mMultisampling = createInfo.mMultisampling;
+        : mDevice{ createInfo.mDevice } {
+        auto settings{ mSettings };
+        settings.mResolution = createInfo.mResolution;
+        settings.mMultisampling = createInfo.mMultisampling;
+        ApplySettings( settings );
 
-        ApplySettings( mSettings );
+        // A state without a graph until Initialize().
+        mState = eastl::make_shared<WorldViewState>( RenderGraphKey{ .mResolution = mSettings.mResolution } );
+    }
 
-        mState = eastl::make_shared<WorldViewState>( mTargetResolution );
-        mRebuildPending = false;
+    // Graph state.
+
+    auto ForwardRenderer::HasRayTracingPipelines() const -> bool {
+        return mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+               mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
+    }
+
+    auto ForwardRenderer::GetRequestedTraceDimensions() const -> eastl::optional<core::uint2> {
+        const auto viewport{ GetRenderDimensions( mSettings.mResolution ) };
+        const auto &denoiser{ mSettings.mDenoiser };
+
+        if ( !mSettings.mRayTracing.mPathTracingEnabled || !denoiser.mEnabled ||
+             denoiser.mBackend != DenoiserBackend::eDlss || denoiser.mDlssInputResolution == DlssInputResolution::eNative ) {
+            return viewport;
+        }
+
+        const auto sizes{ mDevice->GetDenoiserInputSizes( rhi::DenoiserDescription{
+            .mType = rhi::ImageDenoiserType::eDlssRayReconstruction,
+            .mOutputSize = viewport,
+        } ) };
+
+        if ( sizes.mSupport == rhi::DenoiserSupport::ePreparing ) {
+            return eastl::nullopt;
+        }
+
+        if ( sizes.mSupport != rhi::DenoiserSupport::eAvailable ) {
+            return viewport;
+        }
+
+        switch ( denoiser.mDlssInputResolution ) {
+            case DlssInputResolution::eMinimum:
+                return sizes.mMinimum;
+            case DlssInputResolution::eMaximum:
+                return sizes.mMaximum;
+            default:
+                return sizes.mOptimal;
+        }
+    }
+
+    auto ForwardRenderer::MakeGraphKey( const SceneRequirements &requirements, const core::uint2 traceDimensions ) const -> RenderGraphKey {
+        const auto &settings{ mSettings };
+        const auto &denoiser{ settings.mDenoiser };
+        const auto &rayTracing{ settings.mRayTracing };
+        const bool denoised{ denoiser.mEnabled &&
+            ( rayTracing.mPathTracingEnabled || rayTracing.mGlobalIlluminationEnabled || rayTracing.mReflectionsEnabled ) };
+        const bool reconstructionGuides{ denoiser.mReconstructionGuides ||
+            ( denoiser.mEnabled && denoiser.mBackend == DenoiserBackend::eDlss && rayTracing.mPathTracingEnabled ) };
+
+        RenderGraphKey key{
+            .mResolution = settings.mResolution,
+            .mTraceDimensions = traceDimensions,
+            .mMultisampling = settings.mMultisampling,
+            .mShadowQuality = settings.mShadowQuality,
+            .mCascadedShadows = settings.mCascadedShadowsEnabled,
+            .mRayTracingPipelines = HasRayTracingPipelines(),
+            .mPathTracing = rayTracing.mPathTracingEnabled,
+            .mOcclusionCulling = settings.mOcclusionCullingEnabled,
+            .mVisibilityBuffer = settings.mVisibilityBufferEnabled,
+            .mGtao = settings.mGtao.mEnabled,
+            .mGtaoDenoisePasses = settings.mGtao.mDenoisePasses,
+            .mScreenSpaceReflections = settings.mScreenSpaceReflections.mEnabled,
+            .mScreenSpaceReflectionsHalfResolution = settings.mScreenSpaceReflections.mHalfResolution,
+            .mCloudsHalfResolution = settings.mClouds.mHalfResolution,
+            .mCloudFieldResolution = settings.mClouds.mFieldResolution,
+            .mDenoiser = denoised,
+            .mDenoiserBackend = denoiser.mBackend,
+            .mReconstructionGuides = reconstructionGuides,
+            .mMeshletView = IsMeshletView( settings.mView.mFinalImage ),
+            .mEnvironment = requirements.mEnvironment,
+            .mSubsurface = requirements.mSubsurface,
+            .mFog = requirements.mFog,
+            .mCloudVolumes = requirements.mCloudVolumes,
+            .mWaterRefractionPlanes = requirements.mWaterRefractionPlanes,
+            .mGpuParticles = requirements.mGpuParticles,
+            .mShaderRevision = RenderSystem::Get().GetShaderRevision(),
+        };
+
+        // Backend options count only for the backend in use.
+        if ( denoiser.mBackend == DenoiserBackend::eNrd ) {
+            key.mNrdType = denoiser.mType;
+        }
+        else if ( denoiser.mBackend == DenoiserBackend::eOidn ) {
+            key.mOidnQuality = denoiser.mOidnQuality;
+        }
+        else if ( denoiser.mBackend == DenoiserBackend::eDlss ) {
+            key.mDlssInputResolution = denoiser.mDlssInputResolution;
+            key.mDlssPreset = denoiser.mDlssPreset;
+        }
+
+        return key;
+    }
+
+    auto ForwardRenderer::CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState> {
+        MKT_BEGIN_PROFILER();
+
+        auto state{ eastl::make_shared<WorldViewState>( key ) };
+        auto &geometry{ state->mGeometryManagement };
+
+        // Path tracing bakes the same foliage pose into its acceleration geometry.
+        geometry.SetFoliageWindEnabled( true );
+
+        // Camera occlusion trims raster draw streams, never the tracing or shadow geometry.
+        geometry.SetOcclusionCullingEnabled( key.mOcclusionCulling && !key.mPathTracing );
+
+        // Path tracing keeps the forward guide passes; the visibility buffer is a raster optimization.
+        state->mRenderPrepass.SetVisibilityBufferEnabled( key.mVisibilityBuffer && !key.mPathTracing );
+        state->mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
+
+        const auto denoiser{ GetFrameDenoiserSettings() };
+        state->mDenoiserModule.SetSettings( denoiser );
+
+        if ( state->mPathTracing ) {
+            state->mPathTracing->GetRayTracingModule().SetDenoiserSettings( denoiser );
+        }
+
+        if ( state->mRayTracingPass ) {
+            state->mRayTracingPass->SetDenoiserSettings( denoiser );
+        }
+
+        state->mShadowMapping.SetShadowMapsQuality( key.mShadowQuality );
+        state->mShadowMapping.SetCascadedShadowsEnabled( key.mCascadedShadows );
+        state->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
+        state->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
+        state->mOutlineModule.SetStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
+
+        // Hybrid overlays attach the viewport's single-sample depth even when raster MSAA is set.
+        state->mGeometryShading.SetMultisampling( key.mPathTracing ? rhi::Multisampling::eMsaaX1 : key.mMultisampling );
+        state->mGeometryShading.SetEnvironmentAllocated( key.mEnvironment );
+
+        // Mesh draw registration captures geometry references: bind consumers first.
+        state->mOutlineModule.SetGeometryManager( geometry );
+        state->mCloudsModule.SetGeometryManager( geometry );
+        geometry.SetAccelerationBuildInputEnabled( key.mRayTracingPipelines );
+
+        if ( state->mRayTracingPass ) {
+            state->mRayTracingPass->SetGeometryManager( geometry );
+        }
+
+        if ( state->mPathTracing ) {
+            state->mPathTracing->GetRayTracingModule().SetGeometryManager( geometry );
+        }
+
+        const auto finalImage{ mSettings.mView.mFinalImage };
+        state->mDebugPasses.SetMeshletDebugViewEnabled( key.mMeshletView, finalImage == FinalImageType::eMeshlets );
+
+        state->mFrameGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
+        RegisterForwardPipeline( *state, mSettings, mDevice );
+        return state;
+    }
+
+    auto ForwardRenderer::ActivateRenderState( eastl::shared_ptr<WorldViewState> state ) -> void {
+        ConfigureForwardExecutionPolicies( *state->mFrameGraph );
+        mState = eastl::move( state );
+        mHasSceneOutput = false;
+    }
+
+    auto ForwardRenderer::UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool {
+        MKT_BEGIN_PROFILER();
+
+        if ( mPendingRenderState ) {
+            if ( mPendingRenderState->mCompilation.wait_for( std::chrono::seconds{ 0 } ) != std::future_status::ready ) {
+                return false;
+            }
+
+            auto pending{ eastl::move( mPendingRenderState ) };
+
+            try {
+                pending->mCompilation.get();
+            } catch ( const std::exception &error ) {
+                mFailedKey = pending->mState->mKey;
+                MKT_CORE_LOGGER_ERROR( "Cannot rebuild scene render targets: {}. Keeping the previous targets.", error.what() );
+                return mState->mFrameGraph != nullptr;
+            }
+
+            // Settings can change while compiling: never publish a graph for an old key.
+            if ( !key || pending->mState->mKey != *key ) {
+                return false;
+            }
+
+            ActivateRenderState( eastl::move( pending->mState ) );
+            return true;
+        }
+
+        if ( !key || ( mState->mFrameGraph && mState->mKey == *key ) || mFailedKey == key ) {
+            return mState->mFrameGraph != nullptr;
+        }
+
+        try {
+            // Registration stays on the render thread. Its callbacks hold the new modules;
+            // the worker captures no renderer or scene pointer.
+            auto pending{ eastl::make_unique<PendingRenderState>() };
+            pending->mState = CreateRenderState( *key );
+            pending->mCompilation = std::async( std::launch::async, [state = pending->mState] {
+                state->mFrameGraph->Compile();
+            } );
+            mPendingRenderState = eastl::move( pending );
+            mFailedKey.reset();
+        } catch ( const std::exception &error ) {
+            mFailedKey = *key;
+            MKT_CORE_LOGGER_ERROR( "Cannot prepare scene render targets: {}. Keeping the previous targets.", error.what() );
+            return mState->mFrameGraph != nullptr;
+        }
+
+        return false;
     }
 
     auto ForwardRenderer::Initialize() -> void {
         MKT_BEGIN_PROFILER();
 
-        RegisterRenderState();
-        mState->mFrameGraph->Compile();
-        CompleteRenderState();
-
-        const auto dimensions{ GetRequestedTraceDimensions() };
-        mRebuildPending = !dimensions || *dimensions != mState->mTraceDimensions;
-    }
-
-    auto ForwardRenderer::RegisterRenderState() -> void {
-        MKT_BEGIN_PROFILER();
-
-        const bool rayTracingPipelines{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-        };
-
-        ConfigureRenderState();
-
-        // Mesh draw registration captures geometry references. Bind each new
-        // state's consumers before registration, including asynchronous rebuilds.
-        BindGeometryManagers();
-        mState->mDebugPasses.SetMeshletDebugViewEnabled(
-            mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed,
-            mFinalImageType == FinalImageType::eMeshlets );
-        mState->mGeometryManagement.SetMeshletViewEnabled(
-            mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed );
-        mState->mVideoModule.RegisterPasses( *mState->mFrameGraph );
-        mState->mVolumeModule.RegisterUpload( *mState->mFrameGraph );
-
-        // Static procedural textures: generate and export once per graph lifetime.
-        mState->mRenderPrepass.RegisterPerlinNoise( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterFractalBrownianMotion( *mState->mFrameGraph );
-
-        if ( mState->mPathMode ) {
-            RegisterPathTracingPasses();
-        }
-        else {
-            RegisterRasterPasses();
-        }
-
-        mState->mVideoModule.RegisterMaterialConsumers( *mState->mFrameGraph );
-        mState->mDebugPasses.RegisterInfoOverlayPass( *mState->mFrameGraph );
-        mState->mPresentationModule.RegisterTransition( *mState->mFrameGraph, rayTracingPipelines );
-    }
-
-    auto ForwardRenderer::CompleteRenderState() -> void {
-
-        ConfigureSharedExecutionPolicies();
-        mState->mPresentationModule.SetFinalImageTarget( mFinalImageType );
-        mState->mDebugPasses.SetOverdrawDebugViewEnabled( mFinalImageType == FinalImageType::eOverdraw );
-        mState->mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( mFinalImageType == FinalImageType::ePostProcessVolumes );
-        mState->mDebugPasses.SetMeshletDebugViewEnabled(
-            mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed,
-            mFinalImageType == FinalImageType::eMeshlets );
-        SetEnablePolygonComplexity( mPolygonComplexity );
-    }
-
-    auto ForwardRenderer::ConfigureRenderState() -> void {
-
-        const bool rayTracingPipelines{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-        };
-
-        mShaderLibrary = asset::AssetRegistryService::Get()->GetShaderLibrary();
-
-        // Settings retained by this graph, including rebuild rollback state.
-        mState->mMultisampling = mSettings.mMultisampling;
-        mState->mShadowQuality = mSettings.mShadowQuality;
-        mState->mCascadedShadowsEnabled = mSettings.mCascadedShadowsEnabled;
-        mState->mDenoiserSettings = mSettings.mDenoiser;
-        mState->mGtaoGraphSettings = mSettings.mGtao;
-        mState->mSsaoGraphEnabled = mSettings.mSsaoEnabled;
-        mState->mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
-        mState->mPathMode = mSettings.mRayTracing.mPathTracingEnabled && rayTracingPipelines;
-        // Path tracing now bakes the same foliage pose into its acceleration geometry.
-        mState->mGeometryManagement.SetFoliageWindEnabled( true );
-        // Camera occlusion trims raster draw streams, never the tracing/shadow geometry.
-        mState->mGeometryManagement.SetOcclusionCullingEnabled( mSettings.mOcclusionCullingEnabled && !mState->mPathMode );
-        mState->mSkyboxStateInitialized = false;
-        auto denoiser{ mSettings.mDenoiser };
-        denoiser.mValidation = mFinalImageType == FinalImageType::eDenoiserValidation;
-        denoiser.mEnabled &= mSettings.mRayTracing.mPathTracingEnabled || mSettings.mRayTracing.mGlobalIlluminationEnabled || mSettings.mRayTracing.mReflectionsEnabled;
-        mState->mDenoiserModule.SetSettings( denoiser );
-        mState->mPathTracing.GetRayTracingModule().SetDenoiserSettings( denoiser );
-        mState->mRayTracingPass.SetDenoiserSettings( denoiser );
-
-        // Shadow resources and editor selection appearance.
-        mState->mShadowMapping.SetShadowMapsQuality( mSettings.mShadowQuality );
-        mState->mShadowMapping.SetCascadedShadowsEnabled( mSettings.mCascadedShadowsEnabled );
-        mState->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
-        SetOutlineStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
-
-        mState->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
-
-        // Hybrid overlays attach the viewport's single-sample depth even when
-        // raster geometry MSAA is configured. Do not inherit raster sample counts.
-        mState->mGeometryShading.SetMultisampling( mState->mPathMode ? rhi::Multisampling::eMsaaX1 : mSettings.mMultisampling );
-        mState->mGeometryShading.SetEnvironmentAllocated( mEnvironmentAllocated );
-
-        mState->mFrameGraph = FrameGraph::Create( mDevice, mShaderLibrary );
-    }
-
-    auto ForwardRenderer::RegisterPathTracingPasses() -> void {
-        MKT_BEGIN_PROFILER();
-
-        // Geometry/depth remain at viewport resolution for picking, diagnostics
-        // and hybrid overlays; only the transport/denoiser use trace dimensions.
-        mState->mWeatherModule.RegisterWindSimulation( *mState->mFrameGraph );
-        mState->mCameraPass.RegisterCameraSetupPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterGeometryFilterPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterSceneUploadPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterSkinningPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterFrustumCullPass( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterAabb( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterLightCulling( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterDepthPrepass( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterGBuffer( *mState->mFrameGraph );
-        mState->mTerrainGenerationModule.RegisterTerrainGeneration( *mState->mFrameGraph );
-        
-        if ( mCloudVolumeCapacity ) {
-            // Only the cloud lighting/model products are needed by grass. The
-            // camera still sees the traced volumes, so do not raster-composite
-            // the clouds over them a second time.
-            mState->mCloudsModule.SetSettings( mSettings.mClouds );
-            mState->mCloudsModule.RegisterResources( *mState->mFrameGraph, mCloudVolumeCapacity );
-            mState->mCloudsModule.RegisterModelPasses( *mState->mFrameGraph );
-        }
-
-        mState->mTerrainGenerationModule.RegisterGrassPreparation( *mState->mFrameGraph );
-        mState->mMousePickingModule.RegisterSelectionBuffer( *mState->mFrameGraph );
-
-        // Raster-lit terrain/grass use the same lights, shadows and sky as the
-        // traced scene, without putting millions of procedural blades in the TLAS.
-        mState->mAtmosModule.RegisterParameterUpload( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterTransmittance( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterMultipleScattering( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterSkyView( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterEnvironment( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterBrdfLut( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterSkyboxGeometryUpload( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterSkyboxProjection( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterSkyboxMipmaps( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterPrefilter( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterIrradiance( *mState->mFrameGraph );
-        mState->mShadowMapping.RegisterUploadPass( *mState->mFrameGraph );
-        mState->mShadowMapping.RegisterShadowMaps( *mState->mFrameGraph );
-        mState->mTerrainGenerationModule.RegisterGrassShadows( *mState->mFrameGraph );
-        mState->mShadowMapping.RegisterDirectionalVisibility( *mState->mFrameGraph, mTargetResolution );
-        if ( mCloudVolumeCapacity ) {
-            mState->mCloudsModule.RegisterMeshLighting( *mState->mFrameGraph );
-            mState->mCloudsModule.RegisterLightingPasses( *mState->mFrameGraph );
-        }
-
-        mState->mParticleSimulation.SetGpuSimulationEnabled( mGpuParticlesAllocated );
-        mState->mParticleSimulation.RegisterSimulationPasses( *mState->mFrameGraph );
-
-        auto &pathTracing{ mState->mPathTracing.GetRayTracingModule() };
-        pathTracing.RegisterUploadPass( *mState->mFrameGraph );
-        pathTracing.RegisterBuildPass( *mState->mFrameGraph );
-        pathTracing.RegisterFramePass( *mState->mFrameGraph );
-        pathTracing.RegisterTracePass( *mState->mFrameGraph, true, true );
-        pathTracing.RegisterHistoryPass( *mState->mFrameGraph );
-        mState->mDenoiserModule.RegisterPasses( *mState->mFrameGraph, mDevice, true );
-
-        // Shared surface passes draw into a disposable HDR composite, never into
-        // the progressive reference or denoiser history. Bloom/exposure therefore
-        // see grass/text/particles while temporal filtering sees only traced light.
-        mState->mPathTracing.RegisterSceneComposite( *mState->mFrameGraph, mState->mDenoiserModule.GetOutput(), mTargetResolution );
-        mState->mTerrainGenerationModule.RegisterTerrainRendering( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterContours( *mState->mFrameGraph, false );
-        mState->mTextRendering.RegisterTextRender( *mState->mFrameGraph );
-
-        // Water needs linear scene radiance/depth for object reflections and
-        // water-to-air refraction. Composite before tone mapping, outside the
-        // tracer/denoiser histories, just like the other raster-lit overlays.
-        mState->mWaterSimulation.GetRefraction().RegisterPasses( *mState->mFrameGraph,
-            mState->mGeometryShading, mState->mTerrainGenerationModule, mState->mGeometryManagement, mWaterRefractionCapacity );
-        mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph, true );
-        mState->mParticleSimulation.RegisterRenderPass( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterWireframe( *mState->mFrameGraph );
-        mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph,
-            material::PostProcessStage::eBeforeToneMapping,
-            mState->mFrameGraph->GetData<PathTracingInfo>().mSceneColor );
-        mState->mPostEffectsPasses.RegisterBloom( *mState->mFrameGraph,
-            mState->mFrameGraph->GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
-        mState->mPostEffectsPasses.RegisterEyeAdaptationPass( *mState->mFrameGraph,
-            mState->mFrameGraph->GetData<PathTracingInfo>().mSceneColor );
-        mState->mTonemapModule.RegisterTonemapPass( *mState->mFrameGraph );
-        mState->mPostEffectsPasses.RegisterInfiniteGrid( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterChromaticAberration( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterVignetteShapeRenderPass( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterVignetteShapeCompositePass( *mState->mFrameGraph );
-        mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph, material::PostProcessStage::eAfterToneMapping );
-        mState->mFrameGraph->GetOrCreate<PathTracingInfo>().mOutput =
-            mState->mFrameGraph->GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
-
-        mState->mOutlineModule.RegisterHighlightFilter( *mState->mFrameGraph );
-        mState->mOutlineModule.RegisterInteriorMask( *mState->mFrameGraph, rhi::Multisampling::eMsaaX1 );
-        mState->mOutlineModule.RegisterSilhouette( *mState->mFrameGraph, rhi::Multisampling::eMsaaX1 );
-        mState->mOutlineModule.RegisterSeedInit( *mState->mFrameGraph );
-        mState->mOutlineModule.RegisterJumpFlood( *mState->mFrameGraph );
-        mState->mOutlineModule.RegisterOutline( *mState->mFrameGraph, rhi::Multisampling::eMsaaX1 );
-
-        // Use normal output selection, so wireframe/G-buffer/depth previews can
-        // replace the beauty image just as in raster. Screen text and GUI remain
-        // overlays on whichever attachment the user selects.
-        mState->mDebugPasses.RegisterOverdrawDebugView( *mState->mFrameGraph );
-        mState->mDebugPasses.RegisterMeshletDebugView( *mState->mFrameGraph );
-        mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
-        mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
-        mState->mGuiModule.RegisterUploadPass( *mState->mFrameGraph );
-        mState->mGuiModule.RegisterRenderPass( *mState->mFrameGraph );
-        mState->mTextRendering.RegisterScreenPass( *mState->mFrameGraph );
-        mState->mDebugOverlayModule.RegisterPhysicsDebugger( *mState->mFrameGraph );
-        mState->mDebugOverlayModule.RegisterSceneVolumes( *mState->mFrameGraph );
-        mState->mDebugPasses.RegisterArmaturePass( *mState->mFrameGraph );
-    }
-
-    auto ForwardRenderer::RegisterRasterPasses() -> void {
-        MKT_BEGIN_PROFILER();
-
-        const bool rayTracingPipelines{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-        };
-
-        mState->mWeatherModule.RegisterWindSimulation( *mState->mFrameGraph );
-        
-        // Cloud sunlight queries the generated terrain independently of CSMs.
-        mState->mTerrainGenerationModule.RegisterTerrainGeneration( *mState->mFrameGraph );
-
-        // Cloud light grids precede surface lighting; view reconstruction is
-        // registered after the last opaque/fog resolve so MSAA cannot erase it.
-        if ( mCloudVolumeCapacity ) {
-            mState->mCloudsModule.SetSettings( mSettings.mClouds );
-            mState->mCloudsModule.RegisterResources( *mState->mFrameGraph, mCloudVolumeCapacity );
-            mState->mCloudsModule.RegisterModelPasses( *mState->mFrameGraph );
-        }
-
-        // Material previews and diagnostic targets.
-        mState->mDebugPasses.RegisterTrianglePass( *mState->mFrameGraph );
-        mState->mDebugPasses.RegisterTexturePass( *mState->mFrameGraph );
-        mState->mDebugPasses.RegisterSimpleComputePass( *mState->mFrameGraph );
-
-        // Camera, geometry, simulation, depth, shadows, and picking.
-        mState->mCameraPass.RegisterCameraSetupPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterGeometryFilterPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterSceneUploadPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterSkinningPass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterFrustumCullPass( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterAabb( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterLightCulling( *mState->mFrameGraph );
-        mState->mRenderPrepass.RegisterDepthPrepass( *mState->mFrameGraph );
-        mState->mGeometryManagement.RegisterOcclusionCullPass( *mState->mFrameGraph, mTargetResolution );
-        mState->mRenderPrepass.RegisterGBuffer( *mState->mFrameGraph );
-
-        // Terrain/blade depth precedes shadows and lighting; colour stays in
-        // the later HDR pass. This also gives Hi-Z the actual terrain surface.
-        mState->mTerrainGenerationModule.RegisterGrassPreparation( *mState->mFrameGraph );
-        mState->mShadowMapping.RegisterUploadPass( *mState->mFrameGraph );
-        mState->mShadowMapping.RegisterShadowMaps( *mState->mFrameGraph );
-        mState->mTerrainGenerationModule.RegisterGrassShadows( *mState->mFrameGraph );
-        mState->mShadowMapping.RegisterDirectionalVisibility( *mState->mFrameGraph, mTargetResolution );
-        if ( mCloudVolumeCapacity ) {
-            mState->mCloudsModule.RegisterMeshLighting( *mState->mFrameGraph );
-            mState->mCloudsModule.RegisterLightingPasses( *mState->mFrameGraph );
-        }
-
-
-        mState->mParticleSimulation.SetGpuSimulationEnabled( mGpuParticlesAllocated );
-
-        mState->mParticleSimulation.RegisterSimulationPasses( *mState->mFrameGraph );
-
-        mState->mMousePickingModule.RegisterSelectionBuffer( *mState->mFrameGraph );
-
-        // Highlighted geometry owns its mask and distances, independently of picking.
-        mState->mOutlineModule.RegisterHighlightFilter( *mState->mFrameGraph );
-        mState->mOutlineModule.RegisterInteriorMask( *mState->mFrameGraph, mSettings.mMultisampling );
-        mState->mOutlineModule.RegisterSilhouette( *mState->mFrameGraph, mSettings.mMultisampling );
-        mState->mOutlineModule.RegisterSeedInit( *mState->mFrameGraph );
-        mState->mOutlineModule.RegisterJumpFlood( *mState->mFrameGraph );
-
-        // Screen-space AO consumes the resolved G-buffer before PBR. Both
-        // algorithms publish one visibility texture; RT AO can replace it in
-        // the existing hybrid consumer. Full path tracing registers neither.
-        if ( mSettings.mGtao.mEnabled ) {
-            mState->mPostEffectsPasses.RegisterGtao( *mState->mFrameGraph );
-        }
-        else {
-            mState->mPostEffectsPasses.RegisterSsao( *mState->mFrameGraph );
-        }
-        mState->mAtmosModule.RegisterParameterUpload( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterTransmittance( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterMultipleScattering( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterSkyView( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterEnvironment( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterAerialPerspective( *mState->mFrameGraph );
-
-        if ( rayTracingPipelines ) {
-            mState->mRayTracingPass.RegisterUploadPass( *mState->mFrameGraph );
-            mState->mRayTracingPass.RegisterBuildPass( *mState->mFrameGraph );
-            mState->mRayTracingPass.RegisterFramePass( *mState->mFrameGraph );
-            mState->mRayTracingPass.RegisterTracePass( *mState->mFrameGraph );
-            mState->mRayTracingPass.RegisterHistoryPass( *mState->mFrameGraph );
-            mState->mDenoiserModule.RegisterPasses( *mState->mFrameGraph, mDevice, false );
-        }
-
-        // Opaque lighting and material effects.
-        mState->mGeometryShading.RegisterSkyboxGeometryUpload( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterBrdfLut( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterSkyboxProjection( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterSkyboxMipmaps( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterPrefilter( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterIrradiance( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterSkyboxRender( *mState->mFrameGraph );
-        if ( mSettings.mScreenSpaceReflections.mEnabled ) {
-            mState->mIndirectIlluminationModule.SetSettings( mSettings.mScreenSpaceReflections );
-            mState->mIndirectIlluminationModule.RegisterSurfaceTargets( *mState->mFrameGraph, mSettings.mMultisampling );
-        }
-        mState->mGeometryShading.RegisterShading( *mState->mFrameGraph );
-
-        if ( mSubsurfaceAllocated ) {
-            mState->mGeometryShading.RegisterSubsurfaceLighting( *mState->mFrameGraph );
-            mState->mSubsurfaceScattering.RegisterBlurPass( *mState->mFrameGraph, 0, mTargetResolution );
-            mState->mSubsurfaceScattering.RegisterBlurPass( *mState->mFrameGraph, 1, mTargetResolution );
-            mState->mSubsurfaceScattering.RegisterCompositePass( *mState->mFrameGraph,
-                mTargetResolution, mSettings.mMultisampling );
-            mState->mSubsurfaceScattering.RegisterStorePass( *mState->mFrameGraph, mTargetResolution, mSettings.mMultisampling );
-        }
-
-        if ( !mSettings.mRayTracing.mPathTracingEnabled ) {
-            mState->mGeometryShading.RegisterContours( *mState->mFrameGraph );
-        }
-
-        if ( mSettings.mMultisampling != renderer::rhi::Multisampling::eMsaaX1 && !mFogAllocated ) {
-            mState->mGeometryShading.RegisterTransparentPass( *mState->mFrameGraph );
-        }
-
-        mState->mOutlineModule.RegisterOutline( *mState->mFrameGraph, mSettings.mMultisampling );
-        mState->mGeometryShading.RegisterResolve( *mState->mFrameGraph );
-
-        // Composite atmosphere, world text, and HDR post effects.
-        mState->mTerrainGenerationModule.RegisterTerrainRendering( *mState->mFrameGraph );
-        mState->mGeometryShading.RegisterWireframe( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterSceneCopy( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterComposite( *mState->mFrameGraph );
-        mState->mAtmosModule.RegisterSun( *mState->mFrameGraph );
-
-        if ( mFogAllocated ) {
-            mState->mVolumeModule.RegisterFog( *mState->mFrameGraph );
-            if ( mSettings.mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ) {
-                mState->mVolumeModule.RegisterFogMultisample( *mState->mFrameGraph, mSettings.mMultisampling );
-                mState->mGeometryShading.RegisterTransparentPass( *mState->mFrameGraph );
-                mState->mGeometryShading.RegisterResolve( *mState->mFrameGraph, true );
-            }
-        }
-
-        if ( mCloudVolumeCapacity ) {
-            mState->mCloudsModule.RegisterViewPasses( *mState->mFrameGraph );
-        }
-
-        // The fog/MSAA branch can resolve the opaque target again. Trace only
-        // after its final resolve so a later resolve cannot overwrite reflections.
-        if ( mSettings.mScreenSpaceReflections.mEnabled ) {
-            mState->mIndirectIlluminationModule.RegisterPasses( *mState->mFrameGraph, mSettings.mMultisampling );
-        }
-
-        mState->mTextRendering.RegisterTextRender( *mState->mFrameGraph );
-        mState->mWaterSimulation.GetRefraction().RegisterPasses( *mState->mFrameGraph,
-            mState->mGeometryShading, mState->mTerrainGenerationModule, mState->mGeometryManagement, mWaterRefractionCapacity );
-        mState->mWaterSimulation.RegisterWaterSimulation( *mState->mFrameGraph, true );
-
-        // Glass composites over opaque geometry and world text before tone mapping.
-        if ( mSettings.mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) {
-            mState->mGeometryShading.RegisterTransparentPass( *mState->mFrameGraph );
-        }
-
-        // Particles and camera effects finish the scene before editor presentation.
-        mState->mParticleSimulation.RegisterRenderPass( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterDepthOfField( *mState->mFrameGraph );
-        mState->mTonemapModule.RegisterColorGradientPass( *mState->mFrameGraph );
-
-        mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph, material::PostProcessStage::eBeforeToneMapping );
-        mState->mPostEffectsPasses.RegisterBloom( *mState->mFrameGraph,
-            mState->mFrameGraph->GetData<PrepassModuleInfo>().mGBufferEmissiveTarget,
-            mState->mFrameGraph->GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
-        mState->mPostEffectsPasses.RegisterEyeAdaptationPass( *mState->mFrameGraph,
-            mState->mFrameGraph->GetData<DisplayEffectsModuleInfo>().mDepthOfFieldColor );
-        mState->mTonemapModule.RegisterTonemapPass( *mState->mFrameGraph );
-
-        mState->mPostEffectsPasses.RegisterInfiniteGrid( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterLensDirtPass( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterLensFlarePass( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterChromaticAberration( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterVignetteShapeRenderPass( *mState->mFrameGraph );
-        mState->mDisplayEffectsModule.RegisterVignetteShapeCompositePass( *mState->mFrameGraph );
-
-        // Display-space material effects finish the image after camera compositing.
-        mState->mPostEffectsPasses.RegisterPostProcess( *mState->mFrameGraph, material::PostProcessStage::eAfterToneMapping );
-
-        // Shared image-copy helpers.
-        mState->mHelperModule.RegisterImageBlitPass( *mState->mFrameGraph );
-
-        // Final output, editor overlays, screen text, and presentation.
-        mState->mDebugPasses.RegisterOverdrawDebugView( *mState->mFrameGraph );
-        mState->mDebugPasses.RegisterMeshletDebugView( *mState->mFrameGraph );
-        mState->mPresentationModule.RegisterFullQuadRender( *mState->mFrameGraph );
-        mState->mOutlineModule.RegisterComposite( *mState->mFrameGraph );
-        mState->mDebugOverlayModule.RegisterPhysicsDebugger( *mState->mFrameGraph );
-        mState->mDebugOverlayModule.RegisterSceneVolumes( *mState->mFrameGraph );
-        mState->mDebugPasses.RegisterArmaturePass( *mState->mFrameGraph );
-        mState->mGuiModule.RegisterUploadPass( *mState->mFrameGraph );
-        mState->mGuiModule.RegisterRenderPass( *mState->mFrameGraph );
-        mState->mTextRendering.RegisterScreenPass( *mState->mFrameGraph );
-    }
-
-    auto ForwardRenderer::BindGeometryManagers() -> void {
-        MKT_BEGIN_PROFILER();
-
-        // Bind consumers that need CPU geometry metadata in addition to graph resources.
-        mState->mRenderPrepass.SetGeometryManager( mState->mGeometryManagement );
-        mState->mOutlineModule.SetGeometryManager( mState->mGeometryManagement );
-        mState->mDebugPasses.SetGeometryManager( mState->mGeometryManagement );
-        mState->mDebugOverlayModule.SetGeometryManager( mState->mGeometryManagement );
-
-        // Raster-lit overlays also consume the GPU scene in path-tracing mode.
-        mState->mGuiModule.SetGeometryManager( mState->mGeometryManagement );
-        mState->mShadowMapping.SetGeometryManager( mState->mGeometryManagement );
-        mState->mCloudsModule.SetGeometryManager( mState->mGeometryManagement );
-        mState->mGeometryShading.SetGeometryManager( mState->mGeometryManagement );
-        mState->mDisplayEffectsModule.SetGeometryManager( mState->mGeometryManagement );
-    }
-
-    auto ForwardRenderer::ConfigureSharedExecutionPolicies() -> void {
-        MKT_BEGIN_PROFILER();
-
-        // The BRDF lookup is static; environment products refresh when their source changes.
-        mState->mFrameGraph->SetExecutionPolicy( "BRDFLut", FGExecutionPolicy::eOnce );
-
-        // TODO: Project has a compute shader fallback not used yet.
-        mState->mFrameGraph->SetExecutionPolicy( "PrefilterPass", FGExecutionPolicy::eOnWake );
-        mState->mFrameGraph->SetExecutionPolicy( "IrradiancePass", FGExecutionPolicy::eOnWake );
-        mState->mFrameGraph->SetExecutionPolicy( "SkyboxProjection", FGExecutionPolicy::eOnWake );
-        mState->mFrameGraph->SetExecutionPolicy( "SkyboxProjection_Graphics", FGExecutionPolicy::eOnWake );
+        // While DLSS is still preparing, start at viewport size; a later frame rebuilds.
+        const auto traceDimensions{ GetRequestedTraceDimensions().value_or( GetRenderDimensions( mSettings.mResolution ) ) };
+        auto state{ CreateRenderState( MakeGraphKey( GetSceneRequirements( nullptr ), traceDimensions ) ) };
+        state->mFrameGraph->Compile();
+        ActivateRenderState( eastl::move( state ) );
     }
 
     auto ForwardRenderer::Shutdown() -> void {
@@ -542,109 +311,39 @@ namespace mikoto::renderer {
         mState->mFrameGraph = nullptr;
         mState->mGeometryShading.SetSkyboxMaterial( material::MaterialHandle::CreateEmpty() );
         mState->mSkyboxMaterial.Reset();
-
-        for ( auto &texture: mState->mSkyboxTextures ) {
-            texture.Reset();
-        }
-
+        mState->mSkyboxTextures = {};
         mState->mSkyboxStateInitialized = false;
         mState->mMousePickingModule.Invalidate();
+        mEnvironment = {};
+        mInputs = {};
         mLastRenderedScene = nullptr;
-        mRequestedScene = nullptr;
-        mWorldPrepared = false;
+        mViewPrepared = false;
         mHasSceneOutput = false;
         mDevice = nullptr;
     }
 
-    auto ForwardRenderer::PrepareWorld( const scene::World *world ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        mWorldPrepared = false;
-        const auto *scene{ world };
-
-        if ( scene != mRequestedScene ) {
-            mRequestedScene = scene;
-            InvalidateSceneOutput();
-        }
-
-        UpdateRenderRequirements( scene );
-        if ( !RebuildRenderState() ) {
-            // Retain a completed image only for a rebuild within the same scene.
-            return;
-        }
-
-        ApplyFrameSettings();
-
-        if ( !BindSceneToPasses( scene ) ) {
-            return;
-        }
-
-        mState->mFrameGraph->PrepareResources(
-            [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
-                mState->mGeometryManagement.PrepareWorld( context, blackboard );
-                if ( !mState->mPathMode ) {
-                    mState->mWaterSimulation.PrepareWorld( context, blackboard );
-                }
-            } );
-
-        mState->mRenderPrepass.PrepareWorld();
-        mWorldPrepared = true;
-    }
-
-    auto ForwardRenderer::Render( core::f32 ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mWorldPrepared || !mState || !mState->mFrameGraph ) {
-            return;
-        }
-        const auto *scene{ mRequestedScene };
-        mState->SetCamera( mMainCamera );
-        if ( mState->mVolumeModule.Prepare( scene, mMainCamera, mEnvironmentEnabled ? mAmbientScale : 0.0f, mState->mPathMode ) ) {
-            mState->mPathTracing.GetRayTracingModule().ResetAccumulation();
-            mState->mRayTracingPass.ResetAccumulation();
-        }
-
-        const auto environment{ mState->mSkyboxType == material::SkyboxType::eEquirectangular ? mState->mSkyboxTextures[0] : rhi::TextureHandle::CreateEmpty() };
-
-        const core::f32 environmentScale{ mEnvironmentEnabled ? mAmbientScale : 0.0f };
-
-        if ( mState->mPathMode ) {
-            if ( !PreparePathTracingFrame( scene, environment, environmentScale ) ) {
-                return;
-            }
-        }
-        else {
-            PrepareRasterFrame( scene, environment, environmentScale );
-        }
-
-        mState->mFrameGraph->Execute();
-        if ( !mState->mPathMode ) {
-            mState->mWaterSimulation.CommitSimulation();
-        }
-        mState->mFrameGraph->ExecuteReadbacks();
-
-        mHasSceneOutput = true;
-    }
+    // Scene requirements.
 
     auto ForwardRenderer::ClearMaterialRequirementCache() -> void {
-        // Release cache-owned material and scene-geometry references when the
-        // renderer switches scenes or shuts down.
+        // Release cache-owned material and scene-geometry references when the renderer
+        // switches scenes or shuts down.
         mRequirementBindings.clear();
         mMaterialRequirements.clear();
         mRequirementCache.reset();
         mRequirementScene = nullptr;
         mRequirementChangesRevision = 0;
         mRequirementFrame = 0;
-        mRequirementBindingCount = 0;
     }
 
     auto ForwardRenderer::GetSubsurfaceRequirement( const scene::World *scene ) -> bool {
         const auto cache{ scene ? scene->GetGeometryCache() : nullptr };
+
         if ( mRequirementScene != scene || mRequirementCache != cache ) {
             ClearMaterialRequirementCache();
             mRequirementScene = scene;
             mRequirementCache = cache;
         }
+
         if ( !scene ) {
             return false;
         }
@@ -652,69 +351,77 @@ namespace mikoto::renderer {
         const auto &changes{ scene->GetGeometryChanges() };
         bool membershipChanged{};
         const auto pending{ changes->GetChangesSince( mRequirementChangesRevision, membershipChanged ) };
+
         for ( const auto &change: pending ) {
             membershipChanged |= change.mMembership;
         }
-        mRequirementChangesRevision = changes->GetRevision();
-        if ( membershipChanged ) {
-            // A moved object/camera cannot change which materials require an
-            // allocation. Binding edits notify this path; source edits use the
-            // unique material revisions below, without another entity walk.
-            const auto frame{ ++mRequirementFrame };
-            const auto components{ scene->GetRegistry().view<scene::MaterialComponent>() };
-            core::usize bindingCount{};
 
-            for ( const auto [entity, component]: components.each() ) {
-                ++bindingCount;
+        mRequirementChangesRevision = changes->GetRevision();
+
+        if ( membershipChanged ) {
+            // A moved object or camera cannot change which materials need the allocation.
+            // Binding edits come through here; source edits use the material revisions below.
+            const auto frame{ ++mRequirementFrame };
+
+            for ( const auto [entity, component]: scene->GetRegistry().view<scene::MaterialComponent>().each() ) {
                 const auto index{ entt::to_entity( entity ) };
+
                 if ( index >= mRequirementBindings.size() ) {
                     mRequirementBindings.resize( core::usize{ index } + 1 );
                 }
+
                 auto &binding{ mRequirementBindings[index] };
                 binding.mLastSeen = frame;
                 const auto &source{ component.GetMaterialReference() };
+
                 if ( binding.mEntity == entity && binding.mSource == source.GetPtr() ) {
                     continue;
                 }
 
-                // Full entity handles distinguish a recycled index. Owning one
-                // handle per unique source also prevents pointer-identity reuse.
+                // Full entity handles tell a recycled index apart. Owning one handle per
+                // unique source also prevents pointer-identity reuse.
                 if ( binding.mSource ) {
                     --mMaterialRequirements.at( binding.mSource ).mBindings;
                 }
+
                 binding.mEntity = entity;
                 binding.mSource = source.GetPtr();
+
                 if ( source ) {
                     auto [entry, inserted]{ mMaterialRequirements.try_emplace( source.GetPtr() ) };
+
                     if ( inserted ) {
                         entry->second.mSource = source;
                     }
+
                     ++entry->second.mBindings;
                 }
             }
 
-            // Removed components no longer appear in the binding walk above.
-            // Retire their pins only on membership edits, including recycled IDs.
+            // Removed components no longer appear in the walk above.
             for ( auto &binding: mRequirementBindings ) {
                 if ( binding.mEntity != entt::null && binding.mLastSeen != frame ) {
                     if ( binding.mSource ) {
                         --mMaterialRequirements.at( binding.mSource ).mBindings;
                     }
+
                     binding = {};
                 }
             }
-            mRequirementBindingCount = bindingCount;
         }
 
         bool needsSubsurface{};
+
         for ( auto entry{ mMaterialRequirements.begin() }; entry != mMaterialRequirements.end(); ) {
             auto &requirement{ entry->second };
+
             if ( requirement.mBindings == 0 ) {
                 entry = mMaterialRequirements.erase( entry );
                 continue;
             }
 
             const auto *surface{ dynamic_cast<const material::SurfaceMaterial *>( requirement.mSource.GetPtr() ) };
+
             if ( surface && !surface->IsRevision( requirement.mRevision ) ) {
                 requirement.mRevision = surface->GetRevision();
                 requirement.mNeedsSubsurface = surface->GetShadingModel() == material::ShadingModel::eSubsurfaceScattering &&
@@ -728,627 +435,298 @@ namespace mikoto::renderer {
         return needsSubsurface;
     }
 
-    auto ForwardRenderer::UpdateRenderRequirements( const scene::World *scene ) -> void {
+    auto ForwardRenderer::GetSceneRequirements( const scene::World *scene ) -> SceneRequirements {
         MKT_BEGIN_PROFILER();
 
-        const bool rayTracingPipelines{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
+        const bool pathTracing{ mSettings.mRayTracing.mPathTracingEnabled };
+        const auto *skybox{ dynamic_cast<const material::SkyboxMaterial *>( mEnvironment.mSkybox.GetPtr() ) };
+        const auto *registry{ scene ? &scene->GetRegistry() : nullptr };
+        const bool landscapes{ registry && !registry->view<scene::LandscapeComponent>().empty() };
+
+        // Path-traced clouds need the raster lighting products only for grass on terrain.
+        const bool rasterCloudLighting{ !pathTracing || landscapes };
+        const auto clouds{ registry && rasterCloudLighting && mSettings.mClouds.mEnabled
+            ? glm::min( core::as<core::u32>( registry->view<scene::CloudComponent>().size() ), kMaxCloudVolumes ) : 0u };
+
+        return SceneRequirements{
+            .mEnvironment = skybox && skybox->HasRequiredTextures(),
+            .mSubsurface = GetSubsurfaceRequirement( pathTracing ? nullptr : scene ),
+            .mFog = registry && !pathTracing && !registry->view<scene::FogComponent>().empty(),
+            .mCloudVolumes = clouds,
+            .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
+            .mGpuParticles = scene && scene->HasGpuParticleSimulators(),
         };
+    }
 
-        const auto revision{ mState->mVideoModule.PrepareFrame( mMainCamera ? scene : nullptr ) };
+    // Frame preparation.
 
-        if ( revision != mVideoRevision ) {
+    auto ForwardRenderer::PrepareView( const ViewInputs &inputs ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        mViewPrepared = false;
+
+        if ( inputs.mWorld != mInputs.mWorld ) {
+            mInputs.mWorld = inputs.mWorld;
+            InvalidateSceneOutput();
+        }
+
+        mInputs = inputs;
+        mEnvironment = GetSceneEnvironment( inputs.mWorld );
+
+        const auto *scene{ inputs.mWorld };
+
+        // Video frames change what the path tracer accumulates.
+        if ( const auto revision{ mState->mVideoModule.PrepareFrame( inputs.mCamera ? scene : nullptr ) }; revision != mVideoRevision ) {
             ResetPathAccumulation();
             mVideoRevision = revision;
         }
 
-        // Shared materials determine graph allocation.
-        const bool needsSubsurface{ GetSubsurfaceRequirement( mSettings.mRayTracing.mPathTracingEnabled ? nullptr : scene ) };
+        const auto requirements{ GetSceneRequirements( scene ) };
 
-        if ( mSubsurfaceAllocated != needsSubsurface ) {
-            mSubsurfaceAllocated = needsSubsurface;
-            mRebuildPending = true;
-        }
-
-        const auto waterRefractionCapacity{ core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ) };
-        if ( waterRefractionCapacity != mWaterRefractionCapacity ) {
-            mWaterRefractionCapacity = waterRefractionCapacity;
-            mRebuildPending = true;
-        }
-
-        const bool needsFog{ scene && !mSettings.mRayTracing.mPathTracingEnabled &&
-                             !scene->GetRegistry().view<scene::FogComponent>().empty() };
-        const bool rasterCloudLighting{ !mSettings.mRayTracing.mPathTracingEnabled ||
-            ( scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() ) };
-        const core::u32 cloudCapacity{ scene && rasterCloudLighting && mSettings.mClouds.mEnabled
-            ? glm::min( core::as<core::u32>( scene->GetRegistry().view<scene::CloudComponent>().size() ), kMaxCloudVolumes ) : 0u };
-        if ( cloudCapacity != mCloudVolumeCapacity ) {
-            mCloudVolumeCapacity = cloudCapacity;
-            mRebuildPending = true;
-        }
-
-        if ( mFogAllocated != needsFog ) {
-            mFogAllocated = needsFog;
-            mRebuildPending = true;
-        }
-
-        if ( scene && mMainCamera ) {
-            // Off-screen geometry can still contribute to rays or be bent into
-            // view. Keep it resident until those paths provide their own demands.
+        if ( scene && inputs.mCamera ) {
+            // Off-screen geometry can still reach rays or be bent into view; keep it
+            // resident until those paths provide their own demands.
             const auto *sky{ scene->GetSkyLight() };
-            const bool skyRays{ sky && sky->IsEnabled() && sky->IsOcclusionEnabled() && rayTracingPipelines };
-            scene->UpdateStreamingView( this, *mMainCamera, mState->mPathMode || skyRays || waterRefractionCapacity != 0 );
+            const bool skyRays{ sky && sky->IsEnabled() && sky->IsOcclusionEnabled() && HasRayTracingPipelines() };
+            scene->UpdateStreamingView( this, *inputs.mCamera,
+                mSettings.mRayTracing.mPathTracingEnabled || skyRays || requirements.mWaterRefractionPlanes != 0 );
         }
 
-        // This is graph allocation only; each component selects its simulation.
-        // Graph replacement retires the old GPU state safely when the scene no
-        // longer contains GPU emitters, rather than mutating in-flight buffers.
-        const bool needsGpuParticles{ scene && scene->HasGpuParticleSimulators() };
-        if ( mGpuParticlesAllocated != needsGpuParticles ) {
-            mGpuParticlesAllocated = needsGpuParticles;
-            mRebuildPending = true;
+        // A graph still compiling keeps the last image of the same world. While DLSS
+        // prepares its input size, the key is unknown and the current graph stays.
+        eastl::optional<RenderGraphKey> key{};
+
+        if ( const auto traceDimensions{ GetRequestedTraceDimensions() } ) {
+            key = MakeGraphKey( requirements, *traceDimensions );
         }
-    }
 
-    auto ForwardRenderer::RebuildRenderState() -> bool {
-        MKT_BEGIN_PROFILER();
+        if ( !UpdateRenderState( key ) ) {
+            return;
+        }
 
-        if ( mPendingRenderState ) {
-            if ( mPendingRenderState->mCompilation.wait_for( std::chrono::seconds{ 0 } ) != std::future_status::ready ) {
-                return false;
-            }
+        BindView();
+        ApplyFrameSettings( mEnvironment );
 
-            auto pending{ eastl::move( mPendingRenderState ) };
-            const bool meshletView{ mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed };
-            const bool pendingMeshletView{ pending->mState->mFrameGraph->GetData<MeshletDebugViewData>().mColorImage.mHandle != 0 };
-            const bool current{ meshletView == pendingMeshletView && SameRenderGraphSettings( pending->mSettings, mSettings ) &&
-                                pending->mState->mTargetResolution == mTargetResolution &&
-                                pending->mEnvironmentAllocated == mEnvironmentAllocated &&
-                                pending->mSubsurfaceAllocated == mSubsurfaceAllocated && pending->mFogAllocated == mFogAllocated &&
-                                pending->mCloudVolumeCapacity == mCloudVolumeCapacity &&
-                                pending->mWaterRefractionCapacity == mWaterRefractionCapacity && pending->mGpuParticlesAllocated == mGpuParticlesAllocated };
+        // The world's own graph prepares first: this view imports the storages it sizes.
+        mState->mGeometryManagement.PrepareWorldGraph( RenderSystem::Get().GetFrameIndex() );
 
-            try {
-                pending->mCompilation.get();
-            } catch ( const std::exception &error ) {
-                if ( current ) {
-                    RestoreRenderStateSettings();
+        mState->mFrameGraph->PrepareResources(
+            [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
+                mState->mGeometryManagement.PrepareWorld( context, blackboard );
+
+                if ( !mState->mKey.mPathTracing ) {
+                    mState->mWaterSimulation.PrepareWorld( context, blackboard );
                 }
-                mRebuildPending = !current;
-                MKT_CORE_LOGGER_ERROR( "Cannot rebuild scene render targets: {}. Keeping the previous targets.", error.what() );
-                return current;
-            }
-
-            // Settings can change while compiling. Never publish stale resources
-            // with a different resolution, denoiser method or scene allocation.
-            if ( !current ) {
-                mRebuildPending = true;
-                return false;
-            }
-
-            auto previous{ mState };
-            const bool previousHasOutput{ mHasSceneOutput };
-            try {
-                mState = eastl::move( pending->mState );
-                mHasSceneOutput = false;
-                CompleteRenderState();
-
-                SetMainCamera( mMainCamera );
-                SetClearColor( mClearColor );
-                SetGamma( mGamma );
-                SetExposure( mExposure );
-                SetSkyboxBlur( mSkyboxBlur );
-                SetAmbientScale( mAmbientScale );
-                SetTonemapType( mToneMapping );
-                SetRenderBackground( mBackground );
-                SetSkyboxMaterial( previous->mSkyboxMaterial );
-                SetEnvironmentLightingEnabled( mEnvironmentEnabled );
-                SetEnableInfiniteGrid( mInfiniteGrid );
-                SetEnablePolygonComplexity( mPolygonComplexity );
-
-                // These edits do not invalidate a build; apply their latest values
-                // rather than the values captured when registration started.
-                mState->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
-                mState->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
-                SetOutlineStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
-
-                ( void )GetFinalImage( mFinalImageType );
-
-                mState->mDebugOverlayModule.GetPhysicsSettings() = previous->mDebugOverlayModule.GetPhysicsSettings();
-                mState->mDebugOverlayModule.GetSceneVolumeSettings() = previous->mDebugOverlayModule.GetSceneVolumeSettings();
-            } catch ( const std::exception &error ) {
-                mState = previous;
-                mHasSceneOutput = previousHasOutput;
-
-                RestoreRenderStateSettings();
-                
-                MKT_CORE_LOGGER_ERROR( "Cannot activate scene render targets: {}. Keeping the previous targets.", error.what() );
-            }
-            mRebuildPending = false;
-            return true;
-        }
-
-        if ( !mRebuildPending ) {
-            return true;
-        }
-
-        auto previous{ mState };
-        try {
-            // Registration stays on the render thread. Its callbacks retain the
-            // new module instances; the worker captures no renderer or scene pointer.
-            const auto dimensions{ GetRequestedTraceDimensions() };
-            if ( !dimensions ) {
-                return false;
-            }
-            mState = eastl::make_shared<WorldViewState>( mTargetResolution, *dimensions );
-            RegisterRenderState();
-
-            auto pending{ eastl::make_unique<PendingRenderState>() };
-            pending->mState = mState;
-            pending->mSettings = mSettings;
-            pending->mEnvironmentAllocated = mEnvironmentAllocated;
-            pending->mSubsurfaceAllocated = mSubsurfaceAllocated;
-            pending->mFogAllocated = mFogAllocated;
-            pending->mCloudVolumeCapacity = mCloudVolumeCapacity;
-            pending->mWaterRefractionCapacity = mWaterRefractionCapacity;
-            pending->mGpuParticlesAllocated = mGpuParticlesAllocated;
-            mState = previous;
-
-            pending->mCompilation = std::async( std::launch::async, [state = pending->mState] {
-                state->mFrameGraph->Compile();
             } );
-            mPendingRenderState = eastl::move( pending );
-            mRebuildPending = false;
-        } catch ( const std::exception &error ) {
-            mState = previous;
-            
-            RestoreRenderStateSettings();
 
-            mRebuildPending = false;
-            MKT_CORE_LOGGER_ERROR( "Cannot prepare scene render targets: {}. Keeping the previous targets.", error.what() );
-            return true;
-        }
-
-        return false;
+        mState->mRenderPrepass.PrepareWorld();
+        mViewPrepared = true;
     }
 
-    auto ForwardRenderer::RestoreRenderStateSettings() -> void {
+    // Gives every module this frame's world and camera.
+    auto ForwardRenderer::BindView() -> void {
         MKT_BEGIN_PROFILER();
 
-        mSubsurfaceAllocated = mState->mFrameGraph->GetBlackBoard().Contains<SubsurfaceScatteringInfo>();
-        mFogAllocated = mState->mFrameGraph->GetBlackBoard().Contains<FogModuleInfo>();
-        const auto *clouds{ mState->mFrameGraph->GetBlackBoard().TryGet<CloudsModuleInfo>() };
-        mCloudVolumeCapacity = clouds ? core::as<core::u32>( clouds->mVolumes.size() ) : 0u;
-        const auto *refraction{ mState->mFrameGraph->GetBlackBoard().TryGet<WaterRefractionInfo>() };
-        mWaterRefractionCapacity = refraction ? core::as<core::u32>( refraction->mLayers.size() ) : 0u;
-        mSettings.mClouds = mState->mCloudsModule.GetSettings();
-        mSettings.mGtao = mState->mGtaoGraphSettings;
-        mSettings.mSsaoEnabled = mState->mSsaoGraphEnabled;
-        mSettings.mDenoiser = mState->mDenoiserSettings;
-        mTargetResolution = mState->mTargetResolution;
-        mSettings.mMultisampling = mState->mMultisampling;
-        mSettings.mShadowQuality = mState->mShadowQuality;
-        mSettings.mCascadedShadowsEnabled = mState->mCascadedShadowsEnabled;
-        mSettings.mResolution = mTargetResolution;
-        mSettings.mRayTracing.mPathTracingEnabled = mState->mPathMode;
-
-        mGpuParticlesAllocated = mState->mParticleSimulation.IsGpuSimulationEnabled();
-    }
-
-    auto ForwardRenderer::BindSceneToPasses( const scene::World *scene ) -> bool {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mState->mFrameGraph ) {
-            return false;
-        }
+        auto &state{ *mState };
+        const auto *scene{ mInputs.mWorld };
+        const auto *camera{ mInputs.mCamera };
 
         if ( scene != mLastRenderedScene ) {
-            mState->mMousePickingModule.Invalidate();
+            state.mMousePickingModule.Invalidate();
             mLastRenderedScene = scene;
         }
 
-        mState->mGuiModule.SetScene( scene );
-        mState->mRenderPrepass.SetScene( scene );
-        mState->mWeatherModule.SetScene( scene );
-        mState->mWaterSimulation.SetScene( scene );
-        mState->mPostEffectsPasses.SetScene( scene );
-        mState->SetWorldState( scene ? scene->GetRenderState() : core::Ref<WorldRenderState>{} );
-        mState->mGeometryManagement.SetScene( scene );
-        mState->mDebugOverlayModule.SetScene( scene );
-        mState->mDebugPasses.SetScene( scene );
-        mState->mDebugPasses.SetInfoOverlayEnabled( mInfoOverlayEnabled && mOverlaysEnabled );
-        mState->mTerrainGenerationModule.SetScene( scene );
-        mState->mTextRendering.SetScene( scene );
-        mState->mParticleSimulation.SetScene( scene );
-        mState->mDisplayEffectsModule.SetScene( scene );
-        mState->mGeometryShading.SetScene( scene );
+        state.SetWorldState( scene ? scene->GetRenderState() : core::Ref<WorldRenderState>{} );
+        state.SetCamera( camera );
 
-        // Shadow maps serve raster-lit terrain and clipped water backgrounds.
-        // Skip them in a traced world with neither of those receivers.
+        state.mGuiModule.SetScene( scene );
+        state.mRenderPrepass.SetScene( scene );
+        state.mWeatherModule.SetScene( scene );
+        state.mWaterSimulation.SetScene( scene );
+        state.mPostEffectsPasses.SetScene( scene );
+        state.mGeometryManagement.SetScene( scene );
+        state.mDebugOverlayModule.SetScene( scene );
+        state.mDebugPasses.SetScene( scene );
+        state.mTerrainGenerationModule.SetScene( scene );
+        state.mGrassModule.SetScene( scene );
+        state.mGrassModule.SetTerrain( &state.mTerrainGenerationModule );
+        state.mTextRendering.SetScene( scene );
+        state.mParticleSimulation.SetScene( scene );
+        state.mDisplayEffectsModule.SetScene( scene );
+        state.mGeometryShading.SetScene( scene );
+
+        // Shadow maps serve raster-lit terrain and clipped water backgrounds; a traced
+        // world with neither skips them.
         const bool landscapes{ scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() };
-        mState->mShadowMapping.SetScene( mState->mPathMode && !landscapes && mWaterRefractionCapacity == 0 ? nullptr : scene );
+        state.mShadowMapping.SetScene( state.mKey.mPathTracing && !landscapes && state.mKey.mWaterRefractionPlanes == 0 ? nullptr : scene );
 
-        mState->mOutlineModule.SetEnabled( mOverlaysEnabled && scene != nullptr );
-
-        return true;
+        // World rendering, picking and canvas projection share the camera snapshot.
+        state.mAtmosModule.SetCamera( camera );
+        state.mGuiModule.SetCamera( camera );
+        state.mCameraPass.SetCamera( camera );
+        state.mWeatherModule.SetCamera( camera );
+        state.mRenderPrepass.SetCamera( camera );
+        state.mTextRendering.SetCamera( camera );
+        state.mParticleSimulation.SetCamera( camera );
+        state.mShadowMapping.SetCamera( camera );
+        state.mDebugOverlayModule.SetCamera( camera );
+        state.mPostEffectsPasses.SetCamera( camera );
+        state.mGeometryManagement.SetCamera( camera );
+        state.mDisplayEffectsModule.SetCamera( camera );
+        state.mWaterSimulation.SetCamera( camera );
+        state.mTerrainGenerationModule.SetCamera( camera );
+        state.mGrassModule.SetCamera( camera );
+        state.mIndirectIlluminationModule.SetCamera( camera );
     }
 
-    auto ForwardRenderer::GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6> {
-        MKT_BEGIN_PROFILER();
-
-        eastl::array<renderer::rhi::TextureHandle, 6> textures{};
-
-        if ( mState->mSkyboxType == material::SkyboxType::eCubeFaces ) {
-            constexpr material::SkyboxFace faces[]{ material::SkyboxFace::eRight, material::SkyboxFace::eLeft,
-                material::SkyboxFace::eTop, material::SkyboxFace::eBottom, material::SkyboxFace::eBack, material::SkyboxFace::eFront };
-
-            for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                textures[face] = mState->mSkyboxTextures[static_cast<core::usize>( faces[face] )];
-            }
-        }
-
-        return textures;
+    auto ForwardRenderer::GetEnvironmentScale() const -> core::f32 {
+        return mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f;
     }
 
-    auto ForwardRenderer::PreparePathTracingFrame( const scene::World *scene,
-        const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool {
-        if ( !mMainCamera ) {
-            return false;
-        }
-
-        const bool atmosphereChanged{ mState->mAtmosModule.Prepare( scene, *mState->mFrameGraph ) };
-        PrepareSurfaceEnvironmentFrame( scene, atmosphereChanged );
-
-        const auto &atmosphere{ mState->mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
-        mState->mPathTracing.SetAtmosphere( mState->mAtmosModule.IsEnabled() ? &mState->mAtmosModule.GetData() : nullptr,
-            { mState->mFrameGraph->GetTexture( atmosphere.mTransmittance ),
-                mState->mFrameGraph->GetTexture( atmosphere.mMultipleScattering ),
-                mState->mFrameGraph->GetTexture( atmosphere.mSkyView ) } );
-        mState->mPathTracing.SetBackground( mBackground, mSkyboxBlur );
-        mState->mPathTracing.SetEnvironmentFaces( GetEnvironmentFaces() );
+    auto ForwardRenderer::GetFrameDenoiserSettings() const -> DenoiserSettings {
         auto denoiser{ mSettings.mDenoiser };
-        denoiser.mValidation = mFinalImageType == FinalImageType::eDenoiserValidation;
-        // A distant cloud must not disable denoising for every visible solid.
-        // Raygen rejects only primary segments that actually intersect a medium.
-        // A sampled lens still has no single surface guide for the entire view.
-        denoiser.mEnabled &= denoiser.mBackend != DenoiserBackend::eNrd ||
-                             !( mMainCamera->GetDepthOfFieldSettings().mEnabled && !mMainCamera->IsOrthographic() );
-        mState->mPathTracing.GetRayTracingModule().SetDenoiserSettings( denoiser );
-        mState->mPathTracing.Prepare( scene, mMainCamera, mSettings.mRayTracing, environment, environmentScale, mExposure, mGamma );
-        mState->mDenoiserModule.SetSettings( denoiser );
-        mState->mDenoiserModule.Prepare( scene, mMainCamera, mState->mPathTracing.GetRayTracingModule() );
-
-        return true;
+        const auto &rayTracing{ mSettings.mRayTracing };
+        denoiser.mValidation = mSettings.mView.mFinalImage == FinalImageType::eDenoiserValidation;
+        denoiser.mEnabled &= rayTracing.mPathTracingEnabled || rayTracing.mGlobalIlluminationEnabled || rayTracing.mReflectionsEnabled;
+        return denoiser;
     }
 
-    auto ForwardRenderer::PrepareRasterFrame( const scene::World *scene,
-        const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void {
+    // Pushes this frame's look, environment and settings into the modules.
+    auto ForwardRenderer::ApplyFrameSettings( const SceneEnvironment &environment ) -> void {
         MKT_BEGIN_PROFILER();
 
-        const bool rayTracingPipelines{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-        };
+        auto &state{ *mState };
+        const auto look{ mInputs.mCamera ? mInputs.mCamera->GetLook() : scene::CameraLook{} };
+        const auto background{ GetSceneBackground( look.mClearFlags ) };
 
-        mState->mShadowMapping.SetScene( scene );
-        mState->mTextRendering.SetScene( scene );
-        mState->mParticleSimulation.SetScene( scene );
-        mState->mDisplayEffectsModule.SetScene( scene );
+        // Camera look.
+        state.mGeometryShading.SetClearColor( rhi::Color{ look.mClearColor } );
+        state.mGeometryShading.SetSkyboxBlur( look.mSkyboxBlur );
+        state.mGeometryShading.SetRenderBackground( background );
+        state.mAtmosModule.SetSkyVisible( background != SceneBackgroundType::eClearColor );
 
-        mState->mIndirectIlluminationModule.SetSettings( mSettings.mScreenSpaceReflections );
-        mState->mIndirectIlluminationModule.Prepare( scene, mMainCamera,
-            rayTracingPipelines && mSettings.mRayTracing.mReflectionsEnabled );
+        state.mGeometryShading.SetGamma( look.mGamma );
+        state.mCameraPass.SetGamma( look.mGamma );
+        state.mPostEffectsPasses.SetGamma( look.mGamma );
+        state.mTonemapModule.SetGamma( look.mGamma );
 
-        const bool atmosphereChanged{ mState->mAtmosModule.Prepare( scene, *mState->mFrameGraph ) };
-        const bool atmosphereEnabled{ mState->mAtmosModule.IsEnabled() };
+        state.mGeometryShading.SetExposure( look.mExposure );
+        state.mCameraPass.SetExposure( look.mExposure );
+        state.mPostEffectsPasses.SetExposure( look.mExposure );
+        state.mTonemapModule.SetExposure( look.mExposure );
 
-        if ( rayTracingPipelines ) {
-            const auto &atmosphere{ mState->mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
-            mState->mRayTracingPass.SetAtmosphere( atmosphereEnabled ? &mState->mAtmosModule.GetData() : nullptr,
-                { mState->mFrameGraph->GetTexture( atmosphere.mTransmittance ),
-                    mState->mFrameGraph->GetTexture( atmosphere.mMultipleScattering ),
-                    mState->mFrameGraph->GetTexture( atmosphere.mSkyView ) } );
-            mState->mRayTracingPass.SetEnvironmentFaces( GetEnvironmentFaces() );
-            auto raySettings{ mSettings.mRayTracing };
-            if ( const auto *sky{ scene ? scene->GetSkyLight() : nullptr };
-                raySettings.mAmbientOcclusionEnabled && sky && sky->IsEnabled() && sky->IsOcclusionEnabled() ) {
-                // Honor the renderer's AO selection. Animated geometry resets
-                // progressive RT history, so a sky light must not silently
-                // introduce raw visibility samples into a raster scene.
-                raySettings.mUseCosineWeightedAoSampling = true;
-                raySettings.mAoMaxDistance = sky->GetOcclusionDistance();
-                raySettings.mAoSamplesPerFrame = sky->GetOcclusionSamplesPerFrame();
-            }
-            auto denoiser{ mSettings.mDenoiser };
-            denoiser.mValidation = mFinalImageType == FinalImageType::eDenoiserValidation;
-            mState->mRayTracingPass.SetDenoiserSettings( denoiser );
-            mState->mRayTracingPass.Prepare( scene, mMainCamera, raySettings, environment, environmentScale, mExposure, mGamma );
-            mState->mDenoiserModule.SetSettings( denoiser );
-            mState->mDenoiserModule.Prepare( scene, mMainCamera, mState->mRayTracingPass );
-        }
+        // World environment.
+        state.mTonemapModule.SetToneMapping( environment.mToneMapper );
+        state.mGeometryShading.SetAmbientScale( environment.mIntensity );
+        state.mGeometryShading.SetEnvironmentLightingEnabled( environment.mLightingEnabled );
+        SetSkyboxMaterial( environment.mSkybox );
 
-        PrepareSurfaceEnvironmentFrame( scene, atmosphereChanged );
+        // Quality settings that need no new graph.
+        state.mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
+        state.mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
+        state.mOutlineModule.SetStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
+        state.mDisplayEffectsModule.SetChromaticAberration( mSettings.mChromaticAberration );
+        state.mDisplayEffectsModule.SetDepthOfFieldQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
+        state.mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
+        state.mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
+        state.mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
+        state.mGeometryShading.SetEnableSsao( mSettings.mSsaoEnabled || mSettings.mGtao.mEnabled );
+        state.mGeometryShading.SetSsaoIntensity( mSettings.mGtao.mEnabled ? mSettings.mGtao.mIntensity : mSettings.mSsaoIntensity );
+
+        state.mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mInputs.mCullingDebugCamera : nullptr );
+        state.mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
+        state.mCameraPass.SetVisualizeCascades( mSettings.mVisualizeCascades );
+
+        ApplyViewOptions();
     }
 
-    auto ForwardRenderer::PrepareSurfaceEnvironmentFrame( const scene::World *scene, bool atmosphereChanged ) -> void {
-        const bool atmosphereEnabled{ mState->mAtmosModule.IsEnabled() };
-        if ( mCloudVolumeCapacity ) {
-            mState->mCloudsModule.SetSettings( mSettings.mClouds );
-            mState->mCloudsModule.Prepare( scene, mMainCamera, atmosphereEnabled ? &mState->mAtmosModule.GetData() : nullptr,
-                scene && scene->GetAtmosphereSettings().mAerialPerspective );
+    auto ForwardRenderer::ApplyViewOptions() -> void {
+        auto &state{ *mState };
+        auto &graph{ *state.mFrameGraph };
+        const auto &view{ mSettings.mView };
+        const auto finalImage{ view.mFinalImage };
+
+        // Output selection and the debug views it needs.
+        state.mPresentationModule.SetFinalImageTarget( finalImage );
+        state.mDebugPasses.SetMeshletDebugViewEnabled( IsMeshletView( finalImage ), finalImage == FinalImageType::eMeshlets );
+        state.mDebugPasses.SetOverdrawDebugViewEnabled( finalImage == FinalImageType::eOverdraw );
+        state.mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( finalImage == FinalImageType::ePostProcessVolumes );
+
+        const bool aoDebug{ finalImage == FinalImageType::eRayTracedAmbientOcclusion };
+
+        if ( state.mRayTracingPass ) {
+            state.mRayTracingPass->SetAmbientOcclusionDebug( aoDebug );
         }
 
-        mState->mGeometryShading.SetAtmosphereEnabled( atmosphereEnabled );
-
-        if ( atmosphereEnabled ) {
-            mState->mGeometryShading.SetEnvironmentLightingEnabled( true );
-            mState->mGeometryShading.SetAmbientScale( mAmbientScale );
-
-            // The atmosphere owns IBL until the lighting source changes back.
-            // Do not project an unrelated panorama over its generated cubemap.
-            mState->mGeometryShading.SetSkyboxPassesEnabled( *mState->mFrameGraph, false );
-
-            for ( cstr pass: { "PrefilterPass", "IrradiancePass" } ) {
-                if ( atmosphereChanged ) {
-                    mState->mFrameGraph->EnablePass( pass );
-                }
-                else {
-                    mState->mFrameGraph->DisablePass( pass );
-                }
-            }
+        if ( state.mPathTracing ) {
+            state.mPathTracing->GetRayTracingModule().SetAmbientOcclusionDebug( aoDebug );
         }
-        else if ( atmosphereChanged ) {
-            // The two sources share filtered IBL targets. Restore the map
-            // after leaving atmosphere mode, even if its asset did not change.
-            mState->mSkyboxStateInitialized = false;
-            SetSkyboxMaterial( mState->mSkyboxMaterial );
-            mState->mGeometryShading.SetEnvironmentLightingEnabled( scene && scene->GetEnvironmentLightingSource() == EnvironmentLightingSource::eEnvironmentMap );
-        }
-    }
 
-    auto ForwardRenderer::ApplyFrameSettings() -> void {
-        MKT_BEGIN_PROFILER();
+        // The wireframe pass serves both the overlay and the wireframe output.
+        SetPassEnabled( graph, kWireframePass, finalImage == FinalImageType::eWireframe || view.mWireframeOverlay );
+        state.mGeometryShading.SetMergeWireframeToFinalOutput( view.mWireframeOverlay );
+        SetPassEnabled( graph, kInfiniteGridPass, view.mInfiniteGrid );
 
-        mSettings.Sanitize();
-        const bool aoDebug{ mFinalImageType == FinalImageType::eRayTracedAmbientOcclusion };
-        mState->mRayTracingPass.SetAmbientOcclusionDebug( aoDebug );
-        mState->mPathTracing.GetRayTracingModule().SetAmbientOcclusionDebug( aoDebug );
+        // Editor overlays.
+        state.mOutlineModule.SetEnabled( view.mEditorOverlays && mInputs.mWorld != nullptr );
+        state.mDebugPasses.SetInfoOverlayEnabled( view.mInfoOverlay && view.mEditorOverlays );
+        state.mDebugOverlayModule.GetPhysicsSettings() = view.mPhysicsDebug;
+        state.mDebugOverlayModule.GetSceneVolumeSettings() = view.mSceneVolumes;
 
-        const auto armatureMode{ mOverlaysEnabled ? mArmatureDebugMode : ArmatureDebugMode::eDisabled };
+        // The hover highlight samples the ID image every frame while it is shown.
+        state.mOutlineModule.SetTextureDropHover( view.mHoverHighlight );
+        state.mMousePickingModule.SetContinuousRendering( view.mHoverHighlight != 0 );
+
+        const auto armatureMode{ view.mEditorOverlays ? view.mArmatureDebugMode : ArmatureDebugMode::eDisabled };
         const bool meshesVisible{ armatureMode != ArmatureDebugMode::eArmatureOnly };
-        mState->mDebugPasses.SetArmatureMode( armatureMode );
-        mState->mGeometryManagement.SetMeshesVisible( meshesVisible );
-        mState->mPathTracing.GetRayTracingModule().SetMeshesVisible( meshesVisible );
-        mState->mRayTracingPass.SetMeshesVisible( meshesVisible );
+        state.mDebugPasses.SetArmatureMode( armatureMode );
+        state.mGeometryManagement.SetMeshesVisible( meshesVisible );
 
-        // Restore each procedural draw's previous state when leaving armature-only mode.
-        // Simulations, the background, grid, lights, and UI continue to run.
-        constexpr eastl::array<cstr, 4> surfacePasses{
-            "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "ParticleSimulation_Graphics"
-        };
+        if ( state.mRayTracingPass ) {
+            state.mRayTracingPass->SetMeshesVisible( meshesVisible );
+        }
 
-        for ( usize index{}; index < surfacePasses.size(); ++index ) {
-            const auto name{ surfacePasses[index] };
+        if ( state.mPathTracing ) {
+            state.mPathTracing->GetRayTracingModule().SetMeshesVisible( meshesVisible );
+        }
 
-            if ( !mState->mFrameGraph || !mState->mFrameGraph->IsPassPresent( name ) ) {
+        // Armature-only hides the procedural draws and restores each one's state after;
+        // simulations, background, grid, lights and UI keep running.
+        for ( core::usize index{}; index < kSurfacePasses.size(); ++index ) {
+            const auto name{ kSurfacePasses[index] };
+
+            if ( !graph.IsPassPresent( name ) ) {
                 continue;
             }
 
             if ( !meshesVisible ) {
-                if ( !mState->mArmatureMeshesHidden ) {
-                    mState->mArmatureHiddenPasses[index] = mState->mFrameGraph->GetNodeControl().mNodes.at( name ).mIsAlive;
+                if ( !state.mArmatureMeshesHidden ) {
+                    state.mArmatureHiddenPasses[index] = graph.GetNodeControl().mNodes.at( name ).mIsAlive;
                 }
 
-                mState->mFrameGraph->DisablePass( name );
+                graph.DisablePass( name );
             }
-            else if ( mState->mArmatureMeshesHidden && mState->mArmatureHiddenPasses[index] ) {
-                mState->mFrameGraph->EnablePass( name );
+            else if ( state.mArmatureMeshesHidden && state.mArmatureHiddenPasses[index] ) {
+                graph.EnablePass( name );
             }
         }
 
-        mState->mArmatureMeshesHidden = !meshesVisible;
+        state.mArmatureMeshesHidden = !meshesVisible;
 
-        // Display and ambient-occlusion effects.
-        mState->mDisplayEffectsModule.SetChromaticAberration( mSettings.mChromaticAberration );
-        mState->mDisplayEffectsModule.SetDepthOfFieldQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
-        mState->mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
-        mState->mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
-        mState->mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
-        mState->mGeometryShading.SetEnableSsao( mSettings.mSsaoEnabled || mSettings.mGtao.mEnabled );
-        mState->mGeometryShading.SetSsaoIntensity( mSettings.mGtao.mEnabled ? mSettings.mGtao.mIntensity : mSettings.mSsaoIntensity );
-
-        const bool materialPreview{ mFinalImageType == FinalImageType::eGBuffer_Color ||
-            mFinalImageType == FinalImageType::eGBuffer_Emissive || mFinalImageType == FinalImageType::eGBuffer_Normals ||
-            mFinalImageType == FinalImageType::eGBuffer_Position };
-        const bool landscapeReceiver{ mRequestedScene && !mRequestedScene->GetRegistry().view<scene::LandscapeComponent>().empty() };
-        const bool postProcessNormals{ mState->mPostEffectsPasses.GetSceneNormalsRequired( mRequestedScene ) };
-        mState->mRenderPrepass.SetGBufferGeometryEnabled( !mState->mPathMode || materialPreview || landscapeReceiver || postProcessNormals );
-
-        // Geometry visibility and debug visualization.
-        mState->mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mCullingDebugCamera : nullptr );
-        mState->mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
-        mState->mCameraPass.SetVisualizeCascades( mSettings.mVisualizeCascades );
-    }
-
-    auto ForwardRenderer::GetFinalImage( FinalImageType type ) -> renderer::rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
-        const bool reconstruction{ type >= FinalImageType::eDlssNoisyColor && type <= FinalImageType::eDlssRoughness };
-        if ( mSettings.mDenoiser.mReconstructionGuides != reconstruction ) {
-            const auto previous{ mSettings };
-            mSettings.mDenoiser.mReconstructionGuides = reconstruction;
-            mRebuildPending |= !SameRenderGraphSettings( previous, mSettings );
-        }
-        // Meshlet resources are lazy. Entering/leaving rebuilds off-thread;
-        // switching between the two comparisons only selects another pipeline.
-        const bool previousMeshletView{ mFinalImageType == FinalImageType::eMeshlets || mFinalImageType == FinalImageType::eMeshletsIndexed };
-        const bool meshletView{ type == FinalImageType::eMeshlets || type == FinalImageType::eMeshletsIndexed };
-        mRebuildPending |= previousMeshletView != meshletView;
-        mFinalImageType = type;
-        mState->mDebugPasses.SetMeshletDebugViewEnabled( meshletView, type == FinalImageType::eMeshlets );
-        mState->mDebugPasses.SetOverdrawDebugViewEnabled( type == FinalImageType::eOverdraw );
-        mState->mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( type == FinalImageType::ePostProcessVolumes );
-        mState->mPresentationModule.SetFinalImageTarget( type );
-
-        if ( mState->mFrameGraph && mState->mPathMode && !mState->mPathTracing.IsReady() ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
-        }
-
-        if ( !mState->mFrameGraph ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
-        }
-
-        // Both consumers share this pass; neither may disable the other's output.
-        if ( type == FinalImageType::eWireframe || mPolygonComplexity ) {
-            mState->mFrameGraph->EnablePass( "WireframePass" );
-        }
-        else {
-            mState->mFrameGraph->DisablePass( "WireframePass" );
-        }
-
-        // This is a deferred operation, we can specify the final image output
-        // but it is not until the next call to execute that we render it
-        mState->mPresentationModule.SetFinalImageTarget( type );
-
-        return mHasSceneOutput ? mState->mPresentationModule.GetFinalImage( *mState->mFrameGraph ) : rhi::TextureHandle{};
-    }
-
-    auto ForwardRenderer::SetMainCamera( const scene::SceneCamera *camera ) -> void {
-        MKT_BEGIN_PROFILER();
-        mMainCamera = camera;
-
-        // Keep world rendering, picking and canvas projection on the same camera snapshot.
-        mState->mAtmosModule.SetCamera( camera );
-        mState->mGuiModule.SetCamera( camera );
-        mState->mCameraPass.SetCamera( camera );
-        mState->mWeatherModule.SetCamera( camera );
-        mState->mRenderPrepass.SetCamera( camera );
-        mState->mTextRendering.SetCamera( camera );
-        mState->mParticleSimulation.SetCamera( camera );
-        mState->mShadowMapping.SetCamera( camera );
-        mState->mDebugOverlayModule.SetCamera( camera );
-        mState->mPostEffectsPasses.SetCamera( camera );
-        mState->mGeometryManagement.SetCamera( camera );
-        mState->mDisplayEffectsModule.SetCamera( camera );
-        mState->mWaterSimulation.SetCamera( camera );
-        mState->mTerrainGenerationModule.SetCamera( camera );
-        mState->mIndirectIlluminationModule.SetCamera( camera );
-    }
-
-    auto ForwardRenderer::SetClearColor( const renderer::rhi::Color &color ) -> void {
-        MKT_BEGIN_PROFILER();
-        mClearColor = color;
-        mState->mGeometryShading.SetClearColor( color );
-    }
-
-    auto ForwardRenderer::SetTonemapType( ToneMapper type ) -> void {
-        MKT_BEGIN_PROFILER();
-        mToneMapping = type;
-        mState->mTonemapModule.SetToneMapping( type );
-    }
-
-    auto ForwardRenderer::SetGamma( core::f32 gamma ) -> void {
-        MKT_BEGIN_PROFILER();
-        mGamma = gamma;
-        mState->mGeometryShading.SetGamma( gamma );
-        mState->mCameraPass.SetGamma( gamma );
-        mState->mPostEffectsPasses.SetGamma( gamma );
-        mState->mTonemapModule.SetGamma( gamma );
-    }
-
-    auto ForwardRenderer::SetExposure( core::f32 exposure ) -> void {
-        MKT_BEGIN_PROFILER();
-        mExposure = exposure;
-
-        mState->mGeometryShading.SetExposure( exposure );
-        mState->mCameraPass.SetExposure( exposure );
-        mState->mPostEffectsPasses.SetExposure( exposure );
-        mState->mTonemapModule.SetExposure( exposure );
-    }
-
-    auto ForwardRenderer::SetEnableSsao( bool enabled ) -> void {
-        MKT_BEGIN_PROFILER();
-        const auto previous{ mSettings };
-        mSettings.mSsaoEnabled = enabled;
-        if ( enabled ) {
-            mSettings.mGtao.mEnabled = false;
-        }
-        mRebuildPending |= !SameRenderGraphSettings( previous, mSettings );
-
-        // Bypass screen-space occlusion in PBR while retaining the AO textures
-        // for inspection. Material occlusion maps still contribute normally.
-        mState->mGeometryShading.SetEnableSsao( enabled || mSettings.mGtao.mEnabled );
-    }
-
-    auto ForwardRenderer::IsSsaoEnabled() const -> bool {
-        return mSettings.mSsaoEnabled;
-    }
-
-    auto ForwardRenderer::SetSsaoIntensity( core::f32 intensity ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        mSettings.mSsaoIntensity = intensity;
-        mState->mGeometryShading.SetSsaoIntensity( intensity );
-    }
-
-    auto ForwardRenderer::GetSsaoIntensity() const -> core::f32 {
-        return mSettings.mSsaoIntensity;
-    }
-
-    auto ForwardRenderer::GetBloomSettings() -> BloomSettings & {
-        MKT_BEGIN_PROFILER();
-        return mSettings.mBloom;
-    }
-
-    auto ForwardRenderer::GetShadowDiagnostics() const -> const ShadowDiagnostics & {
-        MKT_BEGIN_PROFILER();
-        return mState->mShadowMapping.GetDiagnostics();
-    }
-
-    auto ForwardRenderer::SetSkyboxBlur( core::f32 blur ) -> void {
-        MKT_BEGIN_PROFILER();
-        mSkyboxBlur = blur;
-        mState->mGeometryShading.SetSkyboxBlur( blur );
-    }
-
-    auto ForwardRenderer::SetAmbientScale( core::f32 ambient ) -> void {
-        MKT_BEGIN_PROFILER();
-        mAmbientScale = ambient;
-        mState->mGeometryShading.SetAmbientScale( ambient );
-    }
-
-    auto ForwardRenderer::SetShadowMappDistance( core::f32 distance ) -> void {
-        MKT_BEGIN_PROFILER();
-        mSettings.mShadowDistance = distance;
-        mSettings.Sanitize();
-        mState->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
-    }
-
-    auto ForwardRenderer::SetEnablePolygonComplexity( bool value ) -> void {
-        MKT_BEGIN_PROFILER();
-        mPolygonComplexity = value;
-
-        if ( !mState->mFrameGraph || !mState->mFrameGraph->IsPassPresent( "WireframePass" ) ) {
-            return;
-        }
-
-        if ( value || mFinalImageType == FinalImageType::eWireframe ) {
-            mState->mFrameGraph->EnablePass( "WireframePass" );
-        }
-        else {
-            mState->mFrameGraph->DisablePass( "WireframePass" );
-        }
-
-        mState->mGeometryShading.SetMergeWireframeToFinalOutput( value );
+        // The G-buffer geometry pass is optional in path tracing: material previews,
+        // raster-lit terrain and post-process materials reading normals need it.
+        const bool materialPreview{ finalImage == FinalImageType::eGBuffer_Color || finalImage == FinalImageType::eGBuffer_Emissive ||
+                                    finalImage == FinalImageType::eGBuffer_Normals || finalImage == FinalImageType::eGBuffer_Position };
+        const auto *scene{ mInputs.mWorld };
+        const bool landscapeReceiver{ scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() };
+        const bool postProcessNormals{ state.mPostEffectsPasses.GetSceneNormalsRequired( scene ) };
+        state.mRenderPrepass.SetGBufferGeometryEnabled( !state.mKey.mPathTracing || materialPreview || landscapeReceiver || postProcessNormals );
     }
 
     auto ForwardRenderer::SetSkyboxMaterial( material::MaterialHandle material ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( !mState->mFrameGraph ) {
-            return;
-        }
-
+        auto &state{ *mState };
         auto *skybox{ material ? core::checked_cast<material::SkyboxMaterial *>( material.GetPtr() ) : nullptr };
 
         if ( skybox && !skybox->HasRequiredTextures() ) {
@@ -1370,88 +748,272 @@ namespace mikoto::renderer {
             }
         }
 
-        // Scene updates synchronize every frame. Rebuild the expensive maps
-        // only when their inputs change, including edits to the same material.
-        // Ambient strength and camera clear flags do not change these textures.
-        if ( mState->mSkyboxStateInitialized && material == mState->mSkyboxMaterial &&
-             type == mState->mSkyboxType && textures == mState->mSkyboxTextures &&
-             ( !material || material->GetGraph()->GetRevision() == mState->mSkyboxGraphRevision ) ) {
+        // Rebuild the expensive maps only when their inputs change, including edits to the
+        // same material. Ambient strength and camera clear flags do not change them.
+        if ( state.mSkyboxStateInitialized && material == state.mSkyboxMaterial && type == state.mSkyboxType &&
+             textures == state.mSkyboxTextures && ( !material || material->GetGraph()->GetRevision() == state.mSkyboxGraphRevision ) ) {
             return;
         }
 
-        mState->mSkyboxStateInitialized = true;
-        mState->mSkyboxMaterial = material;
+        state.mSkyboxStateInitialized = true;
+        state.mSkyboxMaterial = material;
+        state.mSkyboxGraphRevision = material ? material->GetGraph()->GetRevision() : 0;
+        state.mSkyboxType = type;
+        state.mSkyboxTextures = textures;
 
-        // Rebuild only when crossing between absent and present environments.
-        // Old targets remain owned by any outstanding command recordings.
-        if ( mEnvironmentAllocated != static_cast<bool>( material ) ) {
-            mEnvironmentAllocated = static_cast<bool>( material );
-            mRebuildPending = true;
-        }
-
-        mState->mSkyboxGraphRevision = material ? material->GetGraph()->GetRevision() : 0;
-        mState->mSkyboxType = type;
-        mState->mSkyboxTextures = textures;
+        auto &graph{ *state.mFrameGraph };
 
         if ( material.IsEmpty() ) {
-            mState->mGeometryShading.SetSkyboxMaterial( material::MaterialHandle::CreateEmpty() );
-
-            if ( mState->mFrameGraph ) {
-                // Derived maps belong to the previous environment. Keep them
-                // dormant until a valid replacement schedules regeneration.
-                mState->mGeometryShading.SetSkyboxPassesEnabled( *mState->mFrameGraph, false );
-
-                for ( core::cstr pass: { "PrefilterPass", "IrradiancePass" } ) {
-                    mState->mFrameGraph->DisablePass( pass );
-                }
-            }
-
+            // Derived maps belong to the previous environment. Keep them dormant until a
+            // valid replacement schedules regeneration.
+            state.mGeometryShading.SetSkyboxMaterial( material::MaterialHandle::CreateEmpty() );
+            state.mGeometryShading.SetSkyboxPassesEnabled( graph, false );
+            graph.DisablePass( kPrefilterPass );
+            graph.DisablePass( kIrradiancePass );
             return;
         }
 
-        mState->mGeometryShading.SetSkyboxMaterial( material );
-
-        // These passes sleep after every run,
-        // we need to re-enable it again so it runs once again
-        // on the next call to execute
-        mState->mFrameGraph->EnablePass( "PrefilterPass" );
-        mState->mFrameGraph->EnablePass( "IrradiancePass" );
-        mState->mGeometryShading.SetSkyboxPassesEnabled( *mState->mFrameGraph, true );
+        // These passes sleep after every run; waking them runs them once more.
+        state.mGeometryShading.SetSkyboxMaterial( material );
+        graph.EnablePass( kPrefilterPass );
+        graph.EnablePass( kIrradiancePass );
+        state.mGeometryShading.SetSkyboxPassesEnabled( graph, true );
     }
 
-    auto ForwardRenderer::SetEnvironmentLightingEnabled( bool enabled ) -> void {
-        MKT_BEGIN_PROFILER();
-        mEnvironmentEnabled = enabled;
-        mState->mGeometryShading.SetEnvironmentLightingEnabled( enabled );
+    auto ForwardRenderer::GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6> {
+        eastl::array<rhi::TextureHandle, 6> textures{};
+
+        if ( mState->mSkyboxType == material::SkyboxType::eCubeFaces ) {
+            constexpr material::SkyboxFace faces[]{ material::SkyboxFace::eRight, material::SkyboxFace::eLeft,
+                material::SkyboxFace::eTop, material::SkyboxFace::eBottom, material::SkyboxFace::eBack, material::SkyboxFace::eFront };
+
+            for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
+                textures[face] = mState->mSkyboxTextures[static_cast<core::usize>( faces[face] )];
+            }
+        }
+
+        return textures;
     }
 
-    auto ForwardRenderer::SetRenderBackground( SceneBackgroundType bg ) -> void {
+    auto ForwardRenderer::Render() -> void {
         MKT_BEGIN_PROFILER();
-        mBackground = bg;
 
-        mState->mAtmosModule.SetSkyVisible( bg != SceneBackgroundType::eClearColor );
-        mState->mGeometryShading.SetRenderBackground( bg );
+        if ( !mViewPrepared || !mState->mFrameGraph ) {
+            return;
+        }
+
+        auto &state{ *mState };
+        const auto *scene{ mInputs.mWorld };
+        const auto environmentScale{ GetEnvironmentScale() };
+
+        if ( state.mVolumeModule.Prepare( scene, mInputs.mCamera, environmentScale, state.mKey.mPathTracing ) ) {
+            if ( state.mPathTracing ) {
+                state.mPathTracing->GetRayTracingModule().ResetAccumulation();
+            }
+
+            if ( state.mRayTracingPass ) {
+                state.mRayTracingPass->ResetAccumulation();
+            }
+        }
+
+        const auto environment{ state.mSkyboxType == material::SkyboxType::eEquirectangular
+            ? state.mSkyboxTextures[0] : rhi::TextureHandle::CreateEmpty() };
+
+        if ( state.mKey.mPathTracing ) {
+            if ( !PreparePathTracingFrame( environment, environmentScale ) ) {
+                return;
+            }
+        }
+        else {
+            PrepareRasterFrame( environment, environmentScale );
+        }
+
+        // Takes effect from this frame; scheduling is rebuilt every Execute().
+        state.mFrameGraph->SetAsyncComputeEnabled( mSettings.mAsyncComputeEnabled );
+        state.mGeometryManagement.ExecuteWorldGraph( RenderSystem::Get().GetFrameIndex() );
+        state.mFrameGraph->Execute();
+
+        if ( !state.mKey.mPathTracing ) {
+            state.mWaterSimulation.CommitSimulation();
+        }
+
+        state.mFrameGraph->ExecuteReadbacks();
+        mHasSceneOutput = true;
+    }
+
+    auto ForwardRenderer::PreparePathTracingFrame( const rhi::TextureHandle &environment, const core::f32 environmentScale ) -> bool {
+        const auto *camera{ mInputs.mCamera };
+
+        if ( !camera ) {
+            return false;
+        }
+
+        auto &state{ *mState };
+        auto &pathTracing{ *state.mPathTracing };
+        const auto *scene{ mInputs.mWorld };
+        const auto look{ camera->GetLook() };
+
+        const bool atmosphereChanged{ state.mAtmosModule.Prepare( scene, *state.mFrameGraph ) };
+        PrepareSurfaceEnvironmentFrame( atmosphereChanged );
+
+        const auto &atmosphere{ state.mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
+        pathTracing.SetAtmosphere( state.mAtmosModule.IsEnabled() ? &state.mAtmosModule.GetData() : nullptr,
+            { state.mFrameGraph->GetTexture( atmosphere.mTransmittance ),
+                state.mFrameGraph->GetTexture( atmosphere.mMultipleScattering ),
+                state.mFrameGraph->GetTexture( atmosphere.mSkyView ) } );
+        pathTracing.SetBackground( GetSceneBackground( look.mClearFlags ), look.mSkyboxBlur );
+        pathTracing.SetEnvironmentFaces( GetEnvironmentFaces() );
+
+        // A distant cloud must not disable denoising for every visible solid: raygen rejects
+        // only primary segments that hit a medium. A sampled lens still has no single
+        // surface guide for the whole view.
+        auto denoiser{ mSettings.mDenoiser };
+        denoiser.mValidation = mSettings.mView.mFinalImage == FinalImageType::eDenoiserValidation;
+        denoiser.mEnabled &= denoiser.mBackend != DenoiserBackend::eNrd ||
+                             !( camera->GetDepthOfFieldSettings().mEnabled && !camera->IsOrthographic() );
+        pathTracing.GetRayTracingModule().SetDenoiserSettings( denoiser );
+        pathTracing.Prepare( scene, camera, mSettings.mRayTracing, environment, environmentScale, look.mExposure, look.mGamma );
+        state.mDenoiserModule.SetSettings( denoiser );
+        state.mDenoiserModule.Prepare( scene, camera, pathTracing.GetRayTracingModule() );
+        return true;
+    }
+
+    auto ForwardRenderer::PrepareRasterFrame( const rhi::TextureHandle &environment, const core::f32 environmentScale ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto &state{ *mState };
+        const auto *scene{ mInputs.mWorld };
+        const auto *camera{ mInputs.mCamera };
+
+        state.mShadowMapping.SetScene( scene );
+        state.mIndirectIlluminationModule.SetSettings( mSettings.mScreenSpaceReflections );
+        state.mIndirectIlluminationModule.Prepare( scene, camera, state.mRayTracingPass && mSettings.mRayTracing.mReflectionsEnabled );
+
+        const bool atmosphereChanged{ state.mAtmosModule.Prepare( scene, *state.mFrameGraph ) };
+
+        if ( auto *rayTracing{ state.mRayTracingPass.get() } ) {
+            const auto &atmosphere{ state.mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
+            const auto look{ camera ? camera->GetLook() : scene::CameraLook{} };
+            rayTracing->SetAtmosphere( state.mAtmosModule.IsEnabled() ? &state.mAtmosModule.GetData() : nullptr,
+                { state.mFrameGraph->GetTexture( atmosphere.mTransmittance ),
+                    state.mFrameGraph->GetTexture( atmosphere.mMultipleScattering ),
+                    state.mFrameGraph->GetTexture( atmosphere.mSkyView ) } );
+            rayTracing->SetEnvironmentFaces( GetEnvironmentFaces() );
+
+            auto raySettings{ mSettings.mRayTracing };
+
+            if ( const auto *sky{ scene ? scene->GetSkyLight() : nullptr };
+                 raySettings.mAmbientOcclusionEnabled && sky && sky->IsEnabled() && sky->IsOcclusionEnabled() ) {
+                // Honor the renderer's AO selection. Animated geometry resets progressive
+                // history, so a sky light must not slip raw visibility samples into raster.
+                raySettings.mUseCosineWeightedAoSampling = true;
+                raySettings.mAoMaxDistance = sky->GetOcclusionDistance();
+                raySettings.mAoSamplesPerFrame = sky->GetOcclusionSamplesPerFrame();
+            }
+
+            auto denoiser{ mSettings.mDenoiser };
+            denoiser.mValidation = mSettings.mView.mFinalImage == FinalImageType::eDenoiserValidation;
+            rayTracing->SetDenoiserSettings( denoiser );
+            rayTracing->Prepare( scene, camera, raySettings, environment, environmentScale, look.mExposure, look.mGamma );
+            state.mDenoiserModule.SetSettings( denoiser );
+            state.mDenoiserModule.Prepare( scene, camera, *rayTracing );
+        }
+
+        PrepareSurfaceEnvironmentFrame( atmosphereChanged );
+    }
+
+    auto ForwardRenderer::PrepareSurfaceEnvironmentFrame( const bool atmosphereChanged ) -> void {
+        auto &state{ *mState };
+        const auto *scene{ mInputs.mWorld };
+        const bool atmosphereEnabled{ state.mAtmosModule.IsEnabled() };
+
+        if ( state.mKey.mCloudVolumes ) {
+            state.mCloudsModule.SetSettings( mSettings.mClouds );
+            state.mCloudsModule.Prepare( scene, mInputs.mCamera, atmosphereEnabled ? &state.mAtmosModule.GetData() : nullptr,
+                scene && scene->GetAtmosphereSettings().mAerialPerspective );
+        }
+
+        state.mGeometryShading.SetAtmosphereEnabled( atmosphereEnabled );
+
+        if ( atmosphereEnabled ) {
+            // The atmosphere owns image-based lighting until the source changes back:
+            // never project an unrelated panorama over its generated cubemap.
+            state.mGeometryShading.SetEnvironmentLightingEnabled( true );
+            state.mGeometryShading.SetAmbientScale( mEnvironment.mIntensity );
+            state.mGeometryShading.SetSkyboxPassesEnabled( *state.mFrameGraph, false );
+            SetPassEnabled( *state.mFrameGraph, kPrefilterPass, atmosphereChanged );
+            SetPassEnabled( *state.mFrameGraph, kIrradiancePass, atmosphereChanged );
+        }
+        else if ( atmosphereChanged ) {
+            // Both sources share the filtered targets: restore the map after leaving the
+            // atmosphere, even if its asset did not change.
+            state.mSkyboxStateInitialized = false;
+            SetSkyboxMaterial( state.mSkyboxMaterial );
+            state.mGeometryShading.SetEnvironmentLightingEnabled(
+                scene && scene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap );
+        }
+    }
+
+    // Settings and output.
+
+    auto ForwardRenderer::ApplySettings( SceneRenderSettings settings ) -> void {
+        settings.Sanitize();
+
+        const bool rayTracing{ HasRayTracingPipelines() };
+        settings.mRayTracing.mPathTracingEnabled &= rayTracing;
+        settings.mRayTracing.mShadowsEnabled &= rayTracing;
+        settings.mRayTracing.mReflectionsEnabled &= rayTracing;
+        settings.mRayTracing.mGlobalIlluminationEnabled &= rayTracing;
+        settings.mRayTracing.mAmbientOcclusionEnabled &= rayTracing;
+
+        // The highest supported sample count no greater than requested; support can have gaps.
+        const auto maximum{ mDevice->GetMaxSceneMultisampling() };
+
+        if ( core::as<core::u32>( settings.mMultisampling ) > core::as<core::u32>( maximum ) ) {
+            settings.mMultisampling = maximum;
+        }
+
+        while ( settings.mMultisampling != rhi::Multisampling::eMsaaX1 && !mDevice->SupportsSceneMultisampling( settings.mMultisampling ) ) {
+            settings.mMultisampling = core::as<rhi::Multisampling>( core::as<core::u32>( settings.mMultisampling ) - 1 );
+        }
+
+        // Guide images are an output choice; the denoiser then needs its guide passes.
+        settings.mDenoiser.mReconstructionGuides = IsReconstructionGuideView( settings.mView.mFinalImage );
+        mSettings = settings;
     }
 
     auto ForwardRenderer::GetSettings() const -> SceneRenderSettings {
         return mSettings;
     }
 
+    auto ForwardRenderer::GetFinalImage() -> rhi::TextureHandle {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mHasSceneOutput || !mState->mFrameGraph || ( mState->mPathTracing && !mState->mPathTracing->IsReady() ) ) {
+            return rhi::TextureHandle::CreateEmpty();
+        }
+
+        return mState->mPresentationModule.GetFinalImage( *mState->mFrameGraph );
+    }
+
+    auto ForwardRenderer::GetRenderResolution() const -> rhi::RenderResolution {
+        return mState->mTargetResolution;
+    }
+
     auto ForwardRenderer::IsPreparing() const -> bool {
-        return mPendingRenderState != nullptr || mRebuildPending;
+        return mPendingRenderState != nullptr;
     }
 
-    auto ForwardRenderer::IsDenoiserActive() const -> bool {
-        return mState->mDenoiserModule.IsActive();
-    }
-
-    auto ForwardRenderer::GetPathSampleCount() const -> core::u32 {
-        return mState->mPathTracing.GetSampleCount();
+    auto ForwardRenderer::IsRenderAvailable() const -> bool {
+        return mState->mFrameGraph != nullptr;
     }
 
     auto ForwardRenderer::ResetPathAccumulation() -> void {
-        mState->mPathTracing.ResetAccumulation();
-        mState->mPathTracing.GetRayTracingModule().ResetReconstructionHistory();
+        if ( mState->mPathTracing ) {
+            mState->mPathTracing->ResetAccumulation();
+            mState->mPathTracing->GetRayTracingModule().ResetReconstructionHistory();
+        }
+
         ++mSettings.mDenoiser.mResetRevision;
     }
 
@@ -1459,301 +1021,93 @@ namespace mikoto::renderer {
         mHasSceneOutput = false;
         CancelPick();
         ResetPathAccumulation();
-        mState->mRayTracingPass.ResetAccumulation();
-        mState->mPathTracing.GetRayTracingModule().ResetReconstructionHistory();
-        mState->mRayTracingPass.ResetReconstructionHistory();
-        // A scene replacement invalidates temporal guides as well as colour.
-        // This is separate from video-frame accumulation resets, which retain
-        // NRD's responsive history within the same scene.
-        ++mSettings.mDenoiser.mResetRevision;
-    }
 
-    auto ForwardRenderer::GetRayTracingError() const -> const eastl::string & {
-        if ( const auto &error{ mState->mDenoiserModule.GetError() }; !error.empty() ) {
-            return error;
-        }
-        return mState->mPathMode ? mState->mPathTracing.GetError() : mState->mRayTracingPass.GetError();
-    }
-
-    auto ForwardRenderer::ApplySettings( SceneRenderSettings settings ) -> void {
-        const bool rayTracingPipelines{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-        };
-
-        settings.Sanitize();
-
-        settings.mRayTracing.mPathTracingEnabled &= rayTracingPipelines;
-        settings.mRayTracing.mShadowsEnabled &= rayTracingPipelines;
-        settings.mRayTracing.mReflectionsEnabled &= rayTracingPipelines;
-        settings.mRayTracing.mGlobalIlluminationEnabled &= rayTracingPipelines;
-        settings.mRayTracing.mAmbientOcclusionEnabled &= rayTracingPipelines;
-
-        mRebuildPending |= !SameRenderGraphSettings( settings, mSettings );
-
-        SetRenderResolution( settings.mResolution );
-        SetMultisampling( settings.mMultisampling );
-
-        settings.mMultisampling = mSettings.mMultisampling;
-        mSettings = settings;
-        mState->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
-        // Distance only changes cascade fitting; the graph and textures remain valid.
-        mState->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
-        SetOutlineStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
-    }
-
-    auto ForwardRenderer::SetMultisampling( rhi::Multisampling multisampling ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( core::as<core::u32>( multisampling ) > core::as<core::u32>( rhi::Multisampling::eMsaaX16 ) ) {
-            multisampling = rhi::Multisampling::eMsaaX1;
-        }
-
-        const auto maximum{ mDevice->GetMaxSceneMultisampling() };
-
-        if ( core::as<core::u32>( multisampling ) > core::as<core::u32>( maximum ) ) {
-            multisampling = maximum;
-        }
-        // Support can have gaps: choose the highest supported level no greater
-        // than requested. Construction and ApplySettings both use this setter.
-        while ( multisampling != renderer::rhi::Multisampling::eMsaaX1 && !mDevice->SupportsSceneMultisampling( multisampling ) ) {
-            multisampling = core::as<renderer::rhi::Multisampling>( core::as<core::u32>( multisampling ) - 1 );
-        }
-
-        mRebuildPending |= mSettings.mMultisampling != multisampling;
-        mSettings.mMultisampling = multisampling;
-    }
-
-    auto ForwardRenderer::SetRenderResolution( rhi::RenderResolution resolution ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( core::as<unsigned>( resolution ) > static_cast<unsigned>( renderer::rhi::RenderResolution::e3120P ) ) {
-            resolution = renderer::rhi::RenderResolution::e1080P;
-        }
-
-        mRebuildPending |= mTargetResolution != resolution;
-        mTargetResolution = resolution;
-        mSettings.mResolution = resolution;
-    }
-
-    auto ForwardRenderer::GetRequestedTraceDimensions() -> eastl::optional<core::uint2> {
-        const auto viewport{ GetRenderDimensions( mTargetResolution ) };
-        const auto &denoiser{ mSettings.mDenoiser };
-        if ( !mSettings.mRayTracing.mPathTracingEnabled || !denoiser.mEnabled ||
-             denoiser.mBackend != DenoiserBackend::eDlss || denoiser.mDlssInputResolution == DlssInputResolution::eNative ) {
-            return viewport;
-        }
-        const auto sizes{ mDevice->GetDenoiserInputSizes( DenoiserDescription{
-            .mType = ImageDenoiserType::eDlssRayReconstruction,
-            .mOutputSize = viewport,
-        } ) };
-        if ( sizes.mSupport == DenoiserSupport::ePreparing ) {
-            return eastl::nullopt;
-        }
-        if ( sizes.mSupport != DenoiserSupport::eAvailable ) {
-            return viewport;
-        }
-        switch ( denoiser.mDlssInputResolution ) {
-            case DlssInputResolution::eMinimum:
-                return sizes.mMinimum;
-            case DlssInputResolution::eMaximum:
-                return sizes.mMaximum;
-            default:
-                return sizes.mOptimal;
+        if ( mState->mRayTracingPass ) {
+            mState->mRayTracingPass->ResetAccumulation();
+            mState->mRayTracingPass->ResetReconstructionHistory();
         }
     }
 
-    auto ForwardRenderer::GetTraceDimensions() const -> core::uint2 {
-        return mState->mTraceDimensions;
-    }
-
-    auto ForwardRenderer::GetFinalImageType() const -> FinalImageType {
-        return mFinalImageType;
-    }
-
-    auto ForwardRenderer::GetRenderResolution() const -> rhi::RenderResolution {
-        MKT_BEGIN_PROFILER();
-        return mState->mTargetResolution;
-    }
-
-    auto ForwardRenderer::SetEnableInfiniteGrid( bool value ) -> void {
-        MKT_BEGIN_PROFILER();
-        mInfiniteGrid = value;
-
-        if ( !mState->mFrameGraph || !mState->mFrameGraph->IsPassPresent( "InfiniteGrid" ) ) {
-            return;
-        }
-
-        if ( value ) {
-            mState->mFrameGraph->EnablePass( "InfiniteGrid" );
-        }
-        else {
-            mState->mFrameGraph->DisablePass( "InfiniteGrid" );
-        }
-    }
-
-    auto ForwardRenderer::GetInstanceUploadStatistics() const -> const SceneUploadStatistics & {
-        return mState->mGeometryManagement.GetInstanceUploadStatistics();
-    }
-
-    auto ForwardRenderer::GetMaterialUploadStatistics() const -> const SceneUploadStatistics & {
-        return mState->mGeometryManagement.GetMaterialUploadStatistics();
-    }
-
-    auto ForwardRenderer::GetSharedMaterialCount() const -> core::usize {
-        return mState->mGeometryManagement.GetSharedMaterialCount();
-    }
-
-    auto ForwardRenderer::GetSceneVolumeSettings() -> SceneVolumeSettings & {
-        MKT_BEGIN_PROFILER();
-        return mState->mDebugOverlayModule.GetSceneVolumeSettings();
-    }
-
-    auto ForwardRenderer::SetArmatureDebugMode( ArmatureDebugMode mode ) -> void {
-        mArmatureDebugMode = mode <= ArmatureDebugMode::eArmatureOnly ? mode : ArmatureDebugMode::eDisabled;
-    }
-
-    auto ForwardRenderer::GetPhysicsDebugSettings() -> physics::PhysicsDebugDrawSettings & {
-        MKT_BEGIN_PROFILER();
-        return mState->mDebugOverlayModule.GetPhysicsSettings();
-    }
-
-    auto ForwardRenderer::GetPhysicsDebugLineCount() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        return mState->mDebugOverlayModule.GetPhysicsLineCount();
-    }
-
-    auto ForwardRenderer::GetDroppedPhysicsDebugLineCount() const -> core::usize {
-        MKT_BEGIN_PROFILER();
-        return mState->mDebugOverlayModule.GetDroppedPhysicsLineCount();
-    }
-
-    auto ForwardRenderer::DisablePass( eastl::string_view passName ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mState->mFrameGraph ) {
-            return;
-        }
-
-        mState->mFrameGraph->DisablePass( passName );
-    }
-
-    auto ForwardRenderer::EnablePass( eastl::string_view passName ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mState->mFrameGraph ) {
-            return;
-        }
-
-        mState->mFrameGraph->EnablePass( passName );
-    }
-
-    auto ForwardRenderer::ReadPixel( core::u32 x, core::u32 y ) const -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        return mState->mMousePickingModule.ReadPixel( x, y );
-    }
+    // IScenePicking.
 
     auto ForwardRenderer::RequestPick( const ReadPixelViewportInfo &viewport ) -> bool {
-        MKT_BEGIN_PROFILER();
-        return mHasSceneOutput && mState->mFrameGraph && mState->mFrameGraph->IsPassPresent( "ObjectSelection_Render" ) &&
+        return mHasSceneOutput && mState->mFrameGraph && mState->mFrameGraph->IsPassPresent( kSelectionPass ) &&
                mLastRenderedScene && mState->mMousePickingModule.RequestPixel( viewport );
     }
 
+    auto ForwardRenderer::GetPickResult() -> eastl::optional<core::u32> {
+        return mState->mMousePickingModule.GetPickResult();
+    }
+
     auto ForwardRenderer::CancelPick() -> void {
-        MKT_BEGIN_PROFILER();
         mState->mMousePickingModule.CancelPendingPick();
-    }
-
-    auto ForwardRenderer::SetOutlineStyle( const core::float4 &color, core::f32 width ) -> void {
-        MKT_BEGIN_PROFILER();
-        // Keep style on the module so graph replacement cannot lose it during setup.
-        mState->mOutlineModule.SetStyle( color, width );
-    }
-
-    auto ForwardRenderer::SetTextureDropHover( core::u32 id ) -> void {
-        mState->mOutlineModule.SetTextureDropHover( id );
     }
 
     auto ForwardRenderer::ReadSelectionRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> {
         return mState->mMousePickingModule.ReadRectangle( first, last );
     }
 
-    auto ForwardRenderer::GetPickResult() -> eastl::optional<core::u32> {
-        MKT_BEGIN_PROFILER();
-        return mState->mMousePickingModule.GetPickResult();
+    // ISceneDiagnostics.
+
+    auto ForwardRenderer::GetStatistics() const -> FrameGraphStatistics {
+        return mState->mFrameGraph ? mState->mFrameGraph->GetStatistics() : FrameGraphStatistics{};
     }
 
-    auto ForwardRenderer::ReadPixel( const ReadPixelViewportInfo &ínfo ) const -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        return mState->mMousePickingModule.ReadPixel( ínfo );
+    auto ForwardRenderer::GetShadowDiagnostics() const -> const ShadowDiagnostics & {
+        return mState->mShadowMapping.GetDiagnostics();
     }
 
-    auto ForwardRenderer::GetNodeControl() const -> const FGNodeControl & {
-        MKT_BEGIN_PROFILER();
+    auto ForwardRenderer::GetSharedMaterialCount() const -> core::usize {
+        return mState->mGeometryManagement.GetSharedMaterialCount();
+    }
 
-        if ( !mState->mFrameGraph ) {
-            static const FGNodeControl empty{};
-            return empty;
+    auto ForwardRenderer::GetPhysicsDebugLineCount() const -> core::u32 {
+        return mState->mDebugOverlayModule.GetPhysicsLineCount();
+    }
+
+    auto ForwardRenderer::GetDroppedPhysicsDebugLineCount() const -> core::usize {
+        return mState->mDebugOverlayModule.GetDroppedPhysicsLineCount();
+    }
+
+    auto ForwardRenderer::GetPathSampleCount() const -> core::u32 {
+        return mState->mPathTracing ? mState->mPathTracing->GetSampleCount() : 0u;
+    }
+
+    auto ForwardRenderer::IsDenoiserActive() const -> bool {
+        return mState->mDenoiserModule.IsActive();
+    }
+
+    auto ForwardRenderer::GetRayTracingError() const -> const eastl::string & {
+        static const eastl::string empty{};
+
+        if ( const auto &error{ mState->mDenoiserModule.GetError() }; !error.empty() ) {
+            return error;
         }
 
-        return mState->mFrameGraph->GetNodeControl();
+        if ( mState->mPathTracing ) {
+            return mState->mPathTracing->GetError();
+        }
+
+        return mState->mRayTracingPass ? mState->mRayTracingPass->GetError() : empty;
     }
 
-    auto ForwardRenderer::SetOutputForPreview( bool ) -> void {
-        // Forward previews use the same presentation output as ordinary views.
+    auto ForwardRenderer::GetTraceDimensions() const -> core::uint2 {
+        return mState->mTraceDimensions;
     }
 
-    auto ForwardRenderer::IsRenderAvailable() const -> bool {
-        return HasFrameGraph();
-    }
+    // IGraphInspection.
 
-    auto ForwardRenderer::HasFrameGraph() const -> bool {
-        MKT_BEGIN_PROFILER();
-        return mState->mFrameGraph != nullptr;
-    }
-
-    auto ForwardRenderer::GetPassList() const -> const ankerl::unordered_dense::map<eastl::string, FrameGraphPass> & {
-        MKT_BEGIN_PROFILER();
-        return GetNodeControl().mNodes;
+    auto ForwardRenderer::GetNodeControl() const -> const FGNodeControl & {
+        static const FGNodeControl empty{};
+        return mState->mFrameGraph ? mState->mFrameGraph->GetNodeControl() : empty;
     }
 
     auto ForwardRenderer::GetPassStatistics() const -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mState->mFrameGraph ) {
-            static const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> empty{};
-            return empty;
-        }
-
-        return mState->mFrameGraph->GetStatisticsManager().GetStatistics();
+        static const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> empty{};
+        return mState->mFrameGraph ? mState->mFrameGraph->GetStatisticsManager().GetStatistics() : empty;
     }
 
     auto ForwardRenderer::GetGpuProfiler() const -> GpuQueryProfiler * {
         return mState->mFrameGraph ? MKT_ADDRESSOF( mState->mFrameGraph->GetGpuProfiler() ) : nullptr;
     }
-
-    auto ForwardRenderer::SetCullingDebugCamera( const scene::Camera *camera ) -> void {
-        mCullingDebugCamera = camera;
-    }
-
-    auto ForwardRenderer::SetInfoOverlayEnabled( bool enabled ) -> void {
-        mInfoOverlayEnabled = enabled;
-
-        if ( mState ) {
-            mState->mDebugPasses.SetInfoOverlayEnabled( enabled && mOverlaysEnabled );
-        }
-    }
-
-    auto ForwardRenderer::GetStatistics() const -> FrameGraphStatistics {
-        return mState && mState->mFrameGraph ? mState->mFrameGraph->GetStatistics() : FrameGraphStatistics{};
-    }
-
-    auto ForwardRenderer::SetEditorOverlaysEnabled( bool enabled ) -> void {
-        mOverlaysEnabled = enabled;
-    }
-
-    auto ForwardRenderer::GetFinalImage() -> rhi::TextureHandle {
-        return GetFinalImage( mFinalImageType );
-    }
-
 }// namespace mikoto::renderer

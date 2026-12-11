@@ -75,23 +75,9 @@ namespace mikoto::editor {
         mDepthImage->SetDebugName( "HelloTriangleLayer Depth image" );
 
         // Create shaders
-        filesystem::FileHandle vsShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/HelloWorld_Vert.slang" ) };
-        auto vertexShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( vsShader )
-            .SetModuleName( vsShader->GetName() )
-            .SetModulePath( vsShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::eVertex ) };
-        mVertexShader = mDevice->CreateShader( vertexShaderDescription );
+        mVertexShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloWorld_Vert.slang", renderer::rhi::ShaderType::eVertex );
 
-        filesystem::FileHandle pxShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/HelloWorld_Frag.slang" ) };
-        auto fragmentShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( pxShader )
-            .SetModuleName( pxShader->GetName() )
-            .SetModulePath( pxShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::ePixel ) };
-        mPixelShader = mDevice->CreateShader( fragmentShaderDescription );
+        mPixelShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloWorld_Frag.slang", renderer::rhi::ShaderType::ePixel );
 
         // Create pipeline
 

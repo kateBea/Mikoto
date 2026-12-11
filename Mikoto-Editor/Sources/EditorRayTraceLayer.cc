@@ -64,15 +64,9 @@ namespace mikoto::editor {
         try {
             CreateScene();
 
-            auto source{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/RayTracingShowcase.slang" ) };
+            auto *library{ renderer::RenderSystem::Get().GetShaderLibrary() };
             const auto shader{ [&]( renderer::rhi::ShaderType stage, const char* entry ) {
-                return mDevice->CreateShader( renderer::rhi::ShaderModuleCreateDescription{}
-                    .SetContents( source )
-                    .SetModuleName( source->GetName() )
-                    .SetModulePath( source->GetPath() )
-                    .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-                    .SetStage( stage )
-                    .SetEntryPoint( entry ) );
+                return library->LoadShader( "RayTracingShowcase.slang", stage, entry );
             } };
 
             // Geometry is an ordinary binding table; the TLAS uses a bindless slot.

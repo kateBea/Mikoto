@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/memory.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -23,13 +25,16 @@
 
 namespace mikoto::renderer {
 
-    WorldViewState::WorldViewState( rhi::RenderResolution resolution )
-        : WorldViewState{ resolution, GetRenderDimensions( resolution ) } {
-    }
-
-    WorldViewState::WorldViewState( rhi::RenderResolution viewportResolution, core::uint2 traceDimensions )
-        : mTargetResolution{ viewportResolution },
-          mTraceDimensions{ traceDimensions } {
+    WorldViewState::WorldViewState( const RenderGraphKey &key )
+        : mKey{ key },
+          mTargetResolution{ key.mResolution },
+          mTraceDimensions{ key.mTraceDimensions } {
+        if ( key.mPathTracing ) {
+            mPathTracing = eastl::make_unique<PathTracingModule>( mTraceDimensions );
+        }
+        else if ( key.mRayTracingPipelines ) {
+            mRayTracingPass = eastl::make_unique<RayTracingModule>( mTargetResolution );
+        }
     }
 
     WorldViewState::~WorldViewState() = default;

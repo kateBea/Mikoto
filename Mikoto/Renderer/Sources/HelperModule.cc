@@ -29,24 +29,20 @@ namespace mikoto::renderer {
 
     auto HelperModule::RegisterImageBlitPass( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
-        graph.RegisterPass(
-            "ImageBlitPass",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &, core::Blackboard & ) {
-            },
-            []( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Raster( "ImageBlitPass" )
+            .Executes( []( RasterContext &ctx, core::Blackboard &b ) {
                 // const auto &data{ b.Get<ImageBlitModuleInfo>() };
                 // struct ComputeParams {
                 //     u32 mInputImageID{};
                 //     u32 mOutPutImageID{};
                 // } params{
-                //     //.mBufferIndex = ctx.PushUAV( data.mComputeBuffer )
+                //     //.mBufferIndex = ctx.GetUAV( data.mComputeBuffer )
                 // };
                 //
-                // ctx.PushConstants( params );
-                // ctx.BindPipeline( data.mPipelineHandle );
+                // ctx.SetParameters( params );
+                // ctx.Bind( data.mPipelineHandle );
                 //
                 // ctx.Dispatch( 1, 1, 1 );
-            } );
+            } ) );
     }
 }// namespace mikoto::renderer

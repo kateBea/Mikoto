@@ -12,25 +12,32 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Generate camera rays with pixel and lens sampling. Depth of field offsets the ray origin on
-// the aperture and aims it at the shared focal plane.
+// Camera rays: pixel jitter for antialiasing and thin-lens aperture sampling for
+// depth of field. Lens samples move the ray origin; every ray of a pixel still
+// passes through the same point on the focal plane.
 
 #pragma once
 
-// Construct camera rays and sample the thin-lens aperture.
-
-// PBRT's concentric mapping preserves uniform aperture area.
-// https://pbr-book.org/4ed/Sampling_Algorithms/Sampling_Multidimensional_Functions
-// Map the 2D sample into the camera aperture domain. Lens sampling changes the ray origin while
-// the focus point remains shared.
+// Shirley-Chiu concentric mapping of the unit square to the unit disk. It keeps
+// areas uniform (no clumping at the centre) and low distortion:
+//
+//   o = 2 u - 1
+//   |o.x| > |o.y|:  r = o.x,  theta = pi/4 * ( o.y / o.x )
+//   otherwise:      r = o.y,  theta = pi/2 - pi/4 * ( o.x / o.y )
+//   p = r ( cos theta, sin theta )
+//
+// Ref: https://pbr-book.org/4ed/Sampling_Algorithms/Sampling_Multidimensional_Functions
 float2 SampleConcentricDisk( float2 sample ) {
     float2 offset = 2.0 * sample - 1.0;
+
     if ( all( offset == 0.0 ) ) {
         return float2( 0.0 );
     }
 
+
     float radius;
     float angle;
+
     if ( abs( offset.x ) > abs( offset.y ) ) {
         radius = offset.x;
         angle = ( PI * 0.25 ) * ( offset.y / offset.x );
@@ -39,23 +46,30 @@ float2 SampleConcentricDisk( float2 sample ) {
         radius = offset.y;
         angle = ( PI * 0.5 ) - ( PI * 0.25 ) * ( offset.x / offset.y );
     }
+
     return radius * float2( cos( angle ), sin( angle ) );
 }
 
-// Offset the pinhole ray to a sampled lens point and aim it at the focal plane. A zero aperture
-// leaves the original camera ray unchanged.
+// Thin lens: the pinhole ray meets the focal plane (perpendicular to forward,
+// at the focus distance f stored in up.w) at
+//
+//   focus = origin + d * f / ( d . forward )
+//
+// The origin moves to a point sampled on the aperture disk of radius right.w and
+// the ray is re-aimed at that focus point. A zero aperture keeps the pinhole ray.
+//
+// Ref: https://pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models
 void ApplyDepthOfField( float4 right, float4 up, float3 forward, float2 sample,
     inout float3 origin, inout float3 direction ) {
-    // Intersect the pinhole ray with a plane perpendicular to camera forward.
-    // https://pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models
     float3 focus = origin + direction * ( up.w / max( dot( direction, forward ), 1e-6 ) );
     float2 lens = right.w * SampleConcentricDisk( sample );
     origin += right.xyz * lens.x + up.xyz * lens.y;
     direction = normalize( focus - origin );
 }
 
-// Convert a pixel sample into a world ray using the uploaded camera matrices/basis. Pixel
-// jitter controls subpixel coverage independently from lens sampling.
+// Unprojects the jittered pixel at two depths and connects them. Perspective rays
+// start at the camera position; orthographic rays (mCamera.w != 0) start on the
+// near plane at the pixel. NDC y is flipped to match the raster projection.
 void GenerateCameraRay( uint2 pixel, float2 jitter, out float3 origin, out float3 direction ) {
     float2 ndc = ( float2( pixel ) + jitter ) / float2( DispatchRaysDimensions().xy ) * 2.0 - 1.0;
     float4 nearPoint = mul( Parameters.mInverseViewProjection, float4( ndc.x, -ndc.y, 0.0, 1.0 ) );

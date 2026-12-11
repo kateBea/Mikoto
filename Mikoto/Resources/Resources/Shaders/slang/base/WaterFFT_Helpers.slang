@@ -30,11 +30,15 @@ static const uint kWaterFftMipReductionSamples = 4;// One 2x2 source footprint.
 // Sum of the square power-of-two levels, including the 1x1 mean tangents.
 static const uint kWaterFftGradientSampleCount = ( kWaterFftSampleCount * 4 - 1 ) / 3;
 
+// Gradient mips are stored back to back, level 0 first. With N = 256 and r = N >> level,
+// the levels before this one hold sum( 4^-i N^2 ) = ( N^2 - r^2 ) 4 / 3 samples.
 uint GetWaterFftGradientMipOffset( uint level ) {
     uint resolution = kWaterFftResolution >> level;
     return ( kWaterFftSampleCount - resolution * resolution ) * 4 / 3;
 }
 
+// Patch p's gradient chain starts at p * ( samples in a full mip chain ); the gradient
+// buffer interleaves kWaterFftGradientComponents values per sample.
 uint GetWaterFftDisplacementPatchOffset( uint sampleOffset ) {
     return sampleOffset / kWaterFftSampleCount * kWaterFftGradientSampleCount;
 }
@@ -47,6 +51,7 @@ uint WaterFftIndex( uint2 coordinate ) {
     return coordinate.y * kWaterFftResolution + coordinate.x;
 }
 
+// ( a + i b )( c + i d ) = ( ac - bd ) + i ( ad + bc ).
 float2 MultiplyWaterComplex( float2 a, float2 b ) {
     return float2( a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x );
 }

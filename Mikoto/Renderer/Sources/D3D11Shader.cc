@@ -18,8 +18,6 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <slang.h>
-#include <slang-com-ptr.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -29,7 +27,6 @@
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/D3D11/D3D11Device.hh>
 #include <Renderer/Rhi/D3D11/D3D11Shader.hh>
 #include <Renderer/Rhi/D3D11/D3D11Context.hh>
@@ -43,8 +40,15 @@
 namespace mikoto::renderer::d3d11 {
 
     Shader::Shader( const rhi::ShaderModuleCreateDescription& desc )
-        : mEntryPoint{ desc.mEntryPoint }, mStage{ desc.mType }, mLanguage{ desc.mLanguage }, mModulePath{ desc.mModulePath }, mModuleName{ desc.mModuleName } {
+        : mEntryPoint{ desc.mEntryPoint }, mStage{ desc.mType }, mLanguage{ desc.mLanguage }, mSourceName{ desc.mSourceName } {
         MKT_BEGIN_PROFILER();
+
+        if ( mLanguage != renderer::rhi::ShaderLanguage::eHLSL || !desc.mShaderContents || desc.mShaderContentsSize == 0 ) {
+            MKT_THROW_INVALID_ARGUMENT( "D3D11 shaders take HLSL source." );
+        }
+
+        // Copied: the caller's contents only live until CreateShader returns.
+        mSource.assign( static_cast<const char*>( desc.mShaderContents ), desc.mShaderContentsSize );
 
         if ( mStage == renderer::rhi::ShaderType::eVertex ) {
             mTarget = "vs_5_0";
@@ -125,43 +129,12 @@ namespace mikoto::renderer::d3d11 {
 
     auto Shader::Initialize() -> void {
         MKT_BEGIN_PROFILER();
-        const eastl::string_view moduleName{ mModuleName };
-        eastl::string source{};
-        {
-            auto lease{ RenderSystem::Get().AcquireSlangSession() };
-            auto* session{ lease.GetSession( mStage ) };
-            Slang::ComPtr<slang::IBlob> diagnostics{};
-            const auto requireResult{ [&]( bool success, core::cstr operation ) {
-                if ( !success ) {
-                    MKT_THROW_RUNTIME_ERROR( string::Format( "D3D11 shader '{}', {}: {}", mModulePath, operation,
-                        diagnostics ? static_cast<const char*>( diagnostics->getBufferPointer() ) : "Slang returned no diagnostics." ) );
-                }
-            } };
-            Slang::ComPtr<slang::IModule> module{ session->loadModuleFromSource(
-                moduleName.data(), mModulePath.c_str(), nullptr, diagnostics.writeRef() ) };
-            requireResult( module != nullptr, "loading module" );
-
-            Slang::ComPtr<slang::IEntryPoint> entryPoint{};
-            const auto entryResult{ module->findEntryPointByName( mEntryPoint.c_str(), entryPoint.writeRef() ) };
-            requireResult( SLANG_SUCCEEDED( entryResult ) && entryPoint, "finding entry point" );
-
-            const std::array<slang::IComponentType*, 2> components{ module.get(), entryPoint.get() };
-            Slang::ComPtr<slang::IComponentType> program{};
-            const auto compositeResult{ session->createCompositeComponentType(
-                components.data(), core::as<SlangInt>( components.size() ), program.writeRef(), diagnostics.writeRef() ) };
-            requireResult( SLANG_SUCCEEDED( compositeResult ) && program, "creating shader program" );
-
-            Slang::ComPtr<slang::IBlob> code{};
-            const auto codeResult{ program->getEntryPointCode( 0, 0, code.writeRef(), diagnostics.writeRef() ) };
-            requireResult( SLANG_SUCCEEDED( codeResult ) && code, "emitting HLSL" );
-            source.assign( static_cast<const char*>( code->getBufferPointer() ), code->getBufferSize() );
-        }
 
         Microsoft::WRL::ComPtr<ID3DBlob> errors{ nullptr };
         HRESULT hrCompile{ D3DCompile(
-            source.data(),
-            source.size(),
-            moduleName.data(),
+            mSource.data(),
+            mSource.size(),
+            mSourceName.c_str(),
             nullptr,
             nullptr,
             mEntryPoint.c_str(),
@@ -180,7 +153,7 @@ namespace mikoto::renderer::d3d11 {
         }
 
 #if !defined( NDEBUG )
-        mShaderCode = source;
+        mShaderCode = mSource;
 #endif
         auto device3{ core::checked_cast<Device*>( mDevice )->GetDevice3() };
 

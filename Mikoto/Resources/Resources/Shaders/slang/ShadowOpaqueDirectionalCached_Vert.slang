@@ -21,6 +21,6 @@ ShadowOpaqueDirectionalOutput main( uint vertexID : SV_VertexID, uint instanceID
     uint baseInstance : SV_StartInstanceLocation, uint baseVertex : SV_StartVertexLocation ) {
     // Slang exposes mesh-local vertex IDs on both backends. Restore the indirect
     // base vertex to address the chosen shared position stream directly.
-    float4 position = ( ( BufferReference<float4> )parameters.mAttributes )[vertexID + baseVertex];
+    float4 position = ( ( BufferReference<float4> )parameters.mPositions )[vertexID + baseVertex];
     return GetOpaqueDirectionalShadowOutput( position, instanceID + baseInstance, parameters );
 }

@@ -27,6 +27,7 @@
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <Renderer/Core/MeshMaterialInfo.hh>
 #include <Renderer/Core/MeshRenderData.hh>
 #include <Renderer/Rhi/Texture.hh>
 
@@ -70,9 +71,27 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kInstanceTransformRows{ 3 };
     inline constexpr core::u32 kInstanceTransformColumns{ 4 };
     inline constexpr core::i32 kInvalidTextureIndex{ -1 };
-    inline constexpr core::u32 kRayHitPayloadBytes{ 52 };// Hit in PathTracing_Common.slang.
+    inline constexpr core::u32 kRayHitPayloadBytes{ 56 };// Hit in PathTracing_Common.slang.
     inline constexpr core::u32 kOcclusionHistoryLimit{ 4096 };
     inline constexpr core::u32 kHybridHistoryLimit{ 256 };
+
+    // Shape streams in MeshStream order (position, normal, colour, UV0, UV1), stored as
+    // float3, float3, float4, float2 and float2 per vertex like the raster arena.
+    inline constexpr core::u32 kRayStreamCount{ 5 };
+    inline constexpr eastl::array<core::u32, kRayStreamCount> kRayStreamStrides{ 12, 12, 16, 8, 8 };
+
+    // InstanceRecord::mFlags; mirror PathTracing_Common.slang. Without the arena bit the
+    // shape lives in the ray-traced buffers packed on the CPU. With the deformed bit its
+    // positions and normals come from the GPU-deformed buffer ( float4 each ) instead;
+    // indices, colours and UVs still come from the arena.
+    inline constexpr core::u32 kRayInstanceArenaBit{ 1u << 0 };
+    inline constexpr core::u32 kRayInstanceDeformedBit{ 1u << 1 };
+
+    // Bottom-level build sources, selected by FGAccelerationGeometry::mSource.
+    inline constexpr core::u32 kRayPackedSource{ 0 };
+    inline constexpr core::u32 kRayArenaSource{ 1 };
+    inline constexpr core::u32 kRayDeformedSource{ 2 };// deformed positions, arena indices
+    inline constexpr core::u32 kRayDeformedStride{ 16 };// float4 per deformed position or normal
 
     // FrameConstants::mOptions.z; mirror PathTracing_Common.slang without
     // changing the frame-buffer layout shared by every ray-generation variant.
@@ -80,45 +99,9 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kHybridGiOption{ 1u << 1 };
     inline constexpr core::u32 kHybridShadowHistoryOption{ 1u << 2 };
 
-    // Material::mProperties.w, mirrored in PathTracing_Common.slang.
-    inline constexpr core::u32 kRayMaterialGradientBit{ 1u << 0 };
-    inline constexpr core::u32 kRayMaterialGraphBit{ 1u << 1 };
-
-    // GPU records mirror the declarations in PathTracing_Common.slang.
-    struct Material {
-        core::float4 mBase{};
-        core::float4 mEmission{};
-        core::float4 mParameters{};
-        glm::ivec4 mTextures{ kInvalidTextureIndex };
-        core::float4 mExtra{};
-        glm::ivec4 mUVSets{};
-        core::float4 mSpecular{};
-        core::float4 mUvTransform{ 1, 1, 0, 0 };
-        glm::uvec4 mProperties{};  // Shading model, thin wall, BSSRDF byte offset, gradient/graph flags.
-        core::float4 mOptical{};   // IOR, transmission, artist thickness, reserved.
-        core::float4 mAbsorption{};// Inverse world units, phase anisotropy.
-        core::float4 mScattering{};// Inverse world units, reserved.
-        core::float4 mHeightMapping{};
-        glm::ivec4 mHeightInfo{ kInvalidTextureIndex, 0, 0, 0 };
-        core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
-        core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
-        core::float4 mCheckerboardOffset{};
-        // KHR_materials_sheen; matches MaterialRecord.
-        core::float4 mSheenColorRoughness{};
-        glm::ivec4 mSheenTextureInfo{ -1, -1, 0, 0 };
-        glm::uvec4 mSheenOptions{};
-        // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
-        core::float4 mSpecularColorStrength{ 1.0f };
-        glm::ivec4 mSpecularTextureInfo{ -1, -1, 0, 0 };
-        glm::uvec4 mSpecularOptions{};
-        // KHR_materials_iridescence: factor, IOR, thickness endpoints (nm).
-        core::float4 mIridescence{ 0.0f, 1.3f, 100.0f, 400.0f };
-        glm::ivec4 mIridescenceTextureInfo{ -1, -1, 0, 0 };
-        // KHR_texture_transform: two affine UV rows per MapType.
-        eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
-        material::ColorGradientSettings mColorGradient{};
-        material::MaterialGraphBinding mGraph{};
-    };
+    // Path tracing reads the material record every renderer shares. Its texture
+    // indices address this scene's texture list until the frame resolves them.
+    using Material = MeshMaterialInfo;
 
     struct Light {
         core::float4 mPositionType{};
@@ -146,7 +129,12 @@ namespace mikoto::renderer {
         core::float4 mFoliageWind{};
         const material::SurfaceMaterial *mMaterialSource{};
 
+        core::u32 mSlot{ ~0u };// raster instance slot, for GPU deformation
+
         bool mMeshEmitter{};
+        bool mDeformed{};   // skinned, wind-blown or displaced
+        bool mGpuDeformed{};// deformed on the GPU from the raster scene; otherwise the CPU packs its posed shape
+        bool mFoliage{};    // wind moves it every frame
     };
 
     struct SceneInputs {

@@ -20,6 +20,16 @@
 
 MKT_DECLARE_STRUCTURED_UAV grassBuffers;
 
+static const float kGrassMinWindSpeed = 0.001;
+static const float kGrassWindFadeStart = 0.8;   // Wind fades over the last fifth of its range.
+static const float kGrassMinStiffness = 0.85;
+static const float kGrassMaxStiffness = 1.15;
+static const float kGrassBendPerSpeed = 0.25;   // Bend per m/s of wind.
+static const float kGrassMaxBend = 2.0;
+static const float kGrassMinFlutterRate = 7.0;  // rad/s
+static const float kGrassMaxFlutterRate = 10.0;
+static const float kGrassFlutterPerSpeed = 0.2;
+
 [shader( "compute" )]
 [numthreads( kGrassGenerateGroupSize, 1, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
@@ -169,47 +179,27 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     blade.mFacingWidthBend = float4( cos( facing ), sin( facing ), source.mShape.y * scale * compensation, source.mShape.z );
     blade.mNormalColor = float4( normal, GrassFlowHash21( world.xz * .3 ) );
 
-    // Advect broad fronts along the prevailing wind. Cross-wind domain
-    // warping and a slower gust envelope break up periodic, synchronized waves.
-    // Per-blade stiffness changes the response, not the phase of the field wave.
+    // Ghost of Tsushima ( Rockenbeck and Wohllaib, GDC 2021 ): blades bend with the world wind
+    // field, whose gusts already travel downwind ( base/Wind_Helpers.slang ), plus the
+    // component's own prevailing breeze. With v that velocity and k a per-blade stiffness,
+    //
+    //   bend    = min( 0.25 |v|, 2 ) a_wind fade / k
+    //   flutter = a_flutter min( 0.2 |v|, 1 ) fade sin( w t + phi ),   w in [ 7, 10 ] rad/s
+    //
+    // The vertex shader applies the bend with zero displacement at the root.
     float3 field = SampleWindField( source.mWindField, world );
     float2 velocity = field.xz + source.mWind.xy * source.mWind.z;
     float speed = length( velocity );
-    float2 windDirection = speed > .001 ? velocity / speed : blade.mFacingWidthBend.xy;
+    float2 flowDirection = speed > kGrassMinWindSpeed ? velocity / speed : blade.mFacingWidthBend.xy;
 
-    // Local gusts can change the bend direction/strength, but not the advection
-    // clock. Multiplying time by instantaneous gust velocity makes fronts jump.
-    float2 prevailing = source.mWind.xy * source.mWind.z;
-    float advectionSpeed = length( prevailing );
-    float2 patternDirection = advectionSpeed > .001 ? prevailing / advectionSpeed : float2( 1, 0 );
-    float2 patternAcross = float2( -patternDirection.y, patternDirection.x );
-    float2 acrossDirection = float2( -windDirection.y, windDirection.x );
-
-    // Fade wind displacement at range, then sample a broad advected gust pattern.
-    // Cross-wind warping keeps the fronts from forming straight stripes.
     float windDistance = asfloat( source.mControl.w );
-    float windFade = 1 - smoothstep( windDistance * .8, windDistance, distance );
-    float frequency = max( source.mDetail.z, .001 );
-    float2 fieldPosition = float2( dot( world.xz, patternDirection ) - source.mView.w * advectionSpeed,
-        dot( world.xz, patternAcross ) );
-    float warp = GrassFlowFbm( fieldPosition * frequency * float2( .35, .65 ) );
-    float phase = fieldPosition.x * frequency * 6.2831853 + warp * 2;
-    float front = pow( saturate( sin( phase ) * .5 + .5 ), 2.5 );
-    float envelope = smoothstep( .2, .85, GrassFlowNoise( fieldPosition * frequency * .35 + float2( 17, 41 ) ) );
-    float gust = .15 + front * lerp( .45, 1.3, envelope );
-    float lateral = ( GrassFlowNoise( fieldPosition * frequency * .55 + 65 ) - .5 ) * .3;
-    float2 flowDirection = normalize( windDirection + acrossDirection * lateral );
+    float windFade = 1 - smoothstep( windDistance * kGrassWindFadeStart, windDistance, distance );
+    float stiffness = lerp( kGrassMinStiffness, kGrassMaxStiffness, GrassRandom( seed + 10 ) );
+    float impact = min( speed * kGrassBendPerSpeed, kGrassMaxBend ) * source.mWind.w * windFade / stiffness;
 
-    // Turn the shared wind field into a slightly different bend response per
-    // root. The vertex shader applies this with zero displacement at the base.
-    float stiffness = lerp( .85, 1.15, GrassRandom( seed + 10 ) );
-    float response = min( speed * .25, 2 ) * source.mWind.w * windFade / stiffness;
-    float impact = gust * response;
-
-    // Flutter is a small independent tip displacement. Keeping it out of the
-    // main bend leaves roots/lower stems quiet while gusts roll through the field.
-    float flutter = sin( source.mView.w * lerp( 7, 10, GrassRandom( seed + 11 ) ) + GrassRandom( seed + 9 ) * 6.2831853 ) *
-        source.mDetail.w * min( speed * .2, 1 ) * windFade * lerp( .25, 1, front );
+    float flutterRate = lerp( kGrassMinFlutterRate, kGrassMaxFlutterRate, GrassRandom( seed + 11 ) );
+    float flutter = sin( source.mView.w * flutterRate + GrassRandom( seed + 9 ) * 6.2831853 ) *
+        source.mDetail.w * min( speed * kGrassFlutterPerSpeed, 1 ) * windFade;
     blade.mWind = float4( flowDirection, impact, flutter );
 
     // Each mesh description owns two capacity-sized slices. Its matching draw

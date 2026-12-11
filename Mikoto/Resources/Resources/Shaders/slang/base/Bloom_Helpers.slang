@@ -12,22 +12,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Limit bloom colours to the RGBA16F target range.
-
 // Shared HDR bloom filtering, thresholding and composition. Highlight limiting keeps very
 // bright samples from dominating the downsample pyramid.
 
 #pragma once
 
+// Limit bloom colours to the RGBA16F target range.
 float3 BloomClampColor( float3 value ) {
     return clamp( value, 0.0, 65504.0 );
 }
 
-// Extract the colour that contributes to bloom using the brightest RGB channel.
-// A soft knee fades in the contribution around the threshold; scaling all channels
-// equally preserves the input colour. Apply before combining taps.
-// Extract the highlight contribution using the configured threshold/soft knee. Clamp to the
-// finite HDR target range before the downsample combines neighboring highlights.
+// Extract the colour that contributes to bloom using the brightest RGB channel b.
+// A quadratic soft knee k = threshold / 2 fades the contribution in around the threshold:
+//
+//   soft         = clamp( b - threshold + k, 0, 2k )^2 / ( 4k )
+//   contribution = max( b - threshold, soft ) / b
+//
+// Scaling all channels by the same factor preserves the input colour. Apply before
+// combining taps, after clamping to the finite HDR target range.
 float3 BloomPrefilter( float3 value, float threshold ) {
     value = BloomClampColor( value );
     float brightness = max( value.x, max( value.y, value.z ) );

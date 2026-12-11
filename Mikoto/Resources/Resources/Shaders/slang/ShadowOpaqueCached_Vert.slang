@@ -26,6 +26,6 @@ ShadowOpaqueOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     // Add the indirect base back explicitly so this address needs no mesh record.
     // https://docs.shader-slang.org/en/stable/external/slang/docs/user-guide/a2-01-spirv-target-specific.html#using-sv-instanceid-and-sv-vertexid-with-spir-v-target
     uint positionIndex = vertexID + baseVertex;
-    float4 position = ( ( BufferReference<float4> )parameters.mAttributes )[positionIndex];
+    float4 position = ( ( BufferReference<float4> )parameters.mPositions )[positionIndex];
     return GetOpaqueShadowOutput( position, instanceID + baseInstance, parameters );
 }

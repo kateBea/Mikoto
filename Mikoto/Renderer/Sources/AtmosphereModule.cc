@@ -223,15 +223,11 @@ namespace mikoto::renderer {
             .SetSizeBytes( sizeof( AtmosphereData ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
-        graph.RegisterPass(
-            "Atmosphere_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder& builder, core::Blackboard& b ) {
-                builder.UseResource( b.Get<AtmosphereModuleInfo>().mParameters, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& b ) {
-                ctx.Copy( b.Get<AtmosphereModuleInfo>().mParameters, 0, &mData, sizeof( mData ) );
-            } );
+        graph.AddTask( FGTask::Transfer( "Atmosphere_Upload" )
+            .CopyDestination( graph.GetData<AtmosphereModuleInfo>().mParameters )
+            .Executes( [this]( TransferContext& ctx, core::Blackboard& b ) {
+                ctx.Upload( b.Get<AtmosphereModuleInfo>().mParameters, 0, &mData, sizeof( mData ) );
+            } ) );
     }
 
     auto AtmosphereModule::RegisterTransmittance( FrameGraph& graph ) -> void {
@@ -275,34 +271,33 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "Atmosphere_MultipleScattering_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "Atmosphere_MultipleScattering",
-            FGPassType::eCompute,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                const auto& data{ blackboard.Get<AtmosphereModuleInfo>() };
-                builder.UseResource( data.mParameters, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mTransmittance, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( data.mMultipleScattering, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [pipeline]( CommandContext& ctx, core::Blackboard& blackboard ) {
-                const auto& data{ blackboard.Get<AtmosphereModuleInfo>() };
+        {
+            const auto& data{ graph.GetData<AtmosphereModuleInfo>() };
 
-                struct Parameters {
-                    SPointer mAtmosphere{};
-                    core::u32 mTransmittance{};
-                    core::u32 mSampler{};
-                    core::u32 mOutput{};
-                } params{
-                    .mAtmosphere = ctx.GetDeviceBufferAddress( data.mParameters ),
-                    .mTransmittance = ctx.PushSRV( data.mTransmittance ),
-                    .mSampler = ctx.PushSampler( data.mSampler ),
-                    .mOutput = ctx.PushUAV( data.mMultipleScattering )
-                };
+            graph.AddTask( FGTask::Compute( "Atmosphere_MultipleScattering" )
+                .Reads( data.mParameters )
+                .Reads( data.mTransmittance )
+                .Writes( data.mMultipleScattering )
+                .Executes( [pipeline]( ComputeContext& ctx, core::Blackboard& blackboard ) {
+                    const auto& data{ blackboard.Get<AtmosphereModuleInfo>() };
 
-                ctx.PushConstants( params );
-                ctx.BindPipeline( pipeline );
-                ctx.Dispatch( resolution, resolution, 1 );
-            } );
+                    struct Parameters {
+                        SPointer mAtmosphere{};
+                        core::u32 mTransmittance{};
+                        core::u32 mSampler{};
+                        core::u32 mOutput{};
+                    } params{
+                        .mAtmosphere = ctx.GetAddress( data.mParameters ),
+                        .mTransmittance = ctx.GetSRV( data.mTransmittance ),
+                        .mSampler = ctx.GetSampler( data.mSampler ),
+                        .mOutput = ctx.GetUAV( data.mMultipleScattering )
+                    };
+
+                    ctx.SetParameters( params );
+                    ctx.Bind( pipeline );
+                    ctx.Dispatch( resolution, resolution, 1 );
+                } ) );
+        }
 
         graph.SetExecutionPolicy( "Atmosphere_MultipleScattering", FGExecutionPolicy::eOnWake );
     }
@@ -345,38 +340,38 @@ namespace mikoto::renderer {
     }
 
     auto AtmosphereModule::RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void {
-        graph.RegisterPass(
-            name,
-            FGPassType::eGraphics,
-            [output, stage]( FGNodeBuilder& builder, core::Blackboard& b ) {
-                const auto& data{ b.Get<AtmosphereModuleInfo>() };
+        {
+            const auto& data{ graph.GetData<AtmosphereModuleInfo>() };
 
-                builder.UseResource( output, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( data.mParameters, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            auto task{ FGTask::Raster( name ) };
 
-                if ( stage > 0 ) {
-                    builder.UseResource( data.mTransmittance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
+            task.ColorAttachment( output )
+                .Reads( data.mParameters );
 
-                if ( stage > 1 ) {
-                    builder.UseResource( data.mMultipleScattering, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
+            if ( stage > 0 ) {
+                task.Reads( data.mTransmittance );
+            }
 
-                if ( stage == 2 || stage == 4 ) {
-                    builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
+            if ( stage > 1 ) {
+                task.Reads( data.mMultipleScattering );
+            }
 
-                if ( stage == 4 ) {
-                    builder.UseResource( data.mAerialTransmittance, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                }
-            },
-            [this, stage]( CommandContext& ctx, core::Blackboard& b ) {
+            if ( stage == 2 || stage == 4 ) {
+                task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+            }
+
+            if ( stage == 4 ) {
+                task.ColorAttachment( data.mAerialTransmittance );
+            }
+
+            graph.AddTask( task.Executes( [this, stage]( RasterContext& ctx, core::Blackboard& b ) {
                 const core::u32 faces{ stage == 3 ? 6u : 1u };
 
                 for ( core::u32 face{}; face < faces; ++face ) {
                     Draw( ctx, b, stage, face );
                 }
-            } );
+            } ) );
+        }
 
         if ( stage < 4 ) {
             graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
@@ -388,7 +383,14 @@ namespace mikoto::renderer {
         
         const auto [width, height]{ InferDimensions( mResolution ) };
         
-        info.mSceneCopy = CreateAtmosphereTexture( graph, "Atmosphere_SceneCopyHDR", width, height );
+        // Cleared and filled by Atmosphere_SceneCopy, read by the composite and sun in
+        // the same frame: it aliases other per-frame memory.
+        info.mSceneCopy = graph.CreateTransient( FGTextureDescription{}
+            .SetName( "Atmosphere_SceneCopyHDR" )
+            .SetWidth( width )
+            .SetHeight( height )
+            .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
 
         info.mCompositePipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Atmosphere_Composite" )
@@ -426,35 +428,32 @@ namespace mikoto::renderer {
 
     auto AtmosphereModule::RegisterCompositePass( FrameGraph& graph, core::u32 stage ) -> void {
 
-        graph.RegisterPass( stage == 5 ? "Atmosphere_SceneCopy" : 
-            stage == 6 ? 
-            "Atmosphere_Composite" : 
-            "Atmosphere_Sun",
-            FGPassType::eGraphics,
-            [stage]( FGNodeBuilder& builder, core::Blackboard& b ) {
-                const auto& info{ b.Get<AtmosphereModuleInfo>() };
-                const auto color{ b.Get<GeomShadingModuleInfo>().mColorImage };
+        {
+            const auto& info{ graph.GetData<AtmosphereModuleInfo>() };
+            const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
 
-                builder.UseResource( stage == 5 ? color : info.mSceneCopy, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( stage == 5 ? info.mSceneCopy : color, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            auto task{ FGTask::Raster( stage == 5 ? "Atmosphere_SceneCopy" : stage == 6 ? "Atmosphere_Composite" : "Atmosphere_Sun" ) };
 
-                if ( stage >= 6 ) {
-                    builder.UseResource( info.mParameters, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget,
-                        stage == 7 ? FGPipelineStage::eDepthTarget : FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            task.Reads( stage == 5 ? color : info.mSceneCopy )
+                .ColorAttachment( stage == 5 ? info.mSceneCopy : color );
 
-                    for ( const auto input: { info.mSkyView, info.mTransmittance, info.mAerialRadiance, info.mAerialTransmittance } ) {
-                        builder.UseResource( input, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
+            if ( stage >= 6 ) {
+                task.Reads( info.mParameters )
+                    .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                    .Uses( stage == 7 ? FGPipelineStage::eDepthTarget : FGPipelineStage::ePixelShader, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead );
+
+                for ( const auto input: { info.mSkyView, info.mTransmittance, info.mAerialRadiance, info.mAerialTransmittance } ) {
+                    task.Reads( input );
                 }
-            },
-            [this, stage]( CommandContext& ctx, core::Blackboard& b ) {
+            }
+
+            graph.AddTask( task.Executes( [this, stage]( RasterContext& ctx, core::Blackboard& b ) {
                 Draw( ctx, b, stage );
-            } );
+            } ) );
+        }
     }
 
-    auto AtmosphereModule::Draw( CommandContext& ctx, core::Blackboard& b, core::u32 stage, core::u32 face ) -> void {
+    auto AtmosphereModule::Draw( RasterContext& ctx, core::Blackboard& b, core::u32 stage, core::u32 face ) -> void {
         const auto& info{ b.Get<AtmosphereModuleInfo>() };
 
         struct DrawParams {
@@ -471,21 +470,21 @@ namespace mikoto::renderer {
             core::u32 mAerialRadiance{};
             core::u32 mAerialTransmittance{};
         } params{
-            .mAtmosphere = ctx.GetDeviceBufferAddress( info.mParameters ),
-            .mCamera = stage == 2 || stage >= 4 ? ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData ) : SPointer{},
-            .mTransmittance = stage == 0 || stage == 5 ? 0 : ctx.PushSRV( info.mTransmittance ),
-            .mMultipleScattering = stage >= 2 && stage <= 4 ? ctx.PushSRV( info.mMultipleScattering ) : 0,
-            .mSkyView = stage >= 6 ? ctx.PushSRV( info.mSkyView ) : 0,
-            .mSource = stage >= 5 ? ctx.PushSRV( stage == 5 ? b.Get<GeomShadingModuleInfo>().mColorImage : info.mSceneCopy ) : 0,
-            .mDepth = stage == 6 ? ctx.PushSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ) : 0,
-            .mSampler = ctx.PushSampler( info.mSampler ),
+            .mAtmosphere = ctx.GetAddress( info.mParameters ),
+            .mCamera = stage == 2 || stage >= 4 ? ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ) : SPointer{},
+            .mTransmittance = stage == 0 || stage == 5 ? 0 : ctx.GetSRV( info.mTransmittance ),
+            .mMultipleScattering = stage >= 2 && stage <= 4 ? ctx.GetSRV( info.mMultipleScattering ) : 0,
+            .mSkyView = stage >= 6 ? ctx.GetSRV( info.mSkyView ) : 0,
+            .mSource = stage >= 5 ? ctx.GetSRV( stage == 5 ? b.Get<GeomShadingModuleInfo>().mColorImage : info.mSceneCopy ) : 0,
+            .mDepth = stage == 6 ? ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ) : 0,
+            .mSampler = ctx.GetSampler( info.mSampler ),
             .mStage = stage,
             .mFace = face,
-            .mAerialRadiance = stage == 6 ? ctx.PushSRV( info.mAerialRadiance ) : 0,
-            .mAerialTransmittance = stage == 6 ? ctx.PushSRV( info.mAerialTransmittance ) : 0
+            .mAerialRadiance = stage == 6 ? ctx.GetSRV( info.mAerialRadiance ) : 0,
+            .mAerialTransmittance = stage == 6 ? ctx.GetSRV( info.mAerialTransmittance ) : 0
         };
 
-        ctx.PushConstants( params );
+        ctx.SetParameters( params );
 
         auto [width, height]{ InferDimensions( mResolution ) };
 
@@ -548,9 +547,9 @@ namespace mikoto::renderer {
         }
 
         ctx.BeginRender( render );
-        ctx.SetViewportState( renderer::rhi::ViewportState{}
+        ctx.SetViewport( renderer::rhi::ViewportState{}
             .AddViewportAndScissorRect( renderer::rhi::Viewport( width, height ) ) );
-        ctx.BindPipeline( pipeline );
+        ctx.Bind( pipeline );
         ctx.Draw( 3 );
         ctx.EndRender();
     }

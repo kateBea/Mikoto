@@ -56,15 +56,18 @@ float3 SsrWorldPosition( float3 viewPosition, SsrFrame frame ) {
 float3 SsrProject( float3 viewPosition, CameraInfo camera, SsrFrame frame ) {
     float4 clip = mul( camera.mProjection, float4( viewPosition, 1 ) );
     float3 ndc = clip.xyz / clip.w;
+
     return float3( ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5, frame.mControl.z != 0 ? 1 - ndc.z : ndc.z );
 }
 
+// Inverse of SsrProject for depth only: the positive view-space distance -z.
 float SsrViewDepth( float3 screenPosition, CameraInfo camera, SsrFrame frame ) {
     float depth = frame.mControl.z != 0 ? 1 - screenPosition.z : screenPosition.z;
     float4 view = mul( camera.mInverseProjection, float4( screenPosition.x * 2 - 1, 1 - screenPosition.y * 2, depth, 1 ) );
     return -view.z / view.w;
 }
 
+// lowbias32 integer hash (Chris Wellons): xorshift-multiply rounds with full avalanche.
 uint SsrHash( uint value ) {
     value ^= value >> 16;
     value *= 0x7feb352du;
@@ -73,53 +76,77 @@ uint SsrHash( uint value ) {
     return value ^ ( value >> 16 );
 }
 
+// Radical inverse in base b, the Halton coordinate: mirror the base-b digits of i
+// about the radix point, phi_b( i ) = sum( d_k b^-( k + 1 ) ).
 float SsrRadicalInverse( uint value, uint base ) {
     float inverse = 1.0 / float( base );
     float result = 0;
+
     for ( uint digit = 0; digit < kSsrRadicalInverseDigits && value != 0; ++digit ) {
         result += float( value % base ) * inverse;
         value /= base;
         inverse /= float( base );
     }
+
     return result;
 }
 
-// Rotate a low-discrepancy sequence independently per pixel. The frame/attempt index advances
-// samples while the spatial hash decorrelates neighboring pixels.
+// Halton (2, 3) with a Cranley-Patterson rotation per pixel:
+//
+//   u = frac( ( phi_2( i ), phi_3( i ) ) + r( pixel ) ),   i = frame * attempts + attempt + 1
+//
+// The frame/attempt index advances samples while the spatial hash decorrelates neighbours.
 float2 SsrSequence( uint2 pixel, uint frame, uint attempt = 0 ) {
     uint seed = SsrHash( pixel.x + pixel.y * 65537u );
     float2 rotation = float2( seed & 65535u, seed >> 16 ) / 65536.0;
     uint index = ( frame * kSsrDirectionAttempts + attempt ) % 65536u + 1;
+
     return frac( float2( SsrRadicalInverse( index, 2 ), SsrRadicalInverse( index, 3 ) ) + rotation );
 }
 
+// GGX normal distribution, alpha = roughness^2:
+//
+//   D( h ) = alpha^2 / ( pi ( ( n.h )^2 ( alpha^2 - 1 ) + 1 )^2 )
 float SsrDistribution( float roughness, float normalHalf ) {
     float alpha = max( roughness * roughness, 0.002 );
     float a2 = alpha * alpha;
     float denominator = normalHalf * normalHalf * ( a2 - 1 ) + 1;
+
     return a2 / max( 3.14159265359 * denominator * denominator, 1e-12 );
 }
 
+// Height-correlated Smith visibility, V = G2 / ( 4 n.l n.v ):
+//
+//   V = 0.5 / ( n.l sqrt( ( n.v )^2 ( 1 - alpha^2 ) + alpha^2 ) + n.v sqrt( ( n.l )^2 ( 1 - alpha^2 ) + alpha^2 ) )
 float SsrSmithVisibility( float roughness, float normalView, float normalLight ) {
     float alpha = max( roughness * roughness, 0.002 );
     float a2 = alpha * alpha;
     float view = normalLight * sqrt( normalView * normalView * ( 1 - a2 ) + a2 );
     float light = normalView * sqrt( normalLight * normalLight * ( 1 - a2 ) + a2 );
+
     return 0.5 / max( view + light, 1e-6 );
 }
 
-// Evaluate the receiving pixel BRDF divided by the original ray PDF. Normalized spatial
-// reconstruction uses this weight to reuse stochastic hits without a simple blur bias.
+// Weight of a neighbour's hit for this pixel: the receiving pixel's BRDF over the PDF
+// the ray was originally sampled with,
+//
+//   w = D( h ) V( v, l ) n.l / pdf
+//
+// Normalized spatial reconstruction, sum( w L ) / sum( w ), reuses stochastic hits
+// without the bias of blurring mirror reflections.
 float SsrRayWeight( float3 normal, float3 view, float3 light, float roughness, float originalPdf ) {
     float normalLight = saturate( dot( normal, light ) );
     float normalView = max( saturate( dot( normal, view ) ), 0.001 );
+
     float3 halfSum = view + light;
     if ( normalLight <= 0 || dot( halfSum, halfSum ) < 1e-8 ) {
         return 0;
     }
+
     float3 halfVector = normalize( halfSum );
     float localBrdf = SsrDistribution( roughness, saturate( dot( normal, halfVector ) ) ) *
                       SsrSmithVisibility( roughness, normalView, normalLight ) * normalLight;
+
     return min( localBrdf / max( originalPdf, 1e-6 ), 1e6 );
 }
 
@@ -127,10 +154,12 @@ float SsrRayWeight( float3 normal, float3 view, float3 light, float roughness, f
 // directional information for temporal guide storage.
 float2 SsrEncodeNormal( float3 normal ) {
     normal /= abs( normal.x ) + abs( normal.y ) + abs( normal.z );
+
     float2 packed = normal.xy;
     if ( normal.z < 0 ) {
         packed = ( 1 - abs( packed.yx ) ) * float2( packed.x >= 0 ? 1 : -1, packed.y >= 0 ? 1 : -1 );
     }
+
     return packed;
 }
 
@@ -141,6 +170,7 @@ float3 SsrDecodeNormal( float2 packed ) {
     if ( normal.z < 0 ) {
         normal.xy = ( 1 - abs( normal.yx ) ) * float2( normal.x >= 0 ? 1 : -1, normal.y >= 0 ? 1 : -1 );
     }
+
     return normalize( normal );
 }
 

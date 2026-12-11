@@ -15,6 +15,7 @@
 #include <cstring>
 
 #include <EASTL/numeric_limits.h>
+#include <EASTL/utility.h>
 #include <ankerl/unordered_dense.h>
 #include <meshoptimizer.h>
 
@@ -41,6 +42,22 @@ namespace mikoto::renderer {
           mTopologyHash{ source.mTopologyHash },
           mVertexCount{ source.mVertexCount },
           mSkinned{ source.mSkinned } {
+    }
+
+    MeshRenderData::MeshRenderData( MeshRenderDataParts&& parts )
+        : mMeshlets{ parts.mMeshlets },
+          mOrderedMeshlets{ parts.mOrderedMeshlets },
+          mMeshletData{ eastl::move( parts.mMeshletData ) },
+          mIndices{ eastl::move( parts.mIndices ) },
+          mShadowIndices{ eastl::move( parts.mShadowIndices ) },
+          mShadowLods{ eastl::move( parts.mShadowLods ) },
+          mAttributes{ eastl::move( parts.mAttributes ) },
+          mOffsets{ parts.mOffsets },
+          mSortCenter{ parts.mSortCenter },
+          mBoundsExtent{ parts.mBoundsExtent },
+          mTopologyHash{ parts.mTopologyHash },
+          mVertexCount{ parts.mVertexCount },
+          mSkinned{ parts.mSkinned } {
     }
 
     auto MeshRenderData::UpdatePositions( eastl::span<const core::float3> positions ) -> void {

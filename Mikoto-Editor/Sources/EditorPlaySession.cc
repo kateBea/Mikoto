@@ -1,0 +1,327 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <exception>
+#include <filesystem>
+#include <limits>
+#include <memory>
+#include <ranges>
+#include <utility>
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <SDL3/SDL_filesystem.h>
+
+#include <EASTL/algorithm.h>
+#include <EASTL/array.h>
+#include <EASTL/hash_map.h>
+#include <EASTL/utility.h>
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/compatibility.hpp>
+
+#include <Theme/PopupStyle.hh>
+
+#include <Animation/AnimationWorld.hh>
+
+#include <Application/ProjectCreationDialog.hh>
+#include <Application/StarterWorld.hh>
+
+#include <Assets/AssetRegistryService.hh>
+#include <Assets/ImageProcessing.hh>
+#include <Assets/Utility.hh>
+
+#include <Core/Core.hh>
+#include <Core/CVar.hh>
+#include <Core/DateTime.hh>
+#include <Engine/Engine.hh>
+#include <Core/Exception.hh>
+#include <Core/LocalizationService.hh>
+#include <Core/Profiler.hh>
+
+#include <Filesystem/File.hh>
+#include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
+
+#include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/ImGuiService.hh>
+#include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Utility.hh>
+
+#include <Logging/Logger.hh>
+
+#include <Material/SkyboxMaterial.hh>
+#include <Material/SurfaceMaterial.hh>
+#include <Material/VolumeMaterial.hh>
+
+#include <Math/Math.hh>
+
+#include <Physics/PhysicSystem.hh>
+
+#include <Platform/ActionManager.hh>
+#include <Platform/CoreEvents.hh>
+#include <Platform/InputSystem.hh>
+
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Gui/CanvasInput.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/Utility.hh>
+
+#include <Scene/Component.hh>
+#include <Threading/TaskService.hh>
+
+#include <Scene/World.hh>
+#include <Scene/SceneManager.hh>
+
+#include <Scripting/Dotnet/DotnetScriptingService.hh>
+#include <Scripting/ScriptingService.hh>
+#if defined( MIKOTO_EDITOR_TRACY_VIEWER )
+#endif
+#include <Application/RenderOutputViews.hh>
+#include <Layers/EditorLayer.hh>
+
+#include <Layers/EditorWidgets.hh>
+
+namespace mikoto::editor {
+
+    // The game view shares the editor's quality settings but none of its view options
+    // or diagnostics.
+    static auto GetGameViewSettings( renderer::SceneRenderSettings settings ) -> renderer::SceneRenderSettings {
+        settings.mVisualizeFrustum = false;
+        settings.mVisualizeCascades = false;
+        settings.mView = { .mOutputForPreview = true };
+        return settings;
+    }
+    using namespace mikoto::core;
+    using namespace mikoto::scene;
+    using namespace mikoto::platform;
+    using namespace mikoto::renderer;
+    using namespace mikoto::renderer::rhi;
+
+    auto EditorPlaySession::UpdatePlayRequests() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mContext.mStopRequested ) {
+            mContext.mStopRequested = false;
+            StopPlay();
+        }
+
+        if ( mContext.mPlayRequested ) {
+            mContext.mPlayRequested = false;
+            StartPlay();
+        }
+    }
+
+    auto EditorPlaySession::UpdateGameCamera() -> void {
+        mContext.mEditorState->mGameCamera = nullptr;
+
+        if ( !mContext.mEditorState->mActiveScene ) {
+            return;
+        }
+
+        for ( auto [entity, camera, transform, tag]:
+            mContext.mEditorState->mActiveScene->GetRegistry().view<scene::CameraComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            if ( !tag.IsActive() || !camera.HasCamera() || !camera.IsMainCamera() ) {
+                continue;
+            }
+            // Copy lens, look and pose only, never SceneCamera's intrusive reference counter.
+            static_cast<scene::Camera &>( mGameCamera ) = camera.GetCamera();
+
+            // Authored glTF aspect ratios and orthographic extents remain fixed.
+            if ( !camera.IsAspectRatioFixed() ) {
+                mGameCamera.SetViewportSize( mContext.mEditorState->mGamePreviewSize.x, mContext.mEditorState->mGamePreviewSize.y );
+            }
+
+            const auto &world{ transform.GetWorldTransform() };
+            const auto pose{ scene::Camera::ExtractRenderPose( world ) };
+            mGameCamera.SetRenderPose( pose );
+            mContext.mEditorState->mGameCamera = &mGameCamera;
+
+            break;
+        }
+    }
+
+    auto EditorPlaySession::UpdateGameViewport() -> void {
+        if ( mContext.mEditorState->mGameCamera ) {
+            // The panel measures its content during UI layout. Apply the current
+            // size before either renderer consumes the game camera this frame.
+            mGameCamera.SetViewportSize( mContext.mEditorState->mGamePreviewSize.x, mContext.mEditorState->mGamePreviewSize.y );
+        }
+    }
+
+    auto EditorPlaySession::RenderGamePreview( core::f32 timeStep ) -> void {
+        const bool requested{ mContext.mEditorState->mGamePreviewRequested };
+        mContext.mEditorState->mGamePreviewRequested = false;
+
+        if ( !requested || !mContext.mEditorState->mActiveScene || !mContext.mEditorState->mGameCamera ||
+             !mContext.mGameRenderer || !mContext.mEditorRenderer ) {
+            return;
+        }
+
+        if ( !mContext.mGameRenderer->IsRenderAvailable() ) {
+            mContext.mGameRenderer->ApplySettings( GetGameViewSettings( mContext.mEditorRenderer->GetSettings() ) );
+            mContext.mGameRenderer->Initialize();
+
+            if ( !mContext.mGameRenderer->IsRenderAvailable() ) {
+                return;
+            }
+        }
+
+        mContext.mGameRenderer->ApplySettings( GetGameViewSettings( mContext.mEditorRenderer->GetSettings() ) );
+        mContext.mGameRenderer->PrepareView( { .mWorld = mContext.mEditorState->mActiveScene, .mCamera = &mGameCamera } );
+        mContext.mGameRenderer->Render();
+    }
+
+    auto EditorPlaySession::StartPlay() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mRuntimeActive ) {
+            return;
+        }
+
+        try {
+            bool cameraFound{};
+
+            for ( auto [entity, camera, tag]: mContext.mEditorState->mActiveScene->GetRegistry().view<scene::CameraComponent, scene::TagComponent>().each() ) {
+                cameraFound |= camera.HasCamera() && tag.IsActive();
+            }
+
+            if ( !cameraFound ) {
+                MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_add_an_active_camera_component_before_entering_play_mode" ).c_str() );
+            }
+
+            // Fail before changing scenes when the game's script project does
+            // not build. Runtime loading still owns per-scene script instances.
+            bool hasCSharp{};
+
+            for ( auto [entity, script]: mContext.mEditorState->mActiveScene->GetRegistry().view<scene::ScriptComponent>().each() ) {
+                hasCSharp |= script.GetLanguage() == scripting::ScriptLanguage::eCSharp;
+            }
+
+            if ( hasCSharp && mContext.mProject && !mContext.mEditorState->mScriptSolution.IsEmpty() ) {
+                scripting::DotnetScriptingService compiler{};
+                compiler.Initialize();
+
+                if ( !compiler.Compile( mContext.mProject->GetScriptProjectPath() ) ) {
+                    MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_script_project_build_failed" ).c_str() );
+                }
+            }
+
+            // Play owns a deserialized scene; stopping discards simulation and
+            // script edits while retaining the untouched editor scene.
+            const filesystem::Path snapshot{ mContext.mWorkspace->GetWorkspaceCacheDirectory().GetPathTyped<std::filesystem::path>() / "PlaySnapshot.mktscn" };
+            auto file{ filesystem::FileService::Get()->CreateNewFile( snapshot ) };
+
+            if ( !file ) {
+                MKT_THROW_RUNTIME_ERROR( "Cannot create the Play snapshot." );
+            }
+
+            file->Write( mContext.mEditorState->mActiveScene->SerializeText( snapshot, true ) );
+            auto runtime{ WorldHandle::New( "Play" ) };
+            runtime->Deserialize( snapshot );
+            mEditScene = mContext.mEditorState->mActiveScene;
+            mEditScene->SetState( scene::WorldState::eIdle );
+            mEditorAnimatorSuspensions.clear();
+
+            for ( auto [entity, component]: mEditScene->GetRegistry().view<scene::AnimatorComponent>().each() ) {
+                if ( auto *animator{ mEditScene->GetAnimation().Find( component.GetAnimatorID() ) } ) {
+                    mEditorAnimatorSuspensions.emplace( component.GetAnimatorID(), animator->IsSuspended() );
+                    animator->SetSuspended( true );
+                }
+            }
+
+            // The snapshot preserves GUIDs, but its entities have new addresses.
+            // Clear outgoing highlights/picks, then select the matching runtime
+            // entities by ID so the Inspector and multi-selection stay in sync.
+            const auto selectedEntities{ mContext.mEditorState->mSelectedEntityIDs };
+            mContext.mEditorState->SelectEntity( nullptr );
+            mRuntimeScene = eastl::move( runtime );
+            mContext.mEditorState->mActiveScene = mRuntimeScene.GetPtr();
+            mContext.mEditorState->SelectEntities( selectedEntities );
+            mContext.mEditorState->mRuntimeActive = true;
+            // The editor copy remains alive during Play. Silence its preview
+            // voices and listeners so they cannot mix with the runtime scene.
+            mEditorAudioPreviews.clear();
+
+            for ( auto [entity, audio]: mEditScene->GetRegistry().view<scene::AudioSourceComponent>().each() ) {
+                if ( auto source{ audio.GetSource() }; source && source->IsPlaying() ) {
+                    mEditorAudioPreviews.push_back( source );
+                    source->Pause();
+                }
+            }
+
+            for ( auto [entity, listener]: mEditScene->GetRegistry().view<scene::AudioListenerComponent>().each() ) {
+                if ( listener.IsActive() ) {
+                    listener.GetListener().SetEnabled( false );
+                }
+            }
+
+            mRuntimeScene->SetState( scene::WorldState::ePlaying );
+            mContext.mWorkspace->ApplySceneLook( *mRuntimeScene );
+            mContext.mEditorCamera->EnableCamera( false );
+            mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
+        } catch ( const std::exception &error ) {
+            StopPlay();
+            mContext.mWorkflowError = error.what();
+        }
+    }
+
+    auto EditorPlaySession::StopPlay() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mContext.mEditorState->mRuntimeActive ) {
+            return;
+        }
+
+        mRuntimeScene->SetState( scene::WorldState::eIdle );
+        mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
+        mContext.mEditorCamera->EnableCamera( false );
+        mContext.mDevice->WaitIdle();
+        // Rebind selection before releasing the runtime scene. Runtime-only
+        // entities are omitted by SelectEntities when absent from the edit scene.
+        const auto selectedEntities{ mContext.mEditorState->mSelectedEntityIDs };
+        mContext.mEditorState->SelectEntity( nullptr );
+        mContext.mEditorState->mActiveScene = mEditScene;
+        mContext.mEditorState->SelectEntities( selectedEntities );
+        mContext.mEditorState->mRuntimeActive = false;
+        mContext.mEditorState->mActiveCamera = mContext.mEditorCamera.get();
+        mContext.mWorkspace->ApplySceneLook( *mEditScene );
+
+        for ( const auto &[id, suspended]: mEditorAnimatorSuspensions ) {
+            if ( auto *animator{ mEditScene->GetAnimation().Find( id ) } ) {
+                animator->SetSuspended( suspended );
+            }
+        }
+
+        mEditorAnimatorSuspensions.clear();
+        mRuntimeScene = WorldHandle::CreateEmpty();
+
+        for ( auto [entity, listener, tag]: mEditScene->GetRegistry().view<scene::AudioListenerComponent, scene::TagComponent>().each() ) {
+            if ( listener.IsActive() ) {
+                listener.GetListener().SetEnabled( listener.IsEnabled() && tag.IsActive() );
+            }
+        }
+
+        for ( auto &source: mEditorAudioPreviews ) {
+            source->Continue();
+        }
+
+        mEditorAudioPreviews.clear();
+        mEditScene = nullptr;
+    }
+}// namespace mikoto::editor

@@ -1,0 +1,104 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// One deformation job: every unique vertex of a mesh, displaced and/or skinned once into the
+// deformation cache, which every later pass reads instead of repeating the work:
+//
+//   p' = p + n ( h( uv ) - midlevel ) scale                              ( displacement, mesh space )
+//   p'' = sum_i w_i B_i p' / sum_i w_i,   n'' = sum_i w_i B_i n / sum_i w_i   ( skinning )
+//
+// Positions land at cache[ offset + v ], normals at cache[ offset + vertexCount + v ].
+// https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-18-using-vertex-texture-displacement
+
+#include "base/Geometry_Types.slang"
+#include "base/MaterialParameters.slang"
+#include "base/Memory_Helpers.slang"
+
+static const uint kDeformGroupSize = 128;
+static const uint kDisplacementMode = 3;
+
+struct DeformParameters {
+    uint64_t mScene;
+    uint mMesh;
+    uint mPalette; // slot + 1, 0 = none
+    uint mMaterial;// slot + 1, 0 = no displacement
+    uint mOffset;
+    uint mVertexCount;
+    uint mSampler;
+};
+MKT_DECLARE_PUSH_CONSTANT( DeformParameters, parameters );
+MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
+MKT_DECLARE_SAMPLERS samplers;
+
+[shader( "compute" )]
+[numthreads( kDeformGroupSize, 1, 1 )]
+void main( uint3 thread : SV_DispatchThreadID ) {
+    uint vertex = thread.x;
+
+    if ( vertex >= parameters.mVertexCount ) {
+        return;
+    }
+
+    GeometrySceneRecord scene = LoadGeometryScene( parameters.mScene );
+    GeometryMeshRecord mesh = LoadGeometryMeshRecord( scene, parameters.mMesh );
+
+    float3 position = LoadBufferFloat3( scene.mAttributes + mesh.mPositionOffset, vertex * sizeof( float3 ) );
+    float3 normal = LoadBufferFloat3( scene.mAttributes + mesh.mNormalOffset, vertex * sizeof( float3 ) );
+
+    if ( parameters.mMaterial != 0 ) {
+        MaterialParameters material = LoadBufferValue<MaterialParameters>( scene.mMaterials, ( parameters.mMaterial - 1 ) * sizeof( MaterialParameters ) );
+
+        if ( material.mHeightIndex >= 0 && uint( material.mHeightMapping.z ) == kDisplacementMode ) {
+            uint uvOffset = material.mHeightUVSet == 0 ? mesh.mUv0Offset : mesh.mUv1Offset;
+            float2 uv = LoadBufferValue<float2>( scene.mAttributes + uvOffset, vertex * sizeof( float2 ) );
+            uv = uv * material.mUvTransform.xy + material.mUvTransform.zw;
+
+            float height = textures[NonUniformResourceIndex( material.mHeightIndex )].SampleLevel( samplers[parameters.mSampler], uv, 0 ).r;
+            position += normalize( normal ) * ( height - material.mHeightMapping.y ) * material.mHeightMapping.x;
+        }
+    }
+
+    if ( parameters.mPalette != 0 && mesh.mJoints0Offset != 0 ) {
+        uint4 joints0 = LoadBufferValue<uint4>( scene.mAttributes + mesh.mJoints0Offset, vertex * sizeof( uint4 ) );
+        float4 weights0 = LoadBufferValue<float4>( scene.mAttributes + mesh.mWeights0Offset, vertex * sizeof( float4 ) );
+        uint4 joints1 = LoadBufferValue<uint4>( scene.mAttributes + mesh.mJoints1Offset, vertex * sizeof( uint4 ) );
+        float4 weights1 = LoadBufferValue<float4>( scene.mAttributes + mesh.mWeights1Offset, vertex * sizeof( float4 ) );
+        uint64_t palette = scene.mPalettes + ( parameters.mPalette - 1 ) * kGeometryMaxBones * sizeof( float4x4 );
+
+        float4 skinnedPosition = 0.0;
+        float3 skinnedNormal = 0.0;
+        float total = 0.0;
+
+        for ( uint influence = 0; influence < 8; ++influence ) {
+            uint joint = influence < 4 ? joints0[influence] : joints1[influence - 4];
+            float weight = influence < 4 ? weights0[influence] : weights1[influence - 4];
+
+            if ( weight > 0.0 && joint < kGeometryMaxBones ) {
+                float4x4 bone = LoadBufferValue<float4x4>( palette, joint * sizeof( float4x4 ) );
+                skinnedPosition += weight * mul( bone, float4( position, 1.0 ) );
+                skinnedNormal += weight * mul( ( float3x3 )bone, normal );
+                total += weight;
+            }
+        }
+
+        if ( total > 0.000001 ) {
+            position = skinnedPosition.xyz / total;
+            normal = skinnedNormal / total;
+        }
+    }
+
+    RWBufferReference<float4> cache = ( RWBufferReference<float4> )scene.mDeformation;
+    cache[parameters.mOffset + vertex] = float4( position, 1.0 );
+    cache[parameters.mOffset + parameters.mVertexCount + vertex] = float4( normal, 0.0 );
+}

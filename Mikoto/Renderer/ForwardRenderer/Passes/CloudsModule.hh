@@ -23,13 +23,14 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
-    class GeometryCullModule;
+    class GeometryModule;
 
     struct CloudVolumeTextures {
         FGTextureHandle mModel{};
@@ -43,7 +44,6 @@ namespace mikoto::renderer {
         FGBufferHandle mInteractions{};
         FGBufferHandle mLocalLights{};
         FGBufferHandle mMeshShadows{};
-        FGBufferHandle mShadowCommands{};
         FGBufferHandle mBolts{};
         eastl::array<FGTextureHandle, kMaxCloudVolumes> mSunMaps{};
         eastl::array<eastl::array<FGTextureHandle, 6>, kMaxCloudLocalLights> mLocalMaps{};
@@ -88,7 +88,7 @@ namespace mikoto::renderer {
         explicit CloudsModule( rhi::RenderResolution resolution );
 
         auto SetSettings( const CloudsSettings &settings ) -> void;
-        auto SetGeometryManager( GeometryCullModule &geometry ) -> void;
+        auto SetGeometryManager( GeometryModule &geometry ) -> void;
         auto RegisterMeshLighting( FrameGraph &graph ) -> void;
         auto RegisterResources( FrameGraph &graph, core::u32 volumeCapacity ) -> void;
         auto RegisterModelPasses( FrameGraph &graph ) -> void;
@@ -103,7 +103,7 @@ namespace mikoto::renderer {
         auto PrepareLocalLighting() -> void;
         auto PrepareInteractions() -> void;
         auto PrepareBolt( const CloudLightningSettings &settings, const CloudLightningState &state ) -> void;
-        auto UploadMeshLighting( CommandContext &ctx, core::Blackboard &blackboard ) -> void;
+        auto UploadMeshLighting( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
         auto RegisterLocalLighting( FrameGraph &graph ) -> void;
         auto RegisterBolts( FrameGraph &graph ) -> void;
         auto RegisterDistancePasses( FrameGraph &graph ) -> void;
@@ -118,19 +118,32 @@ namespace mikoto::renderer {
             core::u32 mRecord{};
             core::u32 mFace{};
             core::u32 mSize{};
-            core::u32 mFirstDraw{};
-            core::u32 mDrawCount{};
-            bool mUseUnculled{};
+            core::u32 mView{};// caster batch view, when rendered
+
+            // False when the map still holds this view's depth (see ShadowCacheEntry).
+            bool mRender{ true };
         };
 
-        GeometryCullModule *mGeometryManagement{};
+        // Last rendered state of one mesh-shadow map face. A map is reused while its
+        // light matrix and the caster set are unchanged, and refreshed periodically
+        // so moving casters still update.
+        struct ShadowCacheEntry {
+            core::float4x4 mViewProjection{};
+            core::u64 mCasterRevision{};
+            core::u32 mAge{};
+            bool mValid{};
+        };
+
+        GeometryModule *mGeometryManagement{};
+        GeometryViewBatch mCasters{};
+        eastl::vector<GeometryCullView> mCasterViews{};
         eastl::vector<CloudLocalLight> mLocalLights{};
         eastl::vector<CloudInteractionRecord> mInteractions{};
         core::u64 mInteractionHash{};
         eastl::vector<CloudBoltSegment> mBolts{};
         eastl::vector<CloudMeshShadow> mMeshShadows{};
-        eastl::vector<DrawIndexedIndirectCommand> mShadowCommands{};
         eastl::vector<ShadowView> mShadowViews{};
+        eastl::vector<ShadowCacheEntry> mShadowCache{};
         core::u64 mCasterRevision{};
         core::u64 mLocalLightHash{};
         rhi::RenderResolution mResolution{};

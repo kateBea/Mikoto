@@ -17,9 +17,12 @@
 
 #pragma once
 
-// Channel separation adapted from moonlightoctopus, 2025-05-25.
+// Channel separation adapted from moonlightoctopus, 2025-05-25. With offset o in pixels:
+//
+//   R = src( uv ).r,   G = src( uv - o ).g,   B = src( uv - 2 o ).b,   A = src( uv ).a
+//
+// Shifted samples clamp half a texel inside the image edges.
 // https://www.shadertoy.com/view/tcKGWw
-// Clamp the shifted samples at the image edges and preserve the source alpha.
 float4 SampleChromaticAberration( Texture2D source, SamplerState sampler, float2 uv,
     float2 pixelSize, float2 offsetPixels ) {
     float2 lower = pixelSize * 0.5f;
@@ -33,5 +36,6 @@ float4 SampleChromaticAberration( Texture2D source, SamplerState sampler, float2
     float4 red = source.SampleLevel( sampler, redUV, 0 );
     float4 green = source.SampleLevel( sampler, greenUV, 0 );
     float4 blue = source.SampleLevel( sampler, blueUV, 0 );
+
     return float4( red.r, green.g, blue.b, red.a );
 }

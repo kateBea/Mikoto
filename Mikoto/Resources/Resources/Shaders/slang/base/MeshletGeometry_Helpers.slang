@@ -32,6 +32,8 @@ struct MeshletDescription {
     float4 mBoundsExtent;
 };
 
+// Three 8-bit meshlet-local vertex indices packed in the low 24 bits, plus the triangle's
+// index in the source mesh.
 struct MeshletTriangle {
     uint mVertexIndices;
     uint mOriginalTriangle;

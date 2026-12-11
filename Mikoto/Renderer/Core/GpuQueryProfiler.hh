@@ -57,7 +57,9 @@ namespace mikoto::renderer {
 
         auto EndPass( rhi::ICommandList& commands ) -> void;
         auto EndFrame( rhi::ICommandList& commands ) -> void;
-        auto BeginFrame( rhi::ICommandList& commands, rhi::FenceHandle completion ) -> void;
+        // pipelineStatistics: false when the frame spans several command lists
+        // (async compute splits), since a query cannot span command buffers.
+        auto BeginFrame( rhi::ICommandList& commands, rhi::FenceHandle completion, bool pipelineStatistics = true ) -> void;
         auto BeginPass( rhi::ICommandList& commands, eastl::string_view name ) -> void;
 
         auto Submitted( core::u64 value ) -> void;
@@ -74,6 +76,7 @@ namespace mikoto::renderer {
             bool mPending{};
             bool mPassActive{};
             bool mCaptureDetails{};
+            bool mStatisticsActive{};
         };
 
     private:

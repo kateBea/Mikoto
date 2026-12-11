@@ -1,0 +1,152 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+#ifndef MIKOTO_MATERIAL_GRAPH_MATERIAL_NODE_LIBRARY_HH
+#define MIKOTO_MATERIAL_GRAPH_MATERIAL_NODE_LIBRARY_HH
+
+#include <EASTL/fixed_vector.h>
+#include <EASTL/optional.h>
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Material/Graph/MaterialIR.hh>
+#include <Material/Graph/MaterialValue.hh>
+
+namespace mikoto::material::graph {
+    /** What a material renders as. Each domain has one output node and allows a subset of inputs. */
+    enum class MaterialDomain : core::u8 {
+        eSurface,
+        eVolume,
+        eTerrain,
+        eSkybox,
+        ePostProcess,
+        eParticle,
+        eText,
+
+        eCount,
+    };
+
+    using DomainMask = core::u32;
+
+    MKT_NODISCARD constexpr auto DomainBit( MaterialDomain domain ) -> DomainMask {
+        return DomainMask{ 1 } << static_cast<core::u32>( domain );
+    }
+
+    inline constexpr DomainMask kAllDomains{ ( DomainMask{ 1 } << static_cast<core::u32>( MaterialDomain::eCount ) ) - 1 };
+
+    MKT_NODISCARD auto GetDomainName( MaterialDomain domain ) -> eastl::string_view;
+    MKT_NODISCARD auto ParseDomain( eastl::string_view name ) -> eastl::optional<MaterialDomain>;
+
+    enum class NodeCategory : core::u8 {
+        eInput,
+        eConstant,
+        eParameter,
+        eMath,
+        eVector,
+        eTexture,
+        eProcedural,
+        eShader,
+        eUtility,
+        eFunction,
+        eOutput,
+    };
+
+    MKT_NODISCARD auto GetCategoryName( NodeCategory category ) -> eastl::string_view;
+
+    /** One stop of a Color Ramp. */
+    struct ColorStop {
+        core::f32 mPosition{};
+        core::float4 mColor{ 1.0f };
+
+        MKT_NODISCARD auto operator==( const ColorStop &other ) const -> bool = default;
+    };
+
+    /** Settings a node keeps besides its pins. Each node type documents which it reads. */
+    struct NodeSettings {
+        Value mValue{};// Constants and parameter defaults.
+        eastl::string mName{};// Parameter name, swizzle mask, function asset path.
+        eastl::string mGroup{};// Parameter group.
+        core::u32 mOption{};// Input variant ( UV set ), component, transform spaces.
+        eastl::vector<ColorStop> mRamp{};// Color Ramp stops, sorted by position.
+        eastl::string mEntry{};// Collection nodes: the entry they read ( mName holds the collection path ).
+
+        MKT_NODISCARD auto operator==( const NodeSettings &other ) const -> bool = default;
+    };
+
+    struct PinDescriptor {
+        eastl::string_view mName{};
+        ValueType mType{ ValueType::eNone };// eNone: any number; the node types its result from the link.
+        Value mDefault{};// Used when the input is not linked.
+        eastl::optional<MaterialInput> mDefaultInput{};// Or this built-in input ( UVs, the geometric normal ).
+    };
+
+    inline constexpr core::usize kMaxNodePins{ 8 };
+    using PinList = eastl::fixed_vector<PinDescriptor, kMaxNodePins, false>;
+
+    /** What a node's emitter sees: its input values ( already converted to the pins' types )
+     * and its settings. It fills one value per output.
+     */
+    struct NodeEmitContext {
+        IRBuilder &mBuilder;
+        const NodeSettings &mSettings;
+        eastl::span<const IRValue> mInputs;
+        eastl::fixed_vector<IRValue, kMaxNodePins, false> mOutputs{};
+    };
+
+    using NodeEmitter = void ( * )( NodeEmitContext &context );
+
+    struct NodeDescriptor {
+        eastl::string_view mType{};// Stable key stored in documents, e.g. "Math.Add".
+        eastl::string_view mLabel{};
+        NodeCategory mCategory{};
+        DomainMask mDomains{ kAllDomains };
+        PinList mInputs{};
+        PinList mOutputs{};
+        NodeEmitter mEmit{};// Null for nodes the compiler expands itself ( functions, static switches ).
+    };
+
+    // Node types the compiler handles itself.
+    inline constexpr eastl::string_view kFunctionCallNode{ "Function.Call" };
+    inline constexpr eastl::string_view kCollectionScalarNode{ "Parameter.CollectionScalar" };
+    inline constexpr eastl::string_view kCollectionVectorNode{ "Parameter.CollectionVector" };
+    inline constexpr eastl::string_view kGroupInputNode{ "Function.GroupInput" };
+    inline constexpr eastl::string_view kGroupOutputNode{ "Function.GroupOutput" };
+    inline constexpr eastl::string_view kStaticSwitchNode{ "Parameter.StaticSwitch" };
+    inline constexpr eastl::string_view kRerouteNode{ "Utility.Reroute" };
+
+    /** Every node type, defined in data: the editor's Add menu and search, validation and
+     * the compiler all read it.
+     */
+    class NodeLibrary {
+    public:
+        MKT_NODISCARD static auto Get() -> const NodeLibrary &;
+
+        MKT_NODISCARD auto Find( eastl::string_view type ) const -> const NodeDescriptor *;
+        MKT_NODISCARD auto GetNodes() const -> eastl::span<const NodeDescriptor> { return mNodes; }
+
+        /** The output node type of a domain. */
+        MKT_NODISCARD static auto GetOutputNode( MaterialDomain domain ) -> eastl::string_view;
+
+    private:
+        NodeLibrary();
+
+        eastl::vector<NodeDescriptor> mNodes{};
+    };
+}// namespace mikoto::material::graph
+
+#endif// MIKOTO_MATERIAL_GRAPH_MATERIAL_NODE_LIBRARY_HH

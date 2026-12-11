@@ -18,7 +18,6 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Gui/Canvas.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 
 namespace mikoto::renderer {
 
@@ -29,7 +28,6 @@ namespace mikoto::renderer {
         auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
 
-        auto SetGeometryManager( GeometryCullModule& geom ) -> void;
 
         auto RegisterUploadPass( FrameGraph& graph ) -> void;
         auto RegisterRenderPass( FrameGraph& graph ) -> void;
@@ -39,7 +37,7 @@ namespace mikoto::renderer {
 
         static constexpr core::usize kMaxQuads{ 65536 };
 
-        auto Upload( CommandContext& ctx ) -> void;
+        auto Upload( TransferContext& ctx ) -> void;
 
     private:
         FGBufferHandle mBuffer{};
@@ -51,7 +49,6 @@ namespace mikoto::renderer {
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
-        GeometryCullModule* mGeometryCullModule{};
 
         rhi::RenderResolution mResolution { rhi::RenderResolution::e1080P };
     };

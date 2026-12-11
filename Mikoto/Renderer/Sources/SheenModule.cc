@@ -40,23 +40,23 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "SheenAlbedo_Comp.slang", FGStageType::eCompute ) );
 
-        graph.RegisterPass<SheenModuleInfo>(
-            "Sheen_IntegrateAlbedo",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, SheenModuleInfo &data ) {
-                builder.UseResource( data.mAlbedo, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            []( CommandContext &context, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<SheenModuleInfo>() };
-                struct Parameters {
-                    core::u32 mOutput{};
-                } parameters{
-                    .mOutput = context.PushUAV( data.mAlbedo ),
-                };
-                context.BindPipeline( data.mPipeline );
-                context.PushConstants( parameters );
-                context.Dispatch( dimension / groupSize, dimension / groupSize, 1 );
-            } );
+        {
+            auto &data{ graph.GetOrCreate<SheenModuleInfo>() };
+
+            graph.AddTask( FGTask::Compute( "Sheen_IntegrateAlbedo" )
+                .Writes( data.mAlbedo )
+                .Executes( []( ComputeContext &context, core::Blackboard &blackboard ) {
+                    const auto &data{ blackboard.Get<SheenModuleInfo>() };
+                    struct Parameters {
+                        core::u32 mOutput{};
+                    } parameters{
+                        .mOutput = context.GetUAV( data.mAlbedo ),
+                    };
+                    context.Bind( data.mPipeline );
+                    context.SetParameters( parameters );
+                    context.Dispatch( dimension / groupSize, dimension / groupSize, 1 );
+                } ) );
+        }
 
         // GPU execution happens once and all consumers declare a graph read.
         // Avoid evaluating hemisphere integrals per light or every material edit.

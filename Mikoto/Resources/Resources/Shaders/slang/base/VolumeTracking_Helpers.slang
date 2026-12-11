@@ -34,8 +34,13 @@ struct VolumeMajorantIterator {
     bool mGrid;
 };
 
-// Initialize grid DDA traversal for the ray interval inside this volume. Each crossed majorant
-// cell supplies a local upper density bound for tracking.
+// Initialize grid DDA traversal (Amanatides-Woo) for the ray interval inside this volume. In
+// the volume's [0, 1]^3 grid space with N cells per axis, each axis keeps the ray time of its
+// next cell boundary and the time between boundaries:
+//
+//   t_cross = ( boundary - o ) / d,   t_delta = 1 / ( N |d| )
+//
+// Each crossed majorant cell supplies a local upper density bound for tracking.
 VolumeMajorantIterator MakeVolumeMajorantIterator( VolumeRecord medium, float3 origin, float3 direction,
     float entry, float exit ) {
     VolumeMajorantIterator state = ( VolumeMajorantIterator )0;
@@ -51,6 +56,7 @@ VolumeMajorantIterator MakeVolumeMajorantIterator( VolumeRecord medium, float3 o
     float3 d = mul( medium.mWorldToLocal, float4( direction, 0 ) ).xyz;
     float3 size = float3( medium.mMajorantGrid.xyz );
     state.mCell = clamp( int3( floor( ( o + d * entry ) * size ) ), int3( 0 ), int3( medium.mMajorantGrid.xyz ) - 1 );
+
     for ( uint axis = 0; axis < 3; ++axis ) {
         state.mAdvance[axis] = d[axis] >= 0 ? 1 : -1;
         if ( abs( d[axis] ) < 1e-30 ) {
@@ -62,6 +68,7 @@ VolumeMajorantIterator MakeVolumeMajorantIterator( VolumeRecord medium, float3 o
             state.mDelta[axis] = 1 / ( size[axis] * abs( d[axis] ) );
         }
     }
+
     return state;
 }
 
@@ -75,6 +82,7 @@ bool NextVolumeMajorant( uint64_t data, VolumeRecord medium, inout VolumeMajoran
     if ( state.mRemaining == 0 || start >= state.mEnd ) {
         return false;
     }
+
     --state.mRemaining;
     if ( !state.mGrid ) {
         state.mTime = end;
@@ -84,38 +92,43 @@ bool NextVolumeMajorant( uint64_t data, VolumeRecord medium, inout VolumeMajoran
     uint index = uint( state.mCell.x ) + medium.mMajorantGrid.x *
                                             ( uint( state.mCell.y ) + medium.mMajorantGrid.y * uint( state.mCell.z ) );
     densityBound = LoadBufferValue<float>( data, medium.mMajorantGrid.w + index * sizeof( float ) );
+
     end = min( state.mEnd, min( state.mCrossing.x, min( state.mCrossing.y, state.mCrossing.z ) ) );
     state.mTime = end;
     if ( end >= state.mEnd ) {
         state.mRemaining = 0;
         return true;
     }
+
     for ( uint axis = 0; axis < 3; ++axis ) {
         if ( state.mCrossing[axis] <= end ) {
             state.mCell[axis] += state.mAdvance[axis];
             state.mCrossing[axis] += state.mDelta[axis];
         }
     }
+
     if ( any( state.mCell < 0 ) || any( state.mCell >= int3( medium.mMajorantGrid.xyz ) ) ) {
         state.mRemaining = 0;
     }
+
     return true;
 }
 
-// Retain progress when a dense medium's sampled flight is smaller than the
-// floating-point spacing at a distant entry. Empty cells consume no RNG/work.
-// Invert the exponential free-flight distribution for a majorant extinction. The sampled
-// distance is measured along the world ray.
+// Exponential free flight against a majorant extinction sigma_bar: t = start - ln( 1 - u ) / sigma_bar,
+// measured along the world ray. When a dense medium's flight is smaller than the float spacing
+// at a distant entry, step one ULP so progress is never lost.
 float VolumeFlightDistance( float start, float majorant, inout uint random ) {
     float distance = -log( max( 1 - Random( random ), 1e-7 ) ) / majorant;
     float result = start + distance;
+
     return result > start ? result : asfloat( asuint( start ) + 1u );
 }
 
-// Propose a null-collision candidate; RGB event weights are evaluated only
-// after the scene has chosen the nearest candidate across overlapping media.
-// Walk majorant intervals until an exponential free-flight sample lands inside one. Empty
-// intervals advance without evaluating detailed density.
+// Propose a null-collision candidate: walk majorant intervals until an exponential free-flight
+// sample lands inside one. Empty intervals advance without evaluating detailed density or
+// consuming random numbers. Analytic media invert their optical depth directly instead.
+// RGB event weights are evaluated only after the scene has chosen the nearest candidate
+// across overlapping media.
 bool SampleVolumeCandidate( uint64_t data, VolumeRecord medium, float3 origin, float3 direction,
     float entry, float exit, inout uint random, out float distance, out float majorant ) {
     distance = exit;
@@ -124,6 +137,7 @@ bool SampleVolumeCandidate( uint64_t data, VolumeRecord medium, float3 origin, f
     if ( extinction <= 0 || exit <= entry ) {
         return false;
     }
+
     if ( IsAnalyticVolume( medium ) ) {
         float integral = -log( max( 1 - Random( random ), 1e-7 ) ) / extinction;
         float local;
@@ -132,57 +146,73 @@ bool SampleVolumeCandidate( uint64_t data, VolumeRecord medium, float3 origin, f
         }
         distance = entry + local;
         majorant = extinction;
+
         if ( medium.mFlags.y == 1 ) {
             majorant *= exp( clamp( -medium.mNoise.x * ( origin.y + direction.y * distance - medium.mDimensionsHeight.w ), -80.0, 40.0 ) );
         }
         return true;
     }
+
     VolumeMajorantIterator iterator = MakeVolumeMajorantIterator( medium, origin, direction, entry, exit );
     float start;
     float end;
     float bound;
+
     while ( NextVolumeMajorant( data, medium, iterator, start, end, bound ) ) {
         majorant = extinction * bound * 1.00001;
         if ( majorant <= 0 || end <= start ) {
             continue;
         }
+
         float candidate = VolumeFlightDistance( start, majorant, random );
         if ( candidate < end ) {
             distance = candidate;
             return true;
         }
     }
+
     return false;
 }
 
-// Estimate segment transmittance by ratio tracking inside the majorant intervals. Each
-// candidate multiplies the residual transmission relative to its conservative bound.
+// Segment transmittance by ratio tracking (Novak et al.) inside the majorant intervals. Each
+// tentative collision at t multiplies the estimate by the null-collision probability:
+//
+//   T *= max( 0, 1 - sigma_t rho( t ) / sigma_bar )
+//
+// Russian roulette below T = 0.1 keeps the estimator unbiased (T /= survival probability).
+// Analytic media integrate their optical depth in closed form: T = exp( -sigma_t integral rho ).
 float3 TrackVolumeTransmittance( uint64_t data, VolumeRecord medium, float3 origin, float3 direction,
     float entry, float exit, inout uint random ) {
     if ( IsAnalyticVolume( medium ) ) {
         float integral = VolumeAnalyticIntegral( MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ) );
         return exp( -medium.mExtinctionMajorant.xyz * integral );
     }
+
     float3 transmittance = 1;
     float maximum = max( medium.mExtinctionMajorant.x, max( medium.mExtinctionMajorant.y, medium.mExtinctionMajorant.z ) );
     float3 coefficient = medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz;
+
     VolumeMajorantIterator iterator = MakeVolumeMajorantIterator( medium, origin, direction, entry, exit );
     float start;
     float end;
     float bound;
+
     while ( NextVolumeMajorant( data, medium, iterator, start, end, bound ) ) {
         float majorant = maximum * bound * 1.00001;
         if ( majorant <= 0 || end <= start ) {
             continue;
         }
+
         float t = start;
         while ( true ) {
             t = VolumeFlightDistance( t, majorant, random );
             if ( t >= end ) {
                 break;
             }
+
             float density = VolumeDensity( data, medium, origin + direction * t, false );
             transmittance *= max( 0.0, 1 - coefficient * density / majorant );
+
             float survive = max( transmittance.x, max( transmittance.y, transmittance.z ) );
             if ( survive < .1 ) {
                 if ( survive <= 0 || Random( random ) >= survive ) {
@@ -192,5 +222,6 @@ float3 TrackVolumeTransmittance( uint64_t data, VolumeRecord medium, float3 orig
             }
         }
     }
+
     return transmittance;
 }

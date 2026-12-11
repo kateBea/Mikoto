@@ -15,6 +15,8 @@
 #include <filesystem>
 #include <system_error>
 
+#include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 #include <EASTL/sort.h>
 #include <EASTL/unique_ptr.h>
 
@@ -43,6 +45,8 @@
 #include <Assets/AssetRegistryService.hh>
 
 #include <Material/Utility.hh>
+#include <Material/Graph/MaterialGraphState.hh>
+#include <Material/Graph/MaterialPaths.hh>
 
 #include <Audio/AudioDevice.hh>
 #include <Audio/AudioService.hh>
@@ -234,19 +238,15 @@ namespace mikoto::asset {
         }
 
         // Material graph compiler
-        mMaterialGraphCompiler = eastl::make_unique<MaterialGraphCompiler>();
-
-        // Shader library
-        const ShaderLibraryDescription description{
-            .mDevice = mGpuDevice,
-            .mRootPath{ "Resources/Shaders/slang" },
-            .mCacheShaders = true,
-            .mCachePath{ GetAssetCacheBasePath().GetPathTyped<std::filesystem::path>() / "Shaders" }
-        };
-        if ( !mShaderLibrary ) {
-            mShaderLibrary = eastl::make_unique<ShaderLibrary>( description );
-            mShaderLibrary->Initialize();
-        }
+        material::graph::MaterialGraphState::SetFunctionResolver( [this]( eastl::string_view path ) {
+            return LoadMaterialFunction( path );
+        } );
+        material::graph::MaterialGraphState::SetParentResolver( [this]( eastl::string_view path ) {
+            return LoadMaterialParent( path );
+        } );
+        material::graph::SetCollectionResolver( [this]( eastl::string_view path ) {
+            return LoadParameterCollection( path );
+        } );
 
         LoadDummyAssets();
 
@@ -369,12 +369,14 @@ namespace mikoto::asset {
             mFontFactory.reset();
         }
 
-        mMaterialGraphCompiler.reset();
+        material::graph::MaterialGraphState::SetFunctionResolver( {} );
+        material::graph::MaterialGraphState::SetParentResolver( {} );
+        material::graph::SetCollectionResolver( {} );
+        mParameterCollections.clear();
+        mRetiredCollections.clear();
+        mMaterialFunctions.clear();
+        mMaterialParents.clear();
 
-        if ( mShaderLibrary ) {
-            mShaderLibrary->Shutdown();
-            mShaderLibrary.reset();
-        }
 
         mAudioDevice = nullptr;
         mGpuDevice = nullptr;
@@ -415,24 +417,163 @@ namespace mikoto::asset {
         return mFallbackTexture;
     }
 
-    auto AssetRegistryService::GetShaderLibrary() const -> ShaderLibrary* {
-        return mShaderLibrary.get();
-    }
+    auto AssetRegistryService::LoadMaterialFunction( eastl::string_view path ) -> const material::graph::MaterialDocument* {
+        const std::filesystem::path file{ std::string{ path.data(), path.size() } };
+        std::error_code error{};
+        const auto writeTime{ std::filesystem::last_write_time( file, error ) };
 
-    auto AssetRegistryService::CompileMaterialGraph( const material::MaterialGraph& graph ) -> material::CompileResult {
-        if ( !mMaterialGraphCompiler ) {
-            return { .mDiagnostics = { { "Material compiler is unavailable." } } };
+        if ( error ) {
+            return nullptr;
         }
 
-        auto compiled{ mMaterialGraphCompiler->Compile( graph ) };
+        const std::lock_guard lock{ mMaterialFunctionsMutex };
+        auto& entry{ mMaterialFunctions[eastl::string{ path }] };
 
-        if ( !compiled.mSuccess ) {
-            for ( const auto& diagnostic: compiled.mDiagnostics ) {
-                MKT_CORE_LOGGER_ERROR( "Material graph: {}", diagnostic.mMessage );
+        if ( entry && entry->mWriteTime == writeTime ) {
+            return &entry->mDocument;
+        }
+
+        try {
+            // Paths inside a function are relative to its file.
+            auto data{ YAML::LoadFile( file.string() ) };
+            material::graph::ResolveGraphPaths( data, file.parent_path() );
+            auto document{ material::graph::MaterialDocument::Read( data ) };
+
+            if ( !document || !document->IsFunction() ) {
+                MKT_CORE_LOGGER_ERROR( "'{}' is not a material function.", file.string() );
+                mMaterialFunctions.erase( eastl::string{ path } );
+                return nullptr;
+            }
+
+            entry = eastl::make_unique<MaterialFunctionEntry>( MaterialFunctionEntry{ writeTime, eastl::move( *document ) } );
+            return &entry->mDocument;
+        }
+        catch ( const std::exception& exception ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot load material function '{}': {}", file.string(), exception.what() );
+            mMaterialFunctions.erase( eastl::string{ path } );
+            return nullptr;
+        }
+    }
+
+    // The domain each material file type renders as.
+    static constexpr eastl::array<eastl::pair<eastl::string_view, material::graph::MaterialDomain>, 8> kMaterialFileDomains{ {
+        { "SurfaceMaterial", material::graph::MaterialDomain::eSurface },
+        { "PhysicalMaterial", material::graph::MaterialDomain::eSurface },
+        { "VolumeMaterial", material::graph::MaterialDomain::eVolume },
+        { "TerrainMaterial", material::graph::MaterialDomain::eTerrain },
+        { "SkyboxMaterial", material::graph::MaterialDomain::eSkybox },
+        { "PostProcessMaterial", material::graph::MaterialDomain::ePostProcess },
+        { "ParticleMaterial", material::graph::MaterialDomain::eParticle },
+        { "TextMaterial", material::graph::MaterialDomain::eText },
+    } };
+
+    auto AssetRegistryService::LoadMaterialParent( eastl::string_view path ) -> eastl::optional<material::graph::MaterialDocument> {
+        using namespace material::graph;
+
+        // Instances that are each other's parents would recurse forever.
+        thread_local eastl::vector<eastl::string> loading{};
+        const eastl::string key{ path };
+
+        if ( eastl::find( loading.begin(), loading.end(), key ) != loading.end() ) {
+            MKT_CORE_LOGGER_ERROR( "Material instance parents form a cycle through '{}'.", key.c_str() );
+            return eastl::nullopt;
+        }
+
+        const std::filesystem::path file{ std::filesystem::u8path( key.c_str() ) };
+        std::error_code error{};
+        const auto writeTime{ std::filesystem::last_write_time( file, error ) };
+
+        if ( error ) {
+            return eastl::nullopt;
+        }
+
+        MaterialGraphFile entry{};
+        {
+            const std::lock_guard lock{ mMaterialParentsMutex };
+
+            if ( const auto found{ mMaterialParents.find( key ) }; found != mMaterialParents.end() && found->second.mWriteTime == writeTime ) {
+                entry = found->second;
             }
         }
 
-        return compiled;
+        if ( entry.mType.empty() ) {
+            try {
+                const auto root{ YAML::LoadFile( file.string() ) };
+                entry = { .mWriteTime = writeTime, .mType = root["Type"].as<std::string>( "" ).c_str(), .mGraph = YAML::Clone( root["Material"]["Graph"] ) };
+
+                // Paths inside the parent's graph are relative to the parent's file.
+                ResolveGraphPaths( entry.mGraph, file.parent_path() );
+            }
+            catch ( const std::exception &exception ) {
+                MKT_CORE_LOGGER_ERROR( "Cannot read material '{}': {}", key.c_str(), exception.what() );
+                return eastl::nullopt;
+            }
+
+            const std::lock_guard lock{ mMaterialParentsMutex };
+            mMaterialParents[key] = entry;
+        }
+
+        const auto domain{ eastl::find_if( kMaterialFileDomains.begin(), kMaterialFileDomains.end(), [&]( const auto &type ) {
+            return type.first == entry.mType;
+        } ) };
+
+        if ( domain == kMaterialFileDomains.end() ) {
+            return eastl::nullopt;
+        }
+
+        // A parent without a graph renders from its settings: an empty graph of its domain.
+        if ( !entry.mGraph || !entry.mGraph.IsMap() ) {
+            return MaterialDocument::CreateDefault( domain->second );
+        }
+
+        if ( entry.mGraph["Parent"] ) {
+            loading.push_back( key );
+            auto inherited{ LoadMaterialParent( entry.mGraph["Parent"].as<std::string>( "" ).c_str() ) };
+            loading.pop_back();
+            return inherited;
+        }
+
+        if ( IsLegacyGraph( entry.mGraph ) ) {
+            auto conversion{ ConvertLegacyGraph( entry.mGraph ) };
+            return conversion.mNativeMaterial ? MaterialDocument::CreateDefault( domain->second ) : eastl::move( conversion.mDocument );
+        }
+
+        return MaterialDocument::Read( entry.mGraph );
+    }
+
+    auto AssetRegistryService::LoadParameterCollection( eastl::string_view path ) -> const material::graph::ParameterCollection* {
+        const std::filesystem::path file{ std::filesystem::u8path( std::string{ path.data(), path.size() } ) };
+        std::error_code error{};
+        const auto writeTime{ std::filesystem::last_write_time( file, error ) };
+
+        if ( error ) {
+            return nullptr;
+        }
+
+        const std::lock_guard lock{ mParameterCollectionsMutex };
+        auto &entry{ mParameterCollections[eastl::string{ path }] };
+
+        // A changed file gets a new entry; the old one stays alive for readers that hold it.
+        if ( entry && entry->mWriteTime == writeTime ) {
+            return &entry->mCollection;
+        }
+
+        try {
+            auto collection{ material::graph::ParameterCollection::Read( YAML::LoadFile( file.string() ) ) };
+
+            if ( !collection ) {
+                MKT_CORE_LOGGER_ERROR( "'{}' is not a material parameter collection.", file.string() );
+                return entry ? &entry->mCollection : nullptr;
+            }
+
+            mRetiredCollections.push_back( eastl::move( entry ) );
+            entry = eastl::make_unique<ParameterCollectionEntry>( ParameterCollectionEntry{ writeTime, eastl::move( *collection ) } );
+            return &entry->mCollection;
+        }
+        catch ( const std::exception& exception ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot load material parameter collection '{}': {}", file.string(), exception.what() );
+            return entry ? &entry->mCollection : nullptr;
+        }
     }
 
     auto AssetRegistryService::SerializeMaterial( material::MaterialHandle material ) const -> bool {
@@ -777,32 +918,6 @@ namespace mikoto::asset {
         MKT_THROW_RUNTIME_ERROR( "Missing particle effect data." );
     }
 
-    auto AssetRegistryService::SaveAnimation( const Animation &animation, const filesystem::Path &path ) -> void {
-        animation.Save( path );
-        mStreamingSystem->GetRegistry<Animation>().Invalidate( path );
-    }
-
-    auto AssetRegistryService::SaveParticleEffect( const ParticleEffect& effect, const filesystem::Path& path ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        YAML::Emitter out{};
-        out << YAML::BeginMap << YAML::Key << "ParticleEffect" << YAML::Value;
-        effect.Serialize( out, path );
-        out << YAML::EndMap;
-
-        if ( !out.good() ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot serialize particle effect." );
-        }
-
-        auto file{ filesystem::FileService::Get()->CreateNewFile( path ) };
-        if ( !file ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open particle effect file for writing." );
-        }
-
-        file->Write( eastl::string_view{ out.c_str(), out.size() } );
-        mStreamingSystem->GetRegistry<ParticleEffect>().Invalidate( path );
-    }
-
     auto AssetRegistryService::CreateAssetCacheFolder( const filesystem::Path& path ) -> void {
         MKT_BEGIN_PROFILER();
         const eastl::string cacheFolder{ string::Format( "{}/{}", GetAssetCacheBasePath().GetC_Str(), GetHashedAssetID( path ) ) };
@@ -821,7 +936,7 @@ namespace mikoto::asset {
         MKT_BEGIN_PROFILER();
 
         // Load the checkerboard
-        mFallbackTexture = LoadAsset<renderer::rhi::ITexture>( kDummyTexturePath, renderer::rhi::TextureDimension::eTexture2D );
+        mFallbackTexture = LoadNow<Texture>( kDummyTexturePath, renderer::rhi::TextureDimension::eTexture2D ).GetResource();
     }
 
     auto AssetRegistryService::LoadScript( const ScriptLoadDescription& description ) -> core::Ref<ScriptSource> {

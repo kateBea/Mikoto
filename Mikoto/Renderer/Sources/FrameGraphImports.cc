@@ -13,11 +13,160 @@
 // limitations under the License.
 
 #include <EASTL/algorithm.h>
+#include <EASTL/heap.h>
+
+#include <Core/String.hh>
+
+#include <Logging/Assert.hh>
+#include <Logging/Logger.hh>
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/FrameGraphBarriers.hh>
 
 namespace mikoto::renderer {
+
+    auto FGNodeControl::Clear() -> void {
+        MKT_BEGIN_PROFILER();
+
+        mResources.clear();
+        mNodes.clear();
+        mPassOrder.clear();
+        mOutputs.clear();
+        mFrameImports.clear();
+        mUsedFrameImports.clear();
+        mTextureStorage.clear();
+    }
+
+    FGNodeBuilder::FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control,
+        FGResourceManager *resources, bool frameResources )
+        : mGraphNode{ MKT_ADDRESSOF( node ) },
+          mNodeControl{ MKT_ADDRESSOF( control ) },
+          mResources{ resources },
+          mFrameResources{ frameResources } {
+    }
+
+    auto FGNodeBuilder::UseResource( FGTextureHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
+        UseResource( handle.mHandle, stage, access, FGResourceType::eTexture );
+    }
+
+    auto FGNodeBuilder::UseResource( FGDenoiserHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
+        UseResource( handle.mHandle, stage, access, FGResourceType::eDenoiser );
+    }
+
+    auto FGNodeBuilder::UseResource( FGAccelerationStructureHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
+        UseResource( handle.mHandle, stage, access, FGResourceType::eAccelerationStructure );
+    }
+
+    auto FGNodeBuilder::UseResource( FGBufferHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void {
+        UseResource( handle.mHandle, stage, access, FGResourceType::eBuffer );
+    }
+
+    auto FGNodeBuilder::UseResource( FGResourceHandle handle, FGPipelineStage stage, FGResourceAccess access, FGResourceType type ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( access == FGResourceAccess::eNone || stage == FGPipelineStage::eUnknown ) {
+            MKT_THROW_RUNTIME_ERROR( "A graph resource use needs a pipeline stage and access." );
+        }
+
+        if ( type == FGResourceType::eTexture ) {
+            if ( mFrameResources && mNodeControl->mFrameImports.contains( handle ) ) {
+                mNodeControl->mUsedFrameImports.insert( handle );
+            }
+            if ( const auto storage{ mNodeControl->mTextureStorage.find( handle ) }; storage != mNodeControl->mTextureStorage.end() ) {
+                handle = storage->second;
+            }
+        }
+
+        if ( mFrameResources && mNodeControl->mFrameImports.contains( handle ) ) {
+            mNodeControl->mUsedFrameImports.insert( handle );
+        }
+
+        const auto resource{ mNodeControl->mResources.find( handle ) };
+        if ( handle == 0 || resource == mNodeControl->mResources.end() || resource->second.mVersions.empty() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' uses an unregistered resource (handle {}).", mGraphNode->mName.c_str(), handle ).c_str() );
+        }
+
+        auto &usages{ mFrameResources ? mGraphNode->mFrameResourceUsages : mGraphNode->mResourceUsages };
+        if ( const auto existing{ usages.find( handle ) }; existing != usages.end() ) {
+            auto &usage{ existing->second };
+            // A pass-boundary barrier cannot represent conflicting layouts or
+            // order a read followed by a write inside the pass. Reject that case
+            // instead of silently replacing an earlier declaration.
+            if ( usage.mAccess != access ||
+                 ( type == FGResourceType::eTexture &&
+                     GetTextureLayout( usage.mStages.front(), access ) != GetTextureLayout( stage, access ) ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Conflicting resource uses in one graph pass; split the operations into separate passes." );
+            }
+
+            if ( eastl::find( usage.mStages.begin(), usage.mStages.end(), stage ) == usage.mStages.end() ) {
+                usage.mStages.push_back( stage );
+            }
+            // Dependencies belong to resource accesses, not to shader stages.
+            // Registering a repeated write again would create a self-dependency.
+            return;
+        }
+
+        if ( !mFrameResources ) {
+            if ( access == FGResourceAccess::eWrite ) {
+                TrackWrite( handle );
+            }
+            else {
+                TrackRead( handle );
+            }
+        }
+
+        usages.emplace( handle,
+            FGResourceTrack{
+                .mStages = { stage },
+                .mAccess = access 
+            } );
+    }
+
+    auto FGNodeBuilder::TrackRead( FGResourceHandle handle ) -> void {
+        MKT_ASSERT( handle != 0, "Invalid resource handle" );
+        auto &resourceLatestVersion{ mNodeControl->mResources[handle].mVersions.back() };
+
+        // Let writer finish first before we start reading to it (READ-AFTER-WRITE)
+        if ( resourceLatestVersion.HasWriter() ) {
+            mGraphNode->mDependsOn.emplace( resourceLatestVersion.mWriterPass );
+        }
+
+        // Register myself as reader for this resource
+        resourceLatestVersion.mReaderPasses.push_back( mGraphNode->mName );
+
+        // record for barrier insertion
+        mGraphNode->mReadResources.push_back( handle );
+    }
+
+    auto FGNodeBuilder::TrackWrite( FGResourceHandle handle ) -> void {
+        MKT_BEGIN_PROFILER();
+        MKT_ASSERT( handle != 0, "Invalid resource handle" );
+        auto &resourceLatestVersion{ mNodeControl->mResources[handle].mVersions.back() };
+
+        // We depend on previous writer, let
+        // it finish first (WRITE-AFTER-WRITE)
+        if ( resourceLatestVersion.HasWriter() ) {
+            mGraphNode->mDependsOn.emplace( resourceLatestVersion.mWriterPass );
+        }
+
+        // Readers must finish before this pass writes to the resource (WRITE-AFTER-READ)
+        for ( const auto &reader: resourceLatestVersion.mReaderPasses ) {
+            mGraphNode->mDependsOn.emplace( reader );
+        }
+
+        // Make this pass as the last writer for this resource
+        if ( resourceLatestVersion.HasWriter() ) {
+            mNodeControl->mResources[handle].mVersions.push_back( {} );
+            mNodeControl->mResources[handle].mVersions.back().mWriterPass = mGraphNode->mName;
+        }
+        else {
+            resourceLatestVersion.mWriterPass = mGraphNode->mName;
+        }
+
+        // record for barrier insertion
+        mGraphNode->mWriteResources.push_back( handle );
+    }
 
     auto FGNodeBuilder::ImportTexture( rhi::TextureHandle texture, const rhi::ResourceUsage &initialUsage ) -> FGTextureHandle {
         if ( !texture || !mResources ) {
@@ -164,6 +313,8 @@ namespace mikoto::renderer {
         // allocation stay in Compile(); unchanged bindings reuse the previous order.
         if ( mFrameOrderDirty ) {
             BuildFramePassOrder();
+            // Liveness depends on the same per-frame declarations as the order.
+            CullUnusedPasses();
             mFrameOrderDirty = false;
         }
     }
@@ -204,8 +355,23 @@ namespace mikoto::renderer {
         }
 
         ankerl::unordered_dense::map<eastl::string, core::usize> inDegrees{};
+        ankerl::unordered_dense::map<eastl::string, core::usize> registration{};
         ankerl::unordered_dense::map<eastl::string, eastl::vector<eastl::string>> successors{};
-        eastl::vector<eastl::string> ready{};
+
+        // Ready passes are kept as a min-heap of registration indices. Always
+        // running the earliest-registered ready pass keeps each module's chain
+        // together (HiZ levels, outline steps, bloom mips) instead of the
+        // breadth-first interleaving a FIFO produces, which split render-target
+        // and cache locality and added barriers between unrelated passes.
+        eastl::vector<core::usize> ready{};
+        const auto readyOrder{ []( core::usize left, core::usize right ) {
+            return left > right;
+        } };
+
+        for ( core::usize index{}; index < mNodeControl->mPassOrder.size(); ++index ) {
+            registration[mNodeControl->mPassOrder[index]] = index;
+        }
+
         for ( const auto &name: mNodeControl->mPassOrder ) {
             const auto &required{ dependencies.at( name ) };
             inDegrees[name] = required.size();
@@ -213,23 +379,27 @@ namespace mikoto::renderer {
                 if ( !mNodeControl->mNodes.contains( producer ) ) {
                     MKT_THROW_RUNTIME_ERROR( "Frame resource setup references a missing producer." );
                 }
-                if ( mNodeControl->mNodes.at( name ).mType == FGPassType::eVideo &&
-                     mNodeControl->mNodes.at( producer ).mType != FGPassType::eVideo ) {
-                    MKT_THROW_RUNTIME_ERROR( "A decode prelude cannot depend on same-frame graphics work." );
-                }
                 successors[producer].push_back( name );
             }
             if ( required.empty() ) {
-                ready.push_back( name );
+                ready.push_back( registration.at( name ) );
+                eastl::push_heap( ready.begin(), ready.end(), readyOrder );
             }
         }
+
         mFramePassOrder.clear();
-        for ( core::usize index{}; index < ready.size(); ++index ) {
-            const auto name{ ready[index] };
+
+        while ( !ready.empty() ) {
+            eastl::pop_heap( ready.begin(), ready.end(), readyOrder );
+            const auto &name{ mNodeControl->mPassOrder[ready.back()] };
+            ready.pop_back();
+
             mFramePassOrder.push_back( name );
+
             for ( const auto &consumer: successors[name] ) {
                 if ( --inDegrees.at( consumer ) == 0 ) {
-                    ready.push_back( consumer );
+                    ready.push_back( registration.at( consumer ) );
+                    eastl::push_heap( ready.begin(), ready.end(), readyOrder );
                 }
             }
         }
@@ -238,8 +408,164 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FrameGraph::SubmitResourceBarriers( const FrameGraphPass &pass, CommandContext &context ) -> void {
-        eastl::vector<eastl::pair<FGResource *, FGBarrier>> barriers{};
+    auto FrameGraph::GetUndeclaredUseCount() const -> core::usize {
+        core::usize count{};
+
+        for ( const auto &[name, pass]: mNodeControl->mNodes ) {
+            count += pass.mUndeclaredUses.size();
+        }
+
+        return count;
+    }
+
+    auto FrameGraph::CullUnusedPasses() -> void {
+        MKT_BEGIN_PROFILER();
+        const auto &order{ mNodeControl->mPassOrder };
+        const core::u32 previousCulled{ mCulledPassCount };
+
+        mUndeclaredUseCount = GetUndeclaredUseCount();
+        mCulledPassCount = 0;
+
+        // Disabled, or no output declared: execute every alive pass, as before.
+        if ( !mPassCullingEnabled || mNodeControl->mOutputs.empty() ) {
+            for ( auto &[name, pass]: mNodeControl->mNodes ) {
+                pass.mIsCulled = false;
+            }
+
+            return;
+        }
+
+        const auto resolve{ [this]( FGResourceHandle handle ) -> FGResourceHandle {
+            const auto storage{ mNodeControl->mTextureStorage.find( handle ) };
+            return storage != mNodeControl->mTextureStorage.end() ? storage->second : handle;
+        } };
+
+        // A write is a root when its result leaves the graph or its kind cannot be
+        // reasoned about: outputs, imports, host-visible buffers, AS, denoisers.
+        const auto isRootWrite{ [this]( FGResourceHandle handle ) -> bool {
+            if ( mNodeControl->mOutputs.contains( handle ) ) {
+                return true;
+            }
+
+            const auto node{ mNodeControl->mResources.find( handle ) };
+
+            if ( node == mNodeControl->mResources.end() || node->second.mIsImported ) {
+                return true;
+            }
+
+            const auto &resource{ mResourceManager->Get( handle ) };
+
+            if ( resource.mType != FGResourceType::eTexture && resource.mType != FGResourceType::eBuffer ) {
+                return true;
+            }
+
+            if ( resource.mType == FGResourceType::eBuffer ) {
+                const auto *buffer{ eastl::any_cast<rhi::BufferCreateDescription>( &node->second.mDescription ) };
+
+                if ( !buffer || buffer->mHeapType != rhi::HeapType::eDeviceLocal ) {
+                    return true;
+                }
+            }
+
+            return false;
+        } };
+
+        const core::usize passCount{ order.size() };
+        eastl::vector<FrameGraphPass *> passes{};
+        eastl::vector<eastl::vector<FGResourceHandle>> writes{};
+        eastl::vector<eastl::vector<FGResourceHandle>> uses{};
+        eastl::vector<bool> live( passCount, false );
+        eastl::vector<bool> expanded( passCount, false );
+
+        passes.reserve( passCount );
+        writes.resize( passCount );
+        uses.resize( passCount );
+
+        for ( core::usize index{}; index < passCount; ++index ) {
+            auto &pass{ mNodeControl->mNodes.at( order[index] ) };
+            passes.push_back( &pass );
+
+            const auto collect{ [&]( const auto &usages ) {
+                for ( const auto &[handle, usage]: usages ) {
+                    uses[index].push_back( handle );
+
+                    if ( usage.mAccess == FGResourceAccess::eWrite ) {
+                        writes[index].push_back( handle );
+                    }
+                }
+            } };
+
+            collect( pass.mResourceUsages );
+            collect( pass.mFrameResourceUsages );
+
+            for ( const auto handle: pass.mUndeclaredUses ) {
+                uses[index].push_back( resolve( handle ) );
+            }
+
+            const bool specialPass{ pass.mType == FGPassType::eVideo || pass.mType == FGPassType::eGeneric };
+            const bool unknownEffects{ writes[index].empty() };
+            const bool writesRoot{ eastl::any_of( writes[index].begin(), writes[index].end(), isRootWrite ) };
+
+            live[index] = pass.mKeepAlive || specialPass || unknownEffects || writesRoot;
+        }
+
+        // Propagate liveness backwards through resources until stable. A live pass
+        // needs everything it uses, including what it writes (writes can be
+        // read-modify-write) and history written later in the frame order.
+        ankerl::unordered_dense::set<FGResourceHandle> needed{};
+        bool changed{ true };
+
+        while ( changed ) {
+            changed = false;
+
+            for ( core::usize index{}; index < passCount; ++index ) {
+                if ( !live[index] || expanded[index] ) {
+                    continue;
+                }
+
+                needed.insert( uses[index].begin(), uses[index].end() );
+                expanded[index] = true;
+                changed = true;
+            }
+
+            for ( core::usize index{}; index < passCount; ++index ) {
+                if ( live[index] ) {
+                    continue;
+                }
+
+                const bool feedsLivePass{ eastl::any_of( writes[index].begin(), writes[index].end(),
+                    [&needed]( FGResourceHandle handle ) {
+                        return needed.contains( handle );
+                    } ) };
+
+                if ( feedsLivePass ) {
+                    live[index] = true;
+                    changed = true;
+                }
+            }
+        }
+
+        for ( core::usize index{}; index < passCount; ++index ) {
+            passes[index]->mIsCulled = !live[index];
+
+            if ( passes[index]->mIsCulled ) {
+                ++mCulledPassCount;
+            }
+        }
+
+        if ( mCulledPassCount != previousCulled ) {
+            MKT_CORE_LOGGER_INFO( "Frame graph culled {} of {} passes.", mCulledPassCount, passCount );
+
+            for ( const auto *pass: passes ) {
+                if ( pass->mIsCulled ) {
+                    MKT_CORE_LOGGER_DEBUG( "  culled: {}", pass->mName.c_str() );
+                }
+            }
+        }
+    }
+
+    auto FrameGraph::SubmitResourceBarriers( const FrameGraphPass &pass, rhi::ICommandList &commands ) -> void {
+        eastl::vector<FGPassBarrier> barriers{};
         const auto &staticBarriers{ mExecutionPlan->mBarriers.at( pass.mName ) };
         barriers.reserve( staticBarriers.size() + pass.mFrameResourceUsages.size() );
         for ( const auto &[handle, namedBarrier]: staticBarriers ) {
@@ -262,7 +588,7 @@ namespace mikoto::renderer {
                 .mNewAccess = usage.mAccess,
             } );
         }
-        context.SubmitBarriers( barriers );
+        RecordPassBarriers( commands, barriers );
     }
 
     auto FrameGraph::RetireFrameImports() -> void {
@@ -274,8 +600,9 @@ namespace mikoto::renderer {
             }
             // Command lists retain their native resources. Descriptor entries are
             // released by the existing fence retirement after all earlier readers.
-            for ( const auto &[name, pass]: mNodeControl->mNodes ) {
-                mNodeControl->GetContext( name ).ForgetResource( handle );
+            // Retired imports must not accumulate as culling inputs.
+            for ( auto &[name, pass]: mNodeControl->mNodes ) {
+                pass.mUndeclaredUses.erase( handle );
             }
             ( void )mResourceManager->Free( handle );
             mNodeControl->mResources.erase( handle );

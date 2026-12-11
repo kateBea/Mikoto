@@ -28,12 +28,12 @@ struct VSInput {
 [shader( "vertex" )]
 SubsurfaceCompositeVertex main( VSInput input ) {
     uint instanceIndex = input.mBaseInstanceIndex + input.mInstanceIndex;
-    MeshGeometryInfo mesh = LoadMeshGeometry( parameters.mGeometry, instanceIndex );
+    GeometryInstance mesh = LoadDrawInstance( parameters.mScene, parameters.mInstances, instanceIndex );
     // SV_VertexID is already the indexed mesh-local vertex.
-    VertexDescription vertex = PullShadingVertex( mesh, parameters.mAttributes, input.mVertexID );
+    VertexDescription vertex = PullShadingVertex( mesh, input.mVertexID );
 
     // Match opaque PBR transforms, including cached skinning.
-    float4 worldPosition = ApplySkinning( vertex, mesh, parameters.mSkinning ).mPosition;
+    float4 worldPosition = ApplySkinning( vertex, mesh ).mPosition;
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
 
     SubsurfaceCompositeVertex output;
@@ -44,10 +44,10 @@ SubsurfaceCompositeVertex main( VSInput input ) {
     output.mGraphPosition = worldPosition.xyz;
     output.mGraphColor = vertex.mColor;
     output.mGraphNormal = ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
-        ApplySkinning( vertex, mesh, parameters.mSkinning ).mNormal : float3( 0, 1, 0 );
+        ApplySkinning( vertex, mesh ).mNormal : float3( 0, 1, 0 );
     output.mMaterialIndex = mesh.mMaterialIndex;
     output.mFaceFlags = mesh.mFaceFlags;
-    output.mDrawIdentity = instanceIndex + 1;
+    output.mDrawIdentity = mesh.mSlot + 1;
 
     return output;
 }

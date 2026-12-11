@@ -33,11 +33,11 @@ struct FSInput {
 };
 
 struct DrawParams {
-    Pointer mGeometryPtr;
-    Pointer mSkinningPtr;
-    Pointer mAttributes;
+    Pointer mScene;
+    Pointer mInstances;
 
     Pointer mCameraBda;
+    Pointer mPadding;// keeps mLineColor 16-byte aligned in every push-constant layout
 
     float4 mLineColor;
 };

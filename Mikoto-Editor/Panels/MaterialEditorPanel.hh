@@ -52,6 +52,7 @@ namespace mikoto::editor {
 
     private:
         auto DrawGraph() -> void;
+        auto DrawParameters() -> void;
         auto DrawToolbar() -> void;
         auto DrawMaterial() -> void;
         auto DrawLighting() -> void;
@@ -61,6 +62,9 @@ namespace mikoto::editor {
         auto DrawPreview( core::f32 timeStep ) -> void;
 
         auto LoadMaterial() -> void;
+        auto OpenMaterial( const filesystem::Path &path ) -> void;
+        auto CreateInstance() -> void;
+        auto DrawInstance( material::graph::MaterialGraphState &graph ) -> void;
 
         auto SaveMaterial( bool choosePath ) -> void;
 
@@ -107,7 +111,6 @@ namespace mikoto::editor {
         bool mAutoRotate{};
         bool mPreviewPending{};
         bool mPreviewDirty{ true };
-        core::u64 mGraphPropertyRevision{ ~core::u64{} };
         const scene::World *mParticleTargetScene{};
         core::u64 mParticleTargetEntity{};
         core::usize mParticleTargetEmitter{};

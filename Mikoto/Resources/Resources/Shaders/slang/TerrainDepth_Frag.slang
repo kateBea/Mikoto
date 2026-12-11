@@ -16,11 +16,12 @@
 
 MKT_DECLARE_SAMPLERS terrainSamplers;
 
-[shader( "fragment" )]
-void main( TerrainVaryings input ) {
+// Terrain cutout coverage, shared by the depth-only entry and the variant that
+// also marks visibility-buffer pixels (TerrainDepthVisibility_Frag).
+bool IsTerrainDepthCovered( TerrainVaryings input ) {
     TerrainSurfaceData surface = LoadBufferValue<TerrainSurfaceData>( parameters.mSurface, 0 );
     if ( ( surface.mGraph.mConnectedMask & GraphOpacity ) == 0 ) {
-        return;
+        return true;
     }
 
     MaterialGraphInputs graphInput = GetMaterialGraphInputs( input.mUv, input.mWorld, normalize( input.mNormal ), float4( 1 ) );
@@ -35,7 +36,14 @@ void main( TerrainVaryings input ) {
     // Landscape rendering is opaque/cutout; fractional blending is not a
     // terrain draw mode. Use the same midpoint cutoff in depth and color.
     static const float kTerrainOpacityCutoff = .5;
-    if ( graph.mColorOpacity.a < kTerrainOpacityCutoff ) {
+    return graph.mColorOpacity.a >= kTerrainOpacityCutoff;
+}
+
+#if !defined( MKT_TERRAIN_DEPTH_VISIBILITY )
+[shader( "fragment" )]
+void main( TerrainVaryings input ) {
+    if ( !IsTerrainDepthCovered( input ) ) {
         discard;
     }
 }
+#endif

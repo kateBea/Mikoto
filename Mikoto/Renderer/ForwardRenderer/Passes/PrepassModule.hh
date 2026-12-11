@@ -23,7 +23,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Camera.hh>
@@ -31,6 +31,7 @@
 
 namespace mikoto::renderer {
 
+    inline constexpr core::u32 kMaxActiveLights{ 16'384 };
     inline constexpr core::u32 kMaxLightPerCluster{ 256 };
     // Matches LightCulling_Comp.slang's group size and small-light-set threshold.
     inline constexpr core::u32 kLightCullingGroupSize{ 128 };
@@ -122,8 +123,7 @@ namespace mikoto::renderer {
         // Depth prepass
         FGTextureHandle mDepthPrepassColorTarget{};
         FGTextureHandle mPrepassDepthTarget{};
-        FGPipelineHandle mDepthPrepassPipeline{};
-        FGPipelineHandle mOrderedDepthPrepassPipeline{};
+        GeometryPipelines mDepthPipelines{};
 
         // GBuffer
         FGTextureHandle mGBufferPositionTarget{};
@@ -131,8 +131,18 @@ namespace mikoto::renderer {
         FGTextureHandle mGBufferContourTarget{};// RGB contour colour; alpha = width / 12.
         FGTextureHandle mGBufferColorTarget{};
         FGTextureHandle mGBufferEmissiveTarget{};
-        FGPipelineHandle mGBufferPipeline{};
-        FGPipelineHandle mOrderedGBufferPipeline{};
+        GeometryPipelines mGBufferPipelines{};
+
+        // Visibility buffer (SceneRenderSettings::mVisibilityBufferEnabled). The
+        // depth passes ( seed and recovery with occlusion ) also write mVisibilityTarget,
+        // ( instance slot, mesh triangle ) per pixel, and the G-buffer guides above are
+        // resolved from it in compute, not rasterized.
+        bool mVisibilityBufferEnabled{};
+        FGTextureHandle mVisibilityTarget{};
+        // Opaque instances (no discard) and MASK/BLEND coverage instances.
+        GeometryPipelines mVisibilityPipelines{};
+        GeometryPipelines mVisibilityCoveragePipelines{};
+        FGPipelineHandle mVisibilityResolvePipeline{};
 
         // Light culling
         core::u32 mClusterCount{};
@@ -158,14 +168,22 @@ namespace mikoto::renderer {
         auto PrepareWorld() -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
-        auto SetGeometryManager( GeometryCullModule &geom ) -> void;
-
         auto RegisterAabb( FrameGraph &graph ) -> void;
         auto RegisterLightCulling( FrameGraph &graph ) -> void;
         auto RegisterGBuffer( FrameGraph &graph ) -> void;
         auto SetGBufferGeometryEnabled( bool enabled ) -> void;
+
+        /** Requests the visibility-buffer path for the next registration.
+         * @param enabled False keeps DepthPrePass + rasterized GBuffer.
+         */
+        auto SetVisibilityBufferEnabled( bool enabled ) -> void;
+
         // Editor selection/overlays also need depth when lighting is path traced.
         auto RegisterDepthPrepass( FrameGraph &graph ) -> void;
+
+        /** After GeometryModule::RegisterOcclusionCulling: draws the instances the seed depth
+         * missed into the same depth ( and visibility ) target. No-op without occlusion. */
+        auto RegisterOcclusionRecovery( FrameGraph &graph ) -> void;
 
         // https://rtouti.github.io/graphics/perlin-noise-algorithm
         // Each registers a 1024x1024 fullscreen draw and readback, once per graph.
@@ -181,7 +199,12 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetFractalBrownianMotionParameters() const -> FractalBrownianMotionParameters;
 
     private:
-        auto SetupLightList( CommandContext &ctx, FGBufferHandle lightBuffer, FGSamplerHandle emissionSampler,
+        // Replaces the rasterized G-buffer pass when the visibility buffer is enabled.
+        auto RegisterVisibilityResolve( FrameGraph &graph ) -> void;
+        // One depth ( or visibility ) raster of a camera stream.
+        auto RegisterDepthStream( FrameGraph &graph, const char *name, GeometryStream stream, bool clear ) -> void;
+
+        auto SetupLightList( TransferContext &ctx, FGBufferHandle lightBuffer, FGSamplerHandle emissionSampler,
             eastl::optional<core::u32> sunLight ) -> void;
 
     private:
@@ -194,8 +217,8 @@ namespace mikoto::renderer {
         core::u32 mGridSizeZ{ 24 };
         core::u32 mNumClusters{ mGridSizeX * mGridSizeY * mGridSizeZ };
 
-        GeometryCullModule *mGeometryManagement{};
         bool mGBufferGeometryEnabled{ true };
+        bool mVisibilityBufferRequested{};
 
         eastl::vector<LightParameters> mLights{};
 

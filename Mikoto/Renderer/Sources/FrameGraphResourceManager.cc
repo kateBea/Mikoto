@@ -109,6 +109,29 @@ namespace mikoto::renderer {
         entry.mNeedsRebuild = false;
     }
 
+    auto FGResourceManager::SwapResourceStorage( FGResourceHandle first, FGResourceHandle second ) -> void {
+        const std::lock_guard lock{ mResourceMutex };
+        auto &a{ *mResources.at( first ) };
+        auto &b{ *mResources.at( second ) };
+
+        const auto storage{ a.mResource };
+        a.mResource = b.mResource;
+        b.mResource = storage;
+
+        const auto history{ a.mBarrierHistory };
+        a.mBarrierHistory = b.mBarrierHistory;
+        b.mBarrierHistory = history;
+
+        // Allocation lookups follow the storage to its new handle.
+        if ( a.mResource ) {
+            mImportedResources.insert_or_assign( a.mResource.GetPtr(), first );
+        }
+
+        if ( b.mResource ) {
+            mImportedResources.insert_or_assign( b.mResource.GetPtr(), second );
+        }
+    }
+
     auto FGResourceManager::ImportBuffer( FGBufferImportSource source ) -> FGBufferHandle {
         if ( !source ) {
             MKT_THROW_INVALID_ARGUMENT( "A deferred buffer import requires a resource source." );
@@ -149,10 +172,6 @@ namespace mikoto::renderer {
         entry.mResource = eastl::move( resource );
         if ( entry.mResource ) {
             mImportedResources.try_emplace( entry.mResource.GetPtr(), entry.mResourceID );
-        }
-
-        if ( entry.mType == FGResourceType::eBuffer ) {
-            ++mBufferRevision;
         }
     }
 
@@ -221,10 +240,6 @@ namespace mikoto::renderer {
         return true;
     }
 
-    auto FGResourceManager::GetBufferRevision() const -> core::u64 {
-        return mBufferRevision;
-    }
-
     auto FGResourceManager::ReplaceBufferStorage( FGBufferHandle handle, core::usize bytes ) -> void {
         auto &resource{ Get( handle.mHandle ) };
         renderer::rhi::BufferHandle old{ resource.mResource };
@@ -235,11 +250,13 @@ namespace mikoto::renderer {
 
         // Keep a small minimum allocation because zero-sized RHI buffers are
         // invalid. Capacity is otherwise tied to the live payload, not its peak.
+        // Usage added to shared storage after creation takes effect on replacement.
+        const auto sharedUsage{ resource.mSharedBuffer ? resource.mSharedBuffer->mDescription.mUsageFlags : renderer::rhi::BufferUsageFlagsBits::None };
         auto replacement{ mDevice->CreateBuffer( renderer::rhi::BufferCreateDescription{}
             .SetName( old->GetDebugName() )
             // Arena growth must retain the index format as well as usage flags.
             .SetFormat( old->GetFormat() )
-            .SetBufferUsage( old->GetUsage() |
+            .SetBufferUsage( old->GetUsage() | sharedUsage |
                                  renderer::rhi::BufferUsageFlagsBits::CopySource |
                                  renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
@@ -291,41 +308,5 @@ namespace mikoto::renderer {
         MKT_ASSERT( buffer, "Invalid cast of resource to Buffer type" );
 
         return buffer->GetShaderDeviceAddress();
-    }
-
-    auto FGResourceManager::ImportSampledTexture( renderer::rhi::TextureHandle texture ) -> FGTextureHandle {
-        MKT_BEGIN_PROFILER();
-
-        if ( !texture ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot import an empty sampled texture." );
-        }
-
-        return ImportTexture( eastl::move( texture ) );
-    }
-
-    auto FGResourceManager::ImportTexture( renderer::rhi::TextureHandle handle ) -> FGTextureHandle {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ Allocate( FGResourceType::eTexture, handle.GetPtr() ) };
-
-        resource.mResource = handle;
-        if ( !resource.GetBarrierHistory().mIsValid ) {
-            resource.GetBarrierHistory() = {
-                .mStages = rhi::PipelineStageFlagsBits::AllCommands,
-                .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
-                .mLayout = rhi::TextureLayoutBits::ShaderResource,
-                .mIsValid = true,
-            };
-        }
-
-        return FGTextureHandle{ .mHandle = resource.mResourceID };
-    }
-
-    auto FGResourceManager::ImportBuffer( renderer::rhi::BufferHandle handle ) -> FGBufferHandle {
-        MKT_BEGIN_PROFILER();
-        auto &resource{ Allocate( FGResourceType::eBuffer, handle.GetPtr() ) };
-
-        resource.mResource = handle;
-
-        return FGBufferHandle{ .mHandle = resource.mResourceID };
     }
 }// namespace mikoto::renderer

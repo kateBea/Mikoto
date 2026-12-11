@@ -15,8 +15,8 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_LANDSCAPE_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_LANDSCAPE_MODULE_HH
 
+#include <EASTL/array.h>
 #include <EASTL/shared_ptr.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -31,9 +31,17 @@
 namespace mikoto::renderer {
 
     struct TerrainGenerationInfo {
-        FGBufferHandle mVertices{};
-        FGBufferHandle mIndices{};
+        FGBufferHandle mVertices{};// Heightfield grids: one float4 per grid point.
         FGPipelineHandle mPipeline{};
+        FGBufferHandle mLodRecords{};
+        FGBufferHandle mNodeBounds{};
+        FGBufferHandle mLodNodes[2]{};
+        FGBufferHandle mLodCounters{};
+        FGBufferHandle mPatches{};
+        FGBufferHandle mPatchArguments{};
+        FGPipelineHandle mNodeBoundsPipeline{};
+        FGPipelineHandle mLodSelectPipeline{};
+        FGPipelineHandle mLodArgumentsPipeline{};
         FGBufferHandle mBuildParameters{};
         FGBufferHandle mSamplingRecords{};
         FGBufferHandle mHeightBounds{};
@@ -50,22 +58,6 @@ namespace mikoto::renderer {
         FGSamplerHandle mLayerSampler{};
 
         FGPipelineHandle mTerrainDepthPipeline{};
-        FGTextureHandle mGrassContactDepth{};
-        FGTextureHandle mGrassContactMask{};
-        FGPipelineHandle mGrassContactDepthPipeline{};
-        FGPipelineHandle mGrassContactMeshDepthPipeline{};
-        FGPipelineHandle mGrassShadowPipeline{};
-        FGPipelineHandle mGrassContactPipeline{};
-        FGBufferHandle mGrassDescriptions{};
-        FGBufferHandle mGrassTiles{};
-        FGBufferHandle mGrassBlades{};
-        FGBufferHandle mGrassArguments{};
-        FGBufferHandle mGrassMeshes{};
-        FGBufferHandle mGrassHiZ{};
-        FGPipelineHandle mGrassDepthPipeline{};
-        FGPipelineHandle mGrassGeneratePipeline{};
-        FGPipelineHandle mGrassRenderPipeline{};
-        FGPipelineHandle mGrassMeshPipeline{};
     };
 
     class TerrainGenerationModule {
@@ -76,52 +68,63 @@ namespace mikoto::renderer {
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         auto RegisterTerrainGeneration( FrameGraph &graph ) -> void;
-        auto RegisterGrassPreparation( FrameGraph &graph ) -> void;
-        auto RegisterGrassShadows( FrameGraph &graph ) -> void;
+
+        /** Per-view quadtree LOD walk (FC5). Register after the camera and before any terrain draw. */
+        auto RegisterTerrainLod( FrameGraph &graph ) -> void;
+
+        /** Opaque terrain depth (and visibility IDs) before Hi-Z, grass and contact rays. */
+        auto RegisterTerrainDepth( FrameGraph &graph ) -> void;
         auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true ) -> void;
         auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
+
+        struct Terrain;
+
+        /** Landscapes this view draws, filtered once per frame by the terrain upload task. */
+        MKT_NODISCARD auto GetTerrains() const -> const eastl::vector<Terrain> &;
+
+        /** Bytes per landscape in Terrain_Surfaces (TerrainSurfaceData). */
+        MKT_NODISCARD static auto GetSurfaceRecordSize() -> core::usize;
 
     private:
         auto FilterTerrains() -> void;
         auto RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
             const WaterRefractionLayer &layer = {}, core::u32 index = 0 ) -> void;
 
-        auto RegisterGrass( FrameGraph &graph ) -> void;
         auto RegisterHeightBounds( FrameGraph &graph ) -> void;
+        auto RegisterNodeBounds( FrameGraph &graph ) -> void;
+        auto PrepareLod( TransferContext &context, core::Blackboard &blackboard ) -> void;
         auto RegisterNoiseGeneration( FrameGraph &graph ) -> void;
 
-        auto UploadGrass( CommandContext &context, core::Blackboard &blackboard ) -> void;
 
-        auto PrepareGeometryInputs( CommandContext &context, core::Blackboard &blackboard ) -> void;
+        auto PrepareGeometryInputs( TransferContext &context, core::Blackboard &blackboard ) -> void;
 
-        auto GenerateGeometry( CommandContext &context, core::Blackboard &blackboard ) -> void;
-        auto UploadSurfaces( CommandContext &context, core::Blackboard &blackboard, bool hdr ) -> void;
+        auto GenerateGeometry( ComputeContext &context, core::Blackboard &blackboard ) -> void;
+        auto UploadSurfaces( TransferContext &context, core::Blackboard &blackboard, bool hdr ) -> void;
 
+    public:
         struct Terrain {
             entt::entity mEntity{ entt::null };
             core::RevisionTracked::Revision mRevision{};
             core::u32 mFirstVertex{};
-            core::u32 mFirstIndex{};
-            core::u32 mIndexCount{};
             eastl::shared_ptr<TerrainNoiseGeneration> mNoise{};
             WorldDescription mWorld{};
-            eastl::shared_ptr<const TerrainHeightmap> mHeightmap{};
+            eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
+
+            // Quadtree layout: leaf patches per axis, levels, first node of each level in
+            // the shared bounds buffer, and this landscape's slots in the patch list.
+            core::uint2 mLeaves{};
+            core::u32 mLevels{};
+            eastl::array<core::u32, 12> mBoundsOffsets{};
+            core::u32 mPatchOffset{};
+            core::u32 mPatchCapacity{};
         };
 
+    private:
         struct LayerRequest {
             asset::AssetID mID{};
             asset::AssetHandle<asset::Texture> mHandle{};
         };
 
-        struct GrassDraw {
-            core::u32 mCandidateCount{};
-            core::u32 mFirstBlade{};
-            core::u32 mCapacity{};
-            bool mCustomMesh{};
-            bool mCastShadows{};
-            bool mContactShadows{};
-            core::u32 mProxyVertices{};
-        };
 
     private:
         const scene::World *mScene{};
@@ -131,22 +134,7 @@ namespace mikoto::renderer {
         BufferUploadBatch mUploads{};
 
         eastl::vector<Terrain> mTerrains{};
-        eastl::vector<GrassDraw> mGrassDraws{};
 
-        struct GrassMeshVertex {
-            core::float4 mPosition{};
-            core::float4 mNormal{};
-        };
-        struct GrassMesh {
-            asset::AssetHandle<asset::Model> mRequest{};
-            asset::AssetHandle<asset::Texture> mTexture{};
-            rhi::TextureHandle mInlineTexture{};
-            const MeshRenderData *mSource{};
-            core::RevisionTracked::Revision mRevision{};
-            core::u32 mMeshIndex{};
-            eastl::vector<GrassMeshVertex> mVertices{};
-        };
-        eastl::vector<GrassMesh> mGrassMeshes{};
 
         eastl::vector<LayerRequest> mLayerRequests{};
         eastl::vector<eastl::shared_ptr<const TerrainPaintMap>> mPaintSources{};
@@ -162,6 +150,10 @@ namespace mikoto::renderer {
         bool mColorsDirty{ true };
         bool mGeometryDirty{ true };
         bool mBoundsDirty{ true };
+        bool mNodeBoundsDirty{ true };
+        core::u32 mNodeBoundsCount{};
+        core::u32 mPatchCount{};
+        core::u32 mLodLevels{};
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
     };

@@ -1,0 +1,234 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+#ifndef MIKOTO_MATERIAL_GRAPH_MATERIAL_IR_HH
+#define MIKOTO_MATERIAL_GRAPH_MATERIAL_IR_HH
+
+#include <string>
+
+#include <ankerl/unordered_dense.h>
+#include <EASTL/fixed_vector.h>
+#include <EASTL/optional.h>
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Material/Graph/MaterialValue.hh>
+
+namespace mikoto::material::graph {
+    using NodeID = core::u64;
+    inline constexpr NodeID kInvalidNodeID{ ~NodeID{} };
+
+    /** An SSA value: the index of the instruction that computes it. */
+    using IRValue = core::u32;
+    inline constexpr IRValue kInvalidIRValue{ ~IRValue{} };
+
+    inline constexpr core::u32 kMaxIRArguments{ 4 };
+
+    /** Operations of the material IR. Both backends consume it: the register VM
+     * ( MaterialGraph_Helpers.slang ) and the generated Slang of compiled materials.
+     */
+    enum class IROp : core::u16 {
+        // Leaves
+        eConstant,// mConstant
+        eInput,// mImmediate: MaterialInput
+        eParameter,// mImmediate: parameter index
+        eTexture,// mImmediate: texture slot
+
+        // Component-wise math ( the result has the widest argument's width )
+        eAdd,
+        eSubtract,
+        eMultiply,
+        eDivide,
+        ePower,
+        eMinimum,
+        eMaximum,
+        eAbsolute,
+        eFloor,
+        eFraction,
+        eSaturate,
+        eOneMinus,
+        eSine,
+        eCosine,
+        eClamp,// value, minimum, maximum
+        eLerp,// a, b, t
+        eStep,// edge, value
+        eSmoothStep,// edge0, edge1, value
+        eSelect,// condition ( > 0.5 ), a, b
+
+        // Vector
+        eDot,
+        eCross,
+        eNormalize,
+        eLength,
+        eComponent,// mImmediate: component index
+        eAppend,// concatenates the arguments' components
+        eSwizzle,// mImmediate: four 2-bit component indices, mType gives the count
+        eConvert,// to mType ( implicit link conversion )
+        eTransform,// mImmediate: MaterialSpace pair ( from << 8 | to )
+
+        // Textures
+        eSample2D,// texture, uv
+        eSampleCube,// texture, direction
+        eNormalMap,// encoded tangent-space normal ( 0..1 ), strength
+
+        // Procedural
+        eNoise,// position, scale
+        eVoronoi,// position, scale
+
+        // Closures
+        ePrincipled,// base color, metallic, roughness, normal ( more in mExtra )
+        eEmission,// color, strength
+        eVolume,// color, density
+        eMixClosure,// a, b, factor
+        eAddClosure,// a, b
+
+        eCount,
+    };
+
+    /** Built-in shading inputs, the eInput leaves. Domains allow a subset of them. */
+    enum class MaterialInput : core::u32 {
+        eUV0,
+        eUV1,
+        eWorldPosition,
+        eWorldNormal,
+        eTangent,
+        eVertexColor,
+        eCameraVector,
+        eTime,
+        eScreenPosition,
+        eSceneColor,
+        eSceneDepth,
+        eSceneNormal,
+        eParticleColor,
+        eParticleAge,
+        eDensity,
+        eHeight,
+
+        eCount,
+    };
+
+    enum class MaterialSpace : core::u32 {
+        eTangent,
+        eWorld,
+        eView,
+    };
+
+    struct IRInstruction {
+        IROp mOp{ IROp::eConstant };
+        ValueType mType{ ValueType::eNone };
+        eastl::fixed_vector<IRValue, kMaxIRArguments, false> mArguments{};
+        eastl::fixed_vector<IRValue, kMaxIRArguments, false> mExtra{};// Principled: emission, opacity, subsurface...
+        core::u32 mImmediate{};
+        Value mConstant{};
+        NodeID mSource{ kInvalidNodeID };// For diagnostics.
+
+        MKT_NODISCARD auto operator==( const IRInstruction &other ) const -> bool;
+    };
+
+    inline constexpr core::u32 kNoTextureSlot{ ~0u };
+
+    struct IRParameter {
+        eastl::string mName{};
+        eastl::string mGroup{};
+        Value mDefault{};
+        core::u32 mTextureSlot{ kNoTextureSlot };// A texture parameter's own entry in MaterialIR::mTextures.
+        eastl::string mCollection{};// Set when the value comes from this parameter collection, not the material.
+    };
+
+    struct IROutput {
+        eastl::string mName{};// The domain output pin.
+        IRValue mValue{ kInvalidIRValue };
+    };
+
+    struct IRDiagnostic {
+        NodeID mNode{ kInvalidNodeID };
+        eastl::string mMessage{};
+    };
+
+    /** A compiled material: SSA instructions in dependency order, the domain outputs,
+     * the parameters ( instance values override their defaults ) and the textures.
+     */
+    struct MaterialIR {
+        eastl::vector<IRInstruction> mInstructions{};
+        eastl::vector<IROutput> mOutputs{};
+        eastl::vector<IRParameter> mParameters{};
+        eastl::vector<filesystem::Path> mTextures{};
+
+        MKT_NODISCARD auto FindOutput( eastl::string_view name ) const -> IRValue;
+        MKT_NODISCARD auto IsConstant( IRValue value ) const -> bool;
+    };
+
+    MKT_NODISCARD auto GetOpName( IROp op ) -> eastl::string_view;
+
+    /** Builds a MaterialIR with constant folding and common subexpression elimination.
+     * Emitting an operation infers its type from the arguments and records an error
+     * when they do not fit.
+     */
+    class IRBuilder {
+    public:
+        auto SetSource( NodeID node ) -> void { mSource = node; }
+
+        MKT_NODISCARD auto Constant( const Value &value ) -> IRValue;
+        MKT_NODISCARD auto Input( MaterialInput input ) -> IRValue;
+        MKT_NODISCARD auto Parameter( const IRParameter &parameter ) -> IRValue;
+        MKT_NODISCARD auto Texture( const Value &texture ) -> IRValue;
+
+        /** A texture parameter: an own texture slot that instance values replace. */
+        MKT_NODISCARD auto TextureParameter( const IRParameter &parameter ) -> IRValue;
+
+        /** An operation on typed arguments; mismatched arguments are an error and yield kInvalidIRValue. */
+        MKT_NODISCARD auto Emit( IROp op, eastl::span<const IRValue> arguments, core::u32 immediate = 0 ) -> IRValue;
+
+        /** @p value seen as @p type ( identity when already of that type ). */
+        MKT_NODISCARD auto Convert( IRValue value, ValueType type ) -> IRValue;
+        MKT_NODISCARD auto Swizzle( IRValue value, eastl::string_view components ) -> IRValue;
+
+        /** Re-emits an instruction of @p source with remapped arguments, leaves included
+         * ( passes that rewrite an IR copy it through a new builder ).
+         */
+        MKT_NODISCARD auto Copy( const MaterialIR &source, const IRInstruction &instruction, eastl::span<const IRValue> arguments ) -> IRValue;
+
+        /** Extra closure inputs ( Principled ). */
+        auto AttachExtra( IRValue closure, eastl::span<const IRValue> extra ) -> void;
+
+        auto AddOutput( eastl::string_view name, IRValue value ) -> void;
+        auto Error( eastl::string_view message ) -> void;
+
+        MKT_NODISCARD auto GetType( IRValue value ) const -> ValueType;
+        MKT_NODISCARD auto GetDiagnostics() const -> const eastl::vector<IRDiagnostic> & { return mDiagnostics; }
+
+        /** Drops instructions no output uses and returns the result. */
+        MKT_NODISCARD auto Finish() -> MaterialIR;
+
+    private:
+        /** Index of the parameter named like @p parameter, added when new; nullopt on a type clash. */
+        MKT_NODISCARD auto AddParameter( const IRParameter &parameter ) -> eastl::optional<core::u32>;
+        MKT_NODISCARD auto IsParameterTexture( core::u32 slot ) const -> bool;
+
+        MKT_NODISCARD auto Push( IRInstruction instruction ) -> IRValue;
+        MKT_NODISCARD auto Fold( const IRInstruction &instruction ) const -> eastl::optional<Value>;
+        MKT_NODISCARD auto InferType( IROp op, eastl::span<IRValue> arguments, core::u32 immediate ) -> ValueType;
+
+        MaterialIR mIR{};
+        ankerl::unordered_dense::map<std::string, IRValue> mKnown{};// Common subexpressions.
+        eastl::vector<IRDiagnostic> mDiagnostics{};
+        NodeID mSource{ kInvalidNodeID };
+    };
+}// namespace mikoto::material::graph
+
+#endif// MIKOTO_MATERIAL_GRAPH_MATERIAL_IR_HH

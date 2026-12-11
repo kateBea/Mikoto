@@ -24,17 +24,15 @@
 #include <Core/Types.hh>
 
 #include <Material/Material.hh>
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 
 namespace mikoto::material {
 
     class TextMaterial final : public IMaterial {
     public:
-        auto ReconstructGraph() -> void override;
-        auto SynchronizeGraphProperties() -> void override;
         auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph* override;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph* override;
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
 
         auto SetCompressionEnabled( bool enabled ) -> void override;
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
@@ -63,15 +61,13 @@ namespace mikoto::material {
         ~TextMaterial() override;
 
     private:
-        // Avoid reloading resources when compiling an unchanged feature document.
-        eastl::string mAppliedGraphProperties{};
 
         // [Internal usage]
         MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
         auto RestoreProperties( const YAML::Node& node ) -> void;
 
     private:
-        AppearanceMaterialGraph mGraph{ MaterialGraphDomain::eText };
+        graph::MaterialGraphState mGraph{ graph::MaterialDomain::eText };
         eastl::string mName{};
         core::float4 mColor{ 1.0f };
         core::f32 mOpacity{ 1.0f };

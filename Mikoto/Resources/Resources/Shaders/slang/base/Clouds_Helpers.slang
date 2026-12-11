@@ -154,10 +154,9 @@ float CloudBoxSdf( float3 p ) {
     return length( max( q, 0 ) ) + min( max( q.x, max( q.y, q.z ) ), 0 );
 }
 
-// Use the shortest physical extent as the profile's reference length. Otherwise
-// a wide, thin sky layer acquires shallow profiles from its horizontal scaling.
-// Account for the volume transform when converting local field scale to a world-space distance.
-// Nonuniform scaling changes the conservative step size.
+// World-space size of the cloud volume, from its (possibly nonuniform) transform. Profiles
+// use the shortest extent as their reference length, so a wide, thin sky layer does not
+// get shallow profiles from its horizontal scale, and the march step stays conservative.
 float3 CloudMetricExtent( CloudRecord cloud ) {
     float3 extent = cloud.mSamplingMetrics.xyz;
     return extent / max( min( extent.x, min( extent.y, extent.z ) ), 1e-6 );

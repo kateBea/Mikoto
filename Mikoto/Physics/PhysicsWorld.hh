@@ -20,6 +20,7 @@
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/atomic.h>
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
@@ -42,6 +43,7 @@
 #include <Core/Service.hh>
 #include <Core/Types.hh>
 
+#include <Physics/CollisionLayers.hh>
 #include <Physics/ContactEvents.hh>
 #include <Physics/RayCast.hh>
 #include <Physics/Shape.hh>
@@ -93,29 +95,10 @@ namespace mikoto::physics {
         core::float3 mGravity{ 0.0f, -9.81f, 0.0f };
     };
 
-    // Layer that objects can be in, determines which other objects it can collide with
-    // Typically you at least want to have 1 layer for moving bodies and 1 layer for static bodies, but you can have more
-    // layers if you want. E.g. you could have a layer for high detail collision (which is not used by the physics simulation
-    // but only if you do collision testing).
-    namespace Layers {
-        static constexpr JPH::ObjectLayer NON_MOVING = 0;
-        static constexpr JPH::ObjectLayer MOVING = 1;
-        static constexpr JPH::ObjectLayer NUM_LAYERS = 2;
-    };// namespace Layers
-
-    // Each broad-phase layer results in a separate bounding volume tree in the broad phase. You at least want to have
-    // a layer for non-moving and moving objects to avoid having to update a tree full of static objects every frame.
-    // You can have a 1-on-1 mapping between object layers and broad-phase layers (like in this case) but if you have
-    // many object layers you'll be creating many broad phase trees, which is not efficient. If you want to fine tune
-    // your broad-phase layers define JPH_TRACK_BROADPHASE_STATS and look at the stats reported on the TTY.
-    namespace BroadPhaseLayers {
-        static constexpr JPH::BroadPhaseLayer NON_MOVING( 0 );
-        static constexpr JPH::BroadPhaseLayer MOVING( 1 );
-        static constexpr core::u32 NUM_LAYERS( 2 );
-    };// namespace BroadPhaseLayers
-
-    // Owns the simulation and reconciles its bodies with one scene.
-    class PhysicsWorld final : public core::ISubsystem {
+    // Owns the simulation and reconciles its bodies with one scene. The world's physics
+    // system (PhysicsWorldSystem) owns it, synchronizes it once per world update and
+    // advances it in fixed steps.
+    class PhysicsWorld final : public core::IService {
     public:
         explicit PhysicsWorld( const PhysicsWorldCreateInfo &scene );
 
@@ -123,9 +106,18 @@ namespace mikoto::physics {
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
-        
-        auto Update( float timeStep ) -> void override;
+
+        /** Advances the simulation by one fixed step and writes the poses back. Cloth takes
+         * extra collision steps inside it. Call Synchronize first.
+         */
+        auto Step( core::f32 step ) -> void;
+
         auto Synchronize() -> void;
+
+        /** Writes rigid body poses back to the scene, blended between the last two steps.
+         * @param alpha Fraction of a step the world is past the latest step, in [0, 1].
+         */
+        auto Present( core::f32 alpha ) -> void;
         
         auto AddRigidBody( scene::Actor *entity ) -> void;
         auto AddCollider( scene::Actor *entity ) -> void;
@@ -167,8 +159,15 @@ namespace mikoto::physics {
     private:
         struct SimulationInfo;
 
+        // Applies cloth aerodynamics before every internal Jolt step; registered once.
+        class ClothWindListener;
+
     private:
         auto PostUpdate() -> void;
+
+        auto ConnectObservers() -> void;
+        auto DisconnectObservers() -> void;
+        auto OnStructureChanged( entt::registry &registry, entt::entity entity ) -> void;
         auto PostUpdateCharacters() -> void;
         auto PostUpdateSoftBodies() -> void;
 
@@ -202,15 +201,19 @@ namespace mikoto::physics {
         auto RemoveSoftBody( entt::entity entity ) -> void;
         auto RemoveCharacter( entt::entity entity ) -> void;
         
-        auto UpdateRagdollPoses() -> void;
+        // Publishes each ragdoll's skeleton pose from its bodies, blended between the last
+        // two steps like rigid bodies ( @p blend as in Present ).
+        auto UpdateRagdollPoses( core::f32 blend ) -> void;
         auto UpdateCharacters( core::f32 timeStep ) -> void;
         auto UpdateSoftBodyGrab( core::f32 timeStep ) -> void;
 
         auto ApplyBuoyancy( core::f32 timeStep ) -> void;
         auto ApplyClothAerodynamics( core::f32 dt ) -> void;
 
-        MKT_NODISCARD auto GenerateBodyID() -> core::u64;
-        MKT_NODISCARD auto GetJoltBody( core::u64 id ) -> JPH::Body*;
+        // Jolt body IDs are the identity: the component keeps the packed index and sequence.
+        MKT_NODISCARD auto GetJoltBody( JPH::BodyID id ) const -> JPH::Body*;
+        MKT_NODISCARD auto GetJoltBody( core::u64 handle ) const -> JPH::Body*;
+        MKT_NODISCARD static auto ToBodyHandle( JPH::BodyID id ) -> core::u64;
         MKT_NODISCARD auto FindEntityBody( core::u64 guid ) -> JPH::Body*;
 
         static auto ApplyClothWind( JPH::SoftBodyMotionProperties &motion, eastl::vector<core::float4> &forces, const scene::WindField &field, const core::float4x4 &localToWorld, const core::float3 &authoredWind, core::f32 drag, core::f32 lift, core::f32 gust, core::f32 dt ) -> void;
@@ -253,13 +256,21 @@ namespace mikoto::physics {
             core::float3 mTarget{};
         } mSoftBodyGrab{};
 
+        struct BodyPose {
+            core::float3 mPosition{};
+            core::quat mRotation{ 1, 0, 0, 0 };
+
+            auto operator==( const BodyPose & ) const -> bool = default;
+        };
+
         struct CharacterState {
             JPH::Ref<JPH::Character> mRigid{};
             JPH::Ref<JPH::CharacterVirtual> mVirtual{};
             eastl::vector<ContactEvent> mContacts{};
             core::u64 mRevision{};
-            core::float3 mPosition{};
+            core::float3 mPosition{};// Pose last seen in or written to the scene.
             core::quat mRotation{ 1, 0, 0, 0 };
+            BodyPose mPreviousPose{}, mSimulatedPose{};// The last two steps, for presentation.
             eastl::string mError{};
         };
 
@@ -287,21 +298,37 @@ namespace mikoto::physics {
             scene::VehicleComponent mSettings{};
         };
 
+
+        // Revisions of everything a primitive body is built from. Bodies whose inputs did not
+        // change since the last synchronization are skipped.
+        struct BodyInputs {
+            core::u64 mTransform{};
+            core::u64 mRigidBody{};
+            core::u64 mCollider{};
+
+            auto operator==( const BodyInputs & ) const -> bool = default;
+        };
+
+        MKT_NODISCARD auto ReadBodyInputs( entt::entity entity ) const -> eastl::optional<BodyInputs>;
+        MKT_NODISCARD auto IsBodyCurrent( entt::entity entity ) const -> bool;
+
         struct BodyState {
-            core::u64 mID{};
+            JPH::BodyID mBodyID{};
             ColliderShapeDescription mDescription{};
             ShapeHandle mShape{};
             asset::ModelHandle mModel{};// Keeps immutable CPU geometry alive while its mDescription description is cached.
             bool mShapeValid{};
             bool mCookingFailed{};
             bool mTrigger{};
-            core::float3 mPosition{};
+            core::float3 mPosition{};// Pose last seen in or written to the scene.
             core::quat mRotation{ 1, 0, 0, 0 };
+            BodyPose mPreviousPose{}, mSimulatedPose{};// The last two steps, for presentation.
+            eastl::optional<BodyInputs> mInputs{};
             core::float3 mLinearVelocity{};
             core::float3 mAngularVelocity{};
             std::string mError{};
             core::u64 mHeightRevision{}, mLandscapeRevision{}, mHeightAssetID{};
-            eastl::shared_ptr<const renderer::TerrainHeightmap> mHeightmap{};
+            eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
             eastl::shared_ptr<const eastl::vector<core::f32>> mHeightSamples{};
         };
 
@@ -317,6 +344,7 @@ namespace mikoto::physics {
     private:
         scene::World *mScene{};
         eastl::unique_ptr<SimulationInfo> mSimulationInfo{};
+        eastl::unique_ptr<ClothWindListener> mClothWindListener{};
 
         GravityBody mGravityBody{ GravityBody::eEarth };
         core::float3 mGravity{ GetGravityFor( GravityBody::eEarth ) };
@@ -332,11 +360,12 @@ namespace mikoto::physics {
         ankerl::unordered_dense::map<entt::entity, VehicleState> mVehicles{};
         ankerl::unordered_dense::map<entt::entity, SoftBodyState> mSoftBodies{};
 
-        eastl::atomic<core::u64> mBodyIdCounter{ 0 };
-        ankerl::unordered_dense::map<core::u64, JPH::Body *> mBodies{};
-
         ankerl::unordered_dense::map<entt::entity, BodyState> mEntityBodies{};
         std::set<entt::entity> mCompoundMembers{};
+
+        // Entities that gained or lost a component bodies are built from since the last
+        // synchronization; revisions alone cannot tell a replaced component from an edited one.
+        ankerl::unordered_dense::set<entt::entity> mStructureChanges{};
     };
 }// namespace mikoto::physics
 

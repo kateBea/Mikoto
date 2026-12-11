@@ -44,16 +44,34 @@
 
 namespace mikoto::renderer {
 
-    inline constexpr core::u32 kSsaoKernelSize{ 64 };
+    // CORTAO ( base/Cortao_Helpers.slang ): packed depth and normal mips, workgroup sizes.
+    inline constexpr core::u32 kCortaoMipCount{ 6 };
+    inline constexpr core::u32 kCortaoMaxMips{ 8 };
+    inline constexpr core::u32 kCortaoGroupSize{ 8 };
+    inline constexpr core::u32 kCortaoMainGroupSize{ 16 };
 
+    // Set on a shading pass's AO texture index when the texture carries bent normals; matches
+    // kAoBentNormalBit in PBR_Shading_Frag.slang.
+    inline constexpr core::u32 kAoBentNormalBit{ 1u << 30 };
+
+    // User settings, mirrored by CortaoSettings in base/Cortao_Helpers.slang. Defaults are the
+    // upstream recommendations ( vendor/CORTAO/README.md in the shader folder ).
+    struct CortaoSettings {
+        core::f32 mMaxScreenRadius{ 0.2f };
+        core::f32 mMipBias{ -4.0f };
+        core::f32 mMaxSlopeCompensation{ 4.0f };
+        core::f32 mBackfaceThreshold{ 0.5f };
+        core::f32 mBackfaceBoost{ 0.0f };
+        core::f32 mFilterDepthSensitivity{ 512.0f };
+        core::f32 mFilterNormalSensitivity{ 16.0f };
+        core::u32 mRandomSeed{};// Constant: Mikoto has no temporal AO accumulation yet.
+    };
     // Match GTAO_Helpers.slang. Separate textures expose each reduction to the
     // graph until texture-subresource views are part of its public API.
     inline constexpr core::u32 kGtaoDepthLevelCount{ 5 };
     inline constexpr core::u32 kGtaoGroupSize{ 8 };
 
     inline constexpr core::u32 kMaxBloomChainImages{ 7 };
-    inline constexpr core::u32 kSsaoNoiseDimensions{ 8 };
-
     // Structured-buffer ABI mirrored by PostProcessMaterial_Frag.slang.
     struct PostProcessMaterialData {
         core::float4 mTintColor{ 1.0f };
@@ -94,9 +112,10 @@ namespace mikoto::renderer {
     };
 
     struct PostProcessModuleInfo {
-        // Published by either SSAO or GTAO; lighting and diagnostic consumers
+        // Published by either CORTAO or GTAO; lighting and diagnostic consumers
         // depend on this handle rather than an algorithm-specific blur target.
         FGTextureHandle mScreenSpaceAoTarget{};
+        bool mScreenSpaceAoHasBentNormals{};// CORTAO: yzw hold the world-space bent normal.
 
         FGBufferHandle mExposureHistogram{};
         FGBufferHandle mExposureHistory{};
@@ -104,18 +123,9 @@ namespace mikoto::renderer {
         core::f32 mExposureDeltaTime{};
         bool mResetExposure{ true };
 
-        // SSAO
-        FGSamplerHandle mSsaoSampler{};
-
-        FGTextureHandle mSsaoColorTarget{};
-        FGTextureHandle mSsaoNoiseTexture{};
-        FGTextureHandle mSsaoBlurColorTarget{};
-
-        FGBufferHandle mSsaoKernelBuffer{};
-
-        FGPipelineHandle mSsaoBlurPipeline{};
-        FGPipelineHandle mSsaoRenderPipeline{};
-
+        // CORTAO: occluder and bent-normal lookup tables, uploaded once per graph.
+        FGTextureHandle mCortaoOccluderTable{};
+        FGBufferHandle mCortaoBentNormalTable{};
         // GTAO
         eastl::array<FGTextureHandle, kGtaoDepthLevelCount> mGtaoDepthLevels{};
         FGTextureHandle mGtaoRawVisibility{};
@@ -203,11 +213,12 @@ namespace mikoto::renderer {
 
         auto SetGtaoSettings( const GtaoSettings &settings ) -> void;
 
-        auto RegisterSsao( FrameGraph& graph ) -> void;
+        /** CORTAO ( Isheden, Carbon Engine implementation, MIT ): prepass, main pass and filter. */
+        auto RegisterCortao( FrameGraph& graph ) -> void;
         auto RegisterGtao( FrameGraph &graph ) -> void;
     private:
         auto UpdateGraphInputs( material::PostProcessStage stage ) -> void;
-        auto SetupPostProcessMaterials( CommandContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void;
+        auto SetupPostProcessMaterials( TransferContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void;
 
     private:
         bool mResetExposure{ true };
@@ -241,9 +252,10 @@ namespace mikoto::renderer {
         // when the renderer rebuilds the graph, just like the AO method itself.
         GtaoSettings mGtaoSettings{};
 
-        // SSAO
-        eastl::array<core::float4, kSsaoKernelSize> mSsaoKernelSamples{};
-        eastl::fixed_vector<core::float4, kSsaoNoiseDimensions * kSsaoNoiseDimensions> mSsaoNoiseData{};
+        CortaoSettings mCortaoSettings{};
+        eastl::vector<core::ubyte> mCortaoOccluderData{};
+        eastl::vector<core::ubyte> mCortaoBentNormalData{};
+        bool mCortaoTablesUploaded{};
     };
 
 }// namespace mikoto::renderer

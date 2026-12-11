@@ -25,6 +25,7 @@
 #include <Renderer/Rhi/Denoiser.hh>
 #include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/Buffer.hh>
+#include <Renderer/Rhi/GpuMemory.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/SwapChain.hh>
@@ -132,6 +133,46 @@ namespace mikoto::renderer::rhi {
          * @returns The created buffer.
          */
         MKT_NODISCARD virtual auto CreateBuffer( const BufferCreateDescription& description ) -> BufferHandle = 0;
+
+
+        /**
+         * Allocates raw device memory for placed textures.
+         *
+         * @param description Size, alignment, memory types and resource category.
+         * @returns The created block, or an empty handle when placed resources are unsupported.
+         */
+        MKT_NODISCARD virtual auto CreateMemoryBlock( const GpuMemoryBlockDescription& description ) -> GpuMemoryBlockHandle;
+
+
+        /**
+         * Creates a texture inside an existing memory block, without its own allocation.
+         * Textures placed at overlapping ranges alias. Backends without placed
+         * resources ignore the block and create a dedicated texture.
+         *
+         * @param description Texture creation parameters; initial data is not supported.
+         * @param block Memory created by CreateMemoryBlock for the texture's memory class.
+         * @param offset Byte offset aligned to the texture's GpuMemoryRequirements.
+         * @returns The created texture.
+         */
+        MKT_NODISCARD virtual auto CreatePlacedTexture( const TextureCreateDescription& description,
+            GpuMemoryBlockHandle block, core::usize offset ) -> TextureHandle;
+
+
+        /**
+         * Reports whether textures can be placed in shared memory blocks.
+         *
+         * @returns True when CreateMemoryBlock and CreatePlacedTexture alias memory.
+         */
+        MKT_NODISCARD virtual auto SupportsPlacedResources() const -> bool;
+
+
+        /**
+         * Queries the memory a texture would need when placed, without creating it.
+         *
+         * @param description Texture creation parameters.
+         * @returns Size, alignment, memory types and category; zero size when unsupported.
+         */
+        MKT_NODISCARD virtual auto GetMemoryRequirements( const TextureCreateDescription& description ) const -> GpuMemoryRequirements;
 
 
         /**

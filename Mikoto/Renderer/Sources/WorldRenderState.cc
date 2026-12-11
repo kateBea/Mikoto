@@ -19,6 +19,8 @@
 namespace mikoto::renderer {
 
     WorldRenderState::WorldRenderState( const scene::World *world ) {
+        mGeometry.mGraphWorld = world;
+
         if ( world ) {
             auto &cache{ world->GetGeometryCache() };
             if ( !cache ) {
@@ -31,8 +33,7 @@ namespace mikoto::renderer {
     WorldRenderState::~WorldRenderState() = default;
 
     auto WorldRenderState::Invalidate() -> void {
-        mGeometry.mRefreshMembership = true;
-        mGeometry.mPreparedWorldRevision = ~core::u64{};
+        mGeometry.Invalidate();
         mLights.mPreparedWorldRevision = ~core::u64{};
         if ( mRayTracing ) {
             mRayTracing->mPackedSceneHash = 0;
@@ -51,11 +52,11 @@ namespace mikoto::renderer {
         return *mWater;
     }
 
-    auto WorldRenderState::GetGeometry() -> WorldGeometryData & {
+    auto WorldRenderState::GetGeometry() -> GeometryWorld & {
         return mGeometry;
     }
 
-    auto WorldRenderState::GetGeometry() const -> const WorldGeometryData & {
+    auto WorldRenderState::GetGeometry() const -> const GeometryWorld & {
         return mGeometry;
     }
 

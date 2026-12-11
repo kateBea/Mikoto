@@ -22,55 +22,22 @@
 
 #include <Filesystem/FileService.hh>
 
+#include <Material/Graph/MaterialPaths.hh>
 #include <Material/ParticleMaterial.hh>
 
 namespace mikoto::material {
-    auto ParticleMaterial::ReconstructGraph() -> void {
-        if ( !mGraph.GetNodes().empty() ) {
-            return;
-        }
-        const ParticleMaterial defaults{};
-        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
-    }
-
-    auto ParticleMaterial::SynchronizeGraphProperties() -> void {
-        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
-    }
-
     auto ParticleMaterial::ApplyGraph() -> void {
-        eastl::vector<eastl::string> diagnostics{};
-        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
-            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
-            if ( encoded == mAppliedGraphProperties ) {
-                return;
-            }
-            const auto previous{ SerializeProperties( false ) };
-            if ( mTexture ) {
-                mGraphTexture = mTexture;
-            }
-            try {
-                RestoreProperties( properties );
-            }
-            catch ( ... ) {
-                RestoreProperties( previous );
-                throw;
-            }
-            mAppliedGraphProperties = encoded;
-        } ) ) {
-            eastl::string message{ "Material graph:\n" };
-            for ( const auto& diagnostic: diagnostics ) {
-                message += diagnostic;
-                message += '\n';
-            }
-            MKT_THROW_RUNTIME_ERROR( message );
+        if ( !mGraph.Apply() ) {
+            MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
         }
+
+        // Constants a link sets also become the material's own settings.
         const auto& program{ mGraph.GetProgram() };
         const auto binding{ program.GetBinding() };
-        if ( program.IsConstant( MaterialGraphOutput::eColor ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eColor ) && program.IsConnected( MaterialGraphOutput::eColor ) ) {
             mColor = core::float4{ core::float3{ binding.mColorOpacity }, mColor.a };
         }
     }
-
 
     auto ParticleMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
@@ -81,8 +48,6 @@ namespace mikoto::material {
     auto ParticleMaterial::IsCompressionEnabled() const -> bool {
         return false;
     }
-
-
 
     auto ParticleMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;
@@ -132,8 +97,7 @@ namespace mikoto::material {
     }
 
     ParticleMaterial::ParticleMaterial( const ParticleMaterial &other )
-        : mGraphTexture{ other.mGraphTexture },
-          mName{ other.mName },
+        : mName{ other.mName },
           mColorGradient{ other.mColorGradient },
           mColor{ other.mColor },
           mBloomEnabled{ other.mBloomEnabled },
@@ -180,11 +144,11 @@ namespace mikoto::material {
         return mColor;
     }
 
-    auto ParticleMaterial::GetGraph() -> MaterialGraph * {
+    auto ParticleMaterial::GetGraph() -> graph::MaterialGraphState * {
         return &mGraph;
     }
 
-    auto ParticleMaterial::GetGraph() const -> const MaterialGraph * {
+    auto ParticleMaterial::GetGraph() const -> const graph::MaterialGraphState * {
         return &mGraph;
     }
 
@@ -220,6 +184,7 @@ namespace mikoto::material {
             }
         } };
         relativize( relativize, root["Material"] );
+        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -304,6 +269,7 @@ namespace mikoto::material {
             }
         } };
         resolve( resolve, root["Material"] );
+        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<ParticleMaterial>::New( root["Name"].as<std::string>( "Material" ).c_str() ) };
@@ -317,8 +283,6 @@ namespace mikoto::material {
         mBloomEnabled = value->mBloomEnabled;
         mBloomIntensity = value->mBloomIntensity;
         mGraph = eastl::move( value->mGraph );
-        mAppliedGraphProperties.clear();
-        mGraphTexture = {};
         mTexture = eastl::move( value->mTexture );
     }
 
@@ -331,7 +295,6 @@ namespace mikoto::material {
         MKT_BEGIN_PROFILER();
         mName = newName;
     }
-
 
     auto ParticleMaterial::SerializeProperties( bool includeGraph ) const -> YAML::Node {
         MKT_BEGIN_PROFILER();
@@ -349,7 +312,7 @@ namespace mikoto::material {
             data["Texture"]["Present"] = static_cast<bool>( mTexture );
             data["Texture"]["TexturePath"] = GetTexturePath().GetC_Str();
         }
-        if ( includeGraph && !GetGraph()->GetNodes().empty() ) {
+        if ( includeGraph && GetGraph()->IsAuthored() ) {
             data["Graph"] = GetGraph()->Serialize();
         }
 
@@ -368,7 +331,7 @@ namespace mikoto::material {
 
         if ( const auto path{ node["TexturePath"] }; path && path.as<std::string>() != GetTexturePath().GetC_Str() ) {
             const asset::AssetRef<asset::Texture> reference{ filesystem::Path{ path.as<std::string>().c_str() } };
-            SetTexture( asset::AssetRegistryService::Get()->Request<asset::Texture>( reference ) );
+            SetTexture( asset::AssetRegistryService::Get()->Load<asset::Texture>( reference ) );
         }
 
         if ( const auto image{ node["Texture"] } ) {
@@ -376,14 +339,9 @@ namespace mikoto::material {
             if ( !image["Present"].as<bool>( false ) ) {
                 mTexture = {};
             }
-            else if ( path.empty() ) {
-                if ( !mTexture && mGraphTexture ) {
-                    mTexture = mGraphTexture;
-                }
-            }
-            else if ( path != GetTexturePath().GetC_Str() ) {
+            else if ( !path.empty() && path != GetTexturePath().GetC_Str() ) {
                 const asset::AssetRef<asset::Texture> reference{ filesystem::Path{ path.c_str() } };
-                SetTexture( asset::AssetRegistryService::Get()->Request<asset::Texture>( reference ) );
+                SetTexture( asset::AssetRegistryService::Get()->Load<asset::Texture>( reference ) );
             }
         }
         if ( node["Graph"] ) {

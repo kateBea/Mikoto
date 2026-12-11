@@ -50,27 +50,34 @@ static const uint noisePermutation[256] = {
     237, 22, 89, 20, 59, 226, 92, 84, 160, 228, 13, 44, 197, 64, 32, 108
 };
 
+// Lattice corner hash: P[ ( P[ x ] + y ) mod 256 ] with x, y wrapped to the table.
 uint NoiseCornerHash( int2 corner ) {
     uint x = uint( corner.x ) & 255u;
     uint y = uint( corner.y ) & 255u;
-    return noisePermutation[(noisePermutation[x] + y) & 255u];
+
+    return noisePermutation[( noisePermutation[x] + y ) & 255u];
 }
 
+// Dot product of the corner's gradient, one of the four diagonals ( +-1, +-1 ), with the
+// displacement from that corner to the sample.
 float NoiseGradientDot( int2 corner, float2 displacement ) {
     uint direction = NoiseCornerHash( corner ) & 3u;
     float2 gradient = float2(
-        (direction == 0u || direction == 3u) ? 1.0f : -1.0f,
+        ( direction == 0u || direction == 3u ) ? 1.0f : -1.0f,
         direction < 2u ? 1.0f : -1.0f );
+
     return dot( gradient, displacement );
 }
 
+// Quintic fade f( t ) = 6 t^5 - 15 t^4 + 10 t^3: zero first and second derivatives at cell edges.
 float2 NoiseFade( float2 t ) {
-    // Quintic interpolation has zero first and second derivatives at cell edges.
-    return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+    return t * t * t * ( t * ( t * 6.0f - 15.0f ) + 10.0f );
 }
 
+// Perlin gradient noise: the four corner gradient dots, blended bilinearly by the faded offset.
+// The position wraps every 256 cells, keeping integer lattice conversion bounded at large
+// octave frequencies.
 float PerlinNoise2D( float2 position ) {
-    // Keep integer lattice conversion bounded, including large octave frequencies.
     position = fmod( position, 256.0f );
     int2 cell = int2( floor( position ) );
     float2 offset = frac( position );
@@ -83,6 +90,7 @@ float PerlinNoise2D( float2 position ) {
 
     float lower = lerp( lowerLeft, lowerRight, blend.x );
     float upper = lerp( upperLeft, upperRight, blend.x );
+
     return lerp( lower, upper, blend.y );
 }
 
@@ -94,18 +102,25 @@ struct FBMSettings {
     uint mOctaves;
 };
 
+// Fractal Brownian motion, normalized by the total octave weight:
+//
+//   fbm( p ) = A sum( g^i noise( f l^i p ) ) / sum( g^i ),   i = 0 .. octaves - 1
+//
+// with persistence g, lacunarity l, base frequency f and amplitude A. The amplitude is
+// applied after normalization, otherwise it would cancel out.
 float FBM( float2 position, FBMSettings settings ) {
     float value = 0.0f;
     float amplitude = 1.0f;
     float frequency = settings.mFrequency;
     float normalization = 0.0f;
+
     for ( uint i = 0; i < settings.mOctaves; ++i ) {
         value += PerlinNoise2D( position * frequency ) * amplitude;
         normalization += amplitude;
         frequency *= settings.mLacunarity;
         amplitude *= settings.mPersistence;
     }
-    // Apply overall amplitude after normalization; otherwise it would cancel out.
-    return normalization > 0.0f ? (value / normalization) * settings.mAmplitude : 0.0f;
+
+    return normalization > 0.0f ? ( value / normalization ) * settings.mAmplitude : 0.0f;
 }
 

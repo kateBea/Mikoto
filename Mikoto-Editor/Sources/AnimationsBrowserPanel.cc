@@ -19,7 +19,7 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Assets/AnimationFactory.hh>
 #include <Assets/AssetRegistryService.hh>
 #include <Filesystem/FileSystem.hh>
@@ -34,7 +34,7 @@
 #include <Application/AssetImportDialog.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/AnimationAssignment.hh>
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 #include <Panels/AssetsBrowser.hh>
 
 namespace mikoto::editor {
@@ -48,7 +48,7 @@ namespace mikoto::editor {
           mEditorState{ info.mState } {
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_FA_PERSON_RUNNING, mPanelName );
         mPanelIsVisible = false;
-        mEditorState->mImportAnimationForActor = [this]( const filesystem::Path &path, core::u64 actorID ) {
+        mEditorState->mCommands.mImportAnimationForActor = [this]( const filesystem::Path &path, core::u64 actorID ) {
             if ( mImportJob ) {
                 const std::lock_guard lock{ mImportJob->mMutex };
                 if ( mImportJob->mImporting ) {
@@ -61,7 +61,7 @@ namespace mikoto::editor {
     }
 
     AnimationsBrowserPanel::~AnimationsBrowserPanel() {
-        mEditorState->mImportAnimationForActor = {};
+        mEditorState->mCommands.mImportAnimationForActor = {};
     }
 
     auto AnimationsBrowserPanel::RefreshLibrary() -> void {
@@ -208,7 +208,7 @@ namespace mikoto::editor {
         mTakeIndex = core::as<core::i32>( mImport.mClipIndex );
         mImportInitialized = false;
         mOpenImport = true;
-        mSkeletonRequest = asset::AssetRegistryService::Get()->Request<asset::Model>(
+        mSkeletonRequest = asset::AssetRegistryService::Get()->Load<asset::Model>(
             asset::AssetRef<asset::Model>{ mImport.mSkeletonModel } );
         auto job{ eastl::make_shared<AnimationImportJob>() };
         threading::TaskService::Get()->ExecuteWorkerTask( [job, source] {
@@ -272,7 +272,7 @@ namespace mikoto::editor {
                 }
                 auto asset{ asset::AnimationFactory::Import( description, *model->GetSkeleton( description.mRigIndex ) ) };
                 std::filesystem::create_directories( output.GetDirectory().GetPathTyped<std::filesystem::path>() );
-                asset::AssetRegistryService::Get()->SaveAnimation( *asset.GetPtr(), output );
+                asset::AssetRegistryService::Get()->Save( *asset.GetPtr(), output );
             } catch ( const std::exception &exception ) {
                 error = exception.what();
             }
@@ -386,7 +386,7 @@ namespace mikoto::editor {
                 if ( !chosen.IsEmpty() ) {
                     mImport.mSkeletonModel = chosen;
                     mImport.mRigIndex = 0;
-                    mSkeletonRequest = asset::AssetRegistryService::Get()->Request<asset::Model>( asset::AssetRef<asset::Model>{ chosen } );
+                    mSkeletonRequest = asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ chosen } );
                 }
             }
             auto model{ mSkeletonRequest.GetIfReady() };
@@ -463,8 +463,9 @@ namespace mikoto::editor {
     }
 
     auto AnimationsBrowserPanel::OnRender( core::f32 ) -> void {
-        const bool openRequested{ mEditorState->mRequestAnimationsBrowser };
-        const auto root{ mEditorState->mGetProjectAssets ? mEditorState->mGetProjectAssets() : filesystem::Path{} };
+        const auto requested{ mEditorState->mOpen.mAnimation.Take() };
+        const bool openRequested{ requested.has_value() };
+        const auto root{ mEditorState->mCommands.mGetProjectAssets ? mEditorState->mCommands.mGetProjectAssets() : filesystem::Path{} };
         if ( root != mRoot && ( mPanelIsVisible || openRequested || mImportJob ) ) {
             mRoot = root;
             mScan.reset();
@@ -480,8 +481,7 @@ namespace mikoto::editor {
         }
         bool focusBrowser{};
         if ( openRequested ) {
-            const auto path{ mEditorState->mBrowseAnimation };
-            mEditorState->mRequestAnimationsBrowser = false;
+            const auto path{ *requested };
             if ( path.GetNormalizedExtension() == "mktanim" ) {
                 mPanelIsVisible = true;
                 focusBrowser = true;
@@ -563,7 +563,7 @@ namespace mikoto::editor {
                 auto &entry{ mEntries[index] };
                 mVisibleEntries.push_back( index );
                 if ( entry.mRequest.GetState() == asset::AssetState::eUnloaded ) {
-                    entry.mRequest = asset::AssetRegistryService::Get()->Request<asset::Animation>( asset::AssetRef<asset::Animation>{ entry.mPath } );
+                    entry.mRequest = asset::AssetRegistryService::Get()->Load<asset::Animation>( asset::AssetRef<asset::Animation>{ entry.mPath } );
                 }
                 auto animation{ entry.mRequest.GetIfReady() };
                 renderer::rhi::TextureHandle texture{};

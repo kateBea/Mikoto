@@ -24,7 +24,6 @@
 #include <Physics/PhysicsWorld.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
@@ -67,7 +66,6 @@ namespace mikoto::renderer {
         auto SetPostProcessVolumeDebugEnabled( bool enabled ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
-        auto SetGeometryManager( GeometryCullModule &geom ) -> void;
 
         auto RegisterPhysicsDebugger( FrameGraph &graph ) -> void;
         auto RegisterSceneVolumes( FrameGraph &graph ) -> void;
@@ -87,7 +85,6 @@ namespace mikoto::renderer {
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
-        GeometryCullModule *mGeometryCullModule{};
 
         static constexpr core::usize kMaxVolumeLines{ 64'000 };
         SceneVolumeSettings mSceneVolumeSettings{};

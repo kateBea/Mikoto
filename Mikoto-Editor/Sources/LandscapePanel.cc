@@ -40,7 +40,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 #include <Panels/LandscapePanel.hh>
 
@@ -104,7 +104,7 @@ namespace mikoto::editor {
         mPanelIsVisible = false;
     }
 
-    auto LandscapePanel::UpdateHeightmapPreview( const eastl::shared_ptr<const renderer::TerrainHeightmap> &heightmap ) -> void {
+    auto LandscapePanel::UpdateHeightmapPreview( const eastl::shared_ptr<const asset::Heightmap> &heightmap ) -> void {
         if ( mPreviewSource == heightmap ) {
             return;
         }
@@ -348,7 +348,7 @@ namespace mikoto::editor {
                         changed = true;
                     }
                     if ( mGrassMeshPreview.GetRef().GetID() != grass.mMesh.GetID() ) {
-                        mGrassMeshPreview = grass.mMesh.GetID() ? asset::AssetRegistryService::Get()->Request<asset::Model>( grass.mMesh ) : asset::AssetHandle<asset::Model>{};
+                        mGrassMeshPreview = grass.mMesh.GetID() ? asset::AssetRegistryService::Get()->Load<asset::Model>( grass.mMesh ) : asset::AssetHandle<asset::Model>{};
                     }
                     TerrainRow( MKT_LOC( "terrain_grass_mesh_index" ).c_str() );
                     const auto model{ mGrassMeshPreview.GetIfReady() };
@@ -488,7 +488,7 @@ namespace mikoto::editor {
                             changed = true;
                         }
                         if ( preview.GetRef().GetID() != variant.mMesh.GetID() ) {
-                            preview = variant.mMesh.GetID() ? asset::AssetRegistryService::Get()->Request<asset::Model>( variant.mMesh ) : asset::AssetHandle<asset::Model>{};
+                            preview = variant.mMesh.GetID() ? asset::AssetRegistryService::Get()->Load<asset::Model>( variant.mMesh ) : asset::AssetHandle<asset::Model>{};
                         }
                         TerrainRow( MKT_LOC( "terrain_grass_mesh_index" ).c_str() );
                         const auto model{ preview.GetIfReady() };

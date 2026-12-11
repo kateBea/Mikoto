@@ -1,0 +1,132 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// =================================================
+// Transient (aliased) graph textures, after Daxa's TaskGraph:
+// https://github.com/Ipotrick/Daxa/blob/master/src/utils/impl_task_graph.cpp
+// https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/
+// =================================================
+
+#ifndef MIKOTO_RENDERER_CORE_FRAME_GRAPH_TRANSIENTS_HH
+#define MIKOTO_RENDERER_CORE_FRAME_GRAPH_TRANSIENTS_HH
+
+#include <ankerl/unordered_dense.h>
+
+#include <EASTL/utility.h>
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/GpuMemory.hh>
+#include <Renderer/Rhi/Texture.hh>
+
+namespace mikoto::renderer {
+
+    /** Inclusive range of frame pass indices during which a transient holds contents. */
+    struct FGTransientLifetime {
+        core::u32 mFirst{ ~0u };
+        core::u32 mLast{};
+
+        auto Include( core::u32 passIndex ) -> void;
+        auto Merge( const FGTransientLifetime& other ) -> void;
+
+        MKT_NODISCARD auto IsValid() const -> bool;
+        MKT_NODISCARD auto Contains( const FGTransientLifetime& other ) const -> bool;
+        MKT_NODISCARD auto Overlaps( const FGTransientLifetime& other ) const -> bool;
+    };
+
+    struct FGTransientStatistics {
+        // Sum of every transient's own size, i.e. memory without aliasing.
+        core::usize mRequestedBytes{};
+
+        // Memory actually committed to transient blocks or dedicated textures.
+        core::usize mCommittedBytes{};
+
+        core::u32 mTextureCount{};
+        core::u32 mBlockCount{};
+        core::u32 mPlacementCount{};
+
+        bool mIsAliasing{};
+    };
+
+    /**
+     * Places transient textures into shared memory blocks.
+     *
+     * Textures whose lifetimes do not overlap share memory. Placement is
+     * Daxa's: largest first, each at the lowest offset not used by an already
+     * placed texture with an overlapping lifetime. Lifetimes only grow, so a
+     * changing frame order converges after at most a few re-placements.
+     */
+    class FGTransientAllocator final {
+    public:
+        explicit FGTransientAllocator( rhi::IGpuDevice* device );
+
+        /** False keeps one dedicated allocation per transient (debugging aid). */
+        auto SetAliasingEnabled( bool enabled ) -> void;
+
+        auto Register( FGResourceHandle handle, const rhi::TextureCreateDescription& description ) -> void;
+
+        /**
+         * Grows placed lifetimes to cover @p lifetimes, re-placing every texture when any grew.
+         * @param lifetimes Pass-index lifetimes observed in the current frame order.
+         * @returns Textures whose storage changed; the caller publishes them and retires the old ones.
+         */
+        MKT_NODISCARD auto Update( const ankerl::unordered_dense::map<FGResourceHandle, FGTransientLifetime>& lifetimes )
+            -> eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>>;
+
+        MKT_NODISCARD auto IsAliasing() const -> bool;
+        MKT_NODISCARD auto IsEmpty() const -> bool;
+        MKT_NODISCARD auto IsTransient( FGResourceHandle handle ) const -> bool;
+        MKT_NODISCARD auto GetStatistics() const -> const FGTransientStatistics&;
+
+    private:
+        struct Entry {
+            FGResourceHandle mHandle{};
+            rhi::TextureCreateDescription mDescription{};
+            rhi::GpuMemoryRequirements mRequirements{};
+            FGTransientLifetime mLifetime{};
+
+            core::usize mOffset{};
+            core::u32 mGroup{};
+        };
+
+        struct Group {
+            rhi::GpuMemoryClass mClass{ rhi::GpuMemoryClass::eTextures };
+            core::u32 mMemoryTypeBits{ ~0u };
+
+            core::usize mAlignment{ 1 };
+            core::usize mSize{};
+        };
+
+        auto Place() -> void;
+        MKT_NODISCARD auto CreateTextures() -> eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>>;
+
+    private:
+        rhi::IGpuDevice* mDevice{};
+
+        eastl::vector<Entry> mEntries{};
+        eastl::vector<Group> mGroups{};
+        ankerl::unordered_dense::map<FGResourceHandle, core::usize> mEntryIndices{};
+
+        FGTransientStatistics mStatistics{};
+
+        bool mAliasingEnabled{ true };
+        bool mIsDirty{ true };
+    };
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_CORE_FRAME_GRAPH_TRANSIENTS_HH

@@ -1,0 +1,99 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <EASTL/array.h>
+#include <EASTL/functional.h>
+
+#include <Material/Graph/MaterialNodeLibrary.hh>
+#include <Material/Graph/MaterialPaths.hh>
+#include <Material/Graph/MaterialValue.hh>
+
+namespace mikoto::material::graph {
+    using PathRewrite = eastl::function<std::string( const std::filesystem::path & )>;
+
+    // Node types whose Settings.Name is a file path.
+    static constexpr eastl::array kPathNodes{ kFunctionCallNode, kCollectionScalarNode, kCollectionVectorNode };
+
+    MKT_NODISCARD static auto IsTextureTypeName( const std::string &name ) -> bool {
+        const auto view{ eastl::string_view{ name.c_str() } };
+        return view == GetTypeName( ValueType::eTexture2D ) || view == GetTypeName( ValueType::eTextureCube );
+    }
+
+    static auto RewriteScalar( YAML::Node node, const PathRewrite &rewrite ) -> void {
+        if ( node && node.IsScalar() && !node.as<std::string>().empty() ) {
+            node = rewrite( std::filesystem::u8path( node.as<std::string>() ) );
+        }
+    }
+
+    static auto Walk( YAML::Node node, const PathRewrite &rewrite ) -> void {
+        if ( node.IsSequence() ) {
+            for ( auto entry: node ) {
+                Walk( entry, rewrite );
+            }
+
+            return;
+        }
+
+        if ( !node.IsMap() ) {
+            return;
+        }
+
+        const auto type{ node["Type"] && node["Type"].IsScalar() ? node["Type"].as<std::string>() : std::string{} };
+
+        // Typed values ( pin values, defaults ) keep the path in Data; parameter values in Value.
+        if ( IsTextureTypeName( type ) ) {
+            RewriteScalar( node["Data"], rewrite );
+            RewriteScalar( node["Value"], rewrite );
+        }
+
+        for ( const auto pathNode: kPathNodes ) {
+            if ( eastl::string_view{ type.c_str() } == pathNode && node["Settings"] ) {
+                RewriteScalar( node["Settings"]["Name"], rewrite );
+            }
+        }
+
+        for ( auto entry: node ) {
+            if ( entry.second.IsMap() || entry.second.IsSequence() ) {
+                Walk( entry.second, rewrite );
+            }
+        }
+    }
+
+    auto RelativizeGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void {
+        if ( !graph ) {
+            return;
+        }
+
+        const PathRewrite rewrite{ [&]( const std::filesystem::path &path ) {
+            const auto relative{ std::filesystem::absolute( path ).lexically_relative( directory ) };
+            return ( relative.empty() ? path : relative ).generic_string();
+        } };
+
+        RewriteScalar( graph["Parent"], rewrite );
+        Walk( graph, rewrite );
+    }
+
+    auto ResolveGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void {
+        if ( !graph ) {
+            return;
+        }
+
+        const PathRewrite rewrite{ [&]( const std::filesystem::path &path ) {
+            return ( path.is_relative() ? ( directory / path ).lexically_normal() : path ).string();
+        } };
+
+        RewriteScalar( graph["Parent"], rewrite );
+        Walk( graph, rewrite );
+    }
+}// namespace mikoto::material::graph

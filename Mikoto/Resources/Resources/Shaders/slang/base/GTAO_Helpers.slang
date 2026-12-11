@@ -51,13 +51,17 @@ static const float kGtaoSmallRadiusWeight = 0.5;
 static const uint kGtaoHilbertSize = 64u;
 static const float2 kGtaoR2Sequence = float2( 0.75487766624669276, 0.56984029099805327 );
 
+// Index of a pixel along a 64x64 Hilbert curve. Each level picks one of four quadrants,
+// adds quadrant * level^2 and rotates/flips the remaining position into that quadrant's frame.
 uint GetGtaoHilbertIndex( uint2 pixel ) {
     uint2 position = pixel % kGtaoHilbertSize;
     uint index = 0;
+
     for ( uint level = kGtaoHilbertSize / 2u; level > 0; level /= 2u ) {
         uint regionX = ( position.x & level ) != 0;
         uint regionY = ( position.y & level ) != 0;
         index += level * level * ( ( 3u * regionX ) ^ regionY );
+
         if ( regionY == 0 ) {
             if ( regionX != 0 ) {
                 position = ( kGtaoHilbertSize - 1u ) - position;
@@ -65,9 +69,12 @@ uint GetGtaoHilbertIndex( uint2 pixel ) {
             position = position.yx;
         }
     }
+
     return index;
 }
 
+// R2 low-discrepancy noise along the Hilbert curve: u = frac( 0.5 + i * ( 1 / phi_2, 1 / phi_2^2 ) ),
+// with phi_2 the plastic number. Neighbouring pixels get well-separated slice angles and offsets.
 float2 GetGtaoSpatialNoise( uint2 pixel ) {
     // Upstream rotates this sequence in time when TAA is available. Raster
     // currently has no matching AO reprojection, so keep its pattern stationary.
@@ -75,31 +82,45 @@ float2 GetGtaoSpatialNoise( uint2 pixel ) {
     return frac( 0.5 + float( GetGtaoHilbertIndex( pixel ) ) * kGtaoR2Sequence );
 }
 
+// View-space position from a UV and a positive linear depth d. Unproject any point on
+// the pixel's ray, then scale it to z = -d (perspective) or replace z (orthographic).
 float3 GetGtaoViewPosition( float2 uv, float positiveDepth, float4x4 inverseProjection, bool isOrthographic ) {
     float2 ndc = uv * float2( 2.0, -2.0 ) + float2( -1.0, 1.0 );
     float4 point = mul( inverseProjection, float4( ndc, 0.5, 1.0 ) );
     point.xyz /= point.w;
+
     if ( isOrthographic ) {
         return float3( point.xy, -positiveDepth );
     }
+
     return point.xyz * ( -positiveDepth / point.z );
 }
 
+// Depth mip filter (XeGTAO_DepthMIPFilter). With d_max the farthest of four depths:
+//
+//   w_i = saturate( 1 - ( d_max - d_i ) / ( 0.75 * radius * falloff ) ),   d = sum( w_i d_i ) / sum( w_i )
+//
+// Favouring the far side of a discontinuity reduces foreground halos. Empty G-buffer
+// pixels (depth 0) carry no weight.
 float FilterGtaoDepths( float4 depths, float effectRadius, float falloffRange ) {
-    // XeGTAO_DepthMIPFilter favors the far side of a depth discontinuity to
-    // reduce foreground halos. Empty G-buffer pixels (depth=0) carry no weight.
     float farthest = max( max( depths.x, depths.y ), max( depths.z, depths.w ) );
     if ( farthest <= 0.0 ) {
         return 0.0;
     }
+
     float range = kGtaoDepthFilterRadiusScale * effectRadius * falloffRange;
     float4 weights = saturate( 1.0 - ( farthest - depths ) / range );
     weights *= select( depths > 0.0, float4( 1 ), float4( 0 ) );
+
     return dot( depths, weights ) / dot( weights, float4( 1 ) );
 }
 
-// Left/right/top/bottom visibility across pixel boundaries. Compare against a
-// local slope as well as a flat plane so sloped surfaces are not false edges.
+// Left/right/top/bottom visibility across pixel boundaries. Each neighbour difference
+// delta is compared flat and against the local slope s (half the opposite differences):
+//
+//   edge = saturate( 1.25 - min( |delta|, |delta +- s| ) / ( 0.011 * d_center ) )
+//
+// so sloped surfaces are not false edges. Missing neighbours (depth 0) are edges.
 static const float kGtaoEdgeDepthScale = 0.011;
 static const float kGtaoEdgeThreshold = 1.25;
 static const float kGtaoEdgeQuantizationScale = 2.9;
@@ -110,10 +131,12 @@ float4 GetGtaoEdges( float center, float4 neighbors ) {
     float4 difference = neighbors - center;
     float2 slope = float2( difference.y - difference.x, difference.w - difference.z ) * 0.5;
     float4 adjusted = difference + float4( slope.x, -slope.x, slope.y, -slope.y );
+
     float4 edges = saturate( kGtaoEdgeThreshold - min( abs( difference ), abs( adjusted ) ) / ( center * kGtaoEdgeDepthScale ) );
     return edges * select( neighbors > 0.0, float4( 1 ), float4( 0 ) );
 }
 
+// Four edge weights, 2 bits each (0, 1/3, 2/3, 1), packed as LLRRTTBB.
 float PackGtaoEdges( float4 edges ) {
     uint4 quantized = uint4( round( saturate( edges ) * kGtaoEdgeQuantizationScale ) );
     uint packed = ( quantized.x << ( kGtaoEdgeBitCount * 3u ) ) |
@@ -131,9 +154,13 @@ float4 UnpackGtaoEdges( float value ) {
         ( packed >> kGtaoEdgeBitCount ) & kGtaoEdgeMask, packed & kGtaoEdgeMask ) / float( kGtaoEdgeMask );
 }
 
+// Closed-form cosine-weighted arc integral in the slice plane (Algorithm 1), for
+// horizon angle h and projected normal angle n:
+//
+//   a( h ) = ( cos n + 2 h sin n - cos( 2 h - n ) ) / 4
+//
+// This is the radiometric integration step, not a count of occluded samples.
 float IntegrateGtaoCosineWeightedArc( float horizonAngle, float normalAngle, float cosNormalAngle ) {
-    // Closed-form cosine-weighted arc integral in the slice plane (Algorithm 1).
-    // This is the radiometric integration step, not a count of occluded samples.
     return ( cosNormalAngle + 2.0 * horizonAngle * sin( normalAngle ) -
         cos( 2.0 * horizonAngle - normalAngle ) ) * 0.25;
 }

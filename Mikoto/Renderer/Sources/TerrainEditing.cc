@@ -38,24 +38,6 @@ namespace mikoto::renderer {
         mLayers[2].mSlopeInfluence = 1;
     }
 
-    auto CreateTerrainHeightmap( u32 width, u32 height, const eastl::vector<f32> &heights ) -> eastl::shared_ptr<const TerrainHeightmap> {
-        if ( width < 2 || height < 2 || width > 8192 || height > 8192 || heights.size() != usize{ width } * height ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid sculpted terrain image dimensions." );
-        }
-        eastl::vector<float4> pixels{};
-        pixels.reserve( heights.size() );
-        for ( const auto value: heights ) {
-            pixels.emplace_back( value, value, value, 1.0f );
-        }
-        auto image{ asset::ImageHandle::New() };
-        image->mWidth = width;
-        image->mHeight = height;
-        image->mChannels = 4;
-        image->mFormat = asset::ImageFormat::eRGBA32_FLOAT;
-        image->mBufferSpan = memory::BufferSpanHandle::New( pixels.data(), pixels.size() * sizeof( float4 ) );
-        return eastl::make_shared<TerrainHeightmap>( eastl::move( image ) );
-    }
-
     auto TerrainAutomaticWeights( f32 height, f32 normalY, const TerrainSurfaceSettings &surface ) -> float4 {
         float4 weights{};
         const float width{ glm::max( surface.mBlendWidth, .001f ) };
@@ -70,7 +52,7 @@ namespace mikoto::renderer {
         return total > 1e-6f ? weights / total : float4{ 1, 0, 0, 0 };
     }
 
-    auto IntersectTerrain( const WorldDescription &world, const eastl::shared_ptr<const TerrainHeightmap> &heights,
+    auto IntersectTerrain( const WorldDescription &world, const eastl::shared_ptr<const asset::Heightmap> &heights,
         float3 origin, float3 direction, float3 &position ) -> bool {
         if ( !IsTerrainDescriptionValid( world ) || glm::dot( direction, direction ) < 1e-12f ) {
             return false;

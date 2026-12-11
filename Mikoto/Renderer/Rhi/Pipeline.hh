@@ -153,6 +153,8 @@ namespace mikoto::renderer::rhi {
 
     using BindingLayoutHandle = core::Ref<IBindingLayout>;
 
+    struct PipelineLayoutCreateDescription;
+
     /**
      * Combines binding layouts and push-constant visibility for a pipeline.
      */
@@ -160,6 +162,9 @@ namespace mikoto::renderer::rhi {
     public:
 
         using DeviceObject::Initialize;
+
+        /** The binding layouts and push-constant block the layout was created with. */
+        MKT_NODISCARD virtual auto GetDescription() const -> const PipelineLayoutCreateDescription& = 0;
 
     protected:
 

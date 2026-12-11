@@ -15,14 +15,11 @@
 #ifndef MIKOTO_RENDERER_CORE_RENDER_SYSTEM_HH
 #define MIKOTO_RENDERER_CORE_RENDER_SYSTEM_HH
 
+#include <atomic>
 #include <chrono>
-#include <mutex>
-#include <condition_variable>
 
 #include <EASTL/vector.h>
 #include <EASTL/unique_ptr.h>
-
-#include <slang.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -30,19 +27,17 @@
 
 #include <Platform/Window.hh>
 
-#include <Assets/ShaderLibrary.hh>
-
 #include <Renderer/Video/Video.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Core/SlangCompiler.hh>
+#include <Renderer/Core/ShaderLibrary.hh>
 
 #include <ImGui/ImGuiService.hh>
 
 namespace mikoto::renderer {
 
-    class SlangSessionLease;
+    class PhysicsDebugRendererSimple;
 
     struct RenderSystemCreateInfo {
         platform::IWindow* mWindow{ nullptr };
@@ -70,9 +65,6 @@ namespace mikoto::renderer {
         auto SubmitFrame() -> void;
         auto PresentFrame() -> void;
 
-        auto PrepareSlangSession( SlangCompilerContext &context ) -> void;
-        auto ReleaseSlangSession( SlangCompilerContext &context ) -> void;
-
         // Must be called once per frame for now
         auto SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void;
 
@@ -91,7 +83,19 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsApiActive( renderer::rhi::GraphicsAPI api ) const -> bool;
         MKT_NODISCARD auto GetActiveGraphicsApi() const -> renderer::rhi::GraphicsAPI;
 
-        MKT_NODISCARD auto AcquireSlangSession() -> SlangSessionLease;
+        /** Shader modules for this device; frame graphs and contexts load through it. */
+        MKT_NODISCARD auto GetShaderLibrary() -> ShaderLibrary*;
+
+        /** Changes when shaders must be built again ( compiled materials changed ); renderers
+         * rebuild their graphs when they see a new value.
+         */
+        MKT_NODISCARD auto GetShaderRevision() const -> core::u64 { return mShaderRevision.load(); }
+
+        /** Counts PrepareFrame calls: per-world work runs once per value ( WorldRenderGraph ). */
+        MKT_NODISCARD auto GetFrameIndex() const -> core::u64 { return mFrameIndex; }
+
+        /** Line and triangle sink for physics debug drawing; null without Jolt's debug renderer. */
+        MKT_NODISCARD auto GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple*;
 
         MKT_NODISCARD auto AcquireVideoBitstream( const core::Ref<asset::VideoClip> &clip, rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
 
@@ -99,10 +103,8 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto InitContext() -> void;
+        auto UpdateCompiledMaterials() -> void;
         auto InitGuiService() -> void;
-        auto InitializeSlang() -> void;
-
-        auto ClearUnusedSlangContexts() -> void;
 
     private:
         platform::IWindow* mWindow{ nullptr };
@@ -113,25 +115,25 @@ namespace mikoto::renderer {
         eastl::unique_ptr<imgui::ImGuiService> mImguiService{};
         ankerl::unordered_dense::map<const asset::VideoClip*, core::Ref<VideoBitstream>> mVideoBitstreams{};
 
-        // TODO: Offload slang stuff to the application not everyone will be using it, GLSL and HLSL are
-        // often used.
+        // Created before the context, whose presentation shaders compile through it.
+        eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};
 
-        // Shared Slang object graphs are non-reentrant. Every leased slot owns
-        // its own global session, including the normal and precise vertex sessions.
-        // https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#multithreading
-        eastl::vector<eastl::unique_ptr<SlangCompilerContext>> mSlangCompilers{};
+        // Compiled materials ( 23e ): the shapes last written, and when they last changed.
+        std::atomic<core::u64> mShaderRevision{};
+        core::u64 mFrameIndex{};
+        core::u64 mCompiledShapesWritten{};
+        core::u64 mCompiledShapesSeen{};
+        std::chrono::steady_clock::time_point mCompiledShapesChanged{};
 
-        std::mutex mSlangMutex{};
-        core::usize mSlangSessionLimit{ 1 };
-        std::condition_variable mSlangAvailable{};
-        static constexpr core::usize kMaximumCompilerContexts{ 15 };
+#if defined( JPH_DEBUG_RENDERER )
+        eastl::unique_ptr<PhysicsDebugRendererSimple> mPhysicsDebugRenderer{};
+#endif
 
         core::f64 mCpuFrameMilliseconds{};
         core::f64 mCpuPrepareMilliseconds{};
         std::chrono::steady_clock::time_point mCpuFrameStart{};
 
         bool mCpuFrameActive{ false };
-        bool mSlangStopping{ true };
         bool mEnableImGui{ false };
     };
 

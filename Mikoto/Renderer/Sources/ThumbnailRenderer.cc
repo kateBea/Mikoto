@@ -36,6 +36,7 @@
 #include <Assets/Utility.hh>
 #include <Assets/ImageProcessing.hh>
 
+#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -246,7 +247,7 @@ namespace mikoto::renderer {
         if ( !mPostProcessPreview || mPostProcessPreview->mSource != source ) {
             auto preview{ eastl::make_unique<PostProcessPreview>() };
             preview->mSource = source;
-            auto* shaders{ asset::AssetRegistryService::Get()->GetShaderLibrary() };
+            auto* shaders{ RenderSystem::Get().GetShaderLibrary() };
             preview->mGraph = FrameGraph::Create( mDevice, shaders );
 
             // Use the scene's stage order, with the HDR image in place of scene geometry.
@@ -259,15 +260,15 @@ namespace mikoto::renderer {
                 graph.GetData<GeomShadingModuleInfo>().mTonemapColor );
 
             preview->mOutput = graph.GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
-            graph.RegisterPass(
-                "PostProcessPreview.SampledOutput",
-                FGPassType::eGraphics,
-                [output = preview->mOutput]( FGNodeBuilder& builder, core::Blackboard& ) {
+            {
+                const auto output{ preview->mOutput };
+
+                graph.AddTask( FGTask::Raster( "PostProcessPreview.SampledOutput" )
                     // Leave the image ready for ImGui to sample outside the graph.
-                    builder.UseResource( output, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                },
-                []( CommandContext&, core::Blackboard& ) {
-                } );
+                    .Reads( output )
+                    .Executes( []( RasterContext&, core::Blackboard& ) {
+                    } ) );
+            }
             graph.Compile();
 
             mPostProcessPreview = eastl::move( preview );
@@ -323,7 +324,7 @@ namespace mikoto::renderer {
                     // Publish completed CPU preparation before issuing work on the renderer thread.
                     mGraph.reset();
                     mPasses = eastl::move( pending->mPasses );
-                    mShaderLibrary = asset::AssetRegistryService::Get()->GetShaderLibrary();
+                    mShaderLibrary = RenderSystem::Get().GetShaderLibrary();
                     mGraph = FrameGraph::Create( mDevice, mShaderLibrary );
 
                     mPasses->RegisterUpload( *mGraph );

@@ -22,12 +22,13 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 
 namespace mikoto::renderer {
 
     struct OutlineModuleInfo {
         FGBufferHandle mHighlightedDraws{};
+        FGBufferHandle mHighlightedInstances{};// instance slot per highlighted draw
         FGTextureHandle mInteriorMask{};
         FGTextureHandle mSilhouette{};
         FGTextureHandle mSeeds[2]{};
@@ -52,7 +53,7 @@ namespace mikoto::renderer {
         static constexpr core::f32 kMaxOutlineWidth{ 1000.0f };
         explicit OutlineModule( rhi::RenderResolution resolution );
 
-        auto SetGeometryManager( GeometryCullModule& geometry ) -> void;
+        auto SetGeometryManager( GeometryModule& geometry ) -> void;
         auto SetEnabled( bool enabled ) -> void;
         auto SetStyle( const core::float4& color, core::f32 width ) -> void;
         auto SetTextureDropHover( core::u32 id ) -> void { mTextureDropHover = id; }
@@ -76,10 +77,11 @@ namespace mikoto::renderer {
         auto RegisterComposite( FrameGraph& graph ) -> void;
 
     private:
-        GeometryCullModule* mGeometry{};
+        GeometryModule* mGeometry{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         BufferUploadBatch mUploads{};
         eastl::vector<DrawIndexedIndirectCommand> mHighlightedDraws{};
+        eastl::vector<core::u32> mHighlightedInstances{};
         core::float4 mColor{ 1.0f, 0.55f, 0.08f, 1.0f };
         core::f32 mWidth{ 3.0f };
         bool mEnabled{ true };

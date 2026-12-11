@@ -26,6 +26,7 @@ float3 ClusterHeatmapViewPosition( float2 uv, float depth, float4x4 inverseProje
     // LightCullingAABBGen and also reconstructs orthographic camera depth correctly.
     float2 ndc = uv * float2( 2.0, -2.0 ) + float2( -1.0, 1.0 );
     float4 view = mul( inverseProjection, float4( ndc, depth, 1.0 ) );
+
     return view.xyz / view.w;
 }
 
@@ -37,19 +38,23 @@ float3 ClusterHeatmapColor( uint count, bool overflow, float2 pixel ) {
         return stripe ? float3( 1.0, 0.0, 1.0 ) : float3( 0.4, 0.0, 0.4 );
     }
 
-    // Log spacing exposes differences in lightly populated clusters while still
-    // covering the full 256-entry list. Approximately: blue 0, green 16, red 256.
+    // heat = log2( 1 + n ) / log2( 1 + 256 ), split into four colour segments. Log spacing exposes
+    // differences in lightly populated clusters while still covering the full 256-entry list.
+    // Approximately: blue 0, green 16, red 256.
     float heat = saturate( log2( 1.0 + min( count, MAX_LIGHT_CLUSTERS ) ) / log2( 1.0 + MAX_LIGHT_CLUSTERS ) );
     float segment = heat * 4.0;
     if ( segment < 1.0 ) {
         return lerp( float3( 0.02, 0.12, 0.8 ), float3( 0.0, 0.75, 1.0 ), segment );
     }
+
     if ( segment < 2.0 ) {
         return lerp( float3( 0.0, 0.75, 1.0 ), float3( 0.05, 0.9, 0.2 ), segment - 1.0 );
     }
+
     if ( segment < 3.0 ) {
         return lerp( float3( 0.05, 0.9, 0.2 ), float3( 1.0, 0.85, 0.02 ), segment - 2.0 );
     }
+
     return lerp( float3( 1.0, 0.85, 0.02 ), float3( 1.0, 0.05, 0.02 ), segment - 3.0 );
 }
 
@@ -58,17 +63,20 @@ float3 ComposeClusterHeatmap( float3 sceneColor, float3 heatColor, bool overlay,
     return overlay ? lerp( sceneColor, heatColor, saturate( opacity ) ) : heatColor;
 }
 
-// Convert distance to a tile edge into output pixels. Derivatives keep the
-// border width stable when the viewport or internal rendering size changes.
+// Tile-border coverage. The distance to the nearest tile edge is converted to output pixels with
+// fwidth, d = min( edge / fwidth( cell ) ), so the border width stays stable when the viewport or
+// internal rendering size changes. x is the pale inner line, y the dark outline around it.
 // X/Y are screen tiles; Z is selected separately from visible surface depth.
 float2 ClusterGridCoverage( float2 uv, float2 gridSize ) {
     static const float kInnerHalfWidth = 0.35;
     static const float kOuterHalfWidth = 1.1;
     static const float kFeatherWidth = 0.7;
+
     float2 cell = uv * max( gridSize, float2( 1.0 ) );
     float2 edge = min( frac( cell ), 1.0 - frac( cell ) );
     float2 pixelWidth = max( fwidth( cell ), float2( 1e-6 ) );
     float distance = min( edge.x / pixelWidth.x, edge.y / pixelWidth.y );
+
     return 1.0 - smoothstep( float2( kInnerHalfWidth, kOuterHalfWidth ), float2( kInnerHalfWidth, kOuterHalfWidth ) + kFeatherWidth, float2( distance ) );
 }
 

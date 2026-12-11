@@ -45,7 +45,8 @@
 
 #include <Panels/StatsPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
+#include <Application/RendererTools.hh>
 
 namespace mikoto::editor {
 
@@ -155,7 +156,7 @@ namespace mikoto::editor {
         }
         // Stats describes the Scene renderer, matching the resolution/entity
         // information below. The separate Game view has its own GPU Stats view.
-        const auto *profiler{ mState && mState->mEditorRenderer ? mState->mEditorRenderer->GetGpuProfiler() : nullptr };
+        const auto *profiler{ mState && mState->mEditorRenderer ? GetGraphInspection( *mState->mEditorRenderer ).GetGpuProfiler() : nullptr };
         if ( profiler != mTimingProfiler || ( profiler && profiler->GetSnapshot().mSubmission < mTimingSubmission ) ) {
             mGpuHistory.Clear();
             mTimingSubmission = 0;

@@ -26,41 +26,65 @@ static const uint kLensInverseIterations = 8;
 static const float kLensMinimumJacobianDeterminant = 1e-6;
 static const float kLensInverseTolerance = 0.0001;
 
+// Brown-Conrady forward model on normalized image coordinates ( x, y ), r^2 = x^2 + y^2:
+//
+//   R  = 1 + k1 r^2 + k2 r^4 + k3 r^6
+//   x' = x R + 2 p1 x y + p2 ( r^2 + 2 x^2 )
+//   y' = y R + p1 ( r^2 + 2 y^2 ) + 2 p2 x y
 float2 BrownConradyDistort( float2 point, LensDistortionData settings ) {
     float radiusSquared = dot( point, point );
     float radial = 1.0 + radiusSquared * ( settings.mCoefficients.x + radiusSquared * ( settings.mCoefficients.y + radiusSquared * settings.mCoefficients.z ) );
     float p1 = settings.mTangentialCenter.x;
     float p2 = settings.mTangentialCenter.y;
+
     return point * radial + float2(
         2.0 * p1 * point.x * point.y + p2 * ( radiusSquared + 2.0 * point.x * point.x ),
         p1 * ( radiusSquared + 2.0 * point.y * point.y ) + 2.0 * p2 * point.x * point.y );
 }
 
+// Source UV to sample for a destination pixel. Returns false where a calibrated
+// lens has no inverse (folded or non-converging), so the caller can mask the pixel.
 bool GetLensDistortionUv( float2 destination, LensDistortionData settings, out float2 source ) {
     source = destination;
     if ( settings.mCoefficients.w == 0 ) {
         return true;
     }
+
     float2 center = settings.mTangentialCenter.zw;
+
     if ( settings.mScale.w == 0.0 ) {
-        // Adapted direct radial mapping: ycw/three-lens-distortion (MIT).
+        // Artistic mode, a direct radial mapping per axis with o = ( uv - c ) / zoom:
+        //
+        //   source = c + o ( 1 + k_xy | o * m |^2 ),   m = mScale.xy, the radius metric
+        //
+        // Adapted from ycw/three-lens-distortion (MIT); Mikoto adds bounded coefficients,
+        // aspect normalization and a CPU-fitted crop. No per-pixel inverse is needed.
         // https://github.com/ycw/three-lens-distortion/blob/main/src/LensDistortionShader.js
-        // Mikoto adds bounded artistic coefficients, aspect normalization and
-        // CPU-fitted crop. This path needs no per-pixel inverse/root solver.
         float2 offset = ( destination - center ) / settings.mScale.z;
         float2 radiusPoint = offset * settings.mScale.xy;
         float radiusSquared = dot( radiusPoint, radiusPoint );
         source = center + offset * ( 1.0 + settings.mCoefficients.xy * radiusSquared );
+
         return true;
     }
 
-    // Keep authored Brown-Conrady calibration and its direction unchanged.
+    // Calibrated mode keeps the authored Brown-Conrady model and its direction, and
+    // inverts it with Newton's method: solve f( p ) = t for t = ( uv - c ) / focal,
+    //
+    //   p <- p - J^-1 ( f( p ) - t ),   J = [ dx'/dx  dx'/dy ; dy'/dx  dy'/dy ]
+    //
+    // where, with D = k1 + 2 k2 r^2 + 3 k3 r^4 ( so dR/dx = 2 x D ),
+    //
+    //   dx'/dx = R + 2 x^2 D + 2 p1 y + 6 p2 x
+    //   dy'/dy = R + 2 y^2 D + 6 p1 y + 2 p2 x
+    //   dx'/dy = dy'/dx = 2 x y D + 2 p1 x + 2 p2 y
+    //
     // Lambers et al., Realistic Lens Distortion Rendering (2018), postprocessing:
     // http://wscg.zcu.cz/WSCG2018/2018-papers/!!_CSRN-2803-4.pdf
-    // Invert the calibrated forward map to sample undistorted scene color.
     float2 focal = settings.mScale.xy;
     float2 target = ( destination - center ) / focal;
     float2 point = target;
+
     for ( uint iteration = 0; iteration < kLensInverseIterations; ++iteration ) {
         float radiusSquared = dot( point, point );
         float radial = 1.0 + radiusSquared * ( settings.mCoefficients.x + radiusSquared * ( settings.mCoefficients.y + radiusSquared * settings.mCoefficients.z ) );
@@ -70,16 +94,20 @@ bool GetLensDistortionUv( float2 destination, LensDistortionData settings, out f
         float xx = radial + 2.0 * point.x * point.x * derivative + 2.0 * p1 * point.y + 6.0 * p2 * point.x;
         float yy = radial + 2.0 * point.y * point.y * derivative + 6.0 * p1 * point.y + 2.0 * p2 * point.x;
         float xy = 2.0 * point.x * point.y * derivative + 2.0 * p1 * point.x + 2.0 * p2 * point.y;
+
         float determinant = xx * yy - xy * xy;
         if ( determinant <= kLensMinimumJacobianDeterminant ) {
             return false;// Folded/non-invertible calibration.
         }
+
         float2 error = BrownConradyDistort( point, settings ) - target;
         point -= float2( yy * error.x - xy * error.y, xx * error.y - xy * error.x ) / determinant;
     }
+
     if ( length( BrownConradyDistort( point, settings ) - target ) > kLensInverseTolerance ) {
         return false;
     }
+
     source = center + point * focal / settings.mScale.z;
     // Check bounds after blending maps, so a partially weighted volume does
     // not mask pixels that are still covered by the final source coordinate.

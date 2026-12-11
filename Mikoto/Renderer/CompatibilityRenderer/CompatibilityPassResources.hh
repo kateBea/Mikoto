@@ -11,63 +11,73 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
-
 #ifndef MIKOTO_RENDERER_COMPATIBILITY_RENDERER_PASS_RESOURCES_HH
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_PASS_RESOURCES_HH
 
 #include <EASTL/string_view.h>
 
-#include <Renderer/Rhi/Buffer.hh>
-#include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/Pipeline.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/CommandList.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
+    class FrameGraph;
+    class RasterContext;
+
     inline constexpr rhi::Format kCompatibilitySceneFormat{ rhi::Format::eRGBA16_FLOAT };
     inline constexpr rhi::Format kCompatibilityDepthFormat{ rhi::Format::eD32 };
     inline constexpr rhi::Format kCompatibilityOutputFormat{ rhi::Format::eBGRA8_UNORM };
-    inline constexpr core::u32 kCompatibilityFrameSlot{};
+    inline constexpr rhi::Format kCompatibilitySelectionFormat{ rhi::Format::eRG32_UINT };
+    inline constexpr rhi::Format kCompatibilityShadowFormat{ rhi::Format::eR32_FLOAT };
     inline constexpr core::u32 kFullscreenTriangleVertexCount{ 3 };
 
-    MKT_NODISCARD auto CreateReusableCompatibilityUniform( rhi::IGpuDevice* device, core::usize size ) -> rhi::BufferHandle;
-    MKT_NODISCARD auto WriteCompatibilityUniform(
-        rhi::IGpuDevice* device,
-        rhi::ICommandList* commands,
-        rhi::BufferHandle reusable,
-        const void* data, core::usize size ) -> rhi::BufferHandle;
+    // Fixed slots shared by the compatibility shaders (Shaders/compatibility/slang).
+    inline constexpr core::u32 kCompatibilityFrameSlot{};// CompatibilityFrame.slang ( b0 )
 
-    auto ResizeCompatibilityTarget(
-        rhi::IGpuDevice* device,
-        rhi::TextureHandle& target,
-        rhi::Extent2D size, rhi::Format format,
-        rhi::TextureUsageFlags usage, eastl::string_view name ) -> void;
+    // CompatibilityFullscreen_Vert.slang and the fullscreen fragment shaders.
+    inline constexpr core::u32 kFullscreenParameterSlot{};
+    inline constexpr core::u32 kFullscreenSourceSlot{ 1 };
+    inline constexpr core::u32 kFullscreenSamplerSlot{ 2 };
+    inline constexpr core::u32 kFullscreenExtraSourceSlot{ 3 };
 
-    auto SetCompatibilityViewport( rhi::ICommandList* commands, rhi::Extent2D size ) -> void;
+    /** The compatibility renderer's graph resources. Sizes are fixed per graph: a new
+     * resolution, shadow quality or effect set rebuilds the graph.
+     */
+    struct CompatibilityTargets {
+        rhi::Extent2D mSize{};
+        core::u32 mShadowResolution{};
 
-    /** Records a fullscreen pass with a sampled input and fixed uniforms. */
-    class CompatibilityFullscreenPass {
-    public:
-        auto Initialize(
-            rhi::IGpuDevice* device,
-            eastl::string_view fragmentShader,
-            core::usize uniformSize, bool extraSource = false ) -> void;
-        auto Record(
-            rhi::ICommandList* commands,
-            eastl::string_view name,
-            rhi::TextureHandle source, rhi::TextureHandle output,
-            const void* parameters, core::usize parameterSize,
-            const rhi::TextureHandle& extraSource = {} ) -> void;
+        FGTextureHandle mSceneColor{};
+        FGTextureHandle mSceneDepth{};
+        FGTextureHandle mShadowMap{};
+        FGTextureHandle mShadowDepth{};
+        FGTextureHandle mSelection{};// Entity IDs and the highlight mask ( editor overlays only ).
+        FGTextureHandle mSelectionDepth{};
+        FGTextureHandle mToneMapped{};
+        FGTextureHandle mAberration{};// Chromatic aberration ( when enabled ).
+        FGTextureHandle mOutline{};// Selection outline ( editor overlays only ).
 
-    private:
-        rhi::IGpuDevice* mDevice{};
-        rhi::BindingLayoutHandle mBindings{};
-        rhi::PipelineLayoutHandle mLayout{};
-        rhi::PipelineHandle mPipeline{};
-        rhi::BufferHandle mUniform{};
-        rhi::SamplerHandle mSampler{};
+        FGTextureHandle mFallback{};// White texel bound in every unused texture slot.
+        FGTextureHandle mBrdfLut{};
+        FGTextureHandle mEnvironmentLighting{};
+
+        FGSamplerHandle mClampSampler{};
+        FGSamplerHandle mMaterialSampler{};
+
+        bool mAberrationEnabled{};
+        bool mOverlaysEnabled{};
     };
+
+    /** A fullscreen pipeline drawn by CompatibilityFullscreen_Vert.slang with the fixed
+     * fullscreen slots: parameters, a source, its sampler and an optional second source.
+     */
+    MKT_NODISCARD auto CreateCompatibilityFullscreenPipeline( FrameGraph &graph, eastl::string_view name,
+        eastl::string_view fragmentShader, rhi::Format output, bool extraSource = false ) -> FGPipelineHandle;
+
+    /** Begins rendering to a whole target ( and optional depth target ), with the viewport over it. */
+    auto BeginCompatibilityTarget( RasterContext &context, FGTextureHandle color, FGTextureHandle depth,
+        rhi::Extent2D size, const rhi::Color &clear = {} ) -> void;
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_COMPATIBILITY_RENDERER_PASS_RESOURCES_HH

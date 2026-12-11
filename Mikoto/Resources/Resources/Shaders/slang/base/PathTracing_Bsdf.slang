@@ -12,38 +12,46 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Evaluate and sample opaque-surface diffuse and GGX lobes. The sampled direction, PDF and
-// throughput weight must describe the same mixture used by direct lighting.
+// Surface scattering for the path tracer: a diffuse + GGX specular mixture with
+// optional sheen and iridescence, plus the Henyey-Greenstein phase function for
+// media. Evaluation and sampling use the same lobe mixture, so the BSDF pdf and
+// the light-sampling pdf are comparable in solid angle (required by MIS).
+//
+// Ref: https://pbr-book.org/4ed/Reflection_Models/Roughness_Using_Microfacet_Theory
+// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/scattering.h
 
 #pragma once
 
 #include "Iridescence_Helpers.slang"
 #include "SheenLayer_Helpers.slang"
 
-// Surface BSDFs and volume phase functions share the transport sampling interface.
-
-// Evaluate and sample the same GGX visible-normal distribution so the BSDF
-// and light-sampling PDFs can be compared in solid angle.
-// Trowbridge-Reitz (GGX) NDF D and Smith's Lambda use alpha = roughness^2.
-// https://pbr-book.org/4ed/Reflection_Models/Roughness_Using_Microfacet_Theory
+// Trowbridge-Reitz (GGX) normal distribution, alpha = roughness^2:
+//
+//                       alpha^2
+//   D( h ) = ---------------------------------------
+//            pi ( sin^2 theta_h + cos^2 theta_h alpha^2 )^2
 float TrowbridgeReitzGGXDistribution( float cosine, float alpha ) {
     float cosine2 = cosine * cosine;
     float denominator = max( 1.0 - cosine2, 0.0 ) + cosine2 * alpha * alpha;
     return alpha * alpha / ( PI * denominator * denominator );
 }
 
+// Smith auxiliary function for GGX:
+//   Lambda( w ) = ( sqrt( 1 + alpha^2 tan^2 theta ) - 1 ) / 2
+// Height-correlated masking-shadowing is G2 = 1 / ( 1 + Lambda( v ) + Lambda( l ) ).
 float SmithGGXLambda( float cosine, float alpha ) {
     float tangent2 = max( 1.0 - cosine * cosine, 0.0 ) / ( cosine * cosine );
     return ( sqrt( 1.0 + alpha * alpha * tangent2 ) - 1.0 ) * 0.5;
 }
 
-// Schlick's fifth-power Fresnel approximation, with glTF's RGB F0/F90.
-// https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#metal-brdf-and-dielectric-brdf
+// Schlick's approximation with glTF's RGB F0 / F90 (no spectral IOR):
+//   F( cos ) = F0 + ( F90 - F0 ) ( 1 - cos )^5
+// Ref: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#metal-brdf-and-dielectric-brdf
 float3 FresnelSchlick( float3 f0, float cosine, float f90 = 1.0 ) {
-    // glTF retains Schlick's RGB Fresnel approximation rather than spectral IORs.
     return f0 + ( f90 - f0 ) * pow( 1.0 - cosine, 5.0 );
 }
 
+// Specular Fresnel, blended towards the thin-film (iridescence) Fresnel by its factor.
 float3 GetSurfaceFresnel( Surface surface, float cosine ) {
     float3 fresnel = FresnelSchlick( surface.mF0, cosine, surface.mF90 );
     if ( surface.mIridescence.x > 0.0 ) {
@@ -53,6 +61,8 @@ float3 GetSurfaceFresnel( Surface surface, float cosine ) {
     return fresnel;
 }
 
+// Energy left for the diffuse lobe after specular reflection: 1 - F, or the
+// KHR_materials_specular scale when the material overrides specular.
 float3 GetSurfaceDiffuseScale( Surface surface, float cosine ) {
     float3 scale = surface.mHasCustomSpecular ? float3( GetSpecularDiffuseScale( surface.mDielectricF0, surface.mSpecularStrength, cosine ) ) : 1.0 - FresnelSchlick( surface.mF0, cosine, surface.mF90 );
     if ( surface.mIridescence.x > 0.0 ) {
@@ -63,6 +73,10 @@ float3 GetSurfaceDiffuseScale( Surface surface, float cosine ) {
     return scale;
 }
 
+// Probability of sampling the specular lobe instead of the diffuse one,
+//   p_spec = Fs / ( Fs + Fd ),  Fs = max( F( n . v ) ),  Fd = max( base ) ( 1 - metallic ) ( 1 - Fs )
+// clamped to [0.05, 0.95] so neither lobe is starved. SampleBSDF and EvaluateBSDF
+// use the same value, keeping the mixture pdf exact.
 float SpecularProbability( Surface surface, float3 view, uint lobes ) {
     if ( ( lobes & DIFFUSE ) == 0 || surface.mMetallic >= 1.0 || !any( surface.mBase > 0.0 ) ) {
         return 1.0;
@@ -76,27 +90,31 @@ float SpecularProbability( Surface surface, float3 view, uint lobes ) {
         return 0.0;
     }
 
-    // The mixture is an engine material adapter; both SampleBSDF and its PDF use it.
     float specular = saturate( MaxComponent( GetSurfaceFresnel( surface, saturate( dot( surface.mNormal, view ) ) ) ) );
     float diffuse = MaxComponent( surface.mBase ) * ( 1.0 - surface.mMetallic ) * ( 1.0 - specular );
     return clamp( specular / max( specular + diffuse, 1e-8 ), 0.05, 0.95 );
 }
 
+// Probability of sampling the sheen lobe: its albedo-weighted colour, clamped to
+// [0.05, 0.9] so the base lobes always keep samples.
 float GetSheenSamplingProbability( Surface surface, uint lobes ) {
     if ( ( lobes & SPECULAR ) == 0 || !any( surface.mSheenColor > 0.0 ) ) {
         return 0.0;
     }
+
     // Reserve base-lobe samples even for bright sheen. The mixture density in
     // EvaluateBSDF includes this same probability, so MIS remains consistent.
     float energy = surface.mSheenAlbedo * GetSheenLobeScale( surface.mSheenAlbedo, surface.mUseSimplerVisibilityTerm );
     return clamp( MaxComponent( surface.mSheenColor ) * energy, 0.05, 0.9 );
 }
 
-// PBRT's Trowbridge-Reitz VNDF sampler and height-correlated masking-shadowing.
-// https://pbr-book.org/4ed/Reflection_Models/Roughness_Using_Microfacet_Theory
-// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/scattering.h
-// Sample a GGX microfacet normal visible from the incoming direction. Visible-normal sampling
-// reduces wasted directions at grazing angles.
+// Visible-normal (VNDF) sampling of GGX, Heitz 2018 as in PBRT:
+//   1. stretch the view to the unit-roughness configuration: v_h = normalize( alpha v.xy, v.z )
+//   2. sample a uniform disk point, warp its y towards the visible half:
+//        y' = lerp( sqrt( 1 - x^2 ), y, ( 1 + v_h.z ) / 2 )
+//   3. lift it to the hemisphere around v_h and unstretch: h = normalize( alpha n.xy, n.z )
+// Only normals visible from v are generated, so grazing views waste no samples.
+// Ref: https://jcgt.org/published/0007/04/01/
 float3 SampleTrowbridgeReitzGGXVisibleNormal( float3 view, float alpha, float2 sample ) {
     float3 stretched = normalize( float3( alpha * view.xy, view.z ) );
     float3 tangent = stretched.z < kShadingFramePoleCosine
@@ -117,8 +135,15 @@ float3 SampleTrowbridgeReitzGGXVisibleNormal( float3 view, float alpha, float2 s
 
 #include "PathTracing_Optics.slang"
 
-// Evaluate the selected lobe mixture and its directional PDF. Light-sampled connections need
-// the same mixture weights as BSDF-sampled continuations.
+// BSDF value f( v, l ) and mixture pdf for the selected lobes:
+//
+//   f   = F D G2 / ( 4 (n.v)(n.l) )  +  ( 1 - metallic ) diffuseScale base / pi  [+ sheen]
+//   pdf = p_spec D / ( 4 (n.v)( 1 + Lambda( v ) ) )  +  ( 1 - p_spec ) (n.l) / pi
+//
+// The specular pdf is the VNDF density D_v( h ) = G1( v ) D( h ) (v.h) / (n.v)
+// converted from half vector to reflected direction (dh/dl = 1 / ( 4 v.h )).
+// Media use the phase function; subsurface exits use a cosine lobe weighted by
+// the normalized Fresnel BSSRDF exit term.
 float3 EvaluateBSDF( Surface surface, float3 view, float3 light, out float pdf, uint lobes = ALL_LOBES ) {
     pdf = 0.0;
     if ( surface.mModel == MATERIAL_MEDIUM ) {
@@ -180,8 +205,10 @@ float3 EvaluateBSDF( Surface surface, float3 view, float3 light, out float pdf, 
     return value;
 }
 
-// Select a scattering lobe and sample a continuation direction. The returned value/PDF pair
-// updates throughput while transmission metadata controls boundary handling.
+// Picks a lobe (sheen, specular or diffuse, with the probabilities above),
+// samples a direction from it and returns f and the full mixture pdf for that
+// direction, so the throughput update f cos / pdf stays unbiased whatever lobe
+// produced the sample. Smooth conductors return a delta reflection.
 BSDFSample SampleBSDF( Surface surface, float3 view, inout uint random, uint lobes = ALL_LOBES ) {
     BSDFSample result = ( BSDFSample )0;
     if ( surface.mModel == MATERIAL_MEDIUM ) {

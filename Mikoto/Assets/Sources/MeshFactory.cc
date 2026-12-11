@@ -16,6 +16,7 @@
 #include <EASTL/array.h>
 #include <EASTL/memory.h>
 #include <EASTL/string.h>
+#include <EASTL/span.h>
 #include <EASTL/vector.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unordered_map.h>
@@ -45,6 +46,7 @@
 #include <Assets/MeshFactory.hh>
 #include <Assets/GLTFImporter.hh>
 #include <Assets/MeshOptimizer.hh>
+#include <Assets/ModelCook.hh>
 #include <Assets/AssimpImporter.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/ModelUploadBatch.hh>
@@ -157,6 +159,60 @@ namespace mikoto::asset {
         : mDevice{ createInfo.mDevice } {
     }
 
+    static auto IsEmptyImport( const ModelDataDescription& data ) -> bool {
+        return data.mMeshNodes.empty() && data.mRigs.empty() && !data.mSkeleton;
+    }
+
+    // Index of the node whose vertices and indices a node draws; aliases point at their canonical node.
+    static auto GetGeometrySource( const MeshNodeDescription& node, const core::usize index ) -> core::usize {
+        return node.mGeometrySourceIndex < 0 ? index : static_cast<core::usize>( node.mGeometrySourceIndex );
+    }
+
+    /** Optimizes every mesh and builds its render data, in parallel: the work a cooked model saves. */
+    static auto CookGeometry( CookedModel& model ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto& nodes{ model.mData.mMeshNodes };
+
+        RunImportJobs( nodes.size(), [&]( core::usize index ) {
+            auto& mesh{ nodes[index] };
+
+            if ( mesh.mHasGeometry && GetGeometrySource( mesh, index ) == index ) {
+                OptimizeMesh( mesh );
+            }
+        } );
+
+        // A mesh is skinned when the first node drawing it has joints.
+        eastl::vector<core::ubyte> used( nodes.size() );
+        eastl::vector<core::ubyte> skinned( nodes.size() );
+
+        for ( core::usize index{}; index < nodes.size(); ++index ) {
+            const auto& node{ nodes[index] };
+            const auto source{ GetGeometrySource( node, index ) };
+
+            if ( node.mHasGeometry && source < nodes.size() && !used[source] ) {
+                used[source] = true;
+                skinned[source] = !node.mSkinBinding.mJoints.empty();
+            }
+        }
+
+        model.mRenderData.clear();
+        model.mRenderData.resize( nodes.size() );
+
+        RunImportJobs( nodes.size(), [&]( core::usize index ) {
+            const auto& mesh{ nodes[index] };
+
+            // Empty primitives are reported by ConstructModel.
+            if ( !used[index] || mesh.mVertices.empty() || mesh.mIndices.empty() ) {
+                return;
+            }
+
+            model.mRenderData[index] = renderer::MeshRenderDataHandle::New(
+                eastl::span<const VertexDescription_Std430Alignment>{ mesh.mVertices.data(), mesh.mVertices.size() },
+                eastl::span<const core::u32>{ mesh.mIndices.data(), mesh.mIndices.size() }, skinned[index] != 0 );
+        } );
+    }
+
     auto MeshFactory::ImportModel( const ModelLoadDescription& description ) -> ModelHandle {
         MKT_BEGIN_PROFILER();
 
@@ -174,25 +230,43 @@ namespace mikoto::asset {
             MKT_THROW_RUNTIME_ERROR( "Skeleton import requires authored transforms. Disable skeletons before stripping transforms." );
         }
 
-        ModelDataDescription resultMain{};
+        // A cook made from the same files and settings skips importing and optimizing.
+        const auto& source{ loadInfo.mFile->GetPath() };
+        const auto cookKey{ GetModelCookKey( source, options, loadInfo.mExtractTextures ) };
+        const auto cookPath{ GetModelCookPath( AssetRegistryService::Get()->GetAssetCacheBasePath(), cookKey ) };
+
+        if ( auto cooked{ ReadCookedModel( cookPath, cookKey ) } ) {
+            MKT_CORE_LOGGER_DEBUG( "Using the cooked model for {}", source.GetC_Str() );
+            return ConstructModel( *cooked, loadInfo );
+        }
+
+        CookedModel cooked{};
 
         if ( loadInfo.mFile->IsExtension( "gltf" ) || loadInfo.mFile->IsExtension( "glb" ) ) {
-            MKT_CORE_LOGGER_DEBUG( "Using GLTF Importer for {}", loadInfo.mFile->GetPath().GetC_Str() );
-            mGltfImporter->Import( loadInfo, resultMain );
+            MKT_CORE_LOGGER_DEBUG( "Using GLTF Importer for {}", source.GetC_Str() );
+            mGltfImporter->Import( loadInfo, cooked.mData );
         }
         else {
-            MKT_CORE_LOGGER_DEBUG( "Using Assimp Importer for {}", loadInfo.mFile->GetPath().GetC_Str() );
-            mAssimpImporter->Import( loadInfo, resultMain );
+            MKT_CORE_LOGGER_DEBUG( "Using Assimp Importer for {}", source.GetC_Str() );
+            mAssimpImporter->Import( loadInfo, cooked.mData );
         }
 
-        ApplyImportConfiguration( resultMain, options );
-        return ConstructModel( resultMain, loadInfo );
+        ApplyImportConfiguration( cooked.mData, options );
+
+        if ( !IsEmptyImport( cooked.mData ) ) {
+            CookGeometry( cooked );
+            WriteCookedModel( cookPath, cookKey, source, cooked );
+        }
+
+        return ConstructModel( cooked, loadInfo );
     }
 
-    auto MeshFactory::ConstructModel( ModelDataDescription& data, const ModelLoadDescription& loadInfo ) -> ModelHandle {
+    auto MeshFactory::ConstructModel( CookedModel& model, const ModelLoadDescription& loadInfo ) -> ModelHandle {
         MKT_BEGIN_PROFILER();
 
-        if ( data.mMeshNodes.empty() && data.mRigs.empty() && !data.mSkeleton ) {
+        auto& data{ model.mData };
+
+        if ( IsEmptyImport( data ) ) {
             MKT_CORE_LOGGER_ERROR( "Model import produced no meshes: {}. See the preceding importer error.",
                 loadInfo.mFile->GetPath().GetC_Str() );
             return ModelHandle::CreateEmpty();
@@ -233,15 +307,6 @@ namespace mikoto::asset {
                 }
             }
         }
-
-        // Run mesh optimization in parallel for all meshes, blocks calling thread
-        RunImportJobs( data.mMeshNodes.size(), [&]( core::usize index ) {
-            auto& mesh{ data.mMeshNodes[index] };
-
-            if ( mesh.mHasGeometry && ( mesh.mGeometrySourceIndex < 0 || mesh.mGeometrySourceIndex == index ) ) {
-                OptimizeMesh( mesh );
-            }
-        } );
 
         // The upload owner records all commands.
         // CPU jobs only fill private image slots.
@@ -362,11 +427,16 @@ namespace mikoto::asset {
                 continue;
             }
 
-            const core::usize source{ meshNode.mGeometrySourceIndex < 0 ? meshIndex : core::as<core::usize>( meshNode.mGeometrySourceIndex ) };
+            const auto source{ GetGeometrySource( meshNode, meshIndex ) };
+
+            if ( source >= data.mMeshNodes.size() ) {
+                MKT_THROW_RUNTIME_ERROR( "Model node draws geometry that does not exist." );
+            }
+
             const auto& sourceMesh{ data.mMeshNodes[source] };
             auto& resources{ geometry[source] };
 
-            if ( sourceMesh.mVertices.empty() || sourceMesh.mIndices.empty() ) {
+            if ( sourceMesh.mVertices.empty() || sourceMesh.mIndices.empty() || !model.mRenderData[source] ) {
                 MKT_THROW_RUNTIME_ERROR( "Model contains an empty primitive." );
             }
 
@@ -405,9 +475,7 @@ namespace mikoto::asset {
                     .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
                 } );
 
-                resources.mRenderData = renderer::MeshRenderDataHandle::New(
-                    eastl::span<const VertexDescription_Std430Alignment>{ sourceMesh.mVertices.data(), sourceMesh.mVertices.size() },
-                    eastl::span<const core::u32>{ sourceMesh.mIndices.data(), sourceMesh.mIndices.size() }, !meshNode.mSkinBinding.mJoints.empty() );
+                resources.mRenderData = model.mRenderData[source];
             }
 
             meshCreateInfo

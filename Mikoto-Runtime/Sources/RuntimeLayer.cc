@@ -53,6 +53,8 @@ namespace mikoto::runtime {
             MKT_THROW_RUNTIME_ERROR( "Could not load the project's startup scene." );
         }
 
+        physics::PhysicSystem::Get()->SetFixedStepRate( mProject->GetPhysicsStepRate() );
+
         const auto& settings{ mProject->GetSceneRendererSettings() };
         mRenderer = ISceneRenderer::Create()
             .SetName( "GameRenderer" )
@@ -62,8 +64,6 @@ namespace mikoto::runtime {
             .Build();
         mRenderer->ApplySettings( settings );
         mRenderer->Initialize();
-        mRenderer->SetEditorOverlaysEnabled( false );
-        mRenderer->SetEnableInfiniteGrid( false );
 
         // Resolve the initial world transforms and camera before simulation starts.
         mScene->Update( 0.0f );
@@ -92,6 +92,7 @@ namespace mikoto::runtime {
             MKT_THROW_RUNTIME_ERROR( "No active Main Camera in the game scene." );
         }
 
+        // The lens, look ( gamma, exposure, background ) and pose come with the camera.
         static_cast<scene::Camera&>( mCamera ) = selected->GetCamera();
 
         if ( !selected->IsAspectRatioFixed() ) {
@@ -103,26 +104,6 @@ namespace mikoto::runtime {
         const auto pose{ scene::Camera::ExtractRenderPose( transform->GetWorldTransform() ) };
         mCamera.SetRenderPose( pose );
 
-        mRenderer->SetMainCamera( &mCamera );
-        mRenderer->SetGamma( selected->GetGamma() );
-        mRenderer->SetExposure( selected->GetExposure() );
-        mRenderer->SetSkyboxBlur( selected->GetSkyboxBlur() );
-        mRenderer->SetClearColor( selected->GetClearColor() );
-
-        renderer::SceneBackgroundType background{ renderer::SceneBackgroundType::eClearColor };
-
-        switch ( selected->GetClearFlags() ) {
-            case scene::CameraClearFlags::eSkybox:
-                background = renderer::SceneBackgroundType::eSkybox;
-                break;
-            case scene::CameraClearFlags::eBlurredSkybox:
-                background = renderer::SceneBackgroundType::ePrefilterMap;
-                break;
-            default:
-                break;
-        }
-
-        mRenderer->SetRenderBackground( background );
     }
 
     auto RuntimeLayer::OnUpdate( float timeStep ) -> void {
@@ -165,9 +146,8 @@ namespace mikoto::runtime {
         UpdateCamera();
 
         // Render from the pose produced by this frame's scripts and physics.
-        mScene->Update( mRenderer.get() );
-        mRenderer->PrepareWorld( mScene );
-        mRenderer->Render( timeStep );
+        mRenderer->PrepareView( { .mWorld = mScene, .mCamera = &mCamera } );
+        mRenderer->Render();
         renderer::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
     }
 
@@ -206,10 +186,6 @@ namespace mikoto::runtime {
 
         if ( mScene ) {
             mScene->SetState( scene::WorldState::eIdle );
-        }
-
-        if ( auto* physics{ physics::PhysicSystem::GetPtr() } ) {
-            physics->SetSimulationTarget( nullptr );
         }
 
         if ( auto* render{ renderer::RenderSystem::GetPtr() } ) {

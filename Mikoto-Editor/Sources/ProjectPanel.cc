@@ -14,7 +14,7 @@
 
 #include <Panels/ProjectPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
 

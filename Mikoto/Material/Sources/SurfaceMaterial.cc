@@ -28,121 +28,47 @@
 
 #include <Filesystem/FileService.hh>
 
+#include <Material/Graph/MaterialPaths.hh>
 #include <Material/SurfaceMaterial.hh>
 
 #include <Math/Math.hh>
 
 namespace mikoto::material {
-    auto SurfaceMaterial::ReconstructGraph() -> void {
-        if ( !mGraph.GetNodes().empty() ) {
-            return;
-        }
-        const SurfaceMaterial defaults{};
-        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
-    }
-
-    auto SurfaceMaterial::SynchronizeGraphProperties() -> void {
-        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
-        for ( auto &node: mGraph.GetNodes() ) {
-            if ( node.mType != MaterialNodeType::eStandardSurface ) {
-                continue;
-            }
-
-            const auto color{ GetWorkflow() == Workflow::eSpecularGlossiness ?
-                GetDiffuseFactor() : GetBaseColorFactor() };
-
-            for ( auto &pin: node.mInputs ) {
-                const bool connected{ eastl::any_of( mGraph.GetLinks().begin(), mGraph.GetLinks().end(), [&]( const auto& link ) {
-                    return link.mDestination == pin.mID;
-                } ) };
-                if ( connected ) {
-                    continue;
-                }
-                if ( pin.mName == "base_color" ) {
-                    pin.mValue = color;
-                }
-                else if ( pin.mName == "metalness" ) {
-                    pin.mValue = core::float4{ GetMetallicFactor() };
-                }
-                else if ( pin.mName == "specular_roughness" ) {
-                    pin.mValue = core::float4{ GetRoughnessFactor() };
-                }
-                else if ( pin.mName == "emission" ) {
-                    pin.mValue = core::float4{ GetEmissiveStrength() };
-                }
-                else if ( pin.mName == "emission_color" ) {
-                    pin.mValue = core::float4{ GetEmissiveFactor(), 1.0f };
-                }
-                else if ( pin.mName == "opacity" ) {
-                    pin.mValue = core::float4{ color.a };
-                }
-            }
-        }
-    }
-
     auto SurfaceMaterial::ApplyGraph() -> void {
         const auto revision{ mGraph.GetRevision() };
-        eastl::vector<eastl::string> diagnostics{};
-        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
-            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
-            if ( encoded == mAppliedGraphProperties ) {
-                return;
-            }
-            const auto previous{ SerializeProperties( false ) };
-            try {
-                auto retained{ YAML::Clone( properties ) };
-                for ( auto entry: retained["Textures"] ) {
-                    if ( !entry["Present"].as<bool>( false ) ) {
-                        const auto type{ core::as<MapType>( entry["Map"].as<core::i32>() ) };
-                        if ( HasTexture( type ) || !GetTexturePath( type ).IsEmpty() ) {
-                            entry["Used"] = false;
-                        }
-                        entry["Present"] = true;
-                    }
-                }
-                mTextureTransforms.fill( TextureTransform{} );
-                RestoreProperties( retained );
-            }
-            catch ( ... ) {
-                RestoreProperties( previous );
-                throw;
-            }
-            mAppliedGraphProperties = encoded;
-        } ) ) {
-            eastl::string message{ "Material graph:\n" };
-            for ( const auto& diagnostic: diagnostics ) {
-                message += diagnostic;
-                message += '\n';
-            }
-            MKT_THROW_RUNTIME_ERROR( message );
+
+        if ( !mGraph.Apply() ) {
+            MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
         }
+
+        // Constants a link sets also become the material's own settings.
         const auto& program{ mGraph.GetProgram() };
         const auto binding{ program.GetBinding() };
-        if ( program.IsConstant( MaterialGraphOutput::eColor ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eColor ) && program.IsConnected( MaterialGraphOutput::eColor ) ) {
             mBaseColorFactor = core::float4{ core::float3{ binding.mColorOpacity }, mBaseColorFactor.a };
             mDiffuseFactor = core::float4{ core::float3{ binding.mColorOpacity }, mDiffuseFactor.a };
         }
-        if ( program.IsConstant( MaterialGraphOutput::eOpacity ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eOpacity ) && program.IsConnected( MaterialGraphOutput::eOpacity ) ) {
             mBaseColorFactor.a = binding.mColorOpacity.a;
             mDiffuseFactor.a = binding.mColorOpacity.a;
         }
-        if ( program.IsConstant( MaterialGraphOutput::eMetallic ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eMetallic ) && program.IsConnected( MaterialGraphOutput::eMetallic ) ) {
             mMetallicFactor = binding.mSurface.x;
         }
-        if ( program.IsConstant( MaterialGraphOutput::eRoughness ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eRoughness ) && program.IsConnected( MaterialGraphOutput::eRoughness ) ) {
             mRoughnessFactor = binding.mSurface.y;
         }
-        if ( program.IsConstant( MaterialGraphOutput::eEmissionStrength ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eEmissionStrength ) && program.IsConnected( MaterialGraphOutput::eEmissionStrength ) ) {
             mEmissiveStrength = binding.mSurface.z;
         }
-        if ( program.IsConstant( MaterialGraphOutput::eEmissionColor ) ) {
+        if ( program.IsConstant( MaterialGraphOutput::eEmissionColor ) && program.IsConnected( MaterialGraphOutput::eEmissionColor ) ) {
             mEmissiveFactor = core::float3{ binding.mEmission };
         }
+
         if ( revision != mGraph.GetRevision() ) {
             BumpRevision();
         }
     }
-
 
     auto SurfaceMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
@@ -153,8 +79,6 @@ namespace mikoto::material {
     auto SurfaceMaterial::IsCompressionEnabled() const -> bool {
         return false;
     }
-
-
 
     auto SurfaceMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;
@@ -272,7 +196,7 @@ namespace mikoto::material {
                 }
                 else {
                     const asset::AssetRef<asset::Texture> reference{ path };
-                    SetTexture( texture.mMapType, asset::AssetRegistryService::Get()->RegisterLoaded(
+                    SetTexture( texture.mMapType, asset::AssetRegistryService::Get()->Create(
                                                       reference, core::Ref<asset::Texture>::New( texture.mTexture, reference ) ) );
                 }
             }
@@ -371,7 +295,7 @@ namespace mikoto::material {
             }
 
             if ( binding.mRequest.GetState() == asset::AssetState::eUnloaded ) {
-                binding.mRequest = asset::AssetRegistryService::Get()->Request<asset::Texture>( binding.mReference );
+                binding.mRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>( binding.mReference );
             }
 
             const auto asset{ binding.mRequest.GetIfReady() };
@@ -815,7 +739,6 @@ namespace mikoto::material {
         return index < mUseTextures.size() && mUseTextures[index];
     }
 
-
     auto SurfaceMaterial::IsOpaque() const -> bool {
         return !IsTransparent();
     }
@@ -1152,6 +1075,7 @@ namespace mikoto::material {
             }
         } };
         relativize( relativize, root["Material"] );
+        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -1235,6 +1159,7 @@ namespace mikoto::material {
             }
         } };
         resolve( resolve, root["Material"] );
+        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<SurfaceMaterial>::New( root["Name"].as<std::string>( "Material" ).c_str() ) };
@@ -1246,7 +1171,6 @@ namespace mikoto::material {
 
         // Publish the validated identity and shading models as one material revision.
         mGraph = eastl::move( value->mGraph );
-        mAppliedGraphProperties.clear();
         mName = eastl::move( value->mName );
         mColorGradient = value->mColorGradient;
         mShadingModel = eastl::move( value->mShadingModel );
@@ -1297,11 +1221,11 @@ namespace mikoto::material {
         mSamplers = eastl::move( value->mSamplers );
     }
 
-    auto SurfaceMaterial::GetGraph() -> MaterialGraph * {
+    auto SurfaceMaterial::GetGraph() -> graph::MaterialGraphState * {
         return &mGraph;
     }
 
-    auto SurfaceMaterial::GetGraph() const -> const MaterialGraph * {
+    auto SurfaceMaterial::GetGraph() const -> const graph::MaterialGraphState * {
         return &mGraph;
     }
 
@@ -1512,7 +1436,7 @@ namespace mikoto::material {
             node["Textures"].push_back( texture );
         }
 
-        if ( includeGraph && !GetGraph()->GetNodes().empty() ) {
+        if ( includeGraph && GetGraph()->IsAuthored() ) {
 
             node["Graph"] = GetGraph()->Serialize();
         }

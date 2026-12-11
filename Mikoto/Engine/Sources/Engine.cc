@@ -16,7 +16,6 @@
 #include <Platform/Windows/Windows.hh>
 
 #if MIKOTO_MODULE_ANIMATION
-#include <Animation/AnimationSystem.hh>
 #endif
 
 #if MIKOTO_MODULE_ASSETS
@@ -59,6 +58,10 @@
 
 #if MIKOTO_MODULE_RENDERER
 #include <Renderer/Core/RenderSystem.hh>
+#endif
+
+#if MIKOTO_MODULE_SHADERS
+#include <Shaders/ShaderCompiler.hh>
 #endif
 
 
@@ -201,8 +204,15 @@ namespace mikoto::engine {
                 PushService<physics::PhysicSystem>( false, physics::PhysicServiceCreateInfo{} );
 #endif
 
-#if MIKOTO_MODULE_ANIMATION
-                PushService<animation::AnimationSystem>( false, animation::AnimationSystemCreateInfo{} );
+#if MIKOTO_MODULE_SHADERS
+                // Slang lives in the application, not the renderer: the renderer's shader
+                // library compiles through this service.
+                PushService<shaders::ShaderCompiler>( false, shaders::ShaderCompilerDescription{
+#if MIKOTO_ENABLE_NRD
+                    .mSearchPaths = { MIKOTO_NRD_SHADER_INCLUDE_DIR },
+                    .mMacros = { { "MKT_NRD_AVAILABLE" } },
+#endif
+                } );
 #endif
 
 #if MIKOTO_MODULE_RENDERER

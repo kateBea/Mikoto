@@ -32,7 +32,7 @@
 
 #include <Panels/CompilerStatusPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 
 namespace mikoto::editor {

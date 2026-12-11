@@ -454,7 +454,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetMax32BitValuesCount() const -> core::u32;
         MKT_NODISCARD auto GetBindingRootIndex( core::u32 layoutIndex, bool sampler ) const -> core::u32;
 
-        MKT_NODISCARD auto GetDescription() const -> const renderer::rhi::PipelineLayoutCreateDescription&;
+        MKT_NODISCARD auto GetDescription() const -> const renderer::rhi::PipelineLayoutCreateDescription& override;
 
         operator ID3D12RootSignature*() const;
 
@@ -824,6 +824,12 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto CreateBuffer( const rhi::BufferCreateDescription& description ) -> rhi::BufferHandle override;
         MKT_NODISCARD auto CreateVideoDecoder( const rhi::VideoDecoderDescription& description ) -> rhi::VideoDecoderHandle override;
+
+        MKT_NODISCARD auto CreateMemoryBlock( const rhi::GpuMemoryBlockDescription& description ) -> rhi::GpuMemoryBlockHandle override;
+        MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription& description,
+            rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
+        MKT_NODISCARD auto SupportsPlacedResources() const -> bool override;
+        MKT_NODISCARD auto GetMemoryRequirements( const rhi::TextureCreateDescription& description ) const -> rhi::GpuMemoryRequirements override;
 
         MKT_NODISCARD auto CreateSampler( const rhi::SamplerCreateDescription& description ) -> rhi::SamplerHandle override;
 

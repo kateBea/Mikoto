@@ -1,38 +1,50 @@
 // PBRT-derived portions: Copyright (c) 1998-2020 Matt Pharr, Wenzel Jakob,
 // and Greg Humphreys. SPDX-License-Identifier: Apache-2.0
 
-// Dielectric and conductor Fresnel/refraction evaluation. Transmission sampling preserves the
-// selected interface orientation, index-of-refraction ratio and lobe probability.
+// Interfaces between media: exact dielectric and conductor Fresnel, Snell
+// refraction, and the rough dielectric BSDF (reflection + transmission). Sampling
+// keeps the interface orientation, the index ratio and the lobe probabilities
+// identical to evaluation.
+//
+// Ref: https://pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission
+// https://pbr-book.org/4ed/Reflection_Models/Dielectric_BSDF
+// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/bxdfs.cpp
 
 #pragma once
 
-// Exact dielectric Fresnel, Snell refraction and rough transmission Jacobians.
-// https://pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission
-// https://pbr-book.org/4ed/Reflection_Models/Dielectric_BSDF
-// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/bxdfs.cpp
-// Evaluate reflection at an interface between two refractive indices. Total internal reflection
-// returns unit reflectance.
+// Unpolarized dielectric Fresnel reflectance for relative index eta = n_t / n_i.
+// A negative cosine means the ray arrives from inside, so eta is inverted:
+//
+//   sin^2 t = sin^2 i / eta^2            (Snell; >= 1 is total internal reflection)
+//   r_par   = ( eta cos i - cos t ) / ( eta cos i + cos t )
+//   r_perp  = ( cos i - eta cos t ) / ( cos i + eta cos t )
+//   F       = ( r_par^2 + r_perp^2 ) / 2
 float FresnelDielectric( float cosine, float eta ) {
     cosine = clamp( cosine, -1.0, 1.0 );
     if ( cosine < 0 ) {
         eta = 1.0 / eta;
         cosine = -cosine;
     }
+
     float sine2 = max( 0.0, 1.0 - cosine * cosine ) / ( eta * eta );
     if ( sine2 >= 1.0 ) {
         return 1.0;
     }
+
     float transmitted = sqrt( 1.0 - sine2 );
     float parallel = ( eta * cosine - transmitted ) / ( eta * cosine + transmitted );
     float perpendicular = ( cosine - eta * transmitted ) / ( cosine + eta * transmitted );
     return 0.5 * ( parallel * parallel + perpendicular * perpendicular );
 }
 
-// Complex-IOR Fresnel, evaluated per RGB channel. This is not a spectral conversion.
-// https://pbr-book.org/4ed/Reflection_Models/Conductor_BRDF
-// https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/scattering.h
-// Evaluate wavelength-dependent metal reflectance from complex optical constants. Conductors
-// reflect without a transmitted dielectric lobe.
+// Conductor Fresnel for a complex index eta + i k, per RGB channel (no spectral
+// conversion). With a^2 + b^2 = sqrt( ( eta^2 - k^2 - sin^2 )^2 + 4 eta^2 k^2 ):
+//
+//   R_s = ( a^2 + b^2 + cos^2 - 2 a cos ) / ( a^2 + b^2 + cos^2 + 2 a cos )
+//   R_p = R_s ( cos^2 ( a^2 + b^2 ) + sin^4 - 2 a cos sin^2 ) / ( cos^2 ( a^2 + b^2 ) + sin^4 + 2 a cos sin^2 )
+//   F   = ( R_s + R_p ) / 2
+//
+// Ref: https://pbr-book.org/4ed/Reflection_Models/Conductor_BRDF
 float3 FresnelConductor( float cosine, float3 eta, float3 k ) {
     cosine = saturate( abs( cosine ) );
     float cosine2 = cosine * cosine;
@@ -51,8 +63,9 @@ float3 FresnelConductor( float cosine, float3 eta, float3 k ) {
     return 0.5 * ( rs + rp );
 }
 
-// Construct the transmitted direction using Snell law and detect total internal reflection. The
-// caller supplies the correctly oriented interface normal and index ratio.
+// Snell refraction of the view direction about the oriented normal:
+//   t = -v / eta + ( cos i / eta - cos t ) n,   cos t = sqrt( 1 - sin^2 i / eta^2 )
+// Returns false on total internal reflection.
 bool RefractSnell( float3 view, float3 normal, float eta, out float3 direction ) {
     float cosine = dot( normal, view );
     float sine2 = max( 0.0, 1.0 - cosine * cosine ) / ( eta * eta );
@@ -64,8 +77,10 @@ bool RefractSnell( float3 view, float3 normal, float eta, out float3 direction )
     return true;
 }
 
-// KHR_materials_specular weights reflection, not Snell's refraction angle.
-// Keep total internal reflection physical when no transmitted direction exists.
+// Reflectance of a dielectric material: exact Fresnel (unit under total internal
+// reflection), replaced by the KHR_materials_specular Fresnel when the material
+// overrides it (that extension weights reflection, not the refraction angle),
+// then blended towards the thin-film Fresnel by the iridescence factor.
 float3 GetDielectricReflection( Surface surface, float cosine, float eta ) {
     float exact = FresnelDielectric( cosine, eta );
     if ( exact >= 1.0 ) {
@@ -83,15 +98,28 @@ float3 GetDielectricReflection( Surface surface, float cosine, float eta ) {
     return fresnel;
 }
 
+// Exit lobe of a subsurface path (PBRT NormalizedFresnelBxDF, radiance mode):
+//
+//   f = ( 1 - F( cos ) ) eta^2 / ( pi ( 1 - 2 FM1( 1/eta ) ) )
+//
+// where FM1 is the first Fresnel moment, fitted as a 5th-degree polynomial in 1/eta.
+// Ref: https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/bxdfs.h
 float EvaluateNormalizedFresnelBSSRDF( float eta, float cosine ) {
-    // PBRT NormalizedFresnelBxDF, including its radiance-mode eta^2 factor.
-    // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/bxdfs.h
     float inverse = 1.0 / eta;
     float moment = 0.45966 + inverse * ( -1.73965 + inverse * ( 3.37668 +
         inverse * ( -3.904945 + inverse * ( 2.49277 - 0.68441 * inverse ) ) ) );
     return ( 1.0 - FresnelDielectric( cosine, eta ) ) * eta * eta / ( PI * ( 1.0 - 2.0 * moment ) );
 }
 
+// Rough dielectric BSDF (Walter et al. 2007). Reflection uses h = normalize( v + l );
+// transmission uses the generalized half vector h = normalize( v + eta l ):
+//
+//   f_r = F D G2 / ( 4 |n.v| |n.l| )
+//   f_t = ( 1 - F ) D G2 |l.h| |v.h| / ( |n.l| |n.v| ( l.h + v.h / eta )^2 ) / eta^2
+//
+// The pdf is the VNDF density times the lobe probability times the Jacobian of
+// h -> l: 1 / ( 4 v.h ) for reflection, |l.h| / ( l.h + v.h / eta )^2 for transmission.
+// Ref: https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.pdf
 float3 EvaluateDielectric( Surface surface, float3 view, float3 light, out float pdf ) {
     pdf = 0.0;
     if ( surface.mIsThinWalled || surface.mRoughness <= kSmoothInterfaceRoughness || surface.mIOR == 1.0 ) {
@@ -100,12 +128,15 @@ float3 EvaluateDielectric( Surface surface, float3 view, float3 light, out float
 
     float nDotV = dot( surface.mNormal, view );
     float nDotL = dot( surface.mNormal, light );
+
     // Reject paths that go through the wrong side of the geometric surface.
     bool isReflectionEvent = nDotL > 0.0;
     if ( nDotV <= 0.0 || nDotL == 0.0 || ( dot( surface.mGeometricNormal, light ) > 0.0 ) != isReflectionEvent ) {
         return float3( 0 );
     }
+
     float eta = surface.mIsFrontFace ? surface.mIOR : 1.0 / surface.mIOR;
+
     // Reflection and transmission use different microfacet half-vectors.
     float3 halfVector = view + light * ( isReflectionEvent ? 1.0 : eta );
     if ( dot( halfVector, halfVector ) < 1e-20 ) {
@@ -148,8 +179,11 @@ float3 EvaluateDielectric( Surface surface, float3 view, float3 light, out float
     return float3( value / ( eta * eta ) );
 }
 
-// Choose reflection or transmission according to the dielectric lobe probabilities. Refraction
-// carries the eta/throughput correction expected by the integrator.
+// Chooses reflection with probability R / ( R + T ), R = max( F ), T = ( 1 - R ) transmission,
+// using the same scalar probabilities as EvaluateDielectric. Smooth interfaces
+// return delta lobes; transmitted radiance is divided by eta^2 (radiance compresses
+// entering a denser medium). Thin walls sum the sheet's internal reflections,
+// R' = 2R / ( 1 + R ), and transmit straight through.
 BSDFSample SampleDielectric( Surface surface, float3 view, float choose, float2 sample ) {
     BSDFSample result = ( BSDFSample )0;
     float eta = surface.mIsFrontFace || surface.mIsThinWalled ? surface.mIOR : 1.0 / surface.mIOR;

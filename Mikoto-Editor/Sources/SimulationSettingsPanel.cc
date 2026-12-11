@@ -23,7 +23,7 @@
 
 #include <Panels/SimulationSettingsPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::physics;

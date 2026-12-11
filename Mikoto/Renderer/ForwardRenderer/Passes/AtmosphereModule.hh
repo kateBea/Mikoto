@@ -116,7 +116,7 @@ namespace mikoto::renderer {
         auto RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void;
         auto RegisterCompositePass( FrameGraph& graph, core::u32 stage ) -> void;
 
-        auto Draw( CommandContext& ctx, core::Blackboard& blackboard, core::u32 stage, core::u32 face = 0 ) -> void;
+        auto Draw( RasterContext& ctx, core::Blackboard& blackboard, core::u32 stage, core::u32 face = 0 ) -> void;
 
     private:
         AtmosphereData mData{};

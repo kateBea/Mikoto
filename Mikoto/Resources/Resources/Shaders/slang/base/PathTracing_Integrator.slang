@@ -12,22 +12,33 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Iterate surface and medium scattering while accumulating emitted and sampled direct radiance.
-// Throughput, path PDFs and termination decisions carry energy between bounces.
+// Unidirectional path tracing (PBRT PathIntegrator::Li, RGB, hardware TraceRay).
+// Each bounce adds emission (MIS-weighted against the previous vertex's light
+// sampling) and one next-event estimate, then continues along a BSDF or phase
+// sample:
+//
+//   L += beta ( w_bsdf L_e + L_d ),   beta *= f |cos| / pdf
+//
+// Ref: https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
 
 #pragma once
 
-// Iterative PBRT-style light transport using the hardware hit stages.
-// Preserve the existing atmospheric segment quadrature budget.
+#include "PathTracing_Bssrdf.slang"
+
+// Quadrature steps for the atmosphere along each path segment.
 static const uint kPathAtmosphereIntegrationSteps = 16u;
 
-// Choose the visible camera background independently from indirect environment lighting. A
-// scene can use a flat/hidden background while retaining environment illumination.
+// What a camera ray sees when it misses: hidden, the environment, or the
+// environment blurred over a cone of half-angle a (a = roughness-like width in
+// prefilter mode, otherwise a cubemap-mip footprint). Cone directions are sampled
+// with cos theta uniform in [ cos a, 1 ], so accumulation averages the blur.
+// Indirect lighting always uses the unblurred environment.
 float3 EvaluateCameraBackground( float3 direction, inout uint random ) {
     float3 isPrimaryBackgroundMiss = GetViewEffects().mBackground.xyz;
     if ( isPrimaryBackgroundMiss.z != 0.0 ) {
         return float3( 0.0 );
     }
+
     if ( isPrimaryBackgroundMiss.x > 0.0 ) {
         // Filter radiance directions only after a camera miss: silhouettes and
         // secondary-ray illumination must not inherit this artistic blur.
@@ -40,37 +51,38 @@ float3 EvaluateCameraBackground( float3 direction, inout uint random ) {
         float cosine = lerp( 1.0, cos( angle ), SamplePCG1D( random ) );
         direction = Hemisphere( direction, cosine, SamplePCG1D( random ) * 2.0 * PI );
     }
+
     return EvaluateEnvironmentRadiance( direction, true );
 }
 
-// PBRT's PathIntegrator::Li, adapted to RGB and hardware TraceRay intersections.
-// Keep the preceding vertex's sampling context for BOTH emitter hits and sky misses.
-// https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
-#include "PathTracing_Bssrdf.slang"
-
-// Apply Russian roulette after the initial bounces. Surviving paths divide throughput by their
-// survival probability; eta scaling avoids prematurely killing refracted paths.
+// Russian roulette after kPathRouletteStartDepth bounces: survive with
+// q = max( beta * etaScale ) and divide beta by q, which keeps the estimator
+// unbiased. etaScale undoes the eta^2 radiance scaling of refractions so paths
+// inside glass are not killed early.
 bool ApplyRussianRoulette( inout float3 throughput, float etaScale, uint depth, inout uint random ) {
     float survive = MaxComponent( throughput * etaScale );
     if ( survive <= 0.0 ) {
         return false;
     }
+
     if ( depth > kPathRouletteStartDepth && survive < 1.0 ) {
         if ( SamplePCG1D( random ) >= survive ) {
             return false;
         }
         throughput /= survive;
     }
+
     return true;
 }
 
-// Advance through surface hits and medium events until termination. The first-event distance is
-// exported alongside radiance for denoiser hit-distance guides.
-// Organization reference: NVIDIA's pathTrace/pathTraceOneBounce split.
-// https://github.com/nvpro-samples/vk_gltf_renderer/blob/8c0ef8357b19acd05f5ae988a6c9cb912f39909b/shaders/gltf_pathtrace.slang#L693
-// Mikoto keeps one inlinable transport loop: factoring the large Surface into
-// repeated call paths previously inflated the shader and failed pipeline creation.
-// The stages below preserve PBRT's estimator, RNG order and bounce accounting.
+// The transport loop. The previous vertex's sampling context is kept for both
+// emitter hits and sky misses, so their MIS weights use the pdf that generated
+// the ray. Also returns the first-hit distance as the denoiser's hit-distance guide.
+//
+// One inlinable loop on purpose: splitting it per bounce (as NVIDIA's
+// pathTrace / pathTraceOneBounce does) duplicated the large Surface and broke
+// pipeline creation. RNG order and bounce accounting follow PBRT.
+// Ref: https://github.com/nvpro-samples/vk_gltf_renderer/blob/8c0ef8357b19acd05f5ae988a6c9cb912f39909b/shaders/gltf_pathtrace.slang#L693
 float3 TracePathWithHitDistance(
     float3 origin, float3 direction, inout uint random, uint maxDepth,
     bool isCameraPath, PreviousVertex previous, out float firstHitDistance ) {
@@ -285,8 +297,10 @@ float3 TracePath(
     return TracePathWithHitDistance( origin, direction, random, maxDepth, isCameraPath, previous, unused );
 }
 
-// Start an indirect-only transport estimate from an already evaluated surface. Light sampling
-// and BSDF continuation share the requested lobe selection.
+// Hybrid GI/reflections from a raster surface: indirect transport only (raster
+// already shades punctual direct light). Emitters and sky are light-sampled with
+// the requested lobes and the first BSDF pdf is handed to the transport loop so
+// its MIS weights stay exact.
 float3 TraceIndirectLighting( Surface surface, float3 view, inout uint random, uint lobes, uint maxDepth ) {
     // Raster already supplies punctual direct lighting. Sample only emitters/sky
     // here, then hand the exact first-lobe PDF to the shared transport loop.

@@ -76,29 +76,29 @@ namespace mikoto::renderer {
         VolumeMaterialHandle mMaterial{};
     };
 
-    static auto MakeFogParameters( CommandContext &context, Blackboard &blackboard, u32 stage ) -> FogParameters {
+    static auto MakeFogParameters( PassContext &context, Blackboard &blackboard, u32 stage ) -> FogParameters {
         const auto &fog{ blackboard.Get<FogModuleInfo>() };
         const auto &prepass{ blackboard.Get<PrepassModuleInfo>() };
         const auto &shadows{ blackboard.Get<ShadowMapInfo>() };
 
         FogParameters parameters{
-            .mFrame = context.GetDeviceBufferAddress( fog.mFrame ),
-            .mSampler = stage != 1 ? context.PushSampler( fog.mSampler ) : 0,
+            .mFrame = context.GetAddress( fog.mFrame ),
+            .mSampler = stage != 1 ? context.GetSampler( fog.mSampler ) : 0,
             .mStage = stage
         };
 
         if ( stage == 0 ) {
-            parameters.mVolumes = context.GetDeviceBufferAddress( blackboard.Get<VolumeModuleInfo>().mData );
-            parameters.mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
-            parameters.mLights = context.GetDeviceBufferAddress( prepass.mLightsBuffer );
-            parameters.mShadows = context.GetDeviceBufferAddress( shadows.mRecordsBuffer );
-            parameters.mClusters = context.GetDeviceBufferAddress( prepass.mClusterBuffer );
+            parameters.mVolumes = context.GetAddress( blackboard.Get<VolumeModuleInfo>().mData );
+            parameters.mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
+            parameters.mLights = context.GetAddress( prepass.mLightsBuffer );
+            parameters.mShadows = context.GetAddress( shadows.mRecordsBuffer );
+            parameters.mClusters = context.GetAddress( prepass.mClusterBuffer );
 
-            parameters.mLighting = context.PushUAV( fog.mLighting );
-            parameters.mExtinction = context.PushUAV( fog.mExtinction );
-            parameters.mHistory = context.PushSRV( fog.mHistory );
-            parameters.mExtinctionHistory = context.PushSRV( fog.mExtinctionHistory );
-            parameters.mIrradiance = context.PushSRV( blackboard.Get<GeomShadingModuleInfo>().mIrradianceCubeRT );
+            parameters.mLighting = context.GetUAV( fog.mLighting );
+            parameters.mExtinction = context.GetUAV( fog.mExtinction );
+            parameters.mHistory = context.GetSRV( fog.mHistory );
+            parameters.mExtinctionHistory = context.GetSRV( fog.mExtinctionHistory );
+            parameters.mIrradiance = context.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mIrradianceCubeRT );
 
             parameters.mLightCount = prepass.mActiveLightCount;
             parameters.mShadowCount = shadows.mRecordCount;
@@ -107,22 +107,22 @@ namespace mikoto::renderer {
             parameters.mClusterCount = prepass.mClusterCount;
         }
         else if ( stage == 1 ) {
-            parameters.mLighting = context.PushSRV( fog.mLighting );
-            parameters.mExtinction = context.PushSRV( fog.mExtinction );
+            parameters.mLighting = context.GetSRV( fog.mLighting );
+            parameters.mExtinction = context.GetSRV( fog.mExtinction );
 
-            parameters.mRadiance = context.PushUAV( fog.mRadiance );
-            parameters.mTransmittance = context.PushUAV( fog.mTransmittance );
+            parameters.mRadiance = context.GetUAV( fog.mRadiance );
+            parameters.mTransmittance = context.GetUAV( fog.mTransmittance );
         }
         else if ( stage == 2 ) {
-            parameters.mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
-            parameters.mSource = context.PushSRV( fog.mSceneCopy );
-            parameters.mDepth = context.PushSRV( prepass.mPrepassDepthTarget );
+            parameters.mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
+            parameters.mSource = context.GetSRV( fog.mSceneCopy );
+            parameters.mDepth = context.GetSRV( prepass.mPrepassDepthTarget );
 
-            parameters.mRadiance = context.PushSRV( fog.mRadiance );
-            parameters.mTransmittance = context.PushSRV( fog.mTransmittance );
+            parameters.mRadiance = context.GetSRV( fog.mRadiance );
+            parameters.mTransmittance = context.GetSRV( fog.mTransmittance );
         }
         else {
-            parameters.mSource = context.PushSRV( blackboard.Get<GeomShadingModuleInfo>().mColorImage );
+            parameters.mSource = context.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mColorImage );
         }
 
         return parameters;
@@ -241,7 +241,7 @@ namespace mikoto::renderer {
                     continue;
                 }
                 const auto direction{ glm::length( cloud.GetWindDirection() ) > 0 ? glm::normalize( cloud.GetWindDirection() ) : float2{ 0 } };
-                const float2 wind{ direction * cloud.GetWindSpeed() * as<f32>( scene->GetVolumeTime() ) };
+                const float2 wind{ direction * cloud.GetWindSpeed() * as<f32>( scene->GetTime().mSimulationTime ) };
                 // Bounds and authored grids must move with the same wind as density.
                 world[3] += float4{ wind.x, 0, wind.y, 0 };
                 entries.push_back( { tag.GetGuid(), MakeVolumeRecord( *cloud.GetMaterial(), world, dimensions, world[3].y, cloud.GetDensityMultiplier(), cloud.GetShape() == CloudShape::eSphere, cloud.IsShadowCaster(), cloud.IsShadowReceiver(), float3{ wind.x, 0, wind.y } ), cloud.GetMaterial() } );
@@ -345,20 +345,16 @@ namespace mikoto::renderer {
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
         // Allocate before the upload pass records barriers for the new storage.
-        graph.RegisterPass(
-            "Pass_Volumes_Prepare",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<VolumeModuleInfo>().mData, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "Pass_Volumes_Prepare" )
+            .CopyDestination( graph.GetData<VolumeModuleInfo>().mData )
+            .Executes( [this]( TransferContext &context, Blackboard &b ) {
                 const auto& info{ b.Get<VolumeModuleInfo>() };
                 mGraphPayload.Begin();
                 eastl::vector<material::MaterialGraphBinding> bindings{};
                 for ( const auto& material: mMaterials ) {
                     bindings.push_back( mGraphPayload.Append( context, material->GetGraph()->GetProgram() ) );
                 }
-                const auto oldAddress{ context.GetDeviceBufferAddress( info.mData ) };
+                const auto oldAddress{ context.GetAddress( info.mData ) };
                 const auto address{ mGraphPayload.Prepare( context, info.mData, mData.size() ) };
                 for ( usize index{}; index < bindings.size(); ++index ) {
                     auto& binding{ bindings[index] };
@@ -376,27 +372,23 @@ namespace mikoto::renderer {
                         mUploadDirty = true;
                     }
                     record.mGraph = binding;
-                    record.mGraphOptions.x = context.PushSampler( info.mGraphSampler );
+                    record.mGraphOptions.x = context.GetSampler( info.mGraphSampler );
                     std::memcpy( mData.data() + offset, &record, sizeof( record ) );
                 }
                 mResolvedGraphBindings = eastl::move( bindings );
                 mUploadDirty |= mGraphPayload.HasChanges();
                 mHistoryValid &= !mGraphPayload.HasChanges();
-                if ( oldAddress != context.GetDeviceBufferAddress( info.mData ) ) {
+                if ( oldAddress != context.GetAddress( info.mData ) ) {
                     mPayloadDirty = mUploadDirty = true;
                 }
                 if ( context.EnsureBufferCapacity( b.Get<VolumeModuleInfo>().mData, mData.size() ) ) {
                     mPayloadDirty = mUploadDirty = true;
                 }
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "Pass_Volumes_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<VolumeModuleInfo>().mData, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "Pass_Volumes_Upload" )
+            .CopyDestination( graph.GetData<VolumeModuleInfo>().mData )
+            .Executes( [this]( TransferContext &context, Blackboard &b ) {
                 mGraphPayload.Upload( context, b.Get<VolumeModuleInfo>().mData, mData.size() );
                 if ( !mUploadDirty ) {
                     return;
@@ -404,11 +396,11 @@ namespace mikoto::renderer {
 
                 const auto buffer{ b.Get<VolumeModuleInfo>().mData };
                 const usize bytes{ mPayloadDirty ? mData.size() : 16 + mCount * sizeof( VolumeRecord ) };
-                context.Copy( buffer, 0, mData.data(), bytes );
+                context.Upload( buffer, 0, mData.data(), bytes );
                 mPayloadDirty = false;
 
                 mUploadDirty = false;
-            } );
+            } ) );
     }
 
     auto VolumeModule::RegisterFog( FrameGraph &graph ) -> void {
@@ -443,7 +435,8 @@ namespace mikoto::renderer {
         info.mExtinctionHistory = graph.Create( volume.SetName( "Fog_ExtinctionHistory" ) );
         info.mRadiance = graph.Create( volume.SetName( "Fog_IntegratedRadiance" ) );
         info.mTransmittance = graph.Create( volume.SetName( "Fog_IntegratedTransmittance" ) );
-        info.mSceneCopy = graph.Create( FGTextureDescription{}
+        // Only alive between the scene copy and the composite.
+        info.mSceneCopy = graph.CreateTransient( FGTextureDescription{}
             .SetName( "Fog_SceneCopy" )
             .SetWidth( width )
             .SetHeight( height )
@@ -455,13 +448,9 @@ namespace mikoto::renderer {
             .SetWrap( SamplerWrapMode::eClampToEdge ) );
 
         // Register after allocation so the graph sees the frame's copy-write edge.
-        graph.RegisterPass(
-            "Pass_Fog_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<FogModuleInfo>().mFrame, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "Pass_Fog_Upload" )
+            .CopyDestination( graph.GetData<FogModuleInfo>().mFrame )
+            .Executes( [this]( TransferContext &context, Blackboard &b ) {
                 if ( !mCamera ) {
                     return;
                 }
@@ -469,9 +458,9 @@ namespace mikoto::renderer {
                 auto frame{ mFogFrame };
                 const f32 distance{ glm::max( mCamera->GetFarPlane(), 0.001f ) };
                 frame.mRange = float4{ 0.0f, distance, mFogFrame.mRange.y, mHistoryValid ? 0.9f : 0.0f };
-                frame.mTextures = uint4{ context.PushSRV( fog.mRadiance ), context.PushSRV( fog.mTransmittance ),
-                    context.PushSampler( fog.mSampler ), mCount };
-                context.Copy( fog.mFrame, 0, &frame, sizeof( frame ) );
+                frame.mTextures = uint4{ context.GetSRV( fog.mRadiance ), context.GetSRV( fog.mTransmittance ),
+                    context.GetSampler( fog.mSampler ), mCount };
+                context.Upload( fog.mFrame, 0, &frame, sizeof( frame ) );
 
                 mFogFrame.mPreviousViewProjection = mCamera->GetViewProjection();
                 mFogFrame.mPreviousInverseViewProjection = glm::inverse( mFogFrame.mPreviousViewProjection );
@@ -480,7 +469,7 @@ namespace mikoto::renderer {
                 ++mFogFrame.mFrame.x;
                 mFogFrame.mFrame.y = mCamera->IsOrthographic();
                 mHistoryValid = mCount != 0;
-            } );
+            } ) );
 
         RegisterFogLighting( graph );
         RegisterFogIntegration( graph );
@@ -493,44 +482,46 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "FogLighting_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "Fog_Lighting",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &fog{ b.Get<FogModuleInfo>() };
-                if ( const auto *clouds{ b.TryGet<CloudsModuleInfo>() } ) {
-                    builder.UseResource( clouds->mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds->mModels, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    for ( const auto &volume: clouds->mVolumes ) {
-                        builder.UseResource( volume.mLighting, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
-                }
+        {
+            const auto &fog{ graph.GetData<FogModuleInfo>() };
 
-                builder.UseResource( b.Get<VolumeModuleInfo>().mData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mLightsBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mClusterBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<ShadowMapInfo>().mRecordsBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mIrradianceCubeRT, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fog.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fog.mHistory, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fog.mExtinctionHistory, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fog.mLighting, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( fog.mExtinction, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                for ( const auto map: b.Get<ShadowMapInfo>().mMaps ) {
-                    builder.UseResource( map, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            auto task{ FGTask::Compute( "Fog_Lighting" ) };
+
+            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                task.Reads( clouds->mFrame )
+                    .Reads( clouds->mModels );
+                for ( const auto &volume: clouds->mVolumes ) {
+                    task.Reads( volume.mLighting );
                 }
-            },
-            [this, pipeline]( CommandContext &context, Blackboard &b ) {
+            }
+
+            task.Reads( graph.GetData<VolumeModuleInfo>().mData )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
+                .Reads( graph.GetData<PrepassModuleInfo>().mClusterBuffer )
+                .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
+                .Reads( graph.GetData<GeomShadingModuleInfo>().mIrradianceCubeRT )
+                .Reads( fog.mFrame )
+                .Reads( fog.mHistory )
+                .Reads( fog.mExtinctionHistory )
+                .Writes( fog.mLighting )
+                .Writes( fog.mExtinction );
+
+            for ( const auto map: graph.GetData<ShadowMapInfo>().mMaps ) {
+                task.Reads( map );
+            }
+
+            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &context, Blackboard &b ) {
                 if ( !mCamera || mCount == 0 ) {
                     return;
                 }
-                context.BindPipeline( pipeline );
+                context.Bind( pipeline );
                 auto parameters{ MakeFogParameters( context, b, 0 ) };
                 parameters.mAmbientScale = mAmbientScale;
-                context.PushConstants( parameters );
+                context.SetParameters( parameters );
                 context.Dispatch( ( mFogFrame.mGrid.x + 3 ) / 4, ( mFogFrame.mGrid.y + 3 ) / 4, mFogFrame.mGrid.z / 4 );
-            } );
+            } ) );
+        }
     }
 
     auto VolumeModule::RegisterFogIntegration( FrameGraph &graph ) -> void {
@@ -539,49 +530,30 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "FogIntegrate_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "Fog_Integration",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &fog{ b.Get<FogModuleInfo>() };
-                builder.UseResource( fog.mFrame, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fog.mLighting, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fog.mExtinction, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fog.mRadiance, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( fog.mTransmittance, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &context, Blackboard &b ) {
-                if ( !mCamera || mCount == 0 ) {
-                    return;
-                }
-                context.BindPipeline( pipeline );
-                context.PushConstants( MakeFogParameters( context, b, 1 ) );
-                context.Dispatch( ( mFogFrame.mGrid.x + 7 ) / 8, ( mFogFrame.mGrid.y + 7 ) / 8, 1 );
-            } );
+        {
+            const auto &fog{ graph.GetData<FogModuleInfo>() };
 
-        graph.RegisterPass(
-            "Fog_History",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &fog{ b.Get<FogModuleInfo>() };
-                builder.UseResource( fog.mLighting, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( fog.mExtinction, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( fog.mHistory, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( fog.mExtinctionHistory, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, Blackboard &b ) {
-                if ( !mCamera || mCount == 0 ) {
-                    return;
-                }
-                const auto &fog{ b.Get<FogModuleInfo>() };
-                const TextureSlice slice{
-                    .mWidth = mFogFrame.mGrid.x * mFogFrame.mGrid.w,
-                    .mHeight = mFogFrame.mGrid.y * mFogFrame.mGrid.w,
-                    .mDepth = 1
-                };
-                context.Copy( fog.mLighting, slice, fog.mHistory, slice );
-                context.Copy( fog.mExtinction, slice, fog.mExtinctionHistory, slice );
-            } );
+            graph.AddTask( FGTask::Compute( "Fog_Integration" )
+                .Reads( fog.mFrame )
+                .Reads( fog.mLighting )
+                .Reads( fog.mExtinction )
+                .Writes( fog.mRadiance )
+                .Writes( fog.mTransmittance )
+                .Executes( [this, pipeline]( ComputeContext &context, Blackboard &b ) {
+                    if ( !mCamera || mCount == 0 ) {
+                        return;
+                    }
+                    context.Bind( pipeline );
+                    context.SetParameters( MakeFogParameters( context, b, 1 ) );
+                    context.Dispatch( ( mFogFrame.mGrid.x + 7 ) / 8, ( mFogFrame.mGrid.y + 7 ) / 8, 1 );
+                } ) );
+        }
+
+        // Ping-pong: this frame's froxel lighting becomes next frame's history by
+        // exchanging storage after Fog_Lighting, instead of copying both volumes.
+        const auto &fog{ graph.GetData<FogModuleInfo>() };
+        graph.SwapTexturesAfterPass( "Fog_Lighting", fog.mLighting, fog.mHistory );
+        graph.SwapTexturesAfterPass( "Fog_Lighting", fog.mExtinction, fog.mExtinctionHistory );
     }
 
     auto VolumeModule::RegisterFogComposite( FrameGraph &graph ) -> void {
@@ -595,49 +567,48 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "FogComposite_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.RegisterPass(
-            "Fog_SceneCopy",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<FogModuleInfo>().mSceneCopy, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "Fog_SceneCopy" )
+            .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
+            .CopyDestination( graph.GetData<FogModuleInfo>().mSceneCopy )
+            .Executes( [this]( TransferContext &context, Blackboard &b ) {
                 if ( !mCamera || mCount == 0 ) {
                     return;
                 }
                 const auto [width, height]{ InferDimensions( mResolution ) };
                 const TextureSlice slice{ .mWidth = as<u32>( width ), .mHeight = as<u32>( height ), .mDepth = 1 };
-                context.Copy( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<FogModuleInfo>().mSceneCopy, slice );
-            } );
+                context.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<FogModuleInfo>().mSceneCopy, slice );
+            } ) );
 
-        graph.RegisterPass(
-            "Fog_Composite",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &fog{ b.Get<FogModuleInfo>() };
-                builder.UseResource( fog.mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                for ( const auto texture: { fog.mSceneCopy, fog.mRadiance, fog.mTransmittance } ) {
-                    builder.UseResource( texture, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &context, Blackboard &b ) {
+        {
+            const auto &fog{ graph.GetData<FogModuleInfo>() };
+
+            auto task{ FGTask::Raster( "Fog_Composite" ) };
+
+            task.Reads( fog.mFrame )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget );
+
+            for ( const auto texture: { fog.mSceneCopy, fog.mRadiance, fog.mTransmittance } ) {
+                task.Reads( texture );
+            }
+
+            task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
+
+            graph.AddTask( task.Executes( [this, pipeline]( RasterContext &context, Blackboard &b ) {
                 if ( !mCamera || mCount == 0 ) {
                     return;
                 }
                 const auto [width, height]{ InferDimensions( mResolution ) };
-                context.PushConstants( MakeFogParameters( context, b, 2 ) );
+                context.SetParameters( MakeFogParameters( context, b, 2 ) );
                 context.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( Rect{ as<i32>( width ), as<i32>( height ) } )
                     .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, Color{}, LoadOp::eClear ) );
-                context.SetViewportState( ViewportState{}.AddViewportAndScissorRect( Viewport{ width, height } ) );
-                context.BindPipeline( pipeline );
+                context.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ width, height } ) );
+                context.Bind( pipeline );
                 context.Draw( 3 );
                 context.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto VolumeModule::RegisterFogMultisample( FrameGraph &graph, Multisampling samples ) -> void {
@@ -653,24 +624,23 @@ namespace mikoto::renderer {
             .AddColorFormat( Format::eRGBA16_FLOAT )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "FogComposite_Frag.slang", FGStageType::ePixel ) ) };
-        graph.RegisterPass(
-            "Fog_Multisample",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, Blackboard &b ) {
-                const auto &shading{ b.Get<GeomShadingModuleInfo>() };
-                builder.UseResource( shading.mColorImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( shading.mRasterColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &context, Blackboard &b ) {
-                const auto [width, height]{ InferDimensions( mResolution ) };
-                context.PushConstants( MakeFogParameters( context, b, 3 ) );
-                context.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( Rect{ as<i32>( width ), as<i32>( height ) } )
-                    .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mRasterColorImage, Color{}, LoadOp::eClear ) );
-                context.SetViewportState( ViewportState{}.AddViewportAndScissorRect( Viewport{ width, height } ) );
-                context.BindPipeline( pipeline );
-                context.Draw( 3 );
-                context.EndRender();
-            } );
+        {
+            const auto &shading{ graph.GetData<GeomShadingModuleInfo>() };
+
+            graph.AddTask( FGTask::Raster( "Fog_Multisample" )
+                .Reads( shading.mColorImage )
+                .ColorAttachment( shading.mRasterColorImage )
+                .Executes( [this, pipeline]( RasterContext &context, Blackboard &b ) {
+                    const auto [width, height]{ InferDimensions( mResolution ) };
+                    context.SetParameters( MakeFogParameters( context, b, 3 ) );
+                    context.BeginRender( RenderBeginDescription{}
+                        .SetRenderArea( Rect{ as<i32>( width ), as<i32>( height ) } )
+                        .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mRasterColorImage, Color{}, LoadOp::eClear ) );
+                    context.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ width, height } ) );
+                    context.Bind( pipeline );
+                    context.Draw( 3 );
+                    context.EndRender();
+                } ) );
+        }
     }
 }// namespace mikoto::renderer

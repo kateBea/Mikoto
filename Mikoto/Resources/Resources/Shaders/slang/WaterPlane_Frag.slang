@@ -407,7 +407,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
             float bathymetry = saturate( 1 - max( bedDepth, 0 ) / max( surface.mCoast.x, .01 ) ) * surface.mCoast.y;
             coverage += max( shore, WaterPersistentFoam( surface, input.mRestPosition, bathymetry ) );
         }
-        foam = WickedWaterFoam( saturate( coverage ), input.mRestPosition, surface.mBounds.w, footprint );
+        foam = WaterFoam( saturate( coverage ), input.mRestPosition, surface.mBounds.w, footprint );
     }
     float3 mediumRadiance = 0;
     if ( surface.mArtTextures.x != 0xffffffffu ) {

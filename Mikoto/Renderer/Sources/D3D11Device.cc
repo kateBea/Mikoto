@@ -1106,28 +1106,15 @@ namespace mikoto::renderer::d3d11 {
             return;
         }
 
-        eastl::fixed_vector<ID3D11Buffer *, 8> buffers{};
-        eastl::fixed_vector<UINT, 8> strides{};
-        eastl::fixed_vector<UINT, 8> offsets{};
-
-        buffers.reserve( bindings.size() );
-        strides.reserve( bindings.size() );
-        offsets.reserve( bindings.size() );
-
+        // Each binding goes to its own input slot, as on the other backends.
         for ( const auto &binding: bindings ) {
             RetainResource( binding.mBuffer );
-            ID3D11Buffer *d3dBuffer{ binding.mBuffer->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
-            buffers.push_back( d3dBuffer );
-            strides.push_back( core::as<UINT>( binding.mElementStride ) );
-            offsets.push_back( core::as<UINT>( binding.mOffset ) );
-        }
+            ID3D11Buffer *buffer{ binding.mBuffer->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
+            const auto stride{ core::as<UINT>( binding.mElementStride ) };
+            const auto offset{ core::as<UINT>( binding.mOffset ) };
 
-        mDeviceContextDeferred->IASetVertexBuffers(
-            0,
-            core::as<UINT>( buffers.size() ),
-            buffers.data(),
-            strides.data(),
-            offsets.data() );
+            mDeviceContextDeferred->IASetVertexBuffers( core::as<UINT>( binding.mSlot ), 1, &buffer, &stride, &offset );
+        }
     }
 
     auto CommandList::BindPipelineResources( const renderer::rhi::BindResourcesDescription &desc ) -> void {

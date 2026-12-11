@@ -106,28 +106,14 @@ namespace mikoto::renderer {
             return;
         }
 
-        const asset::ShaderLibraryDescription description{
-            .mDevice = mDevice,
-                .mRootPath{ "Resources/Shaders/slang" }
-        };
-        mShaderLibrary = eastl::make_unique<asset::ShaderLibrary>( description );
-
-        if ( mShaderLibrary ) {
-            mShaderLibrary->Initialize();
-        }
-
-        mFrameGraph = FrameGraph::Create( mDevice, mShaderLibrary.get() );
+        mFrameGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
 
         InitPasses();
     }
 
     auto PhysicsDebugRenderer::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
-
-        if ( mShaderLibrary ) {
-            mShaderLibrary->Shutdown();
-            mShaderLibrary.reset();
-        }
+        mFrameGraph.reset();
     }
 
     auto PhysicsDebugRenderer::Render() -> void {
@@ -346,7 +332,7 @@ namespace mikoto::renderer {
 
     auto PhysicsDebugRendererSimple::InitSimpleDrawPasses() -> void {
         MKT_BEGIN_PROFILER();
-        mGraph = FrameGraph::Create( mDevice, asset::AssetRegistryService::Get()->GetShaderLibrary() );
+        mGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
         mLinesBuffer = mGraph->Create( FGBufferDescription{}
             .SetName( "PhysicsDebug.Lines" )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
@@ -394,81 +380,65 @@ namespace mikoto::renderer {
             .SetName( "PhysicsDebug.TrianglesPipeline" )
             .SetTopology( rhi::PrimitiveTopology::eTriangleList ) );
 
-        mGraph->RegisterPass(
-            "PhysicsDebug.Upload",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mLinesBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( mTrianglesBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        mGraph->AddTask( FGTask::Transfer( "PhysicsDebug.Upload" )
+            .CopyDestination( mLinesBuffer )
+            .CopyDestination( mTrianglesBuffer )
+            .Executes( [this]( TransferContext& context, core::Blackboard& ) {
                 MKT_ASSERT( mLines.size() <= kMaxVerticesLines && mTriangles.size() <= kMaxVerticesTriangles, "Exceeded debug buffer capacity" );
 
                 if ( !mLines.empty() ) {
-                    context.Copy( mLinesBuffer, 0, mLines.data(), MKT_VECTOR_SIZE_BYTES( mLines ) );
+                    context.Upload( mLinesBuffer, 0, mLines.data(), MKT_VECTOR_SIZE_BYTES( mLines ) );
                 }
 
                 if ( !mTriangles.empty() ) {
-                    context.Copy( mTrianglesBuffer, 0, mTriangles.data(), MKT_VECTOR_SIZE_BYTES( mTriangles ) );
+                    context.Upload( mTrianglesBuffer, 0, mTriangles.data(), MKT_VECTOR_SIZE_BYTES( mTriangles ) );
                 }
-            } );
+            } ) );
 
-        mGraph->RegisterPass(
-            "PhysicsDebug.RenderLines",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mLinesBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( mLinesColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( mLinesDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+        mGraph->AddTask( FGTask::Raster( "PhysicsDebug.RenderLines" )
+            .Reads( FGPipelineStage::eVertexShader, mLinesBuffer )
+            .ColorAttachment( mLinesColorTarget )
+            .DepthAttachment( mLinesDepthTarget )
+            .Executes( [this]( RasterContext& context, core::Blackboard& ) {
                 RenderLines( context );
-            } );
-        mGraph->RegisterPass(
-            "PhysicsDebug.RenderTriangles",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mTrianglesBuffer, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( mTrianglesColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( mTrianglesDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& context, core::Blackboard& ) {
+            } ) );
+        mGraph->AddTask( FGTask::Raster( "PhysicsDebug.RenderTriangles" )
+            .Reads( FGPipelineStage::eVertexShader, mTrianglesBuffer )
+            .ColorAttachment( mTrianglesColorTarget )
+            .DepthAttachment( mTrianglesDepthTarget )
+            .Executes( [this]( RasterContext& context, core::Blackboard& ) {
                 RenderTriangles( context );
-            } );
+            } ) );
 
         // The editor samples both previews after this graph has finished.
-        mGraph->RegisterPass(
-            "PhysicsDebug.SampledOutput",
-            FGPassType::eGraphics,
-            [this]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( mLinesColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( mTrianglesColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-            },
-            []( CommandContext&, core::Blackboard& ) {
-            } );
+        mGraph->AddTask( FGTask::Raster( "PhysicsDebug.SampledOutput" )
+            .Reads( mLinesColorTarget )
+            .Reads( mTrianglesColorTarget )
+            .Executes( []( RasterContext&, core::Blackboard& ) {
+            } ) );
         mGraph->Compile();
         mColorImageLines = mGraph->GetTexture( mLinesColorTarget );
         mColorImageTriangles = mGraph->GetTexture( mTrianglesColorTarget );
     }
 
-    auto PhysicsDebugRendererSimple::RenderLines( CommandContext& context ) -> void {
+    auto PhysicsDebugRendererSimple::RenderLines( RasterContext& context ) -> void {
         MKT_BEGIN_PROFILER();
         struct CameraData {
             core::float4x4 mViewProjection{};
             core::u64 mVertices{};
         } params{
             .mViewProjection = mCamera->GetProjection() * mCamera->GetViewMatrix(),
-            .mVertices = context.GetDeviceBufferAddress( mLinesBuffer )
+            .mVertices = context.GetAddress( mLinesBuffer )
         };
-        context.PushConstants( params );
+        context.SetParameters( params );
         // Clear empty previews too, so stale shapes disappear when drawing stops.
         context.BeginRender( RenderBeginDescription{}
             .SetRenderArea( rhi::Rect{ core::as<core::i32>( mRenderWidth ), core::as<core::i32>( mRenderHeight ) } )
             .AddDepthTarget( mLinesDepthTarget )
             .AddRenderTarget( mLinesColorTarget, rhi::kColorBlack ) );
-        context.SetViewportState( rhi::ViewportState{}
+        context.SetViewport( rhi::ViewportState{}
             .AddViewportAndScissorRect( Viewport( mRenderWidth, mRenderHeight ) ) );
-        context.BindPipeline( mPipelineLines );
+        context.Bind( mPipelineLines );
 
         if ( !mLines.empty() ) {
             context.Draw( core::as<core::u32>( mLines.size() ) * 2 );
@@ -483,24 +453,24 @@ namespace mikoto::renderer {
         mTexts.clear();
     }
 
-    auto PhysicsDebugRendererSimple::RenderTriangles( CommandContext& context ) -> void {
+    auto PhysicsDebugRendererSimple::RenderTriangles( RasterContext& context ) -> void {
         MKT_BEGIN_PROFILER();
         struct CameraData {
             core::float4x4 mViewProjection{};
             core::u64 mVertices{};
         } params{
             .mViewProjection = mCamera->GetProjection() * mCamera->GetViewMatrix(),
-            .mVertices = context.GetDeviceBufferAddress( mTrianglesBuffer )
+            .mVertices = context.GetAddress( mTrianglesBuffer )
         };
-        context.PushConstants( params );
+        context.SetParameters( params );
         // Clear empty previews too, so stale shapes disappear when drawing stops.
         context.BeginRender( RenderBeginDescription{}
             .SetRenderArea( rhi::Rect{ core::as<core::i32>( mRenderWidth ), core::as<core::i32>( mRenderHeight ) } )
             .AddDepthTarget( mTrianglesDepthTarget )
             .AddRenderTarget( mTrianglesColorTarget, rhi::kColorBlack ) );
-        context.SetViewportState( rhi::ViewportState{}
+        context.SetViewport( rhi::ViewportState{}
             .AddViewportAndScissorRect( Viewport( mRenderWidth, mRenderHeight ) ) );
-        context.BindPipeline( mPipelineTriangles );
+        context.Bind( mPipelineTriangles );
 
         if ( !mTriangles.empty() ) {
             context.Draw( core::as<core::u32>( mTriangles.size() ) * 3 );

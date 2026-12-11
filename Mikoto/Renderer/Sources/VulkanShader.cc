@@ -18,9 +18,6 @@
 
 #include <shaderc/shaderc.hpp>
 
-#include <slang.h>
-#include <slang-com-ptr.h>
-
 #include <spirv_glsl.hpp>
 
 #if defined( MKT_USE_PACKAGED_SPIRV_REFLECT )
@@ -40,7 +37,6 @@
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanShader.hh>
 #include <Renderer/Rhi/Vulkan/VulkanContext.hh>
@@ -127,28 +123,26 @@ namespace mikoto::renderer::vulkan {
     }
 
     Shader::Shader( const renderer::rhi::ShaderModuleCreateDescription& desc )
-        : mEntryPoint{ desc.mEntryPoint }, mStage{ desc.mType }, mLanguage{ desc.mLanguage }, mModulePath{ desc.mModulePath }, mModuleName{ desc.mModuleName } {
+        : mEntryPoint{ desc.mEntryPoint }, mSourceName{ desc.mSourceName.empty() ? "<memory>" : desc.mSourceName }, mStage{ desc.mType }, mLanguage{ desc.mLanguage } {
         MKT_BEGIN_PROFILER();
-        // Contents are expected to be UTF-8 string, HLSL specifically expected WCHAR cause windows things
-        // I use an string because I do not know for certain client will keep contents alive until the creation of the shader
-        // in the call to Initialize()
+
+        // Copied: the caller's contents only live until CreateShader returns.
+        const auto* bytes{ static_cast<const char*>( desc.mShaderContents ) };
 
         switch ( mLanguage ) {
-            case renderer::rhi::ShaderLanguage::eSlang:
-                mSlangContents = eastl::string{ as<core::cstr>( desc.mShaderContents ), desc.mShaderContentsSize };
-                break;
             case renderer::rhi::ShaderLanguage::eGLSL:
-                mGlslContents = eastl::string{ core::as<const char*>( desc.mShaderContents ), desc.mShaderContentsSize };
+                mGlslSource.assign( bytes, bytes + desc.mShaderContentsSize );
                 break;
-            case renderer::rhi::ShaderLanguage::eSPIRV: {
-                mSpirvContents = eastl::vector<core::u32>{
-                    core::as<const core::u32*>( desc.mShaderContents ),
-                    core::as<const core::u32*>( desc.mShaderContents ) + desc.mShaderContentsSize / MKT_SIZEOF( core::u32 )
-                };
-                break;
-            }
+            case renderer::rhi::ShaderLanguage::eSPIRV:
+                if ( desc.mShaderContentsSize % sizeof( core::u32 ) != 0 ) {
+                    MKT_THROW_INVALID_ARGUMENT( string::Format( "SPIR-V for '{}' is not a whole number of words.", mSourceName ) );
+                }
 
-            default:;
+                mSpirv.resize( desc.mShaderContentsSize / sizeof( core::u32 ) );
+                std::memcpy( mSpirv.data(), bytes, desc.mShaderContentsSize );
+                break;
+            default:
+                MKT_THROW_INVALID_ARGUMENT( string::Format( "Vulkan shaders take SPIR-V or GLSL ('{}').", mSourceName ) );
         }
     }
 
@@ -160,198 +154,53 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Shader::GetNativeHandle( renderer::rhi::ObjectType object ) -> renderer::rhi::Object {
-        MKT_BEGIN_PROFILER();
-
-        if ( object != renderer::rhi::ObjectType::Vk_Shader ) {
-            return renderer::rhi::Object{ nullptr };
-        }
-
-        return renderer::rhi::Object{ mModule };
+        return object == renderer::rhi::ObjectType::Vk_Shader ? renderer::rhi::Object{ mModule } : renderer::rhi::Object{ nullptr };
     }
 
     auto Shader::GetNativeHandle( renderer::rhi::ObjectType object ) const -> renderer::rhi::Object {
-        MKT_BEGIN_PROFILER();
-
-        if ( object != renderer::rhi::ObjectType::Vk_Shader ) {
-            return renderer::rhi::Object{ nullptr };
-        }
-
-        return renderer::rhi::Object( mModule );
+        return object == renderer::rhi::ObjectType::Vk_Shader ? renderer::rhi::Object{ mModule } : renderer::rhi::Object{ nullptr };
     }
 
     auto Shader::GetPipelineInfo() const -> const VkPipelineShaderStageCreateInfo& {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mIsAllocated || mModule == VK_NULL_HANDLE ||
-             mStageCreateInfo.sType != VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO ||
-             mStageCreateInfo.stage == 0 || !mStageCreateInfo.pName || mEntryPoint.empty() ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot use Vulkan shader '{}' in a pipeline: shader initialization did not succeed.", mModulePath ).c_str() );
+        if ( !mIsAllocated || mModule == VK_NULL_HANDLE ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot use Vulkan shader '{}' in a pipeline: its initialization did not succeed.", mSourceName ).c_str() );
         }
 
         return mStageCreateInfo;
     }
 
     auto Shader::GetContents() const -> const void* {
-        MKT_BEGIN_PROFILER();
-        return mSpirvContents.empty() ? nullptr : mSpirvContents.data();
+        return mSpirv.empty() ? nullptr : mSpirv.data();
     }
 
     auto Shader::GetContentsByteSize() const -> core::usize {
-        MKT_BEGIN_PROFILER();
-        return MKT_VECTOR_SIZE_BYTES( mSpirvContents );
+        return MKT_VECTOR_SIZE_BYTES( mSpirv );
     }
 
     auto Shader::Initialize() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        switch ( mLanguage ) {
-            case renderer::rhi::ShaderLanguage::eSlang:
-                CompileForSlang();
-                break;
-            case renderer::rhi::ShaderLanguage::eGLSL:
-                CompileForGlsl();
-                break;
-            case renderer::rhi::ShaderLanguage::eSPIRV:
-                CompileForSpirv();
-                break;
-            default:
-                MKT_ASSERT( false, "Unsupported shader language for Vulkan Shader" );
+        if ( mLanguage == renderer::rhi::ShaderLanguage::eGLSL ) {
+            CompileGlsl();
         }
+
+        CheckStage();
+        CreateModule();
 
         mIsAllocated = mModule != VK_NULL_HANDLE;
 
         if ( !mIsAllocated ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}' failed to initialize (entry point '{}').", mModulePath, mEntryPoint ).c_str() );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}' failed to initialize (entry point '{}').", mSourceName, mEntryPoint ).c_str() );
         }
     }
 
-    auto Shader::CompileForSlang() -> void {
+    auto Shader::CompileGlsl() -> void {
         MKT_BEGIN_PROFILER();
-        {
-            // https://docs.shader-slang.org/en/latest/compilation-api.html
-            auto lease{ RenderSystem::Get()->AcquireSlangSession() };
-            auto* session{ lease.GetSession( mStage ) };
-
-            Slang::ComPtr<slang::IModule> slangModule{};
-            Slang::ComPtr<slang::IBlob> spirv{};
-
-            const eastl::string_view modulePath{ mModulePath };
-            const eastl::string_view moduleName{ mModuleName };
-
-            Slang::ComPtr<slang::IBlob> diagnosticsBlob{};
-
-            if ( !session ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot compile Vulkan shader '{}': Slang session is unavailable.", modulePath ).c_str() );
-            }
-            // Compile the supplied contents when present; otherwise let Slang read
-            // the path. Do not retry a failed compilation in the same session.
-            if ( !mSlangContents.empty() ) {
-                slangModule = session->loadModuleFromSourceString( moduleName.data(), modulePath.data(), mSlangContents.c_str(), diagnosticsBlob.writeRef() );
-            }
-            else {
-                slangModule = session->loadModuleFromSource( moduleName.data(), modulePath.data(), nullptr, diagnosticsBlob.writeRef() );
-            }
-
-            if ( !slangModule ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}', loading Slang module:\n{}", modulePath,
-                    diagnosticsBlob ? static_cast<const char*>( diagnosticsBlob->getBufferPointer() ) : "Slang returned no diagnostics." ).c_str() );
-            }
-
-            // Compose and link the requested entry point before code generation.
-            // https://docs.shader-slang.org/en/latest/compilation-api.html
-            Slang::ComPtr<slang::IEntryPoint> entry{};
-            Slang::ComPtr<slang::IComponentType> program{};
-            Slang::ComPtr<slang::IComponentType> linked{};
-            if ( !SLANG_SUCCEEDED( slangModule->findEntryPointByName( mEntryPoint.c_str(), entry.writeRef() ) ) ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}': cannot find entry point '{}'.", modulePath, mEntryPoint ).c_str() );
-            }
-
-            slang::IComponentType* components[]{ slangModule, entry };
-            if ( !SLANG_SUCCEEDED( session->createCompositeComponentType( components, 2, program.writeRef(), diagnosticsBlob.writeRef() ) ) ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}', composing program:\n{}", modulePath,
-                    diagnosticsBlob ? static_cast<const char*>( diagnosticsBlob->getBufferPointer() ) : "Slang returned no diagnostics." ).c_str() );
-            }
-            
-            if ( !SLANG_SUCCEEDED( program->link( linked.writeRef(), diagnosticsBlob.writeRef() ) ) ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan shader '{}', linking program:\n{}", modulePath,
-                    diagnosticsBlob ? static_cast<const char*>( diagnosticsBlob->getBufferPointer() ) : "Slang returned no diagnostics." ).c_str() );
-            }
-            
-            const auto compileResult{ linked->getEntryPointCode( 0, 0, spirv.writeRef(), diagnosticsBlob.writeRef() ) };
-            if ( !SLANG_SUCCEEDED( compileResult ) || !spirv ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot emit SPIR-V shader bytecode." );
-            }
-
-            mSpirvContents.resize( spirv->getBufferSize() / sizeof( u32 ) );
-            std::memcpy( mSpirvContents.data(), spirv->getBufferPointer(), spirv->getBufferSize() );
-        }
-
-        const auto* src{ mSpirvContents.data() };
-        const auto size{ MKT_VECTOR_SIZE_BYTES( mSpirvContents ) };
-
-#if MIKOTO_DEBUG
-        // Check client specified correctly the stage
-        SpvReflectShaderModule module{};
-        SpvReflectResult result{ spvReflectCreateShaderModule( size, src, &module ) };
-
-        if ( result == SPV_REFLECT_RESULT_SUCCESS ) {
-            const auto* reflectedEntry{ spvReflectGetEntryPoint( &module, mEntryPoint.c_str() ) };
-            const auto stage{ reflectedEntry ? reflectedEntry->shader_stage : module.shader_stage };
-            VkShaderStageFlagBits moduleStage{ core::as<VkShaderStageFlagBits>( stage ) };
-
-            if ( GetShaderModuleStage( mStage ) != moduleStage ) {
-                mStage = GetShaderModuleStage( moduleStage );
-                MKT_CORE_LOGGER_WARN( "Specified wrong stage for shader {}. Changed to right type.", mModulePath.c_str() );
-            }
-
-            spvReflectDestroyShaderModule( &module );
-        }
-#endif
-
-        VkShaderModuleCreateInfo moduleCreateInfo{ initializers::ShaderModuleCreateInfo() };
-        moduleCreateInfo.codeSize = size;
-        moduleCreateInfo.pCode = src;
-
-        MKT_VK_CHECK( vkCreateShaderModule(
-            core::checked_cast<Device*>( mDevice )->GetDevice(),
-            MKT_ADDRESSOF( moduleCreateInfo ),
-            nullptr,
-            MKT_ADDRESSOF( mModule ) ) );
-
-        mStageCreateInfo = initializers::PipelineShaderStageCreateInfo();
-        mStageCreateInfo.stage = GetShaderModuleStage( mStage );
-        mStageCreateInfo.module = mModule;
-        mStageCreateInfo.pName = mEntryPoint.c_str();
-        mStageCreateInfo.flags = 0;
-        mStageCreateInfo.pNext = nullptr;
-        mStageCreateInfo.pSpecializationInfo = nullptr;
-
-#if !defined( NDEBUG )
-        // For debug purposes I store as GLSL
-        mShaderCode = GetGlslFromSpirv( mSpirvContents.data(), mSpirvContents.size(), mModulePath.c_str() );
-#endif
-
-        // Cleanup
-        mSlangContents.clear();
-        mSlangContents.shrink_to_fit();
-
-        mModuleName.clear();
-        mModuleName.shrink_to_fit();
-    }
-
-    auto Shader::CompileForGlsl() -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mGlslContents.empty() ) {
-            MKT_CORE_LOGGER_ERROR( "Cannot compile GLSL shader '{}': source is empty.", mModulePath.c_str() );
-            return;
-        }
 
         shaderc_shader_kind shaderKind{};
 
-        if ( !GetShaderCShaderKind( mStage, shaderKind ) ) {
-            MKT_CORE_LOGGER_ERROR( "Cannot compile GLSL shader '{}': unsupported shader stage.", mModulePath.c_str() );
-            return;
+        if ( mGlslSource.empty() || !GetShaderCShaderKind( mStage, shaderKind ) ) {
+            MKT_THROW_INVALID_ARGUMENT( string::Format( "Cannot compile GLSL shader '{}': empty source or unsupported stage.", mSourceName ) );
         }
 
         shaderc::Compiler compiler{};
@@ -367,99 +216,47 @@ namespace mikoto::renderer::vulkan {
         options.SetOptimizationLevel( shaderc_optimization_level_performance );
 #endif
 
-        const core::cstr sourceName{ mModulePath.empty() ? "<memory>" : mModulePath.c_str() };
-        const auto compilationResult{ compiler.CompileGlslToSpv(
-            mGlslContents.data(),
-            mGlslContents.size(),
-            shaderKind,
-            sourceName,
-            mEntryPoint.c_str(),
-            options ) };
+        const auto result{ compiler.CompileGlslToSpv( mGlslSource.data(), mGlslSource.size(), shaderKind, mSourceName.c_str(), mEntryPoint.c_str(), options ) };
 
-        if ( compilationResult.GetCompilationStatus() != shaderc_compilation_status_success ) {
-            MKT_CORE_LOGGER_ERROR(
-                "GLSL compilation failed for '{}':\n{}",
-                sourceName,
-                compilationResult.GetErrorMessage() );
-            return;
+        if ( result.GetCompilationStatus() != shaderc_compilation_status_success || result.cbegin() == result.cend() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "GLSL compilation failed for '{}':\n{}", mSourceName, result.GetErrorMessage() ) );
         }
 
-        mSpirvContents = eastl::vector<core::u32>{ compilationResult.cbegin(), compilationResult.cend() };
-
-        if ( mSpirvContents.empty() ) {
-            MKT_CORE_LOGGER_ERROR( "GLSL compilation produced no SPIR-V for '{}'.", sourceName );
-            return;
-        }
-
-#if MIKOTO_DEBUG
-        // Check client specified correctly the stage.
-        SpvReflectShaderModule reflectionModule{};
-        const SpvReflectResult reflectionResult{
-            spvReflectCreateShaderModule( MKT_VECTOR_SIZE_BYTES( mSpirvContents ), mSpirvContents.data(), &reflectionModule )
-        };
-
-        if ( reflectionResult == SPV_REFLECT_RESULT_SUCCESS ) {
-            const VkShaderStageFlagBits moduleStage{ core::as<VkShaderStageFlagBits>( reflectionModule.shader_stage ) };
-
-            if ( GetShaderModuleStage( mStage ) != moduleStage ) {
-                mStage = GetShaderModuleStage( moduleStage );
-                MKT_CORE_LOGGER_WARN( "Specified wrong stage for shader {}. Changed to right type.", sourceName );
-            }
-
-            spvReflectDestroyShaderModule( &reflectionModule );
-        }
-#endif
-
-        VkShaderModuleCreateInfo moduleCreateInfo{ initializers::ShaderModuleCreateInfo() };
-        moduleCreateInfo.codeSize = MKT_VECTOR_SIZE_BYTES( mSpirvContents );
-        moduleCreateInfo.pCode = mSpirvContents.data();
-
-        MKT_VK_CHECK( vkCreateShaderModule(
-            core::checked_cast<Device*>( mDevice )->GetDevice(),
-            MKT_ADDRESSOF( moduleCreateInfo ),
-            nullptr,
-            MKT_ADDRESSOF( mModule ) ) );
-
-        mStageCreateInfo = initializers::PipelineShaderStageCreateInfo();
-        mStageCreateInfo.stage = GetShaderModuleStage( mStage );
-        mStageCreateInfo.module = mModule;
-        mStageCreateInfo.pName = mEntryPoint.c_str();
-        mStageCreateInfo.flags = 0;
-        mStageCreateInfo.pNext = nullptr;
-        mStageCreateInfo.pSpecializationInfo = nullptr;
+        mSpirv.assign( result.cbegin(), result.cend() );
 
 #if !defined( NDEBUG )
-        mShaderCode = mGlslContents;
+        mShaderCode = mGlslSource;
 #endif
 
-        mGlslContents.clear();
-        mGlslContents.shrink_to_fit();
+        mGlslSource.clear();
+        mGlslSource.shrink_to_fit();
     }
 
-    auto Shader::CompileForSpirv() -> void {
-        MKT_BEGIN_PROFILER();
+    auto Shader::CheckStage() -> void {
 #if MIKOTO_DEBUG
-        // Check client specified correctly the stage
+        // Trust the module over the caller: reflect its stage and correct a mismatch.
         SpvReflectShaderModule module{};
-        SpvReflectResult result{ spvReflectCreateShaderModule( MKT_VECTOR_SIZE_BYTES( mSpirvContents ), mSpirvContents.data(), &module ) };
 
-        if ( result == SPV_REFLECT_RESULT_SUCCESS ) {
-            const auto* reflectedEntry{ spvReflectGetEntryPoint( &module, mEntryPoint.c_str() ) };
-            const auto stage{ reflectedEntry ? reflectedEntry->shader_stage : module.shader_stage };
-            VkShaderStageFlagBits moduleStage{ core::as<VkShaderStageFlagBits>( stage ) };
+        if ( spvReflectCreateShaderModule( MKT_VECTOR_SIZE_BYTES( mSpirv ), mSpirv.data(), &module ) == SPV_REFLECT_RESULT_SUCCESS ) {
+            const auto* entry{ spvReflectGetEntryPoint( &module, mEntryPoint.c_str() ) };
+            const auto stage{ core::as<VkShaderStageFlagBits>( entry ? entry->shader_stage : module.shader_stage ) };
 
-            if ( GetShaderModuleStage( mStage ) != moduleStage ) {
-                mStage = GetShaderModuleStage( moduleStage );
-                MKT_CORE_LOGGER_WARN( "Specified wrong stage for shader {}. Changed to right type.", mModulePath.c_str() );
+            if ( GetShaderModuleStage( mStage ) != stage ) {
+                mStage = GetShaderModuleStage( stage );
+                MKT_CORE_LOGGER_WARN( "Specified wrong stage for shader {}. Changed to right type.", mSourceName.c_str() );
             }
 
             spvReflectDestroyShaderModule( &module );
         }
 #endif
+    }
+
+    auto Shader::CreateModule() -> void {
+        MKT_BEGIN_PROFILER();
 
         VkShaderModuleCreateInfo moduleCreateInfo{ initializers::ShaderModuleCreateInfo() };
-        moduleCreateInfo.codeSize = MKT_VECTOR_SIZE_BYTES( mSpirvContents );
-        moduleCreateInfo.pCode = core::as<core::u32*>( mSpirvContents.data() );
+        moduleCreateInfo.codeSize = MKT_VECTOR_SIZE_BYTES( mSpirv );
+        moduleCreateInfo.pCode = mSpirv.data();
 
         MKT_VK_CHECK( vkCreateShaderModule(
             core::checked_cast<Device*>( mDevice )->GetDevice(),
@@ -471,13 +268,11 @@ namespace mikoto::renderer::vulkan {
         mStageCreateInfo.stage = GetShaderModuleStage( mStage );
         mStageCreateInfo.module = mModule;
         mStageCreateInfo.pName = mEntryPoint.c_str();
-        mStageCreateInfo.flags = 0;
-        mStageCreateInfo.pNext = nullptr;
-        mStageCreateInfo.pSpecializationInfo = nullptr;
 
 #if !defined( NDEBUG )
-        // For debug purposes I store as GLSL
-        mShaderCode = GetGlslFromSpirv( mSpirvContents.data(), mSpirvContents.size(), mModulePath.c_str() );
+        if ( mShaderCode.empty() ) {
+            mShaderCode = GetGlslFromSpirv( mSpirv.data(), mSpirv.size(), mSourceName.c_str() );
+        }
 #endif
     }
 

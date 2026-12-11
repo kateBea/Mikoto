@@ -53,8 +53,33 @@ namespace mikoto::scene {
         core::f32 mBladeRotation{};      // Degrees.
     };
 
+    /** What a camera shows behind the scene. */
+    enum class CameraClearFlags {
+        eClearColor,
+        eBlurredSkybox,
+        eSkybox,
+        eCount,
+    };
+
+    /** How a camera presents the scene; renderers read it from the view camera. */
+    struct CameraLook {
+        core::f32 mGamma{ 2.0f };
+        core::f32 mExposure{ 2.0f };
+
+        // Environment blur for CameraClearFlags::eBlurredSkybox, from 0 ( sharp ) to 1.
+        core::f32 mSkyboxBlur{ 0.3f };
+
+        CameraClearFlags mClearFlags{ CameraClearFlags::eClearColor };
+        core::float4 mClearColor{ 0.5f, 0.5f, 0.5f, 1.0f };
+
+        MKT_NODISCARD auto operator==( const CameraLook & ) const -> bool = default;
+    };
+
     class Camera {
     public:
+        auto SetLook( const CameraLook &look ) -> void;
+        MKT_NODISCARD auto GetLook() const -> const CameraLook &;
+
         auto SetAutoExposureSettings( const AutoExposureSettings &settings ) -> void;
         /** Explicit cut/reset; ordinary view motion preserves adaptation history. */
         auto ResetAutoExposure() -> void;
@@ -137,6 +162,7 @@ namespace mikoto::scene {
 
         // [Projection Data]
         DepthOfFieldSettings mDepthOfField{};
+        CameraLook mLook{};
 
         core::f32 mFov{ 45.0f };
         core::f32 mNearPlane{ 0.1f };

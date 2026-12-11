@@ -59,6 +59,9 @@ namespace mikoto::renderer::vulkan {
         auto FreeImage( ImageAllocation& allocation ) -> void;
         auto AllocateImage( ImageAllocation& allocation ) -> VkResult;
 
+        // Binds a new image to existing memory; the image owns no allocation of its own.
+        auto AllocateAliasingImage( ImageAllocation& allocation, VmaAllocation memory, VkDeviceSize offset ) -> VkResult;
+
         auto FreeBuffer( BufferAllocation& allocation ) -> void;
         auto AllocateBuffer( BufferAllocation& allocation ) -> VkResult;
 

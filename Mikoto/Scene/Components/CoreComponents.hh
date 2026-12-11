@@ -1,0 +1,255 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_SCENE_COMPONENTS_CORE_COMPONENTS_HH
+#define MIKOTO_SCENE_COMPONENTS_CORE_COMPONENTS_HH
+
+#include <array>
+#include <string>
+
+#include <EASTL/array.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/utility.h>
+#include <EASTL/vector.h>
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/compatibility.hpp>
+#include <glm/gtx/quaternion.hpp>
+
+#include <Core/Core.hh>
+#include <Core/Profiler.hh>
+#include <Core/Types.hh>
+
+#include <Scene/GeometryChanges.hh>
+#include <Scene/SceneCamera.hh>
+
+namespace mikoto::scene {
+    class World;
+    class Actor;
+
+    /** Source link on a prefab root; its children remain ordinary actors in the owning world. */
+    class PrefabInstanceComponent {
+    public:
+        explicit PrefabInstanceComponent( const filesystem::Path &source = {}, eastl::string_view name = "Prefab" );
+
+        auto SetSourcePath( const filesystem::Path &source ) -> void;
+        auto SetPrefabName( eastl::string_view name ) -> void;
+
+        /**
+         * Retrieves the source asset used to create this instance.
+         *
+         * @return Borrowed path; empty for an unsaved in-memory prefab.
+         */
+        MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
+
+        /**
+         * Retrieves the source asset's display name.
+         *
+         * @return Borrowed name, invalidated by SetPrefabName() or component destruction.
+         */
+        MKT_NODISCARD auto GetPrefabName() const -> eastl::string_view;
+
+    private:
+        filesystem::Path mSourcePath{};
+        eastl::string mPrefabName{};
+    };
+
+    class TagComponent : public GeometryChangeSource {
+    public:
+        explicit TagComponent() = default;
+        explicit TagComponent( eastl::string_view tag, bool active = true );
+
+        TagComponent( const TagComponent &other );
+        TagComponent( TagComponent &&other ) noexcept;
+        auto operator=( const TagComponent &other ) -> TagComponent &;
+        auto operator=( TagComponent &&other ) noexcept -> TagComponent &;
+
+        auto SetActive( bool value ) -> void;
+        auto SetTag( eastl::string_view newName ) -> void;
+
+        MKT_NODISCARD auto GetGuid() const -> core::u32;
+        // Mutable identity access queues a pending renderer update.
+        MKT_NODISCARD auto GetGuidObject() -> math::random::Guid &;
+        MKT_NODISCARD auto IsActive() const -> bool;
+        MKT_NODISCARD auto GetTag() const -> const eastl::string &;
+
+    private:
+        friend class World;
+        friend class Actor;
+        World *mScene{};
+
+        eastl::string mTag{};
+        math::random::Guid mGuid{};
+
+        bool mIsActive{};
+    };
+
+    // Used to identify objects that must be highlighted or
+    // should be part of outline, highlight passes
+    class HighlightComponent final : public GeometryChangeSource {
+    public:
+        auto SetHighlighted( bool value ) -> void;
+        MKT_NODISCARD auto IsHighlighted() const -> bool;
+
+    private:
+        bool mIsHighlighted{ false };
+    };
+
+    class TransformComponent : public GeometryChangeSource {
+    public:
+        explicit TransformComponent();
+
+        TransformComponent(
+            const core::float3 &position,
+            const core::float3 &size,
+            const core::float3 &angles,
+            const core::float4x4 &worldTransform = math::constants::Identity<core::float4x4>() );
+
+        TransformComponent( const TransformComponent &other );
+        TransformComponent( TransformComponent &&other ) noexcept;
+        auto operator=( const TransformComponent &other ) -> TransformComponent &;
+        auto operator=( TransformComponent &&other ) noexcept -> TransformComponent &;
+
+        auto SetRotation( const core::float3 &value ) -> void;
+        auto SetTranslation( const core::float3 &value ) -> void;
+        auto SetTransform( const core::float4x4 &transform ) -> void;
+        auto SetRotation( const core::quat &quaternion ) -> void;
+
+        auto SetWorldTransform( const core::float4x4 &worldTransform ) -> void;
+
+        auto SetScale( const core::float3 &value ) -> void;
+        auto SetUniformSale( const bool value ) -> void;
+
+        MKT_NODISCARD auto GetTranslation() const -> const core::float3 &;
+        MKT_NODISCARD auto GetRotation() const -> const core::float3 &;
+        MKT_NODISCARD auto GetScale() const -> const core::float3 &;
+        MKT_NODISCARD auto GetTransform() const -> const core::float4x4 &;
+        MKT_NODISCARD auto HasUniformScale() const -> bool;
+
+        MKT_NODISCARD auto GetRotationQuat() const -> core::quat;
+        MKT_NODISCARD auto GetWorldTransform() const -> const core::float4x4 &;
+        MKT_NODISCARD auto GetWorldRevision() const -> core::u64;
+
+        auto ComputeTransform( const core::float3 &position, const core::float3 &size, const core::float3 &angles ) -> void;
+
+        ~TransformComponent() = default;
+
+    private:
+        friend class World;
+
+        auto RecomputeLocalTransform() -> void;
+        static auto NextWorldRevision() -> core::u64;
+
+        // Transform vectors
+        core::float3 mTranslation{};
+        core::float3 mRotation{};
+        core::float3 mScale{};
+
+        // Defines transformations in world space
+        core::float4x4 mWorldTransform{ math::constants::Identity<core::float4x4>() };
+
+        // Model matrix (defines object translation, rotation and scale
+        // according to the current transform values/vectors in model space
+        core::float4x4 mTransform{};
+
+        bool mHasUniformScale{};
+        // Assignment and local edits invalidate the scene-owned world cache.
+        bool mTransformDirty{ true };
+        core::u64 mWorldRevision{ NextWorldRevision() };
+    };
+
+    /**
+     * Defines parent-child relationships between entities.
+     * Establishes a structural hierarchy with dependencies,
+     * allowing entities to inherit transformations and other properties from their parents.
+     */
+    class RelationComponent {
+    public:
+        explicit RelationComponent( const eastl::optional<core::u64> parent = eastl::nullopt );
+
+        RelationComponent( const RelationComponent &other );
+        RelationComponent( RelationComponent &&other ) = default;
+
+        auto operator=( const RelationComponent &other ) -> RelationComponent &;
+        auto operator=( RelationComponent &&other ) -> RelationComponent & = default;
+
+        auto RegisterChild( core::u64 id ) -> void;
+        auto EraseChild( core::u64 id ) -> void;
+
+        auto SetParent( core::u64 uid ) -> void;
+
+        MKT_NODISCARD auto IsChild( const core::u64 id ) const -> bool;
+        MKT_NODISCARD auto HasChildren() const -> bool;
+        MKT_NODISCARD auto HasParent() const -> bool;
+        MKT_NODISCARD auto GetParent() const -> const eastl::optional<core::u64> &;
+
+        MKT_NODISCARD auto IsLeaf() const -> bool;
+        MKT_NODISCARD auto GetChildren() const -> const ankerl::unordered_dense::set<core::u64> &;
+
+        ~RelationComponent() = default;
+
+    private:
+        eastl::optional<core::u64> mParent{};
+        // Organizational membership is independent of the transform parent.
+        eastl::optional<core::u64> mGroup{};
+        ankerl::unordered_dense::set<core::u64> mChildrenIDs{};
+        friend class World;
+        World *mScene{};
+        core::u64 mEntityID{};
+    };
+
+    /**
+     * Defines logical associations between entities without establishing
+     * hierarchical or transform dependencies. Groups are entities themselves
+     * and may contain both regular entities and other groups.
+     */
+    class GroupComponent {
+    public:
+        GroupComponent() = default;
+
+        // Membership belongs to the scene; use World::DuplicateActor to clone groups.
+        GroupComponent( const GroupComponent &other ) = delete;
+        GroupComponent( GroupComponent &&other ) = default;
+
+        auto operator=( const GroupComponent &other ) -> GroupComponent & = delete;
+        auto operator=( GroupComponent &&other ) -> GroupComponent & = default;
+
+        auto AddEntity( core::u64 entityID ) -> bool;
+        auto RemoveActor( core::u64 entityID ) -> void;
+
+        MKT_NODISCARD auto Contains( core::u64 entityID ) const -> bool;
+        MKT_NODISCARD auto HasChildren() const -> bool;
+
+        MKT_NODISCARD auto GetChildren() const -> const ankerl::unordered_dense::set<core::u64> &;
+
+        ~GroupComponent() = default;
+
+    private:
+        // I do not need an ID here, Groups are entities and as such
+        // they grab their ID from the tag component
+
+        // GUIDs of entities belonging to this group.
+        // Members may themselves contain GroupComponent.
+        ankerl::unordered_dense::set<core::u64> mChildren{};
+        friend class World;
+        World *mScene{};
+        core::u64 mEntityID{};
+    };
+}// namespace mikoto::scene
+
+#endif// MIKOTO_SCENE_COMPONENTS_CORE_COMPONENTS_HH

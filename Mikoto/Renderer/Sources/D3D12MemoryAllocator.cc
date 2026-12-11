@@ -118,6 +118,37 @@ namespace mikoto::renderer::d3d12 {
         return result;
     }
 
+    auto GpuMemoryAllocator::AllocateAliasingImage( ImageAllocation &allocation, D3D12MA::Allocation *memory, core::u64 offset ) -> HRESULT {
+        MKT_BEGIN_PROFILER();
+        const D3D12_RESOURCE_DESC1 description{
+            .Dimension = allocation.mDesc.Dimension,
+            .Alignment = allocation.mDesc.Alignment,
+            .Width = allocation.mDesc.Width,
+            .Height = allocation.mDesc.Height,
+            .DepthOrArraySize = allocation.mDesc.DepthOrArraySize,
+            .MipLevels = allocation.mDesc.MipLevels,
+            .Format = allocation.mDesc.Format,
+            .SampleDesc = allocation.mDesc.SampleDesc,
+            .Layout = allocation.mDesc.Layout,
+            .Flags = allocation.mDesc.Flags,
+        };
+
+        // The aliased resource is not bound to the allocation: releasing the
+        // ComPtr destroys only the resource, never the shared heap memory.
+        // https://gpuopen-librariesandsdks.github.io/D3D12MemoryAllocator/html/resource_aliasing.html
+        allocation.mAllocation = nullptr;
+
+        return mAllocator->CreateAliasingResource2( memory, offset, &description,
+            allocation.mInitialLayout, allocation.mOptimizedClearValue, 0, nullptr,
+            IID_PPV_ARGS( &allocation.mResource ) );
+    }
+
+    auto GpuMemoryAllocator::AllocateMemory( const D3D12MA::ALLOCATION_DESC &description,
+        const D3D12_RESOURCE_ALLOCATION_INFO &info, D3D12MA::Allocation **allocation ) -> HRESULT {
+        MKT_BEGIN_PROFILER();
+        return mAllocator->AllocateMemory( &description, &info, allocation );
+    }
+
     auto GpuMemoryAllocator::FreeBuffer( BufferAllocation &allocation ) -> void {
         allocation.mResource.Reset();
 

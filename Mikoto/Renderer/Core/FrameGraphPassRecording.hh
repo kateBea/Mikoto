@@ -1,0 +1,125 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_RENDERER_CORE_FRAME_GRAPH_PASS_RECORDING_HH
+#define MIKOTO_RENDERER_CORE_FRAME_GRAPH_PASS_RECORDING_HH
+
+#include <EASTL/array.h>
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Rhi/Descriptor.hh>
+#include <Renderer/Rhi/Types.hh>
+
+namespace mikoto::renderer {
+
+    namespace rhi {
+        class IBuffer;
+        class ICommandList;
+        class IGpuDevice;
+        class IPipeline;
+        class IPipelineLayout;
+        class ITexture;
+    }// namespace rhi
+
+    struct FrameGraphPass;
+    class FGResourceManager;
+    class FrameGraphDescriptorAllocator;
+
+    /** Push-constant writes are made of 32-bit values on every backend. */
+    inline constexpr core::u32 kParameterAlignment{ 4 };
+
+    /** What one pass execution records into. The batch recorder builds it on the stack
+     * for each pass; the typed contexts handed to the task are views over it.
+     */
+    class FGPassRecording final {
+    public:
+        /** Bindless graphs pass their descriptor allocator and shared layout; graphs without
+         * bindless tables pass neither and bind fixed slots per draw (SetBinding).
+         */
+        FGPassRecording( FrameGraphPass &pass, FGResourceManager &resources, rhi::IGpuDevice *device,
+            FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands );
+
+        MKT_NODISCARD auto GetPass() -> FrameGraphPass &;
+        MKT_NODISCARD auto GetResources() -> FGResourceManager &;
+        MKT_NODISCARD auto GetDescriptors() -> FrameGraphDescriptorAllocator &;
+        MKT_NODISCARD auto GetLayout() -> rhi::IPipelineLayout &;
+        MKT_NODISCARD auto GetCommands() -> rhi::ICommandList &;
+        MKT_NODISCARD auto GetDevice() -> rhi::IGpuDevice &;
+        MKT_NODISCARD auto IsBindless() const -> bool;
+
+        /** Native objects behind graph handles, resolved at each use: storage can be
+         * replaced, aliased or swapped between frames. Each lookup notes the use.
+         */
+        MKT_NODISCARD auto GetBuffer( FGBufferHandle handle ) -> rhi::IBuffer *;
+        MKT_NODISCARD auto GetTexture( FGTextureHandle handle ) -> rhi::ITexture *;
+
+        /** Records a resource bound without a declaration in this pass. Culling treats it as
+         * a read, so a bindless consumer keeps its producer; debug builds warn once.
+         */
+        auto NoteUse( FGResourceHandle handle ) -> void;
+
+        /** The parameter block (push constants) for following draws and dispatches.
+         * It is pushed once, at the first draw or dispatch after it changes or after a
+         * pipeline bind.
+         */
+        auto SetParameters( const void *data, core::u32 bytes ) -> void;
+
+        /** Marks the block for a new push: after binding a pipeline, or after foreign work
+         * (SDK dispatches) that binds its own layout.
+         */
+        auto InvalidateParameters() -> void;
+
+        /** Pushes the block if it changed since the last push. */
+        auto FlushParameters() -> void;
+
+        /** Fixed-slot pipeline bound in a graph without bindless tables; following
+         * bindings fill its first binding layout.
+         */
+        auto SetExplicitPipeline( rhi::IPipeline &pipeline ) -> void;
+
+        /** Sets one fixed slot for following draws and dispatches, replacing an earlier
+         * resource of the same kind in that slot.
+         */
+        auto SetBinding( const rhi::BindingTableItem &item ) -> void;
+
+        /** Binds a table of the current slots if they changed since the last draw. */
+        auto FlushBindings() -> void;
+
+        /** Everything a draw or dispatch needs bound: parameters, then fixed slots. */
+        auto PrepareWork() -> void;
+
+    private:
+        FrameGraphPass &mPass;
+        FGResourceManager &mResources;
+        rhi::IGpuDevice *mDevice{};
+        FrameGraphDescriptorAllocator *mDescriptors{};
+        rhi::IPipelineLayout *mLayout{};
+        rhi::ICommandList &mCommands;
+
+        // Fixed-slot state (graphs without bindless tables).
+        rhi::IPipeline *mExplicitPipeline{};
+        rhi::BindingTableDescription mBindings{};
+        bool mBindingsPending{};
+
+        eastl::array<core::ubyte, rhi::kMaxPushConstantSize> mParameters{};
+        core::u32 mParameterBytes{};
+        bool mParametersPending{};
+    };
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_CORE_FRAME_GRAPH_PASS_RECORDING_HH

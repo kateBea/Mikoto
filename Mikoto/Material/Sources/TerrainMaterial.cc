@@ -19,6 +19,7 @@
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 #include <Filesystem/FileService.hh>
+#include <Material/Graph/MaterialPaths.hh>
 #include <Material/TerrainMaterial.hh>
 
 namespace mikoto::material {
@@ -40,32 +41,19 @@ namespace mikoto::material {
         return mSourcePath;
     }
 
-    auto TerrainMaterial::ReconstructGraph() -> void {
-        // Layer weights, images and blend settings belong to LandscapeComponent.
-        // The native source consumes that result; the material does not copy world data.
-        mGraph.InitializeFromMaterial( YAML::Node{ YAML::NodeType::Map }, YAML::Node{ YAML::NodeType::Map } );
-    }
 
-    auto TerrainMaterial::SynchronizeGraphProperties() -> void {
-    }
 
     auto TerrainMaterial::ApplyGraph() -> void {
-        eastl::vector<eastl::string> diagnostics{};
-        if ( !mGraph.Apply( diagnostics ) ) {
-            eastl::string message{ "Material graph:\n" };
-            for ( const auto& diagnostic: diagnostics ) {
-                message += diagnostic;
-                message += '\n';
-            }
-            MKT_THROW_RUNTIME_ERROR( message );
+        if ( !mGraph.Apply() ) {
+            MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
         }
     }
 
-    auto TerrainMaterial::GetGraph() -> MaterialGraph* {
+    auto TerrainMaterial::GetGraph() -> graph::MaterialGraphState * {
         return &mGraph;
     }
 
-    auto TerrainMaterial::GetGraph() const -> const MaterialGraph* {
+    auto TerrainMaterial::GetGraph() const -> const graph::MaterialGraphState * {
         return &mGraph;
     }
 
@@ -114,6 +102,7 @@ namespace mikoto::material {
         } };
 
         relativize( relativize, root["Material"] );
+        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -198,6 +187,7 @@ namespace mikoto::material {
         } };
 
         resolve( resolve, root["Material"] );
+        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<TerrainMaterial>::New() };

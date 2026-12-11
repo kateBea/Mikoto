@@ -36,7 +36,7 @@
 
 #include <Panels/AudioPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
     static auto BeginAudioProperties( core::cstr id ) -> bool {
@@ -598,12 +598,11 @@ namespace mikoto::editor {
 
     auto AudioPanel::OnRender( float ) -> void {
         MKT_BEGIN_PROFILER();
-        const bool requested{ mState->mRequestAudioPanel };
-        mState->mRequestAudioPanel = false;
+        const auto requested{ mState->mOpen.mAudio.Take() };
 
         if ( requested ) {
             mPanelIsVisible = true;
-            const auto& path{ mState->mPreviewAudio.GetPath() };
+            const auto& path{ requested->GetPath() };
 
             if ( path != mPath || !mSource ) {
                 LoadClip( path );
@@ -654,8 +653,7 @@ namespace mikoto::editor {
                 const auto path{ filesystem::OpenFileDialog( { { MKT_LOC( "inspector_audio_files" ).c_str(), "wav,mp3,flac" } } ) };
 
                 if ( !path.IsEmpty() ) {
-                    mState->mPreviewAudio = asset::AssetRef<asset::AudioClip>{ path };
-                    mState->mRequestAudioPanel = true;
+                    mState->mOpen.mAudio.Request( asset::AssetRef<asset::AudioClip>{ path } );
                 }
             }
 
@@ -671,7 +669,6 @@ namespace mikoto::editor {
 
             if ( ImGui::Button( MKT_LOC( "inspector_clear_clip" ).c_str() ) ) {
                 ClearClip();
-                mState->mPreviewAudio = {};
             }
 
             ImGui::EndDisabled();

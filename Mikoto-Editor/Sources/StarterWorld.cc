@@ -16,13 +16,17 @@
 
 #include <Application/StarterWorld.hh>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 #include <Assets/AssetRegistryService.hh>
 #include <Core/Exception.hh>
 #include <Material/SurfaceMaterial.hh>
 #include <Scene/Component.hh>
 
 namespace mikoto::editor {
+
+    // The starter camera's look, shared by the scene camera and the launcher preview.
+    static constexpr core::f32 kStarterGamma{ 2.2f };
+    static constexpr core::f32 kStarterExposure{ 0.85f };
 
     auto GetStarterCloudMaterial( const filesystem::Path &destination ) -> material::VolumeMaterialHandle {
         auto cloudMaterial{ material::VolumeMaterialHandle::New( "Procedural cumulus sky" ) };
@@ -154,8 +158,8 @@ namespace mikoto::editor {
         character.SetMaxStepHeight( 0.3f );
         character.SetMaxStrength( 120.0f );
 
-        const auto model{ asset::AssetRegistryService::Get()->LoadAsset<asset::Model>(
-            filesystem::Path{ "Resources/Demo Projects/Animation_Playground/Assets/Models/PlayerXbot.gltf" } ) };
+        const auto model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>(
+            filesystem::Path{ "Resources/Demo Projects/Animation_Playground/Assets/Models/PlayerXbot.gltf" } ).Get() };
         if ( !model || !model->IsSkinned() ) {
             MKT_THROW_RUNTIME_ERROR( "The starter scene requires the Animation_Playground character." );
         }
@@ -174,7 +178,7 @@ namespace mikoto::editor {
             }
         }
 
-        if ( auto *animator{ animation::AnimationSystem::Get()->GetAnimator( visual->GetComponent<scene::AnimatorComponent>().GetAnimatorID() ) } ) {
+        if ( auto *animator{ scene->GetAnimation().Find( visual->GetComponent<scene::AnimatorComponent>().GetAnimatorID() ) } ) {
             animator->PlayAnimation( "Idle" );
         }
 
@@ -185,7 +189,7 @@ namespace mikoto::editor {
         auto *controls{ scene->CreateActor( "Wall instructions" ) };
         auto &text{ controls->AddComponent<scene::TextComponent>(
             "WASD: character | Shift: run | Space: jump\nIJKL: move all cubes | U: toss cubes\nRMB: orbit | Wheel: zoom | F: foot IK\nR: reset character and cubes", 0.44f, 0.0f, true ) };
-        text.SetFont( asset::AssetRegistryService::Get()->LoadAsset<renderer::Font>( filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" } ) );
+        text.SetFont( asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" } ).GetResource() );
         text.SetAlignment( scene::TextAlignment::eCenter );
         text.SetLineSpacing( 1.3f );
         text.SetColor( 1.0f, 0.95f, 0.82f, 1.0f );
@@ -197,8 +201,8 @@ namespace mikoto::editor {
         camera.SetMainCamera( true );
         camera.SetClearFlags( scene::CameraClearFlags::eSkybox );
         camera.SetClearColor( renderer::rhi::Color{ 0.16f, 0.19f, 0.24f, 1.0f } );
-        camera.SetGamma( 2.2f );
-        camera.SetExposure( 0.85f );
+        camera.SetGamma( kStarterGamma );
+        camera.SetExposure( kStarterExposure );
         camera.GetCamera().SetClipPlanes( 0.1f, 60000.0f );
         cameraEntity->GetComponent<scene::TransformComponent>().SetTransform(
             glm::inverse( glm::lookAt( core::float3{ 10.0f, 8.0f, 14.0f }, core::float3{ 0.0f, 1.0f, 0.0f }, core::float3{ 0.0f, 1.0f, 0.0f } ) ) );
@@ -267,7 +271,7 @@ namespace mikoto::editor {
             } );
             mWorld->Update( 0.0f );
             for ( const auto [entity, component]: mWorld->GetRegistry().view<scene::AnimatorComponent>().each() ) {
-                if ( auto *animator{ animation::AnimationSystem::Get()->GetAnimator( component.GetAnimatorID() ) } ) {
+                if ( auto *animator{ mWorld->GetAnimation().Find( component.GetAnimatorID() ) } ) {
                     animator->EvaluatePose();
                     animator->SetSuspended( true );
                 }
@@ -279,20 +283,18 @@ namespace mikoto::editor {
                 .SetDevice( device )
                 .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
                 .Build() };
-            previewRenderer->SetEditorOverlaysEnabled( false );
-            previewRenderer->SetEnableInfiniteGrid( false );
-            previewRenderer->SetRenderBackground( renderer::SceneBackgroundType::eSkybox );
             previewRenderer->Initialize();
-            previewRenderer->SetMainCamera( &mCamera );
-            previewRenderer->SetExposure( .85f );
-            previewRenderer->SetGamma( 2.2f );
+            mCamera.SetLook( scene::CameraLook{
+                .mGamma = kStarterGamma,
+                .mExposure = kStarterExposure,
+                .mClearFlags = scene::CameraClearFlags::eSkybox,
+            } );
             mRenderer = eastl::move( previewRenderer );
         }
         // Geometry stays static. Only renderer preparation repeats while shared
         // uploads and atmosphere resources become ready; simulation is not ticked.
-        mWorld->Update( mRenderer.get() );
-        mRenderer->PrepareWorld( mWorld.GetPtr() );
-        mRenderer->Render( 0.0f );
+        mRenderer->PrepareView( { .mWorld = mWorld.GetPtr(), .mCamera = &mCamera } );
+        mRenderer->Render();
         return mRenderer->GetFinalImage();
     }
 }

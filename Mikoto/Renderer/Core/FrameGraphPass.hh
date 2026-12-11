@@ -32,8 +32,8 @@
 #include <Renderer/Core/FrameGraphTypes.hh>
 
 namespace mikoto::renderer {
-    class CommandContext;
     class FGNodeBuilder;
+    class FGPassRecording;
 
     using FGFrameResourceSetup = eastl::function<void( FGNodeBuilder &, core::Blackboard & )>;
 
@@ -46,10 +46,20 @@ namespace mikoto::renderer {
 
         bool mIsAlive{ true };
 
+        // Dead-pass culling (FrameGraph::SetPassCullingEnabled). mIsAlive stays the
+        // user-facing enable switch; culling never changes it. A kept-alive pass is
+        // treated as a graph output, e.g. a debug view inspected in a capture.
+        bool mIsCulled{};
+        bool mKeepAlive{};
+
         FGExecutionPolicy mExecutionPolicy{ FGExecutionPolicy::ePerFrame };
 
-        eastl::function<void()> mBuilderCallback{};
-        eastl::function<void( CommandContext&, core::Blackboard& )> mExecuteCallback{};
+        // Preferred queue. Video passes always run on the decode queue; compute-tagged
+        // passes leave graphics only while async compute is enabled and they qualify.
+        rhi::QueueType mQueue{ rhi::QueueType::eGraphics };
+
+        // Wraps the task's typed callback (FGTask::Executes).
+        eastl::function<void( FGPassRecording &, core::Blackboard & )> mExecuteCallback{};
 
         static constexpr core::u32 kMaxDependencies{ 32 };
         static constexpr core::u32 kMaxSuccessors{ 32 };
@@ -67,6 +77,11 @@ namespace mikoto::renderer {
         eastl::vector<FGFrameResourceSetup> mFrameResourceSetups{};
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mFrameResourceUsages{};
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mPreviousFrameResourceUsages{};
+
+        // Resources this pass bound (descriptor or device address) without declaring
+        // them. Recorded by FGPassRecording; culling treats them as reads, so a
+        // bindless consumer can never lose its producer.
+        ankerl::unordered_dense::set<FGResourceHandle> mUndeclaredUses{};
 
         core::u32 mInDegree{};
     };

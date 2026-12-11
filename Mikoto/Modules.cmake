@@ -17,7 +17,7 @@ include_guard(GLOBAL)
 # Applications request feature modules; the engine computes their transitive
 # dependencies before fetching libraries or adding implementation sources.
 set(MIKOTO_FOUNDATION_MODULES Core Math Memory Logging Filesystem Threading Platform Engine)
-set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Networking Physics Project Renderer Scene Scripting Text Video)
+set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Networking Physics Project Renderer Scene Scripting Shaders Text Video)
 set(MIKOTO_MODULES "" CACHE STRING "Additional Mikoto feature modules (semicolon-separated)")
 
 set(MIKOTO_ANIMATION_REQUIRES Assets)
@@ -26,11 +26,11 @@ set(MIKOTO_IMGUI_REQUIRES Animation Assets Renderer)
 set(MIKOTO_MATERIAL_REQUIRES Renderer Scene)
 set(MIKOTO_PHYSICS_REQUIRES Renderer Scene)
 set(MIKOTO_PROJECT_REQUIRES Scene)
-set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Text)
+set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Shaders Text)
 set(MIKOTO_SCENE_REQUIRES Animation Assets Audio Material Physics Renderer Scripting Text Video)
 set(MIKOTO_SCRIPTING_REQUIRES Scene)
 set(MIKOTO_TEXT_REQUIRES Renderer)
-set(MIKOTO_VIDEO_REQUIRES Assets Audio Threading)
+set(MIKOTO_VIDEO_REQUIRES Assets Audio Scene Threading)
 
 # Declare requirements in the consuming application's CMakeLists.txt. The root
 # includes this file and configures applications before add_subdirectory(Mikoto).

@@ -27,7 +27,7 @@ MKT_DECLARE_PUSH_CONSTANT( ShadowDrawParams, parameters );
 [shader( "vertex" )]
 ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID, uint baseInstance : SV_StartInstanceLocation ) {
     uint instance = instanceID + baseInstance;
-    MeshGeometryInfo mesh = LoadMeshGeometry( parameters.mGeometry, instance );
+    GeometryInstance mesh = LoadDrawInstance( parameters.mScene, parameters.mInstances, instance );
 
     // The indexed draw supplies the mesh-local index; fetching the index again
     // would both index twice and defeat the intended hardware vertex reuse.
@@ -37,12 +37,12 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     // per-instance alpha mode avoids another dependent material-buffer lookup.
     VertexDescription vertex;
     if ( mesh.mAlphaMode != PBR_ALPHA_OPAQUE ) {
-        vertex = PullCoverageVertex( mesh, parameters.mAttributes, vertexIndex );
+        vertex = PullCoverageVertex( mesh, vertexIndex );
     } else {
-        vertex = PullPositionVertex( mesh, parameters.mAttributes, vertexIndex );
+        vertex = PullPositionVertex( mesh, vertexIndex );
     }
 
-    float4 worldPosition = ApplySkinningPosition( vertex, mesh, parameters.mSkinning );
+    float4 worldPosition = ApplySkinningPosition( vertex, mesh );
     uint recordOffset = parameters.mRecord * sizeof( ShadowRecord );
 
     float4x4 viewProjection = LoadBufferValue<float4x4>( parameters.mRecords, recordOffset + parameters.mFace * sizeof( float4x4 ) );
@@ -59,7 +59,7 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     o.mVertexAlpha = vertex.mColor.a;
     o.mGraphColor = vertex.mColor;
     o.mGraphNormal = ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
-        ApplySkinning( vertex, mesh, parameters.mSkinning ).mNormal : float3( 0, 1, 0 );
+        ApplySkinning( vertex, mesh ).mNormal : float3( 0, 1, 0 );
     o.mWorldPosition = worldPosition.xyz;
     o.mLightPositionRange = metadata.mPositionRange;
     o.mLightType = metadata.mLightType;

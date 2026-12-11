@@ -214,7 +214,7 @@ namespace mikoto::editor {
                 auto &request{ previews[slot] };
 
                 if ( request.GetRef().GetID() != reference.GetID() ) {
-                    request = reference.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} : asset::AssetRegistryService::Get()->Request<asset::Texture>( reference );
+                    request = reference.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} : asset::AssetRegistryService::Get()->Load<asset::Texture>( reference );
                 }
 
                 const auto loaded{ request.GetIfReady() };

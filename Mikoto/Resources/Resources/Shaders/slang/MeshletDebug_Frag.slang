@@ -27,7 +27,7 @@ float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
         discard;
     }
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[input.mMaterialIndex];
+    MaterialParameters material = LoadBufferValue<MaterialParameters>( parameters.mMaterials, input.mMaterialIndex * sizeof( MaterialParameters ) );
 
     float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
@@ -48,11 +48,13 @@ float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
 
     // Both paths retain original triangle IDs and execute this same lookup.
     // A faster color path must not be mistaken for faster mesh processing.
-    uint meshletId = ( ( BufferReference<uint> )parameters.mTriangleMeshletIds )[primitiveId];
+    uint64_t meshlets = LoadGeometryScene( parameters.mScene ).mMeshlets;
+    uint meshletId = LoadBufferValue<uint>( meshlets, input.mMeshletTriangleIds + primitiveId * sizeof( uint ) );
 
     // Stable per-meshlet pseudo-random colors; neither camera motion nor frame
-    // number changes the palette. Keep it away from black for readable boundaries.
-    uint hash = meshletId + parameters.mColorSeed * 0x9e3779b9u;
+    // number changes the palette. The mesh's id-stream offset separates meshes.
+    // Keep it away from black for readable boundaries.
+    uint hash = meshletId + ( parameters.mColorSeed ^ input.mMeshletTriangleIds ) * 0x9e3779b9u;
     hash ^= hash >> 16;
     hash *= 0x7feb352du;
     hash ^= hash >> 15;

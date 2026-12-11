@@ -22,7 +22,7 @@
 
 #include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 
 #include <Renderer/Clouds/CloudDensityBaker.hh>
 #include <Renderer/Clouds/Clouds.hh>
@@ -68,11 +68,9 @@ namespace mikoto::material {
 
     class VolumeMaterial final : public IMaterial {
     public:
-        auto ReconstructGraph() -> void override;
-        auto SynchronizeGraphProperties() -> void override;
         auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph* override;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph* override;
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
 
         auto SetCompressionEnabled( bool enabled ) -> void override;
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
@@ -113,13 +111,11 @@ namespace mikoto::material {
         auto Deserialize( filesystem::FileHandle file ) -> void override;
 
     private:
-        // Avoid reloading resources when compiling an unchanged feature document.
-        eastl::string mAppliedGraphProperties{};
 
         MKT_NODISCARD auto SerializeProperties() const -> YAML::Node;
         auto RestoreProperties( const YAML::Node& node ) -> void;
 
-        AppearanceMaterialGraph mGraph{ MaterialGraphDomain::eVolume };
+        graph::MaterialGraphState mGraph{ graph::MaterialDomain::eVolume };
         eastl::string mName{};
         ColorGradientSettings mColorGradient{ .mOptions = core::uint4{ 0u, 6u, 2u, 0u } };
         VolumeSettings mSettings{};

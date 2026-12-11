@@ -27,7 +27,7 @@
 
 #include <Panels/AudioMixerPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
     AudioMixerPanel::AudioMixerPanel( const AudioMixerPanelCreateInfo& info )

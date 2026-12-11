@@ -30,7 +30,8 @@
 
 #include <Panels/GPUStatsPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
+#include <Application/RendererTools.hh>
 
 namespace mikoto::editor {
     using namespace core;
@@ -77,7 +78,7 @@ namespace mikoto::editor {
         if ( mState && ImGui::Button( imgui::widget::LocalizedLabel( "gpu_stats_capture_both_views", "Capture both views" ).c_str() ) ) {
             for ( auto* renderer: { mState->mEditorRenderer, mState->mGameRenderer } ) {
                 if ( renderer ) {
-                    if ( auto* capture{ renderer->GetGpuProfiler() } ) {
+                    if ( auto* capture{ GetGraphInspection( *renderer ).GetGpuProfiler() } ) {
                         capture->SetEnabled( true );
                     }
                 }
@@ -85,7 +86,7 @@ namespace mikoto::editor {
         }
 
         auto* sceneRenderer{ mState ? ( mInspectGameRenderer ? mState->mGameRenderer : mState->mEditorRenderer ) : nullptr };
-        auto* profiler{ sceneRenderer ? sceneRenderer->GetGpuProfiler() : nullptr };
+        auto* profiler{ sceneRenderer ? GetGraphInspection( *sceneRenderer ).GetGpuProfiler() : nullptr };
         ImGui::TextWrapped( MKT_LOC( "gpu_stats_selected_view_s_graphics_submission_only_results_arrive_after_gpu" ).c_str() );
 
         if ( sceneRenderer ) {

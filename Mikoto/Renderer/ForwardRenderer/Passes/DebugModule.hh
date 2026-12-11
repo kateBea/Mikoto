@@ -98,15 +98,12 @@ namespace mikoto::renderer {
         FGPipelineHandle mMeshPipeline{};
     };
 
-    class GeometryCullModule;
-
     class DebugModule {
     public:
         explicit DebugModule( renderer::rhi::RenderResolution resolution );
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
 
-        auto SetGeometryManager( GeometryCullModule& geometry ) -> void;
         auto SetOverdrawDebugViewEnabled( bool enabled ) -> void;
         auto SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void;
         auto RegisterMeshletDebugView( FrameGraph &graph ) -> void;
@@ -136,12 +133,11 @@ namespace mikoto::renderer {
         // diagnostic is disabled, the scene changes, or the model leaves the view.
         MKT_NODISCARD auto GetArmatureBoneParents( const asset::ModelHandle &model ) -> const eastl::vector<eastl::vector<core::i32>> &;
         auto GatherArmatures() -> void;
-        auto GatherInfoOverlay( CommandContext& ctx, FrameGraph& graph ) -> void;
+        auto GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void;
 
     private:
         static constexpr core::usize kMaxInfoOverlayQuads{ 4096 };
 
-        GeometryCullModule* mGeometry{};
         bool mOverdrawDebugViewEnabled{};
         bool mMeshletDebugViewEnabled{};
         bool mUseMeshShaderDebugView{};

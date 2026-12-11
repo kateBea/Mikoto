@@ -26,14 +26,18 @@
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/FileService.hh>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 
 #include <Scene/SceneManager.hh>
+#include <Scene/Systems/SceneSystems.hh>
 
 namespace mikoto::scene {
 
     auto SceneManager::Initialize() -> void {
         MKT_BEGIN_PROFILER();
+
+        // Before any world exists: every world installs the registered systems.
+        RegisterSceneSystems();
         mScenes.reserve( 10 );
 
         mIsInitialized = true;
@@ -48,6 +52,8 @@ namespace mikoto::scene {
 
         mScenes.clear();
         mRetiredScenes.clear();
+
+        UnregisterSceneSystems();
 
         mIsInitialized = false;
     }
@@ -128,7 +134,7 @@ namespace mikoto::scene {
             // A pending import may keep this scene alive briefly. It must no
             // longer animate or play audio while awaiting main-thread cleanup.
             for ( auto [entity, component]: scene->GetRegistry().view<AnimatorComponent>().each() ) {
-                if ( auto* animator{ animation::AnimationSystem::Get()->GetAnimator( component.GetAnimatorID() ) } ) {
+                if ( auto* animator{ scene->GetAnimation().Find( component.GetAnimatorID() ) } ) {
                     animator->SetSuspended( true );
                 }
             }

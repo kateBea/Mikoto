@@ -23,10 +23,6 @@
 
 #include <Core/Service.hh>
 
-namespace mikoto::animation {
-    class AnimationSystem;
-}
-
 namespace mikoto::asset {
     class AssetRegistryService;
 }
@@ -64,6 +60,10 @@ namespace mikoto::scene {
 
 namespace mikoto::scripting {
     class ScriptingService;
+}
+
+namespace mikoto::shaders {
+    class ShaderCompiler;
 }
 
 namespace mikoto::threading {
@@ -109,22 +109,8 @@ namespace mikoto::engine {
     struct ServiceDependencies : ServiceDependencySet<> {
     };
 
-
     // Engine owns the built-in lifetime and tick graph. Service headers stay
     // independent of orchestration and feature-module selection.
-
-#if MIKOTO_MODULE_ANIMATION
-    template<>
-    struct ServiceDependencies<animation::AnimationSystem>
-        : ServiceDependencySet<ServiceList<threading::TaskService>,
-#if MIKOTO_MODULE_RENDERER
-        ServiceList<platform::InputSystem>
-#else
-        ServiceList<>
-#endif
-        > {
-    };
-#endif
 
     template<>
     struct ServiceDependencies<core::LocalizationService>
@@ -152,24 +138,10 @@ namespace mikoto::engine {
 #endif
 
 #if MIKOTO_MODULE_PHYSICS
-    // Physics debug resources require the device; ragdoll shutdown releases animator bindings.
+    // Worlds step their own physics in the scene update.
     template<>
     struct ServiceDependencies<physics::PhysicSystem>
-        : ServiceDependencySet<ServiceList<renderer::RenderSystem, asset::AssetRegistryService
-#if MIKOTO_MODULE_ANIMATION
-                    , animation::AnimationSystem
-#endif
-                    >,
-#if MIKOTO_MODULE_ANIMATION
-        ServiceList<animation::AnimationSystem>
-#else
-
-#if MIKOTO_MODULE_RENDERER
-        ServiceList<platform::InputSystem>
-#else
-        ServiceList<>
-#endif
-#endif
+        : ServiceDependencySet<ServiceList<renderer::RenderSystem, asset::AssetRegistryService>
         > {
     };
 #endif
@@ -184,17 +156,21 @@ namespace mikoto::engine {
 #if MIKOTO_MODULE_RENDERER
     template<>
     struct ServiceDependencies<renderer::RenderSystem>
-        : ServiceDependencySet<ServiceList<filesystem::FileService, platform::EventSystem, platform::InputSystem>, ServiceList<platform::InputSystem, animation::AnimationSystem, physics::PhysicSystem, scripting::ScriptingService, core::SystemStats>
+        : ServiceDependencySet<ServiceList<filesystem::FileService, platform::EventSystem, platform::InputSystem
+#if MIKOTO_MODULE_SHADERS
+                    , shaders::ShaderCompiler
+#endif
+                    >, ServiceList<platform::InputSystem, scripting::ScriptingService, core::SystemStats>
         > {
     };
 #endif
 
 #if MIKOTO_MODULE_SCENE
-    // Worlds release asset, physics, animator, audio and script handles before their owners shut down.
+    // Worlds release asset, physics, audio and script handles before their owners shut down. Animators belong to the worlds.
     template<>
     struct ServiceDependencies<scene::SceneManager>
         : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService, physics::PhysicSystem,
-                    animation::AnimationSystem, scripting::ScriptingService
+                    scripting::ScriptingService
 #if MIKOTO_MODULE_VIDEO
                     , video::VideoService
 #endif
@@ -204,19 +180,14 @@ namespace mikoto::engine {
 #endif
 
 #if MIKOTO_MODULE_SCRIPTING
-    // Scripts consume contacts after physics jobs and pose synchronization complete.
+    // Worlds deliver physics contacts to scripts in their own script phase.
     template<>
     struct ServiceDependencies<scripting::ScriptingService>
         : ServiceDependencySet<ServiceList<filesystem::FileService, filesystem::FileWatcherService>,
-#if MIKOTO_MODULE_PHYSICS
-        ServiceList<physics::PhysicSystem>
-#else
-
 #if MIKOTO_MODULE_RENDERER
         ServiceList<platform::InputSystem>
 #else
         ServiceList<>
-#endif
 #endif
         > {
     };

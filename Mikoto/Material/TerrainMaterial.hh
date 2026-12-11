@@ -16,7 +16,7 @@
 #define MIKOTO_MATERIAL_TERRAIN_MATERIAL_HH
 
 #include <Material/Material.hh>
-#include <Material/MaterialGraph.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 
 namespace mikoto::material {
     /** Landscape appearance graph, evaluated after the landscape's painted layers. */
@@ -27,15 +27,13 @@ namespace mikoto::material {
 
         auto SetCompressionEnabled( bool enabled ) -> void override;
         auto SetName( eastl::string_view name ) -> void override;
-        auto ReconstructGraph() -> void override;
-        auto SynchronizeGraphProperties() -> void override;
         auto ApplyGraph() -> void override;
 
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
         MKT_NODISCARD auto GetName() const -> const eastl::string& override;
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetGraph() -> MaterialGraph* override;
-        MKT_NODISCARD auto GetGraph() const -> const MaterialGraph* override;
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
 
         auto Serialize( const filesystem::Path& filename ) const -> void override;
         auto Deserialize( const filesystem::Path& filename ) -> void override;
@@ -43,7 +41,7 @@ namespace mikoto::material {
         auto Deserialize( filesystem::FileHandle file ) -> void override;
 
     private:
-        AppearanceMaterialGraph mGraph{ MaterialGraphDomain::eTerrain };
+        graph::MaterialGraphState mGraph{ graph::MaterialDomain::eTerrain };
         eastl::string mName{ "Terrain material" };
         mutable filesystem::Path mSourcePath{};
     };

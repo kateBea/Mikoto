@@ -87,6 +87,17 @@ public sealed class Entity
         return NativeBridge.RaycastStatic(_sceneId, Id, origin, direction, out position, out normal);
     }
 
+    /// <summary>
+    /// Adds short-lived wind to the scene: a blast, a vortex or a directed gust that grass, foliage,
+    /// cloth and particles respond to. Speed falls off as (1 - r / radius)^2 and fades out over
+    /// the duration. Direction is the push for directional emitters and the swirl axis for vortices.
+    /// </summary>
+    public void AddWindEmitter(WindEmitterKind kind, Vector3 position, float radius, Vector3 direction, float strength, float duration)
+    {
+        EnsureBound();
+        NativeBridge.AddWindEmitter(_sceneId, Id, kind, position, radius, direction, strength, duration);
+    }
+
     internal void AnimatorCommand(AnimatorOperation operation, string name, ref AnimatorRequest request)
     {
         EnsureBound();

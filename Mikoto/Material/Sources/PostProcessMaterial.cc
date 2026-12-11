@@ -25,50 +25,18 @@
 
 #include <Filesystem/FileService.hh>
 
+#include <Material/Graph/MaterialPaths.hh>
 #include <Material/Material.hh>
 #include <Material/PostProcessMaterial.hh>
 
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::material {
-    auto PostProcessMaterial::ReconstructGraph() -> void {
-        if ( !mGraph.GetNodes().empty() ) {
-            return;
-        }
-        const PostProcessMaterial defaults{};
-        mGraph.InitializeFromMaterial( SerializeProperties( false ), defaults.SerializeProperties( false ) );
-    }
-
-    auto PostProcessMaterial::SynchronizeGraphProperties() -> void {
-        mGraph.UpdateMaterialProperties( SerializeProperties( false ) );
-    }
-
     auto PostProcessMaterial::ApplyGraph() -> void {
-        eastl::vector<eastl::string> diagnostics{};
-        if ( !mGraph.Apply( diagnostics, [&]( const YAML::Node& properties ) {
-            const eastl::string encoded{ YAML::Dump( properties ).c_str() };
-            if ( encoded == mAppliedGraphProperties ) {
-                return;
-            }
-            const auto previous{ SerializeProperties( false ) };
-            try {
-                RestoreProperties( properties );
-            }
-            catch ( ... ) {
-                RestoreProperties( previous );
-                throw;
-            }
-            mAppliedGraphProperties = encoded;
-        } ) ) {
-            eastl::string message{ "Material graph:\n" };
-            for ( const auto& diagnostic: diagnostics ) {
-                message += diagnostic;
-                message += '\n';
-            }
-            MKT_THROW_RUNTIME_ERROR( message );
+        if ( !mGraph.Apply() ) {
+            MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
         }
     }
-
 
     auto PostProcessMaterial::SetCompressionEnabled( bool enabled ) -> void {
         if ( enabled ) {
@@ -79,8 +47,6 @@ namespace mikoto::material {
     auto PostProcessMaterial::IsCompressionEnabled() const -> bool {
         return false;
     }
-
-
 
     auto PostProcessMaterial::SetColorGradient( const ColorGradientSettings &settings ) -> void {
         mColorGradient = settings;
@@ -181,6 +147,7 @@ namespace mikoto::material {
             }
         } };
         relativize( relativize, root["Material"] );
+        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -264,6 +231,7 @@ namespace mikoto::material {
             }
         } };
         resolve( resolve, root["Material"] );
+        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<PostProcessMaterial>::New( root["Name"].as<std::string>( "Material" ).c_str() ) };
@@ -272,7 +240,6 @@ namespace mikoto::material {
 
         mSourcePath = file->GetPath();
         mGraph = eastl::move( value->mGraph );
-        mAppliedGraphProperties.clear();
         mName = eastl::move( value->mName );
         mColorGradient = value->mColorGradient;
         mContrast = eastl::move( value->mContrast );
@@ -426,11 +393,11 @@ namespace mikoto::material {
         return glm::mix( color, graded, mTintColor.a );
     }
 
-    auto PostProcessMaterial::GetGraph() -> MaterialGraph* {
+    auto PostProcessMaterial::GetGraph() -> graph::MaterialGraphState * {
         return &mGraph;
     }
 
-    auto PostProcessMaterial::GetGraph() const -> const MaterialGraph* {
+    auto PostProcessMaterial::GetGraph() const -> const graph::MaterialGraphState * {
         return &mGraph;
     }
 
@@ -472,7 +439,7 @@ namespace mikoto::material {
         chromaticAberration["Intensity"] = mChromaticAberration.mIntensity;
         chromaticAberration["Direction"] = mChromaticAberration.mDirection;
 
-        if ( includeGraph && !GetGraph()->GetNodes().empty() ) {
+        if ( includeGraph && GetGraph()->IsAuthored() ) {
             data["Graph"] = GetGraph()->Serialize();
         }
 

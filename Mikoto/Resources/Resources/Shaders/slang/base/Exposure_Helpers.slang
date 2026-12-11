@@ -54,7 +54,13 @@ struct ExposureParameters {
     uint mPadding;
 };
 
-// Filament EV100: N^2/t *100/ISO, and saturation exposure 1/(2^EV *0.78/q).
+// Physical camera exposure value at ISO 100 for aperture N, shutter time t and sensitivity S:
+//
+//   EV100 = log2( N^2 / t * 100 / S )
+//
+// The saturation-based exposure scale is then H = q / ( 2^( EV100 - compensation ) * 0.78 ),
+// with q the lens transmission (kExposureSaturationCalibration = 0.78). Auto exposure
+// meters the average luminance L instead: EV100 = log2( L * 100 / K ), K = 12.5.
 // PBRT supplies the physical camera measurement model (aperture, shutter, ISO),
 // not a post-process auto-metering implementation.
 // https://google.github.io/filament/main/filament.html#imagingpipeline/physicallybasedcamera/exposure

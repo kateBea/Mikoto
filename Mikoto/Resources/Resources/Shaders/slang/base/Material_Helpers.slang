@@ -23,101 +23,9 @@
 #include "MaterialGraph_Helpers.slang"
 #include "SurfaceCoverage_Helpers.slang"
 
-// ============================================================================
-// Constants
-// ============================================================================
-static const int PBR_WORKFLOW_METALLIC_ROUGHNESS = 0;
-static const int PBR_WORKFLOW_SPECULAR_GLOSSINESS = 1;
-static const int PBR_WORKFLOW_UNLIT = 2;
-
-static const int PBR_ALPHA_OPAQUE = 0;
-static const int PBR_ALPHA_MASK = 1;
-static const int PBR_ALPHA_BLEND = 2;
-
-static const int INVALID_UV_SET = -1;
-static const int INVALID_TEXTURE_INDEX = -1;
+#include "MaterialParameters.slang"
 
 static const float MIN_ROUGHNESS = 0.04;
-
-// ============================================================================
-// Structs
-// ============================================================================
-#include "ColorGradient_Helpers.slang"
-
-struct MaterialParameters {
-    float4 mBaseColorFactor;
-    float4 mEmissiveFactor;
-    float4 mDiffuseFactor;
-    float4 mSpecularFactor; // RGB specular factor, W glossiness factor.
-
-    float mMetallicFactor;
-    float mRoughnessFactor;
-    float mAlphaMask;
-    float mAlphaMaskCutoff;
-    float mEmissiveStrength;
-
-    int mBaseColorTextureSet;
-    int mMetallicRoughnessTextureSet;
-    int mSpecularGlossinessSet;
-    int mNormalTextureSet;
-    int mOcclusionTextureSet;
-    int mEmissiveTextureSet;
-
-    int mAlbedoIndex;
-    int mDiffuseIndex;
-    int mNormalIndex;
-    int mMetallicIndex;
-    int mRoughnessIndex;
-    int mAoIndex;
-    int mEmissiveIndex;
-    int mMetallicRoughnessIndex;
-    int mSpecularGlossinessIndex;
-
-    int mIsBloomy;
-
-    int mWorkflow;
-
-    int mPadding[2];
-    float4 mSubsurface;            // Screen-space scatter scale, weight, shading model, cell bands.
-    float4 mSurfaceShading;        // Coat weight/roughness, toon threshold/softness. Subsurface.w holds cell bands.
-    float4 mSubsurfaceColorOpacity;// Per-channel scattering weight and suppression; not coverage.
-    
-    int mClearCoatNormalIndex;
-    int mClearCoatNormalTextureSet;
-    float mClearCoatNormalScale;
-    
-    float mNormalScale;
-    float4 mSubsurfaceTransmission;// Precomputed near/far attenuation RGB.
-    float4 mUvTransform;
-
-    float4 mHeightMapping;// Scale, midlevel, mode, maximum POM steps
-    int mHeightIndex;
-    uint mHeightUVSet;
-    uint2 mHeightPadding;
-    
-    float4 mCheckerboardColorA;
-    float4 mCheckerboardColorB;
-    float4 mCheckerboardOffset;
-
-    // KHR_materials_sheen; matches MeshMaterialInfo.
-    float4 mSheenColorRoughness;
-    int4 mSheenTextureInfo;
-    uint4 mSheenOptions;
-    
-    // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
-    float4 mSpecularColorStrength;
-    int4 mSpecularTextureInfo;
-    uint4 mSpecularOptions;
-    
-    // KHR_materials_iridescence: synchronized with the corresponding CPU record.
-    float4 mIridescence;
-    int4 mIridescenceTextureInfo;
-
-    // KHR_texture_transform: two affine UV rows per MapType.
-    float4 mTextureTransforms[MaterialTextureTransformRowCount];
-    ColorGradientSettings mColorGradient;
-    MaterialGraphBinding mGraph;
-};
 
 // Surface gradients tint albedo only. Coverage stays with authored material/
 // texture alpha, preserving identical depth, shadow, picking and shaded coverage.
@@ -179,51 +87,8 @@ struct VertexDescription {
     float4 mWeights1;
 };
 
-// Persistent GPU instance record.
-struct MeshGeometryInfo {
-    float4x4 mTransform;
-
-    // Index into the buffer
-    // of list of skinning matrices
-    int mSkinningMatricesID;
-    int mHasArmature;
-
-    // Direct byte offset into the shared growable arena. The pass supplies its
-    // current base address, so storage growth does not invalidate this record.
-    uint mPositionOffset;
-
-    // TODO: add a list of shadow casters. This will be an index into the array of shadow casters
-    // buffer to know from which lights this entity needs shadows casted from, ofc there will be a limit you cannot
-    // just slap a unlimited amount of shadow casters
-
-    uint mObjectID;
-
-    uint mIsHighlighted;
-    uint mAlphaMode;
-    uint mFaceFlags;
-    uint mMaterialIndex;
-    uint64_t mSkinnedPositions;
-    uint64_t mSkinnedNormals;
-    float4 mFoliageMotion;
-    float4 mFoliageWind;
-    float4 mFoliageShape;
-    uint mNormalOffset;
-    uint mColorOffset;
-    uint mUv0Offset;
-    uint mUv1Offset;
-    uint mJoints0Offset;
-    uint mWeights0Offset;
-    uint mJoints1Offset;
-    uint mWeights1Offset;
-};
-
-// Preparation resolves persistent slots and merges draw flags once per instance.
-// firstInstance still indexes the same draw-instance order, including sorted
-// transparent commands and independently culled shadow/highlight command lists.
-// The address points directly to records; there is no per-vertex view/map lookup.
-MeshGeometryInfo LoadMeshGeometry( Pointer address, uint drawInstance ) {
-    return LoadBufferValue<MeshGeometryInfo>( address, drawInstance * sizeof( MeshGeometryInfo ) );
-}
+// The drawn instance ( GeometryInstance ) and its loaders.
+#include "Geometry_Helpers.slang"
 
 // ============================================================================
 // Helpers
@@ -233,7 +98,7 @@ float4 SRGBtoLINEAR( float4 srgbIn ) {
     return float4( linOut, srgbIn.a );
 }
 
-// Match MeshGeometryInfo::mFaceFlags. Mirroring reverses raster winding but
+// Match GeometryInstance::mFaceFlags. Mirroring reverses raster winding but
 // must not change which side the material considers its outward-facing side.
 bool MaterialFrontFacing( uint faceFlags, bool rasterFrontFacing ) {
     return rasterFrontFacing != ( ( faceFlags & 2u ) != 0 );
@@ -281,6 +146,21 @@ MaterialGraphInputs GetSurfaceGraphInputs( float2 uv, float3 position, float3 no
     MaterialGraphInputs input = GetMaterialGraphInputs( uv, position, normal, color );
     input.mNormalDx = ddx( normal );
     input.mNormalDy = ddy( normal );
+    input.mUvDx = uvDx;
+    input.mUvDy = uvDy;
+    input.mPositionDx = positionDx;
+    input.mPositionDy = positionDy;
+    SetMaterialGraphTangentFrame( input, uvDx, uvDy, positionDx, positionDy );
+    return input;
+}
+
+// GetSurfaceGraphInputs with explicit normal derivatives, for passes that have
+// no helper lanes (the visibility-buffer resolve runs in compute).
+MaterialGraphInputs GetSurfaceGraphInputsGrad( float2 uv, float3 position, float3 normal, float4 color,
+    float2 uvDx, float2 uvDy, float3 positionDx, float3 positionDy, float3 normalDx, float3 normalDy ) {
+    MaterialGraphInputs input = GetMaterialGraphInputs( uv, position, normal, color );
+    input.mNormalDx = normalDx;
+    input.mNormalDy = normalDy;
     input.mUvDx = uvDx;
     input.mUvDy = uvDy;
     input.mPositionDx = positionDx;
@@ -360,8 +240,8 @@ float SphereLightAttenuation( float distance, float radius ) {
     return ( 2.0 / r2 ) * ( 1.0 - ( distance / sqrt( d2 + r2 ) ) );
 }
 
-// MeshGeometryInfo carries stream offsets directly. Attribute reads now depend
-// only on the instance record, with no allocation-table read between them.
+// GeometryInstance carries the arena base and stream offsets of its mesh: attribute reads
+// depend only on the instance and mesh records.
 // Read a tightly packed float3 stream using the mesh-local index supplied by
 // the indexed draw. Position and shading streams use the same resolved index.
 float3 PullFloat3( uint64_t address, uint vertexID ) {
@@ -373,7 +253,8 @@ float3 PullFloat3( uint64_t address, uint vertexID ) {
     return LoadBufferFloat3( address, vertexID * sizeof( float3 ) );
 }
 
-VertexDescription PullPositionVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
+VertexDescription PullPositionVertex( GeometryInstance mesh, uint vertexID ) {
+    Pointer attributes = mesh.mAttributes;
     VertexDescription vertex = ( VertexDescription )0;
     if ( mesh.mSkinnedPositions != 0 ) {
         float4 position = ( ( BufferReference<float4> )mesh.mSkinnedPositions )[vertexID];
@@ -394,8 +275,9 @@ VertexDescription PullPositionVertex( MeshGeometryInfo mesh, Pointer attributes,
 
 // Read only the attributes required by geometry/depth evaluation. Avoiding the full shading
 // stream reduces bandwidth in early passes.
-VertexDescription PullDepthVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
-    VertexDescription vertex = PullPositionVertex( mesh, attributes, vertexID );
+VertexDescription PullDepthVertex( GeometryInstance mesh, uint vertexID ) {
+    Pointer attributes = mesh.mAttributes;
+    VertexDescription vertex = PullPositionVertex( mesh, vertexID );
 
     // Keep alpha cutouts identical to shading, without fetching any normals.
     vertex.mUv0 = ( ( BufferReference<float2> )( attributes + mesh.mUv0Offset ) )[vertexID];
@@ -407,8 +289,9 @@ VertexDescription PullDepthVertex( MeshGeometryInfo mesh, Pointer attributes, ui
 
 // Load only the shading attributes at their direct arena offsets. Position and
 // normal cache overrides still share the same mesh-local hardware vertex index.
-VertexDescription PullShadingVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
-    VertexDescription vertex = PullPositionVertex( mesh, attributes, vertexID );
+VertexDescription PullShadingVertex( GeometryInstance mesh, uint vertexID ) {
+    Pointer attributes = mesh.mAttributes;
+    VertexDescription vertex = PullPositionVertex( mesh, vertexID );
     vertex.mNormal = mesh.mSkinnedNormals != 0 ? 
         ( ( BufferReference<float4> )mesh.mSkinnedNormals )[vertexID].xyz : 
         PullFloat3( ( attributes + mesh.mNormalOffset ), vertexID );
@@ -422,11 +305,11 @@ VertexDescription PullShadingVertex( MeshGeometryInfo mesh, Pointer attributes, 
 
 static const uint MaterialGraphCoverageAttributesBit = 1u << 4;
 
-VertexDescription PullCoverageVertex( MeshGeometryInfo mesh, Pointer attributes, uint vertexID ) {
+VertexDescription PullCoverageVertex( GeometryInstance mesh, uint vertexID ) {
     // Keep ordinary depth/shadow bandwidth unchanged. Only graphs whose opacity
     // reads normals, tangents or vertex RGB need the complete attribute streams.
     if ( ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ) {
-        return PullShadingVertex( mesh, attributes, vertexID );
+        return PullShadingVertex( mesh, vertexID );
     }
-    return PullDepthVertex( mesh, attributes, vertexID );
+    return PullDepthVertex( mesh, vertexID );
 }

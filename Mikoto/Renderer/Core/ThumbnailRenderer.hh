@@ -21,7 +21,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Assets/ShaderLibrary.hh>
+#include <Renderer/Core/ShaderLibrary.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -110,7 +110,7 @@ namespace mikoto::renderer {
 
     private:
         rhi::IGpuDevice* mDevice{};
-        asset::ShaderLibrary* mShaderLibrary{};
+        ShaderLibrary* mShaderLibrary{};
 
         eastl::string mError{};
         eastl::string mShaderPath{};

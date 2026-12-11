@@ -152,32 +152,29 @@ namespace mikoto::renderer {
 
         // Initialization writes the opaque weights/feature resource. Evaluation
         // writes its temporal history, so the graph orders and synchronizes both.
-        graph.RegisterPass(
-            "DLSS_Initialize",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mState->mDenoiser, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( mState->mDenoiser, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, core::Blackboard & ) {
+        graph.AddTask( FGTask::Compute( "DLSS_Initialize" )
+            .Uses( FGPipelineStage::eCopy, mState->mDenoiser, FGResourceAccess::eWrite )
+            .Uses( FGPipelineStage::eComputeShader, mState->mDenoiser, FGResourceAccess::eWrite )
+            .Executes( [this]( ComputeContext &context, core::Blackboard & ) {
                 mState->mInitialized = context.InitializeDenoiser( mState->mDenoiser );
                 mState->mHistoryValid = false;
-                mState->mError = context.GetDenoiser( mState->mDenoiser )->GetError();
-            } );
+                mState->mError = context.GetDenoiserError( mState->mDenoiser );
+            } ) );
 
         graph.SetExecutionPolicy( "DLSS_Initialize", FGExecutionPolicy::eOnce );
 
-        graph.RegisterPass(
-            "DLSS_Reconstruct",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mState->mDenoiser, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                for ( const auto texture: mState->mInputs.GetTextures() ) {
-                    builder.UseResource( texture, FGPipelineStage::eComputeShader, FGResourceAccess::eReadStorage );
-                }
-                builder.UseResource( mState->mReconstructed, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, core::Blackboard &blackboard ) {
+        {
+            auto task{ FGTask::Compute( "DLSS_Reconstruct" ) };
+
+            task.Uses( FGPipelineStage::eComputeShader, mState->mDenoiser, FGResourceAccess::eWrite );
+
+            for ( const auto texture: mState->mInputs.GetTextures() ) {
+                task.ReadsStorage( texture );
+            }
+
+            task.Writes( mState->mReconstructed );
+
+            graph.AddTask( task.Executes( [this]( ComputeContext &context, core::Blackboard &blackboard ) {
                 auto &state{ *mState };
                 state.mExecuted = false;
 
@@ -205,10 +202,11 @@ namespace mikoto::renderer {
                 state.mExecuted = result == DenoiserResult::eSuccess;
                 state.mHistoryValid = state.mExecuted;
                 if ( result == DenoiserResult::eFailed ) {
-                    state.mError = context.GetDenoiser( state.mDenoiser )->GetError();
+                    state.mError = context.GetDenoiserError( state.mDenoiser );
                     state.mReady = false;
                 }
-            } );
+            } ) );
+        }
 
         const auto sampler{ graph.Create( FGSamplerDescription{}
             .SetName( "DLSS_ResolveSampler" )
@@ -222,15 +220,11 @@ namespace mikoto::renderer {
 
         // A busy/unsupported SDK still produces a defined viewport image. This
         // pass also restores Mikoto's pipeline/table bindings after the RHI denoiser dispatch.
-        graph.RegisterPass(
-            "DLSS_Resolve",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mState->mInputs.mNoisyColor, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( mState->mReconstructed, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( mState->mOutput, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, sampler, pipeline]( CommandContext &context, core::Blackboard & ) {
+        graph.AddTask( FGTask::Compute( "DLSS_Resolve" )
+            .Reads( mState->mInputs.mNoisyColor )
+            .Reads( mState->mReconstructed )
+            .Writes( mState->mOutput )
+            .Executes( [this, sampler, pipeline]( ComputeContext &context, core::Blackboard & ) {
                 struct Parameters {
                     core::u32 mSource{};
                     core::u32 mOutput{};
@@ -238,17 +232,17 @@ namespace mikoto::renderer {
                     core::u32 mWidth{};
                     core::u32 mHeight{};
                 } parameters{
-                    .mSource = context.PushSRV( mState->mExecuted ? mState->mReconstructed : mState->mInputs.mNoisyColor ),
-                    .mOutput = context.PushUAV( mState->mOutput ),
-                    .mSampler = context.PushSampler( sampler ),
+                    .mSource = context.GetSRV( mState->mExecuted ? mState->mReconstructed : mState->mInputs.mNoisyColor ),
+                    .mOutput = context.GetUAV( mState->mOutput ),
+                    .mSampler = context.GetSampler( sampler ),
                     .mWidth = mState->mOutputSize.x,
                     .mHeight = mState->mOutputSize.y,
                 };
-                context.BindPipeline( pipeline );
-                context.PushConstants( parameters );
+                context.Bind( pipeline );
+                context.SetParameters( parameters );
                 constexpr core::u32 groupSide{ 8 };
                 context.Dispatch( ( parameters.mWidth + groupSide - 1 ) / groupSide,
                     ( parameters.mHeight + groupSide - 1 ) / groupSide, 1 );
-            } );
+            } ) );
     }
 }

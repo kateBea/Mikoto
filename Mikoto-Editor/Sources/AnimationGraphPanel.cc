@@ -30,7 +30,7 @@
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/FileService.hh>
 
-#include <Animation/AnimationSystem.hh>
+#include <Animation/AnimationWorld.hh>
 
 #include <Scene/Component.hh>
 
@@ -39,7 +39,7 @@
 
 #include <Panels/AnimationGraphPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
 
 namespace mikoto::editor {
 
@@ -212,7 +212,7 @@ namespace mikoto::editor {
         }
 
         id = entity->GetComponent<scene::AnimatorComponent>().GetAnimatorID();
-        auto* animator{ animation::AnimationSystem::Get()->GetAnimator( id ) };
+        auto* animator{ mEditorState->mActiveScene ? mEditorState->mActiveScene->GetAnimation().Find( id ) : nullptr };
 
         if ( !animator ) {
             id = 0;

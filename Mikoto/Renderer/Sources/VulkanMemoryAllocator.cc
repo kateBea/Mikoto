@@ -128,6 +128,18 @@ namespace mikoto::renderer::vulkan {
         vmaDestroyBuffer( mAllocator, allocation.mBuffer, allocation.mAllocation );
     }
 
+    auto GpuMemoryAllocator::AllocateAliasingImage( ImageAllocation& allocation, VmaAllocation memory, VkDeviceSize offset ) -> VkResult {
+        MKT_BEGIN_PROFILER();
+
+        // vmaDestroyImage accepts a null allocation, so FreeImage destroys only the image.
+        // https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/resource_aliasing.html
+        allocation.mAllocation = VK_NULL_HANDLE;
+        allocation.mAllocationInfo = {};
+
+        return vmaCreateAliasingImage2( mAllocator, memory, offset,
+            MKT_ADDRESSOF( allocation.mImageCreateInfo ), MKT_ADDRESSOF( allocation.mImage ) );
+    }
+
     auto GpuMemoryAllocator::FreeImage( ImageAllocation& allocation ) -> void {
         MKT_BEGIN_PROFILER();
         vmaDestroyImage( mAllocator, allocation.mImage, allocation.mAllocation );
@@ -163,6 +175,10 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto GpuMemoryAllocator::SetAllocationName( VmaAllocation allocation, eastl::string_view name ) -> void {
+        if ( allocation == VK_NULL_HANDLE ) {
+            return;
+        }
+
         vmaSetAllocationName( mAllocator, allocation, name.data() );
     }
 

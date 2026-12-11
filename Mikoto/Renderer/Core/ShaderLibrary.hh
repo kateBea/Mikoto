@@ -1,0 +1,137 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// =================================================
+// Turns shader sources into native modules for the active device. The library
+// picks the compiler target the device accepts (SPIR-V for Vulkan and OpenGL,
+// HLSL for D3D11 and D3D12), compiles through the application's ShaderCompiler,
+// keeps one module per (file, stage, entry point) in memory, and persists
+// Vulkan SPIR-V and D3D12 DXIL in one disk cache validated by content hashes.
+// Backends only ever receive native code.
+// =================================================
+
+#ifndef MIKOTO_RENDERER_CORE_SHADER_LIBRARY_HH
+#define MIKOTO_RENDERER_CORE_SHADER_LIBRARY_HH
+
+#include <condition_variable>
+#include <future>
+#include <mutex>
+
+#include <ankerl/unordered_dense.h>
+
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Filesystem/Path.hh>
+
+#include <Renderer/Rhi/Shader.hh>
+#include <Renderer/Rhi/Types.hh>
+
+namespace mikoto::shaders {
+    class ShaderCompiler;
+}
+
+namespace mikoto::renderer {
+
+    namespace rhi {
+        class IGpuDevice;
+    }
+
+    /** Generated code for one entry point, in a language the device accepts. */
+    struct NativeShaderCode {
+        eastl::vector<core::ubyte> mCode{};
+        rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
+        rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
+        eastl::string mEntryPoint{};
+        eastl::string mSourceName{};
+    };
+
+    struct ShaderLibraryDescription {
+        rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eVulkan };
+
+        /** Borrowed; without one, only modules already in the disk cache can load. */
+        shaders::ShaderCompiler *mCompiler{};
+
+        /** Base directory of relative shader paths. */
+        filesystem::Path mRootPath{ "Resources/Shaders/slang" };
+
+        bool mCacheShaders{ true };
+        filesystem::Path mCachePath{ "Assets/.cache/Shaders" };
+    };
+
+    class ShaderLibrary final : public core::INonCopyable, public core::INonMoveable {
+    public:
+        explicit ShaderLibrary( const ShaderLibraryDescription &description );
+        ~ShaderLibrary();
+
+        /** The device modules are created on. Compile() works before one is set. */
+        auto SetDevice( rhi::IGpuDevice *device ) -> void;
+
+        /** Compiles one entry point to native code without caching it. For code needed
+         * before the device exists, e.g. a context's presentation shaders.
+         */
+        MKT_NODISCARD auto Compile( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main" ) -> NativeShaderCode;
+
+        /** Returns the module for a file, stage and entry point, compiling it on first use.
+         * Concurrent requests for one variant share a single compilation.
+         */
+        MKT_NODISCARD auto LoadShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main" ) -> rhi::ShaderModuleHandle;
+
+        /** Returns an already loaded module, or an empty handle. Never compiles. */
+        MKT_NODISCARD auto GetShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main" ) -> rhi::ShaderModuleHandle;
+
+        /** Forgets loaded modules so the next request reloads them (the disk cache still
+         * decides whether that recompiles). Modules in use stay alive through their handles.
+         */
+        auto Clear() -> void;
+
+        /** Base directory of relative shader paths. */
+        MKT_NODISCARD auto GetRootPath() const -> const filesystem::Path & { return mRootPath; }
+
+    private:
+        struct Variant {
+            filesystem::Path mPath{};
+            rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
+            eastl::string mEntryPoint{};
+            std::shared_future<rhi::ShaderModuleHandle> mResult{};
+        };
+
+    private:
+        MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
+        MKT_NODISCARD auto FindVariant( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint ) -> Variant *;
+        MKT_NODISCARD auto CreateModule( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint ) -> rhi::ShaderModuleHandle;
+        MKT_NODISCARD auto CompileNative( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
+            eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode;
+
+    private:
+        rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eVulkan };
+        shaders::ShaderCompiler *mCompiler{};
+        rhi::IGpuDevice *mDevice{};
+
+        filesystem::Path mRootPath{};
+        filesystem::Path mCachePath{};
+        bool mCacheShaders{};
+
+        eastl::vector<Variant> mVariants{};
+        std::mutex mMutex{};
+        std::condition_variable mCompilationsFinished{};
+        core::usize mPendingCompilations{};
+    };
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_CORE_SHADER_LIBRARY_HH

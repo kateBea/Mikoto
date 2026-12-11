@@ -27,79 +27,29 @@
 namespace mikoto::renderer::rhi {
 
     /**
-     * Creation parameters for a compiled or source shader module.
+     * Creation parameters for a shader module. Backends take native code only: SPIR-V
+     * or GLSL for Vulkan and OpenGL, HLSL or DXIL for D3D12, HLSL for D3D11. The
+     * renderer's ShaderLibrary produces it from shader sources.
      */
     struct ShaderModuleCreateDescription {
-        // If text has to be UTF-8,
-        // HLSL text specifically has to be wchar
-        void* mShaderContents{};
+        // Text languages are UTF-8; the contents need only live until CreateShader returns.
+        const void* mShaderContents{};
         core::usize mShaderContentsSize{};
 
         ShaderType mType{ ShaderType::eInvalid };
-        ShaderLanguage mLanguage{ ShaderLanguage::eSlang };
+        ShaderLanguage mLanguage{ ShaderLanguage::eInvalid };
 
         eastl::string mEntryPoint{ "main" };
 
-        // For slang
-        eastl::string mModulePath{ "" };
-        eastl::string mModuleName{ "" };
+        /** Shown in diagnostics and debuggers; usually the source path. */
+        eastl::string mSourceName{};
 
-        /**
-         * Sets the value handled by SetModulePath.
-         *
-         * @param path Input value used by this operation.
-         * @returns The result of SetModulePath.
-         */
-        auto SetModulePath( eastl::string_view path ) -> ShaderModuleCreateDescription&;
-
-        /**
-         * Sets the value handled by SetModuleName.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetModuleName.
-         */
-        auto SetModuleName( eastl::string_view name ) -> ShaderModuleCreateDescription&;
-
-        /**
-         * Sets the value handled by SetStage.
-         *
-         * @param stage Input value used by this operation.
-         * @returns The result of SetStage.
-         */
+        auto SetSourceName( eastl::string_view name ) -> ShaderModuleCreateDescription&;
         auto SetStage( ShaderType stage ) -> ShaderModuleCreateDescription&;
-
-        /**
-         * Sets the value handled by SetLanguage.
-         *
-         * @param language Input value used by this operation.
-         * @returns The result of SetLanguage.
-         */
         auto SetLanguage( ShaderLanguage language ) -> ShaderModuleCreateDescription&;
-
-        /**
-         * Sets the value handled by SetEntryPoint.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetEntryPoint.
-         */
         auto SetEntryPoint( eastl::string_view name ) -> ShaderModuleCreateDescription&;
-
-        /**
-         * Sets the value handled by SetContents.
-         *
-         * @param file Input value used by this operation.
-         * @returns The result of SetContents.
-         */
         auto SetContents( filesystem::FileHandle file ) -> ShaderModuleCreateDescription&;
-
-        /**
-         * Sets the value handled by SetContents.
-         *
-         * @param pContents Input value used by this operation.
-         * @param contentsByteSize Input value used by this operation.
-         * @returns The result of SetContents.
-         */
-        auto SetContents( void* pContents, core::usize contentsByteSize ) -> ShaderModuleCreateDescription&;
+        auto SetContents( const void* contents, core::usize contentsByteSize ) -> ShaderModuleCreateDescription&;
     };
 
     /**

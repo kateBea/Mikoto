@@ -33,7 +33,7 @@
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/Rhi/Utility.hh>
@@ -79,35 +79,27 @@ namespace mikoto::renderer {
             .SetSizeBytes( static_cast<core::usize>( kNoiseTextureSize ) * kNoiseTextureSize * 4 )
             .SetHeapType( HeapType::eReadback ) ) };
 
-        graph.RegisterPass(
-            name,
-            FGPassType::eGraphics,
-            [texture]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( texture, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [texture, pipeline, parameters]( CommandContext &ctx, core::Blackboard & ) {
+        graph.AddTask( FGTask::Raster( name )
+            .ColorAttachment( texture )
+            .Executes( [texture, pipeline, parameters]( RasterContext &ctx, core::Blackboard & ) {
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( Rect{ kNoiseTextureSize, kNoiseTextureSize } )
                     .AddRenderTarget( texture, kColorBlack, LoadOp::eClear ) );
-                ctx.SetViewportState( ViewportState{}
+                ctx.SetViewport( ViewportState{}
                         .AddViewportAndScissorRect( Viewport( kNoiseTextureSize, kNoiseTextureSize ) ) );
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( parameters );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
                 ctx.Draw( 4 );
                 ctx.EndRender();
-            } );
+            } ) );
         graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
 
         const eastl::string copyName{ name + "_Readback" };
-        graph.RegisterPass(
-            copyName,
-            FGPassType::eTransfer,
-            [texture, readback]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( texture, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( readback, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [&graph, texture, readback, path = filesystem::Path{ outputPath }]( CommandContext &ctx, core::Blackboard & ) {
-                ctx.Copy( readback, texture );
+        graph.AddTask( FGTask::Transfer( copyName )
+            .CopySource( texture )
+            .CopyDestination( readback )
+            .Executes( [&graph, texture, readback, path = filesystem::Path{ outputPath }]( TransferContext &ctx, core::Blackboard & ) {
+                ctx.CopyTextureToBuffer( texture, readback );
                 // Register with the submission that contains the copy. The callback
                 // runs only once its fence completes, never while the GPU writes.
                 graph.RegisterReadback( [readback, path]( core::Blackboard &, const FGResourceManager &manager ) {
@@ -134,7 +126,7 @@ namespace mikoto::renderer {
                         MKT_CORE_LOGGER_ERROR( "Could not save noise texture: {}", exception.what() );
                     }
                 } );
-            } );
+            } ) );
 
         graph.SetExecutionPolicy( copyName, FGExecutionPolicy::eOnWake );
         return texture;
@@ -186,11 +178,6 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
-    auto PrepassModule::SetGeometryManager( GeometryCullModule &geom ) -> void {
-        MKT_BEGIN_PROFILER();
-        mGeometryManagement = MKT_ADDRESSOF( geom );
-    }
-
     auto PrepassModule::RegisterAabb( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
@@ -209,34 +196,32 @@ namespace mikoto::renderer {
             .PushShader( "LightCullingAABBGen_Comp.slang", FGStageType::eCompute ) };
         info.mAabbGenPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass(
-            "ClusterAabbConstruct",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &b, core::Blackboard &blackboard ) {
-                const auto &aabb{ blackboard.Get<PrepassModuleInfo>() };
-                const auto &camera{ blackboard.Get<CameraModuleInfo>() };
+        {
+            const auto &aabb{ graph.GetData<PrepassModuleInfo>() };
+            const auto &camera{ graph.GetData<CameraModuleInfo>() };
 
-                b.UseResource( aabb.mClusterBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                b.UseResource( camera.mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) -> void {
-                const auto &aabbData{ blackboard.Get<PrepassModuleInfo>() };
-                const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
+            graph.AddTask( FGTask::Compute( "ClusterAabbConstruct" )
+                .Writes( aabb.mClusterBuffer )
+                .Reads( camera.mCameraData )
+                .Executes( [this]( ComputeContext &ctx, core::Blackboard &blackboard ) -> void {
+                    const auto &aabbData{ blackboard.Get<PrepassModuleInfo>() };
+                    const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
 
-                struct ComputeParams {
-                    core::float4 mGridSize{};
-                    core::u64 mAabbBuffer{};
-                    core::u64 mCameraInfoBuffer{};
-                } params{
-                    .mGridSize = glm::vec4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f },
-                    .mAabbBuffer = ctx.GetDeviceBufferAddress( aabbData.mClusterBuffer ),
-                    .mCameraInfoBuffer = ctx.GetDeviceBufferAddress( cameraData.mCameraData )
-                };
-                ctx.PushConstants( params );
-                ctx.BindPipeline( aabbData.mAabbGenPipeline );
+                    struct ComputeParams {
+                        core::float4 mGridSize{};
+                        core::u64 mAabbBuffer{};
+                        core::u64 mCameraInfoBuffer{};
+                    } params{
+                        .mGridSize = glm::vec4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f },
+                        .mAabbBuffer = ctx.GetAddress( aabbData.mClusterBuffer ),
+                        .mCameraInfoBuffer = ctx.GetAddress( cameraData.mCameraData )
+                    };
+                    ctx.SetParameters( params );
+                    ctx.Bind( aabbData.mAabbGenPipeline );
 
-                ctx.Dispatch( mGridSizeX, mGridSizeY, mGridSizeZ );
-            } );
+                    ctx.Dispatch( mGridSizeX, mGridSizeY, mGridSizeZ );
+                } ) );
+        }
     }
 
     auto PrepassModule::RegisterLightCulling( FrameGraph &graph ) -> void {
@@ -263,91 +248,82 @@ namespace mikoto::renderer {
             .PushShader( "LightCulling_Comp.slang", FGStageType::eCompute ) };
         info.mLightCullingPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass(
-            "LightCulling_Prepare",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &b, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<PrepassModuleInfo>() };
-                b.UseResource( data.mLightsBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) -> void {
-                auto &data{ blackboard.Get<PrepassModuleInfo>() };
-                const auto *atmosphere{ blackboard.TryGet<AtmosphereModuleInfo>() };
-                SetupLightList( ctx, data.mLightsBuffer, data.mAreaEmissionSampler, atmosphere ? atmosphere->mSunLight : eastl::nullopt );
+        {
+            const auto &data{ graph.GetData<PrepassModuleInfo>() };
 
-                data.mActiveLightCount = mActiveLights;
-                data.mCpuLights = mLights.data();
-                data.mShadowRecordCount = 0;
+            graph.AddTask( FGTask::Transfer( "LightCulling_Prepare" )
+                .CopyDestination( data.mLightsBuffer )
+                .Executes( [this]( TransferContext &ctx, core::Blackboard &blackboard ) -> void {
+                    auto &data{ blackboard.Get<PrepassModuleInfo>() };
+                    const auto *atmosphere{ blackboard.TryGet<AtmosphereModuleInfo>() };
+                    SetupLightList( ctx, data.mLightsBuffer, data.mAreaEmissionSampler, atmosphere ? atmosphere->mSunLight : eastl::nullopt );
 
-                for ( core::u32 i{}; i < mActiveLights; ++i ) {
-                    if ( mLights[i].mShadowIndex >= 0 ) {
-                        ++data.mShadowRecordCount;
+                    data.mActiveLightCount = mActiveLights;
+                    data.mCpuLights = mLights.data();
+                    data.mShadowRecordCount = 0;
+
+                    for ( core::u32 i{}; i < mActiveLights; ++i ) {
+                        if ( mLights[i].mShadowIndex >= 0 ) {
+                            ++data.mShadowRecordCount;
+                        }
                     }
-                }
-            } );
+                } ) );
+        }
 
-        graph.RegisterPass(
-            "LightCulling_Upload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                builder.UseResource( blackboard.Get<PrepassModuleInfo>().mLightsBuffer,
-                    FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &context, core::Blackboard &blackboard ) {
+        graph.AddTask( FGTask::Transfer( "LightCulling_Upload" )
+            .CopyDestination( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
+            .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
                 if ( mActiveLights != 0 ) {
                     const auto &info{ blackboard.Get<PrepassModuleInfo>() };
-                    context.Copy( info.mLightsBuffer, 0, mLights.data(), mActiveLights * MKT_SIZEOF( LightParameters ) );
+                    context.Upload( info.mLightsBuffer, 0, mLights.data(), mActiveLights * MKT_SIZEOF( LightParameters ) );
                 }
-            } );
+            } ) );
 
-        graph.RegisterPass(
-            "LightCulling_Compute",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &b, core::Blackboard &blackboard ) {
-                const auto &aabbData{ blackboard.Get<PrepassModuleInfo>() };
-                const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
-                const auto &lightCullingData{ blackboard.Get<PrepassModuleInfo>() };
+        {
+            const auto &aabbData{ graph.GetData<PrepassModuleInfo>() };
+            const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
+            const auto &lightCullingData{ graph.GetData<PrepassModuleInfo>() };
 
-                b.UseResource( aabbData.mClusterBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                b.UseResource( cameraData.mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            graph.AddTask( FGTask::Compute( "LightCulling_Compute" )
+                .Writes( aabbData.mClusterBuffer )
+                .Reads( cameraData.mCameraData )
+                .Reads( lightCullingData.mLightsBuffer )
+                .Executes( [this]( ComputeContext &ctx, core::Blackboard &blackboard ) -> void {
+                    const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
+                    auto &lightingData{ blackboard.Get<PrepassModuleInfo>() };
 
-                b.UseResource( lightCullingData.mLightsBuffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &blackboard ) -> void {
-                const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
-                auto &lightingData{ blackboard.Get<PrepassModuleInfo>() };
+                    lightingData.mGridSize = core::float4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f };
 
-                lightingData.mGridSize = core::float4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f };
+                    struct ComputeParams {
+                        core::float4 mGridSize{};
 
-                struct ComputeParams {
-                    core::float4 mGridSize{};
+                        SPointer mLightsPtr{};
+                        SPointer mClustersPtr{};
+                        SPointer mCameraInfoPtr{};
 
-                    SPointer mLightsPtr{};
-                    SPointer mClustersPtr{};
-                    SPointer mCameraInfoPtr{};
+                        core::u32 mClusterCount{};
+                        core::u32 mActiveLightCount{};
+                    } params{
+                        .mGridSize = lightingData.mGridSize,
 
-                    core::u32 mClusterCount{};
-                    core::u32 mActiveLightCount{};
-                } params{
-                    .mGridSize = lightingData.mGridSize,
+                        .mLightsPtr = ctx.GetAddress( lightingData.mLightsBuffer ),
+                        .mClustersPtr = ctx.GetAddress( lightingData.mClusterBuffer ),
+                        .mCameraInfoPtr = ctx.GetAddress( cameraData.mCameraData ),
 
-                    .mLightsPtr = ctx.GetDeviceBufferAddress( lightingData.mLightsBuffer ),
-                    .mClustersPtr = ctx.GetDeviceBufferAddress( lightingData.mClusterBuffer ),
-                    .mCameraInfoPtr = ctx.GetDeviceBufferAddress( cameraData.mCameraData ),
+                        .mClusterCount = lightingData.mClusterCount,
+                        .mActiveLightCount = mActiveLights
+                    };
+                    ctx.SetParameters( params );
+                    ctx.Bind( lightingData.mLightCullingPipeline );
 
-                    .mClusterCount = lightingData.mClusterCount,
-                    .mActiveLightCount = mActiveLights
-                };
-                ctx.PushConstants( params );
-                ctx.BindPipeline( lightingData.mLightCullingPipeline );
+                    // Large light sets share each cluster's tests across a group.
+                    // Small sets keep one lane per cluster to avoid group overhead.
+                    const auto workgroupCount{ mActiveLights <= kLightCullingGroupSize ?
+                        ( mNumClusters + kLightCullingGroupSize - 1 ) / kLightCullingGroupSize : mNumClusters };
 
-                // Large light sets share each cluster's tests across a group.
-                // Small sets keep one lane per cluster to avoid group overhead.
-                const auto workgroupCount{ mActiveLights <= kLightCullingGroupSize ?
-                    ( mNumClusters + kLightCullingGroupSize - 1 ) / kLightCullingGroupSize : mNumClusters };
-
-                ctx.Dispatch( workgroupCount, 1, 1 );
-            } );
+                    ctx.Dispatch( workgroupCount, 1, 1 );
+                } ) );
+        }
     }
 
     auto PrepassModule::PrepareWorld() -> void {
@@ -593,7 +569,7 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            const auto flash{ cloud.GetLightningState( mScene->GetVolumeTime(), transform.GetWorldTransform() ) };
+            const auto flash{ cloud.GetLightningState( mScene->GetTime().mSimulationTime, transform.GetWorldTransform() ) };
             if ( flash.mColorIntensity.w <= 0 ) {
                 continue;
             }
@@ -626,7 +602,7 @@ namespace mikoto::renderer {
     }
 
     auto PrepassModule::SetupLightList(
-        CommandContext &ctx, FGBufferHandle lightBuffer,
+        TransferContext &ctx, FGBufferHandle lightBuffer,
         FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -649,8 +625,8 @@ namespace mikoto::renderer {
                 light.mDirection.w = sunLight && common.mActorIDs[index] == *sunLight ? 1.0f : 0.0f;
             }
             if ( const auto &texture{ common.mEmissionTextures[index] } ) {
-                light.mAreaEmission.x = ctx.UseImportedTexture( ctx.ImportSampledTexture( texture ) );
-                light.mAreaEmission.y = ctx.PushSampler( emissionSampler );
+                light.mAreaEmission.x = ctx.GetExternalSRV( texture );
+                light.mAreaEmission.y = ctx.GetSampler( emissionSampler );
             }
         }
 
@@ -663,31 +639,29 @@ namespace mikoto::renderer {
         mGBufferGeometryEnabled = enabled;
     }
 
+    auto PrepassModule::SetVisibilityBufferEnabled( bool enabled ) -> void {
+        mVisibilityBufferRequested = enabled;
+    }
+
     auto PrepassModule::RegisterGBuffer( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        auto &meshGeometry{ graph.GetOrCreate<GeometryCullModuleInfo>() };
-        if ( meshGeometry.mUseMeshShaders ) {
-            RegisterGeometryMeshDraws( graph, "GeometryMesh_Final", *mGeometryManagement,
-                meshGeometry.mMeshDraws, meshGeometry.mIndirectBuffer,
-                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
-                    return blackboard.Get<GeometryCullModuleInfo>().mMeshDraws;
-                },
-                [this]() {
-                    return mGeometryManagement->GetMeshDrawCommands();
-                } );
-        }
-
-
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
         auto dimensions{ InferDimensions( mResolution ) };
+
+        // Raster guides are render targets; the visibility resolve stores them from compute.
+        auto guideUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource };
+
+        if ( info.mVisibilityBufferEnabled ) {
+            guideUsage |= renderer::rhi::TextureUsageFlagsBits::UnorderedAccess;
+        }
 
         auto positionDesc{ FGTextureDescription{}
             .SetName( "GBuffer_Position" )
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetUsage( guideUsage )
             .SetFormat( renderer::rhi::Format::eRGBA32_FLOAT ) };
         info.mGBufferPositionTarget = graph.Create( positionDesc );
 
@@ -696,7 +670,7 @@ namespace mikoto::renderer {
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetUsage( guideUsage )
             .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
         info.mGBufferNormalTarget = graph.Create( normalDesc );
         info.mGBufferContourTarget = graph.Create( normalDesc.SetName( "GBuffer_Contour" ) );
@@ -706,7 +680,7 @@ namespace mikoto::renderer {
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetUsage( guideUsage )
             .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
         info.mGBufferColorTarget = graph.Create( colorDesc );
 
@@ -715,12 +689,20 @@ namespace mikoto::renderer {
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetUsage( guideUsage )
             .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT ) };
         info.mGBufferEmissiveTarget = graph.Create( emissiveDesc );
 
-        auto pipelineBuilder{ FGPipelineDescription{}
-            .SetName( "GBuffer_Pipeline" )
+        // Same targets and consumers; the guides come from the visibility IDs
+        // instead of a third raster of the scene.
+        if ( info.mVisibilityBufferEnabled ) {
+            RegisterVisibilityResolve( graph );
+            return;
+        }
+
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+
+        const auto pipeline{ FGPipelineDescription{}
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
             .SetBlendEnable( false )
@@ -733,80 +715,50 @@ namespace mikoto::renderer {
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .PushShader( meshGeometry.mUseMeshShaders ? ( meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "GBuffer_TaskMesh.slang" : "GBuffer_Mesh.slang" ) : "GBuffer_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "GBuffer_Frag.slang", FGStageType::ePixel ) };
-        
-        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
-            pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
-        }
+        info.mGBufferPipelines = CreateGeometryPipelines( graph, scene, "GBuffer", pipeline, "GBuffer_Vert.slang", "GBuffer_TaskMesh.slang" );
 
-        info.mGBufferPipeline = graph.Create( pipelineBuilder );
-        info.mOrderedGBufferPipeline = info.mGBufferPipeline;
-        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
-            pipelineBuilder.SetName( "GBuffer_OrderedMeshPipeline" );
-            pipelineBuilder.mShaders.erase( FGStageType::eTask );
-            pipelineBuilder.PushShader( "GBuffer_Mesh.slang", FGStageType::eMesh );
-            info.mOrderedGBufferPipeline = graph.Create( pipelineBuilder );
-        }
+        {
+            const auto &prepassData{ graph.GetData<PrepassModuleInfo>() };
+            const auto &view{ graph.GetData<GeometryViewInfo>() };
+            const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
 
-        graph.RegisterPass(
-            "GBuffer",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &prepassData{ blackboard.Get<PrepassModuleInfo>() };
-                const auto &geometryData{ blackboard.Get<GeometryCullModuleInfo>() };
-                const auto &cameraPassData{ blackboard.Get<CameraModuleInfo>() };
+            auto task{ FGTask::Raster( "GBuffer" ) };
 
-                builder.UseResource( prepassData.mGBufferColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( prepassData.mGBufferPositionTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( prepassData.mGBufferNormalTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( prepassData.mGBufferContourTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( prepassData.mGBufferEmissiveTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            task.ColorAttachment( prepassData.mGBufferColorTarget )
+                .ColorAttachment( prepassData.mGBufferPositionTarget )
+                .ColorAttachment( prepassData.mGBufferNormalTarget )
+                .ColorAttachment( prepassData.mGBufferContourTarget )
+                .ColorAttachment( prepassData.mGBufferEmissiveTarget );
 
-                builder.UseResource( prepassData.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
+            task.DepthAttachment( prepassData.mPrepassDepthTarget, FGResourceAccess::eRead );
+            task.Reads( FGPipelineStage::eVertexShader, cameraPassData.mCameraData );
 
-                builder.UseResource( cameraPassData.mCameraData, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mGeometryBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            if ( scene.mUseMeshShaders ) {
+                task.Reads( FGPipelineStage::eMeshShader, cameraPassData.mCameraData );
+            }
 
-                builder.UseResource( geometryData.mAttributeBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            UseGeometryDraws( task, scene, view, GeometryStream::eFinal );
 
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
-
-                if ( geometryData.mUseMeshShaders ) {
-                    UseGeometryMeshDraws( builder, geometryData, geometryData.mMeshDraws, geometryData.mIndirectBuffer );
-                }
-                else if ( geometryData.mIndirectCountBuffer.mHandle ) {
-                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                else {
-                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
+            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) -> void {
                 const auto &prepassData{ b.Get<PrepassModuleInfo>() };
-                const auto &geometryData{ b.Get<GeometryCullModuleInfo>() };
+                const auto &scene{ b.Get<GeometrySceneInfo>() };
+                const auto &view{ b.Get<GeometryViewInfo>() };
                 const auto &cameraPassData{ b.Get<CameraModuleInfo>() };
 
+                // Matches GBuffer_Vert / GBuffer_TaskMesh DrawParams.
                 struct DrawParams {
-                    core::u64 mGeometryInfoBufferID{};
-                    core::u64 mMaterialsInfoBufferID{};
-                    core::u64 mSkinningInfoBufferID{};
-                    core::u64 mAttributes{};
-                    core::u64 mCameraInfoBufferID{};
+                    core::u64 mScene{};
+                    core::u64 mInstances{};
+
+                    core::u64 mMaterials{};
+                    core::u64 mCamera{};
                     core::u32 mBasicSamplerID{};
                 } params{
-                    .mGeometryInfoBufferID = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
-                    .mMaterialsInfoBufferID = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
-                    .mSkinningInfoBufferID = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
-                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
-                    .mCameraInfoBufferID = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData ),
-                    .mBasicSamplerID = ctx.PushSampler( geometryData.mMaterialSampler )
+                    .mMaterials = ctx.GetAddress( scene.mMaterialBuffer ),
+                    .mCamera = ctx.GetAddress( cameraPassData.mCameraData ),
+                    .mBasicSamplerID = ctx.GetSampler( scene.mMaterialSampler ),
                 };
-                ctx.PushConstants( params );
 
                 const auto dimensions{ InferDimensions( mResolution ) };
 
@@ -820,80 +772,65 @@ namespace mikoto::renderer {
                     .AddRenderTarget( prepassData.mGBufferContourTarget, renderer::rhi::Color{ 0, 0, 0, 0 }, renderer::rhi::LoadOp::eClear ) };
                 ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-                ctx.BindPipeline( prepassData.mGBufferPipeline );
                 // BLEND meshes may contain opaque pixels. The shader keeps
                 // exactly the coverage accepted by the depth prepass.
                 // Path tracing needs these attachments for debug views/contours,
                 // but ordinary traced frames need not shade all meshes again.
                 // Always clear them: particle emission can subsequently load its
                 // attachment even when no material-preview geometry is requested.
-                if ( mGBufferGeometryEnabled || mGeometryManagement->HasStylizedContours() ) {
-                    if ( geometryData.mUseMeshShaders ) {
-                        const auto &stream{ geometryData.mMeshDraws };
-                        const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
-                        auto boundPipeline{ prepassData.mGBufferPipeline };
-                        for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
-                            const auto &draw{ stream.mRecords[record] };
-                            const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ? prepassData.mOrderedGBufferPipeline : prepassData.mGBufferPipeline };
-                            
-                            if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
-                                ctx.BindPipeline( selectedPipeline );
-                                boundPipeline = selectedPipeline;
-                            }
+                if ( mGBufferGeometryEnabled || scene.mHasStylizedContours ) {
+                    const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
 
-                            const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
-                            params.mGeometryInfoBufferID = records + offset;
-                            ctx.PushConstants( params );
-                            ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
-                        }
-                    }
-                    else {
-                        ctx.DrawIndexedIndirect( DrawIndexedIndirectState{}
-                            .SetIndexBuffer( geometryData.mIndexBuffer )
-                            .SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                            .SetCountBuffer( geometryData.mIndirectCountBuffer )
-                            .SetCountOffset( kGeometryAllCount * sizeof( core::u32 ) )
-                            .SetDrawCount( geometryData.mDrawCount ) );
+                    for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                        RecordGeometryClass( ctx, scene, view, addresses, GeometryStream::eFinal, geometryClass, prepassData.mGBufferPipelines, params );
                     }
                 }
 
                 ctx.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto PrepassModule::RegisterDepthPrepass( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        auto &meshGeometry{ graph.GetOrCreate<GeometryCullModuleInfo>() };
-        if ( meshGeometry.mUseMeshShaders ) {
-            RegisterGeometryMeshDraws( graph, "GeometryMesh_Seed", *mGeometryManagement,
-                meshGeometry.mSeedMeshDraws, meshGeometry.mOcclusionSeedIndirectBuffer.mHandle ? meshGeometry.mOcclusionSeedIndirectBuffer : meshGeometry.mIndirectBuffer,
-                []( core::Blackboard &blackboard ) -> GeometryMeshDrawStream & {
-                    return blackboard.Get<GeometryCullModuleInfo>().mSeedMeshDraws;
-                },
-                [this]() {
-                    return mGeometryManagement->GetMeshDrawCommands();
-                }, GeometryMeshCullView::eCameraFrustum );
-        }
-
-
         PrepassModuleInfo &info{ graph.GetOrCreate<PrepassModuleInfo>() };
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
         auto dimensions{ InferDimensions( mResolution ) };
 
-        // Color attachment for debugging
+        // Both paths now carry ( instance slot, mesh triangle ), so the visibility buffer no
+        // longer depends on mesh shaders.
+        info.mVisibilityBufferEnabled = mVisibilityBufferRequested;
+
+        // Color attachment for debugging. The visibility resolve writes it in compute.
+        auto colorUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource };
+
+        if ( info.mVisibilityBufferEnabled ) {
+            colorUsage |= renderer::rhi::TextureUsageFlagsBits::UnorderedAccess;
+        }
+
         auto colorImage{ FGTextureDescription{}
             .SetName( "DepthPrepass_ColorImage01" )
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget |
-                           renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetUsage( colorUsage )
             .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
         info.mDepthPrepassColorTarget = graph.Create( colorImage );
+
+        if ( info.mVisibilityBufferEnabled ) {
+            info.mVisibilityTarget = graph.Create( FGTextureDescription{}
+                .SetName( "VisibilityBuffer_IDs" )
+                .SetWidth( core::as<core::i32>( dimensions.first ) )
+                .SetHeight( core::as<core::i32>( dimensions.second ) )
+                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+                .SetFormat( renderer::rhi::Format::eRG32_UINT ) );
+        }
 
         auto depthImage{ FGTextureDescription{}
             .SetName( "DepthPrepass_DepthImage01" )
@@ -905,8 +842,7 @@ namespace mikoto::renderer {
             .SetFormat( renderer::rhi::Format::eD32 ) };
         info.mPrepassDepthTarget = graph.Create( depthImage );
 
-        auto pipelineBuilder{ FGPipelineDescription{}
-            .SetName( "DepthPrePass_Pipeline" )
+        const auto depthPipeline{ FGPipelineDescription{}
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
@@ -914,140 +850,195 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthTest( true )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .PushShader( meshGeometry.mUseMeshShaders ? ( meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ? "ZPass_TaskMesh.slang" : "ZPass_Mesh.slang" ) : "ZPass_Vert.slang", meshGeometry.mUseMeshShaders ? FGStageType::eMesh : FGStageType::eVertex )
             .PushShader( "ZPass_Frag.slang", FGStageType::ePixel ) };
-        
-        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
-            pipelineBuilder.PushShader( "GeometryMeshCull_Task.slang", FGStageType::eTask );
+        info.mDepthPipelines = CreateGeometryPipelines( graph, scene, "DepthPrePass", depthPipeline, "ZPass_Vert.slang", "ZPass_TaskMesh.slang" );
+
+        if ( info.mVisibilityBufferEnabled ) {
+            auto visibilityPipeline{ FGPipelineDescription{}
+                .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
+                .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
+                .SetDepthFormat( renderer::rhi::Format::eD32 )
+                .SetCullMode( renderer::rhi::CullMode::eNone )
+                .SetDepthWrite( true )
+                .SetDepthTest( true )
+                .AddColorFormat( renderer::rhi::Format::eRG32_UINT )
+                .PushShader( "VisibilityBuffer_OpaqueFrag.slang", FGStageType::ePixel ) };
+
+            // Opaque instances: no discard in the fragment shader, so depth is tested early.
+            info.mVisibilityPipelines = CreateGeometryPipelines( graph, scene, "VisibilityBuffer", visibilityPipeline,
+                "VisibilityBuffer_Vert.slang", "VisibilityBuffer_TaskMesh.slang" );
+
+            // MASK/BLEND instances: the alpha test needs the discarding fragment shader.
+            visibilityPipeline.PushShader( "VisibilityBuffer_Frag.slang", FGStageType::ePixel );
+            info.mVisibilityCoveragePipelines = CreateGeometryPipelines( graph, scene, "VisibilityBuffer_Coverage", visibilityPipeline,
+                "VisibilityBuffer_Vert.slang", "VisibilityBuffer_TaskMesh.slang" );
         }
 
-        info.mDepthPrepassPipeline = graph.Create( pipelineBuilder );
-        info.mOrderedDepthPrepassPipeline = info.mDepthPrepassPipeline;
-        
-        if ( meshGeometry.mUseMeshShaders && meshGeometry.mMeshCullingMode == MeshletCullingMode::eTask ) {
-            pipelineBuilder.SetName( "ZPass_OrderedMeshPipeline" );
-            pipelineBuilder.mShaders.erase( FGStageType::eTask );
-            pipelineBuilder.PushShader( "ZPass_Mesh.slang", FGStageType::eMesh );
-            info.mOrderedDepthPrepassPipeline = graph.Create( pipelineBuilder );
+        // With occlusion culling this draws last frame's visible set; the Hi-Z of its depth
+        // then culls the rest, which RegisterOcclusionRecovery adds.
+        const auto &view{ graph.GetData<GeometryViewInfo>() };
+        RegisterDepthStream( graph, "DepthPrePass", view.mOcclusion ? GeometryStream::eSeed : GeometryStream::eFinal, true );
+    }
+
+    auto PrepassModule::RegisterOcclusionRecovery( FrameGraph &graph ) -> void {
+        const auto &view{ graph.GetData<GeometryViewInfo>() };
+
+        if ( view.mOcclusion ) {
+            RegisterDepthStream( graph, "DepthPrePass_Recovery", GeometryStream::eRecovery, false );
+        }
+    }
+
+    auto PrepassModule::RegisterDepthStream( FrameGraph &graph, const char *name, GeometryStream stream, bool clear ) -> void {
+        const auto &prepassData{ graph.GetData<PrepassModuleInfo>() };
+        const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+        const auto &view{ graph.GetData<GeometryViewInfo>() };
+
+        auto task{ FGTask::Raster( name ) };
+        task.ColorAttachment( prepassData.mVisibilityBufferEnabled ? prepassData.mVisibilityTarget : prepassData.mDepthPrepassColorTarget )
+            .DepthAttachment( prepassData.mPrepassDepthTarget )
+            .Reads( FGPipelineStage::ePixelShader, scene.mMaterialBuffer )
+            .Reads( FGPipelineStage::eVertexShader, cameraPassData.mCameraData );
+
+        if ( scene.mUseMeshShaders ) {
+            task.Reads( FGPipelineStage::eMeshShader, cameraPassData.mCameraData );
         }
 
-        graph.RegisterPass(
-            "DepthPrePass",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                auto &prepassData{ blackboard.Get<PrepassModuleInfo>() };
-                auto &cameraPassData{ blackboard.Get<CameraModuleInfo>() };
-                auto &geometryData{ blackboard.Get<GeometryCullModuleInfo>() };
+        UseGeometryDraws( task, scene, view, stream );
 
-                builder.UseResource( prepassData.mDepthPrepassColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( geometryData.mMaterialsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( prepassData.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
+        graph.AddTask( task.Executes( [this, stream, clear]( RasterContext &ctx, core::Blackboard &b ) -> void {
+            const auto &prepassData{ b.Get<PrepassModuleInfo>() };
+            const auto &cameraPassData{ b.Get<CameraModuleInfo>() };
+            const auto &scene{ b.Get<GeometrySceneInfo>() };
+            const auto &view{ b.Get<GeometryViewInfo>() };
 
-                builder.UseResource( cameraPassData.mCameraData, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            // Matches ZPass DrawParams and VisibilityDrawParams.
+            struct DrawParams {
+                core::u64 mScene{};
+                core::u64 mInstances{};
 
-                builder.UseResource( geometryData.mGeometryBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mSkinningCacheBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+                core::u64 mCamera{};
+                core::u64 mMaterials{};
+                core::u32 mBasicSamplerID{};
+            } params{
+                .mCamera = ctx.GetAddress( cameraPassData.mCameraData ),
+                .mMaterials = ctx.GetAddress( scene.mMaterialBuffer ),
+                .mBasicSamplerID = ctx.GetSampler( scene.mMaterialSampler ),
+            };
 
-                builder.UseResource( geometryData.mAttributeBuffer, geometryData.mUseMeshShaders ? FGPipelineStage::eMeshShader : FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
+            const auto dimensions{ InferDimensions( mResolution ) };
+            const bool visibilityBuffer{ prepassData.mVisibilityBufferEnabled };
+            const auto load{ clear ? renderer::rhi::LoadOp::eClear : renderer::rhi::LoadOp::eLoad };
 
-                builder.UseResource( geometryData.mIndexBuffer, FGPipelineStage::eIndexBuffer, FGResourceAccess::eRead );
+            // The debug color clears to black; hardware depth uses ordinary Z (far = 1).
+            // The visibility IDs clear to zero; the resolve treats far depth as empty.
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                .AddDepthTarget( prepassData.mPrepassDepthTarget, load )
+                .AddRenderTarget( visibilityBuffer ? prepassData.mVisibilityTarget : prepassData.mDepthPrepassColorTarget,
+                    visibilityBuffer ? renderer::rhi::Color{ 0, 0, 0, 0 } : renderer::rhi::kColorBlack, load ) );
 
-                if ( geometryData.mUseMeshShaders ) {
-                    UseGeometryMeshDraws( builder, geometryData, geometryData.mSeedMeshDraws, geometryData.mOcclusionSeedIndirectBuffer.mHandle ? geometryData.mOcclusionSeedIndirectBuffer : geometryData.mIndirectBuffer );
+            ctx.SetViewport( renderer::rhi::ViewportState{}
+                .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+
+            const auto addresses{ GetGeometryAddresses( ctx, scene, view, stream ) };
+
+            if ( visibilityBuffer ) {
+                // Opaque first, so coverage fragments are mostly rejected by early depth.
+                RecordGeometryClass( ctx, scene, view, addresses, stream, GeometryClass::eOpaque, prepassData.mVisibilityPipelines, params );
+                RecordGeometryClass( ctx, scene, view, addresses, stream, GeometryClass::eMask, prepassData.mVisibilityCoveragePipelines, params );
+                RecordGeometryClass( ctx, scene, view, addresses, stream, GeometryClass::eBlend, prepassData.mVisibilityCoveragePipelines, params );
+            }
+            else {
+                // The shader separates opaque coverage from fractional opacity, rather than
+                // discarding whole BLEND meshes here.
+                for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                    RecordGeometryClass( ctx, scene, view, addresses, stream, geometryClass, prepassData.mDepthPipelines, params );
                 }
-                else if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
-                    builder.UseResource( geometryData.mOcclusionSeedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                else if ( geometryData.mIndirectCountBuffer.mHandle ) {
-                    builder.UseResource( geometryData.mCompactedIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                    builder.UseResource( geometryData.mIndirectCountBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-                else {
-                    builder.UseResource( geometryData.mIndirectBuffer, FGPipelineStage::eIndirectArgument, FGResourceAccess::eRead );
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) -> void {
+            }
+
+            ctx.EndRender();
+        } ) );
+    }
+
+    auto PrepassModule::RegisterVisibilityResolve( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+        auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
+
+        info.mVisibilityResolvePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "VisibilityBuffer_ResolvePipeline" )
+            .SetPipelineType( renderer::rhi::PipelineType::eCompute )
+            .PushShader( "VisibilityBufferResolve_Comp.slang", FGStageType::eCompute ) );
+
+        {
+            const auto &prepassData{ graph.GetData<PrepassModuleInfo>() };
+            const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+            const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
+
+            auto task{ FGTask::Compute( "VisibilityBuffer_Resolve" ) };
+
+            for ( const auto target: { prepassData.mGBufferPositionTarget, prepassData.mGBufferNormalTarget,
+                      prepassData.mGBufferColorTarget, prepassData.mGBufferEmissiveTarget,
+                      prepassData.mGBufferContourTarget, prepassData.mDepthPrepassColorTarget } ) {
+                task.Writes( target );
+            }
+
+            task.Reads( prepassData.mVisibilityTarget )
+                .Reads( prepassData.mPrepassDepthTarget )
+                .Reads( cameraPassData.mCameraData );
+
+            // The resolve re-fetches each pixel's triangle: scene tables plus its indices.
+            UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
+            task.Reads( scene.mIndexBuffer );
+
+            graph.AddTask( task.Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) -> void {
                 const auto &prepassData{ b.Get<PrepassModuleInfo>() };
+                const auto &scene{ b.Get<GeometrySceneInfo>() };
                 const auto &cameraPassData{ b.Get<CameraModuleInfo>() };
-                const auto &geometryData{ b.Get<GeometryCullModuleInfo>() };
 
-                struct DrawParams {
-                    core::u64 mGeometryBufferID{};
-                    core::u64 mSkinningBufferID{};
-                    core::u64 mAttributes{};
+                // Same condition as the forward G-buffer pass: guides are cleared
+                // when neither material previews nor contours need geometry.
+                const bool geometryEnabled{ mGBufferGeometryEnabled || scene.mHasStylizedContours };
 
-                    core::u64 mCameraBda{};
-                    core::u64 mMaterialsPtr{};
-                    core::u32 mBasicSamplerID{};
-                } params{
-                    .mGeometryBufferID = ctx.GetDeviceBufferAddress( geometryData.mGeometryBuffer ),
-                    .mSkinningBufferID = ctx.GetDeviceBufferAddress( geometryData.mSkinningBuffer ),
-
-                    .mAttributes = ctx.GetDeviceBufferAddress( geometryData.mAttributeBuffer ),
-
-                    .mCameraBda = ctx.GetDeviceBufferAddress( cameraPassData.mCameraData ),
-                    .mMaterialsPtr = ctx.GetDeviceBufferAddress( geometryData.mMaterialsBuffer ),
-                    .mBasicSamplerID = ctx.PushSampler( geometryData.mMaterialSampler )
+                // Matches VisibilityBufferResolve_Comp VisibilityResolveParameters.
+                struct Parameters {
+                    core::u64 mScene{};
+                    core::u64 mCamera{};
+                    core::u64 mMaterials{};
+                    core::u32 mVisibility{};
+                    core::u32 mDepth{};
+                    core::u32 mPosition{};
+                    core::u32 mNormal{};
+                    core::u32 mColor{};
+                    core::u32 mEmissive{};
+                    core::u32 mContour{};
+                    core::u32 mDepthColor{};
+                    core::u32 mSampler{};
+                    core::u32 mGeometryEnabled{};
+                } parameters{
+                    .mScene = ctx.GetAddress( scene.mSceneBuffer ),
+                    .mCamera = ctx.GetAddress( cameraPassData.mCameraData ),
+                    .mMaterials = ctx.GetAddress( scene.mMaterialBuffer ),
+                    .mVisibility = ctx.GetSRV( prepassData.mVisibilityTarget ),
+                    .mDepth = ctx.GetSRV( prepassData.mPrepassDepthTarget ),
+                    .mPosition = ctx.GetUAV( prepassData.mGBufferPositionTarget ),
+                    .mNormal = ctx.GetUAV( prepassData.mGBufferNormalTarget ),
+                    .mColor = ctx.GetUAV( prepassData.mGBufferColorTarget ),
+                    .mEmissive = ctx.GetUAV( prepassData.mGBufferEmissiveTarget ),
+                    .mContour = ctx.GetUAV( prepassData.mGBufferContourTarget ),
+                    .mDepthColor = ctx.GetUAV( prepassData.mDepthPrepassColorTarget ),
+                    .mSampler = ctx.GetSampler( scene.mMaterialSampler ),
+                    .mGeometryEnabled = geometryEnabled ? 1u : 0u,
                 };
 
-                ctx.PushConstants( params );
-
                 const auto dimensions{ InferDimensions( mResolution ) };
+                const core::u32 width{ core::as<core::u32>( dimensions.first ) };
+                const core::u32 height{ core::as<core::u32>( dimensions.second ) };
 
-                // The debug color clears to black; hardware depth uses ordinary Z (far = 1).
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddDepthTarget( prepassData.mPrepassDepthTarget, renderer::rhi::LoadOp::eClear )
-                    .AddRenderTarget( prepassData.mDepthPrepassColorTarget, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
-
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                        .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
-
-                ctx.BindPipeline( prepassData.mDepthPrepassPipeline );
-
-                if ( geometryData.mUseMeshShaders ) {
-                    const auto &stream{ geometryData.mSeedMeshDraws };
-                    const auto records{ ctx.GetDeviceBufferAddress( stream.mBuffer ) };
-                    auto boundPipeline{ prepassData.mDepthPrepassPipeline };
-                    for ( core::u32 record{}; record < stream.mRecords.size(); ++record ) {
-                        const auto &draw{ stream.mRecords[record] };
-                        const auto selectedPipeline{ ( draw.mFlags & kGeometryMeshOrderedBit ) != 0 || draw.mCullingMode != core::as<core::u32>( MeshletCullingMode::eTask ) ? prepassData.mOrderedDepthPrepassPipeline : prepassData.mDepthPrepassPipeline };
-                        
-                        if ( selectedPipeline.mHandle != boundPipeline.mHandle ) {
-                            ctx.BindPipeline( selectedPipeline );
-                            boundPipeline = selectedPipeline;
-                        }
-
-                        const auto offset{ record * sizeof( GeometryMeshDrawRecord ) };
-                        params.mGeometryBufferID = records + offset;
-
-                        ctx.PushConstants( params );
-                        ctx.DispatchMeshIndirect( stream.mBuffer, core::as<core::u32>( offset ) );
-                    }
-                }
-                else {
-                    // Let the shader separate opaque coverage from fractional
-                    // opacity, rather than discarding whole BLEND meshes here.
-                    auto draw{ DrawIndexedIndirectState{}
-                        .SetIndexBuffer( geometryData.mIndexBuffer )
-                        .SetDrawCount( geometryData.mDrawCount ) };
-
-                    if ( geometryData.mOcclusionSeedIndirectBuffer.mHandle ) {
-                        // Seed depth preserves command IDs before current-frame visibility
-                        // is resolved; count-buffer compaction belongs to final consumers.
-                        draw.SetBuffer( geometryData.mOcclusionSeedIndirectBuffer );
-                    }
-                    else {
-                        draw.SetBuffer( geometryData.mIndirectCountBuffer.mHandle ? geometryData.mCompactedIndirectBuffer : geometryData.mIndirectBuffer )
-                            .SetCountBuffer( geometryData.mIndirectCountBuffer );
-                    }
-
-                    ctx.DrawIndexedIndirect( draw );
-                }
-
-                ctx.EndRender();
-            } );
+                ctx.Bind( prepassData.mVisibilityResolvePipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
+            } ) );
+        }
     }
 }// namespace mikoto::renderer

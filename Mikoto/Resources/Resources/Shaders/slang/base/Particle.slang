@@ -16,8 +16,9 @@
 // from the compact appearance data consumed by particle billboards.
 
 #pragma once
-#include "Memory_Helpers.slang"
+
 #include "ColorGradient_Helpers.slang"
+#include "Memory_Helpers.slang"
 
 static const uint kInvalidParticleTextureIndex = 0xffffffffu;
 

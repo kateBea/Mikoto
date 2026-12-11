@@ -215,6 +215,39 @@ namespace mikoto::renderer {
         mRefraction.SetWorld( scene );
     }
 
+    auto WaterSimulationModule::ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent &simulation ) const
+        -> scene::WaterSimulationComponent::FftSettings {
+        using FftSettings = scene::WaterSimulationComponent::FftSettings;
+
+        // Steps small enough to look continuous, large enough that a steady wind keeps one spectrum.
+        constexpr core::f32 kWindSpeedStep{ .25f };
+        constexpr core::f32 kWindDirectionStep{ 2.0f };
+        constexpr core::f32 kCalmSpeed{ 1e-3f };
+
+        auto settings{ simulation.GetFftSettings() };
+        const auto *transform{ mScene ? mScene->GetRegistry().try_get<scene::TransformComponent>( entity ) : nullptr };
+
+        if ( !settings.mUseWorldWind || !transform ) {
+            return settings;
+        }
+
+        // The prevailing wind ( no gusts ), turned into the water's local frame: directions
+        // are degrees from local +X toward +Z.
+        const auto &model{ transform->GetTransform() };
+        const auto wind{ mScene->GetWindField().SamplePrevailing( core::float3{ model[3] } ) };
+        const core::float2 horizontal{ glm::dot( wind, glm::normalize( core::float3{ model[0] } ) ),
+            glm::dot( wind, glm::normalize( core::float3{ model[2] } ) ) };
+        const auto speed{ glm::length( horizontal ) };
+
+        settings.mWindSpeed = glm::min( glm::round( speed / kWindSpeedStep ) * kWindSpeedStep, FftSettings::kMaxWindSpeed );
+
+        if ( speed > kCalmSpeed ) {
+            settings.mWindDirection = glm::round( glm::degrees( glm::atan( horizontal.y, horizontal.x ) ) / kWindDirectionStep ) * kWindDirectionStep;
+        }
+
+        return settings;
+    }
+
     auto WaterSimulationModule::GetRefraction() -> WaterRefractionModule & {
         return mRefraction;
     }
@@ -233,7 +266,7 @@ namespace mikoto::renderer {
                 simulation->GetType() != scene::WaterSimulationType::eFastFourierTransform ) {
                 continue;
             }
-            const auto &settings{ simulation->GetFftSettings() };
+            const auto settings{ ResolveFftSettings( entity, *simulation ) };
             for ( core::u32 cascade{}; cascade < settings.mCascadeCount; ++cascade ) {
                 auto bandSettings{ settings };
                 bandSettings.mSeed += cascade * 0x9e3779b9u;
@@ -389,57 +422,57 @@ namespace mikoto::renderer {
             .PushShader( "WaterPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterPlane_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "WaterSimulation_Prepare",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                const auto &terrain{ b.Get<TerrainGenerationInfo>() };
-                // Preparation captures device addresses after terrain growth has
-                // finished; the graph must order these CPU recording callbacks too.
-                builder.UseResource( terrain.mVertices, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( terrain.mSamplingRecords, FGPipelineStage::eCopy, FGResourceAccess::eRead );
+        {
+            const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
+            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
 
-                for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory, info.mCoastScratch, info.mInteractors } ) {
-                    builder.UseResource( handle, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
+            auto task{ FGTask::Transfer( "WaterSimulation_Prepare" ) };
 
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+            // Preparation captures device addresses after terrain growth has
+            // finished; the graph must order these CPU recording callbacks too.
+            task.CopySource( terrain.mVertices )
+                .CopySource( terrain.mSamplingRecords );
+
+            for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory, info.mCoastScratch, info.mInteractors } ) {
+                task.CopyDestination( handle );
+            }
+
+            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
                 mUploads.Clear();
                 FilterWaterSimulators( ctx, b );
-            } );
+            } ) );
+        }
 
-        graph.RegisterPass(
-            "WaterSimulation_Filter",
-            FGPassType::eTransfer,
-            [hdr, colorTarget]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &waterData{ b.Get<WaterSimulationModuleInfo>() };
+        {
+            const auto &waterData{ graph.GetData<WaterSimulationModuleInfo>() };
 
-                builder.UseResource( waterData.mVertices, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( waterData.mIndices, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( waterData.mWaves, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( waterData.mSurfaces, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                builder.UseResource( waterData.mInteractors, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            auto task{ FGTask::Transfer( "WaterSimulation_Filter" ) };
 
-                if ( hdr ) {
-                    builder.UseResource( colorTarget, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                    builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                    builder.UseResource( waterData.mSceneColor, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                    builder.UseResource( waterData.mSceneDepth, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-            },
-            [this, hdr, colorTarget]( CommandContext &ctx, core::Blackboard &b ) {
+            task.CopyDestination( waterData.mVertices )
+                .CopyDestination( waterData.mIndices )
+                .CopyDestination( waterData.mWaves )
+                .CopyDestination( waterData.mSurfaces )
+                .CopyDestination( waterData.mInteractors );
+
+            if ( hdr ) {
+                task.CopySource( colorTarget )
+                    .CopySource( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                    .CopyDestination( waterData.mSceneColor )
+                    .CopyDestination( waterData.mSceneDepth );
+            }
+
+            graph.AddTask( task.Executes( [this, hdr, colorTarget]( TransferContext &ctx, core::Blackboard &b ) {
                 mUploads.Submit( ctx );
 
                 if ( hdr && !mPlanes.empty() ) {
                     const auto &info{ b.Get<WaterSimulationModuleInfo>() };
                     const auto [width, height]{ rhi::InferDimensions( mResolution ) };
                     const rhi::TextureSlice slice{ .mWidth = static_cast<core::u32>( width ), .mHeight = static_cast<core::u32>( height ) };
-                    ctx.Copy( colorTarget, slice, info.mSceneColor, slice );
-                    ctx.Copy( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, slice, info.mSceneDepth, slice );
+                    ctx.CopyTexture( colorTarget, slice, info.mSceneColor, slice );
+                    ctx.CopyTexture( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, slice, info.mSceneDepth, slice );
                 }
-            } );
+            } ) );
+        }
 
         graph.SetFrameResourceSetup( "WaterSimulation_Prepare",
             [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
@@ -454,14 +487,13 @@ namespace mikoto::renderer {
                 builder.UseResource( b.Get<WaterSimulationModuleInfo>().mFftInitialSpectrum,
                     FGPipelineStage::eCopy, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
             } );
-        graph.RegisterPass( "WaterSimulation_FftHistory", FGPassType::eTransfer,
-            []( FGNodeBuilder &, core::Blackboard & ) {},
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "WaterSimulation_FftHistory" )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
                 if ( mSimulateFft && mFftHistoryValid ) {
                     const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                    ctx.Copy( info.mFftPrevious, info.mFftDisplacement );
+                    ctx.CopyBuffer( info.mFftDisplacement, info.mFftPrevious );
                 }
-            } );
+            } ) );
         graph.SetFrameResourceSetup( "WaterSimulation_FftHistory",
             [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
                 const auto &info{ b.Get<WaterSimulationModuleInfo>() };
@@ -479,70 +511,70 @@ namespace mikoto::renderer {
         RegisterFftMipPasses( graph );
         RegisterCoastPass( graph );
 
-        graph.RegisterPass(
-            "WaterSimulation_Render",
-            FGPassType::eGraphics,
-            [hdr, colorTarget]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &waterData{ b.Get<WaterSimulationModuleInfo>() };
+        {
+            const auto &waterData{ graph.GetData<WaterSimulationModuleInfo>() };
 
-                const auto &terrain{ b.Get<TerrainGenerationInfo>() };
-                for ( const auto stage: { FGPipelineStage::eVertexShader, FGPipelineStage::ePixelShader } ) {
-                    builder.UseResource( terrain.mVertices, stage, FGResourceAccess::eRead );
-                    builder.UseResource( terrain.mSamplingRecords, stage, FGResourceAccess::eRead );
-                    builder.UseResource( waterData.mCoast, stage, FGResourceAccess::eRead );
+            auto task{ FGTask::Raster( "WaterSimulation_Render" ) };
+
+            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+
+            for ( const auto stage: { FGPipelineStage::eVertexShader, FGPipelineStage::ePixelShader } ) {
+                task.Reads( stage, terrain.mVertices )
+                    .Reads( stage, terrain.mSamplingRecords )
+                    .Reads( stage, waterData.mCoast );
+            }
+
+            task.Reads( FGPipelineStage::eVertexShader, waterData.mVertices )
+                .Reads( FGPipelineStage::eVertexShader, waterData.mIndices )
+                .Reads( FGPipelineStage::eVertexShader, waterData.mWaves )
+                .Reads( waterData.mWaves )
+                .Reads( FGPipelineStage::eVertexShader, waterData.mSurfaces )
+                .Reads( waterData.mSurfaces )
+                .Reads( FGPipelineStage::eVertexShader, waterData.mFftDisplacement )
+                .Reads( waterData.mFftDisplacement )
+                .Reads( waterData.mFftGradients );
+
+            task.Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                .ColorAttachment( colorTarget );
+
+            if ( const auto *refraction{ graph.TryGetData<WaterRefractionInfo>() } ) {
+                for ( const auto &layer: refraction->mLayers ) {
+                    task.Reads( layer.mColor )
+                        .Reads( layer.mDepth );
+                }
+            }
+
+            if ( hdr ) {
+                task.Reads( waterData.mSceneColor )
+                    .Reads( waterData.mSceneDepth );
+                const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+                task.Reads( shadows.mRecordsBuffer );
+                for ( const auto map: shadows.mMaps ) {
+                    task.Reads( map );
+                }
+                if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
+                    task.Reads( atmosphere->mParameters )
+                        .Reads( atmosphere->mAerialRadiance )
+                        .Reads( atmosphere->mAerialTransmittance );
+                }
+                const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+                task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
+                if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                    task.Reads( clouds->mFrame )
+                        .Reads( clouds->mModels );
+                    for ( const auto &volume: clouds->mVolumes ) {
+                        task.Reads( volume.mLighting );
+                    }
                 }
 
-                builder.UseResource( waterData.mVertices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mIndices, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mWaves, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mWaves, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mSurfaces, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mFftDisplacement, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mFftDisplacement, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( waterData.mFftGradients, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eVertexShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eWrite );
-                builder.UseResource( colorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-
-                if ( const auto *refraction{ b.TryGet<WaterRefractionInfo>() } ) {
-                    for ( const auto &layer: refraction->mLayers ) {
-                        builder.UseResource( layer.mColor, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        builder.UseResource( layer.mDepth, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
+                for ( const auto texture: { lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter, lighting.mIrradianceCubeRT, lighting.mBrdfColorTarget } ) {
+                    task.Reads( texture );
                 }
+            }
 
-                if ( hdr ) {
-                    builder.UseResource( waterData.mSceneColor, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( waterData.mSceneDepth, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    const auto &shadows{ b.Get<ShadowMapInfo>() };
-                    builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    for ( const auto map: shadows.mMaps ) {
-                        builder.UseResource( map, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                    if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
-                        builder.UseResource( atmosphere->mParameters, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        builder.UseResource( atmosphere->mAerialRadiance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        builder.UseResource( atmosphere->mAerialTransmittance, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                    const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
-                    builder.UseResource( b.Get<PrepassModuleInfo>().mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    if ( const auto *clouds{ b.TryGet<CloudsModuleInfo>() } ) {
-                        builder.UseResource( clouds->mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        builder.UseResource( clouds->mModels, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        for ( const auto &volume: clouds->mVolumes ) {
-                            builder.UseResource( volume.mLighting, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                        }
-                    }
-
-                    for ( const auto texture: { lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter, lighting.mIrradianceCubeRT, lighting.mBrdfColorTarget } ) {
-                        builder.UseResource( texture, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                }
-            },
-            [this, hdr, colorTarget]( CommandContext &ctx, core::Blackboard &b ) {
+            graph.AddTask( task.Executes( [this, hdr, colorTarget]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !mScene || !mCamera || mPlanes.empty() ) {
                     return;
                 }
@@ -555,10 +587,10 @@ namespace mikoto::renderer {
                     .AddRenderTarget( colorTarget, rhi::Color{}, rhi::LoadOp::eLoad )
                     .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
 
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect(
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
                     rhi::Viewport( static_cast<float>( width ), static_cast<float>( height ) ) ) );
 
-                ctx.BindPipeline( info.mPipeline );
+                ctx.Bind( info.mPipeline );
 
                 struct Parameters {
                     SPointer mVertices{};
@@ -589,32 +621,32 @@ namespace mikoto::renderer {
                     core::u32 mShadowCount{};
                 } params{};
 
-                params.mVertices = ctx.GetDeviceBufferAddress( info.mVertices );
-                params.mIndices = ctx.GetDeviceBufferAddress( info.mIndices );
-                params.mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData );
-                params.mSurfaces = ctx.GetDeviceBufferAddress( info.mSurfaces );
-                params.mWaves = ctx.GetDeviceBufferAddress( info.mWaves );
-                params.mFftDisplacement = ctx.GetDeviceBufferAddress( info.mFftDisplacement );
-                params.mFftGradients = ctx.GetDeviceBufferAddress( info.mFftGradients );
+                params.mVertices = ctx.GetAddress( info.mVertices );
+                params.mIndices = ctx.GetAddress( info.mIndices );
+                params.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
+                params.mSurfaces = ctx.GetAddress( info.mSurfaces );
+                params.mWaves = ctx.GetAddress( info.mWaves );
+                params.mFftDisplacement = ctx.GetAddress( info.mFftDisplacement );
+                params.mFftGradients = ctx.GetAddress( info.mFftGradients );
 
                 if ( hdr ) {
-                    params.mSceneColor = ctx.PushSRV( info.mSceneColor );
-                    params.mSceneDepth = ctx.PushSRV( info.mSceneDepth );
-                    params.mScreenSampler = ctx.PushSampler( info.mSampler );
+                    params.mSceneColor = ctx.GetSRV( info.mSceneColor );
+                    params.mSceneDepth = ctx.GetSRV( info.mSceneDepth );
+                    params.mScreenSampler = ctx.GetSampler( info.mSampler );
                     const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
                     const auto &prepass{ b.Get<PrepassModuleInfo>() };
-                    params.mLights = ctx.GetDeviceBufferAddress( prepass.mLightsBuffer );
-                    params.mShadows = ctx.GetDeviceBufferAddress( b.Get<ShadowMapInfo>().mRecordsBuffer );
+                    params.mLights = ctx.GetAddress( prepass.mLightsBuffer );
+                    params.mShadows = ctx.GetAddress( b.Get<ShadowMapInfo>().mRecordsBuffer );
                     params.mShadowCount = b.Get<ShadowMapInfo>().mRecordCount;
                     params.mLightCount = prepass.mActiveLightCount;
                     const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
                     const auto environment{ mScene->GetEnvironmentMaterial() };
 
                     if ( atmosphere || ( mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap && environment ) ) {
-                        params.mEnvironment = ctx.PushSRV( atmosphere ? lighting.mAtmospherePrefilter : lighting.mPrefilterCubeRT );
-                        params.mIrradiance = ctx.PushSRV( lighting.mIrradianceCubeRT );
-                        params.mBrdf = ctx.PushSRV( lighting.mBrdfColorTarget );
-                        params.mSampler = ctx.PushSampler( lighting.mSkyboxCubeSampler );
+                        params.mEnvironment = ctx.GetSRV( atmosphere ? lighting.mAtmospherePrefilter : lighting.mPrefilterCubeRT );
+                        params.mIrradiance = ctx.GetSRV( lighting.mIrradianceCubeRT );
+                        params.mBrdf = ctx.GetSRV( lighting.mBrdfColorTarget );
+                        params.mSampler = ctx.GetSampler( lighting.mSkyboxCubeSampler );
                         params.mEnvironmentScale = mScene->GetEnvironmentIntensity();
                     }
                 }
@@ -623,13 +655,14 @@ namespace mikoto::renderer {
                 }
 
                 for ( const auto &plane: mPlanes ) {
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                     ctx.Draw( plane.mIndexCount );
                     ++params.mSurface;
                 }
 
                 ctx.EndRender();
-            } );
+            } ) );
+        }
 
         graph.SetFrameResourceSetup( "WaterSimulation_Render",
             [this]( FGNodeBuilder &builder, core::Blackboard & ) {
@@ -666,21 +699,20 @@ namespace mikoto::renderer {
             } );
 
         if ( hdr ) {
-            graph.RegisterPass(
-                "Pass_WaterCoastHistory",
-                FGPassType::eTransfer,
-                []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                    const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                    builder.UseResource( info.mCoast, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                    builder.UseResource( info.mCoastHistory, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                },
-                [this]( CommandContext &ctx, core::Blackboard &b ) {
-                    if ( mPlanes.empty() ) {
-                        return;
-                    }
-                    const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                    ctx.Copy( info.mCoastHistory, info.mCoast );
-                } );
+            {
+                const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
+
+                graph.AddTask( FGTask::Transfer( "Pass_WaterCoastHistory" )
+                    .CopySource( info.mCoast )
+                    .CopyDestination( info.mCoastHistory )
+                    .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                        if ( mPlanes.empty() ) {
+                            return;
+                        }
+                        const auto &info{ b.Get<WaterSimulationModuleInfo>() };
+                        ctx.CopyBuffer( info.mCoast, info.mCoastHistory );
+                    } ) );
+            }
 
             RegisterUnderwaterPass( graph );
         }
@@ -724,49 +756,48 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterMedium_Frag.slang", FGStageType::ePixel ) ) };
 
-        graph.RegisterPass(
-            "Pass_WaterMediumSnapshot",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<WaterSimulationModuleInfo>().mSceneColor, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( FGTask::Transfer( "Pass_WaterMediumSnapshot" )
+            .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
+            .CopyDestination( graph.GetData<WaterSimulationModuleInfo>().mSceneColor )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
                 if ( !IsCameraUnderwater() ) {
                     return;
                 }
 
                 const auto [width, height]{ rhi::InferDimensions( mResolution ) };
                 const rhi::TextureSlice slice{ .mWidth = as<u32>( width ), .mHeight = as<u32>( height ) };
-                ctx.Copy( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<WaterSimulationModuleInfo>().mSceneColor, slice );
-            } );
+                ctx.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<WaterSimulationModuleInfo>().mSceneColor, slice );
+            } ) );
 
-        graph.RegisterPass(
-            "Pass_WaterMediumScattering",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                const auto &shadows{ b.Get<ShadowMapInfo>() };
-                builder.UseResource( info.mSurfaces, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mSceneColor, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mSceneDepth, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( b.Get<PrepassModuleInfo>().mLightsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( shadows.mRecordsBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                for ( const auto map: shadows.mMaps ) {
-                    builder.UseResource( map, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+        {
+            const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
+            const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+
+            auto task{ FGTask::Raster( "Pass_WaterMediumScattering" ) };
+
+            task.Reads( info.mSurfaces )
+                .Reads( info.mSceneColor )
+                .Reads( info.mSceneDepth )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
+                .Reads( shadows.mRecordsBuffer );
+
+            for ( const auto map: shadows.mMaps ) {
+                task.Reads( map );
+            }
+
+            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                task.Reads( clouds->mFrame )
+                    .Reads( clouds->mModels );
+                for ( const auto &volume: clouds->mVolumes ) {
+                    task.Reads( volume.mLighting );
                 }
-                if ( const auto *clouds{ b.TryGet<CloudsModuleInfo>() } ) {
-                    builder.UseResource( clouds->mFrame, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( clouds->mModels, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    for ( const auto &volume: clouds->mVolumes ) {
-                        builder.UseResource( volume.mLighting, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
-                }
-                builder.UseResource( b.Get<GeomShadingModuleInfo>().mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, pipeline]( CommandContext &ctx, core::Blackboard &b ) {
+            }
+
+            task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
+
+            graph.AddTask( task.Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !IsCameraUnderwater() ) {
                     return;
                 }
@@ -787,14 +818,14 @@ namespace mikoto::renderer {
                     u32 mLightCount{};
                     u32 mShadowCount{};
                 } parameters{};
-                parameters.mCamera = ctx.GetDeviceBufferAddress( b.Get<CameraModuleInfo>().mCameraData );
-                parameters.mSurfaces = ctx.GetDeviceBufferAddress( info.mSurfaces );
-                parameters.mLights = ctx.GetDeviceBufferAddress( prepass.mLightsBuffer );
-                parameters.mShadows = ctx.GetDeviceBufferAddress( shadows.mRecordsBuffer );
-                parameters.mSource = ctx.PushSRV( info.mSceneColor );
-                parameters.mDepth = ctx.PushSRV( prepass.mPrepassDepthTarget );
-                parameters.mOpaqueDepth = ctx.PushSRV( info.mSceneDepth );
-                parameters.mSampler = ctx.PushSampler( info.mSampler );
+                parameters.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
+                parameters.mSurfaces = ctx.GetAddress( info.mSurfaces );
+                parameters.mLights = ctx.GetAddress( prepass.mLightsBuffer );
+                parameters.mShadows = ctx.GetAddress( shadows.mRecordsBuffer );
+                parameters.mSource = ctx.GetSRV( info.mSceneColor );
+                parameters.mDepth = ctx.GetSRV( prepass.mPrepassDepthTarget );
+                parameters.mOpaqueDepth = ctx.GetSRV( info.mSceneDepth );
+                parameters.mSampler = ctx.GetSampler( info.mSampler );
                 parameters.mSurfaceCount = as<u32>( mPlanes.size() );
                 parameters.mLightCount = prepass.mActiveLightCount;
                 parameters.mShadowCount = shadows.mRecordCount;
@@ -803,12 +834,13 @@ namespace mikoto::renderer {
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
                     .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eClear ) );
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport{ width, height } ) );
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( parameters );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport{ width, height } ) );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
                 ctx.Draw( 3 );
                 ctx.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto WaterSimulationModule::RegisterFftSpectrumPass( FrameGraph &graph ) -> void {
@@ -817,21 +849,18 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "WaterFFT_Spectrum_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "WaterSimulation_FftSpectrum",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &, core::Blackboard & ) {},
-            [this, pipeline]( CommandContext &ctx, core::Blackboard &blackboard ) {
+        graph.AddTask( FGTask::Compute( "WaterSimulation_FftSpectrum" )
+            .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &blackboard ) {
                 if ( !mSimulateFft ) {
                     return;
                 }
 
                 const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
                 mShared->mHasCompletedFft = false;
-                const auto initialSpectrum{ ctx.GetDeviceBufferAddress( info.mFftInitialSpectrum ) };
-                const auto output{ ctx.GetDeviceBufferAddress( info.mFftSpectrum ) };
+                const auto initialSpectrum{ ctx.GetAddress( info.mFftInitialSpectrum ) };
+                const auto output{ ctx.GetAddress( info.mFftSpectrum ) };
 
-                ctx.BindPipeline( pipeline );
+                ctx.Bind( pipeline );
 
                 for ( u32 index{}; index < mFftPatches.size(); ++index ) {
                     const auto &patch{ mFftPatches[index] };
@@ -847,10 +876,10 @@ namespace mikoto::renderer {
                         .mDepth = patch.mSettings.mSpectrum == scene::WaterSpectrumType::eTma ? patch.mSettings.mWaterDepth : 0.0f
                     };
 
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                     ctx.Dispatch( kFftResolution / kFftTileSize, kFftResolution / kFftTileSize, 1 );
                 }
-            } );
+            } ) );
         graph.SetFrameResourceSetup( "WaterSimulation_FftSpectrum",
             [this]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
                 const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
@@ -876,18 +905,15 @@ namespace mikoto::renderer {
 
     auto WaterSimulationModule::RegisterFftTransformPass( FrameGraph &graph, cstr name, FGPipelineHandle pipeline,
         FGBufferHandle input, FGBufferHandle output, bool columns ) -> void {
-        graph.RegisterPass(
-            name,
-            FGPassType::eCompute,
-            []( FGNodeBuilder &, core::Blackboard & ) {},
-            [this, pipeline, input, output, columns]( CommandContext &ctx, core::Blackboard & ) {
+        graph.AddTask( FGTask::Compute( name )
+            .Executes( [this, pipeline, input, output, columns]( ComputeContext &ctx, core::Blackboard & ) {
                 if ( !mSimulateFft ) {
                     return;
                 }
 
-                const auto source{ ctx.GetDeviceBufferAddress( input ) };
-                const auto destination{ ctx.GetDeviceBufferAddress( output ) };
-                ctx.BindPipeline( pipeline );
+                const auto source{ ctx.GetAddress( input ) };
+                const auto destination{ ctx.GetAddress( output ) };
+                ctx.Bind( pipeline );
 
                 // A group transforms a full row or column. Separate passes synchronize the two axes.
                 for ( u32 index{}; index < mFftPatches.size(); ++index ) {
@@ -898,10 +924,10 @@ namespace mikoto::renderer {
                         .mColumns = as<u32>( columns )
                     };
 
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                     ctx.Dispatch( kFftResolution, 1, 1 );
                 }
-            } );
+            } ) );
         graph.SetFrameResourceSetup( name,
             [this, input, output]( FGNodeBuilder &builder, core::Blackboard & ) {
                 builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
@@ -915,34 +941,31 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "WaterFFT_Gradients_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "WaterSimulation_FftGradients",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &, core::Blackboard & ) {},
-            [this, pipeline]( CommandContext &ctx, core::Blackboard &blackboard ) {
+        graph.AddTask( FGTask::Compute( "WaterSimulation_FftGradients" )
+            .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &blackboard ) {
                 if ( !mSimulateFft ) {
                     return;
                 }
 
                 const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                const auto displacement{ ctx.GetDeviceBufferAddress( info.mFftDisplacement ) };
-                const auto gradients{ ctx.GetDeviceBufferAddress( info.mFftGradients ) };
-                ctx.BindPipeline( pipeline );
+                const auto displacement{ ctx.GetAddress( info.mFftDisplacement ) };
+                const auto gradients{ ctx.GetAddress( info.mFftGradients ) };
+                ctx.Bind( pipeline );
 
                 for ( u32 index{}; index < mFftPatches.size(); ++index ) {
                     const WaterFftGradientParameters params{
                         .mDisplacement = displacement,
                         .mGradients = gradients,
-                        .mPrevious = ctx.GetDeviceBufferAddress( info.mFftPrevious ),
+                        .mPrevious = ctx.GetAddress( info.mFftPrevious ),
                         .mSampleOffset = index * kFftSampleCount,
                         .mInverseDoubleSpacing = kFftResolution / ( 2.0f * mFftPatches[index].mBand.mPatchLength ),
                         .mInverseDelta = GetFftInverseDelta( index ),
                     };
 
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
                     ctx.Dispatch( kFftResolution / kFftTileSize, kFftResolution / kFftTileSize, 1 );
                 }
-            } );
+            } ) );
         graph.SetFrameResourceSetup( "WaterSimulation_FftGradients",
             [this]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
                 const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
@@ -965,17 +988,14 @@ namespace mikoto::renderer {
             // every sample consists of the X and Z float4 derivative records.
             const auto sourceOffset{ ( kFftSampleCount - sourceResolution * sourceResolution ) * 4 / 3 };
             const auto targetOffset{ ( kFftSampleCount - targetResolution * targetResolution ) * 4 / 3 };
-            graph.RegisterPass(
-                string::Format( "WaterSimulation_FftGradientMip_{}", level ),
-                FGPassType::eCompute,
-                []( FGNodeBuilder &, core::Blackboard & ) {},
-                [this, pipeline, sourceResolution, targetResolution, sourceOffset, targetOffset]( CommandContext &ctx, core::Blackboard &blackboard ) {
+            graph.AddTask( FGTask::Compute( string::Format( "WaterSimulation_FftGradientMip_{}", level ) )
+                .Executes( [this, pipeline, sourceResolution, targetResolution, sourceOffset, targetOffset]( ComputeContext &ctx, core::Blackboard &blackboard ) {
                     if ( !mSimulateFft ) {
                         return;
                     }
 
                     const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                    ctx.BindPipeline( pipeline );
+                    ctx.Bind( pipeline );
 
                     for ( u32 patch{}; patch < mFftPatches.size(); ++patch ) {
                         const auto patchOffset{ patch * kFftGradientSampleCount };
@@ -989,8 +1009,8 @@ namespace mikoto::renderer {
                             core::u32 mSourceResolution{};
                             core::u32 mTargetResolution{};
                         } parameters{
-                            .mGradients = ctx.GetDeviceBufferAddress( info.mFftGradients ),
-                            .mDisplacement = ctx.GetDeviceBufferAddress( info.mFftDisplacement ),
+                            .mGradients = ctx.GetAddress( info.mFftGradients ),
+                            .mDisplacement = ctx.GetAddress( info.mFftDisplacement ),
                             .mDisplacementSourceOffset = patchOffset + sourceOffset,
                             .mDisplacementTargetOffset = patchOffset + targetOffset,
                             .mSourceOffset = ( patchOffset + sourceOffset ) * kFftGradientComponents,
@@ -999,14 +1019,14 @@ namespace mikoto::renderer {
                             .mTargetResolution = targetResolution,
                         };
 
-                        ctx.PushConstants( parameters );
+                        ctx.SetParameters( parameters );
                         ctx.Dispatch( ( targetResolution + kFftTileSize - 1 ) / kFftTileSize,
                             ( targetResolution + kFftTileSize - 1 ) / kFftTileSize, 1 );
                     }
                     if ( targetResolution == 1 ) {
                         mFftRecorded = true;
                     }
-                } );
+                } ) );
             graph.SetFrameResourceSetup( string::Format( "WaterSimulation_FftGradientMip_{}", level ),
                 [this]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
                     // A storage write includes read-modify-write access. Each
@@ -1033,7 +1053,7 @@ namespace mikoto::renderer {
         return core::as<core::f32>( 1.0 / delta );
     }
 
-    auto WaterSimulationModule::PrepareFftInputs( CommandContext &ctx, const WaterSimulationModuleInfo &info ) -> void {
+    auto WaterSimulationModule::PrepareFftInputs( TransferContext &ctx, const WaterSimulationModuleInfo &info ) -> void {
         const auto samples{ mFftPatches.size() * kFftSampleCount };
 
         if ( samples == 0 ) {
@@ -1062,7 +1082,7 @@ namespace mikoto::renderer {
 
             GenerateWaterSpectrum( settings, patch.mBand, spectrum );
             const auto bytes{ spectrum.size() * sizeof( core::float2 ) };
-            mUploads.Copy( info.mFftInitialSpectrum, index * bytes, spectrum.data(), bytes );
+            mUploads.Upload( info.mFftInitialSpectrum, index * bytes, spectrum.data(), bytes );
             uploaded.mSettings = settings;
             uploaded.mBand = patch.mBand;
         }
@@ -1078,9 +1098,8 @@ namespace mikoto::renderer {
         // Odd substep counts always finish in mCoast; scratch never becomes history.
         for ( core::u32 step{}; step < kWaterCoastMaximumSteps; ++step ) {
             const auto name{ string::Format( "WaterSimulation_Coast_{}", step ) };
-            graph.RegisterPass( name, FGPassType::eCompute,
-                []( FGNodeBuilder &, core::Blackboard & ) {},
-                [this, pipeline, step]( CommandContext &ctx, core::Blackboard &b ) {
+            graph.AddTask( FGTask::Compute( name )
+                .Executes( [this, pipeline, step]( ComputeContext &ctx, core::Blackboard &b ) {
                     if ( mPlanes.empty() ) {
                         return;
                     }
@@ -1096,26 +1115,26 @@ namespace mikoto::renderer {
                         core::u32 mStep{};
                         core::u32 mStepCount{};
                     } parameters{
-                        .mSurfaces = ctx.GetDeviceBufferAddress( info.mSurfaces ),
-                        .mWaves = ctx.GetDeviceBufferAddress( info.mWaves ),
-                        .mDisplacement = ctx.GetDeviceBufferAddress( info.mFftDisplacement ),
-                        .mGradients = ctx.GetDeviceBufferAddress( info.mFftGradients ),
-                        .mInput = ctx.GetDeviceBufferAddress( step == 0 ? info.mCoastHistory :
+                        .mSurfaces = ctx.GetAddress( info.mSurfaces ),
+                        .mWaves = ctx.GetAddress( info.mWaves ),
+                        .mDisplacement = ctx.GetAddress( info.mFftDisplacement ),
+                        .mGradients = ctx.GetAddress( info.mFftGradients ),
+                        .mInput = ctx.GetAddress( step == 0 ? info.mCoastHistory :
                             step % 2 == 1 ? info.mCoast : info.mCoastScratch ),
-                        .mOutput = ctx.GetDeviceBufferAddress( step % 2 == 0 ? info.mCoast : info.mCoastScratch ),
+                        .mOutput = ctx.GetAddress( step % 2 == 0 ? info.mCoast : info.mCoastScratch ),
                         .mStep = step,
                     };
-                    ctx.BindPipeline( pipeline );
+                    ctx.Bind( pipeline );
                     for ( core::u32 index{}; index < mPlanes.size(); ++index ) {
                         if ( step >= mPlanes[index].mCoastSteps ) {
                             continue;
                         }
                         parameters.mSurface = index;
                         parameters.mStepCount = mPlanes[index].mCoastSteps;
-                        ctx.PushConstants( parameters );
+                        ctx.SetParameters( parameters );
                         ctx.Dispatch( kWaterCoastSide / kFftTileSize, kWaterCoastSide / kFftTileSize, 1 );
                     }
-                } );
+                } ) );
             graph.SetFrameResourceSetup( name,
                 [this, step]( FGNodeBuilder &builder, core::Blackboard &b ) {
                     const auto &water{ b.Get<WaterSimulationModuleInfo>() };
@@ -1132,7 +1151,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto WaterSimulationModule::FilterWaterSimulators( CommandContext &ctx, core::Blackboard &b ) -> void {
+    auto WaterSimulationModule::FilterWaterSimulators( TransferContext &ctx, core::Blackboard &b ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !mScene ) {
@@ -1211,8 +1230,8 @@ namespace mikoto::renderer {
                 ctx.EnsureBufferCapacity( info.mVertices, vertices.size() * sizeof( core::float3 ) );
                 ctx.EnsureBufferCapacity( info.mIndices, indices.size() * sizeof( core::u32 ) );
 
-                mUploads.Copy( info.mVertices, 0, vertices.data(), vertices.size() * sizeof( core::float3 ) );
-                mUploads.Copy( info.mIndices, 0, indices.data(), indices.size() * sizeof( core::u32 ) );
+                mUploads.Upload( info.mVertices, 0, vertices.data(), vertices.size() * sizeof( core::float3 ) );
+                mUploads.Upload( info.mIndices, 0, indices.data(), indices.size() * sizeof( core::u32 ) );
             }
 
             mPlanes = eastl::move( planes );
@@ -1236,7 +1255,7 @@ namespace mikoto::renderer {
         ctx.EnsureBufferCapacity( coastInfo.mCoastScratch, coastBytes );
         eastl::vector<WaterInteractorGPU> interactors{};
         eastl::unordered_map<entt::entity, InteractorHistory> currentInteractions{};
-        const auto interactionTime{ mScene->GetWaterTime() };
+        const auto interactionTime{ mScene->GetTime().mPreviewTime };
         for ( const auto [entity, interaction, transform, tag]: mScene->GetRegistry()
             .view<scene::WaterInteractorComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
             if ( !tag.IsActive() || !interaction.mEnabled ) {
@@ -1287,13 +1306,13 @@ namespace mikoto::renderer {
             surface.mArtSettings = { appearance.mFoamTextureTiling, appearance.mFoamTextureContrast,
                 appearance.mDetailNormalTiling, appearance.mDetailNormalStrength };
             surface.mArtScroll = { appearance.mTextureScroll, appearance.mFoamTextureStrength, 0.0f };
-            surface.mArtTextures.z = ctx.PushSampler( coastInfo.mArtSampler );
+            surface.mArtTextures.z = ctx.GetSampler( coastInfo.mArtSampler );
             if ( const auto binding{ mArtBindings.find( plane.mEntity ) }; binding != mArtBindings.end() ) {
                 if ( binding->second.mFoam.mHandle ) {
-                    surface.mArtTextures.x = ctx.PushSRV( binding->second.mFoam );
+                    surface.mArtTextures.x = ctx.GetSRV( binding->second.mFoam );
                 }
                 if ( binding->second.mNormal.mHandle ) {
-                    surface.mArtTextures.y = ctx.PushSRV( binding->second.mNormal );
+                    surface.mArtTextures.y = ctx.GetSRV( binding->second.mNormal );
                 }
             }
             surface.mScreenSpace = { glm::clamp( appearance.mScreenTraceDistance, 1.0f, 500.0f ),
@@ -1302,11 +1321,11 @@ namespace mikoto::renderer {
             if ( const auto *refraction{ b.TryGet<WaterRefractionInfo>() }; appearance.mScreenSpaceRefractionEnabled &&
                 refraction && layerIndex < refraction->mLayers.size() ) {
                 const auto &layer{ refraction->mLayers[layerIndex] };
-                surface.mRefractionTextures = { ctx.PushSRV( layer.mColor ), ctx.PushSRV( layer.mDepth ) };
+                surface.mRefractionTextures = { ctx.GetSRV( layer.mColor ), ctx.GetSRV( layer.mDepth ) };
             }
             if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
-                surface.mAirResources = { ctx.PushSRV( atmosphere->mAerialRadiance ),
-                    ctx.PushSRV( atmosphere->mAerialTransmittance ), ctx.PushSampler( atmosphere->mSampler ), 0 };
+                surface.mAirResources = { ctx.GetSRV( atmosphere->mAerialRadiance ),
+                    ctx.GetSRV( atmosphere->mAerialTransmittance ), ctx.GetSampler( atmosphere->mSampler ), 0 };
             }
             surface.mWorldToLocal = glm::inverse( surface.mWorld );
             surface.mBounds = { water.GetPlaneDimensions(), glm::clamp( appearance.mMaximumDepth, .1f, 1000.0f ), 0.0f };
@@ -1333,7 +1352,7 @@ namespace mikoto::renderer {
             surface.mDynamics.w *= simulation ? simulation->GetTimeScale() : 0.0f;
 
             if ( simulation && simulation->GetType() == scene::WaterSimulationType::eFastFourierTransform ) {
-                const auto &settings{ simulation->GetFftSettings() };
+                const auto settings{ ResolveFftSettings( plane.mEntity, *simulation ) };
                 surface.mSimulation.z = as<u32>( scene::WaterSimulationType::eFastFourierTransform );
                 surface.mSimulation.w = firstFftPatch * kFftSampleCount;
                 surface.mFft.w = as<f32>( settings.mCascadeCount );
@@ -1360,7 +1379,7 @@ namespace mikoto::renderer {
                 }
             }
 
-            surface.mBounds.w = static_cast<float>( glm::mod( mScene->GetWaterTime(), 3600.0 ) );
+            surface.mBounds.w = static_cast<float>( glm::mod( mScene->GetTime().mPreviewTime, 3600.0 ) );
             // A metre-spaced patch follows the camera in whole cells. History is
             // reprojected in water coordinates so moving the view cannot drag foam.
             const core::float2 cell{ 1.0f / glm::length( core::float3{ surface.mWorld[0] } ),
@@ -1371,22 +1390,22 @@ namespace mikoto::renderer {
             const f32 focusRadius{ glm::clamp( appearance.mGeometryFocusRadius, 1.0f, 200.0f ) };
             surface.mGeometryLod = { localCamera.x, localCamera.z, cell * focusRadius };
             const core::float2 origin{ glm::floor( core::float2{ localCamera.x, localCamera.z } / cell ) * cell - cell * ( .5f * kWaterCoastSide ) };
-            const auto time{ mScene->GetWaterTime() };
+            const auto time{ mScene->GetTime().mPreviewTime };
             const auto delta{ time - plane.mCoastTime };
             const auto oceanTime{ simulation ? simulation->GetTime() : time };
             const auto oceanDelta{ oceanTime - plane.mOceanTime };
             const bool reset{ !plane.mCoastInitialized || coastReplaced || historyReplaced ||
                               plane.mCoastWorld != surface.mWorld || delta < 0.0 || delta > .25 || oceanDelta < 0.0 ||
                               oceanDelta > .25 * glm::max( 1.0f, simulation ? simulation->GetTimeScale() : 1.0f ) };
-            surface.mTerrainVertices = ctx.GetDeviceBufferAddress( terrainInfo.mVertices );
-            surface.mTerrainRecords = ctx.GetDeviceBufferAddress( terrainInfo.mSamplingRecords );
-            surface.mCoastField = ctx.GetDeviceBufferAddress( coastInfo.mCoast );
-            surface.mCoastHistory = ctx.GetDeviceBufferAddress( coastInfo.mCoastHistory );
+            surface.mTerrainVertices = ctx.GetAddress( terrainInfo.mVertices );
+            surface.mTerrainRecords = ctx.GetAddress( terrainInfo.mSamplingRecords );
+            surface.mCoastField = ctx.GetAddress( coastInfo.mCoast );
+            surface.mCoastHistory = ctx.GetAddress( coastInfo.mCoastHistory );
             surface.mCoastPatch = { origin, cell };
             surface.mCoastPrevious = { plane.mCoastOrigin, static_cast<core::f32>( glm::clamp( delta, 0.0, .25 ) ), reset ? 1.0f : 0.0f };
             core::float2 drift{};
             if ( simulation && simulation->GetType() == scene::WaterSimulationType::eFastFourierTransform ) {
-                const auto angle{ glm::radians( simulation->GetFftSettings().mWindDirection ) };
+                const auto angle{ glm::radians( ResolveFftSettings( plane.mEntity, *simulation ).mWindDirection ) };
                 drift = { glm::cos( angle ), glm::sin( angle ) };
             }
             else if ( simulation && !simulation->GetWaves().empty() ) {
@@ -1442,17 +1461,17 @@ namespace mikoto::renderer {
 
             ctx.EnsureBufferCapacity( info.mInteractors, interactors.size() * sizeof( WaterInteractorGPU ) );
             for ( auto &surface: surfaces ) {
-                surface.mInteractors = ctx.GetDeviceBufferAddress( info.mInteractors );
+                surface.mInteractors = ctx.GetAddress( info.mInteractors );
             }
             if ( !interactors.empty() ) {
-                mUploads.Copy( info.mInteractors, 0, interactors.data(), interactors.size() * sizeof( WaterInteractorGPU ) );
+                mUploads.Upload( info.mInteractors, 0, interactors.data(), interactors.size() * sizeof( WaterInteractorGPU ) );
             }
             ctx.EnsureBufferCapacity( info.mSurfaces, surfaces.size() * sizeof( WaterSurfaceGPU ) );
-            mUploads.Copy( info.mSurfaces, 0, surfaces.data(), surfaces.size() * sizeof( WaterSurfaceGPU ) );
+            mUploads.Upload( info.mSurfaces, 0, surfaces.data(), surfaces.size() * sizeof( WaterSurfaceGPU ) );
 
             if ( !waves.empty() ) {
                 ctx.EnsureBufferCapacity( info.mWaves, waves.size() * sizeof( WaterWaveGPU ) );
-                mUploads.Copy( info.mWaves, 0, waves.data(), waves.size() * sizeof( WaterWaveGPU ) );
+                mUploads.Upload( info.mWaves, 0, waves.data(), waves.size() * sizeof( WaterWaveGPU ) );
             }
         }
     }

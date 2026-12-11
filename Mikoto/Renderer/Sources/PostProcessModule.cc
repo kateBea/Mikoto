@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <bit>
+#include <fstream>
 #include <cstdint>
 #include <cstring>
 
@@ -28,6 +29,7 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/String.hh>
 #include <Core/TimeService.hh>
 
 #include <Math/Math.hh>
@@ -37,7 +39,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
@@ -53,9 +55,7 @@ namespace mikoto::renderer {
     using namespace mikoto::renderer::rhi;
 
     static auto GetMaterialUsesSceneNormal( const material::MaterialGraphProgram& program ) -> bool {
-        return eastl::any_of( program.mInstructions.begin(), program.mInstructions.end(), []( const auto& instruction ) {
-            return instruction.mOperation.x == core::as<core::u32>( material::MaterialGraphOperation::eWorldNormal );
-        } );
+        return program.ReadsInput( material::graph::MaterialInput::eSceneNormal ) || program.ReadsInput( material::graph::MaterialInput::eWorldNormal );
     }
 
     auto PostEffectsPass::GetSceneNormalsRequired( const scene::World* world ) const -> bool {
@@ -80,8 +80,15 @@ namespace mikoto::renderer {
     }
 
     MKT_NODISCARD static auto GetMaterialStage(
-        PostProcessModuleInfo& info, 
+        PostProcessModuleInfo& info,
         material::PostProcessStage stage ) -> PostProcessMaterialStageInfo& {
+        return stage == material::PostProcessStage::eBeforeToneMapping
+            ? info.mBeforeToneMapping : info.mAfterToneMapping;
+    }
+
+    MKT_NODISCARD static auto GetMaterialStage(
+        const PostProcessModuleInfo& info,
+        material::PostProcessStage stage ) -> const PostProcessMaterialStageInfo& {
         return stage == material::PostProcessStage::eBeforeToneMapping
             ? info.mBeforeToneMapping : info.mAfterToneMapping;
     }
@@ -197,7 +204,7 @@ namespace mikoto::renderer {
         material::PostProcessStage stage,
         core::f32 aspectRatio,
         eastl::vector<PostProcessMaterialData> &materials, core::float2 &chromaticOffsetPixels,
-        eastl::vector<scene::PostProcessVolumeContribution> &volumes, CommandContext& context, MaterialGraphPayload& payload ) -> void
+        eastl::vector<scene::PostProcessVolumeContribution> &volumes, TransferContext& context, MaterialGraphPayload& payload ) -> void
     {
         materials.clear();
         chromaticOffsetPixels = {};
@@ -348,302 +355,300 @@ namespace mikoto::renderer {
             .PushShader( "InfiniteGrid_Frag.slang", FGStageType::ePixel ) };
         info.mInfiniteGridPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass(
-            "InfiniteGrid",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                const auto& cameraData{ blackboard.Get<CameraModuleInfo>() };
-                const auto& finalCompData{ blackboard.Get<GeomShadingModuleInfo>() };
-                const auto& prePassData{ blackboard.Get<PrepassModuleInfo>() };
+        {
+            const auto& cameraData{ graph.GetData<CameraModuleInfo>() };
+            const auto& finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
+            const auto& prePassData{ graph.GetData<PrepassModuleInfo>() };
 
-                builder.UseResource( cameraData.mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( prePassData.mPrepassDepthTarget, FGPipelineStage::eDepthTarget, FGResourceAccess::eRead );
-                builder.UseResource( finalCompData.mTonemapColor, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& b ) {
-                const auto& cameraData{ b.Get<CameraModuleInfo>() };
-                const auto& prePassData{ b.Get<PrepassModuleInfo>() };
-                const auto& finalCompData{ b.Get<GeomShadingModuleInfo>() };
-                const auto& postProcessData{ b.Get<PostProcessModuleInfo>() };
+            graph.AddTask( FGTask::Raster( "InfiniteGrid" )
+                .Reads( cameraData.mCameraData )
+                .DepthAttachment( prePassData.mPrepassDepthTarget, FGResourceAccess::eRead )
+                .ColorAttachment( finalCompData.mTonemapColor )
+                .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
+                    const auto& cameraData{ b.Get<CameraModuleInfo>() };
+                    const auto& prePassData{ b.Get<PrepassModuleInfo>() };
+                    const auto& finalCompData{ b.Get<GeomShadingModuleInfo>() };
+                    const auto& postProcessData{ b.Get<PostProcessModuleInfo>() };
 
-                const auto dimensions{ InferDimensions( mResolution ) };
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddDepthTarget( prePassData.mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
-                    .AddRenderTarget( finalCompData.mTonemapColor, renderer::rhi::kColorGreen, renderer::rhi::LoadOp::eLoad ) };
-                ctx.BeginRender( graphicsState );
+                    const auto dimensions{ InferDimensions( mResolution ) };
+                    const auto graphicsState{ RenderBeginDescription{}
+                        .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                        .AddDepthTarget( prePassData.mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
+                        .AddRenderTarget( finalCompData.mTonemapColor, renderer::rhi::kColorGreen, renderer::rhi::LoadOp::eLoad ) };
+                    ctx.BeginRender( graphicsState );
 
-                struct DrawParams {
-                    core::u32 mCameraBufferID{};
-                    core::u32 mPadding[3]{};
-                    core::float4 mMinorColor{ 0.45f, 0.45f, 0.45f, 0.35f };
-                    core::float4 mMajorColor{ 0.55f, 0.55f, 0.55f, 0.55f };
-                    core::float4 mXAxisColor{ 0.9f, 0.12f, 0.10f, 1.0f };
-                    core::float4 mZAxisColor{ 0.12f, 0.35f, 0.95f, 1.0f };
-                    core::float4 mWidths{};
-                    core::float4 mYAxisColor{ 0.12f, 0.8f, 0.22f, 1.0f };
-                    core::float4 mGrid{};// Cell size, opacity, vertical-axis draw, reserved.
-                } params{
-                    .mCameraBufferID = ctx.PushSRV( cameraData.mCameraData )
-                };
+                    struct DrawParams {
+                        core::u32 mCameraBufferID{};
+                        core::u32 mPadding[3]{};
+                        core::float4 mMinorColor{ 0.45f, 0.45f, 0.45f, 0.35f };
+                        core::float4 mMajorColor{ 0.55f, 0.55f, 0.55f, 0.55f };
+                        core::float4 mXAxisColor{ 0.9f, 0.12f, 0.10f, 1.0f };
+                        core::float4 mZAxisColor{ 0.12f, 0.35f, 0.95f, 1.0f };
+                        core::float4 mWidths{};
+                        core::float4 mYAxisColor{ 0.12f, 0.8f, 0.22f, 1.0f };
+                        core::float4 mGrid{};// Cell size, opacity, vertical-axis draw, reserved.
+                    } params{
+                        .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData )
+                    };
 
-                static_assert( sizeof( DrawParams ) == 128 );
-                params.mWidths = { mInfiniteGrid.mLineWidth, mInfiniteGrid.mLineWidth * 1.3f,
-                    mInfiniteGrid.mAxisWidth, mInfiniteGrid.mAxisWidth };
-                params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, 0.0f };
-                params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
-                params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
+                    static_assert( sizeof( DrawParams ) == 128 );
+                    params.mWidths = { mInfiniteGrid.mLineWidth, mInfiniteGrid.mLineWidth * 1.3f,
+                        mInfiniteGrid.mAxisWidth, mInfiniteGrid.mAxisWidth };
+                    params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, 0.0f };
+                    params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
+                    params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
 
-                ctx.PushConstants( params );
+                    ctx.SetParameters( params );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
+                        .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-                ctx.BindPipeline( postProcessData.mInfiniteGridPipeline );
-                ctx.Draw( 3 );
-
-                // The vertical axis has its own depth. A second draw in the same
-                // pass lets scene geometry occlude it independently of the XZ plane.
-                if ( mInfiniteGrid.mShowYAxis ) {
-                    params.mGrid.z = 1.0f;
-                    ctx.PushConstants( params );
+                    ctx.Bind( postProcessData.mInfiniteGridPipeline );
                     ctx.Draw( 3 );
-                }
 
-                ctx.EndRender();
-            } );
+                    // The vertical axis has its own depth. A second draw in the same
+                    // pass lets scene geometry occlude it independently of the XZ plane.
+                    if ( mInfiniteGrid.mShowYAxis ) {
+                        params.mGrid.z = 1.0f;
+                        ctx.SetParameters( params );
+                        ctx.Draw( 3 );
+                    }
+
+                    ctx.EndRender();
+                } ) );
+        }
     }
 
     auto PostEffectsPass::SetGtaoSettings( const GtaoSettings &settings ) -> void {
         mGtaoSettings = settings;
     }
 
-    auto PostEffectsPass::RegisterSsao( FrameGraph& graph ) -> void {
+    // Lookup tables shipped beside the vendored headers. The occluder table is 24 x 24 x 16
+    // R16_UINT texels for 16 rays; the bent-normal table 2^16 R8G8_SNORM entries.
+    static constexpr eastl::string_view kCortaoOccluderTablePath{ "Resources/Shaders/slang/vendor/CORTAO/tables/24x24x16x16_R16_UINT.bin" };
+    static constexpr eastl::string_view kCortaoBentNormalTablePath{ "Resources/Shaders/slang/vendor/CORTAO/tables/BentNormal16Rays_R8G8_SNORM.bin" };
+    static constexpr core::uint3 kCortaoOccluderTableSize{ 24, 24, 16 };
+    static constexpr core::usize kCortaoOccluderTableBytes{ 24 * 24 * 16 * sizeof( core::u16 ) };
+    static constexpr core::usize kCortaoBentNormalTableBytes{ ( 1u << 16 ) * 2 };
+
+    static auto ReadCortaoTable( const eastl::string_view path, const core::usize bytes ) -> eastl::vector<core::ubyte> {
+        std::ifstream file{ std::string{ path.data(), path.size() }, std::ios::binary };
+        eastl::vector<core::ubyte> data( bytes );
+
+        if ( !file.read( reinterpret_cast<char *>( data.data() ), static_cast<std::streamsize>( bytes ) ) ) {
+            MKT_THROW_RUNTIME_ERROR( "CORTAO lookup table is missing or truncated." );
+        }
+
+        return data;
+    }
+
+    auto PostEffectsPass::RegisterCortao( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        // https://learnopengl.com/Advanced-Lighting/SSAO
-        // https://john-chapman-graphics.blogspot.com/2013/01/ssao-tutorial.html
-        auto& info{ graph.GetOrCreate<PostProcessModuleInfo>() };
-
-        auto ssaoSamplerDesc{ FGSamplerDescription{}
-            .SetName( "Ssao_Sampler01" )
-            .SetFilter( rhi::SamplerFilter::eNearest )
-            .SetWrap( renderer::rhi::SamplerWrapMode::eClampToEdge )
-            .SetBorderColor( renderer::rhi::kColorBlack ) };
-        info.mSsaoSampler = graph.Create( ssaoSamplerDesc );
-
+        // Circular Occluder Ray-Traced Ambient Occlusion: https://github.com/carbonengine/CORTAO
+        // The vendored headers do the work; base/Cortao_Helpers.slang and CORTAO*_Comp.slang
+        // implement their input and output callbacks on Mikoto's G-buffer.
+        auto &info{ graph.GetOrCreate<PostProcessModuleInfo>() };
         const auto dimensions{ InferDimensions( mResolution ) };
-        const auto colorImage{ FGTextureDescription{}
-            .SetName( "Ssao_ColorImage01" )
-            .SetWidth( core::as<core::i32>( dimensions.first ) )
-            .SetHeight( core::as<core::i32>( dimensions.second ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
-                renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eR8_UNORM ) };
-        info.mSsaoColorTarget = graph.Create( colorImage );
+        const core::uint2 size{ dimensions.first, dimensions.second };
 
-        const auto blurColorImage{ FGTextureDescription{}
-            .SetName( "SsaoBlur_ColorImage01" )
-            .SetWidth( core::as<core::i32>( dimensions.first ) )
-            .SetHeight( core::as<core::i32>( dimensions.second ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
-                renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eR8_UNORM ) };
-        info.mSsaoBlurColorTarget = graph.Create( blurColorImage );
-        info.mScreenSpaceAoTarget = info.mSsaoBlurColorTarget;
-
-        const auto noiseTexture{ FGTextureDescription{}
-            .SetName( "SSAO_NoiseImage01" )
-            .SetWidth( core::as<core::i32>( kSsaoNoiseDimensions ) )
-            .SetHeight( core::as<core::i32>( kSsaoNoiseDimensions ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
-                renderer::rhi::TextureUsageFlagsBits::ShaderResource | 
-                renderer::rhi::TextureUsageFlagsBits::CopyDest )
-            .SetFormat( renderer::rhi::Format::eRGBA32_FLOAT ) };
-        info.mSsaoNoiseTexture = graph.Create( noiseTexture );
-
-        const auto kernelBufferDesc{ FGBufferDescription{}
-            .SetName( "SSAO_KernelBuffer" )
-            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | 
-                renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetSizeBytes( MKT_VECTOR_SIZE_BYTES( mSsaoKernelSamples ) )
-            .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
-        info.mSsaoKernelBuffer = graph.Create( kernelBufferDesc );
-
-        mSsaoNoiseData.clear();
-
-        // Generate noise
-        for ( core::u32 i{}; i < kSsaoNoiseDimensions * kSsaoNoiseDimensions; i++ ) {
-            // rotate around z-axis (in tangent space)
-            mSsaoNoiseData.emplace_back(
-                math::random::GetRandomReal( 0.0, 1.0 ) * 2.0f - 1.0f,
-                math::random::GetRandomReal( 0.0, 1.0 ) * 2.0f - 1.0f, 0.0f, 0.0f );
+        if ( mCortaoOccluderData.empty() ) {
+            mCortaoOccluderData = ReadCortaoTable( kCortaoOccluderTablePath, kCortaoOccluderTableBytes );
+            mCortaoBentNormalData = ReadCortaoTable( kCortaoBentNormalTablePath, kCortaoBentNormalTableBytes );
         }
 
-        // Generate samples
-        for ( core::u32 i{}; i < kSsaoKernelSize; ++i ) {
-            core::float4 sample{
-                core::as<core::f32>( math::random::GetRandomReal( 0.0, 1.0 ) ) * 2.0 - 1.0,
-                core::as<core::f32>( math::random::GetRandomReal( 0.0, 1.0 ) ) * 2.0 - 1.0,
-                core::as<core::f32>( math::random::GetRandomReal( 0.0, 1.0 ) ), 0.0
-            };
+        mCortaoTablesUploaded = false;
 
-            sample = glm::normalize( sample );
-            sample *= math::random::GetRandomReal( 0.0, 1.0 );
+        const auto image{ [&]( eastl::string_view name, core::uint2 extent, rhi::Format format, bool persistent ) {
+            const auto description{ FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( extent.x )
+                .SetHeight( extent.y )
+                .SetFormat( format )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) };
 
-            core::f32 scale{ core::as<core::f32>( i ) / 64.0f };
+            return persistent ? graph.Create( description ) : graph.CreateTransient( description );
+        } };
 
-            // scale samples s.t. they're more aligned to center of kernel
-            scale = core::as<core::f32>( math::Lerp( 0.1f, 1.0f, scale * scale ) );
-            sample *= scale;
+        // Packed depth and normal, one image per mip so each is a plain graph resource.
+        eastl::array<FGTextureHandle, kCortaoMipCount> packed{};
 
-            mSsaoKernelSamples[i] = sample;
+        for ( core::u32 level{}; level < kCortaoMipCount; ++level ) {
+            packed[level] = image( string::Format( "Cortao_Packed{}", level ), glm::max( size >> level, core::uint2{ 1 } ), rhi::Format::eR32_UINT, false );
         }
 
-        // Pass to upload Data for SSAO
-        graph.RegisterPass<PostProcessModuleInfo>(
-            "SSAO_DataUpload",
-            FGPassType::eTransfer,
-            []( FGNodeBuilder& b, PostProcessModuleInfo& data ) {
-                b.UseResource( data.mSsaoNoiseTexture, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                b.UseResource( data.mSsaoKernelBuffer, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& blackboard ) {
-                const auto& data{ blackboard.Get<PostProcessModuleInfo>() };
+        const auto occlusion{ image( "Cortao_Occlusion", size, rhi::Format::eR32_UINT, false ) };
+        const auto output{ image( "Cortao_Output", size, rhi::Format::eRGBA16_FLOAT, true ) };
+        info.mScreenSpaceAoTarget = output;
+        info.mScreenSpaceAoHasBentNormals = true;
 
-                ctx.Copy( data.mSsaoNoiseTexture, mSsaoNoiseData.data(), MKT_VECTOR_SIZE_BYTES( mSsaoNoiseData ) );
-                ctx.Copy( data.mSsaoKernelBuffer, 0, mSsaoKernelSamples.data(), MKT_VECTOR_SIZE_BYTES( mSsaoKernelSamples ) );
-            } );
+        info.mCortaoOccluderTable = graph.Create( FGTextureDescription{}
+            .SetName( "Cortao_OccluderTable" )
+            .SetWidth( kCortaoOccluderTableSize.x )
+            .SetHeight( kCortaoOccluderTableSize.y )
+            .SetDepth( kCortaoOccluderTableSize.z )
+            .SetDimensions( rhi::TextureDimension::eTexture3D )
+            .SetFormat( rhi::Format::eR16_UINT )
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
 
-        graph.SetExecutionPolicy( "SSAO_DataUpload", FGExecutionPolicy::eOnWake );
+        info.mCortaoBentNormalTable = graph.Create( FGBufferDescription{}
+            .SetName( "Cortao_BentNormalTable" )
+            .SetSizeBytes( kCortaoBentNormalTableBytes )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
-        // AO is visibility data, not translucent color. Both shaders output
-        // only red, so alpha blending would depend on an unwritten alpha
-        // component. Replace each texel directly; white means unoccluded.
-        const auto ssaoRenderPipelineDesc{ FGPipelineDescription{}
-            .SetName( "SsaoRender_Pipeline01" )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .AddColorFormat( renderer::rhi::Format::eR8_UNORM )
-            .SetBlendEnable( false )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetCullMode( renderer::rhi::CullMode::eNone )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "SSAO_Frag.slang", FGStageType::ePixel ) };
-        info.mSsaoRenderPipeline = graph.Create( ssaoRenderPipelineDesc );
+        graph.AddTask( FGTask::Transfer( "Cortao_UploadTables" )
+            .CopyDestination( info.mCortaoOccluderTable )
+            .CopyDestination( info.mCortaoBentNormalTable )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                if ( mCortaoTablesUploaded ) {
+                    return;
+                }
 
-        graph.RegisterPass(
-            "Ssao_Render",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                const auto& ssaoData{ blackboard.Get<PostProcessModuleInfo>() };
-                const auto& prePassData{ blackboard.Get<PrepassModuleInfo>() };
+                const auto &info{ b.Get<PostProcessModuleInfo>() };
+                ctx.UploadTexture( info.mCortaoOccluderTable, mCortaoOccluderData.data(), mCortaoOccluderData.size() );
+                ctx.Upload( info.mCortaoBentNormalTable, 0, mCortaoBentNormalData.data(), mCortaoBentNormalData.size() );
+                mCortaoTablesUploaded = true;
+            } ) );
 
-                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( ssaoData.mSsaoColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                builder.UseResource( ssaoData.mSsaoNoiseTexture, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( ssaoData.mSsaoKernelBuffer, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+        const auto pipeline{ [&graph]( eastl::string_view name, eastl::string_view shader ) {
+            return graph.Create( FGPipelineDescription{}
+                .SetName( name )
+                .SetPipelineType( rhi::PipelineType::eCompute )
+                .PushShader( shader, FGStageType::eCompute ) );
+        } };
 
-                builder.UseResource( prePassData.mGBufferPositionTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( prePassData.mGBufferNormalTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& blackboard ) {
-                const auto& ssaoData{ blackboard.Get<PostProcessModuleInfo>() };
-                const auto& prePassData{ blackboard.Get<PrepassModuleInfo>() };
+        const auto prepassPipeline{ pipeline( "Cortao_Prepass", "CORTAOPrepass_Comp.slang" ) };
+        const auto mainPipeline{ pipeline( "Cortao_Main", "CORTAOMain_Comp.slang" ) };
+        const auto filterPipeline{ pipeline( "Cortao_Filter", "CORTAOFilter_Comp.slang" ) };
 
-                const auto renderDimensions{ InferDimensions( mResolution ) };
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( renderDimensions.first ), core::as<core::i32>( renderDimensions.second ) } )
-                    .AddRenderTarget( ssaoData.mSsaoColorTarget, renderer::rhi::kColorWhite, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
+        const auto groups{ [size]( core::u32 group, core::u32 pixelsPerThread = 1 ) {
+            const auto span{ group * pixelsPerThread };
 
-                struct DrawParams {
-                    core::u32 mSamplerID{};
+            return core::uint2{ ( size.x + span - 1 ) / span, ( size.y + span - 1 ) / span };
+        } };
 
-                    core::u32 mKernelBufferID{};
-                    core::u32 mNoiseTextureID{};
-                    core::u32 mGBufferNormalsID{};
-                    core::u32 mGBufferPositionsID{};
+        const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-                    core::u32 mCameraBufferID{};
-                } params{
-                    .mSamplerID = ctx.PushSampler( ssaoData.mSsaoSampler ),
+        {
+            auto task{ FGTask::Compute( "Cortao_Prepass" ) };
+            task.Reads( prepass.mGBufferPositionTarget )
+                .Reads( prepass.mGBufferNormalTarget )
+                .Reads( camera );
 
-                    .mKernelBufferID = ctx.PushSRV( ssaoData.mSsaoKernelBuffer ),
-                    .mNoiseTextureID = ctx.PushSRV( ssaoData.mSsaoNoiseTexture ),
-                    .mGBufferNormalsID = ctx.PushSRV( prePassData.mGBufferNormalTarget ),
-                    .mGBufferPositionsID = ctx.PushSRV( prePassData.mGBufferPositionTarget ),
+            for ( const auto target: packed ) {
+                task.Writes( target );
+            }
 
-                    .mCameraBufferID = ctx.PushSRV( blackboard.Get<CameraModuleInfo>().mCameraData )
+            graph.AddTask( task.Executes( [this, packed, camera, prepassPipeline, size, groups]( ComputeContext &ctx, core::Blackboard &b ) {
+                const auto &prepass{ b.Get<PrepassModuleInfo>() };
+
+                struct Parameters {
+                    SPointer mCamera{};
+                    core::uint2 mResolution{};
+                    core::u32 mPositions{};
+                    core::u32 mNormals{};
+                    core::u32 mMipCount{};
+                    core::u32 mRandomSeed{};
+                    eastl::array<core::u32, kCortaoMaxMips> mTargets{};
+                } parameters{
+                    .mCamera = ctx.GetAddress( camera ),
+                    .mResolution = size,
+                    .mPositions = ctx.GetSRV( prepass.mGBufferPositionTarget ),
+                    .mNormals = ctx.GetSRV( prepass.mGBufferNormalTarget ),
+                    .mMipCount = kCortaoMipCount,
+                    .mRandomSeed = mCortaoSettings.mRandomSeed,
                 };
 
-                ctx.PushConstants( params );
+                for ( core::u32 level{}; level < kCortaoMipCount; ++level ) {
+                    parameters.mTargets[level] = ctx.GetUAV( packed[level] );
+                }
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( renderDimensions.first ), core::as<core::f32>( renderDimensions.second ) ) ) );
+                const auto count{ groups( kCortaoGroupSize ) };
+                ctx.Bind( prepassPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( count.x, count.y, 1 );
+            } ) );
+        }
 
-                ctx.BindPipeline( ssaoData.mSsaoRenderPipeline );
-                ctx.Draw( 3 );
+        {
+            auto task{ FGTask::Compute( "Cortao_Main" ) };
+            task.Reads( prepass.mGBufferNormalTarget )
+                .Reads( camera )
+                .Reads( info.mCortaoOccluderTable )
+                .Reads( info.mCortaoBentNormalTable )
+                .Writes( occlusion );
 
-                ctx.EndRender();
-            } );
+            for ( const auto source: packed ) {
+                task.Reads( source );
+            }
 
-        const auto ssaoBlurPipelineDesc{ FGPipelineDescription{}
-            .SetName( "SsaoBlur_Pipeline01" )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .AddColorFormat( renderer::rhi::Format::eR8_UNORM )
-            .SetBlendEnable( false )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetCullMode( renderer::rhi::CullMode::eNone )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "SSAOBlur_Frag.slang", FGStageType::ePixel ) };
-        info.mSsaoBlurPipeline = graph.Create( ssaoBlurPipelineDesc );
+            graph.AddTask( task.Executes( [this, packed, occlusion, camera, mainPipeline, size, groups]( ComputeContext &ctx, core::Blackboard &b ) {
+                const auto &info{ b.Get<PostProcessModuleInfo>() };
 
-        graph.RegisterPass(
-            "Ssao_Blur",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& b, core::Blackboard& blackboard ) {
-                const auto& ssaoData{ blackboard.Get<PostProcessModuleInfo>() };
-
-                b.UseResource( blackboard.Get<PrepassModuleInfo>().mGBufferPositionTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                b.UseResource( ssaoData.mSsaoColorTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                b.UseResource( ssaoData.mSsaoBlurColorTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& blackboard ) {
-                const auto& ssaoData{ blackboard.Get<PostProcessModuleInfo>() };
-
-                const auto renderDimensions{ InferDimensions( mResolution ) };
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( renderDimensions.first ), core::as<core::i32>( renderDimensions.second ) } )
-                    .AddRenderTarget( ssaoData.mSsaoBlurColorTarget, renderer::rhi::kColorWhite, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
-
-                struct DrawParams {
-                    core::u32 mSamplerID{};
-                    core::u32 mSsaoColorTargetID{};
-                    core::u32 mPositionID{};
-                } params{
-                    .mSamplerID = ctx.PushSampler( ssaoData.mSsaoSampler ),
-                    .mSsaoColorTargetID = ctx.PushSRV( ssaoData.mSsaoColorTarget ),
-                    .mPositionID = ctx.PushSRV( blackboard.Get<PrepassModuleInfo>().mGBufferPositionTarget )
+                struct Parameters {
+                    SPointer mCamera{};
+                    SPointer mBentNormalTable{};
+                    core::uint2 mResolution{};
+                    core::u32 mNormals{};
+                    core::u32 mOccluderTable{};
+                    core::u32 mOutput{};
+                    core::u32 mMipCount{};
+                    eastl::array<core::u32, kCortaoMaxMips> mPacked{};
+                    CortaoSettings mSettings{};
+                } parameters{
+                    .mCamera = ctx.GetAddress( camera ),
+                    .mBentNormalTable = ctx.GetAddress( info.mCortaoBentNormalTable ),
+                    .mResolution = size,
+                    .mNormals = ctx.GetSRV( b.Get<PrepassModuleInfo>().mGBufferNormalTarget ),
+                    .mOccluderTable = ctx.GetSRV( info.mCortaoOccluderTable ),
+                    .mOutput = ctx.GetUAV( occlusion ),
+                    .mMipCount = kCortaoMipCount,
+                    .mSettings = mCortaoSettings,
                 };
-                ctx.PushConstants( params );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( renderDimensions.first ), core::as<core::f32>( renderDimensions.second ) ) ) );
+                for ( core::u32 level{}; level < kCortaoMipCount; ++level ) {
+                    parameters.mPacked[level] = ctx.GetSRV( packed[level] );
+                }
 
-                ctx.BindPipeline( ssaoData.mSsaoBlurPipeline );
-                ctx.Draw( 3 );
+                const auto count{ groups( kCortaoMainGroupSize ) };
+                ctx.Bind( mainPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( count.x, count.y, 1 );
+            } ) );
+        }
 
-                ctx.EndRender();
-            } );
+        // The filter writes 2 x 2 pixels per thread.
+        graph.AddTask( FGTask::Compute( "Cortao_Filter" )
+            .Reads( packed[0] )
+            .Reads( occlusion )
+            .Reads( camera )
+            .Writes( output )
+            .Executes( [this, packed, occlusion, output, camera, filterPipeline, size, groups]( ComputeContext &ctx, core::Blackboard & ) {
+                struct Parameters {
+                    SPointer mCamera{};
+                    core::uint2 mResolution{};
+                    core::u32 mPacked{};
+                    core::u32 mOcclusion{};
+                    core::u32 mOutput{};
+                    core::f32 mDepthSensitivity{};
+                    core::f32 mNormalSensitivity{};
+                } parameters{
+                    .mCamera = ctx.GetAddress( camera ),
+                    .mResolution = size,
+                    .mPacked = ctx.GetSRV( packed[0] ),
+                    .mOcclusion = ctx.GetSRV( occlusion ),
+                    .mOutput = ctx.GetUAV( output ),
+                    .mDepthSensitivity = mCortaoSettings.mFilterDepthSensitivity,
+                    .mNormalSensitivity = mCortaoSettings.mFilterNormalSensitivity,
+                };
+
+                const auto count{ groups( kCortaoGroupSize, 2 ) };
+                ctx.Bind( filterPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( count.x + 1, count.y + 1, 1 );
+            } ) );
     }
 
     auto PostEffectsPass::RegisterGtao( FrameGraph &graph ) -> void {
@@ -653,13 +658,18 @@ namespace mikoto::renderer {
         const auto dimensions{ rhi::InferDimensions( mResolution ) };
         const core::uint2 size{ dimensions.first, dimensions.second };
 
-        const auto createTexture{ [&]( eastl::string_view name, core::uint2 extent ) {
-            return graph.Create( FGTextureDescription{}
+        // Depth levels, raw visibility, edges and intermediate denoise steps live for
+        // one frame and alias other per-frame memory. Only the final visibility,
+        // which shading and presentation read, is a persistent image.
+        const auto createTexture{ [&]( eastl::string_view name, core::uint2 extent, bool persistent = false ) {
+            const auto description{ FGTextureDescription{}
                 .SetName( name )
                 .SetWidth( extent.x )
                 .SetHeight( extent.y )
                 .SetFormat( rhi::Format::eR32_FLOAT )
-                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) };
+
+            return persistent ? graph.Create( description ) : graph.CreateTransient( description );
         } };
 
         const auto depthPipeline{ graph.Create( FGPipelineDescription{}
@@ -679,14 +689,10 @@ namespace mikoto::renderer {
             info.mGtaoDepthLevels[level] = target;
             const auto source{ level == 0 ? graph.GetOrCreate<PrepassModuleInfo>().mGBufferPositionTarget : info.mGtaoDepthLevels[level - 1] };
 
-            graph.RegisterPass(
-                string::Format( "GTAO_Depth{}", level ),
-                FGPassType::eCompute,
-                [source, target]( FGNodeBuilder &builder, core::Blackboard & ) {
-                    builder.UseResource( source, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( target, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                },
-                [this, depthPipeline, source, target, sourceSize, targetSize, level]( CommandContext &context, core::Blackboard & ) {
+            graph.AddTask( FGTask::Compute( string::Format( "GTAO_Depth{}", level ) )
+                .Reads( source )
+                .Writes( target )
+                .Executes( [this, depthPipeline, source, target, sourceSize, targetSize, level]( ComputeContext &context, core::Blackboard & ) {
                     struct Parameters {
                         core::u32 mSource{};
                         core::u32 mTarget{};
@@ -696,8 +702,8 @@ namespace mikoto::renderer {
                         core::f32 mEffectRadius{};
                         core::f32 mFalloffRange{};
                     } parameters{
-                        .mSource = context.PushSRV( source ),
-                        .mTarget = context.PushUAV( target ),
+                        .mSource = context.GetSRV( source ),
+                        .mTarget = context.GetUAV( target ),
                         .mSourceSize = sourceSize,
                         .mTargetSize = targetSize,
                         .mCopyLinearDepth = level == 0 ? 1u : 0u,
@@ -705,41 +711,43 @@ namespace mikoto::renderer {
                         .mFalloffRange = mGtaoSettings.mFalloffRange,
                     };
 
-                    context.BindPipeline( depthPipeline );
-                    context.PushConstants( parameters );
+                    context.Bind( depthPipeline );
+                    context.SetParameters( parameters );
                     context.Dispatch( ( targetSize.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
                         ( targetSize.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
-                } );
+                } ) );
 
             sourceSize = targetSize;
             targetSize = glm::max( ( targetSize + 1u ) / 2u, core::uint2{ 1 } );
         }
 
-        info.mGtaoRawVisibility = createTexture( "GTAO_RawVisibility", size );
+        info.mGtaoRawVisibility = createTexture( "GTAO_RawVisibility", size, mGtaoSettings.mDenoisePasses == 0 );
         info.mGtaoEdges = createTexture( "GTAO_Edges", size );
         const auto mainPipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "GTAO_Main_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "GTAO_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "GTAO_Main",
-            FGPassType::eCompute,
-            []( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
-                builder.UseResource( blackboard.Get<CameraModuleInfo>().mCameraData, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                for ( const auto depth: data.mGtaoDepthLevels ) {
-                    builder.UseResource( depth, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( data.mGtaoRawVisibility, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( data.mGtaoEdges, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, mainPipeline, size]( CommandContext &context, core::Blackboard &blackboard ) {
+        {
+            const auto &data{ graph.GetData<PostProcessModuleInfo>() };
+
+            auto task{ FGTask::Compute( "GTAO_Main" ) };
+
+            task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( graph.GetData<PrepassModuleInfo>().mGBufferNormalTarget );
+
+            for ( const auto depth: data.mGtaoDepthLevels ) {
+                task.Reads( depth );
+            }
+
+            task.Writes( data.mGtaoRawVisibility )
+                .Writes( data.mGtaoEdges );
+
+            graph.AddTask( task.Executes( [this, mainPipeline, size]( ComputeContext &context, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
                 eastl::array<core::u32, kGtaoDepthLevelCount> levels{};
                 for ( core::u32 level{}; level < kGtaoDepthLevelCount; ++level ) {
-                    levels[level] = context.PushSRV( data.mGtaoDepthLevels[level] );
+                    levels[level] = context.GetSRV( data.mGtaoDepthLevels[level] );
                 }
 
                 struct Parameters {
@@ -759,11 +767,11 @@ namespace mikoto::renderer {
                     core::f32 mDepthMipOffset{};
                     core::f32 mFinalValuePower{};
                 } parameters{
-                    .mCamera = context.GetDeviceBufferAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
                     .mDimensions = size,
-                    .mNormals = context.PushSRV( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget ),
-                    .mTarget = context.PushUAV( data.mGtaoRawVisibility ),
-                    .mEdges = context.PushUAV( data.mGtaoEdges ),
+                    .mNormals = context.GetSRV( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget ),
+                    .mTarget = context.GetUAV( data.mGtaoRawVisibility ),
+                    .mEdges = context.GetUAV( data.mGtaoEdges ),
                     .mDepthLevels = levels,
                     .mSlices = mGtaoSettings.mSlices,
                     .mStepsPerSlice = mGtaoSettings.mStepsPerSlice,
@@ -776,11 +784,12 @@ namespace mikoto::renderer {
                     .mFinalValuePower = mGtaoSettings.mFinalValuePower,
                 };
 
-                context.BindPipeline( mainPipeline );
-                context.PushConstants( parameters );
+                context.Bind( mainPipeline );
+                context.SetParameters( parameters );
                 context.Dispatch( ( size.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
                     ( size.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
-            } );
+            } ) );
+        }
 
         // Spatial filtering only: a fixed Hilbert/R2 pattern avoids flicker when
         // raster TAA is absent. No un-reprojected temporal AO history is retained.
@@ -790,17 +799,14 @@ namespace mikoto::renderer {
             .PushShader( "GTAODenoise_Comp.slang", FGStageType::eCompute ) ) };
         auto source{ info.mGtaoRawVisibility };
         for ( core::u32 pass{}; pass < mGtaoSettings.mDenoisePasses; ++pass ) {
-            const auto target{ createTexture( string::Format( "GTAO_Denoised{}", pass ), size ) };
+            const bool last{ pass + 1 == mGtaoSettings.mDenoisePasses };
+            const auto target{ createTexture( string::Format( "GTAO_Denoised{}", pass ), size, last ) };
             const auto edges{ info.mGtaoEdges };
-            graph.RegisterPass(
-                string::Format( "GTAO_Denoise{}", pass ),
-                FGPassType::eCompute,
-                [source, target, edges]( FGNodeBuilder &builder, core::Blackboard & ) {
-                    builder.UseResource( source, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( edges, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    builder.UseResource( target, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                },
-                [this, denoisePipeline, source, target, edges, size]( CommandContext &context, core::Blackboard & ) {
+            graph.AddTask( FGTask::Compute( string::Format( "GTAO_Denoise{}", pass ) )
+                .Reads( source )
+                .Reads( edges )
+                .Writes( target )
+                .Executes( [this, denoisePipeline, source, target, edges, size]( ComputeContext &context, core::Blackboard & ) {
                     struct Parameters {
                         core::u32 mSource{};
                         core::u32 mTarget{};
@@ -808,21 +814,22 @@ namespace mikoto::renderer {
                         core::uint2 mDimensions{};
                         core::f32 mStrength{};
                     } parameters{
-                        .mSource = context.PushSRV( source ),
-                        .mTarget = context.PushUAV( target ),
-                        .mEdges = context.PushSRV( edges ),
+                        .mSource = context.GetSRV( source ),
+                        .mTarget = context.GetUAV( target ),
+                        .mEdges = context.GetSRV( edges ),
                         .mDimensions = size,
                         .mStrength = mGtaoSettings.mDenoiseStrength,
                     };
 
-                    context.BindPipeline( denoisePipeline );
-                    context.PushConstants( parameters );
+                    context.Bind( denoisePipeline );
+                    context.SetParameters( parameters );
                     context.Dispatch( ( size.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
                         ( size.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
-                } );
+                } ) );
             source = target;
         }
         info.mScreenSpaceAoTarget = source;
+        info.mScreenSpaceAoHasBentNormals = false;
     }
 
     auto PostEffectsPass::RegisterBloom( FrameGraph& graph, FGTextureHandle source,
@@ -876,11 +883,25 @@ namespace mikoto::renderer {
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
                 .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
                 .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) };
-            const auto down{ graph.Create( image ) };
+
+            // Every level except the final result only lives inside the bloom passes,
+            // so its memory aliases other transients (and the other bloom levels).
+            const auto down{ graph.CreateTransient( image ) };
+            const bool isLast{ mip + 1 == kMaxBloomChainImages };
+            image.SetName( string::Format( "Bloom Reconstructed Mip {}", mip ) );
 
             // The smallest level is already reconstructed. All other levels
             // combine their original detail with the lower-resolution result.
-            const auto reconstructed{ mip + 1 == kMaxBloomChainImages ? down : graph.Create( image.SetName( string::Format( "Bloom Reconstructed Mip {}", mip ) ) ) };
+            // Mip 0's reconstruction is the bloom result read by tone mapping, and it
+            // must survive frames where bloom is disabled, so it is not transient.
+            FGTextureHandle reconstructed{ down };
+
+            if ( mip == 0 && !isLast ) {
+                reconstructed = graph.Create( image );
+            }
+            else if ( !isLast ) {
+                reconstructed = graph.CreateTransient( image );
+            }
 
             info.mBloomChainImages.emplace_back( PostProcessModuleInfo::ImageDescription{
                 .mWidth = width,
@@ -892,20 +913,16 @@ namespace mikoto::renderer {
         info.mBloomResult = info.mBloomChainImages.front().mReconstructed;
 
         for ( core::u32 mip{}; mip < kMaxBloomChainImages; ++mip ) {
-            graph.RegisterPass(
-                string::Format( "BloomDownSample Mip {}", mip ),
-                FGPassType::eGraphics,
-                [mip, source, materialSource]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                    const auto& post{ blackboard.Get<PostProcessModuleInfo>() };
-                    const auto input{ mip == 0 ? source : post.mBloomChainImages[mip - 1].mImage };
-                    builder.UseResource( input, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    if ( mip == 0 && materialSource.mHandle ) {
-                        builder.UseResource( materialSource, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    }
+            auto downSample{ FGTask::Raster( string::Format( "BloomDownSample Mip {}", mip ) )
+                .Reads( mip == 0 ? source : info.mBloomChainImages[mip - 1].mImage )
+                .ColorAttachment( info.mBloomChainImages[mip].mImage ) };
 
-                    builder.UseResource( post.mBloomChainImages[mip].mImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                },
-                [this, mip, source, materialSource]( CommandContext& ctx, core::Blackboard& blackboard ) {
+            if ( mip == 0 && materialSource.mHandle ) {
+                downSample.Reads( materialSource );
+            }
+
+            graph.AddTask( downSample
+                .Executes( [this, mip, source, materialSource]( RasterContext& ctx, core::Blackboard& blackboard ) {
                     auto& post{ blackboard.Get<PostProcessModuleInfo>() };
                     auto input{ mip == 0 ? source : post.mBloomChainImages[mip - 1].mImage };
 
@@ -930,8 +947,8 @@ namespace mikoto::renderer {
                         core::f32 mThreshold;
                         core::u32 mPrefilter;
                     } params{
-                        .mSamplerID = ctx.PushSampler( post.mBloomSampler ),
-                        .mTargetImageID = ctx.PushSRV( input ),
+                        .mSamplerID = ctx.GetSampler( post.mBloomSampler ),
+                        .mTargetImageID = ctx.GetSRV( input ),
                         .mThreshold = post.mBloomSettings.mThreshold,
                         .mPrefilter = mip == 0 ? 1u : 0u,
                     };
@@ -940,28 +957,23 @@ namespace mikoto::renderer {
                         .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( target.mWidth ), core::as<core::i32>( target.mHeight ) } )
                         .AddRenderTarget( target.mImage, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear ) );
 
-                    ctx.SetViewportState( renderer::rhi::ViewportState{}
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( target.mWidth ), core::as<core::f32>( target.mHeight ) ) ) );
 
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
 
-                    ctx.BindPipeline( post.mBloomDownSamplePipeline );
+                    ctx.Bind( post.mBloomDownSamplePipeline );
                     ctx.Draw( 3 );
                     ctx.EndRender();
-                } );
+                } ) );
         }
         
         for ( core::i32 mip{ core::as<core::i32>( kMaxBloomChainImages ) - 2 }; mip >= 0; --mip ) {
-            graph.RegisterPass(
-                string::Format( "BloomUpSample Mip {} to {}", mip + 1, mip ),
-                FGPassType::eGraphics,
-                [mip]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                    const auto& post{ blackboard.Get<PostProcessModuleInfo>() };
-                    builder.UseResource( post.mBloomChainImages[mip + 1].mReconstructed, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( post.mBloomChainImages[mip].mImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( post.mBloomChainImages[mip].mReconstructed, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-                },
-                [mip]( CommandContext& ctx, core::Blackboard& blackboard ) {
+            graph.AddTask( FGTask::Raster( string::Format( "BloomUpSample Mip {} to {}", mip + 1, mip ) )
+                .Reads( info.mBloomChainImages[mip + 1].mReconstructed )
+                .Reads( info.mBloomChainImages[mip].mImage )
+                .ColorAttachment( info.mBloomChainImages[mip].mReconstructed )
+                .Executes( [mip]( RasterContext& ctx, core::Blackboard& blackboard ) {
                     const auto& post{ blackboard.Get<PostProcessModuleInfo>() };
 
                     if ( !post.mBloomSettings.mEnabled || post.mBloomSettings.mIntensity == 0.0f ) {
@@ -976,9 +988,9 @@ namespace mikoto::renderer {
                         core::f32 mScatter{};
                         core::f32 mRadius{};
                     } params{
-                        .mSamplerID = ctx.PushSampler( post.mBloomSampler ),
-                        .mLowerImageID = ctx.PushSRV( post.mBloomChainImages[mip + 1].mReconstructed ),
-                        .mDetailImageID = ctx.PushSRV( target.mImage ),
+                        .mSamplerID = ctx.GetSampler( post.mBloomSampler ),
+                        .mLowerImageID = ctx.GetSRV( post.mBloomChainImages[mip + 1].mReconstructed ),
+                        .mDetailImageID = ctx.GetSRV( target.mImage ),
                         .mScatter = post.mBloomSettings.mScatter,
                         .mRadius = post.mBloomSettings.mRadius,
                     };
@@ -987,15 +999,15 @@ namespace mikoto::renderer {
                         .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( target.mWidth ), core::as<core::i32>( target.mHeight ) } )
                         .AddRenderTarget( target.mReconstructed, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear ) );
 
-                    ctx.SetViewportState( renderer::rhi::ViewportState{}
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( target.mWidth ), core::as<core::f32>( target.mHeight ) ) ) );
 
-                    ctx.PushConstants( params );
+                    ctx.SetParameters( params );
 
-                    ctx.BindPipeline( post.mBloomUpSamplePipeline );
+                    ctx.Bind( post.mBloomUpSamplePipeline );
                     ctx.Draw( 3 );
                     ctx.EndRender();
-                } );
+                } ) );
         }
     }
     
@@ -1056,43 +1068,40 @@ namespace mikoto::renderer {
 
         // Select active component owners, filter their materials by stage,
         // and upload their packed records. The graph transitions the buffer.
-        graph.RegisterPass(
-            string::Format( "{}_Filter", prefix ),
-            FGPassType::eTransfer,
-            [stage]( FGNodeBuilder& builder, core::Blackboard& b ) {
-                builder.UseResource( GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ).mMaterials,
-                    FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-            },
-            [this, stage]( CommandContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( FGTask::Transfer( string::Format( "{}_Filter", prefix ) )
+            .CopyDestination( GetMaterialStage( graph.GetData<PostProcessModuleInfo>(), stage ).mMaterials )
+            .Executes( [this, stage]( TransferContext& ctx, core::Blackboard& b ) {
                 SetupPostProcessMaterials( ctx, b, stage );
-            } );
+            } ) );
 
         // Compose materials in order so each application consumes the previous color.
         // Copy the source even with no materials to keep removal and stage changes immediate.
-        graph.RegisterPass(
-            string::Format( "{}_Graphics", prefix ),
-            FGPassType::eGraphics,
-            [stage, source, before, fixedSource]( FGNodeBuilder& builder, core::Blackboard& b ) {
-                const auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
-                builder.UseResource( source, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                // Image-only material previews intentionally have no scene camera/depth.
-                const auto *camera{ b.TryGet<CameraModuleInfo>() };
-                const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
-                if ( camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle ) {
-                    builder.UseResource( camera->mCameraData, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( prepass->mPrepassDepthTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-                builder.UseResource( info.mMaterials, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mColorImage, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+        {
+            const auto& info{ GetMaterialStage( graph.GetData<PostProcessModuleInfo>(), stage ) };
 
-                if ( !before && !fixedSource ) {
-                    const auto& effects{ b.Get<DisplayEffectsModuleInfo>() };
-                    // Camera effects can be toggled without rebuilding the graph.
-                    builder.UseResource( effects.mChromaAbRenderTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                    builder.UseResource( effects.mVignetteCompositeTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
-            },
-            [this, stage, source, before, fixedSource]( CommandContext& ctx, core::Blackboard& b ) {
+            auto task{ FGTask::Raster( string::Format( "{}_Graphics", prefix ) ) };
+
+            task.Reads( source );
+            // Image-only material previews intentionally have no scene camera/depth.
+            const auto *camera{ graph.TryGetData<CameraModuleInfo>() };
+            const auto *prepass{ graph.TryGetData<PrepassModuleInfo>() };
+
+            if ( camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle ) {
+                task.Reads( camera->mCameraData )
+                    .Reads( prepass->mPrepassDepthTarget );
+            }
+
+            task.Reads( info.mMaterials )
+                .ColorAttachment( info.mColorImage );
+
+            if ( !before && !fixedSource ) {
+                const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
+                // Camera effects can be toggled without rebuilding the graph.
+                task.Reads( effects.mChromaAbRenderTarget )
+                    .Reads( effects.mVignetteCompositeTarget );
+            }
+
+            graph.AddTask( task.Executes( [this, stage, source, before, fixedSource]( RasterContext& ctx, core::Blackboard& b ) {
                 const auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
                 const auto& effects{ b.Get<DisplayEffectsModuleInfo>() };
                 const auto dimensions{ InferDimensions( mResolution ) };
@@ -1127,17 +1136,17 @@ namespace mikoto::renderer {
                     core::u32 mNormal{};
                     core::u32 mHasNormal{};
                 } parameters{
-                    .mMaterials = ctx.GetDeviceBufferAddress( info.mMaterials ),
-                    .mSceneImage = ctx.PushSRV( input ),
-                    .mSampler = ctx.PushSampler( info.mSampler ),
+                    .mMaterials = ctx.GetAddress( info.mMaterials ),
+                    .mSceneImage = ctx.GetSRV( input ),
+                    .mSampler = ctx.GetSampler( info.mSampler ),
                     .mMaterialCount = effects.mVisualizeDepthOfField ? 0u : info.mMaterialCount,
                     .mStage = core::as<core::u32>( stage ),
                     .mElapsedSeconds = core::as<core::f32>( core::TimeService::Get()->GetTime() ),
                     .mChromaticOffsetPixels = effects.mVisualizeDepthOfField ? core::float2{} : info.mChromaticOffsetPixels,
-                    .mCamera = hasDepth ? ctx.GetDeviceBufferAddress( camera->mCameraData ) : 0u,
-                    .mDepth = hasDepth ? ctx.PushSRV( prepass->mPrepassDepthTarget ) : 0u,
+                    .mCamera = hasDepth ? ctx.GetAddress( camera->mCameraData ) : 0u,
+                    .mDepth = hasDepth ? ctx.GetSRV( prepass->mPrepassDepthTarget ) : 0u,
                     .mHasDepth = hasDepth ? 1u : 0u,
-                    .mNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? ctx.PushSRV( prepass->mGBufferNormalTarget ) : 0u,
+                    .mNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? ctx.GetSRV( prepass->mGBufferNormalTarget ) : 0u,
                     .mHasNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? 1u : 0u
                 };
 
@@ -1146,14 +1155,15 @@ namespace mikoto::renderer {
                             core::as<core::i32>( dimensions.second ) } )
                     .AddRenderTarget( info.mColorImage, rhi::kColorTransparent, rhi::LoadOp::eClear ) );
 
-                ctx.BindPipeline( info.mPipeline );
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect(
+                ctx.Bind( info.mPipeline );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
                     rhi::Viewport{ core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) } ) );
-                ctx.PushConstants( parameters );
+                ctx.SetParameters( parameters );
                 ctx.Draw( 3 );
 
                 ctx.EndRender();
-            } );
+            } ) );
+        }
         graph.AddFrameResourceSetup( string::Format( "{}_Graphics", prefix ),
             [this, stage]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
                 UpdateGraphInputs( stage );
@@ -1186,7 +1196,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto PostEffectsPass::SetupPostProcessMaterials( CommandContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void {
+    auto PostEffectsPass::SetupPostProcessMaterials( TransferContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
@@ -1216,14 +1226,14 @@ namespace mikoto::renderer {
         // unchanged grades resident rather than allocating/uploading staging data
         // every frame; a new graph has an empty cache and uploads on first use.
         const auto bytes{ MKT_VECTOR_SIZE_BYTES( mPostProcessMaterials ) };
-        const auto previousAddress{ ctx.GetDeviceBufferAddress( info.mMaterials ) };
+        const auto previousAddress{ ctx.GetAddress( info.mMaterials ) };
         const auto programAddress{ info.mGraphPayload.Prepare( ctx, info.mMaterials, bytes ) };
         for ( auto& material: mPostProcessMaterials ) {
             if ( material.mGraph.mProgram != 0 ) {
                 material.mGraph.mProgram += programAddress - 1;
             }
         }
-        if ( previousAddress != ctx.GetDeviceBufferAddress( info.mMaterials ) ) {
+        if ( previousAddress != ctx.GetAddress( info.mMaterials ) ) {
             info.mUploadedMaterials.clear();
         }
         info.mGraphPayload.Upload( ctx, info.mMaterials, bytes );
@@ -1231,7 +1241,7 @@ namespace mikoto::renderer {
             ( bytes != 0 && std::memcmp( info.mUploadedMaterials.data(), mPostProcessMaterials.data(), bytes ) != 0 ) };
         if ( changed ) {
             if ( bytes != 0 ) {
-                ctx.Copy( info.mMaterials, 0, mPostProcessMaterials.data(), bytes );
+                ctx.Upload( info.mMaterials, 0, mPostProcessMaterials.data(), bytes );
             }
             info.mUploadedMaterials = mPostProcessMaterials;
         }
@@ -1257,21 +1267,22 @@ namespace mikoto::renderer {
                 .SetName( string::Format( "{}_Pipeline", names[stage] ) )
                 .SetPipelineType( rhi::PipelineType::eCompute )
                 .PushShader( shaders[stage], FGStageType::eCompute ) ) };
-            graph.RegisterPass(
-                names[stage],
-                FGPassType::eCompute,
-                [stage, hdrSource]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                    const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
-                    builder.UseResource( data.mExposureHistogram, FGPipelineStage::eComputeShader,
-                        stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
-                    if ( stage == 1 ) {
-                        builder.UseResource( hdrSource, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
-                    if ( stage == 2 ) {
-                        builder.UseResource( data.mExposureHistory, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                    }
-                },
-                [this, stage, pipeline, hdrSource]( CommandContext &context, core::Blackboard &blackboard ) {
+            {
+                const auto &data{ graph.GetData<PostProcessModuleInfo>() };
+
+                auto task{ FGTask::Compute( names[stage] ) };
+
+                task.Uses( FGPipelineStage::eComputeShader, data.mExposureHistogram, stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+
+                if ( stage == 1 ) {
+                    task.Reads( hdrSource );
+                }
+
+                if ( stage == 2 ) {
+                    task.Writes( data.mExposureHistory );
+                }
+
+                graph.AddTask( task.Executes( [this, stage, pipeline, hdrSource]( ComputeContext &context, core::Blackboard &blackboard ) {
                     auto &data{ blackboard.Get<PostProcessModuleInfo>() };
                     const auto dimensions{ InferDimensions( mResolution ) };
                     if ( stage == 0 ) {
@@ -1323,9 +1334,9 @@ namespace mikoto::renderer {
                         core::f32 mLensTransmission{};
                         core::u32 mPadding{};
                     } parameters{
-                        .mHistogram = context.GetDeviceBufferAddress( data.mExposureHistogram ),
-                        .mHistory = context.GetDeviceBufferAddress( data.mExposureHistory ),
-                        .mSource = stage == 1 ? context.PushSRV( hdrSource ) : 0u,
+                        .mHistogram = context.GetAddress( data.mExposureHistogram ),
+                        .mHistory = context.GetAddress( data.mExposureHistory ),
+                        .mSource = stage == 1 ? context.GetSRV( hdrSource ) : 0u,
                         .mWidth = core::as<core::u32>( dimensions.first ),
                         .mHeight = core::as<core::u32>( dimensions.second ),
                         .mEnabled = settings.mEnabled ? 1u : 0u,
@@ -1347,12 +1358,13 @@ namespace mikoto::renderer {
                         .mIso = settings.mIso,
                         .mLensTransmission = settings.mLensTransmission,
                     };
-                    context.BindPipeline( pipeline );
-                    context.PushConstants( parameters );
+                    context.Bind( pipeline );
+                    context.SetParameters( parameters );
                     constexpr core::u32 groupSize{ 16 };
                     context.Dispatch( stage == 1 ? ( dimensions.first + groupSize - 1 ) / groupSize : 1,
                         stage == 1 ? ( dimensions.second + groupSize - 1 ) / groupSize : 1, 1 );
-                } );
+                } ) );
+            }
         }
     }
 

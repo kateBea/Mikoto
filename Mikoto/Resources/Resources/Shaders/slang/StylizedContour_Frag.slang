@@ -23,9 +23,9 @@
 #include "base/SurfaceShading_Helpers.slang"
 
 struct DrawParams {
-    Pointer mAttributes;
-    Pointer mSkinningPtr;
-    Pointer mGeometryPtr;
+    Pointer mScene;
+    Pointer mInstances;
+
     Pointer mCameraPtr;
 
     Pointer mMaterialsPtr;

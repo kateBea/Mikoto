@@ -1,0 +1,580 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// =================================================
+// Frame graph execution.
+//
+// Every frame runs the same pipeline:
+//   1. resolve imports and refresh per-frame declarations (frame order, culling);
+//   2. plan the batches: each pass gets a queue, and the frame order is split into
+//      one submission per queue segment (FGBatchPlanner);
+//   3. give every batch its command list and timeline value (FGTaskRecorder);
+//   4. place transients, then record: graphics walks the frame order, and every other
+//      batch takes its resources at its start and returns them at its end;
+//   5. submit through the scheduler, which orders the batches by their fences.
+//
+// Ownership crosses queues with the RHI's Release/AcquireResource pairs:
+// https://docs.vulkan.org/spec/latest/chapters/synchronization.html#synchronization-queue-transfers
+// =================================================
+
+#include <EASTL/algorithm.h>
+#include <EASTL/fixed_vector.h>
+#include <EASTL/span.h>
+#include <EASTL/vector.h>
+
+#include <ankerl/unordered_dense.h>
+
+#include <Core/Core.hh>
+#include <Core/Exception.hh>
+#include <Core/Profiler.hh>
+#include <Core/String.hh>
+#include <Core/Timer.hh>
+#include <Core/Types.hh>
+
+#include <Logging/Assert.hh>
+
+#include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/FrameGraphPassRecording.hh>
+#include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/FrameGraphBarriers.hh>
+
+namespace mikoto::renderer {
+
+    // Stages a compute queue executes: the dispatch itself and its inputs.
+    static auto IsComputeQueueStage( FGPipelineStage stage ) -> bool {
+        switch ( stage ) {
+            case FGPipelineStage::eComputeShader:
+            case FGPipelineStage::eConstantBuffer:
+            case FGPipelineStage::eIndirectArgument:
+            case FGPipelineStage::eCopy:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // Records one release/acquire pair; the batch timelines order the two queues.
+    static auto HandOff( FGResource &resource, const FGBarrierHistory &before, const FGBarrierHistory &after,
+        rhi::ICommandList &source, rhi::IQueue *sourceQueue,
+        rhi::ICommandList &destination, rhi::IQueue *destinationQueue ) -> void {
+        if ( resource.mType == FGResourceType::eTexture ) {
+            const auto barrier{ rhi::TextureBarrierDescription{}
+                .SetTexture( core::checked_cast<rhi::ITexture *>( resource.mResource.GetPtr() ) )
+                .SetBeforeLayout( before.mLayout )
+                .SetBeforeStage( before.mStages )
+                .SetBeforeAccess( before.mAccess )
+                .SetAfterLayout( after.mLayout )
+                .SetAfterStage( after.mStages )
+                .SetAfterAccess( after.mAccess ) };
+
+            source.ReleaseResource( barrier, destinationQueue );
+            destination.AcquireResource( barrier, sourceQueue );
+            return;
+        }
+
+        const auto barrier{ rhi::BufferBarrierDescription{}
+            .SetBuffer( core::checked_cast<rhi::IBuffer *>( resource.mResource.GetPtr() ) )
+            .SetBeforeStage( before.mStages )
+            .SetBeforeAccess( before.mAccess )
+            .SetAfterStage( after.mStages )
+            .SetAfterAccess( after.mAccess ) };
+
+        source.ReleaseResource( barrier, destinationQueue );
+        destination.AcquireResource( barrier, sourceQueue );
+    }
+
+    // The most recent scope: this recording's barriers, else graph history.
+    static auto GetCurrentScope( FGResource &resource, const rhi::ICommandList &commands ) -> FGBarrierHistory {
+        auto scope{ resource.GetBarrierHistory() };
+        const auto *object{ core::checked_cast<rhi::DeviceObject *>( resource.mResource.GetPtr() ) };
+
+        if ( const auto recorded{ commands.GetResourceUsage( object ) } ) {
+            scope = FGBarrierHistory{
+                .mStages = recorded->mStages,
+                .mAccess = recorded->mAccess,
+                .mLayout = recorded->mLayout,
+                .mIsValid = true,
+            };
+        }
+
+        return scope;
+    }
+
+    // Contents worth transferring: a recorded use, and a known layout for textures.
+    static auto HasTransferableContents( const FGResource &resource, const FGBarrierHistory &scope ) -> bool {
+        if ( !scope.mIsValid ) {
+            return false;
+        }
+
+        return resource.mType != FGResourceType::eTexture || scope.mLayout != rhi::TextureLayoutBits::Unknown;
+    }
+
+    static auto AddUnique( eastl::vector<FGResourceHandle> &handles, FGResourceHandle handle ) -> void {
+        if ( eastl::find( handles.begin(), handles.end(), handle ) == handles.end() ) {
+            handles.push_back( handle );
+        }
+    }
+
+    auto FrameGraph::Execute() -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        if ( !mExecutionPlan ) {
+            MKT_THROW_RUNTIME_ERROR( "Frame graph must be compiled before execution." );
+        }
+
+        CollectRetiredResources();
+
+        mExecutedPassCount = 0;
+        mRecordedThisFrame = false;
+
+        // Resolve once before declarations inspect concrete addresses or recording
+        // starts. No renderer-side slot rebinding or pipeline recompilation is needed.
+        mResourceManager->ResolveImports();
+        PrepareFrameResources();
+
+        // Batches widen transient lifetimes, so plan them before placing transients.
+        const auto passes{ GetPlanPasses() };
+        FGBatchPlanner planner{ eastl::span<const FGPlanPass>{ passes.data(), passes.size() } };
+
+        mSchedule = planner.Plan();
+        mRecorder->Assign( mSchedule );
+
+        // After the frame order is final and before any context caches a native texture.
+        UpdateTransientResources();
+
+        for ( const auto &[name, node]: mNodeControl->mNodes ) {
+            if ( auto *statistics{ mStatisticsManager->GetNode( name ) } ) {
+                statistics->mExecutedThisFrame = false;
+                statistics->mCommands = {};
+                statistics->mDrawCallCount = 0;
+                statistics->mDispatchCallCount = 0;
+            }
+        }
+
+        RecordBatches();
+        SubmitBatches();
+        ApplyTextureSwaps();
+
+        // A pass bound a resource it never declared. Re-run culling so that
+        // resource's producers are kept from the next frame on.
+        if ( mPassCullingEnabled && GetUndeclaredUseCount() != mUndeclaredUseCount ) {
+            CullUnusedPasses();
+        }
+    }
+
+    auto FrameGraph::IsPassExecutable( const FrameGraphPass &pass ) const -> bool {
+        if ( !pass.mIsAlive || pass.mIsCulled ) {
+            return false;
+        }
+
+        // A video pass declares its decode work every frame; without any, it has nothing to record.
+        if ( pass.mType == FGPassType::eVideo ) {
+            return !pass.mResourceUsages.empty() || !pass.mFrameResourceUsages.empty();
+        }
+
+        return true;
+    }
+
+    auto FrameGraph::GetPlanPasses() const -> eastl::vector<FGPlanPass> {
+        MKT_BEGIN_PROFILER();
+
+        const auto passCount{ core::as<core::u32>( mFramePassOrder.size() ) };
+        eastl::vector<FGPlanPass> passes( passCount );
+
+        ankerl::unordered_dense::map<eastl::string, core::u32> indices{};
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            indices.emplace( mFramePassOrder[index], index );
+        }
+
+        // A compute queue aliasing graphics cannot overlap anything.
+        const auto *graphicsQueue{ mDevice->GetQueue( rhi::QueueType::eGraphics ) };
+        const auto *computeQueue{ mDevice->GetQueue( rhi::QueueType::eCompute ) };
+        const bool asyncCompute{ mAsyncComputeEnabled && computeQueue && computeQueue != graphicsQueue };
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            const auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[index] ) };
+            auto &plan{ passes[index] };
+
+            plan.mExecutes = IsPassExecutable( pass );
+
+            if ( !plan.mExecutes ) {
+                continue;
+            }
+
+            // Compute queues run dispatches and copies of textures and buffers.
+            bool computeEligible{ asyncCompute && pass.mQueue == rhi::QueueType::eCompute &&
+                                  ( pass.mType == FGPassType::eCompute || pass.mType == FGPassType::eTransfer ) };
+
+            const auto track{ [&]( FGResourceHandle handle, const FGResourceTrack *usage ) {
+                if ( usage ) {
+                    for ( const auto stage: usage->mStages ) {
+                        computeEligible = computeEligible && IsComputeQueueStage( stage );
+                    }
+                }
+
+                // Views resolve to their storage, as barriers do.
+                if ( const auto storage{ mNodeControl->mTextureStorage.find( handle ) }; storage != mNodeControl->mTextureStorage.end() ) {
+                    handle = storage->second;
+                }
+
+                // Acceleration structures, denoisers and inactive imports stay on graphics.
+                const auto &resource{ mResourceManager->Get( handle ) };
+
+                if ( ( resource.mType != FGResourceType::eTexture && resource.mType != FGResourceType::eBuffer ) || !resource.mResource ) {
+                    computeEligible = false;
+                }
+
+                AddUnique( plan.mResources, handle );
+            } };
+
+            for ( const auto &[handle, usage]: pass.mResourceUsages ) {
+                track( handle, &usage );
+            }
+
+            for ( const auto &[handle, usage]: pass.mFrameResourceUsages ) {
+                track( handle, &usage );
+            }
+
+            for ( const auto handle: pass.mUndeclaredUses ) {
+                track( handle, nullptr );
+            }
+
+            for ( const auto &dependency: pass.mDependsOn ) {
+                if ( const auto found{ indices.find( dependency ) }; found != indices.end() && found->second < index ) {
+                    plan.mDependencies.push_back( found->second );
+                }
+            }
+
+            if ( pass.mType == FGPassType::eVideo ) {
+                plan.mQueue = rhi::QueueType::eVideoDecode;
+                plan.mMustLeaveGraphics = true;
+            }
+            else if ( computeEligible ) {
+                plan.mQueue = rhi::QueueType::eCompute;
+                plan.mMayLeaveGraphics = true;
+            }
+        }
+
+        return passes;
+    }
+
+    auto FrameGraph::RecordBatches() -> void {
+        MKT_BEGIN_PROFILER();
+
+        mRecordedThisFrame = true;
+
+        const auto graphicsCount{ mSchedule.mGraphicsBatchCount };
+
+        for ( core::u32 batchIndex{}; batchIndex < graphicsCount; ++batchIndex ) {
+            auto &batch{ mSchedule.mBatches[batchIndex] };
+            auto &commands{ *batch.mCommands };
+            const bool isFirst{ batchIndex == 0 };
+            const bool isLast{ batchIndex + 1 == graphicsCount };
+
+            commands.Open( { .mScopeName = isFirst ? "TaskGraph Graphics Commands" : "TaskGraph Graphics Commands (split)" } );
+
+            if ( isFirst ) {
+#if defined( MIKOTO_ENABLE_TRACY )
+                commands.CollectGpuProfile();
+#endif
+                // Pipeline-statistics queries cannot span command lists.
+                mGpuProfiler->BeginFrame( commands, mFence, graphicsCount == 1 );
+
+                // Every access history restarts before anything records, on any queue.
+                ResetTransientHistories();
+            }
+
+            BindResources( commands );
+
+            // Batches ending here return their resources before any consumer records.
+            for ( const auto wait: batch.mWaits ) {
+                LeaveBatch( mSchedule.mBatches[wait], commands );
+            }
+
+            for ( auto index{ batch.mBegin }; index < batch.mEnd; ++index ) {
+                auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[index] ) };
+
+                if ( !IsPassExecutable( pass ) ) {
+                    continue;
+                }
+
+                const auto owner{ mSchedule.mBatchOfPass[index] };
+                RecordPass( pass, mSchedule.mBatches[owner], owner == core::as<core::i32>( batchIndex ) );
+            }
+
+            // Batches starting here take their resources once their producers have recorded.
+            for ( auto other{ graphicsCount }; other < mSchedule.mBatches.size(); ++other ) {
+                auto &next{ mSchedule.mBatches[other] };
+
+                if ( eastl::find( next.mWaits.begin(), next.mWaits.end(), batchIndex ) != next.mWaits.end() ) {
+                    EnterBatch( next, commands );
+                }
+            }
+
+            if ( isLast ) {
+                mGpuProfiler->EndFrame( commands );
+            }
+
+            commands.Close();
+        }
+    }
+
+    auto FrameGraph::RecordPass( FrameGraphPass &pass, const FGBatch &batch, bool profile ) -> void {
+        rhi::CommandListHandle list{ batch.mCommands };
+        auto &commands{ *list };
+
+        pass.mCommandList = list;
+
+        // Built per execution: the pass's contexts are views over it.
+        FGPassRecording recording{ pass, *mResourceManager, mDevice, mDescriptorAllocator.get(), mPipelineLayout.GetPtr(), commands };
+
+#if defined( MIKOTO_ENABLE_TRACY )
+        // Attribute CPU command recording to the pass declaration. GPU zones belong to
+        // the first graphics batch's list, where the Tracy context collects them.
+        // https://github.com/wolfpld/tracy/blob/v0.14.1/public/client/TracyScoped.hpp
+        const bool tracyZone{ profile && batch.mCommands.GetPtr() == mSchedule.mBatches.front().mCommands.GetPtr() };
+        const eastl::string_view file{ pass.mSourceLocation.file_name() };
+        const eastl::string_view function{ pass.mSourceLocation.function_name() };
+        const tracy::ScopedZone cpuZone{ pass.mSourceLocation.line(), file.data(), file.size(),
+            function.data(), function.size(), pass.mName.data(), pass.mName.size(), core::u32{}, MIKOTO_TRACY_CALLSTACK_DEPTH, true };
+#endif
+
+        commands.BeginDebugLabel( pass.mDebugLabel, rhi::kColorTransparent );
+
+        // Resource transitions count towards the GPU cost of the pass.
+#if defined( MIKOTO_ENABLE_TRACY )
+        if ( tracyZone ) {
+            commands.BeginGpuProfileZone( pass.mName, pass.mSourceLocation );
+        }
+#endif
+
+        if ( profile ) {
+            mGpuProfiler->BeginPass( commands, pass.mName );
+        }
+
+        // The pass's statistics include its barriers.
+        const rhi::CommandListStatistics baseline{ commands.GetStatistics() };
+        SubmitResourceBarriers( pass, commands );
+
+        core::Timer timer{ false };
+
+        pass.mExecuteCallback( recording, mBlackboard );
+
+        if ( profile ) {
+            mGpuProfiler->EndPass( commands );
+        }
+
+#if defined( MIKOTO_ENABLE_TRACY )
+        if ( tracyZone ) {
+            commands.EndGpuProfileZone();
+        }
+#endif
+
+        const double elapsed{ timer.GetCurrentProgress( core::TimeUnit::eMilliseconds ) };
+        auto &statistics{ *mStatisticsManager->GetNode( pass.mName ) };
+
+        statistics.mLastExecutionTime = elapsed;
+        statistics.mCommands = commands.GetStatistics() - baseline;
+        statistics.mDrawCallCount = core::as<core::u32>( statistics.mCommands.mDrawCallCount );
+        statistics.mDispatchCallCount = core::as<core::u32>( statistics.mCommands.mDispatchCallCount );
+
+        if ( statistics.mExecutionCount == 0 || elapsed < statistics.mMinExecutionTime ) {
+            statistics.mMinExecutionTime = elapsed;
+        }
+
+        if ( statistics.mExecutionCount == 0 || elapsed > statistics.mMaxExecutionTime ) {
+            statistics.mMaxExecutionTime = elapsed;
+        }
+
+        ++statistics.mExecutionCount;
+        statistics.mExecutedThisFrame = true;
+        ++mExecutedPassCount;
+
+        commands.EndDebugLabel();
+
+        if ( pass.mExecutionPolicy == FGExecutionPolicy::eOnce || pass.mExecutionPolicy == FGExecutionPolicy::eOnWake ) {
+            pass.mIsAlive = false;
+        }
+    }
+
+    auto FrameGraph::BindResources( rhi::ICommandList &commands ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        // Fixed-slot passes bind their own tables at each draw or dispatch.
+        if ( !mBindless ) {
+            return;
+        }
+
+        // The descriptor table and layout are shared by every graph pipeline. Graphics
+        // lists also execute compute passes, and the two bind points keep separate state.
+        eastl::fixed_vector<rhi::PipelineType, 2> bindPoints{};
+
+        switch ( commands.GetQueueType() ) {
+            case rhi::QueueType::eGraphics:
+                bindPoints.push_back( rhi::PipelineType::eGraphics );
+                bindPoints.push_back( rhi::PipelineType::eCompute );
+                break;
+            case rhi::QueueType::eCompute:
+                bindPoints.push_back( rhi::PipelineType::eCompute );
+                break;
+            default:
+                // Decode and copy queues bind no pipelines.
+                return;
+        }
+
+        auto table{ mDescriptorAllocator->GetDescriptorTable() };
+
+        for ( const auto bindPoint: bindPoints ) {
+            commands.BindPipelineResources( rhi::BindResourcesDescription{}
+                    .AddResourceSet( 0, table.GetPtr() )
+                    .SetPipelineLayout( mPipelineLayout.GetPtr() )
+                    .SetBindPoint( bindPoint ) );
+        }
+    }
+
+    auto FrameGraph::GetFirstBatchUse( const FGBatch &batch, FGResourceHandle handle ) const -> FGBarrierHistory {
+        const auto &resource{ mResourceManager->Get( handle ) };
+
+        for ( const auto index: batch.mPasses ) {
+            const auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[index] ) };
+
+            // A frame declaration overrides the static one, as in SubmitResourceBarriers.
+            if ( const auto usage{ pass.mFrameResourceUsages.find( handle ) }; usage != pass.mFrameResourceUsages.end() ) {
+                return GetUseScope( resource.mType, usage->second );
+            }
+
+            if ( const auto usage{ pass.mResourceUsages.find( handle ) }; usage != pass.mResourceUsages.end() ) {
+                return GetUseScope( resource.mType, usage->second );
+            }
+        }
+
+        // Bound without a declaration: keep it generally accessible.
+        return FGBarrierHistory{
+            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+            .mAccess = rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite,
+            .mLayout = resource.mType == FGResourceType::eTexture ? rhi::TextureLayoutBits::General : rhi::TextureLayoutBits::Unknown,
+            .mIsValid = true,
+        };
+    }
+
+    auto FrameGraph::EnterBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto *graphicsQueue{ mDevice->GetQueue( rhi::QueueType::eGraphics ) };
+        auto *queue{ mDevice->GetQueue( batch.mQueue ) };
+        auto &commands{ *batch.mCommands };
+
+        commands.Open( { .mScopeName = string::Format( "TaskGraph {} Commands", FGTaskRecorder::GetQueueName( batch.mQueue ) ) } );
+        BindResources( commands );
+
+        for ( const auto handle: batch.mResources ) {
+            auto &resource{ mResourceManager->Get( handle ) };
+
+            if ( !resource.mResource ) {
+                continue;
+            }
+
+            const auto before{ GetCurrentScope( resource, graphics ) };
+
+            // Nothing to keep: the batch's first barrier initializes or discards it.
+            if ( !HasTransferableContents( resource, before ) ) {
+                continue;
+            }
+
+            const auto after{ GetFirstBatchUse( batch, handle ) };
+            HandOff( resource, before, after, graphics, graphicsQueue, commands, queue );
+            resource.GetBarrierHistory() = after;
+        }
+    }
+
+    auto FrameGraph::LeaveBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto *graphicsQueue{ mDevice->GetQueue( rhi::QueueType::eGraphics ) };
+        auto *queue{ mDevice->GetQueue( batch.mQueue ) };
+        auto &commands{ *batch.mCommands };
+
+        for ( const auto handle: batch.mResources ) {
+            auto &resource{ mResourceManager->Get( handle ) };
+
+            if ( !resource.mResource ) {
+                continue;
+            }
+
+            // Includes what the queue's own commands refined, such as decode references.
+            const auto before{ GetCurrentScope( resource, commands ) };
+
+            if ( !HasTransferableContents( resource, before ) ) {
+                continue;
+            }
+
+            // The layout is kept, and the access is restated in generic terms graphics
+            // understands; graphics consumers transition from here with their own barriers.
+            const bool written{ static_cast<bool>( before.mAccess & rhi::BarrierAccessFlagsBits::Writes ) };
+            const FGBarrierHistory after{
+                .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+                .mAccess = written ? rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite
+                                   : rhi::BarrierAccessFlagsBits::MemoryRead,
+                .mLayout = before.mLayout,
+                .mIsValid = true,
+            };
+
+            HandOff( resource, before, after, commands, queue, graphics, graphicsQueue );
+            resource.GetBarrierHistory() = after;
+        }
+
+        commands.Close();
+    }
+
+    auto FrameGraph::SubmitBatches() -> void {
+        const core::u64 submissionFenceValue{ mFenceValue++ };
+
+        RetireFrameImports();
+
+        mRecorder->Submit( mSchedule, *mScheduler, mFence, submissionFenceValue );
+        mScheduler->Execute();
+
+        // A replacement may happen during this recording. Its old descriptor stays
+        // intact until the fence covering the entire recording completes. Cached
+        // indices for unchanged resources remain allocated.
+        for ( auto &resource: mResourceManager->GetReplacedResources() ) {
+            mRetiredResources.push_back( { eastl::move( resource ), submissionFenceValue } );
+        }
+
+        mGpuProfiler->Submitted( submissionFenceValue );
+
+        ProcessReadbackTasks( submissionFenceValue );
+    }
+
+    auto FrameGraph::SetAsyncComputeEnabled( bool enabled ) -> void {
+        mAsyncComputeEnabled = enabled;
+    }
+
+    auto FrameGraph::IsAsyncComputeEnabled() const -> bool {
+        return mAsyncComputeEnabled;
+    }
+
+    auto FrameGraph::GetAsyncComputePassCount() const -> core::u32 {
+        return mSchedule.GetPassCount( rhi::QueueType::eCompute );
+    }
+
+    auto FrameGraph::GetAsyncComputeWindowCount() const -> core::u32 {
+        return mSchedule.GetBatchCount( rhi::QueueType::eCompute );
+    }
+
+    auto FrameGraph::GetBatchCount() const -> core::u32 {
+        return core::as<core::u32>( mSchedule.mBatches.size() );
+    }
+}// namespace mikoto::renderer

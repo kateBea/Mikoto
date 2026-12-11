@@ -77,8 +77,8 @@ namespace mikoto::renderer::d3d11 {
         eastl::string mTarget{};
         Microsoft::WRL::ComPtr<ID3DBlob> mBytecode{};
 
-        eastl::string mModulePath{ "" };
-        eastl::string mModuleName{ "" };
+        eastl::string mSource{};
+        eastl::string mSourceName{};
 
 #if !defined(NDEBUG)
         eastl::string mShaderCode{};

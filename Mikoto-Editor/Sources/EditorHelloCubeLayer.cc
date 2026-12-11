@@ -102,23 +102,9 @@ namespace mikoto::editor {
         mDepthImage->SetDebugName( "HelloCubeLayer Depth image" );
 
         // Create shaders
-        filesystem::FileHandle vsShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/HelloTriangleBasic_Vert.slang" ) };
-        auto vertexShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( vsShader )
-            .SetModuleName( vsShader->GetName() )
-            .SetModulePath( vsShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::eVertex ) };
-        mVertexShader = mDevice->CreateShader( vertexShaderDescription );
+        mVertexShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangleBasic_Vert.slang", renderer::rhi::ShaderType::eVertex );
 
-        filesystem::FileHandle pxShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/HelloTriangleBasic_Frag.slang" ) };
-        auto fragmentShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( pxShader )
-            .SetModuleName( pxShader->GetName() )
-            .SetModulePath( pxShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::ePixel ) };
-        mPixelShader = mDevice->CreateShader( fragmentShaderDescription );
+        mPixelShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangleBasic_Frag.slang", renderer::rhi::ShaderType::ePixel );
 
         // Create pipeline
         eastl::array<renderer::rhi::VertexBindingDescription, 1> bindings{
@@ -545,12 +531,12 @@ namespace mikoto::editor {
 
         auto vertexShader{ mDevice->CreateShader( renderer::rhi::ShaderModuleCreateDescription{}
             .SetContents( const_cast<char *>( kVertexShaderSource ), sizeof( kVertexShaderSource ) - 1 )
-            .SetModuleName( "ShadercDebugTriangle.vert" )
+            .SetSourceName( "ShadercDebugTriangle.vert" )
             .SetLanguage( renderer::rhi::ShaderLanguage::eGLSL )
             .SetStage( renderer::rhi::ShaderType::eVertex ) ) };
         auto pixelShader{ mDevice->CreateShader( renderer::rhi::ShaderModuleCreateDescription{}
             .SetContents( const_cast<char *>( kPixelShaderSource ), sizeof( kPixelShaderSource ) - 1 )
-            .SetModuleName( "ShadercDebugTriangle.frag" )
+            .SetSourceName( "ShadercDebugTriangle.frag" )
             .SetLanguage( renderer::rhi::ShaderLanguage::eGLSL )
             .SetStage( renderer::rhi::ShaderType::ePixel ) ) };
 

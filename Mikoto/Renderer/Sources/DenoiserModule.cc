@@ -353,35 +353,31 @@ namespace mikoto::renderer {
         }
 
         // Upload only the constants requested by this frame's dispatch recipe.
-        graph.RegisterPass(
-            "Denoiser_Upload",
-            FGPassType::eTransfer,
-            [this]( FGNodeBuilder &b, core::Blackboard & ) {
-                for ( auto c: mState->mConstants ) {
-                    b.UseResource( c, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard & ) {
+        {
+            auto task{ FGTask::Transfer( "Denoiser_Upload" ) };
+
+            for ( auto c: mState->mConstants ) {
+                task.CopyDestination( c );
+            }
+
+            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                 for ( core::u32 i{}; i < mState->mDispatches.size(); ++i ) {
                     const auto &bytes{ mState->mDispatches[i].mConstants };
                     if ( !bytes.empty() ) {
-                        ctx.Copy( mState->mConstants[i], 0, bytes.data(), bytes.size() );
+                        ctx.Upload( mState->mConstants[i], 0, bytes.data(), bytes.size() );
                     }
                 }
-            } );
+            } ) );
+        }
 
         // Native confidence inputs make animated emissive lighting responsive.
         const auto confidencePipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "Denoiser_ConfidencePipeline" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Denoiser_Confidence.slang", FGStageType::eCompute ) ) };
-        graph.RegisterPass(
-            "Denoiser_Confidence",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( mState->mConfidence, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, confidencePipeline]( CommandContext &context, core::Blackboard &blackboard ) {
+        graph.AddTask( FGTask::Compute( "Denoiser_Confidence" )
+            .Writes( mState->mConfidence )
+            .Executes( [this, confidencePipeline]( ComputeContext &context, core::Blackboard &blackboard ) {
                 if ( !mState->mReady || !blackboard.Get<RayTracingInfo>().mTraceOutputsReady ) {
                     return;
                 }
@@ -391,43 +387,47 @@ namespace mikoto::renderer {
                     core::u32 mHeight{};
                     core::f32 mConfidence{};
                 } parameters{};
-                parameters.mOutput = context.PushUAV( mState->mConfidence );
+                parameters.mOutput = context.GetUAV( mState->mConfidence );
                 parameters.mWidth = mState->mWidth;
                 parameters.mHeight = mState->mHeight;
                 parameters.mConfidence = mState->mHistoryConfidence;
-                context.BindPipeline( confidencePipeline );
-                context.PushConstants( parameters );
+                context.Bind( confidencePipeline );
+                context.SetParameters( parameters );
                 context.Dispatch( ( parameters.mWidth + 7 ) / 8, ( parameters.mHeight + 7 ) / 8, 1 );
-            } );
+            } ) );
 
         // Filtering owns the internal read/write transitions between SDK dispatches.
-        graph.RegisterPass(
-            "Denoiser_Filter",
-            FGPassType::eCompute,
-            [this]( FGNodeBuilder &b, core::Blackboard & ) {
-                for ( auto c: mState->mConstants ) {
-                    b.UseResource( c, FGPipelineStage::eConstantBuffer, FGResourceAccess::eRead );
+        {
+            auto task{ FGTask::Compute( "Denoiser_Filter" ) };
+
+            for ( auto c: mState->mConstants ) {
+                task.Reads( FGPipelineStage::eConstantBuffer, c );
+            }
+
+            for ( auto t: mState->mInputs.Textures() ) {
+                if ( t.mHandle != mState->mInputs.mMotion.mHandle ) {
+                    task.Reads( t );
                 }
-                for ( auto t: mState->mInputs.Textures() ) {
-                    if ( t.mHandle != mState->mInputs.mMotion.mHandle ) {
-                        b.UseResource( t, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                    }
-                }
-                b.UseResource( mState->mConfidence, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                // REBLUR patches IN_MV in place. Keep a dedicated motion image in
-                // UAV state, with scoped SRV transitions for dispatches that read it.
-                b.UseResource( mState->mInputs.mMotion, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                for ( auto t: mState->mPermanent ) {
-                    b.UseResource( t, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-                for ( auto t: mState->mTransient ) {
-                    b.UseResource( t, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-                for ( auto t: { mState->mDiffuse, mState->mSpecular, mState->mValidation } ) {
-                    b.UseResource( t, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                }
-            },
-            [this]( CommandContext &ctx, core::Blackboard &b ) {
+            }
+
+            task.Reads( mState->mConfidence );
+            // REBLUR patches IN_MV in place. Keep a dedicated motion image in
+            // UAV state, with scoped SRV transitions for dispatches that read it.
+            task.Writes( mState->mInputs.mMotion );
+
+            for ( auto t: mState->mPermanent ) {
+                task.Writes( t );
+            }
+
+            for ( auto t: mState->mTransient ) {
+                task.Writes( t );
+            }
+
+            for ( auto t: { mState->mDiffuse, mState->mSpecular, mState->mValidation } ) {
+                task.Writes( t );
+            }
+
+            graph.AddTask( task.Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) {
                 auto &outputs{ b.Get<DenoiserModuleInfo>() };
                 outputs.mValidationReady = false;
                 if ( !mState->mReady || !b.Get<RayTracingInfo>().mTraceOutputsReady ) {
@@ -443,7 +443,8 @@ namespace mikoto::renderer {
                         mState->mSamplerSlot, { d.mX, d.mY, 1 } } );
                 }
                 outputs.mValidationReady = mSettings.mValidation;
-            } );
+            } ) );
+        }
 
         // Restore material factors and combine filtered lobes with the base signal.
         auto pipeline{ graph.Create( FGPipelineDescription{}
@@ -451,17 +452,17 @@ namespace mikoto::renderer {
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "Denoiser_Composite.slang", FGStageType::eCompute ) ) };
         const auto target{ pathTracing ? graph.GetData<RayTracingInfo>().mDirect : graph.GetData<RayTracingInfo>().mIndirect };
-        graph.RegisterPass(
-            "Denoiser_Composite",
-            FGPassType::eCompute,
-            [this, target]( FGNodeBuilder &b, core::Blackboard & ) {
-                for ( auto t: { mState->mDiffuse, mState->mSpecular, mState->mInputs.mBase,
-                          mState->mInputs.mDiffuseFactor, mState->mInputs.mSpecularFactor } ) {
-                    b.UseResource( t, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                }
-                b.UseResource( target, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [this, target, pipeline]( CommandContext &ctx, core::Blackboard &b ) {
+        {
+            auto task{ FGTask::Compute( "Denoiser_Composite" ) };
+
+            for ( auto t: { mState->mDiffuse, mState->mSpecular, mState->mInputs.mBase,
+                      mState->mInputs.mDiffuseFactor, mState->mInputs.mSpecularFactor } ) {
+                task.Reads( t );
+            }
+
+            task.Writes( target );
+
+            graph.AddTask( task.Executes( [this, target, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
                 if ( !mState->mReady || !b.Get<RayTracingInfo>().mTraceOutputsReady ) {
                     mState->mRestart = true;
                     mState->mReady = false;
@@ -476,17 +477,18 @@ namespace mikoto::renderer {
                     core::u32 mMethod{};
                     core::uint3 mPadding{};
                 } p{};
-                p.mInputs = { ctx.PushSRV( mState->mDiffuse ), ctx.PushSRV( mState->mSpecular ),
-                    ctx.PushSRV( mState->mInputs.mDiffuseFactor ), ctx.PushSRV( mState->mInputs.mSpecularFactor ) };
-                p.mBase = ctx.PushSRV( mState->mInputs.mBase );
-                p.mOutput = ctx.PushUAV( target );
+                p.mInputs = { ctx.GetSRV( mState->mDiffuse ), ctx.GetSRV( mState->mSpecular ),
+                    ctx.GetSRV( mState->mInputs.mDiffuseFactor ), ctx.GetSRV( mState->mInputs.mSpecularFactor ) };
+                p.mBase = ctx.GetSRV( mState->mInputs.mBase );
+                p.mOutput = ctx.GetUAV( target );
                 p.mMethod = static_cast<core::u32>( mSettings.mType );
                 p.mWidth = mState->mWidth;
                 p.mHeight = mState->mHeight;
-                ctx.BindPipeline( pipeline );
-                ctx.PushConstants( p );
+                ctx.Bind( pipeline );
+                ctx.SetParameters( p );
                 ctx.Dispatch( ( p.mWidth + 7 ) / 8, ( p.mHeight + 7 ) / 8, 1 );
-            } );
+            } ) );
+        }
 #endif
     }
 

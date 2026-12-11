@@ -28,7 +28,8 @@
 
 #include <Panels/PassVisualizerPanel.hh>
 
-#include <Layers/EditorLayer.hh>
+#include <Application/EditorState.hh>
+#include <Application/RendererTools.hh>
 
 namespace mikoto::editor {
     using namespace renderer;
@@ -45,9 +46,10 @@ namespace mikoto::editor {
         imgui::GraphEditorBuilder builder{};
         const auto* sceneRenderer{ mEditorState ? mEditorState->mEditorRenderer : nullptr };
 
-        if ( sceneRenderer && sceneRenderer->HasFrameGraph() ) {
-            const auto& control{ sceneRenderer->GetNodeControl() };
-            const auto& statistics{ sceneRenderer->GetPassStatistics() };
+        if ( sceneRenderer && sceneRenderer->IsRenderAvailable() ) {
+            const auto& inspection{ GetGraphInspection( *sceneRenderer ) };
+            const auto& control{ inspection.GetNodeControl() };
+            const auto& statistics{ inspection.GetPassStatistics() };
 
             for ( const auto& entry: control.mNodes ) {
                 const auto& name{ entry.first };

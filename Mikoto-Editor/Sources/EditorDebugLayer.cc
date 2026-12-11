@@ -227,24 +227,10 @@ namespace mikoto::editor {
         mDepthImage->SetDebugName( "GameLayer Depth image" );
 
         // Create shaders
-        filesystem::FileHandle vsShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/HelloTriangle_Vert.slang" ) };
-        auto vertexShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( vsShader )
-            .SetModuleName( vsShader->GetName() )
-            .SetModulePath( vsShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::eVertex ) };
-        mVertexShader = mDevice->CreateShader( vertexShaderDescription );
+        mVertexShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangle_Vert.slang", renderer::rhi::ShaderType::eVertex );
         mVertexShader->DumpShaderCode();
 
-        filesystem::FileHandle pxShader{ filesystem::FileService::Get()->LoadFile( "Resources/Shaders/slang/HelloTriangle_Frag.slang" ) };
-        auto fragmentShaderDescription{ renderer::rhi::ShaderModuleCreateDescription{}
-            .SetContents( pxShader )
-            .SetModuleName( pxShader->GetName() )
-            .SetModulePath( pxShader->GetPath() )
-            .SetLanguage( renderer::rhi::ShaderLanguage::eSlang )
-            .SetStage( renderer::rhi::ShaderType::ePixel ) };
-        mPixelShader = mDevice->CreateShader( fragmentShaderDescription );
+        mPixelShader = renderer::RenderSystem::Get().GetShaderLibrary()->LoadShader( "HelloTriangle_Frag.slang", renderer::rhi::ShaderType::ePixel );
         mPixelShader->DumpShaderCode();
 
         // Create pipeline
@@ -369,13 +355,13 @@ namespace mikoto::editor {
 
         mEditorCamera = core::Ref<scene::SceneCamera>::New( cameraDescription );
 
-        asset::AssetRegistryService::Get()->LoadAssetAsync<asset::Model>( "Resources/Prefabs/deadpool/scene.gltf" );
-        asset::AssetRegistryService::Get()->LoadAssetAsync<asset::Model>( "Resources/Prefabs/miss_galaxy/scene.gltf" );
-        asset::AssetRegistryService::Get()->LoadAssetAsync<asset::Model>( "Resources/Prefabs/bee/scene.gltf" );
+        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/deadpool/scene.gltf" } } );
+        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/miss_galaxy/scene.gltf" } } );
+        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/bee/scene.gltf" } } );
 
-        asset::AssetRegistryService::Get()->LoadAssetAsync<asset::Model>( "Resources/Prefabs/robot/gltf/scene.gltf" );
+        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/robot/gltf/scene.gltf" } } );
 
-        mModelHandle = asset::AssetRegistryService::Get()->LoadAsset<asset::Model>( "Resources/Models/Prefabs/cone/gltf/scene.gltf" );
+        mModelHandle = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( "Resources/Models/Prefabs/cone/gltf/scene.gltf" ).Get();
     }
 
     auto EditorDebugLayer::UpdateCameraState( float ts ) -> void {

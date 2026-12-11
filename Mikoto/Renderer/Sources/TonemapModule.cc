@@ -90,23 +90,23 @@ namespace mikoto::renderer {
             .PushShader( "Tonemap_Frag.slang", FGStageType::ePixel ) };
         info.mTonemapPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass(
-            "Tonemap",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
-                auto &postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
-                if ( postProcessData.mExposureHistory.mHandle ) {
-                    builder.UseResource( postProcessData.mExposureHistory, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                }
+        {
+            const auto &geometryData{ graph.GetData<GeomShadingModuleInfo>() };
+            const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
 
-                // The before-stage input can be raster camera effects or accumulated path-traced HDR.
-                builder.UseResource( postProcessData.mBloomResult, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( postProcessData.mBeforeToneMapping.mColorImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+            auto task{ FGTask::Raster( "Tonemap" ) };
 
-                builder.UseResource( geometryData.mTonemapColor, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, sampler]( CommandContext& ctx, core::Blackboard& blackboard ) {
+            if ( postProcessData.mExposureHistory.mHandle ) {
+                task.Reads( postProcessData.mExposureHistory );
+            }
+
+            // The before-stage input can be raster camera effects or accumulated path-traced HDR.
+            task.Reads( postProcessData.mBloomResult )
+                .Reads( postProcessData.mBeforeToneMapping.mColorImage );
+
+            task.ColorAttachment( geometryData.mTonemapColor );
+
+            graph.AddTask( task.Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
                 const auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
                 const auto& postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
                 const auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
@@ -128,22 +128,22 @@ namespace mikoto::renderer {
                     core::u32 mAutoExposureEnabled{};
                     core::u32 mPadding{};
                 } params{
-                    .mFinalImageID = ctx.PushSRV( postProcessData.mBeforeToneMapping.mColorImage ),
-                    .mBasicSamplerID = ctx.PushSampler( sampler ),
+                    .mFinalImageID = ctx.GetSRV( postProcessData.mBeforeToneMapping.mColorImage ),
+                    .mBasicSamplerID = ctx.GetSampler( sampler ),
                     .mExposure = mExposure,
                     .mGamma = mGamma,
                     .mToneMapType = core::as<core::i32>( mToneMapType ),
-                    .mBloomImageID = ctx.PushSRV( postProcessData.mBloomResult ),
-                    .mBloomSamplerID = ctx.PushSampler( postProcessData.mBloomSampler ),
+                    .mBloomImageID = ctx.GetSRV( postProcessData.mBloomResult ),
+                    .mBloomSamplerID = ctx.GetSampler( postProcessData.mBloomSampler ),
                     .mBloomIntensity = postProcessData.mBloomSettings.mIntensity,
                     .mBloomEnabled = postProcessData.mBloomSettings.mEnabled && postProcessData.mBloomSettings.mIntensity > 0.0f ? 1u : 0u,
                     .mVisualizeDepthOfField = displayEffectsData.mVisualizeDepthOfField ? 1u : 0u,
                     .mExposureHistory = postProcessData.mExposureHistory.mHandle
-                        ? ctx.GetDeviceBufferAddress( postProcessData.mExposureHistory ) : 0u,
+                        ? ctx.GetAddress( postProcessData.mExposureHistory ) : 0u,
                     .mAutoExposureEnabled = postProcessData.mExposureSettings.mEnabled ? 1u : 0u,
                 };
 
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
 
                 const auto dimensions{ InferDimensions( mResolution ) };
                 const auto graphicsState{ RenderBeginDescription{}
@@ -151,15 +151,16 @@ namespace mikoto::renderer {
                     .AddRenderTarget( geometryData.mTonemapColor, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
                 ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
+                ctx.SetViewport( renderer::rhi::ViewportState{}
                     .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-                ctx.BindPipeline( geometryData.mTonemapPipeline );
+                ctx.Bind( geometryData.mTonemapPipeline );
 
                 ctx.Draw( 3 );
 
                 ctx.EndRender();
-            } );
+            } ) );
+        }
     }
 
     auto TonemapModule::RegisterColorGradientPass( FrameGraph& graph ) -> void {
@@ -189,56 +190,54 @@ namespace mikoto::renderer {
             .PushShader( "ColorGradient_Frag.slang", FGStageType::ePixel ) };
         info.mColorGradientPipeline = graph.Create( pipelineBuilder );
 
-        graph.RegisterPass(
-            "ColorGradient",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
+        {
+            const auto &geometryData{ graph.GetData<GeomShadingModuleInfo>() };
 
-                builder.UseResource( geometryData.mColorImage, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( geometryData.mColorGradientRenderTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& blackboard ) {
-                const auto& cameraData{ blackboard.Get<CameraModuleInfo>() };
-                const auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
+            graph.AddTask( FGTask::Raster( "ColorGradient" )
+                .Reads( geometryData.mColorImage )
+                .ColorAttachment( geometryData.mColorGradientRenderTarget )
+                .Executes( [this]( RasterContext& ctx, core::Blackboard& blackboard ) {
+                    const auto& cameraData{ blackboard.Get<CameraModuleInfo>() };
+                    const auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
 
-                struct DrawParams {
-                    core::u32 mSamplerID{};
-                    core::u32 mFinalImageID{};
+                    struct DrawParams {
+                        core::u32 mSamplerID{};
+                        core::u32 mFinalImageID{};
 
-                    core::u32 mCameraBufferID{};
+                        core::u32 mCameraBufferID{};
 
-                    core::f32 mExposure{};
-                    core::f32 mContrast{};
-                    core::f32 mSaturation{};
-                    core::float4 mColorTint{ 0.2f, 0.3f, 0.5f, 1.0f };
-                } params{
-                    .mSamplerID = ctx.PushSampler( geometryData.mDefaultSampler ),
-                    .mFinalImageID = ctx.PushSRV( geometryData.mColorImage ),
+                        core::f32 mExposure{};
+                        core::f32 mContrast{};
+                        core::f32 mSaturation{};
+                        core::float4 mColorTint{ 0.2f, 0.3f, 0.5f, 1.0f };
+                    } params{
+                        .mSamplerID = ctx.GetSampler( geometryData.mDefaultSampler ),
+                        .mFinalImageID = ctx.GetSRV( geometryData.mColorImage ),
 
-                    .mCameraBufferID = ctx.PushSRV( cameraData.mCameraData ),
+                        .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData ),
 
-                    .mExposure = 2.3f,
-                    .mContrast = 3.5f,
-                    .mSaturation = 2.1f
-                };
+                        .mExposure = 2.3f,
+                        .mContrast = 3.5f,
+                        .mSaturation = 2.1f
+                    };
 
-                ctx.PushConstants( params );
+                    ctx.SetParameters( params );
 
-                const auto dimensions{ InferDimensions( mResolution ) };
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddRenderTarget( geometryData.mColorGradientRenderTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
+                    const auto dimensions{ InferDimensions( mResolution ) };
+                    const auto graphicsState{ RenderBeginDescription{}
+                        .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                        .AddRenderTarget( geometryData.mColorGradientRenderTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
+                    ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
+                        .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-                ctx.BindPipeline( geometryData.mColorGradientPipeline );
+                    ctx.Bind( geometryData.mColorGradientPipeline );
 
-                ctx.Draw( 3 );
+                    ctx.Draw( 3 );
 
-                ctx.EndRender();
-            } );
+                    ctx.EndRender();
+                } ) );
+        }
     }
 }// mikoto

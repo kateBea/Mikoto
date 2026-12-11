@@ -15,7 +15,10 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_RAY_TRACING_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_RAY_TRACING_MODULE_HH
 
+#include <limits>
+
 #include <EASTL/array.h>
+#include <EASTL/hash_map.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -55,6 +58,7 @@ namespace mikoto::renderer {
         bool mTraceOutputsReady{};
     };
 
+    class GeometryModule;
     class WorldRenderState;
 
     /** Current world tracing geometry. Previous rendered poses and camera-dependent
@@ -63,39 +67,97 @@ namespace mikoto::renderer {
     struct WorldRayTracingData {
         WorldRayTracingData();
 
-        struct Vertex {
-            core::float4 mPosition{};
-            core::float4 mNormal{};// unit normal, conservative position error
-            core::float4 mUV{};
-            core::float4 mColor{};
+        // One TLAS instance. Mirrors InstanceRecord in PathTracing_Common.slang.
+        // Shading transforms the shape's object-space vertices with these rows,
+        // so moving an object rewrites this record and the TLAS, not its vertices.
+        // The streams live in the raster arena (kRayInstanceArenaBit) or in the
+        // shape buffers packed here; either way indices are shape-local.
+        struct Instance {
+            eastl::array<core::float4, 3> mObjectToWorld{};// row-major 3x4
+            eastl::array<core::float4, 3> mWorldToObject{};// row-major 3x4
+            core::u32 mMaterial{};
+            core::u32 mTriangleOffset{};// global id of primitive 0 (the TLAS InstanceID)
+            core::u32 mFirstIndex{};    // shape's first index in its index buffer
+            core::u32 mFlags{};
+            eastl::array<core::u32, kRayStreamCount> mStreams{};// byte offset of each stream
+            core::u32 mHistoryVertex{};// first previous-position slot of a packed shape
+            core::u32 mPadding0{};
+            core::u32 mPadding1{};
         };
 
+        static_assert( sizeof( Instance ) == 144, "Instance must match InstanceRecord in PathTracing_Common.slang." );
+
+        // A shape the CPU has to deform (skinning, wind, displacement) or build (emitter
+        // quads), packed once and shared by every instance with the same shape revision.
+        // mStreams are byte offsets into mAttributes; indices are 0-based.
         struct CachedMeshGeometry {
             core::u64 mHash{};
-            eastl::vector<Vertex> mVertices{};
-            eastl::vector<core::float3> mBuildPositions{};
+            eastl::vector<core::ubyte> mAttributes{};
+            eastl::array<core::u32, kRayStreamCount> mStreams{};
             eastl::vector<core::u32> mIndices{};
+            core::u32 mVertexCount{};
+            core::float3 mMinimum{};
+            core::float3 mMaximum{};
+        };
+
+        // A packed shape's position stream, in packing order. Previous-pose history
+        // keeps one float4 per packed vertex in the same order.
+        struct PackedShape {
+            core::u32 mPositionOffset{};
+            core::u32 mVertexCount{};
+        };
+
+        // An instance deformed on the GPU from the raster scene ( skinning, displacement, wind ).
+        // Its region of the deformed buffer holds, per vertex, float4 rows of
+        //
+        //   [ current object-space positions ][ normals ][ previous positions ]
+        //
+        // RayTracing_Deform rewrites it when the slot's inputs change; the previous rows keep
+        // the pose before, so motion history needs no CPU copy.
+        struct DeformedShape {
+            core::u32 mSlot{};       // raster instance slot
+            core::u32 mRegion{};     // first float4 of the region
+            core::u32 mVertexCount{};
+            core::u32 mMesh{};       // index into GeometryData::mMeshes ( its BLAS )
+            core::u64 mRevision{};   // BLAS identity of the current contents
+            core::u64 mInputs{};     // deformation revision and transform last written
+            bool mFoliage{};         // wind moves it every frame
+            bool mSettle{};          // rewritten last frame: one more pass brings the previous rows level
+
+            MKT_NODISCARD auto SameRegion( const DeformedShape &other ) const -> bool {
+                return mSlot == other.mSlot && mRegion == other.mRegion && mVertexCount == other.mVertexCount;
+            }
         };
 
         struct GeometryData {
-            eastl::vector<Vertex> mVertices{};
-            eastl::vector<core::float3> mBuildPositions{};
+            eastl::vector<core::ubyte> mAttributes{};
             eastl::vector<core::u32> mIndices{};
+            eastl::vector<PackedShape> mPackedShapes{};
+            core::u32 mPackedVertexCount{};
+            eastl::vector<DeformedShape> mDeformedShapes{};
+            core::u32 mDeformedFloat4s{};
+            eastl::vector<Instance> mInstances{};
             eastl::vector<core::ubyte> mSceneData{};
             eastl::vector<material::MaterialGraphProgram> mGraphPrograms{};
             eastl::vector<rhi::TextureHandle> mTextures{};
             eastl::vector<FGAccelerationGeometry> mMeshes{};
+            core::float3 mWorldMinimum{ std::numeric_limits<core::f32>::max() };
+            core::float3 mWorldMaximum{ std::numeric_limits<core::f32>::lowest() };
+            core::u32 mTriangleCount{};// global triangle ids handed out so far
             core::u32 mLightDistribution{};
         };
 
         GeometryData mPackedScene{};
-        eastl::vector<CachedMeshGeometry> mPackedMeshCache{};
+        eastl::hash_map<core::u64, CachedMeshGeometry> mPackedMeshCache{};
         core::u64 mPackedSceneHash{};
         core::u64 mGeometryRevision{};
         core::u64 mUploadedRevision{};
         core::u64 mBuiltRevision{};
-        eastl::shared_ptr<FGSharedBufferStorage> mVertices{ eastl::make_shared<FGSharedBufferStorage>() };
-        eastl::shared_ptr<FGSharedBufferStorage> mBuildPositions{ eastl::make_shared<FGSharedBufferStorage>() };
+        core::u64 mDeformedRevisions{};// hands out BLAS identities for rewritten deformed shapes
+        core::u32 mDeformSettle{};     // runs after the last change, so previous rows catch up
+        bool mDeformedValid{};         // the deformed buffer holds the current packed layout
+        eastl::shared_ptr<FGSharedBufferStorage> mAttributes{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mDeformed{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mIndices{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedAccelerationStorage> mAcceleration{ eastl::make_shared<FGSharedAccelerationStorage>() };
     };
@@ -120,6 +182,8 @@ namespace mikoto::renderer {
             rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void;
 
         auto SetMeshesVisible( bool visible ) -> void;
+        // Static meshes are traced from this module's arenas instead of a CPU copy.
+        auto SetGeometryManager( GeometryModule &geometry ) -> void;
         auto SetAmbientOcclusionDebug( bool enabled ) -> void;
         auto SetBackground( SceneBackgroundType type, core::f32 blur ) -> void;
         auto SetEnvironmentFaces( const eastl::array<rhi::TextureHandle, 6> &textures ) -> void;
@@ -158,7 +222,7 @@ namespace mikoto::renderer {
             core::u32 mOutput{};
             core::u32 mSceneIndex{};
             glm::uvec4 mOptions{};
-            core::u64 mVertices{};
+            core::u64 mAttributes{};
             core::u64 mIndices{};
             core::u64 mData{};
             core::u64 mViewEffects{};
@@ -168,7 +232,7 @@ namespace mikoto::renderer {
             core::u32 mAtmosphereSampler{};
             eastl::array<core::u32, 3> mAtmosphereTextures{};
             core::u32 mLightDistribution{};
-            core::u64 mBuildPositions{};
+            core::u64 mArenaAttributes{};
             core::u32 mOcclusionOutput{};
             core::u32 mOcclusionHistory{};
             glm::uvec4 mOcclusion{};// Enabled, samples, accumulated samples, cosine sampling.
@@ -177,10 +241,11 @@ namespace mikoto::renderer {
             core::u64 mVolumes{};
             core::u64 mDenoiser{};
             core::u64 mReconstruction{};
+            core::u64 mArenaIndices{};
+            core::u64 mDeformed{};
         };
 
-        using Vertex = WorldRayTracingData::Vertex;
-
+        // Mirrors SceneRecord; 16-byte multiple so the records that follow stay aligned.
         struct SceneHeader {
             core::u32 mMaterialCount{};
             core::u32 mLightCount{};
@@ -190,13 +255,22 @@ namespace mikoto::renderer {
             core::i32 mEnvironmentIndex{ kInvalidTextureIndex };
             core::u32 mFaceOffset{};
             core::u32 mHasFaces{};
+            core::u32 mInstanceOffset{};
+            core::u32 mInstanceCount{};
+            core::u32 mPadding0{};
+            core::u32 mPadding1{};
         };
 
+        // Mirrors EmitterRecord; padded to 32 bytes to keep the following records aligned.
         struct Emitter {
-            core::u32 mTriangle{};
+            core::u32 mTriangle{};// global triangle id (instance triangle offset + primitive)
             core::f32 mCDF{};
             core::f32 mArea{};
             core::f32 mWeight{};
+            core::u32 mInstance{};
+            core::u32 mPadding0{};
+            core::u32 mPadding1{};
+            core::u32 mPadding2{};
         };
 
         struct ViewEffects {
@@ -208,8 +282,20 @@ namespace mikoto::renderer {
             core::float4 mLensForward{};
         };
 
-        // Cached per mesh slot. The hash includes world-space shading and packed offsets.
         using CachedMeshGeometry = WorldRayTracingData::CachedMeshGeometry;
+
+        // Where one instance's shape lives: stream offsets, index range and BLAS identity.
+        struct ShapeRange {
+            eastl::array<core::u32, kRayStreamCount> mStreams{};
+            core::u32 mFirstIndex{};
+            core::u32 mIndexCount{};
+            core::u32 mVertexCount{};
+            core::u32 mHistoryVertex{};
+            core::u32 mFlags{};
+            core::u64 mRevision{};
+            core::float3 mMinimum{};
+            core::float3 mMaximum{};
+        };
 
         // Remember the last traced pose separately from whether its bytes have
         // reached the GPU. Camera history can advance without copying this array.
@@ -223,14 +309,18 @@ namespace mikoto::renderer {
         using GeometryData = WorldRayTracingData::GeometryData;
 
         static auto HashBytes( core::u64 &hash, const void *data, core::usize bytes ) -> void;
+        static auto AppendSceneBytes( eastl::vector<core::ubyte> &data, const void *source, core::usize size ) -> void;
 
-        static auto PackMeshVertices( GeometryData &next, const MeshInstance &instance,
-            core::u32 base, core::u32 materialIndex ) -> void;
+        static auto PackShape( const MeshInstance &instance ) -> CachedMeshGeometry;
+        static auto AppendPackedShape( GeometryData &next, const CachedMeshGeometry &shape ) -> ShapeRange;
+        static auto AppendInstance( GeometryData &next, const core::float4x4 &transform, core::u32 material, const ShapeRange &shape ) -> void;
         static auto AppendRectangleEmitters( GeometryData &next, const SceneInputs &inputs,
-            eastl::vector<Material> &materials ) -> void;
+            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
 
+        /** @param sources Per instance: the arena mesh it reads, or nullptr for a packed shape. */
         static auto CollectTriangleEmitters( const GeometryData &next,
             eastl::span<const Material> materials,
+            eastl::span<const MeshRenderData *const> sources,
             core::u32 triangleCount ) -> eastl::vector<Emitter>;
 
         static auto PackSceneData( GeometryData &next,
@@ -258,25 +348,29 @@ namespace mikoto::renderer {
         auto RegisterFrameTransferPass( FrameGraph &graph ) -> void;
         auto RegisterGeometryPreparePass( FrameGraph &graph ) -> void;
         auto RegisterGeometryTransferPass( FrameGraph &graph ) -> void;
+        auto RegisterDeformPass( FrameGraph &graph ) -> void;
 
-        auto PrepareFrameUpload( CommandContext &context ) -> void;
-        auto PrepareReconstructionUpload( CommandContext &context ) -> void;
+        /** Rewrites the deformed shapes whose inputs changed. @return True if any was rewritten. */
+        auto DeformShapes( ComputeContext &context, const GeometrySceneInfo &scene ) -> bool;
+
+        auto PrepareFrameUpload( TransferContext &context ) -> void;
+        auto PrepareReconstructionUpload( TransferContext &context ) -> void;
         auto CapturePositionHistory( PositionHistory &history ) -> void;
-        auto PreparePositionHistoryUpload( CommandContext &context, FGBufferHandle buffer, PositionHistory &history ) -> void;
-        auto PrepareGeometryUpload( CommandContext &context ) -> void;
+        auto PreparePositionHistoryUpload( TransferContext &context, FGBufferHandle buffer, PositionHistory &history ) -> void;
+        auto PrepareGeometryUpload( TransferContext &context ) -> void;
 
-        auto Trace( CommandContext &context ) -> void;
-        auto UpdateHistory( CommandContext &context ) -> void;
-        auto BindFrameResources( CommandContext &context ) -> void;
+        auto Trace( ComputeContext &context ) -> void;
+        auto UpdateHistory( TransferContext &context ) -> void;
+        auto BindFrameResources( TransferContext &context ) -> void;
 
         auto RecordTraceError( const char *message ) -> void;
 
         auto PackSceneMeshes( GeometryData &next, eastl::span<const MeshInstance> instances,
-            eastl::vector<Material> &materials ) -> void;
+            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
 
         MKT_NODISCARD auto IsOcclusionActive() const -> bool;
         MKT_NODISCARD auto PackScene( SceneInputs &inputs ) -> GeometryData;
-        MKT_NODISCARD auto ResolveSceneTextures( CommandContext &context ) -> eastl::vector<core::ubyte>;
+        MKT_NODISCARD auto ResolveSceneTextures( TransferContext &context ) -> eastl::vector<core::ubyte>;
         MKT_NODISCARD auto PackMaterial( material::SurfaceMaterial &source,
             SceneInputs &inputs ) const -> Material;
 
@@ -301,10 +395,15 @@ namespace mikoto::renderer {
         core::u64 mGeometryRevision{};
         core::u64 mTopologyHash{};
         core::u64 mTopologyRevision{};
+        core::u64 mSeenDeformedRevision{};// shared deformed revision this view's accumulation reflects
         const scene::World *mDenoiserScene{};
-        FGBufferHandle mShadingVertexBuffer{};
-        FGBufferHandle mAccelerationBuildPositionBuffer{};
+        FGBufferHandle mAttributeBuffer{};
         FGBufferHandle mIndexBuffer{};
+        FGBufferHandle mArenaAttributeBuffer{};
+        FGBufferHandle mArenaIndexBuffer{};
+        FGBufferHandle mDeformedBuffer{};
+        FGPipelineHandle mDeformPipeline{};
+        const GeometryModule *mGeometry{};
         FGBufferHandle mSceneDataBuffer{};
         FGBufferHandle mViewEffectsBuffer{};
         FGBufferHandle mFrameConstantsBuffer{};
@@ -365,5 +464,11 @@ namespace mikoto::renderer {
         bool mCanTraceFrame{};
         eastl::string mLastTraceError{};
     };
+
+    // Shared by the frame and scene translation units.
+    template<typename T>
+    auto RayTracingModule::Hash( core::u64 &hash, const T &value ) -> void {
+        HashBytes( hash, &value, sizeof( value ) );
+    }
 }// namespace mikoto::renderer
 #endif// MIKOTO_RENDERER_FORWARD_RENDERER_RAY_TRACING_MODULE_HH

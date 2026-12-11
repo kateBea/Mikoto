@@ -74,7 +74,6 @@ namespace mikoto::renderer::rhi {
         eGLSL,
         eHLSL,
         eDXIL,
-        eSlang,
     };
 
     enum class BlendFactor : core::u8 {

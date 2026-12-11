@@ -35,28 +35,42 @@ struct FogFrameData {
     uint4 mTextures;
 };
 
+// One depth slice of the froxel grid, stored as a 2D atlas of grid.w slices per row.
+// The UV is clamped half a texel inside the slice so bilinear taps never cross into a neighbour.
 float4 ReadFogSlice( Texture2D<float4> texture, SamplerState sampler, float2 uv, uint slice, uint4 grid ) {
     float2 pixel = clamp( uv * float2( grid.xy ), 0.5, float2( grid.xy ) - 0.5 );
     pixel += float2( slice % grid.w, slice / grid.w ) * float2( grid.xy );
+
     return texture.SampleLevel( sampler, pixel / float2( grid.xy * grid.w ), 0.0 );
 }
 
+// World-space ray through a pixel: from the camera (perspective) or from the pixel's
+// point on the near plane (orthographic), towards its point on the far plane.
 void FogCameraRay( float4x4 inverseViewProjection, float3 camera, bool orthographic, float2 uv,
                    out float3 origin, out float3 direction ) {
     float2 ndc = float2( uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0 );
     float4 nearPoint = mul( inverseViewProjection, float4( ndc, 0.0, 1.0 ) );
     float4 farPoint = mul( inverseViewProjection, float4( ndc, 1.0, 1.0 ) );
+
     origin = orthographic ? nearPoint.xyz / nearPoint.w : camera;
     direction = normalize( farPoint.xyz / farPoint.w - origin );
 }
 
+// Quadratic slice distribution, denser near the camera: d( s ) = range * ( s / slices )^2.
 float FogSliceDistance( float slice, FogFrameData frame ) {
     float t = slice / float( frame.mGrid.z );
     return frame.mRange.y * t * t;
 }
 
-// Interpolate in physical distance with Beer transmission within the final cell.
-// This also handles camera-near fragments without linearly interpolating opacity.
+// Integrated fog up to a surface at distance d. The slices store cumulative in-scattered
+// radiance L and transmittance T to each slice's far boundary. Inside the cell [start, end)
+// containing d, with fraction f of the way through and cell transmittance r = T_b / T_a,
+// a homogeneous medium gives (Beer-Lambert)
+//
+//   T( d ) = T_a r^f
+//   L( d ) = L_a + ( L_b - L_a ) ( 1 - r^f ) / ( 1 - r )     ( -> f as r -> 1 )
+//
+// so camera-near fragments never linearly interpolate opacity.
 void ReadIntegratedFog( Texture2D<float4> radianceImage, Texture2D<float4> transmittanceImage,
                         SamplerState sampler, float2 uv, float distance, FogFrameData frame, out float3 radiance, out float3 transmittance ) {
     distance = clamp( distance, 0.0, frame.mRange.y );
@@ -64,16 +78,20 @@ void ReadIntegratedFog( Texture2D<float4> radianceImage, Texture2D<float4> trans
     float start = FogSliceDistance( cell, frame );
     float end = FogSliceDistance( cell + 1, frame );
     float fraction = saturate( ( distance - start ) / ( end - start ) );
+
     float3 a = cell == 0 ? float3( 0.0 ) : ReadFogSlice( radianceImage, sampler, uv, cell - 1, frame.mGrid ).rgb;
     float3 ta = cell == 0 ? float3( 1.0 ) : ReadFogSlice( transmittanceImage, sampler, uv, cell - 1, frame.mGrid ).rgb;
     float3 b = ReadFogSlice( radianceImage, sampler, uv, cell, frame.mGrid ).rgb;
     float3 tb = ReadFogSlice( transmittanceImage, sampler, uv, cell, frame.mGrid ).rgb;
+
     float3 ratio = saturate( tb / max( ta, 1e-30 ) );
     float3 partial = fraction <= 0.0 ? float3( 1.0 ) : pow( ratio, fraction );
+
     radiance = a;
     for ( uint channel = 0; channel < 3; ++channel ) {
         float factor = ratio[channel] > 0.9999 ? fraction : ( 1.0 - partial[channel] ) / ( 1.0 - ratio[channel] );
         radiance[channel] += ( b[channel] - a[channel] ) * factor;
     }
+
     transmittance = ta * partial;
 }

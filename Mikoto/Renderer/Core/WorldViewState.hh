@@ -15,6 +15,9 @@
 #ifndef MIKOTO_RENDERER_WORLD_VIEW_STATE_HH
 #define MIKOTO_RENDERER_WORLD_VIEW_STATE_HH
 
+#include <EASTL/array.h>
+#include <EASTL/unique_ptr.h>
+
 #include <Core/Core.hh>
 #include <Core/ReferenceCounted.hh>
 
@@ -24,12 +27,11 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
-#include <Renderer/ForwardRenderer/Passes/CpuPathTraceModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryCullModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GuiModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HelperModule.hh>
@@ -46,6 +48,7 @@
 #include <Renderer/ForwardRenderer/Passes/ShaderToyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
@@ -60,29 +63,79 @@ namespace mikoto::renderer {
 
     class WorldRenderState;
 
-    /** One independently configured view. Owns camera-dependent culling, binding
-     * records, targets and temporal histories; persistent geometry belongs to its world.
+    /**
+     * Everything the shape of a view's frame graph depends on: graph settings and what the
+     * scene needs. A view whose key changes builds a new graph in the background.
+     */
+    struct RenderGraphKey {
+        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+
+        // Path tracer and denoiser input size; DLSS can make it smaller than the output.
+        core::uint2 mTraceDimensions{};
+        rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
+        ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
+        bool mCascadedShadows{ true };
+
+        // Device capability: ray-traced lighting passes in raster mode.
+        bool mRayTracingPipelines{};
+        bool mPathTracing{};
+        bool mOcclusionCulling{ true };
+        bool mVisibilityBuffer{ true };
+        bool mGtao{};
+        core::u32 mGtaoDenoisePasses{};
+        bool mScreenSpaceReflections{};
+        bool mScreenSpaceReflectionsHalfResolution{};
+        bool mCloudsHalfResolution{};
+        core::u32 mCloudFieldResolution{};
+
+        // Denoiser fields that change its passes; unused fields keep their defaults.
+        bool mDenoiser{};
+        DenoiserBackend mDenoiserBackend{};
+        DenoiserType mNrdType{};
+        OidnQuality mOidnQuality{};
+        DlssInputResolution mDlssInputResolution{};
+        rhi::RayReconstructionPreset mDlssPreset{};
+        bool mReconstructionGuides{};
+        bool mMeshletView{};
+
+        // Scene requirements.
+        bool mEnvironment{};
+        bool mSubsurface{};
+        bool mFog{};
+        core::u32 mCloudVolumes{};
+        core::u32 mWaterRefractionPlanes{};
+        bool mGpuParticles{};
+
+        // Compiled materials changed the shaders.
+        core::u64 mShaderRevision{};
+
+        MKT_NODISCARD auto operator==( const RenderGraphKey & ) const -> bool = default;
+    };
+
+    /**
+     * One view's graph and the modules that registered it. A new key gets a new state;
+     * camera-dependent culling, targets and temporal histories live here, while persistent
+     * geometry belongs to the world.
      */
     class WorldViewState final : public core::INonCopyable, public core::INonMoveable {
     public:
-        explicit WorldViewState( rhi::RenderResolution resolution );
-        WorldViewState( rhi::RenderResolution viewportResolution, core::uint2 traceDimensions );
+        explicit WorldViewState( const RenderGraphKey &key );
+        ~WorldViewState();
 
-        rhi::RenderResolution mTargetResolution;
+        const RenderGraphKey mKey;
+        const rhi::RenderResolution mTargetResolution;
+
         // Only transport and its denoiser use the SDK-selected input size.
         // Picking, overlays, prepass and presentation keep viewport dimensions.
-        core::uint2 mTraceDimensions;
-        rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
-        ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
-        bool mCascadedShadowsEnabled{ true };
-        DenoiserSettings mDenoiserSettings{};
+        const core::uint2 mTraceDimensions;
 
         // Scene prepass
-        GeometryCullModule mGeometryManagement{};
+        GeometryModule mGeometryManagement{};
         CameraModule mCameraPass{ mTargetResolution };
         PrepassModule mRenderPrepass{ mTargetResolution };
         ShadowMappingModule mShadowMapping{};
         TerrainGenerationModule mTerrainGenerationModule{ mTargetResolution };
+        GrassModule mGrassModule{ mTargetResolution };
         MousePickingModule mMousePickingModule{ mTargetResolution };
         OutlineModule mOutlineModule{ mTargetResolution };
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
@@ -100,8 +153,10 @@ namespace mikoto::renderer {
         VideoModule mVideoModule{};
         GeometryShadingModule mGeometryShading{ mTargetResolution };
         SubsurfaceScatteringModule mSubsurfaceScattering{};
+
+        // Environment map this graph's derived maps were made from.
         material::MaterialHandle mSkyboxMaterial{};
-        eastl::array<rhi::TextureHandle, 6> mSkyboxTextures;
+        eastl::array<rhi::TextureHandle, 6> mSkyboxTextures{};
         material::SkyboxType mSkyboxType{ material::SkyboxType::eEquirectangular };
         bool mSkyboxStateInitialized{};
         core::u64 mSkyboxGraphRevision{};
@@ -111,21 +166,17 @@ namespace mikoto::renderer {
         TonemapModule mTonemapModule{ mTargetResolution };
         TextRenderModule mTextRendering{ mTargetResolution };
         PostEffectsPass mPostEffectsPasses{ mTargetResolution };
-        GtaoSettings mGtaoGraphSettings{};
-        bool mSsaoGraphEnabled{ true };
         ShaderToyModule mShaderToyModule{ mTargetResolution };
         DisplayEffectsModule mDisplayEffectsModule{ mTargetResolution };
 
         HelperModule mHelperModule{};
         PresentationModule mPresentationModule{ mTargetResolution };
 
-        // Raytracing
-        bool mPathMode{};
-        PathTracingModule mPathTracing{ mTraceDimensions };
-        RayTracingModule mRayTracingPass{ mTargetResolution };
-        CpuPathTraceModule mCpuPathTraceModule{ rhi::RenderResolution::e720P };// For now, it uses its own resolution this is very expensive
+        // Ray tracing: each exists only in the mode that uses it.
+        eastl::unique_ptr<PathTracingModule> mPathTracing{};
+        eastl::unique_ptr<RayTracingModule> mRayTracingPass{};
 
-        // Debug Passes
+        // Debug passes
         bool mArmatureMeshesHidden{};
         eastl::array<bool, 4> mArmatureHiddenPasses{};
         DebugModule mDebugPasses{ mTargetResolution };
@@ -134,12 +185,11 @@ namespace mikoto::renderer {
 
         eastl::unique_ptr<FrameGraph> mFrameGraph{};
 
-        ~WorldViewState();
-
         auto SetWorldState( core::Ref<WorldRenderState> worldState ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
-        /** Retains the persistent render data associated with this view.
+        /**
+         * Retains the persistent render data associated with this view.
          *
          * @return Owning reference, or an empty reference when no world is bound.
          */

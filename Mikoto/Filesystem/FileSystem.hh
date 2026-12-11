@@ -29,6 +29,8 @@ namespace mikoto::filesystem {
     inline constexpr eastl::string_view kMikotoSceneExtension{ "mktscn" };
     inline constexpr eastl::string_view kMikotoProjectExtension{ "mktprj" };
     inline constexpr eastl::string_view kMikotoMaterialExtension{ "mktmtl" };
+    inline constexpr eastl::string_view kMikotoMaterialFunctionExtension{ "mfunc" };
+    inline constexpr eastl::string_view kMikotoParameterCollectionExtension{ "mpc" };
     inline constexpr eastl::string_view kMikotoParticleExtension{ "mktpart" };
 
     enum class FileType {
@@ -150,6 +152,8 @@ namespace mikoto::filesystem {
         eMikoto_Prefab,
         eMikoto_Animation,
         eMikoto_ScriptGraph,
+        eMikoto_MaterialFunction,
+        eMikoto_ParameterCollection,
     };
 
     auto OpenInExplorer( const Path& path ) -> void;

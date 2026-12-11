@@ -89,8 +89,21 @@ namespace mikoto::renderer {
         core::u32 mPadding{};
     };
 
+    MKT_NODISCARD static auto DepthOfFieldTextureDescription( core::cstr name, core::u32 width, core::u32 height ) -> FGTextureDescription {
+        return FGTextureDescription{}
+            .SetName( name )
+            .SetWidth( width )
+            .SetHeight( height )
+            .SetFormat( rhi::Format::eRGBA16_FLOAT )
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess );
+    }
+
+    // Every depth-of-field intermediate (CoC, tiles, layers, LUTs) is rebuilt each
+    // frame and only read by later depth-of-field passes, so it aliases other
+    // per-frame memory. Recombine binds them even when the effect is off, but the
+    // shader then reads only the scene colour.
     MKT_NODISCARD static auto CreateDepthOfFieldTexture( FrameGraph& graph, core::cstr name, core::u32 width, core::u32 height ) -> FGTextureHandle {
-        return graph.Create( FGTextureDescription{}.SetName( name ).SetWidth( width ).SetHeight( height ).SetFormat( rhi::Format::eRGBA16_FLOAT ).SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
+        return graph.CreateTransient( DepthOfFieldTextureDescription( name, width, height ) );
     }
 
     DisplayEffectsModule::DisplayEffectsModule( rhi::RenderResolution resolution )
@@ -108,11 +121,6 @@ namespace mikoto::renderer {
     }
 
     auto DisplayEffectsModule::SetMultisampling( rhi::Multisampling multisampling ) -> void {
-    }
-
-    auto DisplayEffectsModule::SetGeometryManager( GeometryCullModule& geom ) -> void {
-        MKT_BEGIN_PROFILER();
-        mGeometryCullModule = MKT_ADDRESSOF( geom );
     }
 
     auto DisplayEffectsModule::RegisterDepthOfField( FrameGraph& graph ) -> void {
@@ -161,7 +169,8 @@ namespace mikoto::renderer {
         const auto backgroundFiltered{ CreateDepthOfFieldTexture( graph, "DepthOfField_BackgroundFiltered", halfWidth, halfHeight ) };
         const auto slightDefocus{ CreateDepthOfFieldTexture( graph, "DepthOfField_SlightDefocus", halfWidth, halfHeight ) };
 
-        info.mDepthOfFieldColor = CreateDepthOfFieldTexture( graph, "DepthOfField_Color", width, height );
+        // The result outlives the effect's passes (later effects and presentation read it).
+        info.mDepthOfFieldColor = graph.Create( DepthOfFieldTextureDescription( "DepthOfField_Color", width, height ) );
         info.mVisualizeDepthOfField = false;
 
         // Evaluate the camera at execution time; independent LUT passes need no CPU ordering dependency on Setup.
@@ -196,28 +205,28 @@ namespace mikoto::renderer {
             return parameters;
         } };
 
-        const auto dispatchDepthOfField{ []( CommandContext& ctx, DepthOfFieldParameters parameters,
+        const auto dispatchDepthOfField{ []( ComputeContext& ctx, DepthOfFieldParameters parameters,
             const std::array<FGTextureHandle, 8>& inputs, const std::array<FGTextureHandle, 2>& outputs,
             FGSamplerHandle sampler, FGPipelineHandle pipeline, core::u32 width, core::u32 height, core::u32 mipLevel = 0 ) -> void {
             for ( core::usize i{}; i < inputs.size(); ++i ) {
                 if ( inputs[i].mHandle ) {
-                    parameters.mInputs[i] = ctx.PushSRV( inputs[i] );
+                    parameters.mInputs[i] = ctx.GetSRV( inputs[i] );
                 }
             }
 
             for ( core::usize i{}; i < outputs.size(); ++i ) {
                 if ( outputs[i].mHandle ) {
-                    parameters.mOutputs[i] = ctx.PushUAV( outputs[i] );
+                    parameters.mOutputs[i] = ctx.GetUAV( outputs[i] );
                 }
             }
 
-            parameters.mSampler = ctx.PushSampler( sampler );
+            parameters.mSampler = ctx.GetSampler( sampler );
             parameters.mTargetWidth = width;
             parameters.mTargetHeight = height;
             parameters.mMipLevel = mipLevel;
 
-            ctx.BindPipeline( pipeline );
-            ctx.PushConstants( parameters );
+            ctx.Bind( pipeline );
+            ctx.SetParameters( parameters );
             ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
         } };
 
@@ -230,29 +239,29 @@ namespace mikoto::renderer {
                 .SetPipelineType( rhi::PipelineType::eCompute )
                 .PushShader( shader, FGStageType::eCompute ) ) };
 
-            graph.RegisterPass(
-                name,
-                FGPassType::eCompute,
-                [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                    for ( const auto input: inputs ) {
-                        if ( input.mHandle ) {
-                            builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                        }
-                    }
+            {
+                auto task{ FGTask::Compute( name ) };
 
-                    for ( const auto output: outputs ) {
-                        if ( output.mHandle ) {
-                            builder.UseResource( output, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                        }
+                for ( const auto input: inputs ) {
+                    if ( input.mHandle ) {
+                        task.Reads( input );
                     }
-                },
-                [=]( CommandContext& ctx, core::Blackboard& ) {
+                }
+
+                for ( const auto output: outputs ) {
+                    if ( output.mHandle ) {
+                        task.Writes( output );
+                    }
+                }
+
+                graph.AddTask( task.Executes( [=]( ComputeContext& ctx, core::Blackboard& ) {
                     const auto parameters{ makeParameters() };
 
                     if ( parameters.mEnabled || alwaysRun ) {
                         dispatchDepthOfField( ctx, parameters, inputs, outputs, sampler, pipeline, width, height, mipLevel );
                     }
-                } );
+                } ) );
+            }
         } };
 
         // Setup: full-resolution HDR color + depth + lens settings -> full CoC and half-resolution RGB/CoC.
@@ -262,16 +271,12 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "DepthOfFieldSetup_Comp.slang", FGStageType::eCompute ) ) };
 
-        graph.RegisterPass(
-            "DepthOfField_Setup",
-            FGPassType::eCompute,
-            [=]( FGNodeBuilder& builder, core::Blackboard& ) {
-                builder.UseResource( sceneColor, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( depth, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( fullCoC, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-                builder.UseResource( setup, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-            },
-            [=]( CommandContext& ctx, core::Blackboard& blackboard ) {
+        graph.AddTask( FGTask::Compute( "DepthOfField_Setup" )
+            .Reads( sceneColor )
+            .Reads( depth )
+            .Writes( fullCoC )
+            .Writes( setup )
+            .Executes( [=]( ComputeContext& ctx, core::Blackboard& blackboard ) {
                 const auto parameters{ makeParameters() };
                 blackboard.Get<DisplayEffectsModuleInfo>().mVisualizeDepthOfField = parameters.mVisualize != 0;
 
@@ -280,7 +285,7 @@ namespace mikoto::renderer {
                         { sceneColor, depth }, { fullCoC, setup },
                         sampler, setupPipeline, width, height );
                 }
-            } );
+            } ) );
 
         // FlattenCoC: half-resolution CoC -> per-8x8-tile foreground/background minimum and maximum CoC.
         // These bounds classify tiles and bound the radius of subsequent gathers.
@@ -333,15 +338,8 @@ namespace mikoto::renderer {
         registerDepthOfFieldCompute( "DepthOfField_PostfilterForeground", "DepthOfFieldPostfilterForeground_Comp.slang",
             { foreground }, { foregroundFiltered }, sampler, halfWidth, halfHeight );
 
-        // ScatterForeground: would add extracted foreground highlight sprites to the filtered foreground.
-        // TODO: the RHI exposes alpha blending, not additive blending. Leave this empty and retain highlights in Reduce.
-        graph.RegisterPass(
-            "DepthOfField_ScatterForeground",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-            },
-            []( CommandContext&, core::Blackboard& ) {
-            } );
+        // ScatterForeground (not registered): would add extracted foreground highlight sprites to the filtered foreground.
+        // TODO: the RHI exposes alpha blending, not additive blending. Highlights stay in Reduce until then.
 
         // GatherHoleFilling: half-resolution RGB/CoC + bounds + foreground coverage -> separate fill color/opacity.
         // Approximate the background exposed at partially covered foreground edges; hidden geometry is unavailable.
@@ -358,15 +356,8 @@ namespace mikoto::renderer {
         registerDepthOfFieldCompute( "DepthOfField_PostfilterBackground", "DepthOfFieldPostfilterBackground_Comp.slang",
             { background }, { backgroundFiltered }, sampler, halfWidth, halfHeight );
 
-        // ScatterBackground: would add extracted background sprites, attenuated using the background CoC moments.
+        // ScatterBackground (not registered): would add extracted background sprites, attenuated using the background CoC moments.
         // TODO: requires additive blending. Do not extract or discard highlight energy until this can be implemented.
-        graph.RegisterPass(
-            "DepthOfField_ScatterBackground",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-            },
-            []( CommandContext&, core::Blackboard& ) {
-            } );
 
         // GatherSlightDefocus: original half-resolution RGB/CoC + aperture lookup -> local focus color/coverage.
         // A brute-force radius-three kernel supplies bounds for the full-resolution gather in Recombine.
@@ -428,102 +419,85 @@ namespace mikoto::renderer {
             .SetFilter( renderer::rhi::SamplerFilter::eLinear )
             .SetWrap( renderer::rhi::SamplerWrapMode::eClampToEdge ) ) };
 
-        graph.RegisterPass(
-            "ChromaticAberration",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                const auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
+        {
+            const auto& displayEffectsData{ graph.GetData<DisplayEffectsModuleInfo>() };
 
-                builder.UseResource( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( displayEffectsData.mChromaAbRenderTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, sampler]( CommandContext& ctx, core::Blackboard& blackboard ) {
-                auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
-                // Older projects keep their renderer-wide effect until an active material supplies it.
-                displayEffectsData.mChromaticAberrationEnabled = mChromaticAberration.mEnabled &&
-                    mChromaticAberration.mIntensity > 0.0f && !displayEffectsData.mVisualizeDepthOfField &&
-                    !HasChromaticAberrationMaterial( mScene );
+            graph.AddTask( FGTask::Raster( "ChromaticAberration" )
+                .Reads( graph.GetData<GeomShadingModuleInfo>().mTonemapColor )
+                .ColorAttachment( displayEffectsData.mChromaAbRenderTarget )
+                .Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
+                    auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
+                    // Older projects keep their renderer-wide effect until an active material supplies it.
+                    displayEffectsData.mChromaticAberrationEnabled = mChromaticAberration.mEnabled &&
+                        mChromaticAberration.mIntensity > 0.0f && !displayEffectsData.mVisualizeDepthOfField &&
+                        !HasChromaticAberrationMaterial( mScene );
 
-                if ( !displayEffectsData.mChromaticAberrationEnabled ) {
-                    return;
-                }
+                    if ( !displayEffectsData.mChromaticAberrationEnabled ) {
+                        return;
+                    }
 
-                const auto [width, height]{ InferDimensions( mResolution ) };
-                struct DrawParams {
-                    core::u32 mSamplerID{};
-                    core::u32 mTonemapImageID{};
-                    core::float2 mTexelSize{};
-                    core::f32 mIntensity{};
-                    core::f32 mDirection{};
-                } params{
-                    .mSamplerID = ctx.PushSampler( sampler ),
-                    .mTonemapImageID = ctx.PushSRV( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
-                    .mTexelSize = { 1.0f / width, 1.0f / height },
-                    .mIntensity = mChromaticAberration.mIntensity,
-                    .mDirection = glm::radians( mChromaticAberration.mDirection )
-                };
+                    const auto [width, height]{ InferDimensions( mResolution ) };
+                    struct DrawParams {
+                        core::u32 mSamplerID{};
+                        core::u32 mTonemapImageID{};
+                        core::float2 mTexelSize{};
+                        core::f32 mIntensity{};
+                        core::f32 mDirection{};
+                    } params{
+                        .mSamplerID = ctx.GetSampler( sampler ),
+                        .mTonemapImageID = ctx.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
+                        .mTexelSize = { 1.0f / width, 1.0f / height },
+                        .mIntensity = mChromaticAberration.mIntensity,
+                        .mDirection = glm::radians( mChromaticAberration.mDirection )
+                    };
 
-                ctx.PushConstants( params );
+                    ctx.SetParameters( params );
 
-                const auto dimensions{ InferDimensions( mResolution ) };
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddRenderTarget( displayEffectsData.mChromaAbRenderTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
+                    const auto dimensions{ InferDimensions( mResolution ) };
+                    const auto graphicsState{ RenderBeginDescription{}
+                        .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                        .AddRenderTarget( displayEffectsData.mChromaAbRenderTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
+                    ctx.BeginRender( graphicsState );
 
-                ctx.SetViewportState( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ),
-                            core::as<core::f32>( dimensions.second ) ) ) );
+                    ctx.SetViewport( renderer::rhi::ViewportState{}
+                        .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ),
+                                core::as<core::f32>( dimensions.second ) ) ) );
 
-                ctx.BindPipeline( displayEffectsData.mChromaAbPipeline );
+                    ctx.Bind( displayEffectsData.mChromaAbPipeline );
 
-                ctx.Draw( 3 );
+                    ctx.Draw( 3 );
 
-                ctx.EndRender();
-            } );
+                    ctx.EndRender();
+                } ) );
+        }
     }
 
     auto DisplayEffectsModule::RegisterLensDirtPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        graph.RegisterPass(
-            "LensDirt",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
+        graph.AddTask( FGTask::Raster( "LensDirt" )
+            .Executes( []( RasterContext&, core::Blackboard& ) {
                 // Nothing
-            } );
+            } ) );
     }
 
     auto DisplayEffectsModule::RegisterLensFlarePass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        graph.RegisterPass(
-            "LensFlare",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
+        graph.AddTask( FGTask::Raster( "LensFlare" )
+            .Executes( []( RasterContext&, core::Blackboard& ) {
                 // Nothing
-            } );
+            } ) );
     }
 
     auto DisplayEffectsModule::RegisterMotionBlurrPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
 
         // https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-27-motion-blur-post-processing-effect
-        graph.RegisterPass(
-            "MotionBlurr",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder&, core::Blackboard& ) {
-
-            },
-            []( CommandContext&, core::Blackboard& ) {
+        graph.AddTask( FGTask::Raster( "MotionBlurr" )
+            .Executes( []( RasterContext&, core::Blackboard& ) {
                 // Nothing
-            } );
+            } ) );
     }
 
     auto DisplayEffectsModule::RegisterVignetteShapeRenderPass( FrameGraph& graph ) -> void {
@@ -582,14 +556,9 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "VignetteShape_Frag.slang", FGStageType::ePixel ) );
 
-        graph.RegisterPass(
-            "Vignette_RenderShape",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                builder.UseResource( blackboard.Get<DisplayEffectsModuleInfo>().mVignetteShapeTarget,
-                    FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this]( CommandContext& ctx, core::Blackboard& blackboard ) {
+        graph.AddTask( FGTask::Raster( "Vignette_RenderShape" )
+            .ColorAttachment( graph.GetData<DisplayEffectsModuleInfo>().mVignetteShapeTarget )
+            .Executes( [this]( RasterContext& ctx, core::Blackboard& blackboard ) {
                 auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
                 const auto* camera{ dynamic_cast<const scene::SceneCamera*>( mCamera ) };
 
@@ -622,16 +591,16 @@ namespace mikoto::renderer {
                     .mShape = core::as<core::u32>( settings.mShape )
                 };
 
-                ctx.PushConstants( params );
+                ctx.SetParameters( params );
 
                 ctx.BeginRender( RenderBeginDescription{}
                     .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
                     .AddRenderTarget( effects.mVignetteShapeTarget, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
-                ctx.BindPipeline( effects.mVignetteShapePipeline );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
+                ctx.Bind( effects.mVignetteShapePipeline );
                 ctx.Draw( 3 );
                 ctx.EndRender();
-            } );
+            } ) );
     }
 
     auto DisplayEffectsModule::RegisterVignetteShapeCompositePass( FrameGraph& graph ) -> void {
@@ -665,60 +634,58 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) ) };
 
-        graph.RegisterPass(
-            "Vignette_Composite",
-            FGPassType::eGraphics,
-            []( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
-                const auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
-                builder.UseResource( effects.mVignetteShapeTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor,
-                    FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+        {
+            const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
+
+            graph.AddTask( FGTask::Raster( "Vignette_Composite" )
+                .Reads( effects.mVignetteShapeTarget )
+                .Reads( graph.GetData<GeomShadingModuleInfo>().mTonemapColor )
                 // The source is selected at execution time, so declare both possible readers.
-                builder.UseResource( effects.mChromaAbRenderTarget, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
-                builder.UseResource( effects.mVignetteCompositeTarget, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
-            },
-            [this, sampler]( CommandContext& ctx, core::Blackboard& blackboard ) {
-                auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
-                const auto* camera{ dynamic_cast<const scene::SceneCamera*>( mCamera ) };
+                .Reads( effects.mChromaAbRenderTarget )
+                .ColorAttachment( effects.mVignetteCompositeTarget )
+                .Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
+                    auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
+                    const auto* camera{ dynamic_cast<const scene::SceneCamera*>( mCamera ) };
 
-                // This pass depends on tone mapping, so the current DoF visualization flag is ready.
-                effects.mVignetteEnabled = effects.mVignetteEnabled && !effects.mVisualizeDepthOfField;
+                    // This pass depends on tone mapping, so the current DoF visualization flag is ready.
+                    effects.mVignetteEnabled = effects.mVignetteEnabled && !effects.mVisualizeDepthOfField;
 
-                if ( !effects.mVignetteEnabled || !camera ) {
-                    return;
-                }
+                    if ( !effects.mVignetteEnabled || !camera ) {
+                        return;
+                    }
 
-                const auto& settings{ camera->GetVignetteSettings() };
+                    const auto& settings{ camera->GetVignetteSettings() };
 
-                // Keep offsets identical to VignetteComposite_Frag.slang.
-                struct DrawParams {
-                    core::u32 mSceneImage{};
-                    core::u32 mMaskImage{};
-                    core::u32 mSampler{};
-                    core::f32 mStrength{};
-                    core::float3 mColor{};
-                    core::f32 mPadding{};
-                } params{
-                    .mSceneImage = ctx.PushSRV( effects.mChromaticAberrationEnabled
-                        ? effects.mChromaAbRenderTarget
-                        : blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
-                    .mMaskImage = ctx.PushSRV( effects.mVignetteShapeTarget ),
-                    .mSampler = ctx.PushSampler( sampler ),
-                    .mStrength = settings.mStrength,
-                    .mColor = settings.mColor
-                };
+                    // Keep offsets identical to VignetteComposite_Frag.slang.
+                    struct DrawParams {
+                        core::u32 mSceneImage{};
+                        core::u32 mMaskImage{};
+                        core::u32 mSampler{};
+                        core::f32 mStrength{};
+                        core::float3 mColor{};
+                        core::f32 mPadding{};
+                    } params{
+                        .mSceneImage = ctx.GetSRV( effects.mChromaticAberrationEnabled
+                            ? effects.mChromaAbRenderTarget
+                            : blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
+                        .mMaskImage = ctx.GetSRV( effects.mVignetteShapeTarget ),
+                        .mSampler = ctx.GetSampler( sampler ),
+                        .mStrength = settings.mStrength,
+                        .mColor = settings.mColor
+                    };
 
-                ctx.PushConstants( params );
+                    ctx.SetParameters( params );
 
-                const auto [width, height]{ InferDimensions( mResolution ) };
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
-                    .AddRenderTarget( effects.mVignetteCompositeTarget, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
-                ctx.SetViewportState( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
-                ctx.BindPipeline( effects.mVignetteCompositePipeline );
-                ctx.Draw( 3 );
-                ctx.EndRender();
-            } );
+                    const auto [width, height]{ InferDimensions( mResolution ) };
+                    ctx.BeginRender( RenderBeginDescription{}
+                        .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                        .AddRenderTarget( effects.mVignetteCompositeTarget, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
+                    ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
+                    ctx.Bind( effects.mVignetteCompositePipeline );
+                    ctx.Draw( 3 );
+                    ctx.EndRender();
+                } ) );
+        }
     }
 
 }// namespace mikoto::renderer

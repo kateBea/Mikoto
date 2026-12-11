@@ -51,6 +51,7 @@
 #include <Renderer/Rhi/D3D12/D3D12Device.hh>
 #include <Renderer/Rhi/D3D12/D3D12Shader.hh>
 #include <Renderer/Rhi/D3D12/D3D12Context.hh>
+#include <Renderer/Rhi/D3D12/D3D12MemoryBlock.hh>
 #include <Renderer/Rhi/D3D12/D3D12Texture.hh>
 #include <Renderer/Rhi/D3D12/D3D12Pipeline.hh>
 #include <Renderer/Rhi/D3D12/D3D12QueryPool.hh>
@@ -4000,6 +4001,69 @@ namespace mikoto::renderer::d3d12 {
         texture->Initialize( this );
 
         return texture;
+    }
+
+    auto Device::CreateMemoryBlock( const renderer::rhi::GpuMemoryBlockDescription& description ) -> renderer::rhi::GpuMemoryBlockHandle {
+        MKT_BEGIN_PROFILER();
+        renderer::rhi::GpuMemoryBlockHandle block{ core::Ref<MemoryBlock>::New( description ) };
+
+        if ( block.IsEmpty() ) {
+            MKT_CORE_LOGGER_ERROR( "D3D12Device - Failed to allocate memory block" );
+            return renderer::rhi::GpuMemoryBlockHandle::CreateEmpty();
+        }
+
+        block->Initialize( this );
+
+        return block;
+    }
+
+    auto Device::CreatePlacedTexture( const renderer::rhi::TextureCreateDescription& description,
+        renderer::rhi::GpuMemoryBlockHandle block, core::usize offset ) -> renderer::rhi::TextureHandle {
+        MKT_BEGIN_PROFILER();
+
+        if ( block.IsEmpty() ) {
+            return CreateTexture( description );
+        }
+
+        auto texture{ core::Ref<Texture>::New( description, mResourceHeaps ) };
+
+        if ( texture.IsEmpty() ) {
+            MKT_CORE_LOGGER_ERROR( "D3D12Device - Failed to allocate placed texture" );
+            return renderer::rhi::TextureHandle::CreateEmpty();
+        }
+
+        texture->SetPlacement( eastl::move( block ), offset );
+
+        // Initialize( IGpuDevice* ) is reached through the interface; Texture hides it.
+        renderer::rhi::TextureHandle placed{ eastl::move( texture ) };
+        placed->Initialize( this );
+
+        return placed;
+    }
+
+    auto Device::SupportsPlacedResources() const -> bool {
+        return true;
+    }
+
+    auto Device::GetMemoryRequirements( const renderer::rhi::TextureCreateDescription& description ) const -> renderer::rhi::GpuMemoryRequirements {
+        MKT_BEGIN_PROFILER();
+
+        // The texture object only translates parameters; no resource is created.
+        auto& heaps{ const_cast<DeviceResources&>( mResourceHeaps ) };
+        const auto texture{ core::Ref<Texture>::New( description, heaps ) };
+        const auto resourceDesc{ texture->GetResourceDescription() };
+        const auto info{ mDevice->GetResourceAllocationInfo( 0, 1, &resourceDesc ) };
+
+        const bool attachment{ ( resourceDesc.Flags &
+                                 ( D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL ) ) != 0 };
+
+        return renderer::rhi::GpuMemoryRequirements{
+            .mSize = info.SizeInBytes,
+            .mAlignment = info.Alignment,
+            .mMemoryTypeBits = ~0u,
+            .mClass = attachment ? renderer::rhi::GpuMemoryClass::eRenderTargets
+                                 : renderer::rhi::GpuMemoryClass::eTextures,
+        };
     }
 
     auto Device::CreateTexture( const ExternalTextureDescription& info ) -> renderer::rhi::TextureHandle {

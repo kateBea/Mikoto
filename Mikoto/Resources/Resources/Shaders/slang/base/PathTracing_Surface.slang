@@ -12,8 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Reconstruct and evaluate hit materials, then launch visibility/intersection queries. Alpha
-// coverage and ray-origin offsets connect triangle hits to surface transport.
+// Hit surfaces: rebuild the glTF material at a triangle hit (attributes,
+// textures with ray-cone footprints, normal mapping, shading model) and filter
+// hardware intersections for visibility and shadows (alpha coverage, ray-origin
+// offsets against self-intersection).
 
 #pragma once
 
@@ -23,11 +25,10 @@
 
 #include "Checkerboard_Helpers.slang"
 
-// Decode the glTF surface, then filter hardware intersections for visibility and shadows.
-// Match the existing authoring clamp: alpha_min = 0.025^2 in the opaque GGX BSDF.
+// Authoring clamp: alpha_min = 0.025^2 in the opaque GGX BSDF.
 static const float kMinPerceptualRoughness = 0.025;
-// Conservative floors for footprint projection; these preserve the old grazing
-// angle and degenerate triangle/UV behavior rather than adding new validation.
+
+// Floors for footprint projection at grazing angles and on degenerate triangles / UVs.
 static const float kMinFootprintCosine = 1e-3;
 static const float kMinTriangleDoubleArea = 1e-12;
 static const float kMinUvDeterminant = 1e-10;
@@ -35,8 +36,9 @@ static const float kMinShadingVectorLengthSquared = 1e-12;
 static const float kAlphaOpaqueTolerance = 1e-6;
 static const float kDeterministicAlphaThreshold = 0.5;
 
-// IEC sRGB's piecewise transfer function, not a single gamma approximation.
-// Keep the published coefficients visible so the formula is easy to recognize.
+// IEC 61966-2-1 sRGB decoding (piecewise, not a pure gamma):
+//   c <= 0.04045:  c / 12.92
+//   otherwise:     ( ( c + 0.055 ) / 1.055 )^2.4
 float3 SrgbToLinear( float3 value ) {
     return select( value <= 0.04045, value / 12.92, pow( ( value + 0.055 ) / 1.055, 2.4 ) );
 }
@@ -45,6 +47,7 @@ float4 SampleMaterialTexture( int index, float2 uv, float2 dx = float2( 0 ), flo
     if ( index < 0 ) {
         return float4( 1.0 );
     }
+
     // Ray stages have no implicit raster derivatives. Supply the projected
     // footprint explicitly so both mip selection and anisotropy can operate.
     return GetMaterialTexture( uint( index ) ).SampleGrad( GetMaterialSampler(), uv, dx, dy );
@@ -66,35 +69,59 @@ float4 GetMaterialMap( uint materialIndex, int texture, uint map, int set, float
         GetTextureTransformGradient( transform, GetMaterialTexCoord( dy, set ) ) );
 }
 
-// Resolve hit geometry and material textures into transport coefficients. Texture coordinates,
-// normals and material model are evaluated once before sampling the next event.
-Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQuery = false, float3 toEye = float3( 0 ) ) {
-    uint3 indices = LoadTriangleIndices( triangle );
-    VertexRecord a = LoadBufferValue<VertexRecord>( Parameters.mVertices, indices.x * sizeof( VertexRecord ) );
-    VertexRecord b = LoadBufferValue<VertexRecord>( Parameters.mVertices, indices.y * sizeof( VertexRecord ) );
-    VertexRecord c = LoadBufferValue<VertexRecord>( Parameters.mVertices, indices.z * sizeof( VertexRecord ) );
-    MaterialRecord material = LoadMaterialRecord( uint( a.mPosition.w ) );
+// Object-space vertex moved into world space by its instance:
+//
+//   p_world = M p,   n_world = normalize( n M^-1 )   (row vector, i.e. the inverse transpose)
+VertexRecord TransformVertex( VertexRecord vertex, float3x4 objectToWorld, float3x4 worldToObject ) {
+    vertex.mPosition.xyz = mul( objectToWorld, float4( vertex.mPosition.xyz, 1.0 ) );
+
+    float3 normal = mul( vertex.mNormal.xyz, ( float3x3 )worldToObject );
+    vertex.mNormal.xyz = dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : normal;
+
+    return vertex;
+}
+
+// Everything transport needs at a hit, evaluated once per vertex: interpolated
+// position (with its floating-point error bound), normals, texture coordinates and
+// their footprint, and the material model's BSDF coefficients. The instance places
+// the shape's object-space triangle in the world and selects the material.
+Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool isVisibilityQuery = false, float3 toEye = float3( 0 ) ) {
+    InstanceRecord placement = LoadInstanceRecord( instance );
+    float3x4 objectToWorld = GetObjectToWorld( placement );
+    float3x4 worldToObject = GetWorldToObject( placement );
+
+    uint3 indices = LoadInstanceTriangle( placement, triangle );
+    VertexRecord a = LoadInstanceVertex( placement, indices.x );
+    VertexRecord b = LoadInstanceVertex( placement, indices.y );
+    VertexRecord c = LoadInstanceVertex( placement, indices.z );
+
+    MaterialRecord material = LoadMaterialRecord( placement.mMaterial );
     MaterialGraphBinding graphBinding = {};
     if ( ( material.mProperties.w & RayMaterialGraphBit ) != 0 ) {
-        graphBinding = GetRayMaterialGraph( uint( a.mPosition.w ) );
+        graphBinding = GetRayMaterialGraph( placement.mMaterial );
     }
     float3 weights = float3( 1.0 - barycentrics.x - barycentrics.y, barycentrics );
 
+    // Position, its rounding bound and the geometric normal come from the object-space
+    // triangle exactly as closest hit reconstructs them; light samples get the same bounds.
     Surface surface = ( Surface )0;
-    surface.mPosition = a.mPosition.xyz * weights.x + b.mPosition.xyz * weights.y + c.mPosition.xyz * weights.z;
-    // PBRT's gamma(7) bound for barycentric interpolation of sampled triangles.
-    // Hardware hits replace this with the reconstruction bounds from closest hit.
-    // https://pbr-book.org/4ed/Shapes/Triangle_Meshes
-    surface.mPositionError = 4.172327e-7 * ( abs( weights.x * a.mPosition.xyz ) +
-                                        abs( weights.y * b.mPosition.xyz ) + abs( weights.z * c.mPosition.xyz ) );
-    surface.mPositionError += dot( abs( weights ), float3( a.mNormal.w, b.mNormal.w, c.mNormal.w ) );
-    surface.mGeometricNormal = normalize( cross( b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz ) );
+    ReconstructHit( a.mPosition.xyz, b.mPosition.xyz, c.mPosition.xyz, barycentrics, objectToWorld, worldToObject,
+        surface.mPosition, surface.mPositionError, surface.mGeometricNormal );
+
+    // Everything below (footprints, tangents, interpolated normals) works in world space.
+    // A mirroring instance reverses the world-space winding against the outward normal;
+    // handedness-dependent frames take this sign.
+    float winding = determinant( ( float3x3 )objectToWorld ) < 0.0 ? -1.0 : 1.0;
+    a = TransformVertex( a, objectToWorld, worldToObject );
+    b = TransformVertex( b, objectToWorld, worldToObject );
+    c = TransformVertex( c, objectToWorld, worldToObject );
+
     surface.mAlpha = 1.0;
     surface.mAlphaMode = uint( material.mValues.z );
     surface.mCutoff = material.mValues.w;
     surface.mIsDoubleSided = material.mExtra.y != 0.0;
     surface.mModel = material.mProperties.x;
-    surface.mMaterial = uint( a.mPosition.w );
+    surface.mMaterial = placement.mMaterial;
     surface.mProfile = material.mProperties.z;
     surface.mIsThinWalled = material.mProperties.y != 0;
     surface.mIOR = material.mOptical.x;
@@ -145,11 +172,14 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
 
         // Project the pixel's world-space footprint into both authored UV sets.
         // At secondary hits this is a conservative camera-cone approximation.
+        //
+        //   r1 = ( e2 x n ) / |e1 x e2|,   r2 = ( n x e1 ) / |e1 x e2|,   n along e1 x e2
         float3 edge1 = b.mPosition.xyz - a.mPosition.xyz;
         float3 edge2 = c.mPosition.xyz - a.mPosition.xyz;
         float area = max( length( cross( edge1, edge2 ) ), kMinTriangleDoubleArea );
-        float3 reciprocal1 = cross( edge2, surface.mGeometricNormal ) / area;
-        float3 reciprocal2 = cross( surface.mGeometricNormal, edge1 ) / area;
+        float3 faceNormal = surface.mGeometricNormal * winding;
+        float3 reciprocal1 = cross( edge2, faceNormal ) / area;
+        float3 reciprocal2 = cross( faceNormal, edge1 ) / area;
         uvDx = ( uvB - uvA ) * dot( reciprocal1, worldDx ) + ( uvC - uvA ) * dot( reciprocal2, worldDx );
         uvDy = ( uvB - uvA ) * dot( reciprocal1, worldDy ) + ( uvC - uvA ) * dot( reciprocal2, worldDy );
     }
@@ -237,7 +267,7 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
             tangent -= surface.mNormal * dot( surface.mNormal, tangent );
             if ( dot( tangent, tangent ) > kMinShadingVectorLengthSquared ) {
                 tangent = normalize( tangent );
-                float3 bitangent = cross( surface.mNormal, tangent ) * sign( determinant );
+                float3 bitangent = cross( surface.mNormal, tangent ) * sign( determinant ) * winding;
                 float3 mapped = GetMaterialMap( surface.mMaterial, material.mMaps.w, MaterialMapNormal, material.mUVSets.w, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
                 mapped.xy *= material.mExtra.x;
                 normal = tangent * mapped.x + bitangent * mapped.y + surface.mNormal * mapped.z;
@@ -338,14 +368,15 @@ Surface EvaluateSurface( uint triangle, float2 barycentrics, bool isVisibilityQu
     return surface;
 }
 
-// Move a secondary-ray origin to the side of the geometric surface selected by its outgoing
-// direction. This reduces self-intersection without changing the shading normal.
+// Offsets a new ray's origin along the geometric normal, to the side the ray
+// leaves through, by the position's error bound (PBRT OffsetRayOrigin), so it
+// cannot re-hit its own triangle. The shading normal is unaffected.
 float3 GetOffsetRayOrigin( Surface surface, float3 direction ) {
     return OffsetRayOrigin( surface.mPosition, surface.mPositionError, surface.mGeometricNormal, direction );
 }
 
-// Trace and evaluate a usable surface, applying the material coverage rules while traversing
-// candidate hits.
+// Closest usable hit along a ray: candidate hits are filtered by alpha coverage
+// (stochastic or deterministic) and, on request, translucent surfaces are skipped.
 bool IntersectSurface( float3 origin, float3 direction, float maximum, inout uint random, out Surface surface, out Hit hit,
     bool shouldSkipTranslucentSurfaces = false, bool isVisibilityQuery = false, bool useDeterministicAlphaCoverage = false ) {
     RayDesc ray = { origin, 0.0, direction, maximum };
@@ -362,7 +393,7 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout uin
             return false;
         }
 
-        surface = EvaluateSurface( hit.mTriangle, hit.mBarycentrics, isVisibilityQuery, -direction );
+        surface = EvaluateSurface( hit.mInstance, hit.mTriangle, hit.mBarycentrics, isVisibilityQuery, -direction );
         surface.mPosition = hit.mPosition;
         surface.mPositionError = hit.mPositionError;
         surface.mGeometricNormal = hit.mGeometricNormal;

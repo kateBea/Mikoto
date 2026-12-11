@@ -101,7 +101,7 @@ namespace mikoto::renderer {
                 }
             }
 
-            if ( slot.mCaptureDetails && slot.mStatistics && !slot.mStatistics->TryGetResult( 0, *slot.mFence, slot.mCompletion, snapshot.mStatistics ) ) {
+            if ( slot.mStatisticsActive && !slot.mStatistics->TryGetResult( 0, *slot.mFence, slot.mCompletion, snapshot.mStatistics ) ) {
                 continue;
             }
 
@@ -113,7 +113,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto GpuQueryProfiler::BeginFrame( renderer::rhi::ICommandList& commands, renderer::rhi::FenceHandle completion ) -> void {
+    auto GpuQueryProfiler::BeginFrame( renderer::rhi::ICommandList& commands, renderer::rhi::FenceHandle completion, bool pipelineStatistics ) -> void {
         mRecording = nullptr;
 
         try {
@@ -145,6 +145,7 @@ namespace mikoto::renderer {
                 slot.mPassNames.clear();
                 slot.mPassActive = false;
                 slot.mCaptureDetails = mEnabled;
+                slot.mStatisticsActive = mEnabled && pipelineStatistics && slot.mStatistics;
 
                 // Pools are reused only after their submission fence has completed.
                 // The ordinary runtime path writes just the two frame endpoints.
@@ -153,7 +154,7 @@ namespace mikoto::renderer {
                     commands.WriteTimestamp( slot.mTimestamps.GetPtr(), 0 );
                 }
 
-                if ( slot.mCaptureDetails && slot.mStatistics ) {
+                if ( slot.mStatisticsActive ) {
                     commands.Reset( slot.mStatistics.GetPtr() );
                     commands.BeginQuery( slot.mStatistics.GetPtr(), 0 );
                 }
@@ -205,7 +206,7 @@ namespace mikoto::renderer {
 
         EndPass( commands );
 
-        if ( mRecording->mCaptureDetails && mRecording->mStatistics ) {
+        if ( mRecording->mStatisticsActive ) {
             commands.EndQuery( mRecording->mStatistics.GetPtr(), 0 );
             commands.Resolve( mRecording->mStatistics.GetPtr(), 0, 1 );
         }

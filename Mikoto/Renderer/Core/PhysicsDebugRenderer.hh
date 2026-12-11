@@ -31,7 +31,7 @@
 #include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
 
-#include <Assets/ShaderLibrary.hh>
+#include <Renderer/Core/ShaderLibrary.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -120,7 +120,6 @@ namespace mikoto::renderer {
         JPH::RVec3 mCameraPos{};
 
         eastl::unique_ptr<FrameGraph> mFrameGraph{};
-        eastl::unique_ptr<asset::ShaderLibrary> mShaderLibrary{};
     };
 
 
@@ -194,9 +193,9 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto InitSimpleDrawPasses() -> void;
 
-        auto RenderLines( CommandContext& context ) -> void;
+        auto RenderLines( RasterContext& context ) -> void;
         auto RenderTexts() -> void;
-        auto RenderTriangles( CommandContext& context ) -> void;
+        auto RenderTriangles( RasterContext& context ) -> void;
 
     private:
         static constexpr core::usize kMaxVerticesLines{ kMaxLines };

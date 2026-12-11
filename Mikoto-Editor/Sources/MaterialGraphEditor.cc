@@ -11,56 +11,96 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
 #include <cfloat>
 #include <cstring>
 #include <filesystem>
+#include <string>
 
-#include <EASTL/array.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
+#include <EASTL/sort.h>
 
 #include <Core/LocalizationService.hh>
 
 #include <Filesystem/Path.hh>
 
 #include <Assets/AssetRegistryService.hh>
-#include <Material/ColorGradient.hh>
-#include <Material/ParticleMaterial.hh>
-#include <Material/SkyboxMaterial.hh>
-#include <Material/SurfaceMaterial.hh>
 
-#include <ImGui/Utility.hh>
-#include <ImGui/ImGuiWidget.hh>
 #include <ImGui/ImGuiService.hh>
+#include <ImGui/ImGuiWidget.hh>
+#include <ImGui/Utility.hh>
+
+#include <Material/Graph/MaterialCodegen.hh>
+#include <Material/Graph/MaterialParameterCollection.hh>
 
 #include <Application/MaterialGraphEditor.hh>
-#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
     using namespace core;
-    using namespace material;
+    using namespace material::graph;
     namespace ed = ax::NodeEditor;
 
-    static constexpr float kMaterialFeatureWidth{ 400.0f };
+    // Canvas ids: nodes and frames share the document's id space ( * 8 + 1 ), pins encode
+    // their node, side and index ( * 8 + 2 ), and a link is named by the input it feeds ( * 8 + 3 ).
+    static constexpr core::u64 kIdStride{ 8 };
+    static constexpr core::u64 kNodeTag{ 1 };
+    static constexpr core::u64 kPinTag{ 2 };
+    static constexpr core::u64 kLinkTag{ 3 };
+    static constexpr core::u64 kPinIndexBits{ 6 };
+    static constexpr core::u64 kPinIndexMask{ ( 1u << kPinIndexBits ) - 1 };
+    static constexpr core::u64 kPinOutputBit{ 1u << kPinIndexBits };
+    static constexpr core::u64 kPinNodeShift{ kPinIndexBits + 1 };
 
-    static auto HeaderColor( material::MaterialNodeType type ) -> ImVec4 {
-        if ( type == material::MaterialNodeType::eTexture2D ) {
-            return { .30f, .20f, .40f, 1 };
+    static constexpr core::f32 kNodeWidth{ 210.0f };
+    static constexpr core::f32 kPreviewExtent{ 150.0f };
+    static constexpr core::f32 kColorPickerWidth{ 280.0f };
+    static constexpr core::f32 kFrameNameWidth{ 220.0f };
+    static constexpr core::f32 kFramePadding{ 30.0f };
+    static constexpr core::f32 kFrameHeaderSpace{ 70.0f };
+    static constexpr core::f32 kLinkThickness{ 2.0f };
+    static constexpr ImVec2 kDefaultFrameSize{ 400.0f, 240.0f };
+    static constexpr ImVec4 kNodeBackground{ .20f, .20f, .21f, 1 };
+    static constexpr ImVec4 kNodeBorder{ .30f, .32f, .35f, 1 };
+    static constexpr ImVec4 kErrorColor{ .85f, .25f, .23f, 1 };
+    static constexpr ImVec4 kErrorHeader{ .55f, .18f, .18f, 1 };
+    static constexpr ImVec4 kRejectColor{ 1, .2f, .2f, 1 };
+
+    static constexpr core::cstr kImageFilter{ "png,jpg,jpeg,tga,bmp,hdr,exr,ktx,ktx2,dds" };
+    static constexpr core::cstr kImagePayload{ "CONTENT_BROWSER_TEXT_IMAGE" };
+    static constexpr core::cstr kSlangPopup{ "Generated Slang" };
+    static constexpr ImVec2 kSlangPopupSize{ 720.0f, 520.0f };
+
+    MKT_NODISCARD static auto HeaderColor( NodeCategory category ) -> ImVec4 {
+        switch ( category ) {
+            case NodeCategory::eInput: return { .45f, .22f, .22f, 1 };
+            case NodeCategory::eConstant:
+            case NodeCategory::eParameter: return { .18f, .29f, .40f, 1 };
+            case NodeCategory::eTexture: return { .30f, .20f, .40f, 1 };
+            case NodeCategory::eShader: return { .22f, .38f, .26f, 1 };
+            case NodeCategory::eOutput: return { .16f, .33f, .23f, 1 };
+            case NodeCategory::eFunction: return { .38f, .30f, .14f, 1 };
+            default: return { .22f, .28f, .30f, 1 };
         }
-
-        if ( type == material::MaterialNodeType::eSurfaceOutput || type == material::MaterialNodeType::eParticleOutput || type == material::MaterialNodeType::ePostProcessOutput ) {
-            return { .16f, .33f, .23f, 1 };
-        }
-
-        if ( type >= material::MaterialNodeType::eBool && type <= material::MaterialNodeType::eColor4 ) {
-            return { .18f, .29f, .40f, 1 };
-        }
-
-        return { .22f, .28f, .30f, 1 };
     }
 
-    static auto EditString( core::cstr label, eastl::string& value ) -> bool {
-        // Fixed editor buffer; the stored string remains dynamically sized and untruncated unless edited.
+    MKT_NODISCARD static auto PinColor( ValueType type ) -> ImVec4 {
+        switch ( type ) {
+            case ValueType::eBool: return { .9f, .16f, .18f, 1 };
+            case ValueType::eInt: return { .22f, .8f, .68f, 1 };
+            case ValueType::eFloat: return { .55f, .86f, .2f, 1 };
+            case ValueType::eFloat2:
+            case ValueType::eFloat3:
+            case ValueType::eFloat4: return { .95f, .72f, .2f, 1 };
+            case ValueType::eColor: return { .95f, .45f, .2f, 1 };
+            case ValueType::eTexture2D:
+            case ValueType::eTextureCube: return { .15f, .65f, .95f, 1 };
+            case ValueType::eClosure: return { .3f, .85f, .45f, 1 };
+            default: return { .7f, .7f, .75f, 1 };// Any number.
+        }
+    }
+
+    static auto EditString( core::cstr label, eastl::string &value ) -> bool {
+        // A fixed editing buffer; the stored string keeps any length until edited.
         eastl::array<char, 2048> buffer{};
         std::memcpy( buffer.data(), value.data(), eastl::min( value.size(), buffer.size() - 1 ) );
 
@@ -72,398 +112,566 @@ namespace mikoto::editor {
         return false;
     }
 
-    static auto PinColor( material::MaterialValueType type ) -> ImVec4 {
-        using V = material::MaterialValueType;
-
-        switch ( type ) {
-            case V::eBool:
-                return { .9f, .16f, .18f, 1 };
-            case V::eInt:
-                return { .22f, .8f, .68f, 1 };
-            case V::eFloat:
-                return { .55f, .86f, .2f, 1 };
-            case V::eFloat2:
-            case V::eFloat3:
-            case V::eFloat4:
-                return { .95f, .72f, .2f, 1 };
-            case V::eColor3:
-            case V::eColor4:
-                return { .95f, .45f, .2f, 1 };
-            case V::eTexture2D:
-            case V::eTextureCube:
-                return { .15f, .65f, .95f, 1 };
-            case V::eSurface:
-                return { .75f, .4f, .92f, 1 };
-            default:
-                return { .7f, .7f, .75f, 1 };
-        }
-    }
-
-    // Display names are independent of the saved graph's socket names.
-    static auto PinLabel( const material::MaterialPin& pin ) -> eastl::string {
-        auto label{ pin.mName };
-        bool capitalize{ true };
-
-        for ( auto& character: label ) {
-            if ( character == '_' ) {
-                character = ' ';
-            }
-
-            if ( capitalize && character >= 'a' && character <= 'z' ) {
-                character = static_cast<char>( character - 'a' + 'A' );
-            }
-
-            capitalize = character == ' ';
-        }
-
-        return label;
-    }
-
-    static auto ValueWidth( material::MaterialValueType type ) -> core::f32 {
-        using V = material::MaterialValueType;
-        const auto& style{ ImGui::GetStyle() };
+    MKT_NODISCARD static auto ValueWidth( ValueType type ) -> core::f32 {
+        const auto &style{ ImGui::GetStyle() };
         const core::f32 component{ ImGui::CalcTextSize( "-000.000" ).x + style.FramePadding.x * 2 };
-        core::i32 count{ 1 };
+        const auto count{ eastl::max<core::u32>( 1, GetComponentCount( type ) ) };
+        const bool color{ type == ValueType::eColor };
 
-        if ( type == V::eFloat2 ) {
-            count = 2;
+        if ( IsTexture( type ) ) {
+            return kNodeWidth;
         }
 
-        if ( type == V::eFloat3 || type == V::eColor3 ) {
-            count = 3;
-        }
-
-        if ( type == V::eFloat4 || type == V::eColor4 ) {
-            count = 4;
-        }
-
-        const bool color{ type == V::eColor3 || type == V::eColor4 };
-        return component * count + style.ItemInnerSpacing.x * ( count - 1 ) +
+        return component * core::as<core::f32>( count ) + style.ItemInnerSpacing.x * core::as<core::f32>( count - 1 ) +
                ( color ? ImGui::GetFrameHeight() + style.ItemInnerSpacing.x : 0.0f );
     }
 
-    static auto Pin( const material::MaterialPin& pin, bool connected ) -> void {
-        const bool input{ pin.mDirection == material::PinDirection::eInput };
-        ed::BeginPin( pin.mID * 8 + 2, input ? ed::PinKind::Input : ed::PinKind::Output );
+    // Numbers, vectors and colors; a color reports a swatch click so the picker can open
+    // outside the canvas ( pickers inherit the canvas transform otherwise ).
+    static auto EditValue( core::cstr label, Value &value, bool &openColor ) -> bool {
+        switch ( value.mType ) {
+            case ValueType::eBool:
+                return imgui::CheckBox( label, value.mBoolean );
+            case ValueType::eInt:
+                return ImGui::DragInt( label, &value.mInteger );
+            case ValueType::eFloat:
+                return ImGui::DragFloat( label, &value.mNumber.x, .01f );
+            case ValueType::eFloat2:
+                return ImGui::DragFloat2( label, &value.mNumber.x, .01f );
+            case ValueType::eFloat3:
+                return ImGui::DragFloat3( label, &value.mNumber.x, .01f );
+            case ValueType::eFloat4:
+                return ImGui::DragFloat4( label, &value.mNumber.x, .01f );
+            case ValueType::eColor: {
+                ImGui::PushID( label );
+                const float swatch{ ImGui::GetFrameHeight() };
+                ImGui::SetNextItemWidth( eastl::max( 1.0f, ImGui::CalcItemWidth() - swatch - ImGui::GetStyle().ItemSpacing.x ) );
+                const auto flags{ ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoSmallPreview | ImGuiColorEditFlags_NoOptions };
+                const bool changed{ ImGui::ColorEdit4( "##Components", &value.mNumber.x, flags ) };
+                ImGui::SameLine();
+                openColor = ImGui::ColorButton( "##Swatch", ImVec4{ value.mNumber.x, value.mNumber.y, value.mNumber.z, value.mNumber.w },
+                    ImGuiColorEditFlags_NoTooltip, ImVec2{ swatch, swatch } );
+                ImGui::PopID();
+                return changed;
+            }
+            default:
+                return false;
+        }
+    }
 
-        if ( !input ) {
+    // A texture asset path: typed, dropped from the content browser or chosen in a dialog.
+    static auto EditTexturePath( core::cstr label, Value &value, bool &editing ) -> bool {
+        eastl::string path{ value.mTexture.GetPath() };
+        bool changed{ EditString( label, path ) };
+        editing = ImGui::IsItemActive();
+
+        if ( ImGui::BeginDragDropTarget() ) {
+            if ( const auto *payload{ ImGui::AcceptDragDropPayload( kImagePayload ) } ) {
+                if ( payload->DataSize > 0 && static_cast<const char *>( payload->Data )[payload->DataSize - 1] == '\0' ) {
+                    path = static_cast<const char *>( payload->Data );
+                    changed = true;
+                }
+            }
+
+            ImGui::EndDragDropTarget();
+        }
+
+        if ( ImGui::SmallButton( "Choose image..." ) ) {
+            if ( const auto chosen{ filesystem::OpenFileDialog( { { "Texture image", kImageFilter } } ) }; !chosen.IsEmpty() ) {
+                path = chosen.GetC_Str();
+                changed = true;
+            }
+        }
+
+        if ( changed ) {
+            value.mTexture = filesystem::Path{ path };
+        }
+
+        return changed;
+    }
+
+    // Stops of a Color Ramp: a preview bar, then position and color per stop.
+    static auto EditColorRamp( eastl::vector<ColorStop> &stops ) -> bool {
+        constexpr core::f32 kBarHeight{ 14.0f };
+        constexpr core::f32 kPositionWidth{ 60.0f };
+        bool changed{};
+
+        if ( stops.empty() ) {
+            stops = { { 0.0f, { 0.0f, 0.0f, 0.0f, 1.0f } }, { 1.0f, core::float4{ 1.0f } } };
+            changed = true;
+        }
+
+        const auto origin{ ImGui::GetCursorScreenPos() };
+        const auto width{ kNodeWidth };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        const auto color{ []( const core::float4 &c ) { return ImGui::GetColorU32( ImVec4{ c.x, c.y, c.z, c.w } ); } };
+
+        draw->AddRectFilled( origin, { origin.x + stops.front().mPosition * width, origin.y + kBarHeight }, color( stops.front().mColor ) );
+
+        for ( core::usize i{ 1 }; i < stops.size(); ++i ) {
+            const auto left{ origin.x + glm::clamp( stops[i - 1].mPosition, 0.0f, 1.0f ) * width };
+            const auto right{ origin.x + glm::clamp( stops[i].mPosition, 0.0f, 1.0f ) * width };
+            draw->AddRectFilledMultiColor( { left, origin.y }, { right, origin.y + kBarHeight },
+                color( stops[i - 1].mColor ), color( stops[i].mColor ), color( stops[i].mColor ), color( stops[i - 1].mColor ) );
+        }
+
+        draw->AddRectFilled( { origin.x + stops.back().mPosition * width, origin.y }, { origin.x + width, origin.y + kBarHeight }, color( stops.back().mColor ) );
+        ImGui::Dummy( { width, kBarHeight } );
+
+        eastl::optional<core::usize> removed{};
+
+        for ( core::usize i{}; i < stops.size(); ++i ) {
+            ImGui::PushID( static_cast<core::i32>( i ) );
+            ImGui::SetNextItemWidth( kPositionWidth );
+            changed |= ImGui::DragFloat( "##Position", &stops[i].mPosition, .005f, 0.0f, 1.0f );
+            ImGui::SameLine();
+            changed |= ImGui::ColorEdit4( "##Color", &stops[i].mColor.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs );
+            ImGui::SameLine();
+
+            if ( stops.size() > 1 && ImGui::SmallButton( "x" ) ) {
+                removed = i;
+            }
+
+            ImGui::PopID();
+        }
+
+        if ( removed ) {
+            stops.erase( stops.begin() + *removed );
+            changed = true;
+        }
+
+        if ( ImGui::SmallButton( "Add stop" ) ) {
+            stops.push_back( { 1.0f, stops.back().mColor } );
+            changed = true;
+        }
+
+        if ( changed ) {
+            eastl::sort( stops.begin(), stops.end(), []( const ColorStop &a, const ColorStop &b ) { return a.mPosition < b.mPosition; } );
+        }
+
+        return changed;
+    }
+
+    // A collection node's file and entry; only entries of the node's type are offered.
+    static auto EditCollectionEntry( NodeSettings &settings, ValueType type ) -> bool {
+        const auto extension{ eastl::string{ filesystem::kMikotoParameterCollectionExtension } };
+        bool changed{ EditString( "Collection", settings.mName ) };
+
+        if ( ImGui::SmallButton( "Choose collection..." ) ) {
+            if ( const auto chosen{ filesystem::OpenFileDialog( { { "Parameter collection", extension.c_str() } } ) }; !chosen.IsEmpty() ) {
+                settings.mName = chosen.GetC_Str();
+                changed = true;
+            }
+        }
+
+        const auto *collection{ ResolveCollection( settings.mName ) };
+
+        if ( !collection ) {
+            ImGui::TextDisabled( settings.mName.empty() ? "No collection chosen." : "Cannot load the collection." );
+            return changed;
+        }
+
+        if ( ImGui::BeginCombo( "Entry", settings.mEntry.empty() ? "(none)" : settings.mEntry.c_str() ) ) {
+            for ( const auto &entry: collection->mEntries ) {
+                if ( entry.mValue.mType == type && ImGui::Selectable( entry.mName.c_str(), entry.mName == settings.mEntry ) ) {
+                    settings.mEntry = entry.mName;
+                    changed = true;
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        const auto *entry{ collection->Find( settings.mEntry ) };
+
+        if ( !settings.mEntry.empty() && ( !entry || entry->mValue.mType != type ) ) {
+            ImGui::TextDisabled( "The collection has no %s entry of this name; it reads zero.", GetTypeName( type ).data() );
+        }
+
+        return changed;
+    }
+
+    static auto DrawPin( core::u64 id, const PinInfo &pin, bool output, bool connected ) -> void {
+        ed::BeginPin( id, output ? ed::PinKind::Output : ed::PinKind::Input );
+
+        if ( output ) {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted( PinLabel( pin ).c_str() );
+            ImGui::TextUnformatted( pin.mName.data(), pin.mName.data() + pin.mName.size() );
             ImGui::SameLine();
         }
 
-        const auto shape{ pin.mType == material::MaterialValueType::eTexture2D || pin.mType == material::MaterialValueType::eTextureCube ? imgui::BlueprintPinShape::eObject : imgui::BlueprintPinShape::eData };
+        const auto shape{ IsTexture( pin.mType ) || pin.mType == ValueType::eClosure ? imgui::BlueprintPinShape::eObject : imgui::BlueprintPinShape::eData };
         imgui::DrawBlueprintPinIcon( shape, connected, PinColor( pin.mType ) );
         const auto minimum{ ImGui::GetItemRectMin() };
         const auto maximum{ ImGui::GetItemRectMax() };
         const ImVec2 center{ ( minimum.x + maximum.x ) * .5f, ( minimum.y + maximum.y ) * .5f };
         ed::PinPivotRect( center, center );
 
-        if ( input ) {
+        if ( !output ) {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted( PinLabel( pin ).c_str() );
+            ImGui::TextUnformatted( pin.mName.data(), pin.mName.data() + pin.mName.size() );
         }
 
         ed::EndPin();
     }
 
-    static auto EditValue( core::cstr label, material::MaterialValueType type, core::float4& value, bool& openColor ) -> bool {
-        using V = material::MaterialValueType;
-
-        switch ( type ) {
-            case V::eBool: {
-                bool b{ value.x != 0 };
-
-                if ( imgui::CheckBox( label, b ) ) {
-                    value.x = b ? 1.0f : 0.0f;
-                    return true;
-                }
-
-                return false;
-            }
-
-            case V::eInt:
-            case V::eFloat:
-                return ImGui::DragFloat( label, &value.x, type == V::eInt ? 1.0f : .01f );
-            case V::eFloat2:
-                return ImGui::DragFloat2( label, &value.x, .01f );
-            case V::eFloat3:
-                return ImGui::DragFloat3( label, &value.x, .01f );
-            case V::eFloat4:
-                return ImGui::DragFloat4( label, &value.x, .01f );
-            case V::eColor3:
-            case V::eColor4: {
-                // Inline controls belong to the node; the picker popup must
-                // run outside the node-editor canvas's input/coordinate scope.
-                ImGui::PushID( label );
-                const bool alpha{ type == V::eColor4 };
-                const float swatch{ ImGui::GetFrameHeight() };
-                const float width{ ImGui::CalcItemWidth() };
-                ImGui::SetNextItemWidth( eastl::max( 1.0f, width - swatch - ImGui::GetStyle().ItemSpacing.x ) );
-                const auto flags{ ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoPicker |
-                                  ImGuiColorEditFlags_NoSmallPreview | ImGuiColorEditFlags_NoOptions };
-                bool changed{ alpha ? ImGui::ColorEdit4( "##Components", &value.x, flags ) : ImGui::ColorEdit3( "##Components", &value.x, flags ) };
-                ImGui::SameLine();
-                // Native ColorButton tooltips and pickers inherit the canvas transform.
-                // Defer the popup to the ordinary ImGui scope after ed::End().
-                openColor = ImGui::ColorButton( "##Swatch",
-                    ImVec4{ value.x, value.y, value.z, alpha ? value.w : 1.0f },
-                    ImGuiColorEditFlags_NoTooltip | ( alpha ? ImGuiColorEditFlags_None : ImGuiColorEditFlags_NoAlpha ),
-                    ImVec2{ swatch, swatch } );
-                ImGui::PopID();
-                return changed;
-            }
-
-            default:
-                return false;
-        }
+    MKT_NODISCARD static auto FindIndex( const eastl::vector<PinInfo> &pins, eastl::string_view name ) -> core::u32 {
+        const auto found{ eastl::find_if( pins.begin(), pins.end(), [name]( const PinInfo &pin ) { return pin.mName == name; } ) };
+        return core::as<core::u32>( found - pins.begin() );
     }
 
+    // Whether a node type has a pin that can link with a pin of @p type on the other side.
+    MKT_NODISCARD static auto FindCompatiblePin( const PinList &pins, ValueType type ) -> eastl::optional<core::usize> {
+        for ( core::usize i{}; i < pins.size(); ++i ) {
+            const auto other{ pins[i].mType };
+            const bool compatible{ other == ValueType::eNone || type == ValueType::eNone ?
+                                       IsNumeric( other == ValueType::eNone ? type : other ) || other == type :
+                                       CanConvert( type, other ) || CanConvert( other, type ) };
+
+            if ( compatible ) {
+                return i;
+            }
+        }
+
+        return eastl::nullopt;
+    }
+
+    auto MaterialGraphEditor::GetPinID( NodeID node, core::u32 index, bool output ) -> core::u64 {
+        return ( ( node << kPinNodeShift ) | ( output ? kPinOutputBit : 0u ) | index ) * kIdStride + kPinTag;
+    }
+
+    auto MaterialGraphEditor::DecodePin( core::u64 id ) -> PinAddress {
+        const auto value{ id / kIdStride };
+        return PinAddress{ .mNode = value >> kPinNodeShift, .mIndex = core::as<core::u32>( value & kPinIndexMask ), .mOutput = ( value & kPinOutputBit ) != 0 };
+    }
 
     auto MaterialGraphEditor::Reset() -> void {
-        mFeatures.clear();
-        mColorPropertyPath.clear();
         mContext.Reset();
-        mRestoreLayout = true;
-        mRenamingNode = {};
-        mTextures.clear();
         mNodeSearch.Reset();
-        mColorNode = material::kInvalidNodeID;
-        mColorPin = material::kInvalidPinID;
+        mTextures.clear();
+        mColorTarget = {};
         mOpenColorPopup = false;
+        mRestoreLayout = true;
+        mRenamingNode = kInvalidNodeID;
     }
 
-    auto MaterialGraphEditor::DrawColorPopup( material::MaterialGraph& graph ) -> bool {
-        if ( mOpenColorPopup ) {
-            ImGui::OpenPopup( "Material color" );
-            mOpenColorPopup = false;
+    // Types a function pin may have, in menu order.
+    static constexpr eastl::array kInterfaceTypes{
+        ValueType::eFloat, ValueType::eFloat2, ValueType::eFloat3, ValueType::eFloat4, ValueType::eColor,
+        ValueType::eInt, ValueType::eBool, ValueType::eTexture2D, ValueType::eTextureCube, ValueType::eClosure,
+    };
+
+    MKT_NODISCARD static auto DefaultValue( ValueType type ) -> Value {
+        switch ( type ) {
+            case ValueType::eBool: return Value::Bool( false );
+            case ValueType::eInt: return Value::Int( 0 );
+            case ValueType::eColor: return Value::Color( core::float4{ 1.0f } );
+            case ValueType::eTexture2D:
+            case ValueType::eTextureCube: return Value::Texture( type, {} );
+            case ValueType::eClosure: return Value{ .mType = type };
+            default: return Value::Vector( GetComponentCount( type ), {} );
         }
+    }
+
+    // One side of an interface; returns true when a pin changed.
+    static auto EditPins( core::cstr label, eastl::vector<InterfacePin> &pins, bool defaults ) -> bool {
+        constexpr core::f32 kTypeWidth{ 90.0f };
         bool changed{};
-        if ( ImGui::BeginPopup( "Material color" ) ) {
-            auto* node{ graph.FindNode( mColorNode ) };
-            auto* pin{ graph.FindPin( mColorPin ) };
-            if ( !node || ( mColorPin != material::kInvalidPinID && !pin ) ) {
-                ImGui::CloseCurrentPopup();
-            }
-            else if ( !mColorPropertyPath.empty() ) {
-                const auto found{ mFeatures.find( node->mID ) };
-                YAML::Node selected{};
-                bool valid{ found != mFeatures.end() };
-                if ( valid ) {
-                    selected.reset( found->second.mValues );
-                    for ( const auto& part: mColorPropertyPath ) {
-                        if ( selected.IsSequence() ) {
-                            const auto index{ std::stoull( part.c_str() ) };
-                            if ( index >= selected.size() ) {
-                                valid = false;
-                                break;
-                            }
-                            selected.reset( selected[index] );
-                        }
-                        else if ( selected.IsMap() && selected[part.c_str()] ) {
-                            selected.reset( selected[part.c_str()] );
-                        }
-                        else {
-                            valid = false;
-                            break;
-                        }
+        eastl::optional<core::usize> removed{};
+        eastl::optional<core::usize> raised{};
+
+        ImGui::SeparatorText( label );
+        ImGui::PushID( label );
+
+        for ( core::usize i{}; i < pins.size(); ++i ) {
+            auto &pin{ pins[i] };
+            ImGui::PushID( static_cast<core::i32>( i ) );
+
+            ImGui::SetNextItemWidth( ImGui::GetContentRegionAvail().x - kTypeWidth - 3 * ImGui::GetFrameHeightWithSpacing() );
+            changed |= EditString( "##Name", pin.mName );
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth( kTypeWidth );
+
+            if ( ImGui::BeginCombo( "##Type", GetTypeName( pin.mType ).data() ) ) {
+                for ( const auto type: kInterfaceTypes ) {
+                    if ( ImGui::Selectable( GetTypeName( type ).data(), type == pin.mType ) && type != pin.mType ) {
+                        pin.mType = type;
+                        pin.mDefault = DefaultValue( type );
+                        changed = true;
                     }
                 }
-                if ( !valid || !selected.IsSequence() || ( selected.size() != 3 && selected.size() != 4 ) ) {
-                    ImGui::CloseCurrentPopup();
+
+                ImGui::EndCombo();
+            }
+
+            ImGui::SameLine();
+            ImGui::BeginDisabled( i == 0 );
+
+            if ( ImGui::ArrowButton( "##Up", ImGuiDir_Up ) ) {
+                raised = i;
+            }
+
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+
+            if ( ImGui::Button( "x" ) ) {
+                removed = i;
+            }
+
+            if ( defaults && pin.mType != ValueType::eClosure ) {
+                ImGui::Indent();
+
+                if ( IsTexture( pin.mType ) ) {
+                    bool editing{};
+                    changed |= EditTexturePath( "##Default", pin.mDefault, editing );
+                }
+                else if ( pin.mType == ValueType::eColor ) {
+                    changed |= ImGui::ColorEdit4( "Default", &pin.mDefault.mNumber.x, ImGuiColorEditFlags_Float );
                 }
                 else {
-                    core::float4 color{};
-                    for ( core::usize channel{}; channel < selected.size(); ++channel ) {
-                        color[channel] = selected[channel].as<float>();
-                    }
-                    ImGui::SetNextItemWidth( 280.0f );
-                    changed = selected.size() == 4 ?
-                        ImGui::ColorPicker4( "##Color", &color.x, ImGuiColorEditFlags_Float ) :
-                        ImGui::ColorPicker3( "##Color", &color.x, ImGuiColorEditFlags_Float );
-                    if ( changed ) {
-                        for ( core::usize channel{}; channel < selected.size(); ++channel ) {
-                            selected[channel] = color[channel];
-                        }
-                        node->mProperties = YAML::Dump( found->second.mValues ).c_str();
-                        found->second.mSource = node->mProperties;
-                    }
+                    bool openColor{};
+                    changed |= EditValue( "Default", pin.mDefault, openColor );
+                }
+
+                ImGui::Unindent();
+            }
+
+            ImGui::PopID();
+        }
+
+        if ( raised ) {
+            eastl::swap( pins[*raised], pins[*raised - 1] );
+            changed = true;
+        }
+
+        if ( removed ) {
+            pins.erase( pins.begin() + *removed );
+            changed = true;
+        }
+
+        if ( ImGui::SmallButton( "Add" ) ) {
+            // Unique default names keep links unambiguous.
+            eastl::string name{};
+
+            for ( core::usize n{ pins.size() + 1 }; name.empty(); ++n ) {
+                auto candidate{ eastl::string{ "Pin " } + std::to_string( n ).c_str() };
+                const bool taken{ eastl::any_of( pins.begin(), pins.end(), [&]( const InterfacePin &pin ) { return pin.mName == candidate; } ) };
+
+                if ( !taken ) {
+                    name = eastl::move( candidate );
                 }
             }
-            else {
-                auto& value{ pin ? pin->mValue : node->mValue };
-                const auto type{ pin ? pin->mType : node->mOutputs.front().mType };
-                ImGui::SetNextItemWidth( 280.0f );
-                changed = type == material::MaterialValueType::eColor4 ?
-                    ImGui::ColorPicker4( "##Color", &value.x, ImGuiColorEditFlags_Float ) :
-                    ImGui::ColorPicker3( "##Color", &value.x, ImGuiColorEditFlags_Float );
-            }
-            ImGui::EndPopup();
+
+            pins.push_back( { .mName = eastl::move( name ), .mType = ValueType::eFloat, .mDefault = DefaultValue( ValueType::eFloat ) } );
+            changed = true;
         }
+
+        ImGui::PopID();
         return changed;
     }
 
-    auto MaterialGraphEditor::DrawNodeSearch( material::MaterialGraph& graph ) -> bool {
-        if ( !mNodeSearch.Begin( "Material nodes" ) ) {
+    auto MaterialGraphEditor::DrawInterface( MaterialGraphState &graph ) -> bool {
+        auto &document{ graph.EditDocument() };
+
+        if ( !document.IsFunction() ) {
             return false;
         }
-        // Match Blender/Blueprint wire-drop menus: enumerate compatible socket
-        // signatures without mutating the live graph while browsing.
-        // https://dev.epicgames.com/documentation/unreal-engine/nodes-in-unreal-engine
-        using N = material::MaterialNodeType;
-        using V = material::MaterialValueType;
-        const auto originID{ mNodeSearch.GetOriginPin() };
-        const auto* origin{ originID ? graph.FindPin( originID ) : nullptr };
+
         bool changed{};
-        bool found{};
-        const auto candidate{ [&]( N type, V valueType, core::cstr typeLabel, const material::MaterialNode* feature = nullptr ) {
-            if ( changed ) {
-                return;
-            }
-            eastl::unique_ptr<material::MaterialGraph> prototype{};
-            switch ( graph.GetDomain() ) {
-                case material::MaterialGraphDomain::eSurface:
-                    prototype = eastl::make_unique<material::SurfaceMaterialGraph>();
-                    break;
-                case material::MaterialGraphDomain::eParticle:
-                    prototype = eastl::make_unique<material::ParticleMaterialGraph>();
-                    break;
-                case material::MaterialGraphDomain::ePostProcess:
-                    prototype = eastl::make_unique<material::PostprocessMaterialGraph>();
-                    break;
-                default:
-                    prototype = eastl::make_unique<material::AppearanceMaterialGraph>( graph.GetDomain() );
-                    break;
-            }
-            if ( type == graph.GetRules().mRequiredOutputNode && eastl::any_of( graph.GetNodes().begin(), graph.GetNodes().end(), [type]( const auto& node ) {
-                return node.mType == type;
-            } ) ) {
-                return;
-            }
-            const auto prototypeID{ prototype->AddNode( type, valueType ) };
-            const auto* node{ prototype->FindNode( prototypeID ) };
-            if ( !node ) {
-                return;
-            }
-            core::usize socket{};
-            if ( origin ) {
-                const auto& pins{ origin->mDirection == material::PinDirection::eOutput ? node->mInputs : node->mOutputs };
-                const auto match{ eastl::find_if( pins.begin(), pins.end(), [&]( const auto& pin ) {
-                    return origin->mDirection == material::PinDirection::eOutput ?
-                        material::MaterialGraph::CanConnect( origin->mType, pin.mType ) :
-                        material::MaterialGraph::CanConnect( pin.mType, origin->mType );
-                } ) };
-                if ( match == pins.end() ) {
-                    return;
+        const auto domain{ document.GetDomain() };
+
+        if ( ImGui::BeginCombo( "Check as", GetDomainName( domain ).data() ) ) {
+            for ( core::u32 i{}; i < static_cast<core::u32>( MaterialDomain::eCount ); ++i ) {
+                const auto option{ static_cast<MaterialDomain>( i ) };
+
+                if ( ImGui::Selectable( GetDomainName( option ).data(), option == domain ) && option != domain ) {
+                    document.SetCheckDomain( option );
+                    changed = true;
                 }
-                socket = core::as<core::usize>( match - pins.begin() );
             }
-            const auto label{ feature ? feature->mName : typeLabel ? string::Format( "{} ({})", node->mName, typeLabel ) : node->mName };
-            if ( !mNodeSearch.IsMatch( label.c_str() ) ) {
-                return;
-            }
-            found = true;
-            if ( ImGui::Selectable( label.c_str() ) ) {
-                const eastl::string featureProperties{ feature ? feature->mProperties : "{}" };
-                const auto id{ graph.AddNode( type, valueType ) };
-                auto* added{ graph.FindNode( id ) };
-                if ( !added ) {
-                    return;
-                }
-                if ( type == N::eMaterialFeature || type == N::eBuiltInMaterial ) {
-                    added->mName = label;
-                    added->mProperties = featureProperties;
-                }
-                const auto position{ mNodeSearch.GetPosition() };
-                added->mPosition = { position.x, position.y };
-                ed::SetNodePosition( id * 8 + 1, position );
-                // AddNode may reallocate nodes. Resolve the retained pin ID again.
-                if ( const auto* source{ graph.FindPin( originID ) } ) {
-                    const bool output{ source->mDirection == material::PinDirection::eOutput };
-                    const auto target{ output ? added->mInputs[socket].mID : added->mOutputs[socket].mID };
-                    graph.Connect( output ? originID : target, output ? target : originID );
-                }
-                changed = true;
-                ImGui::CloseCurrentPopup();
-            }
-        } };
-        material::AppearanceMaterialGraph catalogue{ graph.GetDomain() };
-        for ( const auto& node: graph.GetNodes() ) {
-            if ( node.mType == N::eBuiltInMaterial && !node.mProperties.empty() ) {
-                const auto defaults{ YAML::Load( node.mProperties.c_str() ) };
-                catalogue.InitializeFromMaterial( defaults, defaults, true );
-                break;
-            }
+
+            ImGui::EndCombo();
         }
-        for ( const auto type: graph.GetRules().mAllowedNodes ) {
-            if ( type == N::eMaterialFeature || type == N::eBuiltInMaterial ) {
-                for ( const auto& feature: catalogue.GetNodes() ) {
-                    if ( feature.mType == type ) {
-                        candidate( type, V::eUnknown, nullptr, &feature );
-                    }
-                }
-            }
-            else if ( type == N::eReroute ) {
-                candidate( type, origin ? origin->mType : V::eFloat, nullptr );
-            }
-            else if ( ( type >= N::eAdd && type <= N::eLerp ) || type == N::eTexture2D || type == N::eTextureCube ) {
-                candidate( type, V::eFloat, "Float" );
-                candidate( type, V::eFloat2, "Vector2" );
-                candidate( type, V::eFloat3, "Vector3" );
-                candidate( type, V::eFloat4, "Vector4" );
-                candidate( type, V::eColor3, "Color" );
-                candidate( type, V::eColor4, "Color / alpha" );
-            }
-            else {
-                candidate( type, V::eUnknown, nullptr );
-            }
-            if ( changed ) {
-                break;
-            }
+
+        ImGui::SetItemTooltip( "Calls use the caller's domain; this only picks which nodes the editor accepts." );
+
+        auto pins{ document.GetInterface() };
+        bool pinsChanged{ EditPins( "Inputs", pins.mInputs, true ) };
+        pinsChanged |= EditPins( "Outputs", pins.mOutputs, false );
+
+        if ( pinsChanged ) {
+            document.SetInterface( eastl::move( pins ) );
+            changed = true;
         }
-        if ( !found ) {
-            ImGui::TextDisabled( "No compatible nodes." );
-        }
-        mNodeSearch.End();
+
         return changed;
     }
 
-    auto MaterialGraphEditor::DrawToolbar( material::MaterialGraph& graph ) -> bool {
+    // Static switches by name, with this material's choice over the node's default.
+    // Returns { changed, any switches }.
+    static auto DrawStaticSwitches( MaterialGraphState &graph ) -> eastl::pair<bool, bool> {
+        eastl::vector<eastl::pair<eastl::string, bool>> switches{};
+
+        for ( const auto &node: graph.GetDocument().GetNodes() ) {
+            const auto &name{ node.mSettings.mName };
+            const bool listed{ eastl::any_of( switches.begin(), switches.end(), [&]( const auto &entry ) { return entry.first == name; } ) };
+
+            if ( node.mType == kStaticSwitchNode && !name.empty() && !listed ) {
+                switches.emplace_back( name, node.mSettings.mValue.mBoolean );
+            }
+        }
+
+        if ( switches.empty() ) {
+            return { false, false };
+        }
+
+        ImGui::SeparatorText( "Static switches" );
+        bool changed{};
+
+        for ( const auto &[name, fallback]: switches ) {
+            ImGui::PushID( name.c_str() );
+            const auto stored{ graph.GetStaticSwitch( name ) };
+            bool enabled{ stored.value_or( fallback ) };
+
+            if ( imgui::CheckBox( name.c_str(), enabled ) ) {
+                graph.SetStaticSwitch( name, enabled );
+                changed = true;
+            }
+
+            if ( stored ) {
+                ImGui::SameLine();
+
+                if ( ImGui::SmallButton( "Reset" ) ) {
+                    graph.ClearStaticSwitch( name );
+                    changed = true;
+                }
+            }
+
+            ImGui::PopID();
+        }
+
+        // Switches pick branches at compile time.
+        if ( changed ) {
+            ( void )graph.Apply();
+        }
+
+        return { changed, true };
+    }
+
+    auto MaterialGraphEditor::DrawParameters( MaterialGraphState &graph ) -> bool {
+        const auto &parameters{ graph.GetParameters() };
+        const auto changed{ DrawStaticSwitches( graph ) };
+        const bool anyParameter{ eastl::any_of( parameters.begin(), parameters.end(), []( const IRParameter &parameter ) {
+            return parameter.mCollection.empty();
+        } ) };
+
+        if ( !anyParameter ) {
+            if ( !changed.second ) {
+                ImGui::TextDisabled( "The graph has no parameters." );
+            }
+
+            return changed.first;
+        }
+
+        // Groups in order of first appearance; ungrouped parameters first.
+        eastl::vector<eastl::string_view> groups{ "" };
+
+        for ( const auto &parameter: parameters ) {
+            if ( parameter.mCollection.empty() && eastl::find( groups.begin(), groups.end(), parameter.mGroup ) == groups.end() ) {
+                groups.push_back( parameter.mGroup );
+            }
+        }
+
+        bool edited{ changed.first };
+
+        for ( const auto group: groups ) {
+            if ( !group.empty() ) {
+                ImGui::SeparatorText( eastl::string{ group }.c_str() );
+            }
+
+            for ( const auto &parameter: parameters ) {
+                // Collection entries are set on the collection, for every material at once.
+                if ( parameter.mGroup != group || !parameter.mCollection.empty() ) {
+                    continue;
+                }
+
+                ImGui::PushID( parameter.mName.c_str() );
+                const auto stored{ graph.GetParameterValue( parameter.mName ) };
+                auto value{ stored.value_or( parameter.mDefault ) };
+                bool valueEdited{};
+
+                if ( IsTexture( value.mType ) ) {
+                    bool editing{};
+                    ImGui::TextUnformatted( parameter.mName.c_str() );
+                    valueEdited = EditTexturePath( "##Texture", value, editing );
+                }
+                else if ( value.mType == ValueType::eColor ) {
+                    valueEdited = ImGui::ColorEdit4( parameter.mName.c_str(), &value.mNumber.x, ImGuiColorEditFlags_Float );
+                }
+                else {
+                    bool openColor{};
+                    valueEdited = EditValue( parameter.mName.c_str(), value, openColor );
+                }
+
+                if ( valueEdited ) {
+                    edited |= graph.SetParameterValue( parameter.mName, value );
+                }
+
+                if ( stored ) {
+                    ImGui::SameLine();
+
+                    if ( ImGui::SmallButton( "Reset" ) ) {
+                        edited |= graph.ClearParameterValue( parameter.mName );
+                    }
+
+                    ImGui::SetItemTooltip( "Use the graph's default" );
+                }
+
+                ImGui::PopID();
+            }
+        }
+
+        return edited;
+    }
+
+    auto MaterialGraphEditor::DrawToolbar( MaterialGraphState &graph ) -> bool {
         imgui::NodeEditorScope scope{ mContext };
         bool changed{};
+
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_graph_editor_add_node", "Add node" ).c_str() ) ) {
             mNodeSearch.Open( 0, ed::ScreenToCanvas( ImGui::GetMousePos() ) );
         }
 
         ImGui::SameLine();
 
+        // A frame around the selection, or a default one at the cursor.
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_graph_editor_comment_group", "Comment / group" ).c_str() ) ) {
             auto point{ ed::ScreenToCanvas( ImGui::GetMousePos() ) };
-            ImVec2 size{ 400, 240 };
+            auto size{ kDefaultFrameSize };
             eastl::vector<ed::NodeId> selected( ed::GetSelectedObjectCount() );
             const auto count{ ed::GetSelectedNodes( selected.data(), static_cast<int>( selected.size() ) ) };
 
             if ( count > 0 ) {
-                ImVec2 minimum{ FLT_MAX, FLT_MAX }, maximum{ -FLT_MAX, -FLT_MAX };
+                ImVec2 minimum{ FLT_MAX, FLT_MAX };
+                ImVec2 maximum{ -FLT_MAX, -FLT_MAX };
 
                 for ( int i{}; i < count; ++i ) {
                     const auto position{ ed::GetNodePosition( selected[i] ) };
                     const auto extent{ ed::GetNodeSize( selected[i] ) };
-                    minimum.x = eastl::min( minimum.x, position.x );
-                    minimum.y = eastl::min( minimum.y, position.y );
-                    maximum.x = eastl::max( maximum.x, position.x + extent.x );
-                    maximum.y = eastl::max( maximum.y, position.y + extent.y );
+                    minimum = { eastl::min( minimum.x, position.x ), eastl::min( minimum.y, position.y ) };
+                    maximum = { eastl::max( maximum.x, position.x + extent.x ), eastl::max( maximum.y, position.y + extent.y ) };
                 }
 
-                point = { minimum.x - 30, minimum.y - 70 };
-                size = { maximum.x - minimum.x + 60, maximum.y - minimum.y + 80 };
+                point = { minimum.x - kFramePadding, minimum.y - kFrameHeaderSpace };
+                size = { maximum.x - minimum.x + 2 * kFramePadding, maximum.y - minimum.y + kFrameHeaderSpace + kFramePadding };
             }
 
-            const auto id{ graph.AddComment( "Group", { point.x, point.y } ) };
-            graph.GetComments().back().mSize = { size.x, size.y };
-            ed::SetNodePosition( id * 8 + 1, point );
-            ed::SetGroupSize( id * 8 + 1, size );
+            auto &document{ graph.EditDocument() };
+            const auto id{ document.AddFrame( "Frame", { point.x, point.y } ) };
+            document.GetFrames().back().mSize = { size.x, size.y };
+            ed::SetNodePosition( id * kIdStride + kNodeTag, point );
+            ed::SetGroupSize( id * kIdStride + kNodeTag, size );
             changed = true;
         }
 
@@ -473,718 +681,424 @@ namespace mikoto::editor {
             ed::NavigateToContent();
         }
 
-        return changed;
-    }
+        ImGui::SameLine();
 
-    static auto PropertyLabel( const std::string& key ) -> eastl::string {
-        if ( key == "Used" ) {
-            return "Use texture";
-        }
-        if ( key == "TexturePath" ) {
-            return "Image";
-        }
-        eastl::string label{};
-        for ( core::usize index{}; index < key.size(); ++index ) {
-            if ( index && key[index] >= 'A' && key[index] <= 'Z' && key[index - 1] >= 'a' && key[index - 1] <= 'z' ) {
-                label += ' ';
-            }
-            label += key[index];
-        }
-        return label;
-    }
-
-    static auto IntegerProperty( const std::string& key ) -> bool {
-        constexpr core::cstr names[]{ "Mode", "Type", "Map", "Face", "Source", "Operation", "Stage", "Category",
-            "Workflow", "AlphaMode", "ShadingModel", "DensityModel", "CloudForm", "CloudSeed", "Seed", "Octaves",
-            "CloudFormationCount", "Steps", "PressureIterations", "Resolution", "SampleCount", "Channel", "Space",
-            "Interpolation", "StopCount", "Count", "CellBands", "Samples", "ModelVersion", "SliceLayout", "Distribution", "Model" };
-        return key.ends_with( "TextureSet" ) || key.ends_with( "UVSet" ) || key.ends_with( "Set" ) ||
-            eastl::any_of( std::begin( names ), std::end( names ), [&]( core::cstr name ) {
-                return key == name;
-            } );
-    }
-
-    static auto DrawNativeProperty( const std::string& key, YAML::Node value,
-        eastl::vector<eastl::string>& colorRequest, const eastl::vector<eastl::string>& parentPath,
-        bool showHeader = true, bool defaultOpen = true, bool* editingImage = nullptr ) -> bool {
-        auto path{ parentPath };
-        path.emplace_back( key.c_str() );
-        bool changed{};
-        const auto label{ PropertyLabel( key ) };
-        ImGui::PushID( key.c_str() );
-        if ( value.IsMap() ) {
-            if ( !showHeader || ImGui::CollapsingHeader( label.c_str(), defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None ) ) {
-                for ( auto property: value ) {
-                    const auto name{ property.first.as<std::string>() };
-                    if ( name == "Map" || name == "Face" || name == "ModelVersion" ||
-                        ( name == "Present" && value["TexturePath"] ) ||
-                        ( name == "Type" && value["Offset"] && value["Scale"] && value["Rotation"] ) ) {
-                        continue;
-                    }
-                    const bool edited{ DrawNativeProperty( name, property.second, colorRequest, path, true, true, editingImage ) };
-                    changed |= edited;
-                    if ( edited && name == "TexturePath" && !property.second.as<std::string>().empty() && value["Present"] ) {
-                        value["Present"] = true;
-                        if ( value["Used"] ) {
-                            value["Used"] = true;
-                        }
-                    }
-                }
-                if ( value["TexturePath"] && value["Present"].as<bool>( false ) && ImGui::SmallButton( "Clear image" ) ) {
-                    value["TexturePath"] = "";
-                    value["Present"] = false;
-                    if ( value["Used"] ) {
-                        value["Used"] = false;
-                    }
-                    changed = true;
-                }
-            }
-        }
-        else if ( value.IsSequence() ) {
-            const bool vector{ value.size() >= 2 && value.size() <= 4 &&
-                eastl::all_of( value.begin(), value.end(), []( const auto& item ) {
-                    float number{};
-                    return item.IsScalar() && YAML::convert<float>::decode( item, number );
-                } ) };
-            if ( vector ) {
-                core::float4 components{};
-                for ( core::usize index{}; index < value.size(); ++index ) {
-                    components[index] = value[index].as<float>();
-                }
-                const bool color{ value.size() >= 3 && ( key.find( "Color" ) != std::string::npos ||
-                    key == "Tint" || key == "EmissiveFactor" || key == "DiffuseFactor" ) };
-                if ( color ) {
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextUnformatted( label.c_str() );
-                    ImGui::SameLine();
-                    ImGui::SetNextItemWidth( -1.0f );
-                    bool openColor{};
-                    changed = EditValue( "##Value", value.size() == 4 ? MaterialValueType::eColor4 : MaterialValueType::eColor3,
-                        components, openColor );
-                    if ( openColor ) {
-                        colorRequest = path;
-                    }
-                }
-                else {
-                    changed = DrawFloatVectorProperty( label, &components.x, core::as<core::u32>( value.size() ) );
-                }
-                if ( changed ) {
-                    for ( core::usize index{}; index < value.size(); ++index ) {
-                        value[index] = components[index];
-                    }
-                }
-            }
-            else if ( !showHeader || ImGui::CollapsingHeader( label.c_str(), defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None ) ) {
-                core::usize remove{ value.size() };
-                for ( core::usize index{}; index < value.size(); ++index ) {
-                    changed |= DrawNativeProperty( std::to_string( index ), value[index], colorRequest, path,
-                        value.size() != 1, key != "TextureTransforms" && key != "Images", editingImage );
-                    if ( key == "Stops" && value.size() > 2 ) {
-                        ImGui::PushID( core::as<int>( index ) );
-                        if ( ImGui::SmallButton( "Remove stop" ) ) {
-                            remove = index;
-                        }
-                        ImGui::PopID();
-                    }
-                }
-                if ( remove < value.size() ) {
-                    value.remove( remove );
-                    changed = true;
-                }
-                if ( key == "Stops" && value.size() < material::kColorGradientStops && ImGui::Button( "Add stop" ) ) {
-                    value.push_back( YAML::Clone( value[value.size() - 1] ) );
-                    changed = true;
-                }
-            }
-        }
-        else if ( value.IsScalar() ) {
-            const auto text{ value.as<std::string>() };
-            if ( text == "true" || text == "false" ) {
-                bool enabled{ value.as<bool>() };
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( label.c_str() );
-                ImGui::SameLine();
-                changed = imgui::CheckBox( "##Value", enabled );
-                if ( changed ) {
-                    value = enabled;
-                }
-            }
-            else if ( key == "DoubleSided" || key == "Bloom" ) {
-                bool enabled{ value.as<core::i32>() != 0 };
-                ImGui::TextUnformatted( label.c_str() );
-                ImGui::SameLine();
-                changed = imgui::CheckBox( "##Value", enabled );
-                if ( changed ) {
-                    value = enabled ? 1 : 0;
-                }
-            }
-            else if ( IntegerProperty( key ) ) {
-                // Native enum/count/seed fields remain integers, including all 32 seed bits.
-                core::i64 number{ value.as<core::i64>() };
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( label.c_str() );
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth( -1.0f );
-                changed = ImGui::InputScalar( "##Value", ImGuiDataType_S64, &number );
-                if ( changed ) {
-                    value = number;
-                }
-            }
-            else {
-                float number{};
-                if ( YAML::convert<float>::decode( value, number ) ) {
-                    changed = DrawFloatProperty( label, &number );
-                    if ( changed ) {
-                        value = number;
-                    }
-                }
-                else {
-                    eastl::string edited{ text.c_str() };
-                    ImGui::TextUnformatted( label.c_str() );
-                    ImGui::SetNextItemWidth( -1 );
-                    changed = EditString( "##Value", edited );
-                    if ( editingImage && key == "TexturePath" && ImGui::IsItemActive() ) {
-                        *editingImage = true;
-                    }
-                    if ( key == "TexturePath" || key == "Asset" ) {
-                        if ( ImGui::Button( "Choose asset..." ) ) {
-                            const auto path{ filesystem::OpenFileDialog( { { "Asset", "*" } } ) };
-                            if ( !path.IsEmpty() ) {
-                                edited = path.GetC_Str();
-                                changed = true;
-                            }
-                        }
-                    }
-                    if ( changed ) {
-                        value = edited.c_str();
-                    }
-                }
-            }
-        }
-        ImGui::PopID();
-        return changed;
-    }
-
-    static auto GetResidentPreviewImage( const material::IMaterial* owner, const YAML::Node& image,
-        const filesystem::Path& path ) -> renderer::rhi::TextureHandle {
-        filesystem::Path source{};
-        renderer::rhi::TextureHandle texture{};
-        if ( const auto* surface{ dynamic_cast<const material::SurfaceMaterial*>( owner ) }; surface && image["Map"] ) {
-            const auto map{ image["Map"].as<core::i32>() };
-            if ( map < 0 || map >= core::as<core::i32>( material::MapType::eCount ) ) {
-                return {};
-            }
-            const auto type{ core::as<material::MapType>( map ) };
-            source = surface->GetTexturePath( type );
-            texture = surface->GetTexture( type );
-        }
-        else if ( const auto* particle{ dynamic_cast<const material::ParticleMaterial*>( owner ) } ) {
-            source = particle->GetTexturePath();
-            texture = particle->GetTexture();
-        }
-        else if ( const auto* sky{ dynamic_cast<const material::SkyboxMaterial*>( owner ) }; sky && image["Face"] ) {
-            const auto face{ image["Face"].as<core::i32>() };
-            if ( face < -1 || face >= 6 ) {
-                return {};
-            }
-            const auto handle{ face == -1 ? sky->GetEquirectangularAsset() : sky->GetFaceAsset( core::as<material::SkyboxFace>( face ) ) };
-            source = handle.GetRef().GetPath();
-            texture = face == -1 ? sky->GetEquirectangular() : sky->GetFace( core::as<material::SkyboxFace>( face ) );
-        }
-        // A newly selected path may not have been applied to the material yet.
-        // Never display the old binding as the preview of a different image.
-        return source == path ? texture : renderer::rhi::TextureHandle{};
-    }
-
-    auto MaterialGraphEditor::DrawTexturePreview( material::NodeID node, eastl::string_view binding,
-        const filesystem::Path& path, renderer::rhi::TextureHandle resident, bool committed ) -> void {
-        const eastl::string key{ binding };
-        if ( path.IsEmpty() && !resident ) {
-            if ( const auto found{ mTextures.find( node ) }; found != mTextures.end() ) {
-                found->second.erase( key );
-            }
-            return;
-        }
-        auto& previews{ mTextures[node] };
-        auto [found, inserted]{ previews.try_emplace( key ) };
-        auto& preview{ found->second };
-        if ( inserted || preview.mPath != path ) {
-            preview = TexturePreview{ .mPath = path };
-        }
-        if ( resident ) {
-            // Embedded/imported images already belong to the material. The editor
-            // borrows that resident resource rather than creating another upload.
-            preview.mRequest = {};
-            preview.mError.clear();
-        }
-        else if ( preview.mRequest && preview.mRequest.GetState() == asset::AssetState::eUnloaded ) {
-            // A watcher can retire the registry entry while the path stays the same.
-            preview.mRequest = {};
-            preview.mError.clear();
-        }
-        if ( !resident && committed && !preview.mRequest && preview.mError.empty() ) {
-            try {
-                std::error_code error{};
-                if ( !std::filesystem::is_regular_file( path.GetPathTyped<std::filesystem::path>(), error ) ) {
-                    preview.mError = MKT_LOC( "material_graph_editor_select_an_existing_image_file" ).c_str();
-                }
-                else {
-                    preview.mRequest = asset::AssetRegistryService::Get()->Request<asset::Texture>(
-                        asset::TextureLoadDescription{ .mPath = path, .mPriority = asset::LoadPriority::eBackground } );
-                }
-            }
-            catch ( const std::exception& error ) {
-                preview.mError = error.what();
-            }
-        }
-        if ( !resident ) {
-            if ( const auto asset{ preview.mRequest.GetIfReady() } ) {
-                resident = asset->GetResource();
-            }
-        }
-        constexpr float previewExtent{ 150.0f };
-        const float start{ ImGui::GetCursorPosY() };
-        if ( resident && resident->GetDimension() == renderer::rhi::TextureDimension::eTexture2D ) {
-            const float ratio{ core::as<float>( resident->GetWidth() ) / glm::max( 1u, resident->GetHeight() ) };
-            const ImVec2 size{ ratio >= 1.0f ? previewExtent : previewExtent * ratio,
-                ratio >= 1.0f ? previewExtent / ratio : previewExtent };
-            ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( resident ), size );
-        }
-        else {
-            if ( preview.mError.empty() ) {
-                preview.mError = preview.mRequest.GetError();
-            }
-            ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + ImGui::CalcItemWidth() );
-            if ( resident ) {
-                ImGui::TextDisabled( "Preview requires a 2D image." );
-            }
-            else if ( !committed ) {
-                ImGui::TextDisabled( "Finish editing the image path to load its preview." );
-            }
-            else if ( preview.mError.empty() ) {
-                ImGui::TextDisabled( MKT_LOC( "material_graph_editor_loading_image" ).c_str() );
-            }
-            else {
-                ImGui::TextColored( { 1.0f, .4f, .36f, 1 }, "%s", MKT_LOC( "material_graph_editor_image_unavailable" ).c_str() );
-                ImGui::TextWrapped( "%s", preview.mError.c_str() );
-            }
-            ImGui::PopTextWrapPos();
-            if ( !preview.mError.empty() && ImGui::SmallButton( imgui::widget::LocalizedLabel( "material_graph_editor_retry_image", "Retry image" ).c_str() ) ) {
-                preview.mRequest = {};
-                preview.mError.clear();
-            }
-        }
-        // Reserve the same space during async loading so a completed thumbnail
-        // does not suddenly enlarge the node and overlap its neighbours.
-        const float used{ ImGui::GetCursorPosY() - start };
-        if ( used < previewExtent ) {
-            ImGui::Dummy( { previewExtent, previewExtent - used } );
-        }
-    }
-
-    auto MaterialGraphEditor::DrawFeatureTexturePreviews( material::NodeID node, const YAML::Node& values,
-        const eastl::string& binding, const material::IMaterial* owner, bool committed ) -> void {
-        if ( values.IsMap() ) {
-            if ( const auto image{ values["TexturePath"] } ) {
-                const filesystem::Path path{ image.as<std::string>().c_str() };
-                const bool present{ values["Present"].as<bool>( !path.IsEmpty() ) };
-                const auto resident{ present ? GetResidentPreviewImage( owner, values, path ) : renderer::rhi::TextureHandle{} };
-                DrawTexturePreview( node, binding, present ? path : filesystem::Path{}, resident, committed );
-                if ( present && path.IsEmpty() && !resident ) {
-                    ImGui::TextDisabled( "Embedded image is not ready for preview." );
-                }
-                return;
-            }
-            for ( const auto& property: values ) {
-                const auto name{ property.first.as<std::string>() };
-                DrawFeatureTexturePreviews( node, property.second, binding + "/" + name.c_str(), owner, committed );
-            }
-        }
-        else if ( values.IsSequence() ) {
-            for ( core::usize index{}; index < values.size(); ++index ) {
-                DrawFeatureTexturePreviews( node, values[index], string::Format( "{}/{}", binding, index ), owner, committed );
-            }
-        }
-    }
-
-    auto MaterialGraphEditor::DrawFeatureParameters( material::MaterialNode& node, const material::IMaterial* owner ) -> bool {
-        auto& parameters{ mFeatures[node.mID] };
-        if ( parameters.mSource != node.mProperties ) {
-            parameters.mValues = YAML::Load( node.mProperties.c_str() );
-            parameters.mSource = node.mProperties;
-        }
-        bool changed{};
-        eastl::vector<eastl::string> colorRequest{};
-        bool editingImage{};
-        // A fixed-width table gives each inline property a local work rectangle.
-        // Full-width headers and path inputs must not expand to the canvas edge.
-        if ( ImGui::BeginTable( "##FeatureParameters", 1,
-                 ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings, { kMaterialFeatureWidth, 0 } ) ) {
-            ImGui::TableSetupColumn( "Parameters", ImGuiTableColumnFlags_WidthFixed, kMaterialFeatureWidth );
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            for ( auto property: parameters.mValues ) {
-                changed |= DrawNativeProperty( property.first.as<std::string>(), property.second, colorRequest, {}, false, true, &editingImage );
-            }
-            DrawFeatureTexturePreviews( node.mID, parameters.mValues, "feature", owner, !editingImage );
-            ImGui::EndTable();
-        }
-        if ( changed ) {
-            node.mProperties = YAML::Dump( parameters.mValues ).c_str();
-            parameters.mSource = node.mProperties;
-        }
-        if ( !colorRequest.empty() ) {
-            mColorNode = node.mID;
-            mColorPin = material::kInvalidPinID;
-            mColorPropertyPath = eastl::move( colorRequest );
-            mOpenColorPopup = true;
-        }
-        return changed;
-    }
-
-    static auto HasGeneratedFeatureLayout( const material::MaterialGraph& graph ) -> bool {
-        if ( !graph.GetComments().empty() ) {
-            return false;
-        }
-        // Recognize only the old reconstruction grid. Do not rearrange a saved,
-        // manually positioned graph when its inline controls become larger.
-        constexpr core::usize rowsPerColumn{ 8 };
-        constexpr float columnWidth{ 360.0f };
-        constexpr float rowHeight{ 180.0f };
-        core::usize features{};
-        const material::MaterialNode* source{};
-        const material::MaterialNode* output{};
-        for ( const auto& node: graph.GetNodes() ) {
-            if ( node.mType == material::MaterialNodeType::eMaterialFeature ) {
-                const core::float2 expected{ core::as<float>( features / rowsPerColumn ) * columnWidth,
-                    core::as<float>( features % rowsPerColumn ) * rowHeight };
-                if ( node.mPosition != expected ) {
-                    return false;
-                }
-                ++features;
-            }
-            else if ( node.mType == material::MaterialNodeType::eBuiltInMaterial && !source ) {
-                source = &node;
-            }
-            else if ( node.mType == graph.GetRules().mRequiredOutputNode && !output ) {
-                output = &node;
-            }
-            else {
-                return false;
-            }
-        }
-        const float sourceX{ core::as<float>( ( features + rowsPerColumn - 1 ) / rowsPerColumn ) * columnWidth };
-        return features && source && output && source->mPosition == core::float2{ sourceX, 60.0f } &&
-            output->mPosition == core::float2{ sourceX + columnWidth, 60.0f };
-    }
-
-    static auto ArrangeFeatureNodes( material::MaterialGraph& graph ) -> void {
-        constexpr core::usize rowsPerColumn{ 8 };
-        constexpr float nodeSpacing{ 48.0f };
-        constexpr float columnSpacing{ 96.0f };
-        core::usize count{};
-        float x{};
-        float y{};
-        float columnWidth{};
-        float maximumHeight{};
-        const auto place{ [&]( material::MaterialNode& node, core::float2 position ) {
-            node.mPosition = position;
-            ed::SetNodePosition( node.mID * 8 + 1, { position.x, position.y } );
-        } };
-        for ( auto& node: graph.GetNodes() ) {
-            if ( node.mType != material::MaterialNodeType::eMaterialFeature ) {
-                continue;
-            }
-            if ( count && count % rowsPerColumn == 0 ) {
-                x += columnWidth + columnSpacing;
-                y = 0.0f;
-                columnWidth = 0.0f;
-            }
-            const auto size{ ed::GetNodeSize( node.mID * 8 + 1 ) };
-            place( node, { x, y } );
-            y += size.y + nodeSpacing;
-            columnWidth = glm::max( columnWidth, size.x );
-            maximumHeight = glm::max( maximumHeight, y );
-            ++count;
-        }
-        x += columnWidth + columnSpacing;
-        const float sourceY{ maximumHeight * .5f };
-        for ( auto& node: graph.GetNodes() ) {
-            if ( node.mType == material::MaterialNodeType::eBuiltInMaterial ) {
-                place( node, { x, sourceY } );
-                x += ed::GetNodeSize( node.mID * 8 + 1 ).x + columnSpacing;
-            }
-        }
-        for ( auto& node: graph.GetNodes() ) {
-            if ( node.mType == graph.GetRules().mRequiredOutputNode ) {
-                place( node, { x, sourceY } );
-            }
-        }
-    }
-
-    auto MaterialGraphEditor::Render( material::MaterialGraph& graph, core::cstr surfaceLabel, const material::IMaterial* owner ) -> bool {
-        bool changed{};
-
-        if ( graph.GetNodes().empty() ) {
-            graph.InitializeDefault();
+        // Compiled materials also run as generated shader code once the renderer rebuilds.
+        if ( bool compiled{ graph.GetDocument().IsCompiled() }; imgui::CheckBox( "Compiled", compiled ) ) {
+            graph.EditDocument().SetCompiled( compiled );
+            ( void )graph.Apply();
             changed = true;
         }
 
-        const bool arrangeFeatures{ mRestoreLayout && HasGeneratedFeatureLayout( graph ) };
-        imgui::NodeEditorScope scope{ mContext };
-        const auto previousStyle{ ed::GetStyle() };
-        imgui::ApplyBlueprintStyle();
+        ImGui::SetItemTooltip( "Run this material as generated shader code instead of the interpreter" );
+        ImGui::SameLine();
+        ImGui::BeginDisabled( graph.GetProgram().mInstructions.empty() );
 
-        ImGui::TextDisabled( "Drag a pin into empty space to add a compatible node. Right-click for all nodes." );
-
-        ed::Begin( "Material authoring" );
-
-        for ( auto& comment: graph.GetComments() ) {
-            const ed::NodeId id{ comment.mID * 8 + 1 };
-
-            if ( mRestoreLayout ) {
-                ed::SetNodePosition( id, { comment.mPosition.x, comment.mPosition.y } );
-                ed::SetGroupSize( id, { comment.mSize.x, comment.mSize.y } );
-            }
-
-            ed::BeginNode( id );
-            ImGui::PushID( static_cast<core::i32>( comment.mID ) );
-            ImGui::SetNextItemWidth( 220 );
-            changed |= EditString( "##Group name", comment.mName );
-            ed::Group( { comment.mSize.x, comment.mSize.y } );
-            const auto groupSize{ ImGui::GetItemRectSize() };
-            const core::float2 storedSize{ groupSize.x, groupSize.y };
-            changed |= !mRestoreLayout && comment.mSize != storedSize;
-            comment.mSize = storedSize;
-            ImGui::PopID();
-            ed::EndNode();
-            const auto position{ ed::GetNodePosition( id ) };
-
-            if ( !mRestoreLayout && ( comment.mPosition.x != position.x || comment.mPosition.y != position.y ) ) {
-                changed = true;
-            }
-
-            comment.mPosition = { position.x, position.y };
+        // What a compiled material would run: phase 23e's generated Slang.
+        if ( ImGui::Button( "Slang" ) ) {
+            mGeneratedSlang = GenerateMaterialSlang( graph.GetProgram() );
+            ImGui::OpenPopup( kSlangPopup );
         }
 
-        for ( auto& node: graph.GetNodes() ) {
-            const ed::NodeId id{ node.mID * 8 + 1 };
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip( "Show the Slang a compiled version of this material runs" );
+
+        ImGui::SetNextWindowSize( kSlangPopupSize, ImGuiCond_FirstUseEver );
+
+        if ( ImGui::BeginPopupModal( kSlangPopup ) ) {
+            if ( ImGui::Button( "Copy" ) ) {
+                ImGui::SetClipboardText( mGeneratedSlang.c_str() );
+            }
+
+            ImGui::SameLine();
+
+            if ( ImGui::Button( "Close" ) ) {
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::InputTextMultiline( "##Slang", mGeneratedSlang.data(), mGeneratedSlang.size() + 1, ImGui::GetContentRegionAvail(), ImGuiInputTextFlags_ReadOnly );
+            ImGui::EndPopup();
+        }
+
+        return changed;
+    }
+
+    auto MaterialGraphEditor::DrawFrames( MaterialDocument &document ) -> bool {
+        bool changed{};
+
+        for ( auto &frame: document.GetFrames() ) {
+            const ed::NodeId id{ frame.mID * kIdStride + kNodeTag };
 
             if ( mRestoreLayout ) {
-                ed::SetNodePosition( id, { node.mPosition.x, node.mPosition.y } );
+                ed::SetNodePosition( id, { frame.mPosition.x, frame.mPosition.y } );
+                ed::SetGroupSize( id, { frame.mSize.x, frame.mSize.y } );
             }
 
-            const auto previewState{ mTextures.find( node.mID ) };
-            const bool hasError{ previewState != mTextures.end() &&
-                eastl::any_of( previewState->second.begin(), previewState->second.end(), []( const auto& entry ) {
-                    return !entry.second.mError.empty();
-                } ) };
-            ed::PushStyleColor( ed::StyleColor_NodeBg, { .20f, .20f, .21f, 1 } );
-            ed::PushStyleColor( ed::StyleColor_NodeBorder, hasError ? ImVec4{ .85f, .25f, .23f, 1 } : ImVec4{ .30f, .32f, .35f, 1 } );
-            ed::PushStyleVar( ed::StyleVar_NodeRounding, 10.0f );
-            ed::PushStyleVar( ed::StyleVar_NodePadding, ImVec4{ 12, 8, 12, 10 } );
-            ed::PushStyleVar( ed::StyleVar_NodeBorderWidth, hasError ? 2.0f : 1.0f );
             ed::BeginNode( id );
-            ImGui::PushID( static_cast<core::i32>( node.mID ) );
-            const float nodeWidth{ node.mType == material::MaterialNodeType::eMaterialFeature ? kMaterialFeatureWidth : 210.0f };
-            ImGui::PushItemWidth( nodeWidth );
-            const auto headerStart{ ImGui::GetCursorScreenPos() };
-            const auto typeName{ material::MaterialGraph::GetNodeName( node.mType ) };
-            const auto title{ node.mType == material::MaterialNodeType::eStandardSurface && surfaceLabel ? surfaceLabel : typeName };
+            ImGui::PushID( static_cast<core::i32>( frame.mID ) );
+            ImGui::SetNextItemWidth( kFrameNameWidth );
+            changed |= EditString( "##Frame name", frame.mName );
+            ed::Group( { frame.mSize.x, frame.mSize.y } );
+            const auto size{ ImGui::GetItemRectSize() };
+            ImGui::PopID();
+            ed::EndNode();
 
-            if ( mRenamingNode == node.mID ) {
-                changed |= EditString( "##Node name", node.mName );
+            const auto position{ ed::GetNodePosition( id ) };
+            const core::float2 storedSize{ size.x, size.y };
+            const core::float2 storedPosition{ position.x, position.y };
 
-                if ( ImGui::IsItemDeactivated() || ImGui::IsKeyPressed( ImGuiKey_Enter ) ) {
-                    mRenamingNode = {};
-                }
-            }
-            else {
-                ImGui::TextUnformatted( node.mName == typeName ? title : node.mName.c_str() );
+            changed |= !mRestoreLayout && ( frame.mSize != storedSize || frame.mPosition != storedPosition );
+            frame.mSize = storedSize;
+            frame.mPosition = storedPosition;
+        }
 
-                if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                    mRenamingNode = node.mID;
-                }
-            }
+        return changed;
+    }
 
-            ImGui::Dummy( { nodeWidth, 6 } );
+    auto MaterialGraphEditor::DrawSettings( MaterialDocument &document, GraphNode &node ) -> bool {
+        auto &settings{ node.mSettings };
+        const auto *descriptor{ NodeLibrary::Get().Find( node.mType ) };
+        bool changed{};
+        const eastl::string_view type{ node.mType };
 
-            if ( node.mType == material::MaterialNodeType::eMaterialFeature ) {
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( "Apply overrides" );
-                ImGui::SameLine();
-                changed |= imgui::CheckBox( "##Enabled", node.mBooleanValue );
-                changed |= DrawFeatureParameters( node, owner );
-            }
-            else if ( node.mType == material::MaterialNodeType::eBuiltInMaterial ) {
-                ImGui::TextDisabled( "Material settings" );
-            }
-            else if ( node.mType == material::MaterialNodeType::eInt ) {
-                changed |= ImGui::InputInt( imgui::widget::LocalizedLabel( "material_graph_editor_value", "Value" ).c_str(), &node.mIntegerValue );
-            }
-            else if ( node.mType == material::MaterialNodeType::eBool ) {
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "material_graph_editor_value", "Value" ).c_str(), node.mBooleanValue );
-            }
-            else if ( node.mType >= material::MaterialNodeType::eFloat && node.mType <= material::MaterialNodeType::eColor4 ) {
-                bool openColor{};
-                changed |= EditValue( MKT_LOC( "material_graph_editor_value" ).c_str(), node.mOutputs.front().mType, node.mValue, openColor );
-                if ( openColor ) {
-                    mColorPropertyPath.clear();
-                    mColorNode = node.mID;
-                    mColorPin = material::kInvalidPinID;
-                    mOpenColorPopup = true;
-                }
-            }
+        if ( !descriptor ) {
+            ImGui::TextColored( kErrorColor, "Unknown node type" );
+            return false;
+        }
 
-            if ( node.mType == material::MaterialNodeType::eTexture2D || node.mType == material::MaterialNodeType::eTextureCube ) {
-                if ( EditString( MKT_LOC( "material_graph_editor_image_path" ).c_str(), node.mTexturePath ) ) {
+        // Constants and parameter defaults keep the output's type.
+        if ( descriptor->mCategory == NodeCategory::eConstant || descriptor->mCategory == NodeCategory::eParameter ) {
+            const auto outputType{ descriptor->mOutputs.empty() ? ValueType::eBool : descriptor->mOutputs.front().mType };
+
+            if ( settings.mValue.mType != outputType ) {
+                settings.mValue = IsTexture( outputType ) ? Value::Texture( outputType, {} ) : Value::Float( 0.0f ).Convert( outputType );
+            }
+        }
+
+        if ( descriptor->mCategory == NodeCategory::eParameter ) {
+            changed |= EditString( "Name", settings.mName );
+            changed |= EditString( "Group", settings.mGroup );
+        }
+
+        if ( descriptor->mCategory == NodeCategory::eConstant || descriptor->mCategory == NodeCategory::eParameter ) {
+            const auto label{ descriptor->mCategory == NodeCategory::eParameter ? "Default" : MKT_LOC( "material_graph_editor_value" ).c_str() };
+
+            if ( IsTexture( settings.mValue.mType ) ) {
+                bool editing{};
+
+                if ( EditTexturePath( label, settings.mValue, editing ) ) {
                     mTextures.erase( node.mID );
                     changed = true;
                 }
 
-                const bool editingPath{ ImGui::IsItemActive() };
-                if ( ImGui::BeginDragDropTarget() ) {
-                    if ( const auto* payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                        if ( payload->DataSize > 0 && static_cast<const char*>( payload->Data )[payload->DataSize - 1] == '\0' ) {
-                            node.mTexturePath = static_cast<const char*>( payload->Data );
-                            mTextures.erase( node.mID );
-                            changed = true;
-                        }
-                    }
-                    ImGui::EndDragDropTarget();
-                }
-                if ( ImGui::SmallButton( "Choose image..." ) ) {
-                    const auto path{ filesystem::OpenFileDialog( { { "Texture image", "png,jpg,jpeg,tga,bmp,hdr,exr,ktx,ktx2,dds" } } ) };
-                    if ( !path.IsEmpty() ) {
-                        node.mTexturePath = path.GetC_Str();
-                        mTextures.erase( node.mID );
-                        changed = true;
-                    }
-                }
-                if ( node.mType == material::MaterialNodeType::eTextureCube ) {
-                    ImGui::TextDisabled( "Samples a cubemap using the direction input." );
-                }
-
-                if ( node.mType == material::MaterialNodeType::eTexture2D ) {
-                    DrawTexturePreview( node.mID, "image", filesystem::Path{ node.mTexturePath }, {}, !editingPath );
+                if ( settings.mValue.mType == ValueType::eTexture2D ) {
+                    DrawTexturePreview( node.mID, settings.mValue.mTexture, !editing );
                 }
             }
-            // Measure once per node so every row uses the same label/value
-            // columns. Reserve them even when a connection hides its editor.
-            const auto& style{ ImGui::GetStyle() };
-            const core::f32 iconWidth{ ImGui::GetTextLineHeight() + 4.0f };
-            core::f32 labelWidth{};
-            core::f32 valueWidth{};
-            core::f32 outputWidth{};
+            else {
+                bool openColor{};
+                changed |= EditValue( label, settings.mValue, openColor );
 
-            for ( const auto& pin: node.mInputs ) {
-                labelWidth = eastl::max( labelWidth, ImGui::CalcTextSize( PinLabel( pin ).c_str() ).x );
-
-                if ( !pin.mRequired && pin.mType != material::MaterialValueType::eSettings ) {
-                    valueWidth = eastl::max( valueWidth, ValueWidth( pin.mType ) );
+                if ( openColor ) {
+                    mColorTarget = { node.mID, {} };
+                    mOpenColorPopup = true;
                 }
             }
+        }
+        else if ( type == "Input.UV" ) {
+            int set{ core::as<int>( settings.mOption ) };
 
-            for ( const auto& pin: node.mOutputs ) {
-                outputWidth = eastl::max( outputWidth, ImGui::CalcTextSize( PinLabel( pin ).c_str() ).x + iconWidth + style.ItemSpacing.x );
-            }
-
-            const core::f32 inputX{ ImGui::GetCursorPosX() };
-            const core::f32 valueX{ inputX + iconWidth + style.ItemSpacing.x + labelWidth + style.ItemSpacing.x };
-            const core::f32 inputWidth{ node.mInputs.empty() ? 0.0f : valueX - inputX + valueWidth };
-            ImGui::BeginGroup();
-
-            for ( auto& pin: node.mInputs ) {
-                const bool connected{ eastl::any_of( graph.GetLinks().begin(), graph.GetLinks().end(), [&]( const auto& l ) {
-                    return l.mDestination == pin.mID;
-                } ) };
-                Pin( pin, connected );
-
-                if ( !connected && !pin.mRequired && pin.mType != material::MaterialValueType::eSettings ) {
-                    // SameLine offsets include the current group offset; valueX is
-                    // already window-local. Set it explicitly to avoid movement-dependent widths.
-                    ImGui::SameLine();
-                    ImGui::SetCursorPosX( valueX );
-                    ImGui::PushID( static_cast<core::i32>( pin.mID ) );
-                    ImGui::PushItemWidth( ValueWidth( pin.mType ) );
-                    bool openColor{};
-                    changed |= EditValue( "##Default", pin.mType, pin.mValue, openColor );
-                    if ( openColor ) {
-                        mColorPropertyPath.clear();
-                        mColorNode = node.mID;
-                        mColorPin = pin.mID;
-                        mOpenColorPopup = true;
-                    }
-                    ImGui::PopItemWidth();
-                    ImGui::PopID();
-                }
-            }
-
-            ImGui::EndGroup();
-
-            if ( !node.mInputs.empty() && !node.mOutputs.empty() ) {
-                ImGui::SameLine();
-                ImGui::SetCursorPosX( inputX + inputWidth + ImGui::GetFontSize() * 1.5f );
-            }
-
-            ImGui::BeginGroup();
-            const core::f32 outputX{ ImGui::GetCursorPosX() };
-
-            for ( const auto& pin: node.mOutputs ) {
-                const core::f32 width{ ImGui::CalcTextSize( PinLabel( pin ).c_str() ).x + iconWidth + style.ItemSpacing.x };
-                ImGui::SetCursorPosX( outputX + outputWidth - width );
-                const bool connected{ eastl::any_of( graph.GetLinks().begin(), graph.GetLinks().end(), [&]( const auto& l ) {
-                    return l.mSource == pin.mID;
-                } ) };
-                Pin( pin, connected );
-            }
-
-            ImGui::EndGroup();
-            ImGui::PopItemWidth();
-            ImGui::PopID();
-            ed::EndNode();
-            imgui::DrawBlueprintHeader( id, headerStart, hasError ? ImVec4{ .55f, .18f, .18f, 1 } : HeaderColor( node.mType ) );
-            ed::PopStyleVar( 3 );
-            ed::PopStyleColor( 2 );
-            const auto position{ ed::GetNodePosition( id ) };
-
-            if ( !mRestoreLayout && ( node.mPosition.x != position.x || node.mPosition.y != position.y ) ) {
+            if ( ImGui::Combo( "Set", &set, "UV0\0UV1\0" ) ) {
+                settings.mOption = core::as<core::u32>( set );
                 changed = true;
             }
+        }
+        else if ( type == "Vector.Swizzle" ) {
+            if ( settings.mName.empty() ) {
+                settings.mName = "xyz";
+            }
 
-            node.mPosition = { position.x, position.y };
+            changed |= EditString( "Mask", settings.mName );
+        }
+        else if ( type == "Vector.Transform" ) {
+            constexpr core::u32 kFromShift{ 8 };
+            constexpr core::u32 kSpaceMask{ 0xFF };
+            int from{ core::as<int>( settings.mOption >> kFromShift ) };
+            int to{ core::as<int>( settings.mOption & kSpaceMask ) };
+
+            changed |= ImGui::Combo( "From", &from, "Tangent\0World\0View\0" );
+            changed |= ImGui::Combo( "To", &to, "Tangent\0World\0View\0" );
+            settings.mOption = ( core::as<core::u32>( from ) << kFromShift ) | core::as<core::u32>( to );
+        }
+        else if ( type == "Procedural.ColorRamp" ) {
+            changed |= EditColorRamp( settings.mRamp );
+        }
+        else if ( type == kStaticSwitchNode ) {
+            changed |= EditString( "Name", settings.mName );
+            settings.mValue.mType = ValueType::eBool;
+            changed |= imgui::CheckBox( "Enabled", settings.mValue.mBoolean );
+        }
+        else if ( type == kCollectionScalarNode || type == kCollectionVectorNode ) {
+            changed |= EditCollectionEntry( settings, type == kCollectionScalarNode ? ValueType::eFloat : ValueType::eFloat4 );
+        }
+        else if ( type == kFunctionCallNode ) {
+            eastl::string path{ settings.mName };
+            const bool edited{ EditString( "Function", path ) };
+
+            if ( ImGui::SmallButton( "Choose function..." ) ) {
+                if ( const auto chosen{ filesystem::OpenFileDialog( { { "Material function", "mfunc" } } ) }; !chosen.IsEmpty() ) {
+                    path = chosen.GetC_Str();
+                }
+            }
+
+            ImGui::SameLine();
+            const bool refresh{ ImGui::SmallButton( "Refresh" ) };
+
+            // The call takes its pins from the function's interface.
+            if ( edited || refresh || path != settings.mName ) {
+                const auto *function{ MaterialGraphState::ResolveFunction( path ) };
+                document.SetCall( node.mID, path, function ? function->GetInterface() : MaterialInterface{} );
+                changed = true;
+            }
         }
 
-        for ( const auto& link: graph.GetLinks() ) {
-            const auto* source{ graph.FindPin( link.mSource ) };
-            ed::Link( link.mID * 8 + 3, link.mSource * 8 + 2, link.mDestination * 8 + 2,
-                source ? PinColor( source->mType ) : ImVec4{ 1, 1, 1, 1 }, 2.0f );
+        return changed;
+    }
+
+    auto MaterialGraphEditor::DrawInputValue( MaterialDocument &document, GraphNode &node, const PinInfo &pin ) -> bool {
+        auto value{ document.GetInputValue( node, pin ) };
+        bool changed{};
+
+        if ( IsTexture( pin.mType ) ) {
+            bool editing{};
+
+            if ( EditTexturePath( "##Texture", value, editing ) ) {
+                value.mType = pin.mType;
+                mTextures.erase( node.mID );
+                changed = document.SetInputValue( node.mID, pin.mName, value );
+            }
+
+            if ( pin.mType == ValueType::eTexture2D ) {
+                DrawTexturePreview( node.mID, value.mTexture, !editing );
+            }
+
+            return changed;
         }
+
+        bool openColor{};
+
+        if ( EditValue( "##Value", value, openColor ) ) {
+            changed = document.SetInputValue( node.mID, pin.mName, value );
+        }
+
+        if ( openColor ) {
+            mColorTarget = { node.mID, eastl::string{ pin.mName } };
+            mOpenColorPopup = true;
+        }
+
+        return changed;
+    }
+
+    auto MaterialGraphEditor::DrawNode( MaterialDocument &document, GraphNode &node, core::cstr surfaceLabel, const eastl::string *error ) -> bool {
+        const ed::NodeId id{ node.mID * kIdStride + kNodeTag };
+        const auto *descriptor{ NodeLibrary::Get().Find( node.mType ) };
+        const auto category{ descriptor ? descriptor->mCategory : NodeCategory::eUtility };
+        bool changed{};
+
+        if ( mRestoreLayout ) {
+            ed::SetNodePosition( id, { node.mPosition.x, node.mPosition.y } );
+        }
+
+        ed::PushStyleColor( ed::StyleColor_NodeBg, kNodeBackground );
+        ed::PushStyleColor( ed::StyleColor_NodeBorder, error ? kErrorColor : kNodeBorder );
+        ed::PushStyleVar( ed::StyleVar_NodeRounding, 10.0f );
+        ed::PushStyleVar( ed::StyleVar_NodePadding, ImVec4{ 12, 8, 12, 10 } );
+        ed::PushStyleVar( ed::StyleVar_NodeBorderWidth, error ? 2.0f : 1.0f );
+        ed::BeginNode( id );
+        ImGui::PushID( static_cast<core::i32>( node.mID ) );
+        ImGui::PushItemWidth( kNodeWidth );
+        const auto headerStart{ ImGui::GetCursorScreenPos() };
+
+        // Title: the node's own label, else the shading model for the surface, else the type.
+        const eastl::string typeLabel{ descriptor ? descriptor->mLabel : eastl::string_view{ node.mType } };
+        const eastl::string title{ !node.mLabel.empty() ? node.mLabel :
+                                   node.mType == "Shader.Principled" && surfaceLabel ? eastl::string{ surfaceLabel } : typeLabel };
+
+        if ( mRenamingNode == node.mID ) {
+            changed |= EditString( "##Node name", node.mLabel );
+
+            if ( ImGui::IsItemDeactivated() || ImGui::IsKeyPressed( ImGuiKey_Enter ) ) {
+                mRenamingNode = kInvalidNodeID;
+            }
+        }
+        else {
+            ImGui::TextUnformatted( title.c_str() );
+
+            if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mRenamingNode = node.mID;
+            }
+        }
+
+        if ( error && ImGui::IsItemHovered() ) {
+            ImGui::SetTooltip( "%s", error->c_str() );
+        }
+
+        ImGui::Dummy( { kNodeWidth, 6 } );
+        changed |= DrawSettings( document, node );
+
+        if ( error ) {
+            ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + kNodeWidth );
+            ImGui::TextColored( kErrorColor, "%s", error->c_str() );
+            ImGui::PopTextWrapPos();
+        }
+
+        // One label column and one value column for every input row, reserved even when a
+        // link hides the value.
+        const auto inputs{ document.GetInputs( node ) };
+        const auto outputs{ document.GetOutputs( node ) };
+        const auto &style{ ImGui::GetStyle() };
+        const core::f32 iconWidth{ ImGui::GetTextLineHeight() + 4.0f };
+        core::f32 labelWidth{};
+        core::f32 valueWidth{};
+        core::f32 outputWidth{};
+
+        for ( const auto &pin: inputs ) {
+            labelWidth = eastl::max( labelWidth, ImGui::CalcTextSize( pin.mName.data(), pin.mName.data() + pin.mName.size() ).x );
+
+            if ( pin.mType != ValueType::eClosure && !pin.mDefaultInput ) {
+                valueWidth = eastl::max( valueWidth, ValueWidth( pin.mType == ValueType::eNone ? pin.mDefault.mType : pin.mType ) );
+            }
+        }
+
+        for ( const auto &pin: outputs ) {
+            outputWidth = eastl::max( outputWidth, ImGui::CalcTextSize( pin.mName.data(), pin.mName.data() + pin.mName.size() ).x + iconWidth + style.ItemSpacing.x );
+        }
+
+        const core::f32 inputX{ ImGui::GetCursorPosX() };
+        const core::f32 valueX{ inputX + iconWidth + style.ItemSpacing.x + labelWidth + style.ItemSpacing.x };
+        const core::f32 inputWidth{ inputs.empty() ? 0.0f : valueX - inputX + valueWidth };
+
+        ImGui::BeginGroup();
+
+        for ( core::u32 index{}; index < inputs.size(); ++index ) {
+            const auto &pin{ inputs[index] };
+            const bool connected{ document.FindLinkTo( node.mID, pin.mName ) != nullptr };
+            DrawPin( GetPinID( node.mID, index, false ), pin, false, connected );
+
+            // Unlinked pins edit their value; pins defaulting to a built-in input show it.
+            if ( !connected && pin.mType != ValueType::eClosure ) {
+                ImGui::SameLine();
+                ImGui::SetCursorPosX( valueX );
+                ImGui::PushID( static_cast<core::i32>( index ) );
+
+                if ( pin.mDefaultInput ) {
+                    ImGui::TextDisabled( "( default )" );
+                }
+                else {
+                    ImGui::PushItemWidth( ValueWidth( pin.mType == ValueType::eNone ? pin.mDefault.mType : pin.mType ) );
+                    changed |= DrawInputValue( document, node, pin );
+                    ImGui::PopItemWidth();
+                }
+
+                ImGui::PopID();
+            }
+        }
+
+        ImGui::EndGroup();
+
+        if ( !inputs.empty() && !outputs.empty() ) {
+            ImGui::SameLine();
+            ImGui::SetCursorPosX( inputX + inputWidth + ImGui::GetFontSize() * 1.5f );
+        }
+
+        ImGui::BeginGroup();
+        const core::f32 outputX{ ImGui::GetCursorPosX() };
+
+        for ( core::u32 index{}; index < outputs.size(); ++index ) {
+            const auto &pin{ outputs[index] };
+            const core::f32 width{ ImGui::CalcTextSize( pin.mName.data(), pin.mName.data() + pin.mName.size() ).x + iconWidth + style.ItemSpacing.x };
+            const bool connected{ eastl::any_of( document.GetLinks().begin(), document.GetLinks().end(), [&]( const GraphLink &link ) {
+                return link.mFromNode == node.mID && link.mFromPin == pin.mName;
+            } ) };
+
+            ImGui::SetCursorPosX( outputX + outputWidth - width );
+            DrawPin( GetPinID( node.mID, index, true ), pin, true, connected );
+        }
+
+        ImGui::EndGroup();
+        ImGui::PopItemWidth();
+        ImGui::PopID();
+        ed::EndNode();
+        imgui::DrawBlueprintHeader( id, headerStart, error ? kErrorHeader : HeaderColor( category ) );
+        ed::PopStyleVar( 3 );
+        ed::PopStyleColor( 2 );
+
+        const auto position{ ed::GetNodePosition( id ) };
+        const core::float2 stored{ position.x, position.y };
+        changed |= !mRestoreLayout && node.mPosition != stored;
+        node.mPosition = stored;
+
+        return changed;
+    }
+
+    auto MaterialGraphEditor::EditLinks( MaterialDocument &document ) -> bool {
+        bool changed{};
+
+        for ( const auto &link: document.GetLinks() ) {
+            const auto *from{ document.FindNode( link.mFromNode ) };
+            const auto *to{ document.FindNode( link.mToNode ) };
+
+            if ( !from || !to ) {
+                continue;
+            }
+
+            const auto outputs{ document.GetOutputs( *from ) };
+            const auto inputs{ document.GetInputs( *to ) };
+            const auto fromIndex{ FindIndex( outputs, link.mFromPin ) };
+            const auto toIndex{ FindIndex( inputs, link.mToPin ) };
+            const auto type{ fromIndex < outputs.size() ? outputs[fromIndex].mType : ValueType::eNone };
+
+            ed::Link( ( ( link.mToNode << kPinNodeShift ) | toIndex ) * kIdStride + kLinkTag, GetPinID( link.mFromNode, fromIndex, true ),
+                GetPinID( link.mToNode, toIndex, false ), PinColor( type ), kLinkThickness );
+        }
+
+        const auto pinName{ [&document]( const PinAddress &address ) -> eastl::string {
+            const auto *node{ document.FindNode( address.mNode ) };
+            const auto pins{ node ? ( address.mOutput ? document.GetOutputs( *node ) : document.GetInputs( *node ) ) : eastl::vector<PinInfo>{} };
+            return address.mIndex < pins.size() ? eastl::string{ pins[address.mIndex].mName } : eastl::string{};
+        } };
 
         if ( ed::BeginCreate() ) {
             ed::PinId a{};
             ed::PinId b{};
 
             if ( ed::QueryNewLink( &a, &b ) && a && b ) {
-                material::PinID source{ a.Get() / 8 }, destination{ b.Get() / 8 };
+                auto source{ DecodePin( a.Get() ) };
+                auto destination{ DecodePin( b.Get() ) };
 
-                if ( const auto* pin{ graph.FindPin( source ) }; pin && pin->mDirection == material::PinDirection::eInput ) {
+                if ( !source.mOutput ) {
                     eastl::swap( source, destination );
                 }
 
-                if ( graph.CanConnect( source, destination ) ) {
+                // Try the link on a copy: the document validates types and cycles.
+                auto trial{ document };
+                const auto sourcePin{ pinName( source ) };
+                const auto destinationPin{ pinName( destination ) };
+
+                if ( source.mOutput && !destination.mOutput && trial.Connect( source.mNode, sourcePin, destination.mNode, destinationPin ) ) {
                     if ( ed::AcceptNewItem() ) {
-                        graph.Connect( source, destination );
-                        changed = true;
+                        changed |= document.Connect( source.mNode, sourcePin, destination.mNode, destinationPin );
                     }
                 }
                 else {
-                    ed::RejectNewItem( { 1, .2f, .2f, 1 } );
+                    ed::RejectNewItem( kRejectColor );
                 }
             }
+
             ed::PinId origin{};
+
             if ( ed::QueryNewNode( &origin ) && origin && ed::AcceptNewItem() ) {
-                mNodeSearch.Open( origin.Get() / 8, ImGui::GetMousePos() );
+                mNodeSearch.Open( origin.Get(), ImGui::GetMousePos() );
             }
         }
 
@@ -1195,8 +1109,19 @@ namespace mikoto::editor {
 
             while ( ed::QueryDeletedLink( &link ) ) {
                 if ( ed::AcceptDeletedItem() ) {
-                    graph.Disconnect( link.Get() / 8 );
-                    changed = true;
+                    const auto value{ link.Get() / kIdStride };
+                    const auto node{ value >> kPinNodeShift };
+                    const auto *target{ document.FindNode( node ) };
+
+                    if ( target ) {
+                        const auto inputs{ document.GetInputs( *target ) };
+                        const auto index{ value & kPinIndexMask };
+
+                        if ( index < inputs.size() ) {
+                            document.Disconnect( node, inputs[index].mName );
+                            changed = true;
+                        }
+                    }
                 }
             }
 
@@ -1204,28 +1129,255 @@ namespace mikoto::editor {
 
             while ( ed::QueryDeletedNode( &node ) ) {
                 if ( ed::AcceptDeletedItem() ) {
-                    const auto id{ node.Get() / 8 };
-                    graph.RemoveNode( id );
-                    graph.RemoveComment( id );
+                    const auto id{ node.Get() / kIdStride };
+                    document.RemoveNode( id );
+                    document.RemoveFrame( id );
                     mTextures.erase( id );
-                    mFeatures.erase( id );
                     changed = true;
                 }
             }
         }
 
         ed::EndDelete();
+        return changed;
+    }
+
+    auto MaterialGraphEditor::DrawNodeSearch( MaterialDocument &document ) -> bool {
+        if ( !mNodeSearch.Begin( "Material nodes" ) ) {
+            return false;
+        }
+
+        // Like Blender's and Blueprint's wire-drop menus: only nodes with a pin that fits the
+        // dragged one, connected to it when chosen.
+        // https://dev.epicgames.com/documentation/unreal-engine/nodes-in-unreal-engine
+        const auto originID{ mNodeSearch.GetOriginPin() };
+        const auto origin{ originID ? eastl::optional<PinAddress>{ DecodePin( originID ) } : eastl::nullopt };
+        const auto *originNode{ origin ? document.FindNode( origin->mNode ) : nullptr };
+        const auto originPins{ originNode ? ( origin->mOutput ? document.GetOutputs( *originNode ) : document.GetInputs( *originNode ) ) : eastl::vector<PinInfo>{} };
+        const auto *originPin{ origin && origin->mIndex < originPins.size() ? &originPins[origin->mIndex] : nullptr };
+        bool changed{};
+        bool found{};
+
+        for ( const auto &descriptor: NodeLibrary::Get().GetNodes() ) {
+            const bool groupNode{ descriptor.mType == kGroupInputNode || descriptor.mType == kGroupOutputNode };
+
+            if ( changed || ( groupNode && !document.IsFunction() ) ||
+                 ( !document.IsFunction() && !( descriptor.mDomains & DomainBit( document.GetDomain() ) ) ) ) {
+                continue;
+            }
+
+            eastl::optional<core::usize> socket{};
+
+            if ( originPin ) {
+                socket = FindCompatiblePin( origin->mOutput ? descriptor.mInputs : descriptor.mOutputs, originPin->mType );
+
+                if ( !socket ) {
+                    continue;
+                }
+            }
+
+            const auto label{ string::Format( "{} / {}", GetCategoryName( descriptor.mCategory ), descriptor.mLabel ) };
+
+            if ( !mNodeSearch.IsMatch( label.c_str() ) ) {
+                continue;
+            }
+
+            found = true;
+
+            if ( !ImGui::Selectable( label.c_str() ) ) {
+                continue;
+            }
+
+            const auto position{ mNodeSearch.GetPosition() };
+            const auto id{ document.AddNode( descriptor.mType, { position.x, position.y } ) };
+
+            if ( id != kInvalidNodeID ) {
+                ed::SetNodePosition( id * kIdStride + kNodeTag, position );
+
+                if ( originPin && socket ) {
+                    const auto &pins{ origin->mOutput ? descriptor.mInputs : descriptor.mOutputs };
+                    const auto target{ pins[*socket].mName };
+
+                    if ( origin->mOutput ) {
+                        document.Connect( origin->mNode, originPin->mName, id, target );
+                    }
+                    else {
+                        document.Connect( id, target, origin->mNode, originPin->mName );
+                    }
+                }
+
+                changed = true;
+            }
+
+            ImGui::CloseCurrentPopup();
+        }
+
+        if ( !found ) {
+            ImGui::TextDisabled( "No compatible nodes." );
+        }
+
+        mNodeSearch.End();
+        return changed;
+    }
+
+    auto MaterialGraphEditor::DrawColorPopup( MaterialDocument &document ) -> bool {
+        if ( mOpenColorPopup ) {
+            ImGui::OpenPopup( "Material color" );
+            mOpenColorPopup = false;
+        }
+
+        bool changed{};
+
+        if ( !ImGui::BeginPopup( "Material color" ) ) {
+            return false;
+        }
+
+        auto *node{ document.FindNode( mColorTarget.mNode ) };
+
+        if ( !node ) {
+            ImGui::CloseCurrentPopup();
+        }
+        else if ( mColorTarget.mPin.empty() ) {
+            ImGui::SetNextItemWidth( kColorPickerWidth );
+            changed = ImGui::ColorPicker4( "##Color", &node->mSettings.mValue.mNumber.x, ImGuiColorEditFlags_Float );
+        }
+        else {
+            const auto inputs{ document.GetInputs( *node ) };
+            const auto pin{ eastl::find_if( inputs.begin(), inputs.end(), [this]( const PinInfo &info ) { return info.mName == mColorTarget.mPin; } ) };
+
+            if ( pin == inputs.end() ) {
+                ImGui::CloseCurrentPopup();
+            }
+            else {
+                auto value{ document.GetInputValue( *node, *pin ) };
+                ImGui::SetNextItemWidth( kColorPickerWidth );
+
+                if ( ImGui::ColorPicker4( "##Color", &value.mNumber.x, ImGuiColorEditFlags_Float ) ) {
+                    changed = document.SetInputValue( node->mID, pin->mName, value );
+                }
+            }
+        }
+
+        ImGui::EndPopup();
+        return changed;
+    }
+
+    auto MaterialGraphEditor::DrawTexturePreview( NodeID node, const filesystem::Path &path, bool committed ) -> void {
+        if ( path.IsEmpty() ) {
+            mTextures.erase( node );
+            return;
+        }
+
+        auto &preview{ mTextures[node] };
+
+        if ( !( preview.mPath == path ) ) {
+            preview = TexturePreview{ .mPath = path };
+        }
+
+        // A watcher can retire the registry entry while the path stays the same.
+        if ( preview.mRequest && preview.mRequest.GetState() == asset::AssetState::eUnloaded ) {
+            preview.mRequest = {};
+            preview.mError.clear();
+        }
+
+        if ( committed && !preview.mRequest && preview.mError.empty() ) {
+            try {
+                std::error_code error{};
+
+                if ( !std::filesystem::is_regular_file( path.GetPathTyped<std::filesystem::path>(), error ) ) {
+                    preview.mError = MKT_LOC( "material_graph_editor_select_an_existing_image_file" ).c_str();
+                }
+                else {
+                    preview.mRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>(
+                        asset::TextureLoadDescription{ .mPath = path, .mPriority = asset::LoadPriority::eBackground } );
+                }
+            }
+            catch ( const std::exception &error ) {
+                preview.mError = error.what();
+            }
+        }
+
+        const float start{ ImGui::GetCursorPosY() };
+        const auto asset{ preview.mRequest.GetIfReady() };
+        const auto resident{ asset ? asset->GetResource() : renderer::rhi::TextureHandle{} };
+
+        if ( resident && resident->GetDimension() == renderer::rhi::TextureDimension::eTexture2D ) {
+            const float ratio{ core::as<float>( resident->GetWidth() ) / glm::max( 1u, resident->GetHeight() ) };
+            const ImVec2 size{ ratio >= 1.0f ? kPreviewExtent : kPreviewExtent * ratio, ratio >= 1.0f ? kPreviewExtent / ratio : kPreviewExtent };
+            ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( resident ), size );
+        }
+        else {
+            if ( preview.mError.empty() ) {
+                preview.mError = preview.mRequest.GetError();
+            }
+
+            ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + ImGui::CalcItemWidth() );
+
+            if ( resident ) {
+                ImGui::TextDisabled( "Preview requires a 2D image." );
+            }
+            else if ( !committed ) {
+                ImGui::TextDisabled( "Finish editing the image path to load its preview." );
+            }
+            else if ( preview.mError.empty() ) {
+                ImGui::TextDisabled( MKT_LOC( "material_graph_editor_loading_image" ).c_str() );
+            }
+            else {
+                ImGui::TextColored( kErrorColor, "%s", MKT_LOC( "material_graph_editor_image_unavailable" ).c_str() );
+                ImGui::TextWrapped( "%s", preview.mError.c_str() );
+            }
+
+            ImGui::PopTextWrapPos();
+
+            if ( !preview.mError.empty() && ImGui::SmallButton( imgui::widget::LocalizedLabel( "material_graph_editor_retry_image", "Retry image" ).c_str() ) ) {
+                preview.mRequest = {};
+                preview.mError.clear();
+            }
+        }
+
+        // Reserve the space while loading, so a finished thumbnail does not grow the node
+        // over its neighbours.
+        if ( const float used{ ImGui::GetCursorPosY() - start }; used < kPreviewExtent ) {
+            ImGui::Dummy( { kPreviewExtent, kPreviewExtent - used } );
+        }
+    }
+
+    auto MaterialGraphEditor::Render( MaterialGraphState &graph, core::cstr surfaceLabel ) -> bool {
+        auto &document{ graph.EditDocument() };
+        imgui::NodeEditorScope scope{ mContext };
+        const auto previousStyle{ ed::GetStyle() };
+        imgui::ApplyBlueprintStyle();
+        bool changed{};
+
+        ImGui::TextDisabled( "Drag a pin into empty space to add a compatible node. Right-click for all nodes." );
+        ed::Begin( "Material authoring" );
+
+        changed |= DrawFrames( document );
+
+        // Errors of the last compile, shown on their nodes.
+        eastl::unordered_map<NodeID, eastl::string> errors{};
+
+        for ( const auto &diagnostic: graph.GetDiagnostics() ) {
+            auto &message{ errors[diagnostic.mNode] };
+            message += message.empty() ? "" : "\n";
+            message += diagnostic.mMessage;
+        }
+
+        for ( auto &node: document.GetNodes() ) {
+            const auto error{ errors.find( node.mID ) };
+            changed |= DrawNode( document, node, surfaceLabel, error != errors.end() ? &error->second : nullptr );
+        }
+
+        changed |= EditLinks( document );
+
         if ( ed::ShowBackgroundContextMenu() ) {
             mNodeSearch.Open( 0, ImGui::GetMousePos() );
         }
-        ed::End();
-        if ( arrangeFeatures ) {
-            ArrangeFeatureNodes( graph );
-            changed = true;
-        }
-        changed |= DrawNodeSearch( graph );
-        changed |= DrawColorPopup( graph );
 
+        ed::End();
+
+        changed |= DrawNodeSearch( document );
+        changed |= DrawColorPopup( document );
         ed::GetStyle() = previousStyle;
 
         if ( mRestoreLayout ) {

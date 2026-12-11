@@ -47,10 +47,9 @@ DenoiserRayData GetDenoiserRayData() {
     return LoadBufferValue<DenoiserRayData>( Parameters.mDenoiser, 0 );
 }
 
-// An unrelated sky cloud does not invalidate the guide for a nearby solid.
-// Reject only the camera-to-surface segment that actually enters a medium.
-// Check whether a nonempty volume intersects the primary ray before its first surface. Opaque
-// NRD surface guides cannot describe this volumetric segment.
+// True when a nonempty volume overlaps the camera-to-surface segment, where opaque NRD
+// surface guides cannot describe the result. Only that segment counts: an unrelated
+// sky cloud does not invalidate the guide of a nearby solid.
 bool DoesPrimaryRayIntersectMedium( float3 origin, float3 direction, float maximum ) {
     uint count = VolumeCount( Parameters.mVolumes );
     for ( uint index = 0; index < count; ++index ) {
@@ -100,11 +99,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
     // Unsupported pixels keep their depth out of NRD's denoising range.
     if ( hasPrimarySurface ) {
         RayImages[nrd.mImages0.z][pixel] = NRD_FrontEnd_PackNormalAndRoughness( s.mNormal, s.mRoughness, 0 );
-        uint3 indices = LoadTriangleIndices( hit.mTriangle );
-        float3 bary = float3( 1 - hit.mBarycentrics.x - hit.mBarycentrics.y, hit.mBarycentrics );
-        float3 previousPosition = LoadBufferValue<float4>( nrd.mPreviousPositions, indices.x * sizeof( float4 ) ).xyz * bary.x +
-            LoadBufferValue<float4>( nrd.mPreviousPositions, indices.y * sizeof( float4 ) ).xyz * bary.y +
-            LoadBufferValue<float4>( nrd.mPreviousPositions, indices.z * sizeof( float4 ) ).xyz * bary.z;
+        float3 previousPosition = GetPreviousHitPosition( nrd.mPreviousPositions, hit.mInstance, hit.mTriangle, hit.mBarycentrics );
         RayImages[nrd.mImages1.x][pixel] = float4( previousPosition - s.mPosition, 0 );
     }
 

@@ -71,30 +71,55 @@ float VisibilityDepthWeight( float center, float neighbor ) {
     return exp( -abs( center - neighbor ) / max( 0.01, center * 0.005 ) );
 }
 
+// Normal offset in shadow-map texels, scaled by how far the surface turns from the light:
+// the lookup moves off the receiver, so curved and grazing surfaces cannot shadow
+// themselves between texel centers ( "normal offset shadows", Holbert, GDC 2011 ).
+static const float kShadowNormalOffsetTexels = 1.5;
+
+// 3x3 percentage-closer filtering: each tap compares on the receiver's plane at its own texel.
 float VisibilityCascade( ShadowMetadata record, uint face, float3 world, float3 normal ) {
-    float4x4 matrix = buffers[parameters.mRecords].LoadByteOffset<float4x4>(
-        parameters.mRecord * sizeof( ShadowRecord ) + face * sizeof( float4x4 ) );
-    float4 projected = mul( matrix, float4( world, 1 ) );
+    float4x4 matrix = buffers[parameters.mRecords].LoadByteOffset<float4x4>( parameters.mRecord * sizeof( ShadowRecord ) + face * sizeof( float4x4 ) );
+
+    Texture2D<float4> shadow = textures[NonUniformResourceIndex( record.TextureID( face ) )];
+    
+    uint width;
+    uint height;
+    shadow.GetDimensions( width, height );
+    
+    int2 size = int2( width, height );
+
+    // Cascades are orthographic: one texel spans 2 / ( |row 0| * width ) world units.
+    float texelWorld = 2.0 / ( length( matrix[0].xyz ) * float( width ) );
+    float slope = saturate( 1.0 - abs( dot( normal, parameters.mToLight ) ) );
+    float3 lookup = world + normal * ( texelWorld * kShadowNormalOffsetTexels * slope );
+
+    float4 projected = mul( matrix, float4( lookup, 1 ) );
     float3 ndc = projected.xyz / projected.w;
     float2 uv = ndc.xy * float2( 0.5, -0.5 ) + 0.5;
     if ( any( uv < 0 ) || any( uv >= 1 ) || ndc.z < 0 || ndc.z > 1 ) {
         return 1.0;
     }
 
-    Texture2D<float4> shadow = textures[NonUniformResourceIndex( record.TextureID( face ) )];
-    uint width;
-    uint height;
-    shadow.GetDimensions( width, height );
-    int2 texel = clamp( int2( uv * float2( width, height ) ), int2( 0 ), int2( width, height ) - 1 );
-    float2 texelUV = ( float2( texel ) + 0.5 ) / float2( width, height );
-    float receiver = DirectionalShadowReceiverDepth( matrix, texelUV, ndc, normal );
-    if ( receiver < 0 ) {
-        return 1.0;
+    float bias = record.mBias.x + record.mBias.y * slope;
+    bias *= length( matrix[2].xyz );
+
+    int2 center = clamp( int2( uv * float2( size ) ), int2( 0 ), size - 1 );
+    float lit = 0.0;
+    float taps = 0.0;
+
+    for ( int y = -kShadowPcfRadius; y <= kShadowPcfRadius; ++y ) {
+        for ( int x = -kShadowPcfRadius; x <= kShadowPcfRadius; ++x ) {
+            int2 texel = clamp( center + int2( x, y ), int2( 0 ), size - 1 );
+            float2 texelUV = ( float2( texel ) + 0.5 ) / float2( size );
+            float receiver = DirectionalShadowReceiverDepth( matrix, texelUV, ndc, normal );
+
+            // A plane parallel to the light rays has no receiver depth: count the tap as lit.
+            lit += receiver < 0 || receiver - bias <= shadow.Load( int3( texel, 0 ) ).r ? 1.0 : 0.0;
+            taps += 1.0;
+        }
     }
 
-    float bias = record.mBias.x + record.mBias.y * ( 1.0 - saturate( abs( dot( normal, parameters.mToLight ) ) ) );
-    bias *= length( matrix[2].xyz );
-    return receiver - bias <= shadow.Load( int3( texel, 0 ) ).r ? 1.0 : 0.0;
+    return lit / taps;
 }
 
 float EvaluateVisibility( int2 pixel, uint2 size, CameraInfo camera ) {
@@ -115,6 +140,11 @@ float EvaluateVisibility( int2 pixel, uint2 size, CameraInfo camera ) {
     float3 dy = dot( up, up ) > 1e-12 && ( dot( down, down ) <= 1e-12 || dot( up, up ) < dot( down, down ) ) ? up : down;
     float3 normal = cross( dx, dy );
     normal *= rsqrt( max( dot( normal, normal ), 1e-12 ) );
+
+    // The normal offset must push toward the visible side of the surface.
+    if ( dot( normal, camera.mViewPosition.xyz - world ) < 0 ) {
+        normal = -normal;
+    }
 
     uint cascade = 0;
     while ( cascade + 1 < record.mFaceCount && depth > record.mCascadeSplits[cascade] ) {

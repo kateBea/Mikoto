@@ -76,6 +76,8 @@ namespace mikoto::physics {
                 state.mPosition = position;
                 state.mRotation = rotation;
                 state.mPreviousPose = state.mSimulatedPose = BodyPose{ position, rotation };
+                state.mSceneRevision = transform.GetWorldRevision();
+                state.mScenePosition = position;
 
                 try {
                     if ( component.GetRadius() <= 0 || component.GetHalfHeight() <= 0 || component.GetMaxSlopeAngle() < 0 || component.GetMaxSlopeAngle() >= .5f * JPH::JPH_PI || component.GetMaxStepHeight() < 0 || component.GetMaxStrength() < 0 || component.GetGravityFactor() < 0 ) {
@@ -127,22 +129,66 @@ namespace mikoto::physics {
 
             auto &state{ it->second };
 
-            if ( glm::length2( state.mPosition - position ) > .000001f || glm::abs( glm::dot( state.mRotation, rotation ) ) < .99999f ) {
-                if ( state.mRigid ) {
-                    state.mRigid->SetPositionAndRotation( GetFloat3F( position ), GetQuatF( rotation ) );
-                }
-
-                if ( state.mVirtual ) {
-                    state.mVirtual->SetPosition( GetFloat3F( position ) );
-                    state.mVirtual->SetRotation( GetQuatF( rotation ) );
-                }
-
-                state.mPosition = position;
-                state.mRotation = rotation;
-
-                // A moved character restarts from its new pose instead of blending from the old one.
-                state.mPreviousPose = state.mSimulatedPose = BodyPose{ position, rotation };
+            if ( transform.GetWorldRevision() != state.mSceneRevision ) {
+                ApplyCharacterSceneEdit( state, position, rotation );
+                state.mSceneRevision = transform.GetWorldRevision();
+                state.mScenePosition = position;
             }
+        }
+    }
+
+    // Physics owns a character's pose; an edit made by anything else is applied by kind.
+    // A new position is a teleport: the character restarts there with no blend. A new
+    // rotation alone turns it in place and keeps the simulated position. The scene holds
+    // the blended pose, which trails the simulation, so treating a scripted turn as a
+    // teleport dropped the last step every frame and left a turning character in place.
+    auto PhysicsWorld::ApplyCharacterSceneEdit( CharacterState &state, const core::float3 &position, const core::quat &rotation ) -> void {
+        const auto joltRotation{ GetQuatF( rotation ) };
+
+        if ( position != state.mScenePosition ) {
+            if ( state.mRigid ) {
+                state.mRigid->SetPositionAndRotation( GetFloat3F( position ), joltRotation );
+            }
+
+            if ( state.mVirtual ) {
+                state.mVirtual->SetPosition( GetFloat3F( position ) );
+                state.mVirtual->SetRotation( joltRotation );
+            }
+
+            state.mPosition = position;
+            state.mRotation = rotation;
+            state.mPreviousPose = state.mSimulatedPose = BodyPose{ position, rotation };
+            return;
+        }
+
+        if ( state.mRigid ) {
+            state.mRigid->SetRotation( joltRotation );
+        }
+
+        if ( state.mVirtual ) {
+            state.mVirtual->SetRotation( joltRotation );
+        }
+
+        state.mRotation = rotation;
+        state.mPreviousPose.mRotation = rotation;
+        state.mSimulatedPose.mRotation = rotation;
+    }
+
+    // After Present writes character poses and the scene recomputes world transforms:
+    // remember what physics left, so only later edits by others count as edits.
+    auto PhysicsWorld::RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void {
+        auto &registry{ mScene->GetRegistry() };
+
+        for ( const auto entity: entities ) {
+            const auto found{ mCharacters.find( entity ) };
+
+            if ( found == mCharacters.end() ) {
+                continue;
+            }
+
+            const auto &transform{ registry.get<scene::TransformComponent>( entity ) };
+            found->second.mSceneRevision = transform.GetWorldRevision();
+            found->second.mScenePosition = core::float3{ transform.GetWorldTransform()[3] };
         }
     }
 
@@ -151,6 +197,10 @@ namespace mikoto::physics {
 
         for ( auto &[entity, state]: mCharacters ) {
             auto &component{ registry.get<scene::CharacterControllerComponent>( entity ) };
+
+            // A jump is applied by the first step after the request, or dropped if that step
+            // finds the character off the ground.
+            const auto jump{ component.ConsumeJump() };
 
             if ( state.mVirtual ) {
                 // CharacterVirtualTest::HandleInput: inherit ground motion before jump and gravity.
@@ -163,10 +213,10 @@ namespace mikoto::physics {
 
                 if ( character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround && ( vertical - ground ).Dot( up ) < .1f ) {
                     velocity = ground;
-                    velocity += up * glm::max( 0.0f, component.mJumpSpeed );
+                    velocity += up * jump;
                 }
 
-                const auto desired{ GetFloat3F( component.mDesiredVelocity ) };
+                const auto desired{ GetFloat3F( component.GetMoveVelocity() ) };
                 velocity += desired - up * desired.Dot( up ) + mSimulationInfo->mPhysicsSystem.GetGravity() * component.GetGravityFactor() * dt;
                 character.SetLinearVelocity( velocity );
                 JPH::CharacterVirtual::ExtendedUpdateSettings settings{};
@@ -201,7 +251,7 @@ namespace mikoto::physics {
             else if ( state.mRigid ) {
                 // CharacterTest::HandleInput: project motion away from unwalkable surfaces.
                 auto &character{ *state.mRigid };
-                auto desired{ GetFloat3F( component.mDesiredVelocity ) };
+                auto desired{ GetFloat3F( component.GetMoveVelocity() ) };
                 desired.SetY( 0 );
 
                 if ( character.GetGroundState() == JPH::CharacterBase::EGroundState::OnSteepGround || character.GetGroundState() == JPH::CharacterBase::EGroundState::NotSupported ) {
@@ -218,13 +268,11 @@ namespace mikoto::physics {
                 auto velocity{ .75f * character.GetLinearVelocity() + .25f * desired };
 
                 if ( character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround ) {
-                    velocity += JPH::Vec3::sAxisY() * glm::max( 0.0f, component.mJumpSpeed );
+                    velocity += JPH::Vec3::sAxisY() * jump;
                 }
 
                 character.SetLinearVelocity( velocity );
             }
-
-            component.mJumpSpeed = 0;
         }
     }
 
@@ -250,7 +298,7 @@ namespace mikoto::physics {
 
             state.mPreviousPose = state.mSimulatedPose;
             state.mSimulatedPose = pose;
-            mScene->GetRegistry().get<scene::CharacterControllerComponent>( entity ).mGrounded = character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+            mScene->GetRegistry().get<scene::CharacterControllerComponent>( entity ).SetGrounded( character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround );
         }
     }
 }// namespace mikoto::physics

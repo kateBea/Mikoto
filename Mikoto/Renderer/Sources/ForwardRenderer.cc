@@ -143,8 +143,8 @@ namespace mikoto::renderer {
             .mPathTracing = rayTracing.mPathTracingEnabled,
             .mOcclusionCulling = settings.mOcclusionCullingEnabled,
             .mVisibilityBuffer = settings.mVisibilityBufferEnabled,
-            .mGtao = settings.mGtao.mEnabled,
-            .mGtaoDenoisePasses = settings.mGtao.mDenoisePasses,
+            .mAmbientOcclusion = settings.mAmbientOcclusion.mMethod,
+            .mGtaoDenoisePasses = settings.mAmbientOcclusion.mGtao.mDenoisePasses,
             .mScreenSpaceReflections = settings.mScreenSpaceReflections.mEnabled,
             .mScreenSpaceReflectionsHalfResolution = settings.mScreenSpaceReflections.mHalfResolution,
             .mCloudsHalfResolution = settings.mClouds.mHalfResolution,
@@ -191,7 +191,9 @@ namespace mikoto::renderer {
 
         // Path tracing keeps the forward guide passes; the visibility buffer is a raster optimization.
         state->mRenderPrepass.SetVisibilityBufferEnabled( key.mVisibilityBuffer && !key.mPathTracing );
-        state->mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
+        state->mPostEffectsPasses.SetGtaoSettings( mSettings.mAmbientOcclusion.mGtao );
+        state->mPostEffectsPasses.SetCortaoSettings( mSettings.mAmbientOcclusion.mCortao );
+        state->mPostEffectsPasses.SetSsaoSettings( mSettings.mAmbientOcclusion.mSsao );
 
         const auto denoiser{ GetFrameDenoiserSettings() };
         state->mDenoiserModule.SetSettings( denoiser );
@@ -629,9 +631,12 @@ namespace mikoto::renderer {
         state.mDisplayEffectsModule.SetDepthOfFieldQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
         state.mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
         state.mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
-        state.mPostEffectsPasses.SetGtaoSettings( mSettings.mGtao );
-        state.mGeometryShading.SetEnableSsao( mSettings.mSsaoEnabled || mSettings.mGtao.mEnabled );
-        state.mGeometryShading.SetSsaoIntensity( mSettings.mGtao.mEnabled ? mSettings.mGtao.mIntensity : mSettings.mSsaoIntensity );
+        const auto &occlusion{ mSettings.mAmbientOcclusion };
+        state.mPostEffectsPasses.SetGtaoSettings( occlusion.mGtao );
+        state.mPostEffectsPasses.SetCortaoSettings( occlusion.mCortao );
+        state.mPostEffectsPasses.SetSsaoSettings( occlusion.mSsao );
+        state.mGeometryShading.SetEnableSsao( occlusion.mMethod != AmbientOcclusionMethod::eNone );
+        state.mGeometryShading.SetSsaoIntensity( occlusion.GetIntensity() );
 
         state.mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mInputs.mCullingDebugCamera : nullptr );
         state.mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );

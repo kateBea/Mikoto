@@ -26,7 +26,6 @@ namespace mikoto::renderer {
         static constexpr core::u32 kMaxStepsPerSlice{ 8 };
         static constexpr core::u32 kMaxDenoisePasses{ 3 };
 
-        bool mEnabled{};
         core::u32 mSlices{ 3 };
         core::u32 mStepsPerSlice{ 3 };
         core::u32 mDenoisePasses{ 1 };

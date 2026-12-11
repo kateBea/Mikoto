@@ -87,7 +87,7 @@ namespace mikoto::editor {
                         .Build();
 
         EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
-            settings.mSsaoEnabled = false;
+            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
             settings.mView.mInfiniteGrid = true;
         } );
 

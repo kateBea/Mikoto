@@ -419,6 +419,14 @@ namespace mikoto::renderer {
         }
     }
 
+    auto PostEffectsPass::SetCortaoSettings( const CortaoSettings &settings ) -> void {
+        mCortaoSettings = settings;
+    }
+
+    auto PostEffectsPass::SetSsaoSettings( const SsaoSettings &settings ) -> void {
+        mSsaoSettings = settings;
+    }
+
     auto PostEffectsPass::SetGtaoSettings( const GtaoSettings &settings ) -> void {
         mGtaoSettings = settings;
     }
@@ -430,6 +438,30 @@ namespace mikoto::renderer {
     static constexpr core::uint3 kCortaoOccluderTableSize{ 24, 24, 16 };
     static constexpr core::usize kCortaoOccluderTableBytes{ 24 * 24 * 16 * sizeof( core::u16 ) };
     static constexpr core::usize kCortaoBentNormalTableBytes{ ( 1u << 16 ) * 2 };
+
+    // Mirrors CortaoSettings in base/Cortao_Helpers.slang: the shader's copy of the user settings.
+    struct CortaoShaderSettings {
+        core::f32 mMaxScreenRadius{};
+        core::f32 mMipBias{};
+        core::f32 mMaxSlopeCompensation{};
+        core::f32 mBackfaceThreshold{};
+        core::f32 mBackfaceBoost{};
+        core::f32 mFilterDepthSensitivity{};
+        core::f32 mFilterNormalSensitivity{};
+        core::u32 mRandomSeed{};// Constant: Mikoto has no temporal AO accumulation yet.
+    };
+
+    MKT_NODISCARD static auto ToShaderSettings( const CortaoSettings &settings ) -> CortaoShaderSettings {
+        return CortaoShaderSettings{
+            .mMaxScreenRadius = settings.mMaxScreenRadius,
+            .mMipBias = settings.mMipBias,
+            .mMaxSlopeCompensation = settings.mMaxSlopeCompensation,
+            .mBackfaceThreshold = settings.mBackfaceThreshold,
+            .mBackfaceBoost = settings.mBackfaceBoost,
+            .mFilterDepthSensitivity = settings.mFilterDepthSensitivity,
+            .mFilterNormalSensitivity = settings.mFilterNormalSensitivity,
+        };
+    }
 
     static auto ReadCortaoTable( const eastl::string_view path, const core::usize bytes ) -> eastl::vector<core::ubyte> {
         std::ifstream file{ std::string{ path.data(), path.size() }, std::ios::binary };
@@ -558,7 +590,7 @@ namespace mikoto::renderer {
                     .mPositions = ctx.GetSRV( prepass.mGBufferPositionTarget ),
                     .mNormals = ctx.GetSRV( prepass.mGBufferNormalTarget ),
                     .mMipCount = kCortaoMipCount,
-                    .mRandomSeed = mCortaoSettings.mRandomSeed,
+                    .mRandomSeed = ToShaderSettings( mCortaoSettings ).mRandomSeed,
                 };
 
                 for ( core::u32 level{}; level < kCortaoMipCount; ++level ) {
@@ -596,7 +628,7 @@ namespace mikoto::renderer {
                     core::u32 mOutput{};
                     core::u32 mMipCount{};
                     eastl::array<core::u32, kCortaoMaxMips> mPacked{};
-                    CortaoSettings mSettings{};
+                    CortaoShaderSettings mSettings{};
                 } parameters{
                     .mCamera = ctx.GetAddress( camera ),
                     .mBentNormalTable = ctx.GetAddress( info.mCortaoBentNormalTable ),
@@ -605,7 +637,7 @@ namespace mikoto::renderer {
                     .mOccluderTable = ctx.GetSRV( info.mCortaoOccluderTable ),
                     .mOutput = ctx.GetUAV( occlusion ),
                     .mMipCount = kCortaoMipCount,
-                    .mSettings = mCortaoSettings,
+                    .mSettings = ToShaderSettings( mCortaoSettings ),
                 };
 
                 for ( core::u32 level{}; level < kCortaoMipCount; ++level ) {
@@ -648,6 +680,104 @@ namespace mikoto::renderer {
                 ctx.Bind( filterPipeline );
                 ctx.SetParameters( parameters );
                 ctx.Dispatch( count.x + 1, count.y + 1, 1 );
+            } ) );
+    }
+
+    auto PostEffectsPass::RegisterSsao( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        // Hemisphere-kernel SSAO ( SSAO_Comp.slang ), then a depth-aware blur
+        // ( SSAOBlur_Comp.slang ). Only the blurred visibility outlives the frame.
+        auto &info{ graph.GetOrCreate<PostProcessModuleInfo>() };
+        const auto dimensions{ rhi::InferDimensions( mResolution ) };
+        const core::uint2 size{ dimensions.first, dimensions.second };
+
+        const auto image{ [&]( eastl::string_view name, bool persistent ) {
+            const auto description{ FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( size.x )
+                .SetHeight( size.y )
+                .SetFormat( rhi::Format::eR32_FLOAT )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) };
+
+            return persistent ? graph.Create( description ) : graph.CreateTransient( description );
+        } };
+
+        const auto pipeline{ [&graph]( eastl::string_view name, eastl::string_view shader ) {
+            return graph.Create( FGPipelineDescription{}
+                .SetName( name )
+                .SetPipelineType( rhi::PipelineType::eCompute )
+                .PushShader( shader, FGStageType::eCompute ) );
+        } };
+
+        const auto occlusion{ image( "Ssao_Occlusion", false ) };
+        const auto output{ image( "Ssao_Output", true ) };
+        info.mScreenSpaceAoTarget = output;
+        info.mScreenSpaceAoHasBentNormals = false;
+
+        const auto occlusionPipeline{ pipeline( "Ssao_Occlusion", "SSAO_Comp.slang" ) };
+        const auto blurPipeline{ pipeline( "Ssao_Blur", "SSAOBlur_Comp.slang" ) };
+        const core::uint2 groups{ ( size.x + kSsaoGroupSize - 1 ) / kSsaoGroupSize, ( size.y + kSsaoGroupSize - 1 ) / kSsaoGroupSize };
+        const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+
+        graph.AddTask( FGTask::Compute( "Ssao_Occlusion" )
+            .Reads( prepass.mGBufferPositionTarget )
+            .Reads( prepass.mGBufferNormalTarget )
+            .Reads( camera )
+            .Writes( occlusion )
+            .Executes( [this, occlusion, camera, occlusionPipeline, size, groups]( ComputeContext &ctx, core::Blackboard &b ) {
+                const auto &prepass{ b.Get<PrepassModuleInfo>() };
+
+                struct Parameters {
+                    SPointer mCamera{};
+                    core::uint2 mResolution{};
+                    core::u32 mPositions{};
+                    core::u32 mNormals{};
+                    core::u32 mOutput{};
+                    core::u32 mSampleCount{};
+                    core::f32 mRadius{};
+                    core::f32 mBias{};
+                } parameters{
+                    .mCamera = ctx.GetAddress( camera ),
+                    .mResolution = size,
+                    .mPositions = ctx.GetSRV( prepass.mGBufferPositionTarget ),
+                    .mNormals = ctx.GetSRV( prepass.mGBufferNormalTarget ),
+                    .mOutput = ctx.GetUAV( occlusion ),
+                    .mSampleCount = mSsaoSettings.mSamples,
+                    .mRadius = mSsaoSettings.mRadius,
+                    .mBias = mSsaoSettings.mBias,
+                };
+
+                ctx.Bind( occlusionPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( groups.x, groups.y, 1 );
+            } ) );
+
+        graph.AddTask( FGTask::Compute( "Ssao_Blur" )
+            .Reads( prepass.mGBufferPositionTarget )
+            .Reads( occlusion )
+            .Writes( output )
+            .Executes( [this, occlusion, output, blurPipeline, size, groups]( ComputeContext &ctx, core::Blackboard &b ) {
+                struct Parameters {
+                    core::uint2 mResolution{};
+                    core::u32 mPositions{};
+                    core::u32 mSource{};
+                    core::u32 mOutput{};
+                    core::i32 mRadius{};
+                    core::f32 mDepthSigma{};
+                } parameters{
+                    .mResolution = size,
+                    .mPositions = ctx.GetSRV( b.Get<PrepassModuleInfo>().mGBufferPositionTarget ),
+                    .mSource = ctx.GetSRV( occlusion ),
+                    .mOutput = ctx.GetUAV( output ),
+                    .mRadius = core::as<core::i32>( mSsaoSettings.mBlurRadius ),
+                    .mDepthSigma = mSsaoSettings.mBlurDepthSigma,
+                };
+
+                ctx.Bind( blurPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( groups.x, groups.y, 1 );
             } ) );
     }
 

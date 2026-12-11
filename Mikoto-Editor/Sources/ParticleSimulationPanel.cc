@@ -121,7 +121,7 @@ namespace mikoto::editor {
                 .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
                 .Build() };
         EditRendererSettings( *renderer, []( renderer::SceneRenderSettings &settings ) {
-            settings.mSsaoEnabled = false;
+            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
         } );
         entity->GetComponent<scene::ParticleSimulatorComponent>().SetSimulationMode( mMode );
         renderer->Initialize();

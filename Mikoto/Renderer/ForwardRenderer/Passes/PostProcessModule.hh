@@ -28,6 +28,8 @@
 
 #include <Math/Math.hh>
 
+#include <Renderer/Postprocess/AmbientOcclusion.hh>
+
 #include <Material/PostProcessMaterial.hh>
 
 #include <Renderer/Core/CommandContext.hh>
@@ -50,22 +52,13 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kCortaoGroupSize{ 8 };
     inline constexpr core::u32 kCortaoMainGroupSize{ 16 };
 
+    // SSAO compute passes; matches kSsaoGroupSize in base/SSAO_Helpers.slang.
+    inline constexpr core::u32 kSsaoGroupSize{ 8 };
+
     // Set on a shading pass's AO texture index when the texture carries bent normals; matches
     // kAoBentNormalBit in PBR_Shading_Frag.slang.
     inline constexpr core::u32 kAoBentNormalBit{ 1u << 30 };
 
-    // User settings, mirrored by CortaoSettings in base/Cortao_Helpers.slang. Defaults are the
-    // upstream recommendations ( vendor/CORTAO/README.md in the shader folder ).
-    struct CortaoSettings {
-        core::f32 mMaxScreenRadius{ 0.2f };
-        core::f32 mMipBias{ -4.0f };
-        core::f32 mMaxSlopeCompensation{ 4.0f };
-        core::f32 mBackfaceThreshold{ 0.5f };
-        core::f32 mBackfaceBoost{ 0.0f };
-        core::f32 mFilterDepthSensitivity{ 512.0f };
-        core::f32 mFilterNormalSensitivity{ 16.0f };
-        core::u32 mRandomSeed{};// Constant: Mikoto has no temporal AO accumulation yet.
-    };
     // Match GTAO_Helpers.slang. Separate textures expose each reduction to the
     // graph until texture-subresource views are part of its public API.
     inline constexpr core::u32 kGtaoDepthLevelCount{ 5 };
@@ -212,9 +205,14 @@ namespace mikoto::renderer {
         auto SetExposure( core::f32 exposure ) -> void;
 
         auto SetGtaoSettings( const GtaoSettings &settings ) -> void;
+        auto SetCortaoSettings( const CortaoSettings &settings ) -> void;
+        auto SetSsaoSettings( const SsaoSettings &settings ) -> void;
 
         /** CORTAO ( Isheden, Carbon Engine implementation, MIT ): prepass, main pass and filter. */
         auto RegisterCortao( FrameGraph& graph ) -> void;
+
+        /** Hemisphere-kernel SSAO: occlusion pass, then a depth-aware blur. */
+        auto RegisterSsao( FrameGraph& graph ) -> void;
         auto RegisterGtao( FrameGraph &graph ) -> void;
     private:
         auto UpdateGraphInputs( material::PostProcessStage stage ) -> void;
@@ -253,6 +251,7 @@ namespace mikoto::renderer {
         GtaoSettings mGtaoSettings{};
 
         CortaoSettings mCortaoSettings{};
+        SsaoSettings mSsaoSettings{};
         eastl::vector<core::ubyte> mCortaoOccluderData{};
         eastl::vector<core::ubyte> mCortaoBentNormalData{};
         bool mCortaoTablesUploaded{};

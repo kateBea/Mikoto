@@ -115,6 +115,46 @@ namespace mikoto::renderer {
         return *this;
     }
 
+    // Authoring bounds, not per-pixel checks: positive radii and sensitivities keep the
+    // sampling and filter denominators finite.
+    static auto SanitizeAmbientOcclusion( AmbientOcclusionSettings &settings ) -> void {
+        if ( static_cast<core::u32>( settings.mMethod ) >= kAmbientOcclusionMethodCount ) {
+            settings.mMethod = AmbientOcclusionMethod::eCortao;
+        }
+
+        auto &ssao{ settings.mSsao };
+        ssao.mIntensity = glm::clamp( ssao.mIntensity, 0.0f, kMaxAmbientOcclusionIntensity );
+        ssao.mSamples = glm::clamp( ssao.mSamples, SsaoSettings::kMinSamples, SsaoSettings::kMaxSamples );
+        ssao.mRadius = glm::clamp( ssao.mRadius, SsaoSettings::kMinRadius, SsaoSettings::kMaxRadius );
+        ssao.mBias = glm::clamp( ssao.mBias, 0.0f, SsaoSettings::kMaxBias );
+        ssao.mBlurRadius = glm::min( ssao.mBlurRadius, SsaoSettings::kMaxBlurRadius );
+        ssao.mBlurDepthSigma = glm::clamp( ssao.mBlurDepthSigma, SsaoSettings::kMinBlurDepthSigma, SsaoSettings::kMaxBlurDepthSigma );
+
+        auto &cortao{ settings.mCortao };
+        cortao.mIntensity = glm::clamp( cortao.mIntensity, 0.0f, kMaxAmbientOcclusionIntensity );
+        cortao.mMaxScreenRadius = glm::clamp( cortao.mMaxScreenRadius, CortaoSettings::kMinScreenRadius, CortaoSettings::kMaxScreenRadius );
+        cortao.mMipBias = glm::clamp( cortao.mMipBias, CortaoSettings::kMinMipBias, CortaoSettings::kMaxMipBias );
+        cortao.mMaxSlopeCompensation = glm::clamp( cortao.mMaxSlopeCompensation, CortaoSettings::kMinSlopeCompensation, CortaoSettings::kMaxSlopeCompensation );
+        cortao.mBackfaceThreshold = glm::clamp( cortao.mBackfaceThreshold, CortaoSettings::kMinBackfaceThreshold, CortaoSettings::kMaxBackfaceThreshold );
+        cortao.mBackfaceBoost = glm::clamp( cortao.mBackfaceBoost, 0.0f, CortaoSettings::kMaxBackfaceBoost );
+        cortao.mFilterDepthSensitivity = glm::clamp( cortao.mFilterDepthSensitivity, CortaoSettings::kMinFilterDepthSensitivity, CortaoSettings::kMaxFilterDepthSensitivity );
+        cortao.mFilterNormalSensitivity = glm::clamp( cortao.mFilterNormalSensitivity, CortaoSettings::kMinFilterNormalSensitivity, CortaoSettings::kMaxFilterNormalSensitivity );
+
+        auto &gtao{ settings.mGtao };
+        gtao.mSlices = glm::clamp( gtao.mSlices, 1u, GtaoSettings::kMaxSlices );
+        gtao.mStepsPerSlice = glm::clamp( gtao.mStepsPerSlice, 1u, GtaoSettings::kMaxStepsPerSlice );
+        gtao.mDenoisePasses = glm::min( gtao.mDenoisePasses, GtaoSettings::kMaxDenoisePasses );
+        gtao.mRadius = glm::clamp( gtao.mRadius, 0.01f, 20.0f );
+        gtao.mIntensity = glm::clamp( gtao.mIntensity, 0.0f, kMaxAmbientOcclusionIntensity );
+        gtao.mRadiusMultiplier = glm::clamp( gtao.mRadiusMultiplier, 0.5f, 3.0f );
+        gtao.mFalloffRange = glm::clamp( gtao.mFalloffRange, 0.05f, 1.0f );
+        gtao.mSampleDistributionPower = glm::clamp( gtao.mSampleDistributionPower, 1.0f, 3.0f );
+        gtao.mThinOccluderCompensation = glm::clamp( gtao.mThinOccluderCompensation, 0.0f, 1.0f );
+        gtao.mFinalValuePower = glm::clamp( gtao.mFinalValuePower, 0.5f, 4.0f );
+        gtao.mDepthMipOffset = glm::clamp( gtao.mDepthMipOffset, 0.0f, 6.0f );
+        gtao.mDenoiseStrength = glm::clamp( gtao.mDenoiseStrength, 0.0f, 1.0f );
+    }
+
     auto SceneRenderSettings::Sanitize() -> void {
         if ( static_cast<unsigned>( mDepthOfFieldQuality ) > static_cast<unsigned>( DepthOfFieldQuality::eCinematic ) ) {
             mDepthOfFieldQuality = DepthOfFieldQuality::eHigh;
@@ -165,25 +205,7 @@ namespace mikoto::renderer {
             mMultisampling = rhi::Multisampling::eMsaaX1;
         }
 
-        mSsaoIntensity = glm::clamp( mSsaoIntensity, 0.0f, 4.0f );
-
-        // Positive radius/falloff bound the GTAO sampling and depth-filter
-        // denominators. These are authoring boundaries, not per-pixel checks.
-        mGtao.mSlices = glm::clamp( mGtao.mSlices, 1u, GtaoSettings::kMaxSlices );
-        mGtao.mStepsPerSlice = glm::clamp( mGtao.mStepsPerSlice, 1u, GtaoSettings::kMaxStepsPerSlice );
-        mGtao.mDenoisePasses = glm::min( mGtao.mDenoisePasses, GtaoSettings::kMaxDenoisePasses );
-        mGtao.mRadius = glm::clamp( mGtao.mRadius, 0.01f, 20.0f );
-        mGtao.mIntensity = glm::clamp( mGtao.mIntensity, 0.0f, 4.0f );
-        mGtao.mRadiusMultiplier = glm::clamp( mGtao.mRadiusMultiplier, 0.5f, 3.0f );
-        mGtao.mFalloffRange = glm::clamp( mGtao.mFalloffRange, 0.05f, 1.0f );
-        mGtao.mSampleDistributionPower = glm::clamp( mGtao.mSampleDistributionPower, 1.0f, 3.0f );
-        mGtao.mThinOccluderCompensation = glm::clamp( mGtao.mThinOccluderCompensation, 0.0f, 1.0f );
-        mGtao.mFinalValuePower = glm::clamp( mGtao.mFinalValuePower, 0.5f, 4.0f );
-        mGtao.mDepthMipOffset = glm::clamp( mGtao.mDepthMipOffset, 0.0f, 6.0f );
-        mGtao.mDenoiseStrength = glm::clamp( mGtao.mDenoiseStrength, 0.0f, 1.0f );
-        if ( mGtao.mEnabled ) {
-            mSsaoEnabled = false;
-        }
+        SanitizeAmbientOcclusion( mAmbientOcclusion );
 
         mShadowDistance = glm::clamp( mShadowDistance, 200.0f, 1000.0f );
         mChromaticAberration.mIntensity = glm::clamp( mChromaticAberration.mIntensity, 0.0f, 32.0f );

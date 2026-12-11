@@ -70,7 +70,7 @@ namespace mikoto::editor {
                 .SetRenderResolution( renderer::rhi::RenderResolution::e720P )
                 .Build();
             EditRendererSettings( *mRenderer, []( renderer::SceneRenderSettings &settings ) {
-                settings.mSsaoEnabled = false;
+                settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
             } );
             mRenderer->Initialize();
             mCamera.SetLook( kDefaultViewLook );

@@ -1047,10 +1047,6 @@ namespace mikoto::scene {
      * Half-height describes the cylindrical capsule section. PhysicsWorld owns the selected Jolt character and its lifetime. */
     class CharacterControllerComponent final : public core::RevisionTracked {
     public:
-        /** World-space horizontal velocity and one-step jump speed, supplied by gameplay scripts. */
-        core::float3 mDesiredVelocity{};
-        core::f32 mJumpSpeed{};
-        bool mGrounded{};
         explicit CharacterControllerComponent() = default;
 
         CharacterControllerComponent( const CharacterControllerComponent &other ) = default;
@@ -1076,6 +1072,27 @@ namespace mikoto::scene {
         auto SetStickToFloor( bool value ) -> void;
 
         auto SetEnabled( bool value ) -> void;
+
+        // Gameplay intent. Not part of the revision: changing it never rebuilds the character.
+
+        /** World-space movement velocity; physics uses its horizontal part until it changes. */
+        auto SetMoveVelocity( const core::float3 &velocity ) -> void;
+
+        /** Asks for a jump at this upward speed. The request is held until a physics step reads it,
+         * so a frame without a step cannot drop it; the strongest pending request wins. */
+        auto RequestJump( core::f32 speed ) -> void;
+
+        /** Physics: the pending jump speed, cleared by the call. Zero when none is pending. */
+        MKT_NODISCARD auto ConsumeJump() -> core::f32;
+
+        /** Physics: the ground state of the last step. */
+        auto SetGrounded( bool grounded ) -> void;
+
+        /** Forgets movement, any pending jump and the ground state ( copies start at rest ). */
+        auto ResetInputs() -> void;
+
+        MKT_NODISCARD auto GetMoveVelocity() const -> const core::float3 &;
+        MKT_NODISCARD auto IsGrounded() const -> bool;
         MKT_NODISCARD auto GetControllerType() const -> CharacterControllerType;
         MKT_NODISCARD auto GetRadius() const -> core::f32;
         MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
@@ -1098,6 +1115,10 @@ namespace mikoto::scene {
         core::f32 mGravityFactor{ 1.0f };
         bool mStickToFloor{ true };
         bool mEnabled{ true };
+
+        core::float3 mMoveVelocity{};
+        core::f32 mPendingJump{};
+        bool mGrounded{};
     };
 
     /** Maps skeleton bones to authored body/joint entities for ragdoll simulation and animation/physics pose blending.

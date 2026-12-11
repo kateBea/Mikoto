@@ -68,6 +68,15 @@ namespace mikoto::editor {
     static constexpr core::cstr kImageFilter{ "png,jpg,jpeg,tga,bmp,hdr,exr,ktx,ktx2,dds" };
     static constexpr core::cstr kImagePayload{ "CONTENT_BROWSER_TEXT_IMAGE" };
     static constexpr core::cstr kSlangPopup{ "Generated Slang" };
+    static constexpr core::cstr kChoicePopup{ "Node option" };
+
+    // Vector.Transform packs its source space above its destination space.
+    static constexpr core::u32 kTransformFromShift{ 8 };
+    static constexpr core::u32 kTransformSpaceMask{ 0xFF };
+    static constexpr core::cstr kNoCollectionEntry{ "(none)" };
+
+    static const eastl::vector<eastl::string> kUvSets{ "UV0", "UV1" };
+    static const eastl::vector<eastl::string> kTransformSpaces{ "Tangent", "World", "View" };
     static constexpr ImVec2 kSlangPopupSize{ 720.0f, 520.0f };
 
     MKT_NODISCARD static auto HeaderColor( NodeCategory category ) -> ImVec4 {
@@ -253,44 +262,6 @@ namespace mikoto::editor {
     }
 
     // A collection node's file and entry; only entries of the node's type are offered.
-    static auto EditCollectionEntry( NodeSettings &settings, ValueType type ) -> bool {
-        const auto extension{ eastl::string{ filesystem::kMikotoParameterCollectionExtension } };
-        bool changed{ EditString( "Collection", settings.mName ) };
-
-        if ( ImGui::SmallButton( "Choose collection..." ) ) {
-            if ( const auto chosen{ filesystem::OpenFileDialog( { { "Parameter collection", extension.c_str() } } ) }; !chosen.IsEmpty() ) {
-                settings.mName = chosen.GetC_Str();
-                changed = true;
-            }
-        }
-
-        const auto *collection{ ResolveCollection( settings.mName ) };
-
-        if ( !collection ) {
-            ImGui::TextDisabled( settings.mName.empty() ? "No collection chosen." : "Cannot load the collection." );
-            return changed;
-        }
-
-        if ( ImGui::BeginCombo( "Entry", settings.mEntry.empty() ? "(none)" : settings.mEntry.c_str() ) ) {
-            for ( const auto &entry: collection->mEntries ) {
-                if ( entry.mValue.mType == type && ImGui::Selectable( entry.mName.c_str(), entry.mName == settings.mEntry ) ) {
-                    settings.mEntry = entry.mName;
-                    changed = true;
-                }
-            }
-
-            ImGui::EndCombo();
-        }
-
-        const auto *entry{ collection->Find( settings.mEntry ) };
-
-        if ( !settings.mEntry.empty() && ( !entry || entry->mValue.mType != type ) ) {
-            ImGui::TextDisabled( "The collection has no %s entry of this name; it reads zero.", GetTypeName( type ).data() );
-        }
-
-        return changed;
-    }
-
     static auto DrawPin( core::u64 id, const PinInfo &pin, bool output, bool connected ) -> void {
         ed::BeginPin( id, output ? ed::PinKind::Output : ed::PinKind::Input );
 
@@ -723,6 +694,116 @@ namespace mikoto::editor {
         return changed;
     }
 
+    auto MaterialGraphEditor::ChoiceButton( core::cstr label, NodeID node, ChoiceField field,
+        eastl::vector<eastl::string> options, eastl::string_view selected ) -> void {
+        ImGui::PushID( label );
+
+        if ( ImGui::Button( eastl::string{ selected }.c_str(), { kNodeWidth * 0.5f, 0.0f } ) ) {
+            mChoice = CanvasChoice{
+                .mNode = node,
+                .mField = field,
+                .mOptions = eastl::move( options ),
+                .mSelected = eastl::string{ selected },
+            };
+            mOpenChoicePopup = true;
+        }
+
+        ImGui::SameLine();
+        ImGui::TextUnformatted( label );
+        ImGui::PopID();
+    }
+
+    auto MaterialGraphEditor::DrawChoicePopup( MaterialDocument &document ) -> bool {
+        if ( mOpenChoicePopup ) {
+            ImGui::OpenPopup( kChoicePopup );
+            mOpenChoicePopup = false;
+        }
+
+        if ( !ImGui::BeginPopup( kChoicePopup ) ) {
+            return false;
+        }
+
+        auto *node{ document.FindNode( mChoice.mNode ) };
+        bool changed{};
+
+        if ( !node ) {
+            ImGui::CloseCurrentPopup();
+        }
+
+        for ( core::u32 index{}; node && index < mChoice.mOptions.size(); ++index ) {
+            const auto &option{ mChoice.mOptions[index] };
+
+            if ( !ImGui::Selectable( option.c_str(), option == mChoice.mSelected ) ) {
+                continue;
+            }
+
+            auto &settings{ node->mSettings };
+
+            switch ( mChoice.mField ) {
+                case ChoiceField::eUvSet: {
+                    settings.mOption = index;
+                    break;
+                }
+                case ChoiceField::eTransformFrom: {
+                    settings.mOption = ( index << kTransformFromShift ) | ( settings.mOption & kTransformSpaceMask );
+                    break;
+                }
+                case ChoiceField::eTransformTo: {
+                    settings.mOption = ( settings.mOption & ~kTransformSpaceMask ) | index;
+                    break;
+                }
+                case ChoiceField::eCollectionEntry: {
+                    settings.mEntry = option;
+                    break;
+                }
+            }
+
+            changed = true;
+        }
+
+        ImGui::EndPopup();
+        return changed;
+    }
+
+    auto MaterialGraphEditor::EditCollectionEntry( GraphNode &node, ValueType type ) -> bool {
+        auto &settings{ node.mSettings };
+        const auto extension{ eastl::string{ filesystem::kMikotoParameterCollectionExtension } };
+        bool changed{ EditString( "Collection", settings.mName ) };
+
+        if ( ImGui::SmallButton( "Choose collection..." ) ) {
+            if ( const auto chosen{ filesystem::OpenFileDialog( { { "Parameter collection", extension.c_str() } } ) }; !chosen.IsEmpty() ) {
+                settings.mName = chosen.GetC_Str();
+                changed = true;
+            }
+        }
+
+        const auto *collection{ ResolveCollection( settings.mName ) };
+
+        if ( !collection ) {
+            ImGui::TextDisabled( settings.mName.empty() ? "No collection chosen." : "Cannot load the collection." );
+            return changed;
+        }
+
+        eastl::vector<eastl::string> entries{};
+
+        for ( const auto &entry: collection->mEntries ) {
+            if ( entry.mValue.mType == type ) {
+                entries.push_back( entry.mName );
+            }
+        }
+
+        ChoiceButton( "Entry", node.mID, ChoiceField::eCollectionEntry, eastl::move( entries ),
+            settings.mEntry.empty() ? eastl::string_view{ kNoCollectionEntry } : eastl::string_view{ settings.mEntry } );
+
+        const auto *entry{ collection->Find( settings.mEntry ) };
+
+        if ( !settings.mEntry.empty() && ( !entry || entry->mValue.mType != type ) ) {
+            ImGui::TextDisabled( "The collection has no %s entry of this name; it reads zero.", GetTypeName( type ).data() );
+        }
+
+        return changed;
+    }
+
     auto MaterialGraphEditor::DrawFrames( MaterialDocument &document ) -> bool {
         bool changed{};
 
@@ -806,12 +887,8 @@ namespace mikoto::editor {
             }
         }
         else if ( type == "Input.UV" ) {
-            int set{ core::as<int>( settings.mOption ) };
-
-            if ( ImGui::Combo( "Set", &set, "UV0\0UV1\0" ) ) {
-                settings.mOption = core::as<core::u32>( set );
-                changed = true;
-            }
+            const auto set{ glm::min( settings.mOption, core::as<core::u32>( kUvSets.size() - 1 ) ) };
+            ChoiceButton( "Set", node.mID, ChoiceField::eUvSet, kUvSets, kUvSets[set] );
         }
         else if ( type == "Vector.Swizzle" ) {
             if ( settings.mName.empty() ) {
@@ -821,14 +898,12 @@ namespace mikoto::editor {
             changed |= EditString( "Mask", settings.mName );
         }
         else if ( type == "Vector.Transform" ) {
-            constexpr core::u32 kFromShift{ 8 };
-            constexpr core::u32 kSpaceMask{ 0xFF };
-            int from{ core::as<int>( settings.mOption >> kFromShift ) };
-            int to{ core::as<int>( settings.mOption & kSpaceMask ) };
+            const auto last{ core::as<core::u32>( kTransformSpaces.size() - 1 ) };
+            const auto from{ glm::min( settings.mOption >> kTransformFromShift, last ) };
+            const auto to{ glm::min( settings.mOption & kTransformSpaceMask, last ) };
 
-            changed |= ImGui::Combo( "From", &from, "Tangent\0World\0View\0" );
-            changed |= ImGui::Combo( "To", &to, "Tangent\0World\0View\0" );
-            settings.mOption = ( core::as<core::u32>( from ) << kFromShift ) | core::as<core::u32>( to );
+            ChoiceButton( "From", node.mID, ChoiceField::eTransformFrom, kTransformSpaces, kTransformSpaces[from] );
+            ChoiceButton( "To", node.mID, ChoiceField::eTransformTo, kTransformSpaces, kTransformSpaces[to] );
         }
         else if ( type == "Procedural.ColorRamp" ) {
             changed |= EditColorRamp( settings.mRamp );
@@ -839,7 +914,7 @@ namespace mikoto::editor {
             changed |= imgui::CheckBox( "Enabled", settings.mValue.mBoolean );
         }
         else if ( type == kCollectionScalarNode || type == kCollectionVectorNode ) {
-            changed |= EditCollectionEntry( settings, type == kCollectionScalarNode ? ValueType::eFloat : ValueType::eFloat4 );
+            changed |= EditCollectionEntry( node, type == kCollectionScalarNode ? ValueType::eFloat : ValueType::eFloat4 );
         }
         else if ( type == kFunctionCallNode ) {
             eastl::string path{ settings.mName };
@@ -940,7 +1015,7 @@ namespace mikoto::editor {
         }
 
         if ( error && ImGui::IsItemHovered() ) {
-            ImGui::SetTooltip( "%s", error->c_str() );
+            mCanvasTooltip = *error;
         }
 
         ImGui::Dummy( { kNodeWidth, 6 } );
@@ -1350,6 +1425,7 @@ namespace mikoto::editor {
         bool changed{};
 
         ImGui::TextDisabled( "Drag a pin into empty space to add a compatible node. Right-click for all nodes." );
+        mCanvasTooltip.clear();
         ed::Begin( "Material authoring" );
 
         changed |= DrawFrames( document );
@@ -1376,8 +1452,13 @@ namespace mikoto::editor {
 
         ed::End();
 
+        if ( !mCanvasTooltip.empty() ) {
+            ImGui::SetTooltip( "%s", mCanvasTooltip.c_str() );
+        }
+
         changed |= DrawNodeSearch( document );
         changed |= DrawColorPopup( document );
+        changed |= DrawChoicePopup( document );
         ed::GetStyle() = previousStyle;
 
         if ( mRestoreLayout ) {

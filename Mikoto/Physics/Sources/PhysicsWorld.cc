@@ -438,7 +438,7 @@ namespace mikoto::physics {
         }
 
         // Characters place themselves; their blended poses go through the same write-back.
-        bool charactersMoved{};
+        eastl::vector<entt::entity> movedCharacters{};
 
         for ( auto &[entity, state]: mCharacters ) {
             const BodyPose pose{
@@ -453,12 +453,13 @@ namespace mikoto::physics {
             state.mPosition = pose.mPosition;
             state.mRotation = pose.mRotation;
             SetEntityWorldPose( entity, pose.mPosition, pose.mRotation );
-            charactersMoved = true;
+            movedCharacters.push_back( entity );
         }
 
         if ( poses.empty() ) {
-            if ( charactersMoved ) {
+            if ( !movedCharacters.empty() ) {
                 mScene->UpdateWorldTransformations();
+                RecordCharacterScenePoses( movedCharacters );
             }
 
             return;
@@ -495,6 +496,7 @@ namespace mikoto::physics {
         }
 
         mScene->UpdateWorldTransformations();
+        RecordCharacterScenePoses( movedCharacters );
     }
 
     // Components a primitive body is built from; their revisions say when it must be rebuilt.

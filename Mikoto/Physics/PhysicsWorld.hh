@@ -187,6 +187,7 @@ namespace mikoto::physics {
         auto SynchronizeRagdolls() -> void;
         auto SynchronizeSoftBodies() -> void;
         auto SynchronizeCharacters() -> void;
+        auto RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void;
         auto SynchronizeEntity( entt::entity entity ) -> void;
         auto SynchronizeBodyProperties( entt::entity entity, const core::float3 &position, const core::quat &rotation, bool trigger, bool shapeChanged ) -> void;
         
@@ -270,9 +271,15 @@ namespace mikoto::physics {
             core::u64 mRevision{};
             core::float3 mPosition{};// Pose last seen in or written to the scene.
             core::quat mRotation{ 1, 0, 0, 0 };
+            // The scene transform as physics last left it. A different world revision means
+            // someone else edited the transform since: a script, the editor or a moving parent.
+            core::u64 mSceneRevision{};
+            core::float3 mScenePosition{};
             BodyPose mPreviousPose{}, mSimulatedPose{};// The last two steps, for presentation.
             eastl::string mError{};
         };
+
+        auto ApplyCharacterSceneEdit( CharacterState &state, const core::float3 &position, const core::quat &rotation ) -> void;
 
         struct JointState {
             JPH::Ref<JPH::TwoBodyConstraint> mConstraint{};

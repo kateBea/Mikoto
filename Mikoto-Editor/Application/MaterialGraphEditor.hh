@@ -78,6 +78,27 @@ namespace mikoto::editor {
             eastl::string mPin{};// Empty: the node's own value.
         };
 
+        // ImGui popups and tooltips cannot open inside the node canvas: its transform offsets and
+        // scales them. Nodes draw a button or record the text; both open after ed::End().
+        enum class ChoiceField : core::u8 {
+            eUvSet,
+            eTransformFrom,
+            eTransformTo,
+            eCollectionEntry,
+        };
+
+        struct CanvasChoice {
+            material::graph::NodeID mNode{ material::graph::kInvalidNodeID };
+            ChoiceField mField{};
+            eastl::vector<eastl::string> mOptions{};
+            eastl::string mSelected{};
+        };
+
+        auto ChoiceButton( core::cstr label, material::graph::NodeID node, ChoiceField field,
+            eastl::vector<eastl::string> options, eastl::string_view selected ) -> void;
+        auto DrawChoicePopup( material::graph::MaterialDocument &document ) -> bool;
+        auto EditCollectionEntry( material::graph::GraphNode &node, material::graph::ValueType type ) -> bool;
+
         auto DrawFrames( material::graph::MaterialDocument &document ) -> bool;
         auto DrawNode( material::graph::MaterialDocument &document, material::graph::GraphNode &node, core::cstr surfaceLabel,
             const eastl::string *error ) -> bool;
@@ -97,6 +118,9 @@ namespace mikoto::editor {
         eastl::unordered_map<material::graph::NodeID, TexturePreview> mTextures{};
         ColorTarget mColorTarget{};
         bool mOpenColorPopup{};
+        CanvasChoice mChoice{};
+        bool mOpenChoicePopup{};
+        eastl::string mCanvasTooltip{};// Hovered node error, shown after the canvas.
         bool mRestoreLayout{ true };
         material::graph::NodeID mRenamingNode{ material::graph::kInvalidNodeID };
 

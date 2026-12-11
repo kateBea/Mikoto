@@ -397,8 +397,13 @@ namespace mikoto::scripting {
             }
 
             auto& character{ entity->GetComponent<scene::CharacterControllerComponent>() };
-            character.mDesiredVelocity = { velocity->mX, velocity->mY, velocity->mZ };
-            character.mJumpSpeed = glm::max( 0.0f, jumpSpeed );
+            character.SetMoveVelocity( { velocity->mX, velocity->mY, velocity->mZ } );
+
+            // Scripts call this every frame with zero while no jump is wanted; only a positive
+            // speed is a request, held until the next physics step.
+            if ( jumpSpeed > 0.0f ) {
+                character.RequestJump( jumpSpeed );
+            }
             return 1;
         } catch ( ... ) {
             return 0;
@@ -413,7 +418,7 @@ namespace mikoto::scripting {
                 return -1;
             }
 
-            return entity->GetComponent<scene::CharacterControllerComponent>().mGrounded ? 1 : 0;
+            return entity->GetComponent<scene::CharacterControllerComponent>().IsGrounded() ? 1 : 0;
         } catch ( ... ) {
             return -1;
         }

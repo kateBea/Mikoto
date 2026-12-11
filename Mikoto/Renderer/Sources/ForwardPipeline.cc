@@ -174,14 +174,25 @@ namespace mikoto::renderer {
         outline.RegisterJumpFlood( context.mGraph );
     }
 
-    // Screen-space AO reads the resolved G-buffer before lighting. Both algorithms publish
-    // one visibility texture, which ray-traced AO can replace.
+    // Screen-space AO reads the resolved G-buffer before lighting. Each method publishes
+    // one visibility texture, which ray-traced AO can replace; none publishes nothing.
     static auto RegisterAmbientOcclusion( PipelineContext &context ) -> void {
-        if ( context.mKey.mGtao ) {
-            context.mState.mPostEffectsPasses.RegisterGtao( context.mGraph );
-        }
-        else {
-            context.mState.mPostEffectsPasses.RegisterCortao( context.mGraph );
+        switch ( context.mKey.mAmbientOcclusion ) {
+            case AmbientOcclusionMethod::eSsao: {
+                context.mState.mPostEffectsPasses.RegisterSsao( context.mGraph );
+                break;
+            }
+            case AmbientOcclusionMethod::eCortao: {
+                context.mState.mPostEffectsPasses.RegisterCortao( context.mGraph );
+                break;
+            }
+            case AmbientOcclusionMethod::eGtao: {
+                context.mState.mPostEffectsPasses.RegisterGtao( context.mGraph );
+                break;
+            }
+            case AmbientOcclusionMethod::eNone: {
+                break;
+            }
         }
     }
 

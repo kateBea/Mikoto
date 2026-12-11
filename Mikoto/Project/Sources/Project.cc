@@ -185,6 +185,116 @@ namespace mikoto::project {
         camera.SetOrbitDistance( scalar( "OrbitDistance", camera.GetOrbitDistance(), 0.01f, 1000000.0f ) );
     }
 
+    static auto WriteGtao( YAML::Emitter &out, const renderer::GtaoSettings &gtao ) -> void {
+        out << YAML::Key << "GTAO" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Slices" << YAML::Value << gtao.mSlices;
+        out << YAML::Key << "StepsPerSlice" << YAML::Value << gtao.mStepsPerSlice;
+        out << YAML::Key << "DenoisePasses" << YAML::Value << gtao.mDenoisePasses;
+        out << YAML::Key << "Radius" << YAML::Value << gtao.mRadius;
+        out << YAML::Key << "Intensity" << YAML::Value << gtao.mIntensity;
+        out << YAML::Key << "RadiusMultiplier" << YAML::Value << gtao.mRadiusMultiplier;
+        out << YAML::Key << "FalloffRange" << YAML::Value << gtao.mFalloffRange;
+        out << YAML::Key << "SampleDistributionPower" << YAML::Value << gtao.mSampleDistributionPower;
+        out << YAML::Key << "ThinOccluderCompensation" << YAML::Value << gtao.mThinOccluderCompensation;
+        out << YAML::Key << "FinalValuePower" << YAML::Value << gtao.mFinalValuePower;
+        out << YAML::Key << "DepthMipOffset" << YAML::Value << gtao.mDepthMipOffset;
+        out << YAML::Key << "DenoiseStrength" << YAML::Value << gtao.mDenoiseStrength;
+        out << YAML::EndMap;
+    }
+
+    static auto ReadGtao( const YAML::Node &gtao, renderer::GtaoSettings &settings ) -> void {
+        if ( !gtao || !gtao.IsMap() ) {
+            return;
+        }
+
+        settings.mSlices = gtao["Slices"].as<unsigned>( settings.mSlices );
+        settings.mStepsPerSlice = gtao["StepsPerSlice"].as<unsigned>( settings.mStepsPerSlice );
+        settings.mDenoisePasses = gtao["DenoisePasses"].as<unsigned>( settings.mDenoisePasses );
+        settings.mRadius = gtao["Radius"].as<float>( settings.mRadius );
+        settings.mIntensity = gtao["Intensity"].as<float>( settings.mIntensity );
+        settings.mRadiusMultiplier = gtao["RadiusMultiplier"].as<float>( settings.mRadiusMultiplier );
+        settings.mFalloffRange = gtao["FalloffRange"].as<float>( settings.mFalloffRange );
+        settings.mSampleDistributionPower = gtao["SampleDistributionPower"].as<float>( settings.mSampleDistributionPower );
+        settings.mThinOccluderCompensation = gtao["ThinOccluderCompensation"].as<float>( settings.mThinOccluderCompensation );
+        settings.mFinalValuePower = gtao["FinalValuePower"].as<float>( settings.mFinalValuePower );
+        settings.mDepthMipOffset = gtao["DepthMipOffset"].as<float>( settings.mDepthMipOffset );
+        settings.mDenoiseStrength = gtao["DenoiseStrength"].as<float>( settings.mDenoiseStrength );
+    }
+
+    static auto WriteAmbientOcclusion( YAML::Emitter &out, const renderer::AmbientOcclusionSettings &settings ) -> void {
+        const auto &ssao{ settings.mSsao };
+        const auto &cortao{ settings.mCortao };
+
+        out << YAML::Key << "AmbientOcclusion" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Method" << YAML::Value << core::as<unsigned>( settings.mMethod );
+        out << YAML::Key << "SSAO" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Intensity" << YAML::Value << ssao.mIntensity;
+        out << YAML::Key << "Samples" << YAML::Value << ssao.mSamples;
+        out << YAML::Key << "Radius" << YAML::Value << ssao.mRadius;
+        out << YAML::Key << "Bias" << YAML::Value << ssao.mBias;
+        out << YAML::Key << "BlurRadius" << YAML::Value << ssao.mBlurRadius;
+        out << YAML::Key << "BlurDepthSigma" << YAML::Value << ssao.mBlurDepthSigma;
+        out << YAML::EndMap;
+        out << YAML::Key << "CORTAO" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Intensity" << YAML::Value << cortao.mIntensity;
+        out << YAML::Key << "MaxScreenRadius" << YAML::Value << cortao.mMaxScreenRadius;
+        out << YAML::Key << "MipBias" << YAML::Value << cortao.mMipBias;
+        out << YAML::Key << "MaxSlopeCompensation" << YAML::Value << cortao.mMaxSlopeCompensation;
+        out << YAML::Key << "BackfaceThreshold" << YAML::Value << cortao.mBackfaceThreshold;
+        out << YAML::Key << "BackfaceBoost" << YAML::Value << cortao.mBackfaceBoost;
+        out << YAML::Key << "FilterDepthSensitivity" << YAML::Value << cortao.mFilterDepthSensitivity;
+        out << YAML::Key << "FilterNormalSensitivity" << YAML::Value << cortao.mFilterNormalSensitivity;
+        out << YAML::EndMap;
+        WriteGtao( out, settings.mGtao );
+        out << YAML::EndMap;
+    }
+
+    // Projects saved before the method choice stored an SSAO toggle with its intensity and a
+    // GTAO toggle, which took precedence, inside the GTAO map.
+    static auto ReadAmbientOcclusion( const YAML::Node &node, renderer::AmbientOcclusionSettings &settings ) -> void {
+        using renderer::AmbientOcclusionMethod;
+
+        if ( const auto occlusion{ node["AmbientOcclusion"] }; occlusion && occlusion.IsMap() ) {
+            settings.mMethod = static_cast<AmbientOcclusionMethod>( occlusion["Method"].as<unsigned>( core::as<unsigned>( settings.mMethod ) ) );
+
+            if ( const auto ssao{ occlusion["SSAO"] }; ssao && ssao.IsMap() ) {
+                auto &values{ settings.mSsao };
+                values.mIntensity = ssao["Intensity"].as<float>( values.mIntensity );
+                values.mSamples = ssao["Samples"].as<unsigned>( values.mSamples );
+                values.mRadius = ssao["Radius"].as<float>( values.mRadius );
+                values.mBias = ssao["Bias"].as<float>( values.mBias );
+                values.mBlurRadius = ssao["BlurRadius"].as<unsigned>( values.mBlurRadius );
+                values.mBlurDepthSigma = ssao["BlurDepthSigma"].as<float>( values.mBlurDepthSigma );
+            }
+
+            if ( const auto cortao{ occlusion["CORTAO"] }; cortao && cortao.IsMap() ) {
+                auto &values{ settings.mCortao };
+                values.mIntensity = cortao["Intensity"].as<float>( values.mIntensity );
+                values.mMaxScreenRadius = cortao["MaxScreenRadius"].as<float>( values.mMaxScreenRadius );
+                values.mMipBias = cortao["MipBias"].as<float>( values.mMipBias );
+                values.mMaxSlopeCompensation = cortao["MaxSlopeCompensation"].as<float>( values.mMaxSlopeCompensation );
+                values.mBackfaceThreshold = cortao["BackfaceThreshold"].as<float>( values.mBackfaceThreshold );
+                values.mBackfaceBoost = cortao["BackfaceBoost"].as<float>( values.mBackfaceBoost );
+                values.mFilterDepthSensitivity = cortao["FilterDepthSensitivity"].as<float>( values.mFilterDepthSensitivity );
+                values.mFilterNormalSensitivity = cortao["FilterNormalSensitivity"].as<float>( values.mFilterNormalSensitivity );
+            }
+
+            ReadGtao( occlusion["GTAO"], settings.mGtao );
+            return;
+        }
+
+        const auto legacyGtao{ node["GTAO"] };
+        ReadGtao( legacyGtao, settings.mGtao );
+        settings.mSsao.mIntensity = node["SsaoIntensity"].as<float>( settings.mSsao.mIntensity );
+
+        if ( legacyGtao && legacyGtao.IsMap() && legacyGtao["Enabled"].as<bool>( false ) ) {
+            settings.mMethod = AmbientOcclusionMethod::eGtao;
+        }
+        else if ( node["SsaoEnabled"] ) {
+            settings.mMethod = node["SsaoEnabled"].as<bool>( true ) ? AmbientOcclusionMethod::eSsao : AmbientOcclusionMethod::eNone;
+        }
+    }
+
     static auto WriteRendererSettings( YAML::Emitter &out, renderer::SceneRenderSettings settings ) -> void {
         settings.Sanitize();
         out << YAML::Key << "Renderer" << YAML::Value << YAML::BeginMap;
@@ -275,23 +385,7 @@ namespace mikoto::project {
         out << YAML::EndMap;
 
         // Persist display effects independently of the lighting technique.
-        out << YAML::Key << "SsaoEnabled" << YAML::Value << settings.mSsaoEnabled;
-        out << YAML::Key << "SsaoIntensity" << YAML::Value << settings.mSsaoIntensity;
-        out << YAML::Key << "GTAO" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Enabled" << YAML::Value << settings.mGtao.mEnabled;
-        out << YAML::Key << "Slices" << YAML::Value << settings.mGtao.mSlices;
-        out << YAML::Key << "StepsPerSlice" << YAML::Value << settings.mGtao.mStepsPerSlice;
-        out << YAML::Key << "DenoisePasses" << YAML::Value << settings.mGtao.mDenoisePasses;
-        out << YAML::Key << "Radius" << YAML::Value << settings.mGtao.mRadius;
-        out << YAML::Key << "Intensity" << YAML::Value << settings.mGtao.mIntensity;
-        out << YAML::Key << "RadiusMultiplier" << YAML::Value << settings.mGtao.mRadiusMultiplier;
-        out << YAML::Key << "FalloffRange" << YAML::Value << settings.mGtao.mFalloffRange;
-        out << YAML::Key << "SampleDistributionPower" << YAML::Value << settings.mGtao.mSampleDistributionPower;
-        out << YAML::Key << "ThinOccluderCompensation" << YAML::Value << settings.mGtao.mThinOccluderCompensation;
-        out << YAML::Key << "FinalValuePower" << YAML::Value << settings.mGtao.mFinalValuePower;
-        out << YAML::Key << "DepthMipOffset" << YAML::Value << settings.mGtao.mDepthMipOffset;
-        out << YAML::Key << "DenoiseStrength" << YAML::Value << settings.mGtao.mDenoiseStrength;
-        out << YAML::EndMap;
+        WriteAmbientOcclusion( out, settings.mAmbientOcclusion );
         out << YAML::Key << "DepthOfFieldQuality" << YAML::Value << static_cast<unsigned>( settings.mDepthOfFieldQuality );
         out << YAML::Key << "BloomEnabled" << YAML::Value << settings.mBloom.mEnabled;
         out << YAML::Key << "BloomThreshold" << YAML::Value << settings.mBloom.mThreshold;
@@ -416,23 +510,7 @@ namespace mikoto::project {
             values.mDebugView = static_cast<renderer::CloudsDebugView>( glm::min( clouds["DebugView"].as<unsigned>( 0 ), 3u ) );
         }
 
-        settings.mSsaoEnabled = node["SsaoEnabled"].as<bool>( settings.mSsaoEnabled );
-        settings.mSsaoIntensity = node["SsaoIntensity"].as<float>( settings.mSsaoIntensity );
-        if ( const auto gtao{ node["GTAO"] }; gtao && gtao.IsMap() ) {
-            settings.mGtao.mEnabled = gtao["Enabled"].as<bool>( settings.mGtao.mEnabled );
-            settings.mGtao.mSlices = gtao["Slices"].as<unsigned>( settings.mGtao.mSlices );
-            settings.mGtao.mStepsPerSlice = gtao["StepsPerSlice"].as<unsigned>( settings.mGtao.mStepsPerSlice );
-            settings.mGtao.mDenoisePasses = gtao["DenoisePasses"].as<unsigned>( settings.mGtao.mDenoisePasses );
-            settings.mGtao.mRadius = gtao["Radius"].as<float>( settings.mGtao.mRadius );
-            settings.mGtao.mIntensity = gtao["Intensity"].as<float>( settings.mGtao.mIntensity );
-            settings.mGtao.mRadiusMultiplier = gtao["RadiusMultiplier"].as<float>( settings.mGtao.mRadiusMultiplier );
-            settings.mGtao.mFalloffRange = gtao["FalloffRange"].as<float>( settings.mGtao.mFalloffRange );
-            settings.mGtao.mSampleDistributionPower = gtao["SampleDistributionPower"].as<float>( settings.mGtao.mSampleDistributionPower );
-            settings.mGtao.mThinOccluderCompensation = gtao["ThinOccluderCompensation"].as<float>( settings.mGtao.mThinOccluderCompensation );
-            settings.mGtao.mFinalValuePower = gtao["FinalValuePower"].as<float>( settings.mGtao.mFinalValuePower );
-            settings.mGtao.mDepthMipOffset = gtao["DepthMipOffset"].as<float>( settings.mGtao.mDepthMipOffset );
-            settings.mGtao.mDenoiseStrength = gtao["DenoiseStrength"].as<float>( settings.mGtao.mDenoiseStrength );
-        }
+        ReadAmbientOcclusion( node, settings.mAmbientOcclusion );
         settings.mDepthOfFieldQuality = static_cast<renderer::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mDepthOfFieldQuality ) ) );
         settings.mBloom.mEnabled = node["BloomEnabled"].as<bool>( settings.mBloom.mEnabled );
         settings.mBloom.mThreshold = node["BloomThreshold"].as<float>( settings.mBloom.mThreshold );
@@ -886,7 +964,7 @@ namespace mikoto::project {
                 value.mRayTracing.mRayGiSamplesPerFrame,
                 value.mRayTracing.mRayGiMaxBounces, value.mRayTracing.mPathSamplesPerFrame,
                 value.mRayTracing.mPathMaxBounces, value.mRayTracing.mPathMaxSamples,
-                value.mSsaoEnabled, value.mSsaoIntensity, value.mGtao, value.mDepthOfFieldQuality,
+                value.mAmbientOcclusion, value.mDepthOfFieldQuality,
                 value.mBloom.mEnabled, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,
                 value.mChromaticAberration.mIntensity, value.mChromaticAberration.mDirection,

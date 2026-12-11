@@ -312,9 +312,7 @@ namespace mikoto::scene {
                 auto &copy{ destination.AddComponent<T>( source.GetComponent<T>() ) };
 
                 if constexpr ( std::is_same_v<T, CharacterControllerComponent> ) {
-                    copy.mDesiredVelocity = {};
-                    copy.mJumpSpeed = 0;
-                    copy.mGrounded = false;
+                    copy.ResetInputs();
                 }
             }
         } );

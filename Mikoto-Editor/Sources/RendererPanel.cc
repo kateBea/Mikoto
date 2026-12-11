@@ -82,6 +82,160 @@ namespace mikoto::editor {
         return changed;
     }
 
+    static auto DrawCortaoSettings( CortaoSettings &cortao ) -> bool {
+        bool changed{};
+
+        RendererControlRow( MKT_LOC( "renderer_cortao_screen_radius" ).c_str() );
+        changed |= DrawFloatProperty( "##CortaoScreenRadius", &cortao.mMaxScreenRadius,
+            { CortaoSettings::kMinScreenRadius, CortaoSettings::kMaxScreenRadius }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_cortao_mip_bias" ).c_str() );
+        changed |= DrawFloatProperty( "##CortaoMipBias", &cortao.mMipBias,
+            { CortaoSettings::kMinMipBias, CortaoSettings::kMaxMipBias }, "%.2f", true );
+        RendererControlRow( MKT_LOC( "renderer_cortao_slope_compensation" ).c_str() );
+        changed |= DrawFloatProperty( "##CortaoSlopeCompensation", &cortao.mMaxSlopeCompensation,
+            { CortaoSettings::kMinSlopeCompensation, CortaoSettings::kMaxSlopeCompensation }, "%.2f", true );
+
+        return changed;
+    }
+
+    static auto DrawCortaoAdvancedSettings( CortaoSettings &cortao ) -> bool {
+        bool changed{};
+
+        RendererControlRow( MKT_LOC( "renderer_cortao_backface_threshold" ).c_str() );
+        changed |= DrawFloatProperty( "##CortaoBackfaceThreshold", &cortao.mBackfaceThreshold,
+            { CortaoSettings::kMinBackfaceThreshold, CortaoSettings::kMaxBackfaceThreshold }, "%.2f", true );
+        RendererControlRow( MKT_LOC( "renderer_cortao_backface_boost" ).c_str() );
+        changed |= DrawFloatProperty( "##CortaoBackfaceBoost", &cortao.mBackfaceBoost,
+            { 0.0f, CortaoSettings::kMaxBackfaceBoost }, "%.2f", true );
+        RendererControlRow( MKT_LOC( "renderer_cortao_depth_sensitivity" ).c_str() );
+        changed |= DrawFloatProperty( "##CortaoDepthSensitivity", &cortao.mFilterDepthSensitivity,
+            { CortaoSettings::kMinFilterDepthSensitivity, CortaoSettings::kMaxFilterDepthSensitivity }, "%.0f", true );
+        RendererControlRow( MKT_LOC( "renderer_cortao_normal_sensitivity" ).c_str() );
+        changed |= DrawFloatProperty( "##CortaoNormalSensitivity", &cortao.mFilterNormalSensitivity,
+            { CortaoSettings::kMinFilterNormalSensitivity, CortaoSettings::kMaxFilterNormalSensitivity }, "%.1f", true );
+
+        return changed;
+    }
+
+    static auto DrawGtaoSettings( GtaoSettings &gtao ) -> bool {
+        bool changed{};
+
+        RendererControlRow( MKT_LOC( "renderer_gtao_radius" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaomRadius", &gtao.mRadius, { 0.01f, 20.00f }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_gtao_falloff" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaomFalloffRange", &gtao.mFalloffRange, { 0.05f, 1.00f }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_gtao_power" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaomFinalValuePower", &gtao.mFinalValuePower, { 0.50f, 4.00f }, "%.2f", true );
+        RendererControlRow( MKT_LOC( "renderer_gtao_slices" ).c_str() );
+        changed |= DrawGtaoCountProperty( "##GtaomSlices", gtao.mSlices, 1u, GtaoSettings::kMaxSlices );
+        RendererControlRow( MKT_LOC( "renderer_gtao_steps" ).c_str() );
+        changed |= DrawGtaoCountProperty( "##GtaomStepsPerSlice", gtao.mStepsPerSlice, 1u, GtaoSettings::kMaxStepsPerSlice );
+        RendererControlRow( MKT_LOC( "renderer_gtao_denoise_passes" ).c_str() );
+        changed |= DrawGtaoCountProperty( "##GtaomDenoisePasses", gtao.mDenoisePasses, 0u, GtaoSettings::kMaxDenoisePasses );
+        RendererControlRow( MKT_LOC( "renderer_gtao_denoise_strength" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaoDenoiseStrength", &gtao.mDenoiseStrength, { 0.0f, 1.0f }, "%.2f", true );
+
+        return changed;
+    }
+
+    static auto DrawGtaoAdvancedSettings( GtaoSettings &gtao ) -> bool {
+        bool changed{};
+
+        RendererControlRow( MKT_LOC( "renderer_gtao_radius_multiplier" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaomRadiusMultiplier", &gtao.mRadiusMultiplier, { 0.50f, 3.00f }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_gtao_distribution" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaomSampleDistributionPower", &gtao.mSampleDistributionPower, { 1.00f, 3.00f }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_gtao_thin_occluders" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaomThinOccluderCompensation", &gtao.mThinOccluderCompensation, { 0.00f, 1.00f }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_gtao_mip_offset" ).c_str() );
+        changed |= DrawFloatProperty( "##GtaomDepthMipOffset", &gtao.mDepthMipOffset, { 0.00f, 6.00f }, "%.3f", true );
+
+        return changed;
+    }
+
+    static auto DrawSsaoSettings( SsaoSettings &ssao ) -> bool {
+        bool changed{};
+
+        RendererControlRow( MKT_LOC( "renderer_ssao_radius" ).c_str() );
+        changed |= DrawFloatProperty( "##SsaoRadius", &ssao.mRadius, { SsaoSettings::kMinRadius, SsaoSettings::kMaxRadius }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_ssao_bias" ).c_str() );
+        changed |= DrawFloatProperty( "##SsaoBias", &ssao.mBias, { 0.0f, SsaoSettings::kMaxBias }, "%.3f", true );
+        RendererControlRow( MKT_LOC( "renderer_ssao_samples" ).c_str() );
+        changed |= DrawGtaoCountProperty( "##SsaoSamples", ssao.mSamples, SsaoSettings::kMinSamples, SsaoSettings::kMaxSamples );
+        RendererControlRow( MKT_LOC( "renderer_ssao_blur_radius" ).c_str() );
+        changed |= DrawGtaoCountProperty( "##SsaoBlurRadius", ssao.mBlurRadius, 0u, SsaoSettings::kMaxBlurRadius );
+        RendererControlRow( MKT_LOC( "renderer_ssao_blur_depth" ).c_str() );
+        changed |= DrawFloatProperty( "##SsaoBlurDepth", &ssao.mBlurDepthSigma,
+            { SsaoSettings::kMinBlurDepthSigma, SsaoSettings::kMaxBlurDepthSigma }, "%.3f", true );
+
+        return changed;
+    }
+
+    // One collapsing header per method. Their Enabled boxes share one method field, so
+    // checking one clears the others; unchecking the active one turns AO off.
+    template<typename DrawRows, typename DrawAdvanced>
+    static auto DrawAmbientOcclusionMethod( AmbientOcclusionSettings &occlusion, AmbientOcclusionMethod method, core::cstr label,
+        core::f32 &intensity, DrawRows &&drawRows, DrawAdvanced &&drawAdvanced ) -> bool {
+        bool changed{};
+
+        ImGui::PushID( static_cast<core::i32>( method ) );
+        imgui::DrawNode( label, [&]() -> void {
+            bool enabled{ occlusion.mMethod == method };
+
+            if ( BeginRendererRows( "AmbientOcclusionRows" ) ) {
+                RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
+
+                if ( imgui::CheckBox( "##Enabled", enabled ) ) {
+                    occlusion.mMethod = enabled ? method : AmbientOcclusionMethod::eNone;
+                    changed = true;
+                }
+
+                ImGui::BeginDisabled( !enabled );
+                RendererControlRow( MKT_LOC( "renderer_intensity" ).c_str() );
+                changed |= DrawFloatProperty( "##Intensity", &intensity, { 0.0f, kMaxAmbientOcclusionIntensity }, "%.2f", true );
+                changed |= drawRows();
+                ImGui::EndDisabled();
+                ImGui::EndTable();
+            }
+
+            if ( ImGui::TreeNode( "Advanced", "%s", MKT_LOC( "renderer_ao_advanced" ).c_str() ) ) {
+                ImGui::BeginDisabled( !enabled );
+
+                if ( BeginRendererRows( "AmbientOcclusionAdvancedRows" ) ) {
+                    changed |= drawAdvanced();
+                    ImGui::EndTable();
+                }
+
+                ImGui::EndDisabled();
+                ImGui::TreePop();
+            }
+        } );
+        ImGui::PopID();
+
+        return changed;
+    }
+
+    static auto DrawAmbientOcclusionSettings( SceneRenderSettings &settings ) -> bool {
+        auto &occlusion{ settings.mAmbientOcclusion };
+        const auto none{ [] { return false; } };
+        bool changed{};
+
+        changed |= DrawAmbientOcclusionMethod( occlusion, AmbientOcclusionMethod::eSsao, MKT_LOC( "renderer_ssao" ).c_str(),
+            occlusion.mSsao.mIntensity, [&] { return DrawSsaoSettings( occlusion.mSsao ); }, none );
+        changed |= DrawAmbientOcclusionMethod( occlusion, AmbientOcclusionMethod::eCortao, MKT_LOC( "renderer_cortao" ).c_str(),
+            occlusion.mCortao.mIntensity, [&] { return DrawCortaoSettings( occlusion.mCortao ); },
+            [&] { return DrawCortaoAdvancedSettings( occlusion.mCortao ); } );
+        changed |= DrawAmbientOcclusionMethod( occlusion, AmbientOcclusionMethod::eGtao, MKT_LOC( "renderer_gtao" ).c_str(),
+            occlusion.mGtao.mIntensity, [&] { return DrawGtaoSettings( occlusion.mGtao ); },
+            [&] { return DrawGtaoAdvancedSettings( occlusion.mGtao ); } );
+
+        if ( occlusion.mMethod != AmbientOcclusionMethod::eNone && settings.mRayTracing.mAmbientOcclusionEnabled ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "renderer_ao_rt_override" ).c_str() );
+        }
+
+        return changed;
+    }
+
     static auto RendererMetricValue( const char *value ) -> void {
         const core::f32 width{ ImGui::CalcTextSize( value ).x };
         const core::f32 available{ ImGui::GetContentRegionAvail().x };
@@ -483,75 +637,8 @@ namespace mikoto::editor {
 
             if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "renderer_rasterization", "Rasterization" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 ImGui::BeginDisabled( settings.mRayTracing.mPathTracingEnabled );
-                ImGui::SeparatorText( MKT_LOC( "renderer_ssao" ).c_str() );
-                if ( BeginRendererRows( "RasterSsaoSettings" ) ) {
-                    ImGui::PushID( "SSAO" );
-                    RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    if ( imgui::CheckBox( "##SSAO", settings.mSsaoEnabled ) ) {
-                        if ( settings.mSsaoEnabled ) {
-                            settings.mGtao.mEnabled = false;
-                        }
-                        changed = true;
-                    }
-
-                    ImGui::BeginDisabled( !settings.mSsaoEnabled );
-                    RendererControlRow( MKT_LOC( "renderer_intensity" ).c_str() );
-                    changed |= imgui::Slider( "##renderer_intensity_ssao", settings.mSsaoIntensity, core::float2{ 0.0f, 4.0f } );
-                    ImGui::EndDisabled();
-                    ImGui::PopID();
-
-                    ImGui::EndTable();
-                }
-
-                ImGui::SeparatorText( MKT_LOC( "renderer_gtao" ).c_str() );
-                if ( BeginRendererRows( "RasterGtaoSettings" ) ) {
-                    auto &gtao{ settings.mGtao };
-                    RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    if ( imgui::CheckBox( "##GtaoEnabled", gtao.mEnabled ) ) {
-                        if ( gtao.mEnabled ) {
-                            settings.mSsaoEnabled = false;
-                        }
-                        changed = true;
-                    }
-                    ImGui::BeginDisabled( !gtao.mEnabled );
-                    RendererControlRow( MKT_LOC( "renderer_gtao_radius" ).c_str() );
-                    changed |= DrawFloatProperty( "##GtaomRadius", &gtao.mRadius, { 0.01f, 20.00f }, "%.3f", true );
-                    RendererControlRow( MKT_LOC( "renderer_intensity" ).c_str() );
-                    changed |= DrawFloatProperty( "##GtaomIntensity", &gtao.mIntensity, { 0.00f, 4.00f }, "%.2f", true );
-                    RendererControlRow( MKT_LOC( "renderer_gtao_falloff" ).c_str() );
-                    changed |= DrawFloatProperty( "##GtaomFalloffRange", &gtao.mFalloffRange, { 0.05f, 1.00f }, "%.3f", true );
-                    RendererControlRow( MKT_LOC( "renderer_gtao_power" ).c_str() );
-                    changed |= DrawFloatProperty( "##GtaomFinalValuePower", &gtao.mFinalValuePower, { 0.50f, 4.00f }, "%.2f", true );
-                    RendererControlRow( MKT_LOC( "renderer_gtao_slices" ).c_str() );
-                    changed |= DrawGtaoCountProperty( "##GtaomSlices", gtao.mSlices, 1u, GtaoSettings::kMaxSlices );
-                    RendererControlRow( MKT_LOC( "renderer_gtao_steps" ).c_str() );
-                    changed |= DrawGtaoCountProperty( "##GtaomStepsPerSlice", gtao.mStepsPerSlice, 1u, GtaoSettings::kMaxStepsPerSlice );
-                    RendererControlRow( MKT_LOC( "renderer_gtao_denoise_passes" ).c_str() );
-                    changed |= DrawGtaoCountProperty( "##GtaomDenoisePasses", gtao.mDenoisePasses, 0u, GtaoSettings::kMaxDenoisePasses );
-                    RendererControlRow( MKT_LOC( "renderer_gtao_denoise_strength" ).c_str() );
-                    changed |= DrawFloatProperty( "##GtaoDenoiseStrength", &gtao.mDenoiseStrength, { 0.0f, 1.0f }, "%.2f", true );
-                    ImGui::EndDisabled();
-                    ImGui::EndTable();
-                }
-                if ( settings.mGtao.mEnabled && settings.mRayTracing.mAmbientOcclusionEnabled ) {
-                    ImGui::TextWrapped( "%s", MKT_LOC( "renderer_gtao_rt_override" ).c_str() );
-                }
-                if ( ImGui::TreeNode( "GtaoAdvanced", "%s", MKT_LOC( "renderer_gtao_advanced" ).c_str() ) ) {
-                    ImGui::BeginDisabled( !settings.mGtao.mEnabled );
-                    if ( BeginRendererRows( "GtaoAdvancedRows" ) ) {
-                        RendererControlRow( MKT_LOC( "renderer_gtao_radius_multiplier" ).c_str() );
-                        changed |= DrawFloatProperty( "##GtaomRadiusMultiplier", &settings.mGtao.mRadiusMultiplier, { 0.50f, 3.00f }, "%.3f", true );
-                        RendererControlRow( MKT_LOC( "renderer_gtao_distribution" ).c_str() );
-                        changed |= DrawFloatProperty( "##GtaomSampleDistributionPower", &settings.mGtao.mSampleDistributionPower, { 1.00f, 3.00f }, "%.3f", true );
-                        RendererControlRow( MKT_LOC( "renderer_gtao_thin_occluders" ).c_str() );
-                        changed |= DrawFloatProperty( "##GtaomThinOccluderCompensation", &settings.mGtao.mThinOccluderCompensation, { 0.00f, 1.00f }, "%.3f", true );
-                        RendererControlRow( MKT_LOC( "renderer_gtao_mip_offset" ).c_str() );
-                        changed |= DrawFloatProperty( "##GtaomDepthMipOffset", &settings.mGtao.mDepthMipOffset, { 0.00f, 6.00f }, "%.3f", true );
-                        ImGui::EndTable();
-                    }
-                    ImGui::EndDisabled();
-                    ImGui::TreePop();
-                }
+                ImGui::SeparatorText( MKT_LOC( "renderer_ambient_occlusion" ).c_str() );
+                changed |= DrawAmbientOcclusionSettings( settings );
 
                 ImGui::SeparatorText( MKT_LOC( "renderer_shadows" ).c_str() );
                 if ( BeginRendererRows( "ShadowSettings" ) ) {

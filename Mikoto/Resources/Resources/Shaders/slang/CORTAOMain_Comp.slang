@@ -25,6 +25,9 @@
 #include "base/Cortao_Helpers.slang"
 #include "vendor/CORTAO/CORTAOMainPass.h"
 
+// Ref:
+// https://fgiesen.wordpress.com/2009/12/13/decoding-morton-codes/
+
 static const uint3 kCortaoOccluderTableSize = uint3( 24, 24, 16 );
 static const float kCortaoSnormScale = 127.0;
 
@@ -128,7 +131,10 @@ CORTAOMainPassParameters CortaoMainParameters( CameraInfo camera ) {
 
 // Workgroup threads walk a Morton curve for cache locality ( upstream reference shader ).
 uint2 CortaoDeinterleave( uint index ) {
-    uint2 p = uint2( index, index ) >> uint2( 0, 1 );
+    // Compact the even bits only. Without this mask, adjacent Morton bits
+    // alias: 256 lanes cover just 64 pixels and leave three quarters unwritten.
+    // https://fgiesen.wordpress.com/2009/12/13/decoding-morton-codes/
+    uint2 p = ( uint2( index, index ) >> uint2( 0, 1 ) ) & 0x5555u;
     p = ( p ^ ( p >> 1u ) ) & 0x3333u;
     p = ( p ^ ( p >> 2u ) ) & 0x0f0fu;
     p = ( p ^ ( p >> 4u ) ) & 0x00ffu;
@@ -141,6 +147,17 @@ uint2 CortaoDeinterleave( uint index ) {
 void main( uint3 group : SV_GroupID, uint lane : SV_GroupIndex ) {
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     uint2 pixel = group.xy * kCortaoMainGroupSize + CortaoDeinterleave( lane );
+
+    if ( any( pixel >= parameters.mResolution ) ) {
+        return;
+    }
+
+    // The upstream main pass returns for sky. Define its raw AO too, since
+    // neighbouring filter gathers can read those pixels in the same frame.
+    if ( cortaoPacked[parameters.mPacked[0]].Load( int3( pixel, 0 ) ) == 0u ) {
+        cortaoTargets[parameters.mOutput][pixel] = CortaoPackSnorm4x8( float4( 1, 0, 0, 0 ) );
+        return;
+    }
 
     CortaoMainPass( pixel, CortaoMainParameters( camera ) );
 }

@@ -81,6 +81,20 @@ void CortaoWriteFilterOutput( int2 pixelCoords, float4 ssao ) {
 [shader( "compute" )]
 [numthreads( kCortaoGroupSize, kCortaoGroupSize, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
+    // The upstream filter skips sky pixels. Initialize this thread's disjoint
+    // 2 x 2 block so uncovered pixels have neutral visibility every frame,
+    // including pixels exposed by camera motion after geometry covered them.
+    // https://github.com/carbonengine/CORTAO/blob/main/src/CORTAOFilterPass.h
+    const uint2 block = thread.xy * 2u;
+    for ( uint y = 0; y < 2; ++y ) {
+        for ( uint x = 0; x < 2; ++x ) {
+            const uint2 pixel = block + uint2( x, y );
+            if ( all( pixel < parameters.mResolution ) && cortaoPacked[parameters.mPacked].Load( int3( pixel, 0 ) ) == 0u ) {
+                cortaoOutputs[parameters.mOutput][pixel] = float4( 1, 0, 0, 0 );
+            }
+        }
+    }
+
     CORTAOFilterPassParameters cortao;
     cortao.packedResolution = parameters.mResolution.x | ( parameters.mResolution.y << 16u );
     cortao.depthSensitivity = parameters.mDepthSensitivity;

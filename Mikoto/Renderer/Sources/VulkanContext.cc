@@ -50,6 +50,35 @@ namespace mikoto::renderer::vulkan {
     using namespace mikoto::filesystem;
     using namespace mikoto::renderer::rhi;
 
+    // Vulkan validation from the "vulkan_validation" setting: "off", "core" ( API usage ) or "gpu"
+    // ( adds GPU-assisted, synchronization and best-practice checks; slow ). Without the setting,
+    // Debug builds use core validation and other builds none.
+    struct ValidationRequest {
+        bool mEnabled{};
+        InstanceBuilder::ValidationLevel mLevel{ InstanceBuilder::ValidationLevel::eCore };
+    };
+
+    static auto GetValidationRequest() -> ValidationRequest {
+#if !defined( NDEBUG )
+        constexpr eastl::string_view kBuildDefault{ "core" };
+#else
+        constexpr eastl::string_view kBuildDefault{ "off" };
+#endif
+        const auto *registry{ core::CVarRegistry::GetPtr() };
+        const eastl::string setting{ registry ? registry->GetValue<eastl::string>( "vulkan_validation", eastl::string{ kBuildDefault } )
+                                              : eastl::string{ kBuildDefault } };
+
+        if ( setting == "gpu" ) {
+            return { .mEnabled = true, .mLevel = InstanceBuilder::ValidationLevel::eGpuAssisted };
+        }
+
+        if ( setting != "core" && setting != "off" ) {
+            MKT_CORE_LOGGER_WARN( "Unknown vulkan_validation '{}'; expected off, core or gpu.", setting.c_str() );
+        }
+
+        return { .mEnabled = setting == "core" };
+    }
+
     Context::Context( const RenderContextCreateInfo& createInfo )
         : RenderContext{ createInfo } {
     }
@@ -61,20 +90,22 @@ namespace mikoto::renderer::vulkan {
         const VkResult ret{ volkInitialize() };
         MKT_ASSERT( ret == VK_SUCCESS, "Volk initialization failed, no loader found." );
 
+        const auto validation{ GetValidationRequest() };
+
+        if ( validation.mEnabled ) {
+            MKT_CORE_LOGGER_INFO( "Vulkan validation: {}.", validation.mLevel == InstanceBuilder::ValidationLevel::eGpuAssisted ? "GPU-assisted" : "core" );
+        }
+
         mInstance = InstanceBuilder{}
             .SetAppName( "Mikoto Application" )
             .SetEngineName( "Mikoto Vulkan Engine" )
             .SetAppVersion( 1, 0, 0 )
             .SetEngineVersion( 1, 0, 0 )
             .SetApiVersion( kVersionMajor, kVersionMinor, kVersionPatch )
-#if !defined( NDEBUG )
-            .EnableValidationLayers( true )
-#else
-            .EnableValidationLayers( false )
-#endif
+            .EnableValidationLayers( validation.mEnabled )
             .QueryWindowExtensions( true )
             .QuerySurfaceSupport( mWindow )
-            .SetValidationLevel( InstanceBuilder::ValidationLevel::eCore )
+            .SetValidationLevel( validation.mLevel )
             .Build();
 
         // https://erfan-ahmadi.github.io/blog/Nabla/fif

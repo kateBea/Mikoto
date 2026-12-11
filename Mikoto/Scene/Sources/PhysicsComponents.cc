@@ -1539,6 +1539,38 @@ namespace mikoto::scene {
         }
     }
 
+    auto CharacterControllerComponent::SetMoveVelocity( const core::float3 &velocity ) -> void {
+        mMoveVelocity = velocity;
+    }
+
+    auto CharacterControllerComponent::RequestJump( const core::f32 speed ) -> void {
+        mPendingJump = glm::max( mPendingJump, speed );
+    }
+
+    auto CharacterControllerComponent::ConsumeJump() -> core::f32 {
+        const auto jump{ mPendingJump };
+        mPendingJump = 0.0f;
+        return jump;
+    }
+
+    auto CharacterControllerComponent::SetGrounded( const bool grounded ) -> void {
+        mGrounded = grounded;
+    }
+
+    auto CharacterControllerComponent::ResetInputs() -> void {
+        mMoveVelocity = {};
+        mPendingJump = 0.0f;
+        mGrounded = false;
+    }
+
+    auto CharacterControllerComponent::GetMoveVelocity() const -> const core::float3 & {
+        return mMoveVelocity;
+    }
+
+    auto CharacterControllerComponent::IsGrounded() const -> bool {
+        return mGrounded;
+    }
+
     auto CharacterControllerComponent::GetControllerType() const -> CharacterControllerType {
         MKT_BEGIN_PROFILER();
         return mControllerType;

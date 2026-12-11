@@ -81,7 +81,7 @@ namespace mikoto::renderer {
         bool mPathTracing{};
         bool mOcclusionCulling{ true };
         bool mVisibilityBuffer{ true };
-        bool mGtao{};
+        AmbientOcclusionMethod mAmbientOcclusion{};
         core::u32 mGtaoDenoisePasses{};
         bool mScreenSpaceReflections{};
         bool mScreenSpaceReflectionsHalfResolution{};

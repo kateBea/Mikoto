@@ -25,7 +25,7 @@ logs = "Logs" # Log directory
 [renderer]
 api = "vulkan"                     # Rendering API (vulkan)
 gpu_validation = true              # Expensive D3D12 GPU validation; Debug CPU validation remains enabled
-vulkan_validation = "off"          # "off", "core" (API usage) or "gpu" (GPU-assisted + sync, slow). Unset: core in Debug, off otherwise
+vulkan_validation = "core"          # "off", "core" (API usage) or "gpu" (GPU-assisted + sync, slow). Unset: core in Debug, off otherwise
 vsync = true                       # Enable/disable VSync
 
 device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer

@@ -124,6 +124,12 @@ auto InitCVariables() -> void {
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "renderer.vulkan_validation",
+        "Vulkan validation: off, core ( API usage ) or gpu ( GPU-assisted and synchronization, slow ).",
+        gConfiguration.Get<eastl::string>( "renderer.vulkan_validation", "" ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "language_iso",
         "Engine language specification.",
         gConfiguration.Get<eastl::string>( "engine.language", "en-us" ),

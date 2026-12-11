@@ -1290,6 +1290,9 @@ namespace mikoto::renderer::vulkan {
 
         // TODO: Enable optionally via GpuFeatureSupportFlagsBits::BindlessDescriptorTables just like other features
         mEnabled12Features.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+        // Shaders index storage-image and storage-buffer arrays per pixel ( CORTAO's packed mips ).
+        mEnabled12Features.shaderStorageImageArrayNonUniformIndexing = mPhysicalDevice->mFeatures12.shaderStorageImageArrayNonUniformIndexing;
+        mEnabled12Features.shaderStorageBufferArrayNonUniformIndexing = mPhysicalDevice->mFeatures12.shaderStorageBufferArrayNonUniformIndexing;
         mEnabled12Features.descriptorBindingUniformBufferUpdateAfterBind = VK_TRUE;
         mEnabled12Features.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
         mEnabled12Features.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
@@ -1321,6 +1324,8 @@ namespace mikoto::renderer::vulkan {
 
         // --- Core device features ---
         mEnabledFeatures.sampleRateShading = VK_TRUE;
+        // Fragment shaders that read SV_PrimitiveID declare the Geometry capability in SPIR-V.
+        mEnabledFeatures.geometryShader = mPhysicalDevice->mFeatures.geometryShader;
         mEnabledFeatures.multiDrawIndirect = VK_TRUE;
         mEnabledFeatures.drawIndirectFirstInstance = VK_TRUE;
         mEnabledFeatures.fillModeNonSolid = mPhysicalDevice->mFeatures.fillModeNonSolid;

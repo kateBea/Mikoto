@@ -366,6 +366,20 @@ namespace mikoto::renderer {
         return pass == mNodeControl->mNodes.end() ? rhi::QueueType::eInvalid : pass->second.mQueue;
     }
 
+    // Graph-created textures get every usage their tasks declare, so a description cannot
+    // miss one: a depth attachment created without depth usage is invalid in every API.
+    auto FrameGraph::AddDeclaredTextureUsage( const FGTaskUse &use ) -> void {
+        const auto found{ mNodeControl->mResources.find( use.mHandle ) };
+
+        if ( found == mNodeControl->mResources.end() || found->second.mIsImported ) {
+            return;
+        }
+
+        if ( auto *description{ eastl::any_cast<rhi::TextureCreateDescription>( &found->second.mDescription ) } ) {
+            description->mUsage |= GetTextureUsage( use.mStage, use.mAccess );
+        }
+    }
+
     auto FrameGraph::AddTask( const FGTask &task, std::source_location source ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -382,6 +396,7 @@ namespace mikoto::renderer {
             switch ( use.mType ) {
                 case FGResourceType::eTexture:
                     builder.UseResource( FGTextureHandle{ .mHandle = use.mHandle }, use.mStage, use.mAccess );
+                    AddDeclaredTextureUsage( use );
                     break;
 
                 case FGResourceType::eBuffer:

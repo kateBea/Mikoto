@@ -50,6 +50,8 @@ namespace mikoto::editor {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
+    static constexpr ImVec4 kRenderStateErrorColor{ 1.0f, 0.45f, 0.4f, 1.0f };
+
     MKT_NODISCARD static auto BeginRendererRows( const char *id, ImGuiTableFlags flags = ImGuiTableFlags_None ) -> bool {
         if ( !ImGui::BeginTable( id, 2, flags | ImGuiTableFlags_NoSavedSettings ) ) {
             return false;
@@ -355,6 +357,13 @@ namespace mikoto::editor {
 
         if ( sceneRenderer.IsPreparing() ) {
             ImGui::TextWrapped( "Preparing renderer pipelines..." );
+        }
+
+        // A failed rebuild keeps the previous graph running: say so, or settings look ignored.
+        if ( const auto &error{ GetDiagnostics( sceneRenderer ).GetRenderStateError() }; !error.empty() ) {
+            ImGui::PushStyleColor( ImGuiCol_Text, kRenderStateErrorColor );
+            ImGui::TextWrapped( "%s %s", MKT_LOC( "renderer_settings_not_applied" ).c_str(), error.c_str() );
+            ImGui::PopStyleColor();
         }
 
         if ( sceneRenderer.GetType() == renderer::SceneRendererType::eCompatibility ) {

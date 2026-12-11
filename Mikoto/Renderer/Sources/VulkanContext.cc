@@ -50,7 +50,7 @@ namespace mikoto::renderer::vulkan {
     using namespace mikoto::filesystem;
     using namespace mikoto::renderer::rhi;
 
-    // Vulkan validation from the "vulkan_validation" setting: "off", "core" ( API usage ) or "gpu"
+    // Vulkan validation from the "renderer.vulkan_validation" setting: "off", "core" ( API usage ) or "gpu"
     // ( adds GPU-assisted, synchronization and best-practice checks; slow ). Without the setting,
     // Debug builds use core validation and other builds none.
     struct ValidationRequest {
@@ -65,15 +65,18 @@ namespace mikoto::renderer::vulkan {
         constexpr eastl::string_view kBuildDefault{ "off" };
 #endif
         const auto *registry{ core::CVarRegistry::GetPtr() };
-        const eastl::string setting{ registry ? registry->GetValue<eastl::string>( "vulkan_validation", eastl::string{ kBuildDefault } )
-                                              : eastl::string{ kBuildDefault } };
+        eastl::string setting{ registry ? registry->GetValue<eastl::string>( "renderer.vulkan_validation", eastl::string{} ) : eastl::string{} };
+
+        if ( setting.empty() ) {
+            setting = kBuildDefault;
+        }
 
         if ( setting == "gpu" ) {
             return { .mEnabled = true, .mLevel = InstanceBuilder::ValidationLevel::eGpuAssisted };
         }
 
         if ( setting != "core" && setting != "off" ) {
-            MKT_CORE_LOGGER_WARN( "Unknown vulkan_validation '{}'; expected off, core or gpu.", setting.c_str() );
+            MKT_CORE_LOGGER_WARN( "Unknown renderer.vulkan_validation '{}'; expected off, core or gpu.", setting.c_str() );
         }
 
         return { .mEnabled = setting == "core" };

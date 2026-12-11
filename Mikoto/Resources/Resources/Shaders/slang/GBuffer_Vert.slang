@@ -37,7 +37,7 @@ struct VSOutput {
     float2 mTexCoord1 : TEXCOORD4;
     float4 mColor : TEXCOORD5;
 
-    nointerpolation uint mMaterialIndex : TEXTCOORD6;
+    nointerpolation uint mMaterialIndex : TEXCOORD6;
     nointerpolation uint mFaceFlags : TEXCOORD7;
 
     float4 mPosition : SV_Position;

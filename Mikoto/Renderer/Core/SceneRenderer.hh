@@ -226,6 +226,11 @@ namespace mikoto::renderer {
         /** @return The ray-tracing or denoiser diagnostic, empty when there is none. */
         MKT_NODISCARD virtual auto GetRayTracingError() const -> const eastl::string & = 0;
 
+        /** @return Why the render graph for the current settings could not be built, empty when it was.
+         * The renderer keeps drawing with the previous graph meanwhile, so this is how a settings
+         * change that did not take effect ( path tracing, denoiser, resolution ) is explained. */
+        MKT_NODISCARD virtual auto GetRenderStateError() const -> const eastl::string & = 0;
+
         /** Size the path tracer renders at, which DLSS can make smaller than the output. */
         MKT_NODISCARD virtual auto GetTraceDimensions() const -> core::uint2 = 0;
 

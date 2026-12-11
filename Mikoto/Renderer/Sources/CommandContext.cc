@@ -19,6 +19,7 @@
 #include <Core/Core.hh>
 #include <Core/Platform.hh>
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
 #include <Core/Types.hh>
 
 #include <Logging/Assert.hh>
@@ -485,6 +486,28 @@ namespace mikoto::renderer {
         mRecording.GetCommands().DispatchRays( { .mWidth = width, .mHeight = height } );
     }
 
+    // A bottom level reads its vertices and indices through device addresses, so a range past
+    // its buffers is not caught by the driver: the GPU faults and the device is lost. Refuse it
+    // here; the caller reports the error and skips tracing.
+    static auto CheckAccelerationGeometry( const FGAccelerationGeometry &geometry, core::usize slot,
+        const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) -> void {
+        constexpr core::usize kIndexBytes{ sizeof( core::u32 ) };
+
+        if ( !vertices || !indices ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Acceleration geometry {} (source {}) has no {} buffer.",
+                slot, geometry.mSource, vertices ? "index" : "vertex" ).c_str() );
+        }
+
+        const core::usize vertexEnd{ core::usize{ geometry.mVertexOffset } + core::usize{ geometry.mVertexCount } * geometry.mVertexStride };
+        const core::usize indexEnd{ ( core::usize{ geometry.mFirstIndex } + geometry.mIndexCount ) * kIndexBytes };
+
+        if ( vertexEnd > vertices->GetSizeBytes() || indexEnd > indices->GetSizeBytes() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Acceleration geometry {} (source {}, revision {}) reads past its buffers: "
+                "vertices end at byte {} of {}, indices at byte {} of {}.",
+                slot, geometry.mSource, geometry.mRevision, vertexEnd, vertices->GetSizeBytes(), indexEnd, indices->GetSizeBytes() ).c_str() );
+        }
+    }
+
     auto ComputeContext::BuildAccelerationStructures(
         FGAccelerationStructureHandle handle,
         eastl::span<const FGAccelerationSource> sources,
@@ -551,6 +574,7 @@ namespace mikoto::renderer {
                 MKT_ASSERT( geometry.mSource < buffers.size(), "Acceleration geometry names a missing source" );
 
                 const auto &[vertexBuffer, indexBuffer]{ buffers[geometry.mSource] };
+                CheckAccelerationGeometry( geometry, slot, vertexBuffer, indexBuffer );
                 const rhi::AccelStructureCreateDescription bottom{
                     .mType = rhi::AccelStructureType::eBottomLevel,
                     .mVertices = vertexBuffer,

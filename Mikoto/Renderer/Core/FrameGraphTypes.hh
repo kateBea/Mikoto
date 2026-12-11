@@ -456,6 +456,9 @@ namespace mikoto::renderer {
     /** Resolves the layout for a graph-declared sampled/storage/attachment use. */
     MKT_NODISCARD auto GetTextureLayout( FGPipelineStage stage, FGResourceAccess access ) -> rhi::TextureLayoutFlags;
 
+    /** The usage a texture must be created with for one declared access. */
+    MKT_NODISCARD auto GetTextureUsage( FGPipelineStage stage, FGResourceAccess access ) -> rhi::TextureUsageFlags;
+
 }// namespace mikoto::renderer
 
 #endif//MIKOTO_RENDERER_FRAME_GRAPH_TYPES_HH

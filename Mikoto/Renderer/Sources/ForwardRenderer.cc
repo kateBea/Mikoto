@@ -257,6 +257,7 @@ namespace mikoto::renderer {
                 pending->mCompilation.get();
             } catch ( const std::exception &error ) {
                 mFailedKey = pending->mState->mKey;
+                mRenderStateError = error.what();
                 MKT_CORE_LOGGER_ERROR( "Cannot rebuild scene render targets: {}. Keeping the previous targets.", error.what() );
                 return mState->mFrameGraph != nullptr;
             }
@@ -267,6 +268,7 @@ namespace mikoto::renderer {
             }
 
             ActivateRenderState( eastl::move( pending->mState ) );
+            mRenderStateError.clear();
             return true;
         }
 
@@ -286,6 +288,7 @@ namespace mikoto::renderer {
             mFailedKey.reset();
         } catch ( const std::exception &error ) {
             mFailedKey = *key;
+            mRenderStateError = error.what();
             MKT_CORE_LOGGER_ERROR( "Cannot prepare scene render targets: {}. Keeping the previous targets.", error.what() );
             return mState->mFrameGraph != nullptr;
         }
@@ -1080,6 +1083,10 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::IsDenoiserActive() const -> bool {
         return mState->mDenoiserModule.IsActive();
+    }
+
+    auto ForwardRenderer::GetRenderStateError() const -> const eastl::string & {
+        return mRenderStateError;
     }
 
     auto ForwardRenderer::GetRayTracingError() const -> const eastl::string & {

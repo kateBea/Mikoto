@@ -440,6 +440,7 @@ namespace mikoto::renderer {
         friend class FGCompiler;
 
         /** Creates (or replaces) the graph node behind a task. */
+        auto AddDeclaredTextureUsage( const FGTaskUse &use ) -> void;
         auto CreatePassNode( eastl::string_view name, FGPassType type, FGTask::ExecuteCallback execute,
             std::source_location source ) -> FrameGraphPass &;
 

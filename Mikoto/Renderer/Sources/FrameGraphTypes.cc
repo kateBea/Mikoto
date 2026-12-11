@@ -31,6 +31,33 @@ namespace mikoto::renderer {
     }
 
 
+    auto GetTextureUsage( const FGPipelineStage stage, const FGResourceAccess access ) -> renderer::rhi::TextureUsageFlags {
+        using Usage = renderer::rhi::TextureUsageFlagsBits;
+        const bool write{ access == FGResourceAccess::eWrite };
+
+        switch ( stage ) {
+            case FGPipelineStage::eTaskShader:
+            case FGPipelineStage::eMeshShader:
+            case FGPipelineStage::eVertexShader:
+            case FGPipelineStage::eHullShader:
+            case FGPipelineStage::eDomainShader:
+            case FGPipelineStage::eGeometryShader:
+            case FGPipelineStage::eComputeShader:
+            case FGPipelineStage::eRayTracingShader:
+            case FGPipelineStage::ePixelShader:
+                return write || access == FGResourceAccess::eReadStorage ? Usage::UnorderedAccess : Usage::ShaderResource;
+            case FGPipelineStage::eRenderTarget:
+                return Usage::RenderTarget;
+            case FGPipelineStage::eDepthTarget:
+                return Usage::DepthTarget;
+            case FGPipelineStage::eCopy:
+            case FGPipelineStage::eResolve:
+                return write ? Usage::CopyDest : Usage::CopySource;
+            default:
+                return Usage::None;
+        }
+    }
+
     auto GetTextureLayout( const FGPipelineStage state, const FGResourceAccess access ) -> renderer::rhi::TextureLayoutFlags {
         switch ( state ) {
             case FGPipelineStage::eUnknown:

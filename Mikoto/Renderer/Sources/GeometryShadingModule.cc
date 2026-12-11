@@ -57,6 +57,17 @@ namespace mikoto::renderer {
         : mResolution{ resolution } {
     }
 
+    // The view's screen-space AO, when a method published one. Path tracing and AO turned off
+    // publish none; shading then reads no texture.
+    struct ScreenSpaceOcclusion {
+        FGTextureHandle mTarget{};
+        bool mBentNormals{};
+    };
+
+    MKT_NODISCARD static auto FindScreenSpaceOcclusion( const PostProcessModuleInfo *info ) -> ScreenSpaceOcclusion {
+        return info ? ScreenSpaceOcclusion{ info->mScreenSpaceAoTarget, info->mScreenSpaceAoHasBentNormals } : ScreenSpaceOcclusion{};
+    }
+
     auto GeometryShadingModule::SetEnvironmentAllocated( bool allocated ) -> void {
         // A 1024 HDR cube retains detail without the old 2540-square allocation.
         // Prefiltered reflections need less resolution than the visible sky.
@@ -1297,7 +1308,7 @@ namespace mikoto::renderer {
                 .Reads( finalCompData.mAtmospherePrefilter );
 
             // No AO method publishes no texture: shading then samples none.
-            if ( const auto occlusion{ graph.GetData<PostProcessModuleInfo>().mScreenSpaceAoTarget }; occlusion.mHandle ) {
+            if ( const auto occlusion{ FindScreenSpaceOcclusion( graph.TryGetData<PostProcessModuleInfo>() ).mTarget }; occlusion.mHandle ) {
                 task.Reads( occlusion );
             }
 
@@ -1359,7 +1370,7 @@ namespace mikoto::renderer {
                 finalCompData.mGamma = mGamma;
 
                 // Matches PBR_Shading_Vert / _TaskMesh / _Frag DrawParams.
-                const auto occlusionTarget{ blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget };
+                const auto occlusion{ FindScreenSpaceOcclusion( blackboard.TryGet<PostProcessModuleInfo>() ) };
 
                 struct DrawParams {
                     SPointer mScene{};
@@ -1415,8 +1426,8 @@ namespace mikoto::renderer {
                     .mClusterBufferSize = prePassData.mClusterCount,
                     .mSsaoIntensity = mSsaoIntensity,
 
-                    .mSsaoTextureID = mEnableSsao && occlusionTarget.mHandle && !transparent && !refraction ? ctx.GetSRV( occlusionTarget ) |
-                        ( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoHasBentNormals ? kAoBentNormalBit : 0u ) : 0xFFFFFFFFu,
+                    .mSsaoTextureID = mEnableSsao && occlusion.mTarget.mHandle && !transparent && !refraction ? ctx.GetSRV( occlusion.mTarget ) |
+                        ( occlusion.mBentNormals ? kAoBentNormalBit : 0u ) : 0xFFFFFFFFu,
 
                     .mBrdfColorTargetID = ctx.GetSRV( finalCompData.mBrdfColorTarget ),
                     .mPrefilterCubeRtID = ctx.GetSRV( mAtmosphereEnabled ? finalCompData.mAtmospherePrefilter : finalCompData.mPrefilterCubeRT ),
@@ -1677,7 +1688,7 @@ namespace mikoto::renderer {
                 task.Reads( texture );
             }
 
-            if ( const auto occlusion{ graph.GetData<PostProcessModuleInfo>().mScreenSpaceAoTarget }; occlusion.mHandle ) {
+            if ( const auto occlusion{ FindScreenSpaceOcclusion( graph.TryGetData<PostProcessModuleInfo>() ).mTarget }; occlusion.mHandle ) {
                 task.Reads( occlusion );
             }
 
@@ -1725,7 +1736,7 @@ namespace mikoto::renderer {
 
                 constexpr core::u32 kInvalidIndex{ 0xffffffffu };
 
-                const auto occlusionTarget{ blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget };
+                const auto occlusion{ FindScreenSpaceOcclusion( blackboard.TryGet<PostProcessModuleInfo>() ) };
 
                 struct Parameters {
                     core::u64 mFrame{};
@@ -1746,8 +1757,8 @@ namespace mikoto::renderer {
                 } parameters{
                     .mFrame = ctx.GetAddress( finalCompData.mVisibilityShadingFrame ),
                     // Match raster lighting: CORTAO's yzw channels carry a world-space bent normal.
-                    .mSsaoTextureID = mEnableSsao && occlusionTarget.mHandle ? ctx.GetSRV( occlusionTarget ) |
-                        ( blackboard.Get<PostProcessModuleInfo>().mScreenSpaceAoHasBentNormals ? kAoBentNormalBit : 0u ) : kInvalidIndex,
+                    .mSsaoTextureID = mEnableSsao && occlusion.mTarget.mHandle ? ctx.GetSRV( occlusion.mTarget ) |
+                        ( occlusion.mBentNormals ? kAoBentNormalBit : 0u ) : kInvalidIndex,
                     .mBrdfColorTargetID = ctx.GetSRV( finalCompData.mBrdfColorTarget ),
                     .mPrefilterCubeRtID = ctx.GetSRV( mAtmosphereEnabled ? finalCompData.mAtmospherePrefilter : finalCompData.mPrefilterCubeRT ),
                     .mIrradianceCubeRtID = ctx.GetSRV( finalCompData.mIrradianceCubeRT ),

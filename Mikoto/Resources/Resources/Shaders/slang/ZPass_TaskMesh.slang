@@ -29,6 +29,10 @@ struct GeometryVertexOutput {
     float2 mUv0 : TEXCOORD1;
     float2 mUv1 : TEXCOORD2;
     float mVertexAlpha : TEXCOORD3;
+    // Material-graph coverage inputs, matching ZPass_Vert and ZPass_Frag's interface.
+    float3 mGraphNormal : TEXCOORD11;
+    float3 mGraphPosition : TEXCOORD12;
+    float4 mGraphColor : TEXCOORD13;
     float4 mPosition : SV_Position;
 };
 
@@ -48,7 +52,7 @@ GeometryVertexOutput GetGeometryVertex( uint vertexIndex, GeometryInstance meshI
     GeometryVertexOutput o;
 
     // The workgroup remaps to the original mesh-local vertex streams.
-    VertexDescription vertex = PullDepthVertex( meshInfo, vertexIndex );
+    VertexDescription vertex = PullCoverageVertex( meshInfo, vertexIndex );
 
     float4 worldPos = ApplySkinningPosition( vertex, meshInfo );
 
@@ -62,6 +66,10 @@ GeometryVertexOutput GetGeometryVertex( uint vertexIndex, GeometryInstance meshI
     o.mUv0 = vertex.mUv0;
     o.mUv1 = vertex.mUv1;
     o.mVertexAlpha = vertex.mColor.a;
+    o.mGraphPosition = worldPos.xyz;
+    o.mGraphColor = vertex.mColor;
+    o.mGraphNormal = ( meshInfo.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
+        ApplySkinning( vertex, meshInfo ).mNormal : float3( 0, 1, 0 );
 
     return o;
 }

@@ -128,11 +128,15 @@ namespace mikoto::renderer::vulkan {
         mDepthStencilInfo.front = mDepthStencilInfo.back;//Use default settings for front faces
 
         // [Color blend]
-        for ( const auto& _: mDesc.mColorFormats ) {
+        // Integer attachments ( IDs, packed data ) cannot blend; the pipeline's blend state applies
+        // to its other attachments only.
+        // https://docs.vulkan.org/spec/latest/chapters/pipelines.html#VUID-VkGraphicsPipelineCreateInfo-renderPass-06062
+        for ( const auto format: mDesc.mColorFormats ) {
             auto& blendAttachmentInfo{ mColorBlendAttachments.emplace_back() };
             const auto& blend{ mDesc.mAlphaBlendState };
+            const bool integer{ renderer::rhi::GetFormatInfo( format ).mKind == renderer::rhi::FormatKind::Integer };
             blendAttachmentInfo.colorWriteMask = vulkan::GetColorWriteMask( blend.mWriteMask );
-            blendAttachmentInfo.blendEnable = blend.mEnabled ? VK_TRUE : VK_FALSE;
+            blendAttachmentInfo.blendEnable = blend.mEnabled && !integer ? VK_TRUE : VK_FALSE;
             blendAttachmentInfo.srcColorBlendFactor = vulkan::GetBlendFactor( blend.mSrcColorFactor );
             blendAttachmentInfo.dstColorBlendFactor = vulkan::GetBlendFactor( blend.mDstColorFactor );
             blendAttachmentInfo.colorBlendOp = vulkan::GetBlendOp( blend.mColorOperation );

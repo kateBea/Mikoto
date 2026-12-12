@@ -16,6 +16,7 @@
 #define MIKOTO_RENDERER_WORLD_RENDER_STATE_HH
 
 #include <EASTL/optional.h>
+#include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
 #include <Core/ReferenceCounted.hh>
@@ -26,6 +27,7 @@
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/Core/WorldRenderGraph.hh>
+#include <Renderer/Particle/ParticleGpu.hh>
 
 namespace mikoto::renderer {
 
@@ -68,6 +70,12 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetWater() -> WorldWaterData &;
 
+        /** The GPU particle simulation, created when the scene first has a GPU emitter. */
+        MKT_NODISCARD auto GetParticles() -> ParticleGpuWorld &;
+
+        /** The GPU particle simulation, or null before the scene had a GPU emitter. */
+        MKT_NODISCARD auto FindParticles() -> ParticleGpuWorld *;
+
         /** The world's own frame graph, run once a frame before its views ( phase 12 ). */
         MKT_NODISCARD auto GetRenderGraph() -> WorldRenderGraph & { return mGraph; }
 
@@ -79,6 +87,7 @@ namespace mikoto::renderer {
         GeometryWorld mGeometry{};
         WorldRenderGraph mGraph{};
         eastl::optional<WorldRayTracingData> mRayTracing{};
+        eastl::unique_ptr<ParticleGpuWorld> mParticles{};
     };
 }// namespace mikoto::renderer
 

@@ -27,6 +27,7 @@
 namespace mikoto::renderer {
     class FrameGraph;
     class FGResourcePreparationContext;
+    class GpuQueryProfiler;
 
     /** A world's own frame graph ( phase 12 ): work done once per frame for the world, before
      * any of its views. The first view that prepares in a frame prepares it, and the first view
@@ -55,6 +56,9 @@ namespace mikoto::renderer {
 
         /** The first call in @p frame executes the graph; later calls do nothing. */
         auto Execute( core::u64 frame ) -> void;
+
+        /** The graph's GPU timings ( for editor statistics ), or null before the first build. */
+        MKT_NODISCARD auto GetGpuProfiler() -> GpuQueryProfiler *;
 
     private:
         struct Work {

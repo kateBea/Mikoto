@@ -16,12 +16,11 @@
 #define MIKOTO_PANELS_PARTICLE_SIMULATION_PANEL_HH
 
 #include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Particle/ParticleGraph.hh>
+#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Renderer/Particle/ParticleRecipeV1.hh>
 
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
-
-#include <ImGui/GraphEditor.hh>
 
 #include <Application/PreviewEnvironment.hh>
 
@@ -55,12 +54,12 @@ namespace mikoto::editor {
         auto DrawEmitterMaterial() -> void;
         auto DrawPreview( core::f32 timeStep ) -> void;
         auto DrawSettings() -> void;
-        auto SetRecipe( renderer::ParticleEmitterSettings settings ) -> void;
-        auto ReplaceEmitter( const renderer::ParticleEmitterSettings& settings, const material::ParticleMaterialHandle& material ) -> void;
+        auto DrawStacks() -> void;
+        auto SetRecipe( const renderer::ParticleRecipeV1& recipe ) -> void;
+        auto ReplaceEmitter( renderer::ParticleEmitterDescription description ) -> void;
         auto SelectEmitter( core::usize index ) -> void;
         auto RefreshPreview() -> void;
         auto SaveAsset( bool saveAs ) -> void;
-        auto DrawGraph() -> void;
 
         EditorState* mEditorState{};
 
@@ -72,8 +71,8 @@ namespace mikoto::editor {
 
         eastl::vector<renderer::ParticleEmitterHandle> mEmitters{};
         core::usize mSelectedEmitter{};
-        renderer::ParticleEmitterSettings mSettings{};
-        renderer::ParticleSimulationMode mMode{ renderer::ParticleSimulationMode::eCpu };
+        renderer::ParticleEmitterDescription mDescription{};// The selected emitter, as edited.
+        renderer::ParticleSimulationMode mMode{ renderer::ParticleSimulationMode::eGpu };
 
         PreviewEnvironment mEnvironment{};
         asset::AssetHandle<asset::Texture> mEnvironmentTexture{};
@@ -97,12 +96,6 @@ namespace mikoto::editor {
         bool mShowGrid{ true };
         bool mStep{};
         bool mUnsaved{};
-
-        renderer::ParticleGraph mGraph{};
-        imgui::NodeEditorContext mGraphContext{};
-        eastl::string mGraphMessage{};
-        bool mGraphRestore{true};
-        bool mGraphFit{true};
     };
 }// namespace mikoto::editor
 #endif

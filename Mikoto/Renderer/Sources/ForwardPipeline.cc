@@ -41,7 +41,6 @@ namespace mikoto::renderer {
         "SSAO",
         "ShadowMaps_",
         "WaterSimulation_Fft",
-        "ParticleGpu_",
         "Pass_Clouds_",
         "Fog_",
     };
@@ -156,7 +155,6 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterParticleSimulation( PipelineContext &context ) -> void {
-        context.mState.mParticleSimulation.SetGpuSimulationEnabled( context.mKey.mGpuParticles );
         context.mState.mParticleSimulation.RegisterSimulationPasses( context.mGraph );
     }
 

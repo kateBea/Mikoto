@@ -15,6 +15,7 @@
 #ifndef MIKOTO_RENDERER_PARTICLE_PARTICLE_EMITTER_HH
 #define MIKOTO_RENDERER_PARTICLE_PARTICLE_EMITTER_HH
 
+#include <EASTL/array.h>
 #include <EASTL/vector.h>
 
 #include <yaml-cpp/yaml.h>
@@ -24,108 +25,85 @@
 
 #include <Material/ParticleMaterial.hh>
 
+#include <Renderer/Particle/ParticleModules.hh>
+#include <Renderer/Particle/ParticleTypes.hh>
+
 namespace mikoto::renderer {
 
+    // References for the simulation and its GPU port:
     // https://alextardif.com/Particles.html
-
-    // https://gdcvault.com/play/1025132/
-    // https://www.gdcvault.com/play/1020002/Advanced-Visual-Effects-with-DirectX
-
-    // https://wickedengine.net/category/devblog/2017/11/07/gpu-based-particle-simulation/index.html
-
+    // https://wickedengine.net/2017/11/gpu-based-particle-simulation/
     // https://github.com/GPUOpen-LibrariesAndSDKs/GPUParticles11/
-    // https://gpuopen.com/learn/gpuparticles11-directx-11-sdk-sample/
 
-    inline constexpr core::u32 kMaxEmitterParticles{ 16384 };
-    inline constexpr core::u32 kMaxRenderedParticles{ 65536 };
-    inline constexpr core::u32 kInvalidParticleTextureIndex{ 0xffffffffu };
+    /** How the sprite renderer draws an emitter's particles. */
+    struct ParticleSpriteSettings {
+        ParticleFacing mFacing{ ParticleFacing::eCamera };
+        ParticleBlend mBlend{ ParticleBlend::eAlpha };
 
-    enum class ParticlePlayback {
-        ePlaying,
-        ePaused,
-        eStopped
-    };
+        // Fixed-axis facing: the normal of the quad, in world space.
+        core::float3 mAxis{ 0.0f, 1.0f, 0.0f };
 
-    enum class ParticleSimulationMode : core::u8 {
-        eCpu,
-        eGpu
-    };
+        // The point of the quad that sits on the particle: ( 0, 0 ) bottom left, ( 0.5, 0.5 ) centre.
+        core::float2 mPivot{ 0.5f, 0.5f };
+        core::f32 mAspect{ 1.0f };// Width over height; the particle size is the height.
 
-    // Dense values owned by an emitter instance: no allocation or refcount per particle.
-    struct Particle {
-        core::float3 mPosition{};
-        core::float3 mVelocity{};
-        core::f32 mAge{};
-        core::f32 mLifetime{ 1.0f };
-        core::f32 mRotation{};
-
-        // Motion and appearance are captured at spawn.
-        core::float3 mAcceleration{};
-        core::f32 mDrag{};
-        core::f32 mAngularSpeed{};
-        core::f32 mSoftness{};
-        core::f32 mFadeIn{};
-        core::f32 mFadeOut{};
-        core::f32 mBloomIntensity{};// Snapshot emission at birth, like tint and fade.
-        core::f32 mStartSize{};
-        core::f32 mEndSize{};
-        core::float4 mStartColor{};
-        core::float4 mEndColor{};
-        core::u32 mTextureIndex{ kInvalidParticleTextureIndex };
-
-        MKT_NODISCARD auto GetColor() const -> core::float4;
-    };
-
-    // Four vectors form the shared CPU/Slang instance-buffer ABI.
-    struct ParticleRenderData {
-        core::float4 mPositionSize{};
-        core::float4 mColor{};
-        core::float4 mRotationSoftness{};
-        glm::uvec4 mTexture{ kInvalidParticleTextureIndex, 0, 0, 0 };// SRV, bloom float bits, reserved.
-    };
-
-    struct ParticleEmitterSettings {
-        core::u32 mMaxParticles{ 2048 };
-        core::u32 mBurstCount{};
-        core::u32 mSeed{ 1 };
-        core::f32 mEmissionRate{ 100.0f };
-        core::f32 mLifetime{ 2.0f };
-        core::f32 mLifetimeVariation{ 0.25f };
-        core::f32 mSpeed{ 2.0f };
-        core::f32 mSpeedVariation{ 0.5f };
-        core::f32 mRadius{ 0.15f };
-        core::f32 mConeAngle{ 20.0f };
-        core::float3 mDirection{ 0.0f, 1.0f, 0.0f };
-        core::float3 mAcceleration{ 0.0f, -0.5f, 0.0f };
-        core::f32 mDrag{ 0.1f };
-        core::f32 mDuration{ 5.0f };
-        core::f32 mStartSize{ 0.15f };
-        core::f32 mEndSize{ 0.45f };
-        core::float4 mStartColor{ 1.0f, 0.45f, 0.08f, 0.8f };
-        core::float4 mEndColor{ 0.25f, 0.08f, 0.02f, 0.0f };
-        core::f32 mAngularSpeed{ 0.5f };
+        // Feather of the procedural disc drawn when the material has no texture.
         core::f32 mSoftness{ 0.8f };
-        bool mLooping{ true };
 
-        bool mFadeEnabled{ true };
-        core::f32 mFadeIn{ 0.05f };// Fraction of particle lifetime.
-        core::f32 mFadeOut{ 0.25f };
+        // Sub-UV flipbook: the material texture is a grid of cells; 1 x 1 shows the whole texture.
+        core::u32 mFlipbookColumns{ 1 };
+        core::u32 mFlipbookRows{ 1 };
+        ParticleFlipbookMode mFlipbookMode{ ParticleFlipbookMode::eByAge };
+        core::f32 mFlipbookCycles{ 1.0f };// Times the cells play over the life ( by-age mode ).
+
+        MKT_NODISCARD auto GetFlipbookCells() const -> core::u32;
 
         auto Sanitize() -> void;
         auto Serialize( YAML::Emitter &out ) const -> void;
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleEmitterSettings;
+        auto Deserialize( const YAML::Node &node ) -> void;
+
+        auto operator==( const ParticleSpriteSettings &other ) const -> bool = default;
     };
 
-    struct ParticleEmitterCreateDescription {
-        ParticleEmitterSettings mSettings{};
+    /** Everything that defines an emitter: its properties, its four module stacks and its material. */
+    struct ParticleEmitterDescription {
+        static constexpr core::u32 kFormatVersion{ 2 };
+
+        core::u32 mCapacity{ 2048 };// Live particles at most; spawns beyond it are dropped.
+        core::u32 mSeed{ 1 };
+        core::f32 mDuration{ 5.0f };// Seconds of emission per loop, or in total when not looping.
+        bool mLooping{ true };
+
+        ParticleSpriteSettings mSprite{};
+        eastl::array<eastl::vector<ParticleModule>, kParticleStageCount> mStacks{};
         material::ParticleMaterialHandle mMaterial{};
+
+        /** The emitter a new effect starts with ( the version 1 default recipe ). */
+        MKT_NODISCARD static auto MakeDefault() -> ParticleEmitterDescription;
+
+        MKT_NODISCARD auto GetStack( ParticleStage stage ) -> eastl::vector<ParticleModule> &;
+        MKT_NODISCARD auto GetStack( ParticleStage stage ) const -> const eastl::vector<ParticleModule> &;
+
+        /** Clamps properties and parameters, and drops modules that do not belong to their stack. */
+        auto Sanitize() -> void;
+
+        /** The longest a particle can live, from the particle spawn stack's lifetime module. */
+        MKT_NODISCARD auto GetMaxLifetime() const -> core::f32;
+
+        /** Whether any particle update module needs the GPU ( depth collision ). */
+        MKT_NODISCARD auto UsesCollision() const -> bool;
+
+        /** Writes the version 2 emitter; the material is written by the effect, as a path. */
+        auto Serialize( YAML::Emitter &out ) const -> void;
+        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleEmitterDescription;
     };
 
+    /** An emitter recipe. Immutable: editing creates a new emitter, so instances never see half an edit. */
     class ParticleEmitter final : public core::Resource {
     public:
-        explicit ParticleEmitter( const ParticleEmitterCreateDescription &description = {} );
+        explicit ParticleEmitter( ParticleEmitterDescription description = ParticleEmitterDescription::MakeDefault() );
 
-        MKT_NODISCARD auto GetSettings() const -> const ParticleEmitterSettings &;
+        MKT_NODISCARD auto GetDescription() const -> const ParticleEmitterDescription &;
         MKT_NODISCARD auto GetMaterial() const -> const material::ParticleMaterialHandle &;
         MKT_NODISCARD auto GetTint() const -> core::float4;
         MKT_NODISCARD auto GetTexture() const -> rhi::TextureHandle;
@@ -137,14 +115,36 @@ namespace mikoto::renderer {
         auto Destroy() -> void override;
 
     private:
-        ParticleEmitterSettings mSettings{};
-        material::ParticleMaterialHandle mMaterial{};
+        ParticleEmitterDescription mDescription{};
     };
 
     using ParticleEmitterHandle = core::Ref<ParticleEmitter>;
 
+    /** What a GPU-target instance asks of the world's GPU simulation since it last asked. */
+    struct ParticleGpuWork {
+        core::float4x4 mWorld{ 1.0f };
+        core::u32 mSteps{};    // Fixed steps to integrate the live particles by.
+        core::u32 mSpawns{};   // Particles to spawn, after the steps.
+        core::u32 mSpawnBase{};// Particles this instance spawned before: offsets their random streams.
+        core::u32 mTextureSlot{ kInvalidParticleTextureIndex };
+    };
+
+    /**
+     * One running emitter. Emission ( the emitter stacks, playback, bursts ) always runs here,
+     * in fixed steps, so it does not depend on the display frame rate. Particles live here on
+     * the CPU target; on the GPU target the instance only queues steps and spawns, which the
+     * world's GPU simulation takes once a frame ( ParticleGpuWorld ).
+     */
     class ParticleEmitterInstance final {
     public:
+        static constexpr core::f64 kFixedStep{ 1.0 / 60.0 };
+
+        // Catch-up after pauses or debugger stalls is bounded to this many steps.
+        static constexpr core::u32 kMaxCatchUpSteps{ 8 };
+
+        // GPU particles index their texture through the sprite record, which has this many slots.
+        static constexpr core::u32 kMaxGpuTextureSlots{ 4 };
+
         explicit ParticleEmitterInstance( ParticleEmitterHandle emitter );
 
         ParticleEmitterInstance( const ParticleEmitterInstance &other );
@@ -157,7 +157,8 @@ namespace mikoto::renderer {
         auto Pause() -> void;
         auto Restart() -> void;
         auto Stop( bool clear = true ) -> void;
-        // Only future spawns use the replacement recipe.
+
+        // Live particles keep their attributes; the new stacks apply from the next step.
         auto SetEmitter( ParticleEmitterHandle emitter ) -> void;
         auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
         auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed ) -> void;
@@ -170,21 +171,44 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetPlayback() const -> ParticlePlayback;
         MKT_NODISCARD auto GetDroppedParticles() const -> core::u64;
+
+        // Statistics: particles spawned since the last restart ( requested, on the GPU target ),
+        // and the CPU time of the last update.
+        MKT_NODISCARD auto GetSpawnedParticles() const -> core::u64;
+        MKT_NODISCARD auto GetUpdateMilliseconds() const -> core::f32;
         MKT_NODISCARD auto GetEmitter() const -> const ParticleEmitterHandle &;
         MKT_NODISCARD auto GetParticles() const -> const eastl::vector<Particle> &;
         MKT_NODISCARD auto GetParticleTexture( core::u32 index ) const -> rhi::TextureHandle;
+        MKT_NODISCARD auto GetTextureSlotCount() const -> core::u32;
+        MKT_NODISCARD auto GetAppliedSeed() const -> core::u32;
+
+        /** Hands the queued GPU work over and clears it; called once a frame by the world's GPU simulation. */
+        MKT_NODISCARD auto TakeGpuWork() const -> ParticleGpuWork;
 
     private:
         MKT_NODISCARD static auto AllocateID() -> core::u64;
-        auto Random() -> core::f32;
         auto BindSpawnTexture() -> void;
-        auto Spawn( const core::float4x4 &world ) -> void;
+        auto Spawn( const core::float4x4 &world, core::u32 count ) -> void;
+
+        // CPU particles, or GPU work to queue on the GPU target.
+        auto Emit( const core::float4x4 &world, core::u32 count ) -> void;
+        MKT_NODISCARD auto IsGpu() const -> bool;
         auto Step( core::f32 timeStep, const core::float4x4 &world ) -> void;
+
+        // The particles the emitter update stack asks for in this step.
+        MKT_NODISCARD auto CountSpawns( core::f32 timeStep, core::f32 emissionTime, core::f32 distance ) -> core::u32;
+
+        // Resets size and colour to their base, runs the particle update stack, then integrates.
+        auto UpdateParticle( Particle &particle, core::f32 timeStep ) const -> void;
 
     private:
         struct TextureSlot {
             rhi::TextureHandle mTexture{};
-            core::u32 mLiveCount{};
+            core::u32 mLiveCount{};// CPU target.
+
+            // GPU target: particle counts stay on the GPU, so a slot frees once the last
+            // particle that could use it has surely died.
+            core::f32 mReleaseTime{};
         };
 
         eastl::vector<Particle> mParticles{};
@@ -195,21 +219,34 @@ namespace mikoto::renderer {
         ParticleEmitterHandle mEmitter{};
         ParticlePlayback mPlayback{ ParticlePlayback::ePlaying };
 
-        core::f32 mElapsed{ 0.0f };
-        core::u32 mRandomState{ 1 };
+        ParticleRandom mRandom{};
         core::u32 mAppliedSeed{};
-        core::u64 mDroppedParticles{ 0 };
-        core::f64 mTimeAccumulator{ 0.0f };
-        core::f64 mEmissionAccumulator{ 0.0f };
+        core::u64 mDroppedParticles{};
+        core::u64 mSpawnedParticles{};
+        core::f32 mUpdateMilliseconds{};
+        core::f64 mTimeAccumulator{};
+        core::f32 mElapsed{};
 
-        core::f32 mDrainTime{};
-        core::f32 mLongestParticleLifetime{};
+        // When emission stopped early ( Stop without clearing ); the GPU target drains from here.
+        static constexpr core::f32 kNeverEnds{ 3.4e38f };
+        core::f32 mEmissionEnd{ kNeverEnds };
+
+        // Mutable: the world's GPU simulation consumes it through the scene's const registry.
+        mutable ParticleGpuWork mGpuWork{};
+        mutable core::u32 mGpuSpawned{};
+
+        // Fractional spawns carried between steps, one per emitter update module.
+        eastl::vector<core::f64> mSpawnRemainders{};
+
+        // Where the emitter was at the previous step, for spawn per distance.
+        core::float3 mPreviousOrigin{};
+
         core::u64 mSimulationTick{};
         core::u64 mRestartRevision{ 1 };
 
         ParticleSimulationMode mSimulationMode{ ParticleSimulationMode::eCpu };
 
-        bool mStarted{ false };
+        bool mStarted{};
         bool mEmitting{ true };
     };
 

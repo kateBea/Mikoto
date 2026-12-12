@@ -57,77 +57,337 @@ namespace mikoto::editor {
         return string::Format( "##{}", key );
     }
 
-    auto DrawParticleEmitterSettings( renderer::ParticleEmitterSettings &settings ) -> bool {
+    // Labels come from the module library keys, so new modules need only localisation.
+    static auto GetModuleLabel( const renderer::ParticleModuleDescriptor &descriptor ) -> eastl::string {
+        return MKT_LOC( string::Format( "particle_module_{}", descriptor.mKey ) );
+    }
+
+    static auto GetParameterRow( const renderer::ParticleParameterDescriptor &descriptor ) -> eastl::string {
+        return ParticleControlRow( string::Format( "particle_parameter_{}", descriptor.mKey ).c_str() );
+    }
+
+    // Curve keys as rows of age and value; the curve stays sorted after every edit.
+    static auto DrawParticleCurve( renderer::ParticleCurve &curve, bool color ) -> bool {
+        static constexpr core::f32 kNewKeyAge{ 0.5f };
+
         bool changed{};
+        core::u32 removed{ renderer::ParticleCurve::kMaxKeys };
 
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_simulation_emission", "Emission" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
-             BeginParticleSettingsRows( "##EmissionSettings" ) ) {
-            core::i32 capacity{ core::as<core::i32>( settings.mMaxParticles ) };
-            core::i32 burst{ core::as<core::i32>( settings.mBurstCount ) };
+        for ( core::u32 index{}; index < curve.mCount; ++index ) {
+            ImGui::PushID( static_cast<core::i32>( index ) );
 
-            changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_simulation_capacity" ), &capacity, 1, renderer::kMaxEmitterParticles );
-            changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_simulation_initial_burst" ), &burst, 0, renderer::kMaxEmitterParticles );
+            const auto spacing{ ImGui::GetStyle().ItemSpacing.x };
+            const auto removeWidth{ ImGui::GetFrameHeight() };
+            const auto ageWidth{ ImGui::GetContentRegionAvail().x * 0.3f };
 
-            settings.mMaxParticles = core::as<core::u32>( eastl::max( 1, capacity ) );
-            settings.mBurstCount = core::as<core::u32>( eastl::max( 0, burst ) );
+            ImGui::SetNextItemWidth( ageWidth );
+            changed |= ImGui::DragFloat( "##Age", &curve.mTimes[index], 0.005f, 0.0f, 1.0f, "%.3f" );
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth( eastl::max( 1.0f, ImGui::GetContentRegionAvail().x - removeWidth - spacing ) );
 
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_particles_second" ), &settings.mEmissionRate, { 0, 100000 }, "%.3f", true );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_lifetime" ), &settings.mLifetime, { 0.02f, 300 }, "%.3f", true );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_lifetime_variation" ), &settings.mLifetimeVariation, { 0, 0.95f }, "%.3f", true );
+            if ( color ) {
+                changed |= ImGui::ColorEdit4( "##Value", &curve.mValues[index].x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+            }
+            else {
+                changed |= ImGui::DragFloat( "##Value", &curve.mValues[index].x, 0.01f );
+            }
 
-            changed |= imgui::CheckBox( ParticleControlRow( "particle_simulation_loop" ), settings.mLooping );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_duration" ), &settings.mDuration, { 0.02f, 3600 }, "%.3f", true );
-            changed |= ImGui::InputScalar( ParticleControlRow( "particle_simulation_seed" ).c_str(), ImGuiDataType_U32, &settings.mSeed );
+            ImGui::SameLine();
+            ImGui::BeginDisabled( curve.mCount == 1 );
 
-            ImGui::EndTable();
-        }
-
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_simulation_spawn_and_motion", "Spawn and motion" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
-             BeginParticleSettingsRows( "##SpawnAndMotionSettings" ) ) {
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_radius" ), &settings.mRadius, { 0, 1000 }, "%.3f", true );
-            changed |= DrawFloatVectorProperty( ParticleControlRow( "particle_simulation_direction" ).c_str(), &settings.mDirection.x, 3, { -1, 1 }, "%.3f", false );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_cone_angle" ), &settings.mConeAngle, { 0, 180 }, "%.3f", true );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_speed" ), &settings.mSpeed, { 0, 1000 }, "%.3f", true );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_speed_variation" ), &settings.mSpeedVariation, { 0, 1 }, "%.3f", true );
-
-            changed |= DrawFloatVectorProperty( ParticleControlRow( "particle_simulation_acceleration" ).c_str(), &settings.mAcceleration.x, 3, { -10000, 10000 }, "%.3f", false );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_drag" ), &settings.mDrag, { 0, 100 }, "%.3f", true );
-
-            ImGui::EndTable();
-        }
-
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_simulation_appearance_over_lifetime", "Appearance over lifetime" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
-             BeginParticleSettingsRows( "##AppearanceSettings" ) ) {
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_start_diameter" ), &settings.mStartSize, { 0, 1000 }, "%.3f", true );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_end_diameter" ), &settings.mEndSize, { 0, 1000 }, "%.3f", true );
-
-            changed |= ImGui::ColorEdit4( ParticleControlRow( "particle_simulation_start_colour" ).c_str(), &settings.mStartColor.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
-            changed |= ImGui::ColorEdit4( ParticleControlRow( "particle_simulation_end_colour" ).c_str(), &settings.mEndColor.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
-
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_angular_speed" ), &settings.mAngularSpeed, { -100, 100 }, "%.3f", true );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_edge_softness" ), &settings.mSoftness, { 0.01f, 1 }, "%.3f", true );
-
-            ImGui::EndTable();
-        }
-
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_animation", "Animation" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
-             BeginParticleSettingsRows( "##AnimationSettings" ) ) {
-            changed |= imgui::CheckBox( ParticleControlRow( "particle_fade_enabled" ), settings.mFadeEnabled );
-
-            ImGui::BeginDisabled( !settings.mFadeEnabled );
-
-            // Display lifetime percentages while keeping the emitter recipe normalized.
-            auto fadeIn{ settings.mFadeIn * 100.0f };
-            auto fadeOut{ settings.mFadeOut * 100.0f };
-
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_fade_in" ), &fadeIn, { 0, 100 }, "%.1f %%", true );
-            changed |= DrawFloatProperty( ParticleControlRow( "particle_fade_out" ), &fadeOut, { 0, 100 }, "%.1f %%", true );
-
-            settings.mFadeIn = fadeIn * 0.01f;
-            settings.mFadeOut = fadeOut * 0.01f;
+            if ( imgui::widget::IconButton( "##RemoveKey", ICON_MD_CLOSE, { removeWidth, removeWidth } ) ) {
+                removed = index;
+            }
 
             ImGui::EndDisabled();
+            ImGui::PopID();
+        }
+
+        if ( removed < curve.mCount ) {
+            curve.RemoveKey( removed );
+            changed = true;
+        }
+
+        ImGui::BeginDisabled( curve.mCount == renderer::ParticleCurve::kMaxKeys );
+
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_curve_add_key", "AddKey" ).c_str(), { -1, 0 } ) ) {
+            curve.AddKey( kNewKeyAge, curve.Evaluate( kNewKeyAge ) );
+            changed = true;
+        }
+
+        ImGui::EndDisabled();
+
+        if ( changed ) {
+            curve.Sanitize();
+        }
+
+        return changed;
+    }
+
+    static auto DrawParticleParameter( const renderer::ParticleParameterDescriptor &descriptor, renderer::ParticleParameter &parameter ) -> bool {
+        using Kind = renderer::ParticleParameterKind;
+
+        const auto label{ GetParameterRow( descriptor ) };
+        const core::float2 bounds{ descriptor.mMin, descriptor.mMax };
+        auto &value{ parameter.mValue };
+
+        switch ( descriptor.mKind ) {
+            case Kind::eFloat:
+                return DrawFloatProperty( label, &value.x, bounds, "%.3f", true );
+
+            case Kind::eInteger: {
+                auto whole{ static_cast<core::i32>( value.x ) };
+                const bool changed{ imgui::widget::CircleInt( label, &whole, static_cast<core::i32>( descriptor.mMin ), static_cast<core::i32>( descriptor.mMax ) ) };
+                value.x = static_cast<core::f32>( whole );
+                return changed;
+            }
+
+            case Kind::eFloat3:
+                return DrawFloatVectorProperty( label, &value.x, 3, bounds, "%.3f", true );
+
+            case Kind::eColor:
+                return ImGui::ColorEdit4( label.c_str(), &value.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+
+            case Kind::eBool: {
+                bool enabled{ value.x != 0.0f };
+                const bool changed{ imgui::CheckBox( label, enabled ) };
+                value.x = enabled ? 1.0f : 0.0f;
+                return changed;
+            }
+
+            case Kind::eEnum: {
+                const auto selected{ static_cast<core::usize>( value.x ) };
+                const auto preview{ string::Format( "particle_option_{}", descriptor.mOptions[selected] ) };
+                bool changed{};
+
+                if ( ImGui::BeginCombo( label.c_str(), MKT_LOC( preview ).c_str() ) ) {
+                    for ( core::usize index{}; index < descriptor.mOptions.size(); ++index ) {
+                        const auto option{ string::Format( "particle_option_{}", descriptor.mOptions[index] ) };
+
+                        if ( ImGui::Selectable( MKT_LOC( option ).c_str(), index == selected ) ) {
+                            value.x = static_cast<core::f32>( index );
+                            changed = true;
+                        }
+                    }
+
+                    ImGui::EndCombo();
+                }
+
+                return changed;
+            }
+
+            case Kind::eCurve:
+            case Kind::eColorCurve:
+                return DrawParticleCurve( parameter.mCurve, descriptor.mKind == Kind::eColorCurve );
+        }
+
+        return false;
+    }
+
+    // One stack: module headers with enable, reorder and remove, their parameters, and an add menu.
+    static auto DrawParticleStack( renderer::ParticleStage stage, eastl::vector<renderer::ParticleModule> &stack ) -> bool {
+        enum class Action {
+            eNone,
+            eMoveUp,
+            eMoveDown,
+            eRemove,
+        };
+
+        bool changed{};
+        auto action{ Action::eNone };
+        core::usize target{};
+
+        for ( core::usize index{}; index < stack.size(); ++index ) {
+            auto &module{ stack[index] };
+            const auto &descriptor{ module.GetDescriptor() };
+
+            ImGui::PushID( static_cast<core::i32>( index ) );
+
+            changed |= ImGui::Checkbox( "##Enabled", &module.mEnabled );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_module_enabled" ).c_str() );
+            ImGui::SameLine();
+
+            // The reorder and remove buttons sit at the right end of the header row.
+            const auto buttons{ 3.0f * ( ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x ) };
+            const auto headerStart{ ImGui::GetCursorPosX() };
+            const auto rowEnd{ headerStart + ImGui::GetContentRegionAvail().x };
+            const bool open{ ImGui::TreeNodeEx( "##Module", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth, "%s", GetModuleLabel( descriptor ).c_str() ) };
+
+            ImGui::SameLine( eastl::max( headerStart, rowEnd - buttons ) );
+            const ImVec2 size{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
+
+            ImGui::BeginDisabled( index == 0 );
+            if ( imgui::widget::IconButton( "##Up", ICON_MD_ARROW_UPWARD, size ) ) {
+                action = Action::eMoveUp;
+                target = index;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+
+            ImGui::BeginDisabled( index + 1 == stack.size() );
+            if ( imgui::widget::IconButton( "##Down", ICON_MD_ARROW_DOWNWARD, size ) ) {
+                action = Action::eMoveDown;
+                target = index;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+
+            if ( imgui::widget::IconButton( "##Remove", ICON_MD_DELETE, size ) ) {
+                action = Action::eRemove;
+                target = index;
+            }
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_module_remove" ).c_str() );
+
+            if ( open ) {
+                ImGui::BeginDisabled( !module.mEnabled );
+
+                if ( BeginParticleSettingsRows( "##Parameters" ) ) {
+                    for ( core::usize parameter{}; parameter < descriptor.mParameters.size(); ++parameter ) {
+                        ImGui::PushID( static_cast<core::i32>( parameter ) );
+                        changed |= DrawParticleParameter( descriptor.mParameters[parameter], module.mParameters[parameter] );
+                        ImGui::PopID();
+                    }
+
+                    ImGui::EndTable();
+                }
+
+                ImGui::EndDisabled();
+                ImGui::TreePop();
+            }
+
+            ImGui::PopID();
+        }
+
+        switch ( action ) {
+            case Action::eMoveUp:
+                eastl::swap( stack[target], stack[target - 1] );
+                break;
+
+            case Action::eMoveDown:
+                eastl::swap( stack[target], stack[target + 1] );
+                break;
+
+            case Action::eRemove:
+                stack.erase( stack.begin() + target );
+                break;
+
+            case Action::eNone:
+                break;
+        }
+
+        changed |= action != Action::eNone;
+
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_module_add", "AddModule" ).c_str(), { -1, 0 } ) ) {
+            ImGui::OpenPopup( "##AddModule" );
+        }
+
+        if ( ImGui::BeginPopup( "##AddModule" ) ) {
+            for ( const auto &descriptor: renderer::GetParticleModuleDescriptors() ) {
+                if ( descriptor.AllowsStage( stage ) && ImGui::Selectable( GetModuleLabel( descriptor ).c_str() ) ) {
+                    stack.push_back( renderer::ParticleModule::Create( descriptor.mType ) );
+                    changed = true;
+                }
+            }
+
+            ImGui::EndPopup();
+        }
+
+        return changed;
+    }
+
+    // A combo over an enumeration whose option labels are "<prefix><key>".
+    template<typename Enum, core::usize Count>
+    static auto DrawParticleEnum( core::cstr row, Enum &value, core::cstr prefix, const core::cstr ( &keys )[Count] ) -> bool {
+        const auto selected{ static_cast<core::usize>( value ) };
+        bool changed{};
+
+        if ( ImGui::BeginCombo( ParticleControlRow( row ).c_str(), MKT_LOC( string::Format( "{}{}", prefix, keys[selected] ) ).c_str() ) ) {
+            for ( core::usize index{}; index < Count; ++index ) {
+                if ( ImGui::Selectable( MKT_LOC( string::Format( "{}{}", prefix, keys[index] ) ).c_str(), index == selected ) ) {
+                    value = static_cast<Enum>( index );
+                    changed = true;
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        return changed;
+    }
+
+    static auto DrawParticleSprite( renderer::ParticleSpriteSettings &sprite ) -> bool {
+        static constexpr core::cstr kFacing[]{ "camera", "velocity", "fixed_axis" };
+        static constexpr core::cstr kBlend[]{ "alpha", "additive" };
+        static constexpr core::cstr kFlipbookMode[]{ "by_age", "random" };
+        static constexpr core::i32 kMaxFlipbookCells{ 64 };
+
+        bool changed{};
+
+        changed |= DrawParticleEnum( "particle_sprite_facing", sprite.mFacing, "particle_facing_", kFacing );
+        changed |= DrawParticleEnum( "particle_sprite_blend", sprite.mBlend, "particle_blend_", kBlend );
+
+        if ( sprite.mFacing == renderer::ParticleFacing::eFixedAxis ) {
+            changed |= DrawFloatVectorProperty( ParticleControlRow( "particle_sprite_axis" ), &sprite.mAxis.x, 3, { -1, 1 }, "%.3f", true );
+        }
+
+        changed |= DrawFloatVectorProperty( ParticleControlRow( "particle_sprite_pivot" ), &sprite.mPivot.x, 2, { 0, 1 }, "%.3f", true );
+        changed |= DrawFloatProperty( ParticleControlRow( "particle_sprite_aspect" ), &sprite.mAspect, { 0.01f, 100 }, "%.3f", true );
+        changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_edge_softness" ), &sprite.mSoftness, { 0.01f, 1 }, "%.3f", true );
+
+        auto columns{ core::as<core::i32>( sprite.mFlipbookColumns ) };
+        auto rows{ core::as<core::i32>( sprite.mFlipbookRows ) };
+        changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_flipbook_columns" ), &columns, 1, kMaxFlipbookCells );
+        changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_flipbook_rows" ), &rows, 1, kMaxFlipbookCells );
+        sprite.mFlipbookColumns = core::as<core::u32>( eastl::max( 1, columns ) );
+        sprite.mFlipbookRows = core::as<core::u32>( eastl::max( 1, rows ) );
+
+        if ( sprite.GetFlipbookCells() > 1 ) {
+            changed |= DrawParticleEnum( "particle_flipbook_mode", sprite.mFlipbookMode, "particle_flipbook_", kFlipbookMode );
+
+            if ( sprite.mFlipbookMode == renderer::ParticleFlipbookMode::eByAge ) {
+                changed |= DrawFloatProperty( ParticleControlRow( "particle_flipbook_cycles" ), &sprite.mFlipbookCycles, { 0.01f, 100 }, "%.2f", true );
+            }
+        }
+
+        return changed;
+    }
+
+    auto DrawParticleEmitterDescription( renderer::ParticleEmitterDescription &description ) -> bool {
+        bool changed{};
+
+        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_emitter_properties", "EmitterProperties" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
+             BeginParticleSettingsRows( "##EmitterProperties" ) ) {
+            auto capacity{ core::as<core::i32>( description.mCapacity ) };
+            changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_simulation_capacity" ), &capacity, 1, renderer::kMaxEmitterParticles );
+            description.mCapacity = core::as<core::u32>( eastl::max( 1, capacity ) );
+
+            changed |= imgui::CheckBox( ParticleControlRow( "particle_simulation_loop" ), description.mLooping );
+            changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_duration" ), &description.mDuration, { 0.02f, 3600 }, "%.3f", true );
+            changed |= ImGui::InputScalar( ParticleControlRow( "particle_simulation_seed" ).c_str(), ImGuiDataType_U32, &description.mSeed );
+
             ImGui::EndTable();
+        }
+
+        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_sprite_renderer", "SpriteRenderer" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
+             BeginParticleSettingsRows( "##SpriteRenderer" ) ) {
+            changed |= DrawParticleSprite( description.mSprite );
+            ImGui::EndTable();
+        }
+
+        for ( core::u32 index{}; index < renderer::kParticleStageCount; ++index ) {
+            const auto stage{ static_cast<renderer::ParticleStage>( index ) };
+            const auto key{ string::Format( "particle_stage_{}", renderer::GetParticleStageKey( stage ) ) };
+            const auto header{ string::Format( "{}###{}", MKT_LOC( key ).c_str(), key.c_str() ) };
+
+            if ( ImGui::CollapsingHeader( header.c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+                ImGui::PushID( key.c_str() );
+                changed |= DrawParticleStack( stage, description.GetStack( stage ) );
+                ImGui::PopID();
+            }
+        }
+
+        if ( changed ) {
+            description.Sanitize();
         }
 
         return changed;

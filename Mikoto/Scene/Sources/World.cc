@@ -1524,7 +1524,7 @@ namespace mikoto::scene {
             effect->Serialize( emitter );
         }
         else {
-            emitter << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 1
+            emitter << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 2
                     << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq << YAML::EndSeq << YAML::EndMap;
         }
         emitter << YAML::EndMap;

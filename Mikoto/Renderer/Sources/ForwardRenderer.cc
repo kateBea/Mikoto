@@ -158,7 +158,6 @@ namespace mikoto::renderer {
             .mFog = requirements.mFog,
             .mCloudVolumes = requirements.mCloudVolumes,
             .mWaterRefractionPlanes = requirements.mWaterRefractionPlanes,
-            .mGpuParticles = requirements.mGpuParticles,
             .mShaderRevision = RenderSystem::Get().GetShaderRevision(),
         };
 
@@ -465,7 +464,6 @@ namespace mikoto::renderer {
             .mFog = registry && !pathTracing && !registry->view<scene::FogComponent>().empty(),
             .mCloudVolumes = clouds,
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
-            .mGpuParticles = scene && scene->HasGpuParticleSimulators(),
         };
     }
 
@@ -519,7 +517,9 @@ namespace mikoto::renderer {
         ApplyFrameSettings( mEnvironment );
 
         // The world's own graph prepares first: this view imports the storages it sizes.
+        mState->mParticleSimulation.PrepareWorldGraph();
         mState->mGeometryManagement.PrepareWorldGraph( RenderSystem::Get().GetFrameIndex() );
+        mState->mParticleSimulation.PrepareFrame( *mState->mFrameGraph );
 
         mState->mFrameGraph->PrepareResources(
             [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {

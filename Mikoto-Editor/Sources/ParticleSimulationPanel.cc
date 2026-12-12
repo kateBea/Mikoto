@@ -14,8 +14,6 @@
 
 #include <cfloat>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
 
 #include <EASTL/algorithm.h>
 
@@ -139,38 +137,31 @@ namespace mikoto::editor {
 
     auto ParticleSimulationPanel::SelectEmitter( core::usize index ) -> void {
         mSelectedEmitter = index;
-        mSettings = index < mEmitters.size() ? mEmitters[index]->GetSettings() : ParticleEmitterSettings{};
-        mGraph.Initialize( mSettings );
-        mGraphContext.Reset();
-        mGraphRestore = mGraphFit = true;
-        mGraphMessage.clear();
+        mDescription = index < mEmitters.size() ? mEmitters[index]->GetDescription() : ParticleEmitterDescription::MakeDefault();
     }
 
-    auto ParticleSimulationPanel::ReplaceEmitter( const ParticleEmitterSettings &settings, const material::ParticleMaterialHandle &material ) -> void {
-        auto emitter{ ParticleEmitterHandle::New( ParticleEmitterCreateDescription{
-            .mSettings = settings,
-            .mMaterial = material } ) };
+    auto ParticleSimulationPanel::ReplaceEmitter( ParticleEmitterDescription description ) -> void {
+        // Emitters are immutable: an edit makes a new one, and live particles carry on under it.
+        auto emitter{ ParticleEmitterHandle::New( eastl::move( description ) ) };
 
         if ( mScene && mSimulator != entt::null ) {
             mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ).SetEmitter( mSelectedEmitter, emitter );
         }
 
         mEmitters[mSelectedEmitter] = eastl::move( emitter );
-        mSettings = mEmitters[mSelectedEmitter]->GetSettings();
+        mDescription = mEmitters[mSelectedEmitter]->GetDescription();
         mUnsaved = true;
     }
 
-    auto ParticleSimulationPanel::SetRecipe( ParticleEmitterSettings settings ) -> void {
-        settings.Sanitize();
-        mGraph.mSettings = settings;
-        const auto compiled{ ParticleGraphCompiler::Compile( mGraph ) };
-
-        mGraphMessage = compiled.mMessage;
-        mUnsaved = true;
-
-        if ( compiled.mSuccess && mSelectedEmitter < mEmitters.size() ) {
-            ReplaceEmitter( compiled.mSettings, mEmitters[mSelectedEmitter]->GetMaterial() );
+    auto ParticleSimulationPanel::SetRecipe( const ParticleRecipeV1 &recipe ) -> void {
+        if ( mSelectedEmitter >= mEmitters.size() ) {
+            return;
         }
+
+        // A preset replaces the stacks and keeps the emitter's material.
+        auto description{ recipe.ToDescription() };
+        description.mMaterial = mEmitters[mSelectedEmitter]->GetMaterial();
+        ReplaceEmitter( eastl::move( description ) );
     }
 
     auto ParticleSimulationPanel::EditEffect( const asset::ParticleEffectHandle &effect ) -> void {
@@ -203,14 +194,6 @@ namespace mikoto::editor {
     }
 
     auto ParticleSimulationPanel::SaveAsset( bool saveAs ) -> void {
-        if ( !mEmitters.empty() ) {
-            const auto compiled{ ParticleGraphCompiler::Compile( mGraph ) };
-            if ( !compiled.mSuccess ) {
-                mError = compiled.mMessage;
-                return;
-            }
-        }
-
         // Save updates the opened asset; new effects and Save As choose a destination.
         auto path{ mPath };
         if ( saveAs || path.IsEmpty() ) {
@@ -270,8 +253,11 @@ namespace mikoto::editor {
 
     auto ParticleSimulationPanel::DrawEmitterMaterial() -> void {
         auto material{ mEmitters[mSelectedEmitter]->GetMaterial() };
+
         if ( DrawParticleEmitterMaterial( material, mEditorState->mSandboxMode ) ) {
-            ReplaceEmitter( mSettings, material );
+            auto description{ mDescription };
+            description.mMaterial = material;
+            ReplaceEmitter( eastl::move( description ) );
         }
     }
 
@@ -292,7 +278,7 @@ namespace mikoto::editor {
                 const char *names[]{ MKT_LOC( "particle_simulation_default" ).c_str(), "Fountain", "Sparks", "Smoke" };
 
                 if ( ImGui::Selectable( names[preset] ) ) {
-                    renderer::ParticleEmitterSettings settings{};
+                    renderer::ParticleRecipeV1 settings{};
 
                     if ( preset == 1 ) {
                         settings.mSpeed = 5;
@@ -326,8 +312,6 @@ namespace mikoto::editor {
                         settings.mEndColor = { 0.5f, 0.5f, 0.52f, 0 };
                     }
 
-                    mGraph.Initialize( settings );
-                    mGraphRestore = mGraphFit = true;
                     SetRecipe( settings );
                 }
             }
@@ -504,27 +488,16 @@ namespace mikoto::editor {
             ImGui::Text( MKT_LOC( "particle_simulation_preview_time_s" ).c_str(), mElapsed );
             const auto &instance{ mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ).GetInstances()[mSelectedEmitter] };
 
-            if ( mMode == renderer::ParticleSimulationMode::eCpu ) {
+            // GPU particles are counted on the GPU; reading them back would stall a frame.
+            if ( instance.GetSimulationMode() == renderer::ParticleSimulationMode::eCpu ) {
                 ImGui::Text( MKT_LOC( "particle_simulation_live_dropped" ).c_str(), instance.GetParticles().size(), instance.GetDroppedParticles() );
             }
             else {
-                ImGui::TextDisabled( MKT_LOC( "particle_simulation_gpu_counts_are_not_read_back" ).c_str() );
+                ImGui::TextDisabled( "%s", MKT_LOC( "particle_simulation_gpu_counts_are_not_read_back" ).c_str() );
             }
 
-            ImGui::SeparatorText( MKT_LOC( "particle_simulation_spawn" ).c_str() );
-            ImGui::Text( MKT_LOC( "particle_simulation_particles_s_burst_capacity" ).c_str(), mSettings.mEmissionRate, mSettings.mBurstCount, mSettings.mMaxParticles );
-            ImGui::SeparatorText( MKT_LOC( "particle_simulation_update" ).c_str() );
-            ImGui::Text( MKT_LOC( "particle_simulation_lifetime_s_speed_drag" ).c_str(), mSettings.mLifetime, mSettings.mSpeed, mSettings.mDrag );
             ImGui::SeparatorText( MKT_LOC( "particle_simulation_render" ).c_str() );
             ImGui::TextWrapped( MKT_LOC( "particle_simulation_camera_facing_discs_colour_and_size_over_lifetime" ).c_str() );
-        }
-
-        auto settings{ mGraph.mSettings };
-        ImGui::SeparatorText( MKT_LOC( "particle_simulation_emitter_stack" ).c_str() );
-        ImGui::TextWrapped( MKT_LOC( "particle_simulation_changes_restart_the_preview_apply_explicitly_to_update_a_scene" ).c_str() );
-
-        if ( DrawParticleEmitterSettings( settings ) ) {
-            SetRecipe( settings );
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_simulation_preview_scene", "Preview scene" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
@@ -562,244 +535,14 @@ namespace mikoto::editor {
         }
     }
 
-    auto ParticleSimulationPanel::DrawGraph() -> void {
-        namespace ed = ax::NodeEditor;
-        bool changed{};
+    auto ParticleSimulationPanel::DrawStacks() -> void {
+        ImGui::SeparatorText( MKT_LOC( "particle_simulation_emitter_stack" ).c_str() );
+        ImGui::TextWrapped( MKT_LOC( "particle_simulation_changes_restart_the_preview_apply_explicitly_to_update_a_scene" ).c_str() );
 
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_open_graph", "Open graph" ).c_str() ) ) {
-            const auto path{ OpenFileDialog( { { MKT_LOC( "particle_simulation_particle_graph" ).c_str(), "mktparticlegraph" } } ) };
+        auto description{ mDescription };
 
-            if ( !path.IsEmpty() ) {
-                std::ifstream file{ std::filesystem::u8path( path.GetC_Str() ) };
-
-                if ( !file ) {
-                    mGraphMessage = MKT_LOC( "particle_simulation_cannot_open_particle_graph" ).c_str();
-                }
-                else if ( mGraph.Deserialize( YAML::Load( file ), mGraphMessage ) ) {
-                    mGraphContext.Reset();
-                    mGraphRestore = mGraphFit = true;
-                    changed = true;
-                }
-            }
-        }
-
-        ImGui::SameLine();
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_save_graph", "Save graph" ).c_str() ) ) {
-            const auto path{ SaveFileDialog( "Emitter.mktparticlegraph", { { MKT_LOC( "particle_simulation_particle_graph" ).c_str(), "mktparticlegraph" } } ) };
-
-            if ( !path.IsEmpty() ) {
-                std::ofstream file{ std::filesystem::u8path( path.GetC_Str() ) };
-                file << YAML::Dump( mGraph.Serialize() );
-                file.flush();
-                mGraphMessage = file ? MKT_LOC( "particle_simulation_graph_saved" ).c_str() : MKT_LOC( "particle_simulation_could_not_save_graph" ).c_str();
-            }
-        }
-
-        ImGui::SameLine();
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_compile", "Compile" ).c_str() ) ) {
-            changed = true;
-        }
-
-        ImGui::SameLine();
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_fit_graph", "Fit graph" ).c_str() ) ) {
-            mGraphFit = true;
-        }
-
-        ImGui::SameLine();
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_auto_layout", "Auto layout" ).c_str() ) ) {
-            for ( auto &n: mGraph.mNodes ) {
-                n.mPosition = { float( n.mID - 1 ) * 380, 0 };
-            }
-
-            mGraphRestore = mGraphFit = true;
-        }
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_add_stage", "Add stage" ).c_str() ) ) {
-            ImGui::OpenPopup( "Particle stages" );
-        }
-
-        if ( ImGui::BeginPopup( "Particle stages" ) ) {
-            for ( unsigned i{}; i < 5; ++i ) {
-                auto type{ static_cast<renderer::ParticleNodeType>( i ) };
-                bool exists{};
-
-                for ( const auto &n: mGraph.mNodes ) {
-                    exists |= n.mType == type;
-                }
-
-                if ( ImGui::MenuItem( renderer::ParticleGraph::Name( type ), nullptr, false, !exists ) ) {
-                    changed |= mGraph.AddNode( type );
-                    mGraphRestore = true;
-                }
-            }
-
-            ImGui::EndPopup();
-        }
-
-        ImGui::TextWrapped( MKT_LOC( "particle_simulation_emission_spawn_update_appearance_billboard_compiles_to_the_existing_emitter" ).c_str() );
-
-        if ( !mGraphMessage.empty() ) {
-            ImGui::TextWrapped( "%s", mGraphMessage.c_str() );
-        }
-
-        imgui::NodeEditorScope scope{ mGraphContext };
-        const auto previous{ ed::GetStyle() };
-        imgui::ApplyBlueprintStyle();
-        ed::Begin( "ParticleGraph" );
-        auto &settings{ mGraph.mSettings };
-
-        for ( auto &node: mGraph.mNodes ) {
-            if ( mGraphRestore ) {
-                ed::SetNodePosition( node.mID * 16, { node.mPosition.x, node.mPosition.y } );
-            }
-
-            ImGui::PushID( static_cast<int>( node.mID ) );
-            ed::BeginNode( node.mID * 16 );
-            const auto header{ ImGui::GetCursorScreenPos() };
-            ImGui::TextUnformatted( renderer::ParticleGraph::Name( node.mType ) );
-            ImGui::Dummy( { 300, 4 } );
-            auto pin = [&]( bool input ) {
-                const auto kind{ input ? ed::PinKind::Input : ed::PinKind::Output };
-                ed::BeginPin( node.mID * 16 + ( input ? 1 : 2 ), kind );
-                bool connected{};
-
-                for ( const auto &link: mGraph.mLinks ) {
-                    connected |= ( input ? link.mDestination : link.mSource ) == node.mID;
-                }
-
-                imgui::DrawBlueprintPinIcon( imgui::BlueprintPinShape::eFlow, connected, { .8f, .9f, 1, 1 } );
-                ImGui::SameLine();
-                ImGui::TextUnformatted( input ? "In" : MKT_LOC( "particle_simulation_out" ).c_str() );
-                ed::EndPin();
-            };
-
-            if ( node.mType != renderer::ParticleNodeType::eEmission ) {
-                pin( true );
-            }
-
-            if ( node.mType != renderer::ParticleNodeType::eOutput ) {
-                if ( node.mType != renderer::ParticleNodeType::eEmission ) {
-                    ImGui::SameLine();
-                }
-
-                pin( false );
-            }
-
-            ImGui::PushItemWidth( 150 );
-
-            switch ( node.mType ) {
-                case renderer::ParticleNodeType::eEmission:
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_rate", "Rate" ).c_str(), &settings.mEmissionRate, 1, 0, 100000 );
-                    changed |= ImGui::InputScalar( imgui::widget::LocalizedLabel( "particle_simulation_capacity", "Capacity" ).c_str(), ImGuiDataType_U32, &settings.mMaxParticles );
-                    changed |= ImGui::InputScalar( imgui::widget::LocalizedLabel( "particle_simulation_burst", "Burst" ).c_str(), ImGuiDataType_U32, &settings.mBurstCount );
-                    changed |= ImGui::InputScalar( imgui::widget::LocalizedLabel( "particle_simulation_seed", "Seed" ).c_str(), ImGuiDataType_U32, &settings.mSeed );
-                    changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "particle_simulation_loop", "Loop" ).c_str(), settings.mLooping );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_duration", "Duration" ).c_str(), &settings.mDuration, .05f, .02f, 3600 );
-                    break;
-                case renderer::ParticleNodeType::eSpawn:
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_lifetime", "Lifetime" ).c_str(), &settings.mLifetime, .05f, .02f, 300 );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_lifetime_variation", "Lifetime variation" ).c_str(), &settings.mLifetimeVariation, .01f, 0, .95f );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_radius", "Radius" ).c_str(), &settings.mRadius, .01f, 0, 1000 );
-                    changed |= ImGui::DragFloat3( imgui::widget::LocalizedLabel( "particle_simulation_direction", "Direction" ).c_str(), &settings.mDirection.x, .02f, -1, 1 );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_cone_angle", "Cone angle" ).c_str(), &settings.mConeAngle, 1, 0, 180 );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_speed", "Speed" ).c_str(), &settings.mSpeed, .05f, 0, 1000 );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_speed_variation", "Speed variation" ).c_str(), &settings.mSpeedVariation, .01f, 0, 1 );
-                    break;
-                case renderer::ParticleNodeType::eUpdate:
-                    changed |= ImGui::DragFloat3( imgui::widget::LocalizedLabel( "particle_simulation_acceleration", "Acceleration" ).c_str(), &settings.mAcceleration.x, .05f, -10000, 10000 );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_drag", "Drag" ).c_str(), &settings.mDrag, .01f, 0, 100 );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_angular_speed", "Angular speed" ).c_str(), &settings.mAngularSpeed, .05f, -100, 100 );
-                    break;
-                case renderer::ParticleNodeType::eAppearance:
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_start_size", "Start size" ).c_str(), &settings.mStartSize, .01f, 0, 1000 );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_end_size", "End size" ).c_str(), &settings.mEndSize, .01f, 0, 1000 );
-                    // Numeric RGBA controls avoid popup interaction inside the graph canvas.
-                    changed |= ImGui::DragFloat4( imgui::widget::LocalizedLabel( "particle_simulation_start_rgba", "Start RGBA" ).c_str(), &settings.mStartColor.x, .01f, 0, 100 );
-                    changed |= ImGui::DragFloat4( imgui::widget::LocalizedLabel( "particle_simulation_end_rgba", "End RGBA" ).c_str(), &settings.mEndColor.x, .01f, 0, 100 );
-                    break;
-                case renderer::ParticleNodeType::eOutput:
-                    ImGui::TextUnformatted( MKT_LOC( "particle_simulation_camera_facing_discs" ).c_str() );
-                    changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "particle_simulation_edge_softness", "Edge softness" ).c_str(), &settings.mSoftness, .01f, 0, 1 );
-                    break;
-            }
-
-            ImGui::PopItemWidth();
-            ed::EndNode();
-            imgui::DrawBlueprintHeader( node.mID * 16, header, { .25f, .42f, .52f, 1 } );
-            ImGui::PopID();
-            const auto p{ ed::GetNodePosition( node.mID * 16 ) };
-            node.mPosition = { p.x, p.y };
-        }
-
-        mGraphRestore = false;
-
-        for ( const auto &link: mGraph.mLinks ) {
-            ed::Link( link.mSource * 16 + 3, link.mSource * 16 + 2, link.mDestination * 16 + 1, { .7f, .85f, 1, 1 }, 2 );
-        }
-
-        if ( ed::BeginCreate() ) {
-            ed::PinId a{};
-            ed::PinId b{};
-
-            if ( ed::QueryNewLink( &a, &b ) && a && b ) {
-                if ( a.Get() % 16 == 1 ) {
-                    eastl::swap( a, b );
-                }
-
-                if ( a.Get() % 16 == 2 && b.Get() % 16 == 1 && mGraph.CanConnect( a.Get() / 16, b.Get() / 16 ) ) {
-                    if ( ed::AcceptNewItem() ) {
-                        changed |= mGraph.Connect( a.Get() / 16, b.Get() / 16 );
-                    }
-                }
-                else {
-                    ed::RejectNewItem( { 1, .2f, .2f, 1 } );
-                }
-            }
-        }
-
-        ed::EndCreate();
-
-        if ( ed::BeginDelete() ) {
-            ed::LinkId link{};
-
-            while ( ed::QueryDeletedLink( &link ) ) {
-                if ( ed::AcceptDeletedItem() ) {
-                    mGraph.Disconnect( link.Get() / 16 );
-                    changed = true;
-                }
-            }
-
-            ed::NodeId node{};
-
-            while ( ed::QueryDeletedNode( &node ) ) {
-                if ( ed::AcceptDeletedItem() ) {
-                    mGraph.RemoveNode( node.Get() / 16 );
-                    changed = true;
-                }
-            }
-        }
-
-        ed::EndDelete();
-        ed::End();
-        ed::GetStyle() = previous;
-
-        if ( mGraphFit ) {
-            ed::NavigateToContent( 0 );
-            mGraphFit = false;
-        }
-
-        if ( changed ) {
-            const auto result{ ParticleGraphCompiler::Compile( mGraph ) };
-            mGraphMessage = result.mMessage;
-            mUnsaved = true;
-
-            if ( result.mSuccess ) {
-                SetRecipe( result.mSettings );
-            }
+        if ( DrawParticleEmitterDescription( description ) ) {
+            ReplaceEmitter( eastl::move( description ) );
         }
     }
 
@@ -870,7 +613,7 @@ namespace mikoto::editor {
 
                 if ( ImGui::BeginTable( "Particle workspace stacked", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp ) ) {
                     ImGui::TableSetupColumn( MKT_LOC( "particle_simulation_preview_and_details" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 0.30f );
-                    ImGui::TableSetupColumn( MKT_LOC( "particle_simulation_particle_graph" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 0.70f );
+                    ImGui::TableSetupColumn( MKT_LOC( "particle_simulation_emitter_stack" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 0.70f );
                     ImGui::TableNextRow();
                     ImGui::TableSetColumnIndex( 0 );
 
@@ -913,8 +656,12 @@ namespace mikoto::editor {
                     ImGui::EndChild();
                     ImGui::TableSetColumnIndex( 1 );
 
-                    if ( ImGui::BeginChild( "Particle graph canvas", {}, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar ) && !mEmitters.empty() ) {
-                        DrawGraph();
+                    if ( ImGui::BeginChild( "Emitter stacks", {}, ImGuiChildFlags_Borders ) && !mEmitters.empty() ) {
+                        try {
+                            DrawStacks();
+                        } catch ( const std::exception &error ) {
+                            mError = error.what();
+                        }
                     }
 
                     ImGui::EndChild();

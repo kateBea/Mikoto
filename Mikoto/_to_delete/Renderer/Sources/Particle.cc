@@ -17,7 +17,6 @@
 
 #include <Renderer/Particle/ParticleEmitter.hh>
 
-
 namespace mikoto::renderer {
     static_assert( std::is_trivially_copyable_v<ParticleRenderData> );
 }// namespace mikoto::renderer

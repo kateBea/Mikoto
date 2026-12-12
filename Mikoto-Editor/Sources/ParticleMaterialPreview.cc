@@ -18,6 +18,8 @@
 
 #include <Assets/AssetParticleEffect.hh>
 
+#include <Renderer/Particle/ParticleRecipeV1.hh>
+
 #include <Core/Exception.hh>
 
 #include <Material/SkyboxMaterial.hh>
@@ -111,7 +113,7 @@ namespace mikoto::editor {
         const auto emitterWorld{ glm::translate( core::float4x4{ 1 }, core::float3{ 0, renderer::kPreviewStageElevation, 0 } ) };
 
         if ( mMaterial != material ) {
-            renderer::ParticleEmitterSettings recipe{};
+            renderer::ParticleRecipeV1 recipe{};
 
             recipe.mEmissionRate = 45;
             recipe.mLifetime = 1.6f;
@@ -125,8 +127,9 @@ namespace mikoto::editor {
             recipe.mStartSize = 0.22f;
             recipe.mEndSize = 0.35f;
 
-            simulator.SetEmitter( 0, renderer::ParticleEmitterHandle::New(
-                                         renderer::ParticleEmitterCreateDescription{ .mSettings = recipe, .mMaterial = material } ) );
+            auto description{ recipe.ToDescription() };
+            description.mMaterial = material;
+            simulator.SetEmitter( 0, renderer::ParticleEmitterHandle::New( eastl::move( description ) ) );
             mMaterial = material;
 
             // Populate the first preview immediately. Later edits keep its playback clock.

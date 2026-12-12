@@ -22,8 +22,8 @@ namespace mikoto::editor {
     MKT_NODISCARD auto BeginParticleSettingsRows( core::cstr id ) -> bool;
     MKT_NODISCARD auto ParticleControlRow( core::cstr key ) -> eastl::string;
 
-    // Share authoring controls so the particle workspace and inspector expose the same settings.
-    auto DrawParticleEmitterSettings( renderer::ParticleEmitterSettings& settings ) -> bool;
+    // Shared by the particle workspace and the inspector: emitter properties and the four module stacks.
+    auto DrawParticleEmitterDescription( renderer::ParticleEmitterDescription &description ) -> bool;
     auto DrawParticleEmitterMaterial( material::ParticleMaterialHandle& material, bool sandbox ) -> bool;
 
     auto DrawParticleMaterial( material::ParticleMaterial& material ) -> bool;

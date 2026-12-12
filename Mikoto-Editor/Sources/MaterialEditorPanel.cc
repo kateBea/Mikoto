@@ -621,10 +621,9 @@ namespace mikoto::editor {
                 else if ( particleMaterial && particleTarget ) {
                     auto &simulator{ selected->GetComponent<scene::ParticleSimulatorComponent>() };
                     const auto emitter{ simulator.GetEffect()->GetEmitters()[mParticleTargetEmitter] };
-                    simulator.SetEmitter( mParticleTargetEmitter, renderer::ParticleEmitterHandle::New(
-                                                                      renderer::ParticleEmitterCreateDescription{
-                                                                          .mSettings = emitter->GetSettings(),
-                                                                          .mMaterial = mMaterialResource.As<material::ParticleMaterial>() } ) );
+                    auto description{ emitter->GetDescription() };
+                    description.mMaterial = mMaterialResource.As<material::ParticleMaterial>();
+                    simulator.SetEmitter( mParticleTargetEmitter, renderer::ParticleEmitterHandle::New( eastl::move( description ) ) );
                 }
                 else {
                     auto clone{ CloneMaterial( *mMaterialResource ) };

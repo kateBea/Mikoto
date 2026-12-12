@@ -12,8 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Expand each visible particle record into a camera-facing billboard. Per-particle rotation,
-// size, tint and texture data are passed to the fragment stage.
+// Expands each particle record into a quad. The list ( sorted alpha or unsorted additive )
+// gives the record per instance; the sprite record gives how to orient it:
+//   camera:     in the view plane, spun by the particle rotation;
+//   velocity:   the quad's height along the velocity, its width facing the camera;
+//   fixed axis: in the plane normal to a world axis, spun by the rotation.
+// The pivot moves the quad so that point of it sits on the particle.
 
 #pragma once
 
@@ -21,11 +25,17 @@
 #include "base/Memory_Helpers.slang"
 #include "base/Particle.slang"
 
+static const float kMinimumSpeed = 0.0001;
+static const float kNearlyVertical = 0.99;
+
 struct DrawParams {
-    Pointer mParticles;
+    Pointer mRecords;
+    Pointer mSprites;
+    Pointer mList;
     Pointer mCamera;
-    uint mSampler;
     uint64_t mAppearance;
+    uint mSampler;
+    uint mListStride;// Bytes per list entry; the record index is its last uint.
 };
 
 struct VSOutput {
@@ -38,9 +48,17 @@ struct VSOutput {
     nointerpolation uint mGraphIndex : TEXCOORD4;
     nointerpolation float mAge : TEXCOORD5;
     float3 mWorldPosition : TEXCOORD6;
+    nointerpolation uint3 mFlipbook : TEXCOORD7;// Columns, rows, cell.
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
+
+float2 Rotate( float2 value, float angle ) {
+    float s;
+    float c;
+    sincos( angle, s, c );
+    return float2( c * value.x - s * value.y, s * value.x + c * value.y );
+}
 
 [shader( "vertex" )]
 VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
@@ -48,43 +66,61 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
         float2( -1, -1 ), float2( 1, 1 ), float2( -1, 1 ) };
     VSOutput o = {};
 
-    float s;
-    float c;
-    float2 local = corners[vertexID];
-    // Reuse the camera value for all projections in this invocation. Repeated
-    // reference indexing can emit duplicate matrix loads before driver optimization.
+    // Reuse the camera value for all projections in this invocation.
     const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    ParticleRenderData p = ( ( BufferReference<ParticleRenderData> )parameters.mParticles )[instanceID];
+    uint record = LoadBufferValue<uint>( parameters.mList, instanceID * parameters.mListStride + parameters.mListStride - sizeof( uint ) );
+    ParticleRenderData p = LoadBufferValue<ParticleRenderData>( parameters.mRecords, record * sizeof( ParticleRenderData ) );
+    ParticleSpriteRecord sprite = LoadBufferValue<ParticleSpriteRecord>( parameters.mSprites, p.mData.y * sizeof( ParticleSpriteRecord ) );
 
-    // GPU simulation draws its bounded slot range without a CPU count readback.
-    // Dead slots must not project through the camera origin (w == 0).
-    if ( p.mPositionSize.w <= 0 || p.mColor.a <= 0 ) {
-        o.mPosition = float4( 0, 0, 0, 1 );
-        o.mLocal = 0;
-        o.mColor = 0;
-        o.mSoftness = 1;
-        o.mTextureIndex = kInvalidParticleTextureIndex;
-        o.mBloomIntensity = 0;
-        return o;
+    float2 corner = corners[vertexID];
+
+    // Pivot ( 0.5, 0.5 ) is the centre; ( 0, 0 ) puts the bottom-left corner on the particle.
+    float2 local = corner + 1.0 - 2.0 * sprite.mPivotSoftness.xy;
+    float2 halfExtent = float2( p.mPositionSize.w * sprite.mAxisAspect.w, p.mPositionSize.w ) * 0.5;
+    float3 position = p.mPositionSize.xyz;
+    uint facing = sprite.mOptions.x;
+    float rotation = p.mVelocityRotation.w;
+
+    if ( facing == kParticleFacingCamera ) {
+        // Offset in view space: faces a perspective or orthographic camera alike.
+        float4 viewPosition = mul( camera.mViewMatrix, float4( position, 1 ) );
+        viewPosition.xy += Rotate( local, rotation ) * halfExtent;
+        o.mPosition = mul( camera.mProjection, viewPosition );
+    }
+    else {
+        float3 right;
+        float3 up;
+
+        if ( facing == kParticleFacingVelocity ) {
+            // Height along the velocity; the width turns towards the camera around it.
+            float3 toCamera = normalize( camera.mViewPosition.xyz - position );
+            float speed = length( p.mVelocityRotation.xyz );
+            up = speed > kMinimumSpeed ? p.mVelocityRotation.xyz / speed : float3( 0, 1, 0 );
+            right = cross( up, toCamera );
+            right = length( right ) > kMinimumSpeed ? normalize( right ) : float3( 1, 0, 0 );
+        }
+        else {
+            // Any basis of the plane normal to the axis, then the rotation spins the quad in it.
+            float3 axis = sprite.mAxisAspect.xyz;
+            float3 helper = abs( axis.y ) < kNearlyVertical ? float3( 0, 1, 0 ) : float3( 1, 0, 0 );
+            right = normalize( cross( helper, axis ) );
+            up = cross( axis, right );
+            local = Rotate( local, rotation );
+        }
+
+        float3 world = position + right * local.x * halfExtent.x + up * local.y * halfExtent.y;
+        o.mPosition = CameraClipPosition( float4( world, 1 ), camera );
     }
 
-    sincos( p.mRotationSoftness.x, s, c );
-    float2 rotated = float2( c * local.x - s * local.y, s * local.x + c * local.y );
-
-    // Offset in view space: billboards face either a perspective or orthographic
-    // camera without an inverse-view basis or a vertex buffer per emitter.
-    float4 viewPosition = mul( camera.mViewMatrix, float4( p.mPositionSize.xyz, 1 ) );
-    viewPosition.xy += rotated * ( p.mPositionSize.w * 0.5f );
-
-    o.mPosition = mul( camera.mProjection, viewPosition );
-    o.mLocal = local;
+    o.mLocal = corner;
     o.mColor = p.mColor;
-    o.mSoftness = p.mRotationSoftness.y;
-    o.mTextureIndex = p.mTexture.x;
-    o.mBloomIntensity = asfloat( p.mTexture.y );
-    o.mGraphIndex = p.mTexture.z;
-    o.mAge = asfloat( p.mTexture.w );
-    o.mWorldPosition = p.mPositionSize.xyz;
+    o.mSoftness = sprite.mPivotSoftness.z;
+    o.mTextureIndex = p.mData.x;
+    o.mBloomIntensity = sprite.mPivotSoftness.w;
+    o.mGraphIndex = sprite.mOptions.z;
+    o.mAge = asfloat( p.mData.w );
+    o.mWorldPosition = position;
+    o.mFlipbook = uint3( sprite.mFlipbook.xy, p.mData.z );
 
     return o;
 }

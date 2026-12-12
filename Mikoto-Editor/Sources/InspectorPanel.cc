@@ -6350,14 +6350,14 @@ namespace mikoto::editor {
         }
 
         const auto emitter{ simulator.GetEffect()->GetEmitters()[mParticleEmitter] };
-        auto settings{ emitter->GetSettings() };
-        auto material{ emitter->GetMaterial() };
+        auto description{ emitter->GetDescription() };
+
         try {
-            bool changed{ DrawParticleEmitterMaterial( material, mState->mSandboxMode ) };
-            changed |= DrawParticleEmitterSettings( settings );
+            bool changed{ DrawParticleEmitterMaterial( description.mMaterial, mState->mSandboxMode ) };
+            changed |= DrawParticleEmitterDescription( description );
+
             if ( changed ) {
-                simulator.SetEmitter( mParticleEmitter, renderer::ParticleEmitterHandle::New(
-                                                            renderer::ParticleEmitterCreateDescription{ .mSettings = settings, .mMaterial = material } ) );
+                simulator.SetEmitter( mParticleEmitter, renderer::ParticleEmitterHandle::New( eastl::move( description ) ) );
             }
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_ERROR( "Cannot edit particle emitter: {}", error.what() );

@@ -590,7 +590,8 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetInstances() const -> eastl::span<const renderer::ParticleEmitterInstance>;
 
     private:
-        renderer::ParticleSimulationMode mSimulationMode{ renderer::ParticleSimulationMode::eCpu };
+        // GPU by default; the CPU target stays as the fallback.
+        renderer::ParticleSimulationMode mSimulationMode{ renderer::ParticleSimulationMode::eGpu };
         asset::ParticleEffectHandle mEffect{};
         eastl::vector<renderer::ParticleEmitterInstance> mInstances{};
     };

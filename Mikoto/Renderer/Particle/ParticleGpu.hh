@@ -1,0 +1,266 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// =================================================
+// GPU particle simulation, owned by the world and run once a frame in its render graph
+// ( WorldRenderGraph ), whatever the number of views.
+//
+// Memory is one pool shared by every GPU emitter, managed with a dead list ( free particle
+// indices ) and two alive lists that swap each frame:
+//   1. frame:    flips the alive lists and empties the next one;
+//   2. simulate: every live particle takes its emitter's steps; survivors go to the next
+//                alive list, the dead back to the dead list;
+//   3. spawn:    new particles pop the dead list and join the next alive list.
+// Emitters take particles from the pool as they spawn instead of reserving their capacity.
+//
+// Module stacks are lowered to records ( a type, then its parameters ) that one spawn and
+// one simulate kernel walk; each module type is one Slang function mirroring its CPU
+// evaluator ( base/ParticleGpu.slang ).
+//
+// References: Tardif, "GPU Particles" ( https://alextardif.com/Particles.html );
+// Wicked Engine, "GPU-based particle simulation"; AMD GPUParticles11.
+// =================================================
+
+#ifndef MIKOTO_RENDERER_PARTICLE_PARTICLE_GPU_HH
+#define MIKOTO_RENDERER_PARTICLE_PARTICLE_GPU_HH
+
+#include <EASTL/array.h>
+#include <EASTL/hash_map.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/vector.h>
+
+#include <Core/Blackboard.hh>
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Particle/ParticleModules.hh>
+#include <Renderer/Particle/ParticleTypes.hh>
+
+namespace mikoto::scene {
+    class World;
+}
+
+namespace mikoto::renderer {
+    class FrameGraph;
+    class FGResourcePreparationContext;
+
+    // Particles all GPU emitters of a world share; 96 bytes each ( 24 MiB ).
+    inline constexpr core::u32 kGpuParticlePoolCapacity{ 1u << 18 };
+    inline constexpr core::u32 kMaxGpuParticleEmitters{ 4096 };
+    inline constexpr core::u32 kGpuParticleGroupSize{ 256 };
+
+    // Lowered module stacks: float4 rows of module records, and curves.
+    inline constexpr core::u32 kMaxGpuParticleModuleRows{ 1u << 16 };
+    inline constexpr core::u32 kMaxGpuParticleCurves{ 4096 };
+
+    // A module record: a header row ( its type ), then one row per parameter.
+    inline constexpr core::u32 kGpuParticleModuleRows{ 1 + ParticleModule::kMaxParameters };
+
+    // A curve: a header row ( key count ), two rows of key times, then one row per key value.
+    inline constexpr core::u32 kGpuParticleCurveRows{ 3 + ParticleCurve::kMaxKeys };
+
+    // The main view's depth, copied each frame at this size for collisions one frame later.
+    inline constexpr core::uint2 kParticleCollisionDepthSize{ 480, 270 };
+
+    inline constexpr core::u32 kInvalidGpuParticleSlot{ 0xffffffffu };
+
+    // =================================================
+    // GPU layouts, mirrored in base/ParticleGpu.slang
+    // =================================================
+
+    struct ParticleGpuState {
+        core::float4 mPositionAge{};
+        core::float4 mVelocityLifetime{};
+        core::float4 mBaseColor{};
+        core::float4 mColor{};
+        core::float4 mSizes{};  // Base size, size, rotation, random.
+        core::uint4 mIdentity{};// Emitter slot, emitter generation, texture slot, 0.
+    };
+
+    static_assert( sizeof( ParticleGpuState ) == 96 );
+
+    struct ParticleGpuEmitter {
+        core::float4x4 mWorld{ 1.0f };
+
+        core::u32 mGeneration{};// The instance's restart revision: particles of an older one die.
+        core::u32 mCapacity{};
+        core::u32 mSteps{};     // Fixed steps to integrate this frame.
+        core::u32 mActive{};    // 0 for a slot whose instance is gone: its particles die.
+
+        // Rows into the module data: spawn stack, then update stack; counts are modules.
+        core::u32 mSpawnFirst{};
+        core::u32 mSpawnCount{};
+        core::u32 mUpdateFirst{};
+        core::u32 mUpdateCount{};
+
+        core::f32 mStep{};// Seconds per fixed step.
+        core::u32 mSeed{};
+        core::u32 mPadding0{};
+        core::u32 mPadding1{};
+    };
+
+    static_assert( sizeof( ParticleGpuEmitter ) == 112 );
+
+    struct ParticleGpuSpawnRequest {
+        core::u32 mSlot{};
+        core::u32 mFirst{};// Spawns before this request, so a thread finds its request by search.
+        core::u32 mCount{};
+        core::u32 mSeed{};
+
+        core::u32 mTextureSlot{ kInvalidParticleTextureIndex };
+        core::u32 mSpawnBase{};// Particles the instance spawned before: offsets the random streams.
+        core::u32 mPadding0{};
+        core::u32 mPadding1{};
+    };
+
+    static_assert( sizeof( ParticleGpuSpawnRequest ) == 32 );
+
+    // Dead count, alive counts of both lists, and which list is current.
+    struct ParticleGpuCounters {
+        core::u32 mDead{};
+        core::u32 mAlive[2]{};
+        core::u32 mParity{};
+    };
+
+    /** The view whose depth particles collide with, as it was when that depth was copied. */
+    struct ParticleCollisionFrame {
+        core::float4x4 mViewProjection{ 1.0f };
+        core::float4x4 mInverseViewProjection{ 1.0f };
+        core::float4 mCamera{};// World position.
+        core::uint4 mSize{};   // Depth width, height.
+    };
+
+    static_assert( sizeof( ParticleCollisionFrame ) == 160 );
+
+    // =================================================
+    // World simulation
+    // =================================================
+
+    enum class ParticleGpuStorage : core::u32 {
+        ePool,
+        eDeadList,
+        eAliveLists,
+        eCounters,
+        eLiveCounts,// Per emitter slot: live particles ( the capacity ), then dropped spawns.
+        eEmitters,
+        eModules,
+        eCurves,
+        eSpawns,
+        eCollisionFrame,
+        eCollisionDepth,
+
+        eCount
+    };
+
+    inline constexpr core::u32 kParticleGpuStorageCount{ static_cast<core::u32>( ParticleGpuStorage::eCount ) };
+
+    /** What the GPU last reported for one emitter, a frame or two late ( no stall ). */
+    struct ParticleGpuStatistics {
+        core::u32 mLive{};
+        core::u32 mDropped{};// Spawns refused by the capacity or a full pool, since the slot was taken.
+        bool mValid{};
+    };
+
+    struct ParticleGpuWorldInfo {
+        eastl::array<FGBufferHandle, kParticleGpuStorageCount> mBuffers{};
+        FGBufferHandle mStatisticsReadback{};
+
+        FGPipelineHandle mFramePipeline{};
+        FGPipelineHandle mSimulatePipeline{};
+        FGPipelineHandle mSpawnPipeline{};
+
+        MKT_NODISCARD auto Get( ParticleGpuStorage storage ) const -> FGBufferHandle {
+            return mBuffers[static_cast<core::u32>( storage )];
+        }
+    };
+
+    class ParticleGpuWorld final : public core::INonCopyable, public core::INonMoveable {
+    public:
+        explicit ParticleGpuWorld( const scene::World *world );
+
+        // World graph work ( "Particles" ).
+        auto RegisterWorldGraph( FrameGraph &graph ) -> void;
+        auto Prepare( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
+
+        /** The pool starts empty again at the next frame ( world reset ). */
+        auto Invalidate() -> void;
+
+        // For views.
+        MKT_NODISCARD auto GetStorage( ParticleGpuStorage storage ) const -> const eastl::shared_ptr<FGSharedBufferStorage> &;
+
+        /** The emitter slot of an instance this frame, or kInvalidGpuParticleSlot. */
+        MKT_NODISCARD auto GetSlot( core::u64 instanceID ) const -> core::u32;
+
+        /** Emitter slots in use this frame, including slots draining their last particles. */
+        MKT_NODISCARD auto GetSlotCount() const -> core::u32;
+
+        /** At most this many particles are alive: the emitters' capacities, bounded by the pool. */
+        MKT_NODISCARD auto GetLiveBound() const -> core::u32;
+
+        /** The counts the GPU last reported for an instance; not valid before the first readback. */
+        MKT_NODISCARD auto GetStatistics( core::u64 instanceID ) const -> ParticleGpuStatistics;
+
+        /** Whether @p view publishes the collision depth in @p frame; one view does, the first to ask. */
+        MKT_NODISCARD auto ClaimCollision( const void *view, core::u64 frame ) -> bool;
+
+    private:
+        enum class SlotState : core::u8 {
+            eFree,
+            eUsed,
+            eDraining,// Uploaded inactive for one frame so its particles die, then free.
+        };
+
+        struct Slot {
+            core::u64 mInstance{};
+            SlotState mState{ SlotState::eFree };
+            bool mSeen{};
+        };
+
+        auto AllocateSlot( core::u64 instance ) -> core::u32;
+        auto LowerStack( const eastl::vector<ParticleModule> &stack ) -> core::u32;
+        auto LowerCurve( const ParticleCurve &curve ) -> core::u32;
+
+    private:
+        const scene::World *mWorld{};
+        eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kParticleGpuStorageCount> mStorages{};
+
+        eastl::vector<Slot> mSlots{};
+        eastl::hash_map<core::u64, core::u32> mSlotByInstance{};
+
+        // This frame's uploads.
+        eastl::vector<ParticleGpuEmitter> mEmitters{};
+        eastl::vector<core::float4> mModules{};
+        eastl::vector<core::float4> mCurves{};
+        eastl::vector<ParticleGpuSpawnRequest> mSpawns{};
+        core::u32 mSpawnTotal{};
+        core::u32 mLiveBound{};
+        bool mCollisionUsed{};
+
+        // The pool's dead list is filled by the first frame pass after creation or a reset.
+        bool mInitialized{};
+
+        // Live and dropped counts per slot, as last read back; dropped counts run on per slot,
+        // so each slot remembers where its current instance started.
+        eastl::vector<core::u32> mReadback{};
+        eastl::vector<core::u32> mDroppedBase{};
+
+        const void *mCollisionView{};
+        core::u64 mCollisionFrame{};
+        core::u64 mPreparedFrame{};
+    };
+
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_PARTICLE_PARTICLE_GPU_HH

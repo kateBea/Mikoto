@@ -229,7 +229,7 @@ namespace mikoto::editor {
         const bool isAudio{ asset::IsFileAudio( source ) };
         const bool isVideo{ source.GetNormalizedExtension() == "mp4" };
         // Regenerate material spheres and models with the tighter camera framing.
-        const core::u32 version{ animationPreview ? 3u : isMaterial ? 8u : isModel ? 7u : isParticle ? 3u : 2u };
+        const core::u32 version{ animationPreview ? 3u : isMaterial ? 8u : isModel ? 7u : isParticle ? 4u : 2u };
         const core::cstr category{ animationPreview ? "animation" : isVideo ? "video" : isAudio ? "audio" : isParticle ? "particle" : isMaterial ? "material" : isModel ? "gpu" : "texture" };
         const auto filename{ string::Format( "{}-{}-v{}-{:016x}.ktx2", category, compress ? "bc7" : "rgba8", version, hash ) };
         const filesystem::Path cached{ directory.GetPathTyped<std::filesystem::path>() / filename.c_str() };
@@ -425,7 +425,14 @@ namespace mikoto::editor {
             instances.emplace_back( emitter );
         }
 
-        eastl::vector<Particle> snapshot{};
+        // A particle with what the sprite renderer takes from its emitter.
+        struct Sample {
+            Particle mParticle{};
+            core::float4 mTint{ 1.0f };
+            core::f32 mSoftness{};
+        };
+
+        eastl::vector<Sample> snapshot{};
         float best{};
 
         // Pick a visible sample over a bounded warmup so one-shot bursts
@@ -437,8 +444,8 @@ namespace mikoto::editor {
             for ( auto& instance: instances ) {
                 instance.Update( 1.0f / 60.0f, core::float4x4{ 1.0f }, seed++ );
                 for ( const auto& particle: instance.GetParticles() ) {
-                    const auto age{ glm::clamp( particle.mAge / particle.mLifetime, 0.0f, 1.0f ) };
-                    score += particle.GetColor().a * ( 0.2f + age * ( 1 - age ) );
+                    const auto age{ particle.GetNormalizedAge() };
+                    score += particle.mColor.a * ( 0.2f + age * ( 1 - age ) );
                 }
             }
 
@@ -447,9 +454,13 @@ namespace mikoto::editor {
                 snapshot.clear();
 
                 for ( const auto& instance: instances ) {
+                    const auto& emitter{ *instance.GetEmitter() };
                     const auto& particles{ instance.GetParticles() };
                     const auto count{ eastl::min<core::usize>( particles.size(), kMaxRenderedParticles - snapshot.size() ) };
-                    snapshot.insert( snapshot.end(), particles.begin(), particles.begin() + count );
+
+                    for ( core::usize index{}; index < count; ++index ) {
+                        snapshot.push_back( { particles[index], emitter.GetTint(), emitter.GetDescription().mSprite.mSoftness } );
+                    }
                 }
             }
         }
@@ -471,16 +482,16 @@ namespace mikoto::editor {
         core::float2 low{ 0 };
         core::float2 high{ 0 };
 
-        for ( const auto& p: snapshot ) {
-            const float age{ glm::clamp( p.mAge / p.mLifetime, 0.0f, 1.0f ) };
-            const float radius{ glm::mix( p.mStartSize, p.mEndSize, age ) * .5f };
-            const auto color{ p.GetColor() };
+        for ( const auto& sample: snapshot ) {
+            const auto& p{ sample.mParticle };
+            const float radius{ p.mSize * .5f };
+            const auto color{ p.mColor * sample.mTint };
 
             if ( radius <= 0 || color.a <= .001f ) {
                 continue;
             }
 
-            Disc d{ glm::dot( p.mPosition, right ), glm::dot( p.mPosition, up ), glm::dot( p.mPosition, forward ), radius, p.mSoftness, color };
+            Disc d{ glm::dot( p.mPosition, right ), glm::dot( p.mPosition, up ), glm::dot( p.mPosition, forward ), radius, sample.mSoftness, color };
             low = glm::min( low, core::float2{ d.x - radius, d.y - radius } );
             high = glm::max( high, core::float2{ d.x + radius, d.y + radius } );
             discs.push_back( d );

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// CPU-mirrored emitter, simulation and render-record layouts. Live simulation state is separate
-// from the compact appearance data consumed by particle billboards.
+// The sprite renderer's records, shared with ParticleRenderData ( Renderer/Particle/ParticleTypes.hh )
+// and ParticleSpriteRecord ( ParticleSimulationModule.cc ).
 
 #pragma once
 
@@ -22,62 +22,49 @@
 
 static const uint kInvalidParticleTextureIndex = 0xffffffffu;
 
-// Matches the CPU simulation and sorting dispatch divisors in ParticleSimulationModule.
-static const uint kParticleSimulationGroupSize = 128;
-static const uint kParticleSortGroupSize = 128;
+// ParticleFacing, ParticleBlend and ParticleFlipbookMode ( ParticleTypes.hh ).
+static const uint kParticleFacingCamera = 0;
+static const uint kParticleFacingVelocity = 1;
+static const uint kParticleFacingFixedAxis = 2;
+static const uint kParticleBlendAlpha = 0;
+static const uint kParticleFlipbookRandom = 1;
+
+// Byte offsets into the view's draw arguments: two indirect draws ( alpha, then additive ),
+// each { vertex count, instance count, first vertex, first instance }, then the record count.
+static const uint kParticleAlphaInstances = 4;
+static const uint kParticleAdditiveInstances = 20;
+static const uint kParticleRecordCount = 32;
 
 struct ParticleRenderData {
-    float4 mPositionSize;
-    float4 mColor;
-    float4 mRotationSoftness;
-    uint4 mTexture;// Descriptor/slot, bloom intensity bits (render data), reserved.
+    float4 mPositionSize;    // World position, size ( the quad's height ).
+    float4 mColor;           // Straight alpha.
+    float4 mVelocityRotation;// World velocity, rotation in radians.
+    uint4 mData;             // Texture descriptor, sprite record, flipbook cell ( random bits before the gather ), age bits.
 };
 
-// Matches EmitterParameters in ParticleSimulationModule.hh.
-struct ParticleEmitterParameters {
-    float4x4 mWorld;
-    float4 mDirectionCone;
-    float4 mAccelerationDrag;
-    float4 mLifetimeSpeed;
-    float4 mEmission;// Rate, radius, duration, bloom intensity captured at spawn.
-    float4 mSizeRotationSoftness;
-    float4 mStartColor;
-    float4 mEndColor;
-    uint mOffset;
-    uint mCapacity;
-    uint mSteps;
-    uint mReset;
-    uint mSeed;
-    uint mBurst;
-    uint mEmitting;
-    uint mVisible;
-    uint mLooping;
-    uint mInitialize;
-    uint mMaxParticles;
-    uint mPreviousCapacity;
-    uint mTextureIndex;
-    uint mTextureOffset;
-    float mFadeIn;
-    float mFadeOut;
-    ColorGradientSettings mColorGradient;
-    uint4 mGraph;
+// What every particle of one emitter instance shares, for one view.
+struct ParticleSpriteRecord {
+    float4 mTint;          // The material colour.
+    float4 mAxisAspect;    // Fixed axis, width over height.
+    float4 mPivotSoftness; // Pivot, procedural disc softness, bloom intensity.
+    uint4 mOptions;        // Facing, blend, material graph index, flipbook mode.
+    uint4 mFlipbook;       // Columns, rows, cycles bits, 0.
+    uint4 mTextures;       // Descriptors of the GPU texture slots.
+    ColorGradientSettings mGradient;
 };
 
-struct ParticleGpuState {
-    float4 mPositionAge;
-    float4 mVelocityLifetime;
-    float4 mRotationFade;// Rotation, fade-in fraction, fade-out fraction, bloom intensity.
-    float4 mAccelerationDrag;
-    float4 mSizeRotationSoftness;
-    float4 mStartColor;
-    float4 mEndColor;
-    uint4 mTexture;
-};
+// The flipbook cell a particle shows: through the cells over its life, or one at random.
+uint GetFlipbookCell( ParticleSpriteRecord sprite, float age, float random ) {
+    uint cells = sprite.mFlipbook.x * sprite.mFlipbook.y;
 
-struct ParticleGpuHeader {
-    uint mRandom;
-    float mElapsed;
-    float mEmissionRemainder;
-    uint mInitialized;
-    uint mSeed;
-};
+    if ( cells <= 1 ) {
+        return 0;
+    }
+
+    if ( sprite.mOptions.w == kParticleFlipbookRandom ) {
+        return min( uint( random * float( cells ) ), cells - 1 );
+    }
+
+    float cycles = asfloat( sprite.mFlipbook.z );
+    return uint( age * cycles * float( cells ) ) % cells;
+}

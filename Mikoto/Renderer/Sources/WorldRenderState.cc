@@ -42,6 +42,9 @@ namespace mikoto::renderer {
             mWater->mHasCompletedFft = false;
             mWater->mUploadedSpectra.clear();
         }
+        if ( mParticles ) {
+            mParticles->Invalidate();
+        }
         BumpRevision();
     }
 
@@ -62,6 +65,17 @@ namespace mikoto::renderer {
 
     auto WorldRenderState::GetLights() -> WorldLightData & {
         return mLights;
+    }
+
+    auto WorldRenderState::GetParticles() -> ParticleGpuWorld & {
+        if ( !mParticles ) {
+            mParticles = eastl::make_unique<ParticleGpuWorld>( mGeometry.mGraphWorld );
+        }
+        return *mParticles;
+    }
+
+    auto WorldRenderState::FindParticles() -> ParticleGpuWorld * {
+        return mParticles.get();
     }
 
     auto WorldRenderState::GetRayTracing() -> WorldRayTracingData & {

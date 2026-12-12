@@ -13,246 +13,276 @@
 // limitations under the License.
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <string>
 
 #include <EASTL/algorithm.h>
 
 #include <glm/glm.hpp>
-#include <glm/gtc/constants.hpp>
-#include <glm/gtx/compatibility.hpp>
 
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
 
 #include <Renderer/Particle/ParticleEmitter.hh>
+#include <Renderer/Particle/ParticleRecipeV1.hh>
 
 namespace mikoto::renderer {
 
-    auto Particle::GetColor() const -> core::float4 {
-        const auto age{ glm::clamp( mAge / mLifetime, 0.0f, 1.0f ) };
-        auto color{ glm::mix( mStartColor, mEndColor, age ) };
-        const auto fadeIn{ mFadeIn > 0.0f ? glm::smoothstep( 0.0f, mFadeIn, age ) : 1.0f };
-        const auto fadeOut{ mFadeOut > 0.0f ? 1.0f - glm::smoothstep( 1.0f - mFadeOut, 1.0f, age ) : 1.0f };
-        color.a *= fadeIn * fadeOut;
-        return color;
+    using namespace mikoto::core;
+
+    static constexpr f32 kMinDuration{ 0.02f };
+    static constexpr f32 kMaxDuration{ 3600.0f };
+    static constexpr f32 kMinSoftness{ 0.01f };
+    static constexpr f32 kMaxSoftness{ 1.0f };
+    static constexpr f32 kMinAspect{ 0.01f };
+    static constexpr f32 kMaxAspect{ 100.0f };
+    static constexpr u32 kMaxFlipbookCells{ 64 };// Per side.
+    static constexpr f32 kMinFlipbookCycles{ 0.01f };
+    static constexpr f32 kMaxFlipbookCycles{ 100.0f };
+    static constexpr f32 kMinimumAxisLength{ 0.0001f };
+
+    static constexpr core::cstr kFacingKeys[]{ "camera", "velocity", "fixed_axis" };
+    static constexpr core::cstr kBlendKeys[]{ "alpha", "additive" };
+    static constexpr core::cstr kFlipbookModeKeys[]{ "by_age", "random" };
+
+    // Enumerations are written by key, so reordering them never breaks files.
+    template<typename Enum, usize Count>
+    static auto WriteKey( YAML::Emitter &out, core::cstr name, Enum value, const core::cstr ( &keys )[Count] ) -> void {
+        out << YAML::Key << name << YAML::Value << keys[eastl::min( static_cast<usize>( value ), Count - 1 )];
     }
 
-    auto ParticleEmitterSettings::Sanitize() -> void {
-        auto &s{ *this };
-        s.mMaxParticles = eastl::clamp( s.mMaxParticles, 1u, kMaxEmitterParticles );
-        s.mBurstCount = eastl::min( s.mBurstCount, s.mMaxParticles );
-        s.mEmissionRate = eastl::clamp( s.mEmissionRate, 0.0f, 100000.0f );
-        s.mLifetime = eastl::clamp( s.mLifetime, 0.02f, 300.0f );
-        s.mLifetimeVariation = eastl::clamp( s.mLifetimeVariation, 0.0f, 0.95f );
-        s.mSpeed = eastl::clamp( s.mSpeed, 0.0f, 1000.0f );
-        s.mSpeedVariation = eastl::clamp( s.mSpeedVariation, 0.0f, 1.0f );
-        s.mRadius = eastl::clamp( s.mRadius, 0.0f, 1000.0f );
-        s.mConeAngle = eastl::clamp( s.mConeAngle, 0.0f, 180.0f );
+    template<typename Enum, usize Count>
+    static auto ReadKey( const YAML::Node &node, core::cstr name, Enum &value, const core::cstr ( &keys )[Count] ) -> void {
+        const auto field{ node[name] };
 
-        for ( core::usize i{}; i < 3; ++i ) {
-            s.mDirection[i] = eastl::clamp( s.mDirection[i], -1.0f, 1.0f );
-            s.mAcceleration[i] = eastl::clamp( s.mAcceleration[i], -10000.0f, 10000.0f );
+        if ( !field ) {
+            return;
         }
 
-        const auto length{ glm::length( s.mDirection ) };
-        s.mDirection = length > 0.0001f ? s.mDirection / length : core::float3{ 0, 1, 0 };
-        s.mDrag = eastl::clamp( s.mDrag, 0.0f, 100.0f );
-        s.mDuration = eastl::clamp( s.mDuration, 0.02f, 3600.0f );
-        s.mStartSize = eastl::clamp( s.mStartSize, 0.0f, 1000.0f );
-        s.mEndSize = eastl::clamp( s.mEndSize, 0.0f, 1000.0f );
+        const auto key{ field.as<std::string>() };
 
-        for ( core::usize i{}; i < 4; ++i ) {
-            s.mStartColor[i] = eastl::clamp( s.mStartColor[i], 0.0f, i == 3 ? 1.0f : 100.0f );
-            s.mEndColor[i] = eastl::clamp( s.mEndColor[i], 0.0f, i == 3 ? 1.0f : 100.0f );
+        for ( usize index{}; index < Count; ++index ) {
+            if ( key == keys[index] ) {
+                value = static_cast<Enum>( index );
+                return;
+            }
         }
 
-        s.mAngularSpeed = eastl::clamp( s.mAngularSpeed, -100.0f, 100.0f );
-        s.mSoftness = eastl::clamp( s.mSoftness, 0.01f, 1.0f );
-        s.mFadeIn = eastl::clamp( s.mFadeIn, 0.0f, 1.0f );
-        s.mFadeOut = eastl::clamp( s.mFadeOut, 0.0f, 1.0f );
+        MKT_THROW_RUNTIME_ERROR( string::Format( "Unknown particle sprite {} '{}'.", name, key.c_str() ).c_str() );
     }
 
-    auto ParticleEmitterSettings::Serialize( YAML::Emitter &out ) const -> void {
-        auto s{ *this };
-        s.Sanitize();
-        out << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 1;
-        out << YAML::Key << "MaxParticles" << YAML::Value << s.mMaxParticles;
-        out << YAML::Key << "BurstCount" << YAML::Value << s.mBurstCount;
-        out << YAML::Key << "Seed" << YAML::Value << s.mSeed;
-        out << YAML::Key << "EmissionRate" << YAML::Value << s.mEmissionRate;
-        out << YAML::Key << "Lifetime" << YAML::Value << s.mLifetime;
-        out << YAML::Key << "LifetimeVariation" << YAML::Value << s.mLifetimeVariation;
-        out << YAML::Key << "Speed" << YAML::Value << s.mSpeed;
-        out << YAML::Key << "SpeedVariation" << YAML::Value << s.mSpeedVariation;
-        out << YAML::Key << "Radius" << YAML::Value << s.mRadius;
-        out << YAML::Key << "ConeAngle" << YAML::Value << s.mConeAngle;
-        out << YAML::Key << "Drag" << YAML::Value << s.mDrag;
-        out << YAML::Key << "Duration" << YAML::Value << s.mDuration;
-        out << YAML::Key << "StartSize" << YAML::Value << s.mStartSize;
-        out << YAML::Key << "EndSize" << YAML::Value << s.mEndSize;
-        out << YAML::Key << "AngularSpeed" << YAML::Value << s.mAngularSpeed;
-        out << YAML::Key << "Softness" << YAML::Value << s.mSoftness;
-        out << YAML::Key << "Looping" << YAML::Value << s.mLooping;
-        out << YAML::Key << "FadeEnabled" << YAML::Value << s.mFadeEnabled;
-        out << YAML::Key << "FadeIn" << YAML::Value << s.mFadeIn;
-        out << YAML::Key << "FadeOut" << YAML::Value << s.mFadeOut;
-        out << YAML::Key << "Direction" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+    // =================================================
+    // Sprite settings
+    // =================================================
 
-        for ( core::usize i{}; i < 3; ++i ) {
-            out << s.mDirection[i];
-        }
+    auto ParticleSpriteSettings::GetFlipbookCells() const -> u32 {
+        return mFlipbookColumns * mFlipbookRows;
+    }
 
-        out << YAML::EndSeq;
-        out << YAML::Key << "Acceleration" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+    auto ParticleSpriteSettings::Sanitize() -> void {
+        const auto length{ glm::length( mAxis ) };
+        mAxis = length > kMinimumAxisLength ? mAxis / length : float3{ 0.0f, 1.0f, 0.0f };
+        mPivot = glm::clamp( mPivot, float2{ 0.0f }, float2{ 1.0f } );
+        mAspect = eastl::clamp( mAspect, kMinAspect, kMaxAspect );
+        mSoftness = eastl::clamp( mSoftness, kMinSoftness, kMaxSoftness );
+        mFlipbookColumns = eastl::clamp( mFlipbookColumns, 1u, kMaxFlipbookCells );
+        mFlipbookRows = eastl::clamp( mFlipbookRows, 1u, kMaxFlipbookCells );
+        mFlipbookCycles = eastl::clamp( mFlipbookCycles, kMinFlipbookCycles, kMaxFlipbookCycles );
+    }
 
-        for ( core::usize i{}; i < 3; ++i ) {
-            out << s.mAcceleration[i];
-        }
+    auto ParticleSpriteSettings::Serialize( YAML::Emitter &out ) const -> void {
+        out << YAML::BeginMap;
+        WriteKey( out, "Facing", mFacing, kFacingKeys );
+        WriteKey( out, "Blend", mBlend, kBlendKeys );
+        out << YAML::Key << "Axis" << YAML::Value << YAML::Flow << YAML::BeginSeq << mAxis.x << mAxis.y << mAxis.z << YAML::EndSeq;
+        out << YAML::Key << "Pivot" << YAML::Value << YAML::Flow << YAML::BeginSeq << mPivot.x << mPivot.y << YAML::EndSeq;
+        out << YAML::Key << "Aspect" << YAML::Value << mAspect;
+        out << YAML::Key << "Softness" << YAML::Value << mSoftness;
 
-        out << YAML::EndSeq;
-        out << YAML::Key << "StartColor" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+        out << YAML::Key << "Flipbook" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Columns" << YAML::Value << mFlipbookColumns;
+        out << YAML::Key << "Rows" << YAML::Value << mFlipbookRows;
+        WriteKey( out, "Mode", mFlipbookMode, kFlipbookModeKeys );
+        out << YAML::Key << "Cycles" << YAML::Value << mFlipbookCycles;
+        out << YAML::EndMap;
 
-        for ( core::usize i{}; i < 4; ++i ) {
-            out << s.mStartColor[i];
-        }
-
-        out << YAML::EndSeq;
-        out << YAML::Key << "EndColor" << YAML::Value << YAML::Flow << YAML::BeginSeq;
-
-        for ( core::usize i{}; i < 4; ++i ) {
-            out << s.mEndColor[i];
-        }
-
-        out << YAML::EndSeq;
         out << YAML::EndMap;
     }
 
-    auto ParticleEmitterSettings::Deserialize( const YAML::Node &node ) -> ParticleEmitterSettings {
-        if ( !node.IsMap() || node["Version"].as<core::u32>( 1 ) != 1 ) {
-            MKT_THROW_RUNTIME_ERROR( "Unsupported particle emitter format." );
+    auto ParticleSpriteSettings::Deserialize( const YAML::Node &node ) -> void {
+        if ( !node.IsMap() ) {
+            MKT_THROW_RUNTIME_ERROR( "Particle sprite settings must be a map." );
         }
 
-        ParticleEmitterSettings s{};
-        s.mFadeEnabled = node["FadeEnabled"].as<bool>( s.mFadeEnabled );
-        s.mFadeIn = node["FadeIn"].as<core::f32>( s.mFadeIn );
-        s.mFadeOut = node["FadeOut"].as<core::f32>( s.mFadeOut );
+        ReadKey( node, "Facing", mFacing, kFacingKeys );
+        ReadKey( node, "Blend", mBlend, kBlendKeys );
 
-        if ( node["MaxParticles"] ) {
-            s.mMaxParticles = node["MaxParticles"].as<core::u32>();
+        if ( const auto axis{ node["Axis"] }; axis && axis.IsSequence() && axis.size() == 3 ) {
+            mAxis = float3{ axis[0].as<f32>(), axis[1].as<f32>(), axis[2].as<f32>() };
         }
 
-        if ( node["BurstCount"] ) {
-            s.mBurstCount = node["BurstCount"].as<core::u32>();
+        if ( const auto pivot{ node["Pivot"] }; pivot && pivot.IsSequence() && pivot.size() == 2 ) {
+            mPivot = float2{ pivot[0].as<f32>(), pivot[1].as<f32>() };
         }
 
-        if ( node["Seed"] ) {
-            s.mSeed = node["Seed"].as<core::u32>();
+        mAspect = node["Aspect"].as<f32>( mAspect );
+        mSoftness = node["Softness"].as<f32>( mSoftness );
+
+        if ( const auto flipbook{ node["Flipbook"] } ) {
+            mFlipbookColumns = flipbook["Columns"].as<u32>( mFlipbookColumns );
+            mFlipbookRows = flipbook["Rows"].as<u32>( mFlipbookRows );
+            ReadKey( flipbook, "Mode", mFlipbookMode, kFlipbookModeKeys );
+            mFlipbookCycles = flipbook["Cycles"].as<f32>( mFlipbookCycles );
         }
 
-        if ( node["EmissionRate"] ) {
-            s.mEmissionRate = node["EmissionRate"].as<core::f32>();
-        }
-
-        if ( node["Lifetime"] ) {
-            s.mLifetime = node["Lifetime"].as<core::f32>();
-        }
-
-        if ( node["LifetimeVariation"] ) {
-            s.mLifetimeVariation = node["LifetimeVariation"].as<core::f32>();
-        }
-
-        if ( node["Speed"] ) {
-            s.mSpeed = node["Speed"].as<core::f32>();
-        }
-
-        if ( node["SpeedVariation"] ) {
-            s.mSpeedVariation = node["SpeedVariation"].as<core::f32>();
-        }
-
-        if ( node["Radius"] ) {
-            s.mRadius = node["Radius"].as<core::f32>();
-        }
-
-        if ( node["ConeAngle"] ) {
-            s.mConeAngle = node["ConeAngle"].as<core::f32>();
-        }
-
-        if ( node["Drag"] ) {
-            s.mDrag = node["Drag"].as<core::f32>();
-        }
-
-        if ( node["Duration"] ) {
-            s.mDuration = node["Duration"].as<core::f32>();
-        }
-
-        if ( node["StartSize"] ) {
-            s.mStartSize = node["StartSize"].as<core::f32>();
-        }
-
-        if ( node["EndSize"] ) {
-            s.mEndSize = node["EndSize"].as<core::f32>();
-        }
-
-        if ( node["AngularSpeed"] ) {
-            s.mAngularSpeed = node["AngularSpeed"].as<core::f32>();
-        }
-
-        if ( node["Softness"] ) {
-            s.mSoftness = node["Softness"].as<core::f32>();
-        }
-
-        if ( node["Looping"] ) {
-            s.mLooping = node["Looping"].as<bool>();
-        }
-
-        if ( const auto value{ node["Direction"] } ) {
-            if ( !value.IsSequence() || value.size() != 3 ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid particle Direction." );
-            }
-
-            for ( core::usize i{}; i < 3; ++i ) {
-                s.mDirection[i] = value[i].as<core::f32>();
-            }
-        }
-
-        if ( const auto value{ node["Acceleration"] } ) {
-            if ( !value.IsSequence() || value.size() != 3 ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid particle Acceleration." );
-            }
-
-            for ( core::usize i{}; i < 3; ++i ) {
-                s.mAcceleration[i] = value[i].as<core::f32>();
-            }
-        }
-
-        if ( const auto value{ node["StartColor"] } ) {
-            if ( !value.IsSequence() || value.size() != 4 ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid particle StartColor." );
-            }
-
-            for ( core::usize i{}; i < 4; ++i ) {
-                s.mStartColor[i] = value[i].as<core::f32>();
-            }
-        }
-
-        if ( const auto value{ node["EndColor"] } ) {
-            if ( !value.IsSequence() || value.size() != 4 ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid particle EndColor." );
-            }
-
-            for ( core::usize i{}; i < 4; ++i ) {
-                s.mEndColor[i] = value[i].as<core::f32>();
-            }
-        }
-
-        s.Sanitize();
-        return s;
+        Sanitize();
     }
 
-    ParticleEmitter::ParticleEmitter( const ParticleEmitterCreateDescription &description )
-        : mSettings{ description.mSettings },
-          mMaterial{ description.mMaterial } {
-        mSettings.Sanitize();
+    // =================================================
+    // Description
+    // =================================================
+
+    auto ParticleEmitterDescription::MakeDefault() -> ParticleEmitterDescription {
+        return ParticleRecipeV1{}.ToDescription();
+    }
+
+    auto ParticleEmitterDescription::GetStack( ParticleStage stage ) -> eastl::vector<ParticleModule> & {
+        return mStacks[static_cast<usize>( stage )];
+    }
+
+    auto ParticleEmitterDescription::GetStack( ParticleStage stage ) const -> const eastl::vector<ParticleModule> & {
+        return mStacks[static_cast<usize>( stage )];
+    }
+
+    auto ParticleEmitterDescription::Sanitize() -> void {
+        mCapacity = eastl::clamp( mCapacity, 1u, kMaxEmitterParticles );
+        mDuration = eastl::clamp( mDuration, kMinDuration, kMaxDuration );
+        mSprite.Sanitize();
+
+        for ( u32 index{}; index < kParticleStageCount; ++index ) {
+            const auto stage{ static_cast<ParticleStage>( index ) };
+            auto &stack{ mStacks[index] };
+
+            eastl::erase_if( stack, [stage]( const ParticleModule &module ) {
+                return !module.GetDescriptor().AllowsStage( stage );
+            } );
+
+            for ( auto &module: stack ) {
+                module.Sanitize();
+            }
+        }
+    }
+
+    auto ParticleEmitterDescription::GetMaxLifetime() const -> f32 {
+        // A particle without a lifetime module keeps the default.
+        auto lifetime{ Particle{}.mLifetime };
+
+        for ( const auto &module: GetStack( ParticleStage::eParticleSpawn ) ) {
+            if ( module.mEnabled && module.mType == ParticleModuleType::eInitialLifetime ) {
+                using P = InitialLifetimeParameters;
+                lifetime = module.GetFloat( P::kLifetime ) * ( 1.0f + module.GetFloat( P::kVariation ) );
+            }
+        }
+
+        return lifetime;
+    }
+
+    auto ParticleEmitterDescription::UsesCollision() const -> bool {
+        const auto &stack{ GetStack( ParticleStage::eParticleUpdate ) };
+
+        return eastl::any_of( stack.begin(), stack.end(), []( const ParticleModule &module ) {
+            return module.mEnabled && module.mType == ParticleModuleType::eCollision;
+        } );
+    }
+
+    auto ParticleEmitterDescription::Serialize( YAML::Emitter &out ) const -> void {
+        auto copy{ *this };
+        copy.Sanitize();
+
+        out << YAML::BeginMap;
+        out << YAML::Key << "Version" << YAML::Value << kFormatVersion;
+        out << YAML::Key << "Capacity" << YAML::Value << copy.mCapacity;
+        out << YAML::Key << "Seed" << YAML::Value << copy.mSeed;
+        out << YAML::Key << "Duration" << YAML::Value << copy.mDuration;
+        out << YAML::Key << "Looping" << YAML::Value << copy.mLooping;
+
+        out << YAML::Key << "Sprite" << YAML::Value;
+        copy.mSprite.Serialize( out );
+
+        out << YAML::Key << "Stacks" << YAML::Value << YAML::BeginMap;
+
+        for ( u32 index{}; index < kParticleStageCount; ++index ) {
+            out << YAML::Key << GetParticleStageKey( static_cast<ParticleStage>( index ) ) << YAML::Value << YAML::BeginSeq;
+
+            for ( const auto &module: copy.mStacks[index] ) {
+                module.Serialize( out );
+            }
+
+            out << YAML::EndSeq;
+        }
+
+        out << YAML::EndMap;
+        out << YAML::EndMap;
+    }
+
+    auto ParticleEmitterDescription::Deserialize( const YAML::Node &node ) -> ParticleEmitterDescription {
+        if ( !node.IsMap() || node["Version"].as<u32>( 0 ) != kFormatVersion ) {
+            MKT_THROW_RUNTIME_ERROR( "Unsupported particle emitter version." );
+        }
+
+        ParticleEmitterDescription description{};
+        description.mCapacity = node["Capacity"].as<u32>( description.mCapacity );
+        description.mSeed = node["Seed"].as<u32>( description.mSeed );
+        description.mDuration = node["Duration"].as<f32>( description.mDuration );
+        description.mLooping = node["Looping"].as<bool>( description.mLooping );
+
+        if ( const auto sprite{ node["Sprite"] } ) {
+            description.mSprite.Deserialize( sprite );
+        }
+
+        if ( const auto stacks{ node["Stacks"] } ) {
+            if ( !stacks.IsMap() ) {
+                MKT_THROW_RUNTIME_ERROR( "Particle emitter stacks must be a map." );
+            }
+
+            for ( u32 index{}; index < kParticleStageCount; ++index ) {
+                const auto stage{ static_cast<ParticleStage>( index ) };
+                const auto modules{ stacks[GetParticleStageKey( stage )] };
+
+                if ( !modules ) {
+                    continue;
+                }
+
+                if ( !modules.IsSequence() ) {
+                    MKT_THROW_RUNTIME_ERROR( "A particle stack must be a list of modules." );
+                }
+
+                for ( const auto &entry: modules ) {
+                    auto module{ ParticleModule::Deserialize( entry ) };
+
+                    if ( !module.GetDescriptor().AllowsStage( stage ) ) {
+                        MKT_THROW_RUNTIME_ERROR( string::Format( "Particle module '{}' cannot sit in the {} stack.",
+                            module.GetDescriptor().mKey, GetParticleStageKey( stage ) ).c_str() );
+                    }
+
+                    description.mStacks[index].push_back( eastl::move( module ) );
+                }
+            }
+        }
+
+        description.Sanitize();
+        return description;
+    }
+
+    // =================================================
+    // Emitter
+    // =================================================
+
+    ParticleEmitter::ParticleEmitter( ParticleEmitterDescription description )
+        : mDescription{ eastl::move( description ) } {
+        mDescription.Sanitize();
         Initialize();
     }
 
@@ -270,24 +300,28 @@ namespace mikoto::renderer {
         mIsAllocated = false;
     }
 
-    auto ParticleEmitter::GetSettings() const -> const ParticleEmitterSettings & {
-        return mSettings;
+    auto ParticleEmitter::GetDescription() const -> const ParticleEmitterDescription & {
+        return mDescription;
     }
 
     auto ParticleEmitter::GetMaterial() const -> const material::ParticleMaterialHandle & {
-        return mMaterial;
+        return mDescription.mMaterial;
     }
 
-    auto ParticleEmitter::GetTint() const -> core::float4 {
-        return mMaterial ? mMaterial->GetColor() : core::float4{ 1.0f };
+    auto ParticleEmitter::GetTint() const -> float4 {
+        return mDescription.mMaterial ? mDescription.mMaterial->GetColor() : float4{ 1.0f };
     }
 
     auto ParticleEmitter::GetTexture() const -> rhi::TextureHandle {
-        return mMaterial ? mMaterial->GetTexture() : rhi::TextureHandle{};
+        return mDescription.mMaterial ? mDescription.mMaterial->GetTexture() : rhi::TextureHandle{};
     }
 
-    auto ParticleEmitterInstance::AllocateID() -> core::u64 {
-        static std::atomic<core::u64> next{ 1 };
+    // =================================================
+    // Instance
+    // =================================================
+
+    auto ParticleEmitterInstance::AllocateID() -> u64 {
+        static std::atomic<u64> next{ 1 };
         return next.fetch_add( 1, std::memory_order_relaxed );
     }
 
@@ -295,20 +329,22 @@ namespace mikoto::renderer {
         : mEmitter{ eastl::move( emitter ) } {
     }
 
+    // A copy is a fresh instance of the same emitter, never a second owner of live particles.
     ParticleEmitterInstance::ParticleEmitterInstance( const ParticleEmitterInstance &other )
-        : mEmitter{ other.mEmitter } {
+        : mEmitter{ other.mEmitter }, mSimulationMode{ other.mSimulationMode } {
     }
 
     auto ParticleEmitterInstance::operator=( const ParticleEmitterInstance &other ) -> ParticleEmitterInstance & {
         if ( this != &other ) {
             mEmitter = other.mEmitter;
+            mSimulationMode = other.mSimulationMode;
             Restart();
         }
 
         return *this;
     }
 
-    auto ParticleEmitterInstance::GetID() const -> core::u64 {
+    auto ParticleEmitterInstance::GetID() const -> u64 {
         return mID;
     }
 
@@ -324,16 +360,63 @@ namespace mikoto::renderer {
         return mParticles;
     }
 
-    auto ParticleEmitterInstance::GetParticleTexture( core::u32 index ) const -> rhi::TextureHandle {
+    auto ParticleEmitterInstance::GetParticleTexture( u32 index ) const -> rhi::TextureHandle {
         return index < mTextureSlots.size() ? mTextureSlots[index].mTexture : rhi::TextureHandle{};
+    }
+
+    auto ParticleEmitterInstance::GetTextureSlotCount() const -> u32 {
+        return as<u32>( mTextureSlots.size() );
+    }
+
+    auto ParticleEmitterInstance::GetAppliedSeed() const -> u32 {
+        return mAppliedSeed;
+    }
+
+    auto ParticleEmitterInstance::IsGpu() const -> bool {
+        return mSimulationMode == ParticleSimulationMode::eGpu;
+    }
+
+    auto ParticleEmitterInstance::TakeGpuWork() const -> ParticleGpuWork {
+        auto work{ mGpuWork };
+        work.mSpawnBase = mGpuSpawned;
+        mGpuSpawned += work.mSpawns;
+
+        // The transform stays: an emitter that does not move keeps spawning in place.
+        mGpuWork.mSteps = 0;
+        mGpuWork.mSpawns = 0;
+        return work;
     }
 
     auto ParticleEmitterInstance::GetPlayback() const -> ParticlePlayback {
         return mPlayback;
     }
 
-    auto ParticleEmitterInstance::GetDroppedParticles() const -> core::u64 {
+    auto ParticleEmitterInstance::GetDroppedParticles() const -> u64 {
         return mDroppedParticles;
+    }
+
+    auto ParticleEmitterInstance::GetSpawnedParticles() const -> u64 {
+        return mSpawnedParticles;
+    }
+
+    auto ParticleEmitterInstance::GetUpdateMilliseconds() const -> f32 {
+        return mUpdateMilliseconds;
+    }
+
+    auto ParticleEmitterInstance::GetSimulationMode() const -> ParticleSimulationMode {
+        return mSimulationMode;
+    }
+
+    auto ParticleEmitterInstance::GetSimulationTick() const -> u64 {
+        return mSimulationTick;
+    }
+
+    auto ParticleEmitterInstance::GetRestartRevision() const -> u64 {
+        return mRestartRevision;
+    }
+
+    auto ParticleEmitterInstance::IsEmitting() const -> bool {
+        return mEmitting;
     }
 
     auto ParticleEmitterInstance::Play() -> void {
@@ -341,7 +424,7 @@ namespace mikoto::renderer {
             Restart();
         }
         else {
-            // Resuming a paused draining emitter must not restart emission.
+            // Resuming a paused, draining emitter must not restart emission.
             mPlayback = ParticlePlayback::ePlaying;
         }
     }
@@ -351,17 +434,21 @@ namespace mikoto::renderer {
     }
 
     auto ParticleEmitterInstance::Stop( bool clear ) -> void {
+        if ( mEmitting ) {
+            mEmissionEnd = mElapsed;
+        }
+
         mEmitting = false;
 
-        // A draining emitter keeps integrating old particles but produces no new ones.
+        // A draining emitter keeps integrating its particles but spawns no new ones.
         mPlayback = clear ? ParticlePlayback::eStopped : ParticlePlayback::ePlaying;
 
         if ( clear ) {
             mParticles.clear();
             mTextureSlots.clear();
             mTimeAccumulator = 0;
-            ++mRestartRevision;
             mSimulationTick = 0;
+            ++mRestartRevision;
         }
     }
 
@@ -370,13 +457,15 @@ namespace mikoto::renderer {
         mSimulationTick = 0;
         mParticles.clear();
         mTextureSlots.clear();
+        mSpawnRemainders.clear();
         mPlayback = ParticlePlayback::ePlaying;
         mTimeAccumulator = 0;
-        mEmissionAccumulator = 0;
         mElapsed = 0;
-        mDrainTime = 0;
-        mLongestParticleLifetime = 0;
+        mEmissionEnd = kNeverEnds;
         mDroppedParticles = 0;
+        mSpawnedParticles = 0;
+        mGpuWork = {};
+        mGpuSpawned = 0;
         mStarted = false;
         mEmitting = true;
     }
@@ -386,64 +475,52 @@ namespace mikoto::renderer {
             return;
         }
 
+        // Switching targets restarts the emitter but keeps whether it plays and emits.
         const auto playback{ mPlayback };
         const bool emitting{ mEmitting };
+
         mSimulationMode = mode;
         Restart();
-
-        if ( mode == ParticleSimulationMode::eGpu ) {
-            // GPU mode has no CPU particle mirror; release the old pool as well.
-            eastl::vector<Particle>{}.swap( mParticles );
-        }
 
         mPlayback = playback;
         mEmitting = emitting;
     }
 
-    auto ParticleEmitterInstance::GetSimulationMode() const -> ParticleSimulationMode {
-        return mSimulationMode;
-    }
-
-    auto ParticleEmitterInstance::GetSimulationTick() const -> core::u64 {
-        return mSimulationTick;
-    }
-
-    auto ParticleEmitterInstance::GetRestartRevision() const -> core::u64 {
-        return mRestartRevision;
-    }
-
-    auto ParticleEmitterInstance::IsEmitting() const -> bool {
-        return mEmitting;
-    }
-
-    auto ParticleEmitterInstance::Random() -> core::f32 {
-        // Instance-local xorshift: repeatable seeds without a global RNG or locks.
-        mRandomState ^= mRandomState << 13;
-        mRandomState ^= mRandomState >> 17;
-        mRandomState ^= mRandomState << 5;
-        return static_cast<core::f32>( mRandomState >> 8 ) * ( 1.0f / 16777216.0f );
-    }
-
     auto ParticleEmitterInstance::BindSpawnTexture() -> void {
+        // Particles keep the texture current at their birth; a slot is reused once nothing shows it.
         const auto texture{ mEmitter->GetTexture() };
-        mSpawnTextureIndex = kInvalidParticleTextureIndex;
-        core::u32 available{ kInvalidParticleTextureIndex };
 
-        for ( core::u32 index{}; index < mTextureSlots.size(); ++index ) {
+        mSpawnTextureIndex = kInvalidParticleTextureIndex;
+        u32 available{ kInvalidParticleTextureIndex };
+        u32 oldest{};
+
+        for ( u32 index{}; index < mTextureSlots.size(); ++index ) {
             auto &slot{ mTextureSlots[index] };
+            const bool unused{ IsGpu() ? mElapsed >= slot.mReleaseTime : slot.mLiveCount == 0 };
 
             if ( texture && slot.mTexture == texture ) {
                 mSpawnTextureIndex = index;
             }
-            else if ( !slot.mLiveCount ) {
+            else if ( unused ) {
                 slot.mTexture.Reset();
                 available = index;
+            }
+
+            if ( slot.mReleaseTime < mTextureSlots[oldest].mReleaseTime ) {
+                oldest = index;
             }
         }
 
         if ( texture && mSpawnTextureIndex == kInvalidParticleTextureIndex ) {
+            const bool full{ IsGpu() && mTextureSlots.size() == kMaxGpuTextureSlots };
+
+            // GPU slots are bounded; when all are in use, the oldest is taken over early.
+            if ( available == kInvalidParticleTextureIndex && full ) {
+                available = oldest;
+            }
+
             if ( available == kInvalidParticleTextureIndex ) {
-                available = core::as<core::u32>( mTextureSlots.size() );
+                available = as<u32>( mTextureSlots.size() );
                 mTextureSlots.emplace_back();
             }
 
@@ -452,66 +529,145 @@ namespace mikoto::renderer {
         }
     }
 
-    auto ParticleEmitterInstance::Spawn( const core::float4x4 &world ) -> void {
-        const auto &emitterSettings{ mEmitter->GetSettings() };
+    auto ParticleEmitterInstance::UpdateParticle( Particle &particle, f32 timeStep ) const -> void {
+        particle.mSize = particle.mBaseSize;
+        particle.mColor = particle.mBaseColor;
 
-        const core::f32 z{ Random() * 2.0f - 1.0f };
-        const core::f32 phi{ Random() * glm::two_pi<core::f32>() };
-        const core::f32 radial{ glm::sqrt( eastl::max( 0.0f, 1.0f - z * z ) ) };
+        for ( const auto &module: mEmitter->GetDescription().GetStack( ParticleStage::eParticleUpdate ) ) {
+            if ( module.mEnabled ) {
+                EvaluateParticleUpdateModule( module, particle, timeStep );
+            }
+        }
 
-        // cbrt gives uniform volume density rather than clustering toward the center.
-        const core::float3 offset{ core::float3{ radial * glm::cos( phi ), z, radial * glm::sin( phi ) } * ( emitterSettings.mRadius * std::cbrt( Random() ) ) };
-        
-        const auto tangent{ glm::normalize( glm::cross( emitterSettings.mDirection, glm::abs( emitterSettings.mDirection.y ) < 0.99f ? core::float3{ 0, 1, 0 } : core::float3{ 1, 0, 0 } ) ) };
-        const auto bitangent{ glm::cross( emitterSettings.mDirection, tangent ) };
-        
-        const core::f32 angle{ Random() * glm::two_pi<core::f32>() };
-        const core::f32 cosTheta{ glm::mix( glm::cos( glm::radians( emitterSettings.mConeAngle ) ), 1.0f, Random() ) };
-        const core::f32 sinTheta{ glm::sqrt( eastl::max( 0.0f, 1.0f - cosTheta * cosTheta ) ) };
-        
-        const auto localDirection{ emitterSettings.mDirection * cosTheta + ( tangent * glm::cos( angle ) + bitangent * glm::sin( angle ) ) * sinTheta };
-        auto direction{ core::float3{ world * core::float4{ localDirection, 0 } } };
-        
-        const auto directionLength{ glm::length( direction ) };
-        direction = directionLength > 0.0001f ? direction / directionLength : emitterSettings.mDirection;
-        auto &particle{ mParticles.emplace_back() };
+        // Forces changed the velocity; the position follows ( semi-implicit Euler ).
+        particle.mPosition += particle.mVelocity * timeStep;
+    }
 
-        particle.mRotation = Random() * glm::two_pi<core::f32>();
-        particle.mPosition = core::float3{ world * core::float4{ offset, 1 } };
-        particle.mLifetime = emitterSettings.mLifetime * ( 1.0f + ( Random() * 2.0f - 1.0f ) * emitterSettings.mLifetimeVariation );
-        particle.mVelocity = direction * emitterSettings.mSpeed * ( 1.0f + ( Random() * 2.0f - 1.0f ) * emitterSettings.mSpeedVariation );
+    auto ParticleEmitterInstance::Spawn( const float4x4 &world, u32 count ) -> void {
+        const auto &stack{ mEmitter->GetDescription().GetStack( ParticleStage::eParticleSpawn ) };
 
-        const auto tint{ mEmitter->GetTint() };
-        particle.mAcceleration = emitterSettings.mAcceleration;
-        particle.mDrag = emitterSettings.mDrag;
-        particle.mAngularSpeed = emitterSettings.mAngularSpeed;
-        particle.mSoftness = emitterSettings.mSoftness;
+        for ( u32 spawned{}; spawned < count; ++spawned ) {
+            ParticleSpawnState state{};
+            state.mParticle.mTextureIndex = mSpawnTextureIndex;
+            state.mParticle.mRandom = mRandom.Next();
 
-        // Capture animation at birth so live authoring only changes new particles.
-        particle.mFadeIn = emitterSettings.mFadeEnabled ? emitterSettings.mFadeIn : 0.0f;
-        particle.mFadeOut = emitterSettings.mFadeEnabled ? emitterSettings.mFadeOut : 0.0f;
-        particle.mStartSize = emitterSettings.mStartSize;
-        particle.mEndSize = emitterSettings.mEndSize;
-        particle.mStartColor = emitterSettings.mStartColor * tint;
-        particle.mEndColor = emitterSettings.mEndColor * tint;
-        particle.mTextureIndex = mSpawnTextureIndex;
+            for ( const auto &module: stack ) {
+                if ( module.mEnabled ) {
+                    EvaluateParticleSpawnModule( module, state, mRandom );
+                }
+            }
 
-        const auto &material{ mEmitter->GetMaterial() };
-        particle.mBloomIntensity = material && material->IsBloomEnabled() ? material->GetBloomIntensity() : 0.0f;
+            // Into world space. The emitter's scale moves positions but never changes speeds.
+            auto &particle{ state.mParticle };
+            particle.mPosition = float3{ world * float4{ state.mLocalPosition, 1.0f } };
 
-        if ( mSpawnTextureIndex != kInvalidParticleTextureIndex ) {
-            ++mTextureSlots[mSpawnTextureIndex].mLiveCount;
+            const auto direction{ float3{ world * float4{ state.mLocalDirection, 0.0f } } };
+            const auto length{ glm::length( direction ) };
+            particle.mVelocity = ( length > 0.0f ? direction / length : state.mLocalDirection ) * state.mSpeed;
+
+            // Size, colour and fade at age 0, before the particle is first drawn.
+            UpdateParticle( particle, 0.0f );
+
+            if ( particle.mTextureIndex != kInvalidParticleTextureIndex ) {
+                ++mTextureSlots[particle.mTextureIndex].mLiveCount;
+            }
+
+            mParticles.push_back( particle );
         }
     }
 
-    auto ParticleEmitterInstance::Step( core::f32 dt, const core::float4x4 &world ) -> void {
-        const auto &emitterSettings{ mEmitter->GetSettings() };
+    auto ParticleEmitterInstance::Emit( const float4x4 &world, u32 count ) -> void {
+        if ( count == 0 ) {
+            return;
+        }
 
-        // Swap-remove expired particles. Rendering sorts a separate snapshot, so
-        // simulation storage never needs stable ordering or per-particle allocations.
-        for ( core::usize i{}; i < mParticles.size(); ++i ) {
-            auto& particle{ mParticles[i] };
-            particle.mAge += dt;
+        mSpawnedParticles += count;
+
+        if ( !IsGpu() ) {
+            Spawn( world, count );
+            return;
+        }
+
+        // The GPU enforces the capacity; a queue left untaken never holds more than one emitter's worth.
+        mGpuWork.mSpawns = eastl::min( mGpuWork.mSpawns + count, kMaxEmitterParticles );
+        mGpuWork.mTextureSlot = mSpawnTextureIndex;
+
+        if ( mSpawnTextureIndex != kInvalidParticleTextureIndex ) {
+            mTextureSlots[mSpawnTextureIndex].mReleaseTime = mElapsed + mEmitter->GetDescription().GetMaxLifetime();
+        }
+    }
+
+    auto ParticleEmitterInstance::CountSpawns( f32 timeStep, f32 emissionTime, f32 distance ) -> u32 {
+        const auto &description{ mEmitter->GetDescription() };
+        const auto &stack{ description.GetStack( ParticleStage::eEmitterUpdate ) };
+
+        mSpawnRemainders.resize( stack.size() );
+
+        const auto previous{ mElapsed - timeStep };
+        u64 requested{};
+
+        // Whole spawns now, the fraction carried to the next step.
+        const auto take{ [this]( usize index, f64 amount ) -> u64 {
+            mSpawnRemainders[index] += amount;
+            const auto whole{ std::floor( mSpawnRemainders[index] ) };
+            mSpawnRemainders[index] -= whole;
+            return static_cast<u64>( whole );
+        } };
+
+        for ( usize index{}; index < stack.size(); ++index ) {
+            const auto &module{ stack[index] };
+
+            if ( !module.mEnabled ) {
+                continue;
+            }
+
+            switch ( module.mType ) {
+                case ParticleModuleType::eSpawnRate:
+                    requested += take( index, f64{ module.GetFloat( SpawnRateParameters::kRate ) } * emissionTime );
+                    break;
+
+                case ParticleModuleType::eSpawnPerDistance:
+                    // Only while emitting, so a finished emitter dragged around stays quiet.
+                    if ( emissionTime > 0.0f ) {
+                        requested += take( index, f64{ module.GetFloat( SpawnPerDistanceParameters::kPerUnit ) } * distance );
+                    }
+                    break;
+
+                case ParticleModuleType::eSpawnBurst: {
+                    // Fires when the step crosses its time; looping emitters fire once per loop.
+                    const auto time{ module.GetFloat( SpawnBurstParameters::kTime ) };
+                    const auto loop{ description.mLooping ? std::fmod( previous, description.mDuration ) : previous };
+                    const auto end{ loop + timeStep };
+                    const bool wrapped{ description.mLooping && end > description.mDuration && time < end - description.mDuration };
+                    const bool crossed{ time < description.mDuration && ( ( time >= loop && time < end ) || wrapped ) };
+
+                    if ( crossed ) {
+                        requested += static_cast<u64>( module.GetFloat( SpawnBurstParameters::kCount ) );
+                    }
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+
+        return static_cast<u32>( eastl::min<u64>( requested, kMaxEmitterParticles ) );
+    }
+
+    auto ParticleEmitterInstance::Step( f32 timeStep, const float4x4 &world ) -> void {
+        const auto &description{ mEmitter->GetDescription() };
+
+        // The GPU target integrates its particles in the world's GPU simulation.
+        if ( IsGpu() ) {
+            mGpuWork.mSteps = eastl::min( mGpuWork.mSteps + 1, kMaxCatchUpSteps );
+        }
+
+        // Swap-remove expired particles. Rendering sorts a separate snapshot, so storage
+        // order does not matter.
+        for ( usize index{}; index < mParticles.size(); ) {
+            auto &particle{ mParticles[index] };
+            particle.mAge += timeStep;
 
             if ( particle.mAge >= particle.mLifetime ) {
                 if ( particle.mTextureIndex != kInvalidParticleTextureIndex ) {
@@ -523,102 +679,98 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            const core::f32 damping{ glm::exp( -particle.mDrag * dt ) };
-
-            particle.mVelocity = ( particle.mVelocity + particle.mAcceleration * dt ) * damping;
-            particle.mPosition += particle.mVelocity * dt;
-            particle.mRotation += particle.mAngularSpeed * dt;
+            UpdateParticle( particle, timeStep );
+            ++index;
         }
 
-        const core::f32 emissionTime{ emitterSettings.mLooping ? dt : eastl::clamp( emitterSettings.mDuration - mElapsed, 0.0f, dt ) };
-        mElapsed += dt;
+        const auto emissionTime{ description.mLooping ? timeStep : eastl::clamp( description.mDuration - mElapsed, 0.0f, timeStep ) };
+        mElapsed += timeStep;
+
+        const float3 origin{ world[3] };
+        const auto distance{ glm::length( origin - mPreviousOrigin ) };
+        mPreviousOrigin = origin;
 
         if ( !mEmitting ) {
             return;
         }
 
-        mEmissionAccumulator += emitterSettings.mEmissionRate * emissionTime;
-        const auto requested{ static_cast<core::u32>( mEmissionAccumulator ) };
-        mEmissionAccumulator -= requested;
+        const auto requested{ CountSpawns( timeStep, emissionTime, distance ) };
 
-        // Reducing capacity lets existing particles expire naturally.
-        const auto available{ emitterSettings.mMaxParticles - eastl::min( emitterSettings.mMaxParticles, core::as<core::u32>( mParticles.size() ) ) };
-        const auto count{ eastl::min( requested, available ) };
-        mDroppedParticles += requested - count;
-
-        for ( core::u32 i{}; i < count; ++i ) {
-            Spawn( world );
+        if ( IsGpu() ) {
+            Emit( world, requested );
+            return;
         }
+
+        // Lowering the capacity lets existing particles expire naturally.
+        const auto live{ eastl::min( description.mCapacity, as<u32>( mParticles.size() ) ) };
+        const auto count{ eastl::min( requested, description.mCapacity - live ) };
+
+        mDroppedParticles += requested - count;
+        Emit( world, count );
     }
 
-    auto ParticleEmitterInstance::Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed ) -> void {
+    auto ParticleEmitterInstance::Update( f32 timeStep, const float4x4 &world, u64 entitySeed ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !mEmitter || mPlayback != ParticlePlayback::ePlaying || timeStep <= 0 ) {
             return;
         }
 
-        const auto &s{ mEmitter->GetSettings() };
+        const auto start{ std::chrono::steady_clock::now() };
 
-        if ( mSimulationMode == ParticleSimulationMode::eGpu ) {
-            // Only the scene clock runs on the CPU. The compute pass owns particle
-            // allocation, randomization, integration and expiry; views consume this clock.
-            constexpr core::f64 fixedStep{ 1.0 / 60.0 };
-            mTimeAccumulator = eastl::min( mTimeAccumulator + timeStep, fixedStep * 8.0 );
-
-            while ( mTimeAccumulator >= fixedStep ) {
-                ++mSimulationTick;
-                mTimeAccumulator -= fixedStep;
-                if ( mEmitting && ( s.mLooping || mElapsed < s.mDuration ) ) {
-                    mLongestParticleLifetime = eastl::max( mLongestParticleLifetime, s.mLifetime * ( 1.0f + s.mLifetimeVariation ) );
-                    mDrainTime = 0.0f;
-                }
-                else {
-                    // Older recipes can still have live particles.
-                    mDrainTime += static_cast<core::f32>( fixedStep );
-                }
-
-                mElapsed += static_cast<core::f32>( fixedStep );
-            }
-
-            if ( mDrainTime >= mLongestParticleLifetime + fixedStep ) {
-                mPlayback = ParticlePlayback::eStopped;
-            }
-
-            return;
-        }
+        const auto &description{ mEmitter->GetDescription() };
 
         BindSpawnTexture();
 
-        const auto seed{ s.mSeed ^ core::as<core::u32>( entitySeed ) ^ core::as<core::u32>( entitySeed >> 32 ) };
+        // Each entity gets its own stream from the emitter seed, so copies do not move in step.
+        const auto seed{ description.mSeed ^ as<u32>( entitySeed ) ^ as<u32>( entitySeed >> 32 ) };
 
         if ( !mStarted || seed != mAppliedSeed ) {
             mAppliedSeed = seed;
-            mRandomState = eastl::max( seed, 1u );
+            mRandom.mState = eastl::max( seed, 1u );
         }
 
         if ( !mStarted ) {
-            mParticles.reserve( s.mMaxParticles );
             mStarted = true;
+            mParticles.reserve( description.mCapacity );
+            mPreviousOrigin = float3{ world[3] };
 
+            // The emitter spawn stack runs once: its bursts fire as the emitter starts.
             if ( mEmitting ) {
-                for ( core::u32 i{}; i < s.mBurstCount; ++i ) {
-                    Spawn( world );
+                u32 burst{};
+
+                for ( const auto &module: description.GetStack( ParticleStage::eEmitterSpawn ) ) {
+                    if ( module.mEnabled && module.mType == ParticleModuleType::eSpawnBurst ) {
+                        burst += static_cast<u32>( module.GetFloat( SpawnBurstParameters::kCount ) );
+                    }
                 }
+
+                Emit( world, eastl::min( burst, description.mCapacity ) );
             }
         }
-        // Bound catch-up work after pauses/debugger stalls. Fixed steps keep
-        // emission and integration independent of ordinary display frame rates.
-        constexpr core::f64 fixedStep{ 1.0 / 60.0 };
-        mTimeAccumulator = eastl::min( mTimeAccumulator + timeStep, fixedStep * 8.0 );
 
-        while ( mTimeAccumulator >= fixedStep ) {
-            Step( static_cast<core::f32>( fixedStep ), world );
-            mTimeAccumulator -= fixedStep;
+        mGpuWork.mWorld = world;
+
+        mTimeAccumulator = eastl::min( mTimeAccumulator + timeStep, kFixedStep * kMaxCatchUpSteps );
+
+        while ( mTimeAccumulator >= kFixedStep ) {
+            Step( static_cast<f32>( kFixedStep ), world );
+            mTimeAccumulator -= kFixedStep;
+            ++mSimulationTick;
         }
 
-        if ( ( !mEmitting || ( !s.mLooping && mElapsed >= s.mDuration ) ) && mParticles.empty() ) {
+        const bool finished{ !mEmitting || ( !description.mLooping && mElapsed >= description.mDuration ) };
+
+        // The GPU target cannot count its particles without a readback: it stops once the
+        // last particle it may have spawned has surely died.
+        const auto emissionEnd{ description.mLooping ? mEmissionEnd : eastl::min( mEmissionEnd, description.mDuration ) };
+        const bool drained{ IsGpu() ? mElapsed >= emissionEnd + description.GetMaxLifetime() : mParticles.empty() };
+
+        if ( finished && drained ) {
             mPlayback = ParticlePlayback::eStopped;
         }
+
+        mUpdateMilliseconds = std::chrono::duration<f32, std::milli>( std::chrono::steady_clock::now() - start ).count();
     }
+
 }// namespace mikoto::renderer

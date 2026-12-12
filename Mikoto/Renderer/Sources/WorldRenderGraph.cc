@@ -80,7 +80,13 @@ namespace mikoto::renderer {
             return;
         }
 
+        // Readbacks whose copies completed since the last frame report first.
+        mGraph->ExecuteReadbacks();
         mGraph->Execute();
         mExecutedFrame = frame;
+    }
+
+    auto WorldRenderGraph::GetGpuProfiler() -> GpuQueryProfiler * {
+        return mGraph ? MKT_ADDRESSOF( mGraph->GetGpuProfiler() ) : nullptr;
     }
 }// namespace mikoto::renderer

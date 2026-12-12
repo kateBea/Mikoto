@@ -16,79 +16,70 @@
 #define MIKOTO_RENDERER_FORWARD_RENDERER_PARTICLE_SIMULATION_MODULE_HH
 
 #include <EASTL/array.h>
+#include <EASTL/hash_map.h>
+#include <EASTL/shared_ptr.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
+
+#include <Material/ColorGradient.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
+#include <Renderer/Particle/ParticleGpu.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::renderer {
+    class WorldRenderState;
+
+    // Sprite records a view holds at most: one per emitter instance it draws.
+    inline constexpr core::u32 kMaxParticleSprites{ 4096 };
+
+    /** What every particle of one emitter instance shares, for one view ( base/Particle.slang ). */
+    struct ParticleSpriteRecord {
+        core::float4 mTint{ 1.0f };
+        core::float4 mAxisAspect{};   // Fixed axis, width over height.
+        core::float4 mPivotSoftness{};// Pivot, procedural disc softness, bloom intensity.
+        core::uint4 mOptions{};       // Facing, blend, material graph index, flipbook mode.
+        core::uint4 mFlipbook{};      // Columns, rows, cycles bits, 0.
+        core::uint4 mTextures{ kInvalidParticleTextureIndex };// Descriptors of the GPU texture slots.
+        material::ColorGradientSettings mGradient{};
+    };
+
+    static_assert( sizeof( ParticleSpriteRecord ) == 288 );
 
     struct ParticleSimulationInfo {
-        FGBufferHandle mParticlesBuffer{};
+        FGBufferHandle mRecords{};
+        FGBufferHandle mSprites{};
+        FGBufferHandle mSlotSprites{};
+        FGBufferHandle mAlphaKeys{};
+        FGBufferHandle mAdditive{};
+        FGBufferHandle mArguments{};
         FGBufferHandle mAppearanceBuffer{};
-        FGPipelineHandle mGraphicsPipeline{};
-        FGSamplerHandle mSampler{};
 
-        FGBufferHandle mParticleStates{};
-        FGBufferHandle mEmitterStates{};
-        FGBufferHandle mEmitterParameters{};
-        FGBufferHandle mParticleIndices{};
-        FGBufferHandle mTextureDescriptors{};
+        // The world's GPU simulation, or this view's placeholders when there is none.
+        FGBufferHandle mPool{};
+        FGBufferHandle mAliveLists{};
+        FGBufferHandle mCounters{};
+        FGBufferHandle mCollisionFrame{};
+        FGBufferHandle mCollisionDepth{};
 
-        FGPipelineHandle mSimulationPipeline{};
+        FGPipelineHandle mGatherPipeline{};
         FGPipelineHandle mSortPipeline{};
+        FGPipelineHandle mCollisionPipeline{};
+        FGPipelineHandle mAlphaPipeline{};
+        FGPipelineHandle mAdditivePipeline{};
+        FGSamplerHandle mSampler{};
     };
 
-    struct EmitterParameters {
-        core::float4x4 mWorld{};
-        core::float4 mDirectionCone{};
-        core::float4 mAccelerationDrag{};
-        core::float4 mLifetimeSpeed{};
-        core::float4 mEmission{};// Rate, spawn radius, duration, bloom intensity for new particles.
-        core::float4 mSizeRotationSoftness{};
-        core::float4 mStartColor{};
-        core::float4 mEndColor{};
-
-        core::u32 mOffset{};
-        core::u32 mCapacity{};
-        core::u32 mSteps{};
-        core::u32 mReset{};
-        core::u32 mSeed{};
-        core::u32 mBurst{};
-        core::u32 mEmitting{};
-        core::u32 mVisible{};
-        core::u32 mLooping{};
-        core::u32 mInitialize{};
-        core::u32 mMaxParticles{};
-        core::u32 mPreviousCapacity{};
-        core::u32 mTextureIndex{ kInvalidParticleTextureIndex };
-        core::u32 mTextureOffset{};
-        core::f32 mFadeIn{};
-        core::f32 mFadeOut{};
-        material::ColorGradientSettings mColorGradient{};
-        core::uint4 mGraph{};
-    };
-
-    struct EmitterSlot {
-        struct TextureBinding {
-            rhi::TextureHandle mTexture{};
-            core::u64 mExpiresAtTick{};
-        };
-
-        core::u64 mInstanceID{};
-        core::u64 mRevision{};
-        core::u64 mTick{};
-        core::u64 mSimulatedTicks{};
-        eastl::vector<core::u32> mIndices{};
-        eastl::vector<TextureBinding> mTextures{};
-        bool mSeen{};
-    };
-
+    /**
+     * A view's part of the particle system. CPU emitters are simulated by the scene's particle
+     * system and GPU emitters by the world's GPU simulation ( ParticleGpuWorld ); this module
+     * gathers both into billboard records, sorts the alpha ones by depth, draws, and copies
+     * its depth for GPU collisions when it is the view that drives them.
+     */
     class ParticleSimulationModule final {
     public:
         explicit ParticleSimulationModule( rhi::RenderResolution resolution );
@@ -98,57 +89,61 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
-        auto SetGpuSimulationEnabled( bool enabled ) -> void;
+
+        /** Adds the world's GPU simulation to the world graph once the scene has a GPU emitter. */
+        auto PrepareWorldGraph() -> void;
+
+        /** After the world graph prepared: enables the sort passes this frame's particles need. */
+        auto PrepareFrame( FrameGraph &graph ) -> void;
 
         MKT_NODISCARD auto GetVisibleCount() const -> core::u32;
         MKT_NODISCARD auto GetDroppedCount() const -> core::u32;
-        MKT_NODISCARD auto IsGpuSimulationEnabled() const -> bool;
 
     private:
-        auto RegisterUploadPass( FrameGraph &graph ) -> void;
-        auto RegisterCpuSnapshotUploadPass( FrameGraph &graph ) -> void;
-        auto RegisterParameterUploadPass( FrameGraph &graph ) -> void;
-        auto RegisterSnapshotClearPass( FrameGraph &graph ) -> void;
-        auto RegisterSimulationPass( FrameGraph &graph ) -> void;
-        auto RegisterSortPass( FrameGraph &graph ) -> void;
+        struct SortPass {
+            eastl::string mName{};
+            core::u32 mStage{};// The sort size it needs.
+        };
 
-        auto UploadAppearance( TransferContext& context, FGBufferHandle buffer ) -> void;
-        auto GatherCpuParticles( TransferContext &ctx ) -> void;
-        auto GatherGpuEmitters( TransferContext &ctx ) -> void;
+        auto RegisterGatherPasses( FrameGraph &graph ) -> void;
+        auto RegisterSortPasses( FrameGraph &graph ) -> void;
+        auto RegisterCollisionPasses( FrameGraph &graph ) -> void;
+        auto ImportWorld( FrameGraph &graph, ParticleGpuStorage storage ) -> FGBufferHandle;
+
+        auto GatherParticles( TransferContext &context ) -> void;
+        auto AddSprite( TransferContext &context, const ParticleEmitterInstance &instance ) -> core::u32;
+        auto GetDescriptor( TransferContext &context, const rhi::TextureHandle &texture ) -> core::u32;
+        auto UploadAppearance( TransferContext &context, FGBufferHandle buffer ) -> void;
 
     private:
-        // View configuration shared by either simulation path.
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
+        WorldRenderState *mWorldState{};
+        ParticleGpuWorld *mGpuWorld{};
 
-        // CPU billboard snapshot and its overflow count.
+        // CPU particles as raw records, and what each emitter instance shares.
         eastl::vector<ParticleRenderData> mRenderData{};
-        MaterialGraphPayload mGraphPayload{};
-        eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
+        eastl::vector<ParticleSpriteRecord> mSprites{};
+        eastl::vector<core::u32> mSlotSprites{};// Sprite record per GPU emitter slot.
+        eastl::hash_map<const void *, core::u32> mDescriptors{};// This frame's texture descriptors.
         core::u32 mDroppedCount{};
 
-        static constexpr core::u32 kMaxGpuEmitters{ 256 };
-        static constexpr core::u32 kMaxGpuTextureBindings{ kMaxRenderedParticles + kMaxGpuEmitters };
+        // One material graph binding per sprite record.
+        MaterialGraphPayload mGraphPayload{};
+        eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
 
-        // Allocation topology only: component modes determine which emitters
-        // each gather consumes. A mixed scene shares one sorted draw snapshot.
-        bool mGpuSimulationEnabled{};
-        static constexpr core::u32 kMaxSnapshotParticles{ kMaxRenderedParticles * 2 };
-        core::u32 mDrawCount{};
-        core::u32 mGpuDrawCount{};
-        eastl::array<EmitterSlot, kMaxGpuEmitters> mSlots{};
-        eastl::array<EmitterParameters, kMaxGpuEmitters> mParameters{};
-        eastl::vector<core::u32> mParticleIndices{};
-        eastl::vector<core::u32> mTextureDescriptors{};
+        // GPU particles this view reads at most ( the world's live bound ), and the sort size.
+        core::u32 mGpuThreads{};
+        core::u32 mSortSize{ ~0u };
+        eastl::vector<SortPass> mSortPasses{};
+        bool mPublishCollision{};
+        bool mCollisionPassesEnabled{ true };
 
-        struct SortStage {
-            eastl::string mName{};
-            core::u32 mRequiredCount{};
-        };
-
-        eastl::vector<SortStage> mSortStages{};
+        // Stand-ins for the world's storages while it has no GPU simulation.
+        eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kParticleGpuStorageCount> mPlaceholders{};
     };
+
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_FORWARD_RENDERER_PARTICLE_SIMULATION_MODULE_HH

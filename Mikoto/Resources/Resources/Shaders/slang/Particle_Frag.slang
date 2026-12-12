@@ -12,8 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Evaluate particle texture coverage, soft intersection fading and emissive tint. The output
-// follows the configured particle blending path.
+// Evaluates particle texture coverage ( a flipbook cell when the sprite has several ), the
+// soft procedural disc for untextured emitters, the material graph and emissive bloom. The
+// output is straight alpha: the alpha pipeline blends SRC_ALPHA / ONE_MINUS_SRC_ALPHA and the
+// additive one SRC_ALPHA / ONE.
 
 #pragma once
 
@@ -21,10 +23,13 @@
 #include "base/MaterialGraph_Helpers.slang"
 
 struct DrawParams {
-    Pointer mParticles;
+    Pointer mRecords;
+    Pointer mSprites;
+    Pointer mList;
     Pointer mCamera;
-    uint mSampler;
     uint64_t mAppearance;
+    uint mSampler;
+    uint mListStride;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -42,6 +47,7 @@ struct FSInput {
     nointerpolation uint mGraphIndex : TEXCOORD4;
     nointerpolation float mAge : TEXCOORD5;
     float3 mWorldPosition : TEXCOORD6;
+    nointerpolation uint3 mFlipbook : TEXCOORD7;
 };
 
 struct ParticleOutput {
@@ -52,23 +58,29 @@ struct ParticleOutput {
 [shader( "fragment" )]
 ParticleOutput main( FSInput input ) {
     float4 color = input.mColor;
+    float2 uv = input.mLocal * float2( 0.5f, -0.5f ) + 0.5f;
+
     if ( input.mTextureIndex != kInvalidParticleTextureIndex ) {
-        float2 uv = input.mLocal * float2( 0.5f, -0.5f ) + 0.5f;
+        // Cells run left to right, then top to bottom.
+        uint columns = max( input.mFlipbook.x, 1u );
+        uint rows = max( input.mFlipbook.y, 1u );
+        float2 cell = float2( input.mFlipbook.z % columns, input.mFlipbook.z / columns );
+        float2 cellUV = ( uv + cell ) / float2( columns, rows );
+
         const uint index = NonUniformResourceIndex( input.mTextureIndex );
-        color *= textures[index].Sample( samplers[parameters.mSampler], uv );
+        color *= textures[index].Sample( samplers[parameters.mSampler], cellUV );
     }
     else {
-        // Emitters without a texture keep the soft procedural billboard.
+        // Emitters without a texture keep the soft procedural disc.
         float radius = length( input.mLocal );
         float feather = max( input.mSoftness, fwidth( radius ) );
         color.a *= 1.0f - smoothstep( max( 0.0f, 1.0f - feather ), 1.0f, radius );
     }
 
-    float2 graphUV = input.mLocal * float2( .5, -.5 ) + .5;
-    MaterialGraphInputs graphInput = GetMaterialGraphInputs( graphUV, input.mWorldPosition, float3( 0, 0, 1 ), color );
+    MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, input.mWorldPosition, float3( 0, 0, 1 ), color );
     graphInput.mParticleAge = input.mAge;
-    graphInput.mUvDx = ddx( graphUV );
-    graphInput.mUvDy = ddy( graphUV );
+    graphInput.mUvDx = ddx( uv );
+    graphInput.mUvDy = ddy( uv );
     MaterialGraphBinding graph = ( ( BufferReference<MaterialGraphBinding> )parameters.mAppearance )[input.mGraphIndex];
     MaterialGraphResult graphResult = EvaluateMaterialGraph( graph, graphInput, samplers[parameters.mSampler] );
     color = ApplyMaterialGraphColor( color, graphResult );
@@ -77,11 +89,9 @@ ParticleOutput main( FSInput input ) {
         discard;
     }
 
-    // The RHI uses SRC_ALPHA / ONE_MINUS_SRC_ALPHA: output straight alpha.
+    // Feed the HDR bloom chain. The same emission also brightens the visible core, so
+    // whole-image bloom sees the same radiance; alpha is the billboard and fade mask.
     ParticleOutput output;
-    // Feed the existing HDR bloom chain. The same emission also brightens the
-    // visible core, so whole-image postprocess bloom sees the same radiance.
-    // Alpha is shared with the billboard/fade mask and blended exactly once.
     output.mColor = float4( min( color.rgb * max( 1, input.mBloomIntensity ), 60000 ), color.a );
     output.mEmission = float4( min( color.rgb * max( input.mBloomIntensity, 0 ), 60000 ), color.a );
     return output;

@@ -87,13 +87,9 @@ namespace mikoto::renderer {
         /** Draw work; stage-less accesses default to the pixel shader. */
         MKT_NODISCARD static auto Raster( eastl::string_view name ) -> FGTask;
 
-        /** Dispatch work; stage-less accesses default to the compute shader. */
         MKT_NODISCARD static auto Compute( eastl::string_view name ) -> FGTask;
-
-        /** Copies, clears and resolves; stage-less accesses default to copy. */
         MKT_NODISCARD static auto Transfer( eastl::string_view name ) -> FGTask;
 
-        /** Video decode work on the video queue. */
         MKT_NODISCARD static auto Video( eastl::string_view name ) -> FGTask;
 
         /** Shader-read (sampled) access. */
@@ -102,7 +98,7 @@ namespace mikoto::renderer {
         auto Reads( FGPipelineStage stage, FGTextureHandle texture ) -> FGTask &;
         auto Reads( FGPipelineStage stage, FGBufferHandle buffer ) -> FGTask &;
 
-        /** Daxa's samples(): a sampled texture read. */
+        /** A sampled texture read. */
         auto Samples( FGTextureHandle texture ) -> FGTask &;
         auto Samples( FGPipelineStage stage, FGTextureHandle texture ) -> FGTask &;
 

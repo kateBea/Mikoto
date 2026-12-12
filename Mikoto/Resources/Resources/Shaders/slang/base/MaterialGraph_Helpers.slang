@@ -603,6 +603,8 @@ MaterialGraphInstruction LoadMaterialGraphInstruction( Pointer code, uint index 
 }
 
 // The interpreter: runs any program, one instruction per loop iteration.
+// Kept inline: it takes a SamplerState argument ( see the note on inlining in
+// PathTracing_Common.slang ). Its callers, GetRayMaterial and EvaluateSurface, are out of line.
 MaterialGraphResult InterpretMaterialGraph( MaterialGraphBinding binding, MaterialGraphInputs input,
     SamplerState sampler, uint requestedOutputs = GraphAllOutputs ) {
     MaterialGraphResult result = BeginMaterialGraphResult( binding, requestedOutputs );

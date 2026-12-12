@@ -75,11 +75,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
 
         // IScenePicking
-        MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo &viewport ) -> bool override;
-        MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32> override;
         auto CancelPick() -> void override;
-        MKT_NODISCARD auto ReadSelectionRectangle( const ReadPixelViewportInfo &first,
-            const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> override;
+        MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32> override;
+        MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo &viewport ) -> bool override;
+        MKT_NODISCARD auto ReadSelectionRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> override;
 
         // ISceneDiagnostics
         MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics override;
@@ -94,10 +93,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
 
         // IGraphInspection
-        MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl & override;
-        MKT_NODISCARD auto GetPassStatistics() const
-            -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & override;
         MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler * override;
+        MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl & override;
+        MKT_NODISCARD auto GetPassStatistics() const -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & override;
 
     private:
         /** What the scene needs from the graph, worked out each frame. */
@@ -131,28 +129,29 @@ namespace mikoto::renderer {
 
         // Graph state.
         MKT_NODISCARD auto HasRayTracingPipelines() const -> bool;
-        MKT_NODISCARD auto GetRequestedTraceDimensions() const -> eastl::optional<core::uint2>;
-        MKT_NODISCARD auto MakeGraphKey( const SceneRequirements &requirements, core::uint2 traceDimensions ) const -> RenderGraphKey;
-        MKT_NODISCARD auto CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState>;
         auto ActivateRenderState( eastl::shared_ptr<WorldViewState> state ) -> void;
+        MKT_NODISCARD auto GetRequestedTraceDimensions() const -> eastl::optional<core::uint2>;
         MKT_NODISCARD auto UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool;
+        MKT_NODISCARD auto CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState>;
+        MKT_NODISCARD auto MakeGraphKey( const SceneRequirements &requirements, core::uint2 traceDimensions ) const -> RenderGraphKey;
 
         // Scene requirements.
-        MKT_NODISCARD auto GetSceneRequirements( const scene::World *scene ) -> SceneRequirements;
-        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
         auto ClearMaterialRequirementCache() -> void;
+        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
+        MKT_NODISCARD auto GetSceneRequirements( const scene::World *scene ) -> SceneRequirements;
 
         // Frame preparation.
         auto BindView() -> void;
-        auto ApplyFrameSettings( const SceneEnvironment &environment ) -> void;
         auto ApplyViewOptions() -> void;
         auto SetSkyboxMaterial( material::MaterialHandle material ) -> void;
-        auto PreparePathTracingFrame( const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool;
-        auto PrepareRasterFrame( const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void;
         auto PrepareSurfaceEnvironmentFrame( bool atmosphereChanged ) -> void;
-        MKT_NODISCARD auto GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6>;
-        MKT_NODISCARD auto GetFrameDenoiserSettings() const -> DenoiserSettings;
+        auto ApplyFrameSettings( const SceneEnvironment &environment ) -> void;
+        auto PrepareRasterFrame( const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void;
+        auto PreparePathTracingFrame( const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool;
+
         MKT_NODISCARD auto GetEnvironmentScale() const -> core::f32;
+        MKT_NODISCARD auto GetFrameDenoiserSettings() const -> DenoiserSettings;
+        MKT_NODISCARD auto GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6>;
 
     private:
         rhi::IGpuDevice *mDevice{};

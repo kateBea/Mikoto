@@ -273,6 +273,8 @@ static const uint kDlssGuideSeedSalt = 0x27d4eb2fu;
 
 [shader( "raygeneration" )]
 void main() {
+    LoadFrameParameters();
+
     uint2 pixel = DispatchRaysIndex().xy;
     RenderDlssInputs( pixel );
 }

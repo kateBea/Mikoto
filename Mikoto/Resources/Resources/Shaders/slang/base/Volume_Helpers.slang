@@ -240,6 +240,8 @@ float VolumeSeededCloudProfile( VolumeRecord medium, float3 local ) {
 
 // Select the authored grid or analytic/procedural density profile. All transport queries use
 // this shared density definition.
+// Out of line: the cloud and fog density is shared by every volume march.
+[noinline]
 float VolumeBaseDensity( uint64_t data, VolumeRecord medium, float3 position, bool checkBounds = true ) {
     if ( checkBounds && !VolumeContains( medium, position ) ) {
         return 0.0;

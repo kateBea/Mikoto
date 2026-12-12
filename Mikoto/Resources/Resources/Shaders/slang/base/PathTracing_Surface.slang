@@ -176,6 +176,8 @@ Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3
 // position (with its floating-point error bound), normals, texture coordinates and
 // their footprint, and the material model's BSDF coefficients. The instance places
 // the shape's object-space triangle in the world and selects the material.
+// Out of line ( see the note on inlining in PathTracing_Common.slang ).
+[noinline]
 Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool isVisibilityQuery = false, float3 toEye = float3( 0 ) ) {
     InstanceRecord placement = LoadInstanceRecord( instance );
     float3x4 objectToWorld = GetObjectToWorld( placement );
@@ -472,6 +474,8 @@ void TraceSurfaceRay( RayDesc ray, inout Hit hit ) {
 
 // Closest usable hit along a ray: candidate hits are filtered by alpha coverage
 // (stochastic or deterministic) and, on request, translucent surfaces are skipped.
+// Kept inline: it holds the trace call and, with SER, the hit object and reorder
+// ( see the note on inlining in PathTracing_Common.slang ).
 bool IntersectSurface( float3 origin, float3 direction, float maximum, inout PathSampler random, out Surface surface, out Hit hit,
     bool shouldSkipTranslucentSurfaces = false, bool isVisibilityQuery = false, bool useDeterministicAlphaCoverage = false ) {
     RayDesc ray = { origin, 0.0, direction, maximum };

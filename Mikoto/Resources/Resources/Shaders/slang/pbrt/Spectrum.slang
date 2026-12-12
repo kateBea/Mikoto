@@ -227,6 +227,8 @@ struct SampledWavelengths {
     }
 
     /** RGBAlbedoSpectrum ( 4.6.3 ): a reflectance in [ 0, 1 ]. */
+    // Out of line ( see the note on inlining in PathTracing_Common.slang ).
+    [noinline]
     SampledSpectrum Albedo( float3 rgb ) {
         if ( !IsSpectral() ) {
             return RgbLanes( rgb );
@@ -237,6 +239,8 @@ struct SampledWavelengths {
 
     /** RGBUnboundedSpectrum ( 4.6.3 ): 2 m s( lambda ), s fitted to rgb / 2m, m = max( r, g, b ).
      *  Never above 2 m, which bounds media majorants. */
+    // Out of line ( see the note on inlining in PathTracing_Common.slang ).
+    [noinline]
     SampledSpectrum Unbounded( float3 rgb ) {
         if ( !IsSpectral() ) {
             return RgbLanes( rgb );
@@ -253,6 +257,8 @@ struct SampledWavelengths {
 
     /** RGBIlluminantSpectrum ( 4.6.3 ): the unbounded spectrum times the colour space's
      *  illuminant, so rgb ( 1, 1, 1 ) is D65 at unit luminance and films back to ( 1, 1, 1 ). */
+    // Out of line ( see the note on inlining in PathTracing_Common.slang ).
+    [noinline]
     SampledSpectrum Illuminant( float3 rgb ) {
         if ( !IsSpectral() ) {
             return RgbLanes( rgb );

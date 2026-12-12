@@ -69,7 +69,25 @@ struct PushParameters {
 };
 
 MKT_DECLARE_PUSH_CONSTANT_BUFFER( PushParameters, Push );
-#define Parameters LoadBufferValue<FrameParameters>( Push.mFrame, 0 )
+// The frame record, read once per invocation. Every ray generation entry point calls
+// LoadFrameParameters() first; the hit and miss shaders don't read it.
+static FrameParameters Parameters;
+
+void LoadFrameParameters() {
+    Parameters = LoadBufferValue<FrameParameters>( Push.mFrame, 0 );
+}
+
+// Note on inlining: Slang's direct SPIR-V output inlines every call, so a routine reached from
+// many paths ( next-event estimation per light kind, BSDF sampling, layered random walks, media,
+// albedo upsampling ) is copied once per call site. Inlined everywhere, the ray generation shader
+// reached about 11 MB of SPIR-V and pipeline creation stalled under the validation layer. The
+// heaviest shared routines are therefore marked [noinline] and emitted once.
+//
+// Only pure routines go out of line: maths and buffer loads, with plain values or
+// structs as arguments. Ray tracing drivers compile a ray generation shader with trace
+// calls, SER hit objects or texture/sampler arguments inside called functions much
+// worse ( with both out of line, NVIDIA failed pipeline creation ), so IntersectSurface and
+// InterpretMaterialGraph stay inline and every trace call remains in main.
 
 [raypayload] struct Hit {
     float mDistance : read( caller ) : write( caller, closesthit, miss );
@@ -397,6 +415,8 @@ uint64_t GetMaterialRecordAddress( uint index ) {
 //
 // Conductors and unlit surfaces always take the metallic-roughness inputs. Emission is
 // factor * strength; area emitters carry their radiance there with strength 1.
+// Out of line ( see the note on inlining in PathTracing_Common.slang ).
+[noinline]
 MaterialRecord GetRayMaterial( MaterialParameters source ) {
     uint model = source.mOpticalProperties.x;
     uint flags = source.mOpticalProperties.w;

@@ -3106,5 +3106,16 @@
   "particle_parameter_friction": "摩擦",
   "particle_option_bounce": "反弹",
   "particle_option_stop": "停止",
-  "particle_option_kill": "销毁"
+  "particle_option_kill": "销毁",
+  "particle_statistics": "统计",
+  "particle_statistics_emitter": "发射器",
+  "particle_statistics_target": "目标",
+  "particle_statistics_live": "存活",
+  "particle_statistics_spawned": "已生成",
+  "particle_statistics_dropped": "已丢弃",
+  "particle_statistics_cpu_time": "CPU（毫秒）",
+  "particle_statistics_gpu_time": "GPU：模拟 %.3f 毫秒，绘制 %.3f 毫秒",
+  "particle_statistics_note": "GPU 计数会延迟一到两帧到达。GPU 发射器共享内核，因此 GPU 时间涵盖预览中的所有发射器。",
+  "particle_curve_key_age": "寿命 %.3f",
+  "particle_curve_help": "拖动关键帧。双击添加，右键删除。"
 }

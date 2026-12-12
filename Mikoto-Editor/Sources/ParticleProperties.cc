@@ -15,6 +15,9 @@
 #include <cfloat>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
+
+#include <glm/glm.hpp>
 
 #include <Application/ParticleProperties.hh>
 #include <Application/MaterialProperties.hh>
@@ -66,56 +69,197 @@ namespace mikoto::editor {
         return ParticleControlRow( string::Format( "particle_parameter_{}", descriptor.mKey ).c_str() );
     }
 
-    // Curve keys as rows of age and value; the curve stays sorted after every edit.
-    static auto DrawParticleCurve( renderer::ParticleCurve &curve, bool color ) -> bool {
+    // Curve editor: keys drawn over age ( left to right, 0 to 1 ). Click a key to select it and
+    // drag it; double-click to add a key; right-click a key to remove it. Scalar curves plot
+    // the value; colour curves show the gradient as a strip with key markers. Keys only move
+    // between their neighbours, so the curve stays sorted while dragging.
+    static auto DrawParticleCurve( renderer::ParticleCurve &curve, bool color, core::float2 bounds ) -> bool {
+        static constexpr core::f32 kGraphHeight{ 110.0f };
+        static constexpr core::f32 kStripHeight{ 26.0f };
+        static constexpr core::f32 kKeyRadius{ 5.0f };
+        static constexpr core::f32 kHitRadius{ 9.0f };
+        static constexpr core::f32 kRangeMargin{ 0.1f };
+        static constexpr core::f32 kMinimumRange{ 0.001f };
+        static constexpr core::i32 kPlotSamples{ 64 };
         static constexpr core::f32 kNewKeyAge{ 0.5f };
 
+        auto *storage{ ImGui::GetStateStorage() };
+        const auto selectedID{ ImGui::GetID( "##CurveSelected" ) };
+        const auto lowID{ ImGui::GetID( "##CurveLow" ) };
+        const auto highID{ ImGui::GetID( "##CurveHigh" ) };
+        const auto draggingID{ ImGui::GetID( "##CurveDragging" ) };
+
         bool changed{};
-        core::u32 removed{ renderer::ParticleCurve::kMaxKeys };
 
+        // A curve always has a key; an empty one ( hand-edited file ) gets one at zero.
+        if ( curve.mCount == 0 ) {
+            curve.AddKey( 0.0f, core::float4{ 0.0f } );
+            changed = true;
+        }
+
+        auto selected{ eastl::min( storage->GetInt( selectedID, 0 ), core::as<core::i32>( curve.mCount ) - 1 ) };
+        bool dragging{ storage->GetBool( draggingID, false ) };
+
+        // Scalar range: the keys plus a margin, frozen while dragging so the graph holds still.
+        auto low{ storage->GetFloat( lowID, 0.0f ) };
+        auto high{ storage->GetFloat( highID, 1.0f ) };
+
+        if ( !color && !dragging ) {
+            low = eastl::min( 0.0f, curve.mValues[0].x );
+            high = curve.mValues[0].x;
+
+            for ( core::u32 index{}; index < curve.mCount; ++index ) {
+                low = eastl::min( low, curve.mValues[index].x );
+                high = eastl::max( high, curve.mValues[index].x );
+            }
+
+            const auto margin{ eastl::max( ( high - low ) * kRangeMargin, kMinimumRange ) };
+            low = eastl::max( low - margin, bounds.x );
+            high = eastl::min( high + margin, bounds.y );
+            high = eastl::max( high, low + kMinimumRange );
+            storage->SetFloat( lowID, low );
+            storage->SetFloat( highID, high );
+        }
+
+        const ImVec2 origin{ ImGui::GetCursorScreenPos() };
+        const ImVec2 size{ eastl::max( ImGui::GetContentRegionAvail().x, 1.0f ), color ? kStripHeight : kGraphHeight };
+
+        ImGui::InvisibleButton( "##Curve", size );
+
+        const bool hovered{ ImGui::IsItemHovered() };
+        const bool active{ ImGui::IsItemActive() };
+
+        const auto toScreen{ [&]( core::f32 age, core::f32 value ) {
+            const auto height{ color ? 0.5f : 1.0f - ( value - low ) / ( high - low ) };
+            return ImVec2{ origin.x + age * size.x, origin.y + height * size.y };
+        } };
+
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->AddRectFilled( origin, { origin.x + size.x, origin.y + size.y }, ImGui::GetColorU32( ImGuiCol_FrameBg ) );
+
+        if ( color ) {
+            // The gradient: held colour before the first key and after the last, linear between.
+            const auto toColor{ []( const core::float4 &value ) {
+                return ImGui::ColorConvertFloat4ToU32( { value.x, value.y, value.z, value.w } );
+            } };
+
+            for ( core::i32 sample{}; sample < kPlotSamples; ++sample ) {
+                const auto start{ core::as<core::f32>( sample ) / kPlotSamples };
+                const auto end{ core::as<core::f32>( sample + 1 ) / kPlotSamples };
+                const auto left{ toColor( curve.Evaluate( start ) ) };
+                const auto right{ toColor( curve.Evaluate( end ) ) };
+
+                draw->AddRectFilledMultiColor( { origin.x + start * size.x, origin.y }, { origin.x + end * size.x, origin.y + size.y }, left, right, right, left );
+            }
+        }
+        else {
+            eastl::array<ImVec2, kPlotSamples + 1> points{};
+
+            for ( core::i32 sample{}; sample <= kPlotSamples; ++sample ) {
+                const auto age{ core::as<core::f32>( sample ) / kPlotSamples };
+                points[sample] = toScreen( age, curve.Evaluate( age ).x );
+            }
+
+            draw->AddPolyline( points.data(), core::as<core::i32>( points.size() ), ImGui::GetColorU32( ImGuiCol_PlotLines ), ImDrawFlags_None, 2.0f );
+        }
+
+        draw->AddRect( origin, { origin.x + size.x, origin.y + size.y }, ImGui::GetColorU32( ImGuiCol_Border ) );
+
+        // Keys: circles on the plot, or markers along the middle of the strip.
         for ( core::u32 index{}; index < curve.mCount; ++index ) {
-            ImGui::PushID( static_cast<core::i32>( index ) );
+            const auto position{ toScreen( curve.mTimes[index], curve.mValues[index].x ) };
+            const auto fill{ core::as<core::i32>( index ) == selected ? ImGui::GetColorU32( ImGuiCol_PlotLinesHovered ) : ImGui::GetColorU32( ImGuiCol_Text ) };
 
-            const auto spacing{ ImGui::GetStyle().ItemSpacing.x };
-            const auto removeWidth{ ImGui::GetFrameHeight() };
-            const auto ageWidth{ ImGui::GetContentRegionAvail().x * 0.3f };
+            draw->AddCircleFilled( position, kKeyRadius, fill );
+            draw->AddCircle( position, kKeyRadius, ImGui::GetColorU32( ImGuiCol_Border ) );
+        }
 
-            ImGui::SetNextItemWidth( ageWidth );
-            changed |= ImGui::DragFloat( "##Age", &curve.mTimes[index], 0.005f, 0.0f, 1.0f, "%.3f" );
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth( eastl::max( 1.0f, ImGui::GetContentRegionAvail().x - removeWidth - spacing ) );
+        const auto mouse{ ImGui::GetIO().MousePos };
+
+        const auto findKey{ [&]() -> core::i32 {
+            for ( core::u32 index{}; index < curve.mCount; ++index ) {
+                const auto position{ toScreen( curve.mTimes[index], curve.mValues[index].x ) };
+                const auto dx{ mouse.x - position.x };
+                const auto dy{ color ? 0.0f : mouse.y - position.y };
+
+                if ( dx * dx + dy * dy <= kHitRadius * kHitRadius ) {
+                    return core::as<core::i32>( index );
+                }
+            }
+
+            return -1;
+        } };
+
+        const auto mouseAge{ glm::clamp( ( mouse.x - origin.x ) / size.x, 0.0f, 1.0f ) };
+
+        if ( hovered && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) && findKey() < 0 && curve.mCount < renderer::ParticleCurve::kMaxKeys ) {
+            curve.AddKey( mouseAge, curve.Evaluate( mouseAge ) );
+
+            for ( core::u32 index{}; index < curve.mCount; ++index ) {
+                if ( curve.mTimes[index] == mouseAge ) {
+                    selected = core::as<core::i32>( index );
+                }
+            }
+
+            changed = true;
+        }
+        else if ( hovered && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+            if ( const auto key{ findKey() }; key >= 0 ) {
+                selected = key;
+                dragging = true;
+            }
+        }
+
+        if ( hovered && ImGui::IsMouseClicked( ImGuiMouseButton_Right ) && curve.mCount > 1 ) {
+            if ( const auto key{ findKey() }; key >= 0 ) {
+                curve.RemoveKey( core::as<core::u32>( key ) );
+                selected = eastl::min( selected, core::as<core::i32>( curve.mCount ) - 1 );
+                changed = true;
+            }
+        }
+
+        // Dragging moves the key between its neighbours; scalar keys also move in value.
+        if ( dragging && active && selected >= 0 && ImGui::IsMouseDragging( ImGuiMouseButton_Left, 0.0f ) ) {
+            const auto index{ core::as<core::u32>( selected ) };
+            const auto previous{ index > 0 ? curve.mTimes[index - 1] : 0.0f };
+            const auto next{ index + 1 < curve.mCount ? curve.mTimes[index + 1] : 1.0f };
+
+            curve.mTimes[index] = glm::clamp( mouseAge, previous, next );
+
+            if ( !color ) {
+                const auto value{ high - ( mouse.y - origin.y ) / size.y * ( high - low ) };
+                curve.mValues[index].x = glm::clamp( value, bounds.x, bounds.y );
+            }
+
+            changed = true;
+        }
+
+        if ( !active ) {
+            dragging = false;
+        }
+
+        // The selected key, for exact values.
+        if ( selected >= 0 && selected < core::as<core::i32>( curve.mCount ) ) {
+            const auto index{ core::as<core::u32>( selected ) };
+            const auto previous{ index > 0 ? curve.mTimes[index - 1] : 0.0f };
+            const auto next{ index + 1 < curve.mCount ? curve.mTimes[index + 1] : 1.0f };
+
+            ImGui::SetNextItemWidth( -FLT_MIN );
+            changed |= ImGui::SliderFloat( "##KeyAge", &curve.mTimes[index], previous, next, MKT_LOC( "particle_curve_key_age" ).c_str(), ImGuiSliderFlags_AlwaysClamp );
+            ImGui::SetNextItemWidth( -FLT_MIN );
 
             if ( color ) {
-                changed |= ImGui::ColorEdit4( "##Value", &curve.mValues[index].x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+                changed |= ImGui::ColorEdit4( "##KeyValue", &curve.mValues[index].x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
             }
             else {
-                changed |= ImGui::DragFloat( "##Value", &curve.mValues[index].x, 0.01f );
+                changed |= ImGui::DragFloat( "##KeyValue", &curve.mValues[index].x, 0.01f, bounds.x, bounds.y, "%.3f", ImGuiSliderFlags_AlwaysClamp );
             }
-
-            ImGui::SameLine();
-            ImGui::BeginDisabled( curve.mCount == 1 );
-
-            if ( imgui::widget::IconButton( "##RemoveKey", ICON_MD_CLOSE, { removeWidth, removeWidth } ) ) {
-                removed = index;
-            }
-
-            ImGui::EndDisabled();
-            ImGui::PopID();
         }
 
-        if ( removed < curve.mCount ) {
-            curve.RemoveKey( removed );
-            changed = true;
-        }
+        ImGui::TextDisabled( "%s", MKT_LOC( "particle_curve_help" ).c_str() );
 
-        ImGui::BeginDisabled( curve.mCount == renderer::ParticleCurve::kMaxKeys );
-
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_curve_add_key", "AddKey" ).c_str(), { -1, 0 } ) ) {
-            curve.AddKey( kNewKeyAge, curve.Evaluate( kNewKeyAge ) );
-            changed = true;
-        }
-
-        ImGui::EndDisabled();
+        storage->SetInt( selectedID, selected );
+        storage->SetBool( draggingID, dragging );
 
         if ( changed ) {
             curve.Sanitize();
@@ -178,7 +322,7 @@ namespace mikoto::editor {
 
             case Kind::eCurve:
             case Kind::eColorCurve:
-                return DrawParticleCurve( parameter.mCurve, descriptor.mKind == Kind::eColorCurve );
+                return DrawParticleCurve( parameter.mCurve, descriptor.mKind == Kind::eColorCurve, bounds );
         }
 
         return false;
@@ -203,7 +347,7 @@ namespace mikoto::editor {
 
             ImGui::PushID( static_cast<core::i32>( index ) );
 
-            changed |= ImGui::Checkbox( "##Enabled", &module.mEnabled );
+            changed |= imgui::CheckBox( "##Enabled", module.mEnabled );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_module_enabled" ).c_str() );
             ImGui::SameLine();
 

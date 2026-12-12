@@ -3106,5 +3106,16 @@
   "particle_parameter_friction": "摩擦",
   "particle_option_bounce": "跳ね返る",
   "particle_option_stop": "止まる",
-  "particle_option_kill": "消滅"
+  "particle_option_kill": "消滅",
+  "particle_statistics": "統計",
+  "particle_statistics_emitter": "エミッター",
+  "particle_statistics_target": "実行先",
+  "particle_statistics_live": "生存",
+  "particle_statistics_spawned": "生成数",
+  "particle_statistics_dropped": "破棄",
+  "particle_statistics_cpu_time": "CPU（ms）",
+  "particle_statistics_gpu_time": "GPU: シミュレーション %.3f ms、描画 %.3f ms",
+  "particle_statistics_note": "GPU の数値は 1〜2 フレーム遅れて届きます。GPU エミッターはカーネルを共有するため、GPU 時間はプレビュー内のすべてのエミッターの合計です。",
+  "particle_curve_key_age": "寿命 %.3f",
+  "particle_curve_help": "キーをドラッグ。ダブルクリックで追加、右クリックで削除。"
 }

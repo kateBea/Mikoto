@@ -3137,5 +3137,16 @@
   "particle_parameter_friction": "Friction",
   "particle_option_bounce": "Bounce",
   "particle_option_stop": "Stop",
-  "particle_option_kill": "Kill"
+  "particle_option_kill": "Kill",
+  "particle_statistics": "Statistics",
+  "particle_statistics_emitter": "Emitter",
+  "particle_statistics_target": "Target",
+  "particle_statistics_live": "Live",
+  "particle_statistics_spawned": "Spawned",
+  "particle_statistics_dropped": "Dropped",
+  "particle_statistics_cpu_time": "CPU (ms)",
+  "particle_statistics_gpu_time": "GPU: simulation %.3f ms, drawing %.3f ms",
+  "particle_statistics_note": "GPU counts arrive a frame or two late. GPU time covers every emitter in the preview, because GPU emitters share their kernels.",
+  "particle_curve_key_age": "Age %.3f",
+  "particle_curve_help": "Drag keys. Double-click to add a key, right-click to remove one."
 }

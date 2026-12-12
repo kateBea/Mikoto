@@ -55,6 +55,7 @@ namespace mikoto::editor {
         auto DrawPreview( core::f32 timeStep ) -> void;
         auto DrawSettings() -> void;
         auto DrawStacks() -> void;
+        auto DrawStatistics() -> void;
         auto SetRecipe( const renderer::ParticleRecipeV1& recipe ) -> void;
         auto ReplaceEmitter( renderer::ParticleEmitterDescription description ) -> void;
         auto SelectEmitter( core::usize index ) -> void;

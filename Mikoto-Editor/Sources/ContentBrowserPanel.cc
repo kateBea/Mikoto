@@ -53,6 +53,7 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/MaterialFunctionFile.hh>
+#include <Application/MaterialXImport.hh>
 #include <Application/ParameterCollectionFile.hh>
 #include <Application/EditorState.hh>
 
@@ -77,6 +78,34 @@ namespace mikoto::editor {
     // Match the Hierarchy panel's selected row and text colors.
     static constexpr ImVec4 kCardAccent{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 1.0f };
     static constexpr ImVec4 kCardBadgeText{ 47.0f / 255.0f, 41.0f / 255.0f, 32.0f / 255.0f, 1.0f };
+
+    // MaterialX documents import on double-click ( phase 34 ).
+    static auto IsMaterialXDocument( const filesystem::Path &path ) -> bool {
+        auto extension{ path.GetNormalizedExtension() };
+        eastl::transform( extension.begin(), extension.end(), extension.begin(), []( char character ) {
+            return static_cast<char>( character >= 'A' && character <= 'Z' ? character - 'A' + 'a' : character );
+        } );
+
+        return extension == "mtlx";
+    }
+
+    // Writes one surface material per MaterialX material next to the document, and logs what
+    // was approximated or left out.
+    static auto ImportMaterialXDocument( const filesystem::Path &path ) -> void {
+        try {
+            const auto result{ ImportMaterialX( path ) };
+
+            for ( const auto &material: result.mMaterials ) {
+                MKT_CORE_LOGGER_INFO( "MaterialX: imported '{}'.", material.GetC_Str() );
+            }
+
+            for ( const auto &message: result.mMessages ) {
+                MKT_CORE_LOGGER_INFO( "MaterialX: {}", message.c_str() );
+            }
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot import MaterialX document '{}': {}", path.GetC_Str(), error.what() );
+        }
+    }
 
     static auto GetCardHeight( core::f32 width, bool showType ) -> core::f32 {
         const core::f32 lineHeight{ ImGui::GetTextLineHeight() };
@@ -1045,6 +1074,9 @@ namespace mikoto::editor {
                 } catch ( const std::exception& error ) {
                     MKT_CORE_LOGGER_ERROR( "Cannot open material '{}': {}", entry.mPath.GetC_Str(), error.what() );
                 }
+            }
+            else if ( IsMaterialXDocument( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                ImportMaterialXDocument( entry.mPath );
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_MaterialFunction && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mMaterialFunction.Request( entry.mPath );

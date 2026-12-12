@@ -82,6 +82,39 @@ if(MIKOTO_EDITOR_NETWORKING)
     mikoto_use_modules(${PROJECT_NAME} PRIVATE Networking)
 endif()
 
+# MaterialX ( phase 34 ): .mtlx documents are imported into Mikoto material graphs. Editor
+# only: the runtime reads Mikoto's own material files. The data library ( node definitions
+# and their node-graph implementations ) is deployed under Resources/MaterialX.
+if(MIKOTO_USE_VCPKG)
+    find_package(MaterialX CONFIG REQUIRED)
+    set(MIKOTO_MATERIALX_LIBRARIES "${MATERIALX_STDLIB_DIR}")
+else()
+    include(FetchContent)
+    set(MATERIALX_BUILD_PYTHON OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_VIEWER OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_GRAPH_EDITOR OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_RENDER OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_GEN_GLSL OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_GEN_OSL OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_GEN_MDL OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_GEN_MSL OFF CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_GEN_SLANG ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(materialx
+        GIT_REPOSITORY https://github.com/AcademySoftwareFoundation/MaterialX.git
+        GIT_TAG v1.39.5
+    )
+    FetchContent_MakeAvailable(materialx)
+    set(MIKOTO_MATERIALX_LIBRARIES "${materialx_SOURCE_DIR}/libraries")
+endif()
+
+target_link_libraries(${PROJECT_NAME} PRIVATE MaterialXCore MaterialXFormat)
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
+        "${MIKOTO_MATERIALX_LIBRARIES}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/MaterialX/libraries"
+    VERBATIM)
+
 if(MIKOTO_EDITOR_TRACY_VIEWER)
     include("${CMAKE_SOURCE_DIR}/CMake/TracyViewer.cmake")
     target_link_libraries(${PROJECT_NAME} PRIVATE MikotoTracyViewer)

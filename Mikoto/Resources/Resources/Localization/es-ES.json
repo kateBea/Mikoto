@@ -3113,5 +3113,16 @@
   "particle_parameter_friction": "Fricción",
   "particle_option_bounce": "Rebotar",
   "particle_option_stop": "Detener",
-  "particle_option_kill": "Eliminar"
+  "particle_option_kill": "Eliminar",
+  "particle_statistics": "Estadísticas",
+  "particle_statistics_emitter": "Emisor",
+  "particle_statistics_target": "Destino",
+  "particle_statistics_live": "Vivas",
+  "particle_statistics_spawned": "Generadas",
+  "particle_statistics_dropped": "Descartadas",
+  "particle_statistics_cpu_time": "CPU (ms)",
+  "particle_statistics_gpu_time": "GPU: simulación %.3f ms, dibujo %.3f ms",
+  "particle_statistics_note": "Los recuentos de GPU llegan con uno o dos fotogramas de retraso. El tiempo de GPU incluye todos los emisores de la vista previa, porque los emisores de GPU comparten sus kernels.",
+  "particle_curve_key_age": "Edad %.3f",
+  "particle_curve_help": "Arrastra las claves. Doble clic para añadir una, clic derecho para quitarla."
 }

@@ -43,7 +43,9 @@
 
 #include <Panels/ParticleSimulationPanel.hh>
 
+#include <Renderer/Core/GpuQueryProfiler.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
 #include <Renderer/Passes/ThumbnailPasses.hh>
 
@@ -483,21 +485,8 @@ namespace mikoto::editor {
 
         DrawEmitterMaterial();
 
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_simulation_info", "Info" ).c_str() ) ) {
-            ImGui::TextUnformatted( mMode == renderer::ParticleSimulationMode::eGpu ? MKT_LOC( "particle_simulation_gpu_compute" ).c_str() : MKT_LOC( "particle_simulation_cpu_simulation" ).c_str() );
-            ImGui::Text( MKT_LOC( "particle_simulation_preview_time_s" ).c_str(), mElapsed );
-            const auto &instance{ mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ).GetInstances()[mSelectedEmitter] };
-
-            // GPU particles are counted on the GPU; reading them back would stall a frame.
-            if ( instance.GetSimulationMode() == renderer::ParticleSimulationMode::eCpu ) {
-                ImGui::Text( MKT_LOC( "particle_simulation_live_dropped" ).c_str(), instance.GetParticles().size(), instance.GetDroppedParticles() );
-            }
-            else {
-                ImGui::TextDisabled( "%s", MKT_LOC( "particle_simulation_gpu_counts_are_not_read_back" ).c_str() );
-            }
-
-            ImGui::SeparatorText( MKT_LOC( "particle_simulation_render" ).c_str() );
-            ImGui::TextWrapped( MKT_LOC( "particle_simulation_camera_facing_discs_colour_and_size_over_lifetime" ).c_str() );
+        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_statistics", "Statistics" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+            DrawStatistics();
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_simulation_preview_scene", "Preview scene" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
@@ -533,6 +522,85 @@ namespace mikoto::editor {
 
             ImGui::TextDisabled( MKT_LOC( "particle_simulation_drag_to_orbit_scroll_to_zoom" ).c_str() );
         }
+    }
+
+    auto ParticleSimulationPanel::DrawStatistics() -> void {
+        static constexpr core::i32 kColumns{ 6 };
+        static constexpr eastl::string_view kViewPasses{ "ParticleSimulation_" };
+        static constexpr eastl::string_view kWorldPasses{ "ParticleGpu_" };
+        static constexpr core::cstr kHeaders[kColumns]{
+            "particle_statistics_emitter", "particle_statistics_target", "particle_statistics_live",
+            "particle_statistics_spawned", "particle_statistics_dropped", "particle_statistics_cpu_time"
+        };
+
+        ImGui::Text( MKT_LOC( "particle_simulation_preview_time_s" ).c_str(), mElapsed );
+
+        const auto &simulator{ mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ) };
+        auto *worldState{ mScene->GetRenderState().GetPtr() };
+        const auto *gpuWorld{ worldState ? worldState->FindParticles() : nullptr };
+
+        if ( ImGui::BeginTable( "##ParticleStatistics", kColumns, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp ) ) {
+            for ( const auto header: kHeaders ) {
+                ImGui::TableSetupColumn( MKT_LOC( header ).c_str() );
+            }
+
+            ImGui::TableHeadersRow();
+
+            const auto instances{ simulator.GetInstances() };
+
+            for ( core::usize index{}; index < instances.size(); ++index ) {
+                const auto &instance{ instances[index] };
+                const bool gpu{ instance.GetSimulationMode() == renderer::ParticleSimulationMode::eGpu };
+
+                // GPU counts are read back a frame or two late; CPU counts are exact.
+                const auto statistics{ gpu && gpuWorld ? gpuWorld->GetStatistics( instance.GetID() ) : renderer::ParticleGpuStatistics{} };
+                const auto count{ [&]( core::u64 value, bool known ) {
+                    return known ? string::Format( "{}", value ) : eastl::string{ "-" };
+                } };
+
+                const auto live{ gpu ? count( statistics.mLive, statistics.mValid ) : count( instance.GetParticles().size(), true ) };
+                const auto dropped{ gpu ? count( statistics.mDropped, statistics.mValid ) : count( instance.GetDroppedParticles(), true ) };
+
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text( "%zu%s", index + 1, index == mSelectedEmitter ? " *" : "" );
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted( gpu ? "GPU" : "CPU" );
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted( live.c_str() );
+                ImGui::TableNextColumn();
+                ImGui::Text( "%llu", static_cast<unsigned long long>( instance.GetSpawnedParticles() ) );
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted( dropped.c_str() );
+                ImGui::TableNextColumn();
+                ImGui::Text( "%.3f", instance.GetUpdateMilliseconds() );
+            }
+
+            ImGui::EndTable();
+        }
+
+        // GPU time covers the whole preview: GPU emitters share their kernels, so it is not per emitter.
+        auto *viewProfiler{ mRenderer ? GetGraphInspection( *mRenderer ).GetGpuProfiler() : nullptr };
+        auto *worldProfiler{ worldState ? worldState->GetRenderGraph().GetGpuProfiler() : nullptr };
+
+        const auto sum{ []( renderer::GpuQueryProfiler *profiler, eastl::string_view prefix ) {
+            core::f64 milliseconds{};
+
+            if ( profiler ) {
+                profiler->SetEnabled( true );
+
+                for ( const auto &pass: profiler->GetSnapshot().mPasses ) {
+                    if ( eastl::string_view{ pass.mName }.starts_with( prefix ) ) {
+                        milliseconds += pass.mMilliseconds;
+                    }
+                }
+            }
+
+            return milliseconds;
+        } };
+
+        ImGui::Text( MKT_LOC( "particle_statistics_gpu_time" ).c_str(), sum( worldProfiler, kWorldPasses ), sum( viewProfiler, kViewPasses ) );
+        ImGui::TextDisabled( "%s", MKT_LOC( "particle_statistics_note" ).c_str() );
     }
 
     auto ParticleSimulationPanel::DrawStacks() -> void {

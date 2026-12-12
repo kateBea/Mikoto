@@ -141,6 +141,8 @@ namespace mikoto::imgui {
 
         auto PushFont( eastl::string_view str ) -> ImGuiScopedTextFont;
         MKT_NODISCARD auto PushConsoleFont() -> ImGuiScopedTextFont;
+        /** The face every code editor draws with ( TextEditor::Draw pushes it ): JetBrains Mono Light. */
+        MKT_NODISCARD auto PushCodeFont() -> ImGuiScopedTextFont;
 
     private:
         struct InterfaceFontRequest {
@@ -176,6 +178,7 @@ namespace mikoto::imgui {
         eastl::optional<InterfaceFontRequest> mPendingConsoleFont{};
         ImFont *mConsoleFont{};
         core::f32 mConsoleFontScale{ 0.95f };
+        ImFont *mCodeFont{};
         ankerl::unordered_dense::map<filesystem::Path, ImFont*> mImGuiFonts{};
 
         renderer::rhi::GraphicsAPI mBackendApi{ renderer::rhi::GraphicsAPI::eInvalid };

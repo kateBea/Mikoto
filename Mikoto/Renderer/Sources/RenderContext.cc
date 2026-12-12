@@ -105,6 +105,11 @@ namespace mikoto::renderer {
             requested |= GpuFeatureSupportFlagsBits::MeshShaders;
         }
 
+        // Ray-tracing pipelines use reordering wherever the device offers it.
+        if ( ( requested & GpuFeatureSupportFlagsBits::RayTracingPipelines ) != 0 ) {
+            requested |= GpuFeatureSupportFlagsBits::ShaderExecutionReordering;
+        }
+
         // A window always enables request for presentation
         // capabilities, even when the configured preference is false.
         if ( mWindow ) {

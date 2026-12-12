@@ -152,7 +152,7 @@ float GetEmitterSamplingPDF( uint triangle, Surface light, float3 previous, uint
     return GetLightSelectionProbability( scene.mLightCount, count ) * emitter.mProbability * distance2 / ( emitter.mArea * cosine );
 }
 
-float3 EvaluateAnalyticalLight( Surface surface, float3 view, uint index, uint lobes, inout uint random, bool areShadowsEnabled,
+float3 EvaluateAnalyticalLight( Surface surface, float3 view, uint index, uint lobes, inout PathSampler random, bool areShadowsEnabled,
     MediumStack media = ( MediumStack )0 ) {
     SceneRecord scene = GetSceneData();
     LightRecord light = LoadBufferValue<LightRecord>( Parameters.mData, scene.mLightOffset + index * sizeof( LightRecord ) );
@@ -171,7 +171,7 @@ float3 EvaluateAnalyticalLight( Surface surface, float3 view, uint index, uint l
     // increasing light size/sample count does not brighten unoccluded lighting.
     // https://pbr-book.org/4ed/Light_Sources/Area_Lights
     if ( light.mSpot.z > 0.0 ) {
-        float2 sample = SamplePCG2D( random );
+        float2 sample = random.Get2D();
         if ( light.mPositionType.w == 0.0 ) {
             // Uniform solar-disk solid angle, normalized to preserve normal-incidence irradiance.
             // https://pbr-book.org/4ed/Sampling_Algorithms/Sampling_Multidimensional_Functions
@@ -238,7 +238,7 @@ float3 EvaluateAnalyticalLight( Surface surface, float3 view, uint index, uint l
     return contribution * transmittance;
 }
 
-float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout uint random, bool areShadowsEnabled ) {
+float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout PathSampler random, bool areShadowsEnabled ) {
     // The raster replacement evaluates every punctual light. Nonzero emitter
     // sizes introduce only the finite-source sampling needed for soft shadows;
     // zero-size lights keep their original deterministic directions.
@@ -256,7 +256,7 @@ float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout uin
 // with T the transmittance along the shadow ray and w_light the power heuristic
 // against the BSDF pdf. Delta lights take w = 1. Within the emissive group the
 // triangle is chosen by its power/area CDF.
-float3 SampleDirectLighting( Surface surface, float3 view, inout uint random, uint lobes = ALL_LOBES, bool shouldIncludeAnalyticalLights = true,
+float3 SampleDirectLighting( Surface surface, float3 view, inout PathSampler random, uint lobes = ALL_LOBES, bool shouldIncludeAnalyticalLights = true,
     MediumStack media = ( MediumStack )0, bool areShadowsEnabled = true ) {
     SceneRecord scene = GetSceneData();
     uint count = GetLightCount( shouldIncludeAnalyticalLights );
@@ -265,7 +265,7 @@ float3 SampleDirectLighting( Surface surface, float3 view, inout uint random, ui
     }
 
     float probability;
-    uint selected = SampleLight( SamplePCG1D( random ), shouldIncludeAnalyticalLights, probability );
+    uint selected = SampleLight( random.Get1D(), shouldIncludeAnalyticalLights, probability );
     if ( selected < scene.mLightCount ) {
         // Analytical sources use light sampling only. Secondary misses exclude their sun disk,
         // and point-source spheres are not scene geometry, so this proposal has MIS weight one.
@@ -281,14 +281,14 @@ float3 SampleDirectLighting( Surface surface, float3 view, inout uint random, ui
         // PBRT UniformInfiniteLight proposal, evaluated against our HDR sky/map.
         // Uniform sphere sampling stays unbiased for cubemaps, panoramas and LUTs.
         // https://pbr-book.org/4ed/Light_Sources/Infinite_Area_Lights
-        float2 sample = SamplePCG2D( random );
+        float2 sample = random.Get2D();
         float cosine = 1.0 - 2.0 * sample.x;
         direction = Hemisphere( float3( 0, 1, 0 ), cosine, 2.0 * PI * sample.y );
         emission = EvaluateEnvironmentRadiance( direction );
         lightPDF = GetEnvironmentSamplingPDF( count );
     }
     else {
-        float choose = SamplePCG1D( random );
+        float choose = random.Get1D();
         uint low = 0;
         uint high = scene.mEmitterCount - 1;
         while ( low < high ) {
@@ -303,7 +303,7 @@ float3 SampleDirectLighting( Surface surface, float3 view, inout uint random, ui
         }
 
         EmitterRecord emitter = LoadBufferValue<EmitterRecord>( Parameters.mData, scene.mEmitterOffset + low * sizeof( EmitterRecord ) );
-        float2 sample = SamplePCG2D( random );
+        float2 sample = random.Get2D();
         float u = sqrt( sample.x );
         light = EvaluateSurface( emitter.mInstance, emitter.mTriangle, float2( u * ( 1.0 - sample.y ), u * sample.y ) );
         float3 delta = light.mPosition - surface.mPosition;

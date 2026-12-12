@@ -73,6 +73,7 @@
 #include <Math/Math.hh>
 
 #include <Panels/AboutPanel.hh>
+#include <Panels/AssistantPanel.hh>
 #include <Panels/AnimatorPanel.hh>
 #include <Panels/AssetsBrowser.hh>
 #include <Panels/AudioMixerPanel.hh>
@@ -794,6 +795,10 @@ namespace mikoto::editor {
             .mGroup = "Settings",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<AssistantPanel>( AssistantPanelCreateInfo{
+            .mGroup = "Tools",
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<MaterialEditorPanel>( MaterialEditorPanelDescription{
             .mState = mContext.mEditorState.get(),
             .mDevice = mContext.mDevice,
@@ -1018,6 +1023,14 @@ namespace mikoto::editor {
             }
         },
             "shortcut_gizmo_scale" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_4, platform::ModKey::eControl, [this]() {
+            // Ignored unless the universal gizmo is allowed in the viewport settings.
+            if ( auto *scenePanel{ mContext.mPanelRegistry.Get<ViewportPanel>() } ) {
+                scenePanel->SetGizmoType( imgui::GizmoType::eUniversal );
+            }
+        },
+            "shortcut_gizmo_universal" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_Delete, platform::ModKey::eNone, [this]() {
             MKT_CORE_LOGGER_DEBUG( "You pressed Delete (Delete current entity)" );

@@ -21,7 +21,7 @@
 // Average the full direct-light estimator so finite emitter sampling retains
 // its original energy as the sample budget increases. Each light's visibility
 // ray follows the same sampled sun direction or sphere point as its BSDF query.
-float3 SampleHybridDirectLighting( Surface surface, float3 toEye, inout uint random ) {
+float3 SampleHybridDirectLighting( Surface surface, float3 toEye, inout PathSampler random ) {
     uint samples = min( Parameters.mOptions.y, kMaxHybridShadowSamplesPerFrame );
     float3 radiance = 0;
     for ( uint sample = 0; sample < samples; ++sample ) {
@@ -70,7 +70,7 @@ void RenderRawLighting( uint2 pixel ) {
     uint sampleCap = Parameters.mOptions.w;
     uint samples = isFullPathTracingEnabled ? min( Parameters.mFrame.y, sampleCap - min( previousSamples, sampleCap ) ) : Parameters.mFrame.y;
 
-    uint random = GetPixelSampleSeed( pixel, 0 );
+    PathSampler random = StartPathSampler( pixel, GetFrameSampleBase() );
 
     float3 cameraOrigin;
     float3 cameraDirection;
@@ -98,18 +98,21 @@ void RenderRawLighting( uint2 pixel ) {
         for ( uint lobe = 0; lobe < ( isFullPathTracingEnabled ? 1u : kHybridLobeCount ); ++lobe ) {
             float3 origin = cameraOrigin;
             float3 direction = cameraDirection;
-            float3 throughput = float3( 1 );
+            SampledSpectrum throughput = SampledSpectrum( 1 );
 
+            // Camera paths may carry sampled wavelengths; hybrid lighting is RGB.
+            SampledWavelengths lambda = RgbWavelengths();
             PreviousVertex previous = ( PreviousVertex )0;
             uint maxDepth = Parameters.mFrame.z;
             if ( isFullPathTracingEnabled ) {
-                random = GetPixelSampleSeed( pixel, sample );
+                random = StartPathSampler( pixel, previousSamples + sample );
+                lambda = StartWavelengths( random );
 
-                GenerateCameraRay( pixel, SamplePCG2D( random ), origin, direction );
+                GenerateCameraRay( pixel, random.Get2D(), origin, direction );
 
                 float4 lensRight = GetViewEffects().mLensRight;
                 if ( lensRight.w > 0.0 ) {
-                    ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz, SamplePCG2D( random ), origin, direction );
+                    ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz, random.Get2D(), origin, direction );
                 }
             }
             else {
@@ -124,14 +127,15 @@ void RenderRawLighting( uint2 pixel ) {
 
                 uint lobes = isDiffuseLobe ? DIFFUSE : SPECULAR;
                 maxDepth = isDiffuseLobe ? Parameters.mFrame.z : Parameters.mOptions.w;
-                sum += SampleDirectLighting( surface, -cameraDirection, random, lobes, false );
+                sum += lambda.ToRgb( SampleDirectLighting( surface, -cameraDirection, random, lambda, lobes, false ) );
 
-                BSDFSample continuation = SampleBSDF( surface, -cameraDirection, random, lobes );
+                BSDFSample continuation = SampleBSDF( surface, -cameraDirection, random, lambda, lobes );
                 if ( continuation.mPDF <= 0.0 || !any( continuation.mValue > 0.0 ) ) {
                     continue;
                 }
 
                 previous.mPosition = surface.mPosition;
+                previous.mNormal = surface.mNormal;
                 previous.mBSDFPDF = continuation.mPDF;
                 previous.mLightCount = GetLightCount( false );
 
@@ -143,7 +147,7 @@ void RenderRawLighting( uint2 pixel ) {
             }
 
             float unusedHitDistance;
-            sum += throughput * TracePathWithHitDistance( origin, direction, random, maxDepth, isFullPathTracingEnabled, previous, unusedHitDistance );
+            sum += lambda.ToRgb( throughput * TracePathWithHitDistance( origin, direction, random, maxDepth, isFullPathTracingEnabled, previous, lambda, unusedHitDistance ) );
         }
     }
 

@@ -24,12 +24,13 @@
 #include "Specular_Helpers.slang"
 
 #include "Checkerboard_Helpers.slang"
+#include "TerrainMaterial_Helpers.slang"
+#include "../pbrt/RayDifferentials.slang"
 
 // Authoring clamp: alpha_min = 0.025^2 in the opaque GGX BSDF.
 static const float kMinPerceptualRoughness = 0.025;
 
 // Floors for footprint projection at grazing angles and on degenerate triangles / UVs.
-static const float kMinFootprintCosine = 1e-3;
 static const float kMinTriangleDoubleArea = 1e-12;
 static const float kMinUvDeterminant = 1e-10;
 static const float kMinShadingVectorLengthSquared = 1e-12;
@@ -79,6 +80,96 @@ VertexRecord TransformVertex( VertexRecord vertex, float3x4 objectToWorld, float
     vertex.mNormal.xyz = dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : normal;
 
     return vertex;
+}
+
+// The pixel's footprint at a hit ( pbrt/RayDifferentials.slang, PBRT v4 10.1 ): the pixel's ray
+// differentials turned towards the hit and intersected with its tangent plane. Progressive path
+// tracing integrates the pixel over its whole sample budget, so the footprint shrinks with it;
+// the denoised and hybrid modes take this frame's samples.
+void GetWorldFootprint( float3 position, float3 geometricNormal, float3 toEye, out float3 worldDx, out float3 worldDy ) {
+    uint2 pixel = DispatchRaysIndex().xy;
+    RayDifferential camera;
+    GenerateCameraRay( pixel, kPixelCenter, camera.mOrigin, camera.mDirection );
+    GenerateCameraRay( pixel, kPixelCenter + float2( 1.0, 0.0 ), camera.mOriginX, camera.mDirectionX );
+    GenerateCameraRay( pixel, kPixelCenter + float2( 0.0, 1.0 ), camera.mOriginY, camera.mDirectionY );
+
+    bool isProgressive = Parameters.mFrame.w != 0;
+    float scale = GetFootprintScale( isProgressive ? Parameters.mOptions.w : Parameters.mFrame.y );
+    ApproximateDpDxy( camera, position, geometricNormal, scale, worldDx, worldDy );
+}
+
+// A world footprint in a triangle's texture coordinates, through the edges' reciprocal basis:
+//
+//   r1 = ( e2 x n ) / |e1 x e2|,   r2 = ( n x e1 ) / |e1 x e2|,   n along e1 x e2
+//   du = ( uv_b - uv_a ) ( r1 . dp ) + ( uv_c - uv_a ) ( r2 . dp )
+void GetUvFootprint( float3 edge1, float3 edge2, float3 faceNormal, float4 uvEdge1, float4 uvEdge2,
+    float3 worldDx, float3 worldDy, out float4 uvDx, out float4 uvDy ) {
+    float area = max( length( cross( edge1, edge2 ) ), kMinTriangleDoubleArea );
+    float3 reciprocal1 = cross( edge2, faceNormal ) / area;
+    float3 reciprocal2 = cross( faceNormal, edge1 ) / area;
+    uvDx = uvEdge1 * dot( reciprocal1, worldDx ) + uvEdge2 * dot( reciprocal2, worldDx );
+    uvDy = uvEdge1 * dot( reciprocal1, worldDy ) + uvEdge2 * dot( reciprocal2, worldDy );
+}
+
+// Terrain layer textures sit in the material heap; ray stages pass explicit footprints.
+struct RayTerrainSampler : ITerrainTextureSampler {
+    uint mSampler;
+
+    float4 Sample( uint texture, float2 coordinates, float2 dx, float2 dy ) {
+        return GetMaterialTexture( texture ).SampleGrad( RaySamplers[NonUniformResourceIndex( mSampler )], coordinates, dx, dy );
+    }
+};
+
+// A traced terrain hit shades like the raster terrain ( TerrainPlane_Frag ): its layers at the
+// hit, then its material graph. The path tracer lights the result; raster terrain lighting is
+// not involved. a, b and c are already in world space.
+Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3 indices, float3 weights,
+    VertexRecord a, VertexRecord b, VertexRecord c, float3 toEye, float winding ) {
+    TerrainSurfaceData terrain = LoadBufferValue<TerrainSurfaceData>( Parameters.mTerrainSurfaces,
+        GetSurfaceRecord( placement ) * sizeof( TerrainSurfaceData ) );
+
+    float2 uv = a.mUV.xy * weights.x + b.mUV.xy * weights.y + c.mUV.xy * weights.z;
+    float height = LoadSurfaceScalar( placement, indices.x ) * weights.x + LoadSurfaceScalar( placement, indices.y ) * weights.y +
+                   LoadSurfaceScalar( placement, indices.z ) * weights.z;
+    float3 normal = a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z;
+    normal = dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : surface.mGeometricNormal;
+
+    float3 worldDx;
+    float3 worldDy;
+    float4 uvDx;
+    float4 uvDy;
+    float3 edge1 = b.mPosition.xyz - a.mPosition.xyz;
+    float3 edge2 = c.mPosition.xyz - a.mPosition.xyz;
+    GetWorldFootprint( surface.mPosition, surface.mGeometricNormal, toEye, worldDx, worldDy );
+    GetUvFootprint( edge1, edge2, surface.mGeometricNormal * winding, b.mUV - a.mUV, c.mUV - a.mUV, worldDx, worldDy, uvDx, uvDy );
+
+    RayTerrainSampler layerTextures = { terrain.mControls.x };
+    TerrainLayerShading layers = EvaluateTerrainLayers( layerTextures, terrain, surface.mPosition, worldDx, worldDy, normal, uv, height );
+
+    MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, surface.mPosition, normal, float4( layers.mAlbedo, 1 ) );
+    graphInput.mUvDx = uvDx.xy;
+    graphInput.mUvDy = uvDy.xy;
+    graphInput.mPositionDx = worldDx;
+    graphInput.mPositionDy = worldDy;
+    SetMaterialGraphTangentFrame( graphInput, b.mUV.xy - a.mUV.xy, c.mUV.xy - a.mUV.xy, edge1, edge2 );
+    MaterialGraphResult graph = EvaluateMaterialGraph( terrain.mGraph, graphInput, RaySamplers[NonUniformResourceIndex( terrain.mControls.x )],
+        GraphAllOutputs );
+
+    float3 albedo = ( graph.mMask & GraphColor ) != 0 ? graph.mColorOpacity.rgb : layers.mAlbedo;
+    float roughness = ( graph.mMask & GraphRoughness ) != 0 ? graph.mSurface.y : layers.mRoughness;
+    float3 shadingNormal = ( graph.mMask & GraphNormal ) != 0 ? normalize( graph.mNormal.xyz ) : layers.mNormal;
+
+    surface.mNormal = dot( shadingNormal, surface.mGeometricNormal ) < 0.0 ? -shadingNormal : shadingNormal;
+    surface.mBase = max( albedo, 0.0 );
+    surface.mMetallic = ( graph.mMask & GraphMetallic ) != 0 ? saturate( graph.mSurface.x ) : 0.0;
+    surface.mRoughness = clamp( roughness, kMinPerceptualRoughness, 1.0 );
+    surface.mEmission = ( graph.mMask & GraphEmissionColor ) != 0 ? max( graph.mEmission.rgb * graph.mSurface.z, 0.0 ) : float3( 0.0 );
+    surface.mF90 = 1.0;
+    surface.mSpecularStrength = 1.0;
+    surface.mDielectricF0 = float3( 0.04 );
+    surface.mF0 = lerp( surface.mDielectricF0, surface.mBase, surface.mMetallic );
+
+    return surface;
 }
 
 // Everything transport needs at a hit, evaluated once per vertex: interpolated
@@ -140,6 +231,10 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         return surface;
     }
 
+    if ( IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceTerrain && Parameters.mTerrainSurfaces != 0 ) {
+        return EvaluateTerrainSurface( surface, placement, indices, weights, a, b, c, toEye, winding );
+    }
+
     float4 uvA = a.mUV * material.mUVTransform.xyxy + material.mUVTransform.zwzw;
     float4 uvB = b.mUV * material.mUVTransform.xyxy + material.mUVTransform.zwzw;
     float4 uvC = c.mUV * material.mUVTransform.xyxy + material.mUVTransform.zwzw;
@@ -151,37 +246,9 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     float4 uvDy = 0;
     if ( graphBinding.mProgram != 0 || any( material.mMaps >= 0 ) || any( material.mSheenTextureInfo.xy >= 0 ) ||
          any( material.mSpecularTextureInfo.xy >= 0 ) || material.mCheckerboardColorA.w != 0 ) {
-        float3 cameraOrigin;
-        float3 cameraDirection;
-        float3 originX;
-        float3 directionX;
-        float3 originY;
-        float3 directionY;
-        uint2 pixel = DispatchRaysIndex().xy;
-        GenerateCameraRay( pixel, float2( 0.5 ), cameraOrigin, cameraDirection );
-        GenerateCameraRay( pixel, float2( 1.5, 0.5 ), originX, directionX );
-        GenerateCameraRay( pixel, float2( 0.5, 1.5 ), originY, directionY );
-        float3 incoming = dot( toEye, toEye ) > 0 ? -normalize( toEye ) : cameraDirection;
-        float distance = length( surface.mPosition - cameraOrigin );
-        worldDx = originX - cameraOrigin + distance * ( directionX - cameraDirection );
-        worldDy = originY - cameraOrigin + distance * ( directionY - cameraDirection );
-        float cosine = dot( incoming, surface.mGeometricNormal );
-        cosine = ( cosine < 0 ? -1 : 1 ) * max( abs( cosine ), kMinFootprintCosine );
-        worldDx -= incoming * dot( worldDx, surface.mGeometricNormal ) / cosine;
-        worldDy -= incoming * dot( worldDy, surface.mGeometricNormal ) / cosine;
-
-        // Project the pixel's world-space footprint into both authored UV sets.
-        // At secondary hits this is a conservative camera-cone approximation.
-        //
-        //   r1 = ( e2 x n ) / |e1 x e2|,   r2 = ( n x e1 ) / |e1 x e2|,   n along e1 x e2
-        float3 edge1 = b.mPosition.xyz - a.mPosition.xyz;
-        float3 edge2 = c.mPosition.xyz - a.mPosition.xyz;
-        float area = max( length( cross( edge1, edge2 ) ), kMinTriangleDoubleArea );
-        float3 faceNormal = surface.mGeometricNormal * winding;
-        float3 reciprocal1 = cross( edge2, faceNormal ) / area;
-        float3 reciprocal2 = cross( faceNormal, edge1 ) / area;
-        uvDx = ( uvB - uvA ) * dot( reciprocal1, worldDx ) + ( uvC - uvA ) * dot( reciprocal2, worldDx );
-        uvDy = ( uvB - uvA ) * dot( reciprocal1, worldDy ) + ( uvC - uvA ) * dot( reciprocal2, worldDy );
+        GetWorldFootprint( surface.mPosition, surface.mGeometricNormal, toEye, worldDx, worldDy );
+        GetUvFootprint( b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz, surface.mGeometricNormal * winding,
+            uvB - uvA, uvC - uvA, worldDx, worldDy, uvDx, uvDy );
     }
 
 
@@ -312,7 +379,10 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     }
     surface.mF0 = lerp( surface.mDielectricF0 * surface.mSpecularStrength, surface.mBase, surface.mMetallic );
     if ( material.mExtra.w > 0.0 ) {
+        // Specular-glossiness: the specular colour is the dielectric interface's own F0.
         surface.mF0 = material.mSpecular.rgb * SrgbToLinear( mr.rgb );
+        surface.mDielectricF0 = surface.mF0;
+        surface.mHasCustomSpecular = true;
         surface.mRoughness = clamp( 1.0 - ( 1.0 - material.mValues.y ) * mr.a, kMinPerceptualRoughness, 1.0 );
     }
     // KHR_materials_iridescence shares raster's linear channels and independent
@@ -358,6 +428,11 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
             saturate( abs( dot( surface.mNormal, toEye ) ) ), surface.mSheenRoughness, surface.mUseSimplerVisibilityTerm );
     }
 
+    if ( surface.mModel == MATERIAL_CLEAR_COAT ) {
+        surface.mCoatWeight = saturate( material.mCoat.x );
+        surface.mCoatRoughness = saturate( material.mCoat.y );
+    }
+
     if ( surface.mModel == MATERIAL_CONDUCTOR ) {
         surface.mMetallic = 1.0;
     }
@@ -375,9 +450,29 @@ float3 GetOffsetRayOrigin( Surface surface, float3 direction ) {
     return OffsetRayOrigin( surface.mPosition, surface.mPositionError, surface.mGeometricNormal, direction );
 }
 
+// Shader execution reordering ( NVIDIA SER, VK_NV_ray_tracing_invocation_reorder ): the hit is
+// found first, the threads of the wave are regrouped by the instance they hit ( a stand-in for the
+// material, whose evaluation follows in ray generation ), and only then is the closest-hit shader
+// invoked. Neighbouring threads then shade the same material instead of diverging. The engine
+// defines MKT_SHADER_EXECUTION_REORDERING on Vulkan devices that support it.
+static const uint kReorderHintBits = 16;
+
+void TraceSurfaceRay( RayDesc ray, inout Hit hit ) {
+#if defined( MKT_SHADER_EXECUTION_REORDERING )
+    RaytracingAccelerationStructure scene = LoadRayScene( Parameters.mSceneIndex );
+    HitObject hitObject = HitObject::TraceRay( scene, RAY_FLAG_NONE, RAY_ALL_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride,
+        kSurfaceMissShaderIndex, ray, hit );
+    uint hint = hitObject.IsHit() ? hitObject.GetInstanceIndex() + 1u : 0u;
+    ReorderThread( hitObject, hint, kReorderHintBits );
+    HitObject::Invoke( scene, hitObject, hit );
+#else
+    TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_ALL_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
+#endif
+}
+
 // Closest usable hit along a ray: candidate hits are filtered by alpha coverage
 // (stochastic or deterministic) and, on request, translucent surfaces are skipped.
-bool IntersectSurface( float3 origin, float3 direction, float maximum, inout uint random, out Surface surface, out Hit hit,
+bool IntersectSurface( float3 origin, float3 direction, float maximum, inout PathSampler random, out Surface surface, out Hit hit,
     bool shouldSkipTranslucentSurfaces = false, bool isVisibilityQuery = false, bool useDeterministicAlphaCoverage = false ) {
     RayDesc ray = { origin, 0.0, direction, maximum };
     surface = ( Surface )0;
@@ -388,7 +483,7 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout uin
     static const uint kMaxAlphaCoverageLayers = 128u;
     for ( uint layer = 0; layer < kMaxAlphaCoverageLayers; ++layer ) {
         hit.mDistance = RAY_MISS_DISTANCE;
-        TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_ALL_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
+        TraceSurfaceRay( ray, hit );
         if ( hit.mDistance < 0.0 ) {
             return false;
         }
@@ -400,9 +495,12 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout uin
         bool isBackFace = dot( surface.mGeometricNormal, direction ) > 0.0;
         surface.mIsFrontFace = !isBackFace;
         bool isTranslucentSurface = surface.mAlphaMode == kAlphaModeBlend && surface.mAlpha < 1.0 - kAlphaOpaqueTolerance;
+        // Stochastic alpha ( PBRT 7.1.1 ): a blended surface stops the ray with probability alpha,
+        // decided by a hash of the ray and the hit distance rather than a sampler dimension.
+        float alphaSample = HashFloat( origin, direction, hit.mDistance );
         bool shouldRejectIntersection = ( !surface.mIsDoubleSided && !surface.mIsAreaLight && isBackFace ) || ( shouldSkipTranslucentSurfaces && isTranslucentSurface ) ||
                       ( surface.mAlphaMode == kAlphaModeMask && surface.mAlpha < surface.mCutoff ) ||
-                      ( isTranslucentSurface && ( useDeterministicAlphaCoverage ? surface.mAlpha < kDeterministicAlphaThreshold : SamplePCG1D( random ) >= surface.mAlpha ) );
+                      ( isTranslucentSurface && ( useDeterministicAlphaCoverage ? surface.mAlpha < kDeterministicAlphaThreshold : alphaSample >= surface.mAlpha ) );
         if ( !shouldRejectIntersection ) {
             // PBRT DiffuseAreaLight::L: the unlit back remains an opaque surface.
             // https://pbr-book.org/4ed/Light_Sources/Area_Lights
@@ -430,13 +528,13 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout uin
 
 // Check whether a finite surface connection is unobstructed. The endpoints and origin offset
 // use the same geometry convention as transport continuation.
-bool IsDirectionVisible( Surface surface, float3 direction, float maximum, inout uint random ) {
+bool IsDirectionVisible( Surface surface, float3 direction, float maximum, inout PathSampler random ) {
     Surface blocker;
     Hit hit;
     return !IntersectSurface( GetOffsetRayOrigin( surface, direction ), direction, maximum, random, blocker, hit, false, true );
 }
 
-bool IsSurfaceConnectionVisible( Surface surface, float3 target, inout uint random ) {
+bool IsSurfaceConnectionVisible( Surface surface, float3 target, inout PathSampler random ) {
     float3 origin = GetOffsetRayOrigin( surface, target - surface.mPosition );
     float3 delta = target - origin;
     float distance = length( delta );
@@ -449,7 +547,7 @@ bool IsSurfaceConnectionVisible( Surface surface, float3 target, inout uint rand
     return !IntersectSurface( origin, delta / distance, NextFloat( distance, false ), random, blocker, hit, false, true );
 }
 
-bool IsSurfaceConnectionVisible( Surface surface, Surface light, inout uint random ) {
+bool IsSurfaceConnectionVisible( Surface surface, Surface light, inout PathSampler random ) {
     // PBRT's SpawnRayTo offsets both ends before constructing a connection ray.
     // https://pbr-book.org/4ed/Shapes/Managing_Rounding_Error
     return IsSurfaceConnectionVisible( surface, GetOffsetRayOrigin( light, surface.mPosition - light.mPosition ), random );

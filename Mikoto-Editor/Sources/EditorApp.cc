@@ -90,6 +90,9 @@ namespace mikoto::editor {
     auto EditorApp::Run() -> void {
         while ( IsRunning() ) {
             Update();
+            // One Tracy frame per editor update, as the runtime marks them; without it the
+            // profiler sees one frame for the whole capture and spikes don't stand out.
+            MKT_PROFILE_FRAME();
         }
     }
 

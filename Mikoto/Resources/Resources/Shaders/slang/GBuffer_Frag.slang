@@ -72,31 +72,32 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         discard;
     }
 
-    BufferReference<MaterialParameters> materialsBuffer =
-            ( BufferReference<MaterialParameters> )parameters.mMaterialsBufferID;
+    BufferReference<MaterialParameters> materialsBuffer = ( BufferReference<MaterialParameters> )parameters.mMaterialsBufferID;
     MaterialParameters materialInfo = materialsBuffer[input.mMaterialIndex];
     float2 graphUV = input.mUv0 * materialInfo.mUvTransform.xy + materialInfo.mUvTransform.zw;
-    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPos, normalize( input.mNormal ),
-        input.mColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPos ), ddy( input.mWorldPos ) );
+    
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPos, normalize( input.mNormal ), input.mColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPos ), ddy( input.mWorldPos ) );
     MaterialGraphResult graphResult = EvaluateMaterialGraph( materialInfo.mGraph, graphInput, samplers[parameters.mBasicSamplerID] );
+    
     ApplySurfaceGraphFactors( materialInfo, graphResult );
     graphResult.mMask &= materialInfo.mGraph.mConnectedMask;
+
     // Only visible opaque toon/cel pixels participate in crease contours.
     o.mContour = float4( 0 );
+
     if ( SurfaceStylized( uint( materialInfo.mSubsurface.z ) ) && materialInfo.mAlphaMask == PBR_ALPHA_OPAQUE ) {
         o.mContour = float4( materialInfo.mSubsurfaceColorOpacity.rgb, saturate( materialInfo.mSubsurfaceColorOpacity.a / 12.0 ) );
     }
+
     // SSAO and other depth consumers need the same nearest opaque surface as
     // the depth prepass, including opaque pixels authored in BLEND materials.
     if ( materialInfo.mAlphaMask == PBR_ALPHA_MASK || materialInfo.mAlphaMask == PBR_ALPHA_BLEND ) {
         int textureIndex = MaterialAlphaTexture( materialInfo );
         float alpha = textureIndex == INVALID_TEXTURE_INDEX
-                              ? 1.0f
-                              : textures[NonUniformResourceIndex( textureIndex )]
-                                        .Sample( samplers[parameters.mBasicSamplerID],
-                                                 MaterialAlphaUV( materialInfo, input.mUv0, input.mUv1 ) )
-                                        .a;
-        if ( MaterialSurfaceDiscard( materialInfo, MaterialAlpha( materialInfo, alpha, input.mColor.a ), false ) ) {
+            ? 1.0f
+            : textures[NonUniformResourceIndex( textureIndex )].Sample( samplers[parameters.mBasicSamplerID], MaterialAlphaUV( materialInfo, input.mUv0, input.mUv1 ) ).a;
+        
+            if ( MaterialSurfaceDiscard( materialInfo, MaterialAlpha( materialInfo, alpha, input.mColor.a ), false ) ) {
             discard;
         }
     }
@@ -109,8 +110,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     // NORMAL
     float2 normalUvs = GetMaterialTextureUV( materialInfo, MaterialMapNormal, ( materialInfo.mNormalTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
     float3 N = ( uint( materialInfo.mSubsurface.z ) != SURFACE_FLAT && materialInfo.mNormalIndex != INVALID_TEXTURE_INDEX )
-                       ? GetNormalFromMap( textures[materialInfo.mNormalIndex], samplers[parameters.mBasicSamplerID],
-                                           normalUvs, input.mNormal, input.mWorldPos, materialInfo.mNormalScale )
+                       ? GetNormalFromMap( textures[materialInfo.mNormalIndex], samplers[parameters.mBasicSamplerID], normalUvs, input.mNormal, input.mWorldPos, materialInfo.mNormalScale )
                        : normalize( input.mNormal );
 
     if ( ( graphResult.mMask & GraphNormal ) != 0 ) {
@@ -137,9 +137,8 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         float2 baseColorUvs = GetMaterialTextureUV( materialInfo, GetMaterialBaseMap( materialInfo ), ( materialInfo.mBaseColorTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
 
         float4 albedo = ( materialInfo.mAlbedoIndex != INVALID_TEXTURE_INDEX )
-                                ? SRGBtoLINEAR( textures[materialInfo.mAlbedoIndex].Sample( samplers[parameters.mBasicSamplerID],
-                                                                                  baseColorUvs ) ) * materialInfo.mBaseColorFactor
-                                : materialInfo.mBaseColorFactor;
+            ? SRGBtoLINEAR( textures[materialInfo.mAlbedoIndex].Sample( samplers[parameters.mBasicSamplerID], baseColorUvs ) ) * materialInfo.mBaseColorFactor
+            : materialInfo.mBaseColorFactor;
 
         o.mColor = float4( albedo.xyz * input.mColor.rgb, 1.0 );
     }
@@ -148,9 +147,8 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         float2 diffuseUvs = GetMaterialTextureUV( materialInfo, GetMaterialBaseMap( materialInfo ), ( materialInfo.mBaseColorTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
 
         float4 diffuse = ( materialInfo.mDiffuseIndex != INVALID_TEXTURE_INDEX )
-                                 ? SRGBtoLINEAR( textures[materialInfo.mDiffuseIndex].Sample(
-                                                samplers[parameters.mBasicSamplerID], diffuseUvs ) ) * materialInfo.mDiffuseFactor
-                                 : materialInfo.mDiffuseFactor;
+            ? SRGBtoLINEAR( textures[materialInfo.mDiffuseIndex].Sample( samplers[parameters.mBasicSamplerID], diffuseUvs ) ) * materialInfo.mDiffuseFactor
+            : materialInfo.mDiffuseFactor;
 
         o.mColor = float4( diffuse.xyz * input.mColor.rgb, 1.0 );
     }
@@ -168,8 +166,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
             Texture2D emissiveMap = textures[materialInfo.mEmissiveIndex];
             float2 emissiveUvSet = GetMaterialTextureUV( materialInfo, MaterialMapEmissive, ( materialInfo.mEmissiveTextureSet == 0 ? input.mUv0 : input.mUv1 ) );
 
-            float3 emissive =
-                    SRGBtoLINEAR( emissiveMap.Sample( samplers[parameters.mBasicSamplerID], emissiveUvSet ) ).rgb;
+            float3 emissive = SRGBtoLINEAR( emissiveMap.Sample( samplers[parameters.mBasicSamplerID], emissiveUvSet ) ).rgb;
 
             emissiveContrib *= emissive;
         }
@@ -178,6 +175,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
             float3 view = normalize( camera.mViewPosition.xyz - input.mWorldPos );
             emissiveContrib *= 1 - materialInfo.mSurfaceShading.x * SurfaceCoatFresnel( dot( N, view ) );
         }
+
         o.mEmissive = float4( emissiveContrib, 1.0f );
     }
 

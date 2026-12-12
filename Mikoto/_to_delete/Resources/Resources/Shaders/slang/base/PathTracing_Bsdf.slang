@@ -209,10 +209,10 @@ float3 EvaluateBSDF( Surface surface, float3 view, float3 light, out float pdf, 
 // samples a direction from it and returns f and the full mixture pdf for that
 // direction, so the throughput update f cos / pdf stays unbiased whatever lobe
 // produced the sample. Smooth conductors return a delta reflection.
-BSDFSample SampleBSDF( Surface surface, float3 view, inout uint random, uint lobes = ALL_LOBES ) {
+BSDFSample SampleBSDF( Surface surface, float3 view, inout PathSampler random, uint lobes = ALL_LOBES ) {
     BSDFSample result = ( BSDFSample )0;
     if ( surface.mModel == MATERIAL_MEDIUM ) {
-        float2 sample = SamplePCG2D( random );
+        float2 sample = random.Get2D();
         result.mDirection = SampleHenyeyGreenstein( view, surface.mAnisotropy, sample );
         result.mPDF = HenyeyGreensteinPhaseFunction( dot( view, result.mDirection ), surface.mAnisotropy );
         result.mValue = float3( result.mPDF );
@@ -223,8 +223,8 @@ BSDFSample SampleBSDF( Surface surface, float3 view, inout uint random, uint lob
     }
 
     if ( !surface.mIsSubsurfaceExit && ( surface.mModel == MATERIAL_SUBSURFACE || surface.mModel == MATERIAL_DIELECTRIC ) ) {
-        float choose = SamplePCG1D( random );
-        float2 sample = SamplePCG2D( random );
+        float choose = random.Get1D();
+        float2 sample = random.Get2D();
         return SampleDielectric( surface, view, choose, sample );
     }
     if ( surface.mModel == MATERIAL_CONDUCTOR && surface.mRoughness <= kSmoothInterfaceRoughness ) {
@@ -236,8 +236,8 @@ BSDFSample SampleBSDF( Surface surface, float3 view, inout uint random, uint lob
         return result;
     }
 
-    float choose = SamplePCG1D( random );
-    float2 sample = SamplePCG2D( random );
+    float choose = random.Get1D();
+    float2 sample = random.Get2D();
     float sheenProbability = surface.mIsSubsurfaceExit ? 0.0 : GetSheenSamplingProbability( surface, lobes );
     if ( choose < sheenProbability ) {
         float3 normal = ToWorld( SampleSheenHalfVector( sample, surface.mSheenRoughness ), surface.mNormal );

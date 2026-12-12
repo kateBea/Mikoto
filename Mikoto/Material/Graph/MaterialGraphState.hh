@@ -117,7 +117,8 @@ namespace mikoto::material::graph {
 
         /** Reads a saved graph, converting version-1 graphs. A converted graph whose output
          * was a built-in material becomes no graph: the material's own settings, saved next
-         * to it, already hold what that node carried.
+         * to it, already hold what that node carried. Applies the graph afterwards, so a
+         * loaded material has its program without an editor.
          */
         auto Deserialize( const YAML::Node &data ) -> void;
 

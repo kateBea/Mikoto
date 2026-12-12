@@ -522,6 +522,8 @@ namespace mikoto::editor {
                             &samples, 1, static_cast<int>( renderer::RayTracingConfiguration::kMaxPathSamplesPerFrame ) );
                         RendererControlRow( MKT_LOC( "renderer_maximum_bounces" ).c_str() );
                         changed |= ImGui::SliderInt( "##renderer_maximum_bounces", &bounces, 1, 32 );
+                        RendererControlRow( MKT_LOC( "renderer_spectral_rendering" ).c_str() );
+                        changed |= imgui::CheckBox( "##renderer_spectral_rendering", tracing.mSpectralRenderingEnabled );
                         const bool temporal{ settings.mDenoiser.mEnabled &&
                             ( settings.mDenoiser.mBackend == renderer::DenoiserBackend::eDlss ||
                                 ( settings.mDenoiser.mBackend == renderer::DenoiserBackend::eNrd && GetDiagnostics( renderer ).IsDenoiserActive() ) ) };

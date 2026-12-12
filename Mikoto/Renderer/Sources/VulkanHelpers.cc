@@ -937,7 +937,13 @@ namespace mikoto::renderer::vulkan {
             result |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         }
 
-        if ( flags & renderer::rhi::TextureUsageFlagsBits::DepthTarget ) {
+        // Vulkan has one attachment usage for depth, stencil and combined depth-stencil targets
+        // ( the D3D backends accept all three too ).
+        constexpr auto kDepthStencilTargets{ renderer::rhi::TextureUsageFlagsBits::DepthTarget |
+                                             renderer::rhi::TextureUsageFlagsBits::StencilTarget |
+                                             renderer::rhi::TextureUsageFlagsBits::DepthStencilTarget };
+
+        if ( flags & kDepthStencilTargets ) {
             result |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
         }
 

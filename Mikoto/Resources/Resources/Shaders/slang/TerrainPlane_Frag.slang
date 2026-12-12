@@ -22,29 +22,20 @@
 #include "base/Lighting_Helpers.slang"
 #include "base/ShadowMap_Helpers.slang"
 #include "base/TerrainLighting_Helpers.slang"
+#include "base/TerrainMaterial_Helpers.slang"
 #include "base/TerrainRender_Helpers.slang"
 #include "base/TerrainSurface_Helpers.slang"
 #include "base/WaterRefractionFrame_Helpers.slang"
 
-float3 TerrainLinearColor( float3 color ) {
-    return select( color <= .04045, color / 12.92, pow( ( color + .055 ) / 1.055, 2.4 ) );
-}
+// Layer textures come from the terrain heap; implicit derivatives choose mip levels.
+struct TerrainFragmentSampler : ITerrainTextureSampler {
+    uint mSampler;
 
-// Blend samples projected along the three dominant axes. Normal-derived weights reduce UV
-// stretching on steep terrain faces.
-float4 TerrainTriplanar( uint index, float3 world, float3 normal, float2 scale, SamplerState sourceSampler ) {
-    float3 weights = pow( abs( normal ), 4 );
-    weights /= max( dot( weights, 1 ), 1e-5 );
-    // Implicit derivatives choose mip levels; steep slopes use side projections.
-    Texture2D<float4> source = terrainTextures[NonUniformResourceIndex( index )];
-    return source.Sample( sourceSampler, world.zy * scale ) * weights.x +
-           source.Sample( sourceSampler, world.xz * scale ) * weights.y +
-           source.Sample( sourceSampler, world.xy * scale ) * weights.z;
-}
+    float4 Sample( uint texture, float2 coordinates, float2 dx, float2 dy ) {
+        return terrainTextures[NonUniformResourceIndex( texture )].Sample( terrainSamplers[mSampler], coordinates );
+    }
+};
 
-// Weight/height blending follows the landscape material model, without relying
-// on an editor-specific material graph or projecting UVs down steep slopes.
-// https://dev.epicgames.com/documentation/unreal-engine/landscape-materials-in-unreal-engine
 [shader( "fragment" )]
 float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : TEXCOORD2, float3 normal : TEXCOORD3, float2 uv : TEXCOORD4, float4 position : SV_Position ) : SV_Target0 {
     bool waterRefraction = ( parameters.mDebugFlags & kTerrainWaterRefractionPass ) != 0;
@@ -58,55 +49,11 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
     float3 n = normalize( normal );
     float3 v = normalize( camera.mViewPosition.xyz - world );
     SamplerState layerSampler = terrainSamplers[surface.mControls.x];
-    float4 weights = TerrainWeights( surface, uv, height, n.y );
-
-    // First gather per-layer albedo and height detail using each layer mapping. The following
-    // weight normalization determines which authored terrain materials contribute to this
-    // pixel.
-    float4 colors[kTerrainMaterialLayerCount];
-    float4 detailHeights = .5;
-    for ( uint layer = 0; layer < kTerrainMaterialLayerCount; ++layer ) {
-        TerrainLayerData material = surface.mLayers[layer];
-        colors[layer] = float4( material.mTintRoughness.rgb, 1 );
-        if ( material.mTextures.x != 0xffffffffu ) {
-            float3 sampled = TerrainTriplanar( material.mTextures.x, world, n, material.mUVNormalSlope.xy, layerSampler ).rgb;
-            colors[layer].rgb *= ( material.mTextures.w & 1u ) != 0 ? TerrainLinearColor( sampled ) : sampled;
-        }
-        if ( material.mTextures.z != 0xffffffffu ) {
-            detailHeights[layer] = TerrainTriplanar( material.mTextures.z, world, n, material.mUVNormalSlope.xy, layerSampler ).r;
-        }
-    }
-    if ( surface.mOptions.z > .5 ) {
-        float4 scored = select( weights > 1e-6, weights + detailHeights, -1e4 );
-        float maximum = max( max( scored.x, scored.y ), max( scored.z, scored.w ) );
-        float4 blended = max( scored - maximum + max( surface.mOptions.y, .001 ), 0 ) * weights;
-        weights = blended / max( dot( blended, 1 ), 1e-6 );
-    }
-    float3 albedo = 0;
-    float roughness = 0;
-    float3 perturbation = 0;
-    for ( uint layer = 0; layer < kTerrainMaterialLayerCount; ++layer ) {
-        TerrainLayerData material = surface.mLayers[layer];
-        albedo += colors[layer].rgb * weights[layer];
-        roughness += material.mTintRoughness.w * weights[layer];
-        if ( material.mTextures.y != 0xffffffffu ) {
-            Texture2D<float4> source = terrainTextures[NonUniformResourceIndex( material.mTextures.y )];
-            float2 scale = material.mUVNormalSlope.xy;
-            float2 nx = source.Sample( layerSampler, world.zy * scale ).xy * 2 - 1;
-            float2 ny = source.Sample( layerSampler, world.xz * scale ).xy * 2 - 1;
-            float2 nz = source.Sample( layerSampler, world.xy * scale ).xy * 2 - 1;
-            float3 projections = pow( abs( n ), 4 );
-            projections /= max( dot( projections, 1 ), 1e-5 );
-            // Rotate each projection's tangent axes into world space before
-            // combining detail; flat normal maps retain the geometric slope.
-            float3 detail = float3( 0, nx.y, nx.x ) * projections.x +
-                            float3( ny.x, 0, ny.y ) * projections.y + float3( nz.x, nz.y, 0 ) * projections.z;
-            detail -= n * dot( n, detail );
-            perturbation += detail * material.mUVNormalSlope.z * weights[layer];
-        }
-    }
-    albedo = ApplyColorGradient( float4( albedo, 1.0 ), surface.mElevationGradient, world.y ).rgb;
-    n = normalize( n + perturbation );
+    TerrainFragmentSampler layerTextures = { surface.mControls.x };
+    TerrainLayerShading layers = EvaluateTerrainLayers( layerTextures, surface, world, float3( 0 ), float3( 0 ), n, uv, height );
+    float3 albedo = layers.mAlbedo;
+    float roughness = layers.mRoughness;
+    n = layers.mNormal;
     MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, world, normalize( normal ), float4( albedo, 1 ) );
     graphInput.mUvDx = ddx( uv );
     graphInput.mUvDy = ddy( uv );

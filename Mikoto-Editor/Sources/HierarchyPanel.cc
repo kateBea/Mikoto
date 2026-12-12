@@ -1547,8 +1547,6 @@ namespace mikoto::editor {
 
         if ( imgui::BeginWindow( imgui::widget::LocalizedLabel( "hierarchy_script_editor_hierarchyscripteditor", "Script editor###HierarchyScriptEditor" ).c_str(), &mScriptEditorOpen,
                  ImGuiWindowFlags_MenuBar ) ) {
-            imgui::ImGuiScopedTextFont codeFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Google_Sans_Code/static/GoogleSansCode-Light.ttf" ) };
-
             if ( ImGui::BeginMenuBar() ) {
                 if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_edit", "Edit" ).c_str(), !!mScriptFile ) ) {
                     if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_copy", "Copy" ).c_str(), "Ctrl+C", false, mScriptEditor.HasSelection() ) ) {

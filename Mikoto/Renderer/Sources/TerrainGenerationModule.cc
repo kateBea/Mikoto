@@ -189,6 +189,10 @@ namespace mikoto::renderer {
         return mTerrains;
     }
 
+    auto TerrainGenerationModule::GetGeometryRevision() const -> core::u64 {
+        return mGeometryRevision;
+    }
+
     auto TerrainGenerationModule::SetCamera( const scene::Camera *camera ) -> void {
         mCamera = camera;
     }
@@ -801,6 +805,7 @@ namespace mikoto::renderer {
         }
 
         mGeometryDirty = false;
+        ++mGeometryRevision;
     }
 
     auto TerrainGenerationModule::UploadSurfaces( TransferContext &ctx, core::Blackboard &b, bool hdr ) -> void {

@@ -19,6 +19,7 @@
 
 #include <glm/common.hpp>
 
+#include <ImGui/ImGuiService.hh>
 #include <ImGui/TextEditor.hh>
 
 namespace mikoto::imgui {
@@ -200,6 +201,8 @@ namespace mikoto::imgui {
         // Suppress that decoration locally without disabling keyboard navigation
         // or changing the caller's optional child border.
         ImGui::PushStyleColor( ImGuiCol_NavCursor, ImVec4{} );
+        // Every code view in the editor shares the code face.
+        ImGuiScopedTextFont codeFont{ ImGuiService::Get()->PushCodeFont() };
         mEditor.Render( title, size, showBorder ? ImGuiChildFlags_Borders : ImGuiChildFlags_None );
         ImGui::PopStyleColor();
     }

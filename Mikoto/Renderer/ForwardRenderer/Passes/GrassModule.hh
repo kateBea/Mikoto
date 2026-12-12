@@ -69,10 +69,9 @@ namespace mikoto::renderer {
         auto RegisterGrassShadows( FrameGraph &graph ) -> void;
         auto RegisterGrass( FrameGraph &graph ) -> void;
 
-    private:
-        auto UploadGrass( TransferContext &context, core::Blackboard &blackboard ) -> void;
-
+        // One terrain's grass; its index is its GrassDescription and its run of draw arguments.
         struct GrassDraw {
+            entt::entity mTerrain{ entt::null };
             core::u32 mCandidateCount{};
             core::u32 mFirstBlade{};
             core::u32 mCapacity{};
@@ -81,6 +80,12 @@ namespace mikoto::renderer {
             bool mContactShadows{};
             core::u32 mProxyVertices{};
         };
+
+        /** Grass this view generated last, filled once per frame by the grass upload. */
+        MKT_NODISCARD auto GetDraws() const -> const eastl::vector<GrassDraw> &;
+
+    private:
+        auto UploadGrass( TransferContext &context, core::Blackboard &blackboard ) -> void;
 
         struct GrassMeshVertex {
             core::float4 mPosition{};

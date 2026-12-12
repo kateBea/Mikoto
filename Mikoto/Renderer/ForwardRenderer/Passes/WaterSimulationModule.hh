@@ -96,7 +96,14 @@ namespace mikoto::renderer {
 
         ~WaterSimulationModule();
 
+        /** Registers the simulation, then the raster surface ( RegisterSimulation + RegisterRender ). */
         auto RegisterWaterSimulation( FrameGraph &graph, bool hdr = false ) -> void;
+        /** Planes, waves, FFT, coast and interactors: the world's water, independent of this view's colour. */
+        auto RegisterSimulation( FrameGraph &graph ) -> void;
+        /** The raster water surface and underwater medium over this view; after RegisterSimulation. */
+        auto RegisterRender( FrameGraph &graph, bool hdr ) -> void;
+        /** Keeps this frame's coast field for the next one; after every reader of the history. */
+        auto RegisterCoastHistory( FrameGraph &graph ) -> void;
         /** Sizes shared FFT storage without recording GPU commands. */
         auto PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
         /** Publishes results only after the view graph was successfully submitted. */
@@ -130,7 +137,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent &simulation ) const
             -> scene::WaterSimulationComponent::FftSettings;
 
-    private:
+    public:
+        // One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces.
         struct Plane {
             entt::entity mEntity{ entt::null };
             core::RevisionTracked::Revision mRevision{};
@@ -150,6 +158,9 @@ namespace mikoto::renderer {
             core::f64 mOceanTime{};
             core::f64 mPendingOceanTime{};
         };
+
+        /** Planes this view simulated last, filtered once per frame by WaterSimulation_Prepare. */
+        MKT_NODISCARD auto GetPlanes() const -> const eastl::vector<Plane> &;
 
     private:
         BufferUploadBatch mUploads{};

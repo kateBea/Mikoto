@@ -93,7 +93,7 @@ bool IsDlssClearGlass( Surface surface ) {
 }
 
 bool GetDlssGlassGuide( DlssRayData data, Surface primary, float3 cameraDirection,
-    inout uint random, out DlssGlassGuide guide ) {
+    inout PathSampler random, out DlssGlassGuide guide ) {
     guide = ( DlssGlassGuide )0;
     if ( data.mGuideOptions.x == 0 || !IsDlssClearGlass( primary ) ) {
         return false;
@@ -103,7 +103,7 @@ bool GetDlssGlassGuide( DlssRayData data, Surface primary, float3 cameraDirectio
     float3 direction = cameraDirection;
     float pathLength = 0;
     float3 transmittance = 1;
-    MediumStack media = ( MediumStack )0;
+    MediumStack media = LoadCameraMedia();
     uint scatteringDepth = 0;
 
     for ( uint layer = 0; layer < kDlssMaxGlassLayers; ++layer ) {
@@ -124,7 +124,8 @@ bool GetDlssGlassGuide( DlssRayData data, Surface primary, float3 cameraDirectio
             float relativeIOR = surface.mIOR / GetMediumState( media, outsideDepth ).mIOR;
             float eta = surface.mIsFrontFace ? relativeIOR : 1.0 / relativeIOR;
             float3 transmitted;
-            if ( RefractSnell( -direction, surface.mNormal, eta, transmitted ) ) {
+            float etap;
+            if ( Refract( -direction, surface.mNormal, eta, etap, transmitted ) ) {
                 direction = transmitted;
                 if ( !CrossMediumBoundary( media, surface ) ) {
                     return false;
@@ -177,7 +178,8 @@ void RenderDlssInputs( uint2 pixel ) {
 
     // A stable primary ray supplies the geometric guides. Alpha coverage uses
     // a fixed threshold, avoiding stochastic guide changes from frame to frame.
-    uint guideSeed = pixel.x + pixel.y * data.mWidth;
+    // Guides must not flicker: each pixel draws them from the first sample of its own stream.
+    PathSampler guideSeed = StartPathSampler( pixel, 0, kDlssGuideSeedSalt );
     Surface surface;
     Hit hit;
     bool hasPrimarySurface = IntersectSurface( origin, direction, RAY_MAX_DISTANCE, guideSeed, surface, hit, false, false, true );
@@ -213,12 +215,14 @@ void RenderDlssInputs( uint2 pixel ) {
             diffuse *= scale;
             specular = saturate( specular * scale + surface.mSheenColor * energy );
         }
+        // The clear coat layered over the base, as MaterialBSDF has it.
+        ApplyCoatToGuides( surface, dot( surface.mNormal, -direction ), diffuse, specular );
         normalRoughness = float4( surface.mNormal, surface.mRoughness );
         float3 position = surface.mPosition;
         float3 previous = GetDlssPreviousPosition( data, hit );
         DlssGlassGuide glass;
         if ( GetDlssGlassGuide( data, surface, direction, guideSeed, glass ) ) {
-            float fresnel = MaxComponent( GetDielectricReflection( surface, dot( surface.mNormal, -direction ), surface.mIsFrontFace ? surface.mIOR : 1.0 / surface.mIOR ) );
+            float fresnel = MaxComponent( GetSurfaceReflectance( surface, RgbWavelengths() ).R( dot( surface.mNormal, -direction ), surface.mIsFrontFace ? surface.mIOR : 1.0 / surface.mIOR ) );
             diffuse = lerp( glass.mSurface.mBase, surface.mBase, fresnel );
             normalRoughness = float4( glass.mSurface.mNormal, glass.mSurface.mRoughness );
             position = glass.mPosition;
@@ -239,10 +243,11 @@ void RenderDlssInputs( uint2 pixel ) {
     uint samples = max( Parameters.mFrame.y, 1u );
     float3 color = 0;
     for ( uint sample = 0; sample < samples; ++sample ) {
-        uint random = GetPixelSampleSeed( pixel, sample );
+        PathSampler random = StartPathSampler( pixel, GetFrameSampleBase() + sample );
+        SampledWavelengths lambda = StartWavelengths( random );
         float2 offset = kPixelCenter + data.mJitter.xy;
         if ( samples > 1 ) {
-            offset += SamplePCG2D( random ) - .5;
+            offset += random.Get2D() - .5;
         }
         float3 cameraOrigin;
         float3 cameraDirection;
@@ -250,9 +255,10 @@ void RenderDlssInputs( uint2 pixel ) {
         float4 lensRight = GetViewEffects().mLensRight;
         if ( lensRight.w > 0 ) {
             ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz,
-                SamplePCG2D( random ), cameraOrigin, cameraDirection );
+                random.Get2D(), cameraOrigin, cameraDirection );
         }
-        color += TracePath( cameraOrigin, cameraDirection, random, Parameters.mFrame.z, true, ( PreviousVertex )0 );
+        // RR receives RGB radiance: the film converts each sample's spectrum.
+        color += lambda.ToRgb( TracePath( cameraOrigin, cameraDirection, random, Parameters.mFrame.z, true, ( PreviousVertex )0, lambda ) );
     }
     RayImages[data.mImages0.x][pixel] = float4( color / float( samples ), 1 );
     RayImages[data.mImages0.y][pixel] = float4( diffuse, 1 );
@@ -261,6 +267,9 @@ void RenderDlssInputs( uint2 pixel ) {
     RayImages[data.mImages1.x][pixel] = float4( depth, 0, 0, 0 );
     RayImages[data.mImages1.y][pixel] = float4( motion, 0, 0 );
 }
+
+// Salt of the fixed per-pixel stream the reconstruction guides are traced with.
+static const uint kDlssGuideSeedSalt = 0x27d4eb2fu;
 
 [shader( "raygeneration" )]
 void main() {

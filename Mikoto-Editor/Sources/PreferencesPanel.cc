@@ -62,12 +62,13 @@ namespace mikoto::editor {
         bool EditorState::ToolbarSettings::*mVisible{};
     };
 
-    static constexpr std::array<ToolbarButtonPreference, 9> kToolbarButtonPreferences{ { { "save", "editor_layer_save", &EditorState::ToolbarSettings::mSave },
+    static constexpr std::array<ToolbarButtonPreference, 10> kToolbarButtonPreferences{ { { "save", "editor_layer_save", &EditorState::ToolbarSettings::mSave },
         { "open", "editor_layer_open", &EditorState::ToolbarSettings::mOpen },
         { "game", "editor_layer_game", &EditorState::ToolbarSettings::mGame },
         { "renderer", "editor_layer_renderer", &EditorState::ToolbarSettings::mRenderer },
         { "stats", "editor_layer_stats", &EditorState::ToolbarSettings::mStats },
         { "preferences", "editor_layer_preferences", &EditorState::ToolbarSettings::mPreferences },
+        { "assistant", "editor_layer_assistant", &EditorState::ToolbarSettings::mAssistant },
         { "play", "viewport_play", &EditorState::ToolbarSettings::mPlay },
         { "simulate", "viewport_simulate", &EditorState::ToolbarSettings::mSimulate },
         { "stop", "viewport_stop", &EditorState::ToolbarSettings::mStop } } };

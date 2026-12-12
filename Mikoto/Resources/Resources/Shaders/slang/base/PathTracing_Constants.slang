@@ -48,11 +48,12 @@ static const uint MATERIAL_CONDUCTOR = 7u;
 static const uint MATERIAL_UNLIT = 8u;
 static const uint MATERIAL_MEDIUM = 0xfffffffeu; // An interaction inside a volume, not a material model.
 
-// Matches RayTracingModule::Settings::kMaxPathSamplesPerFrame.
-static const uint SAMPLE_STREAMS_PER_FRAME = 1024u;
+// ZSobol sequence length per pixel ( a power of two, the default accumulation cap ): samples past
+// it continue in a newly scrambled block.
+static const uint kPathSequenceLog2 = 12;
+static const uint kPathSequenceLength = 1u << kPathSequenceLog2;
 
-// Hash strides and salts keep pixel, camera-sample and AO streams independent.
-static const uint SAMPLE_SEED_STRIDE = 0x9e3779b9u;
+// Salt that keeps the ambient-occlusion stream independent of the transport stream.
 static const uint OCCLUSION_SEED_SALT = 0x85ebca6bu;
 
 // Fixed path-local medium capacity and traversal/roulette thresholds preserve the existing budget.

@@ -22,12 +22,13 @@
 void main( inout Hit payload, BuiltInTriangleIntersectionAttributes attributes ) {
     payload.mDistance = RayTCurrent();
 
-    // Each BLAS has local primitive ids; the TLAS InstanceID is the instance's first
-    // global triangle, and its record selects the shape's index range.
+    // Each BLAS has local primitive ids; the instance's record holds its first global triangle
+    // ( 32 bits: the TLAS InstanceID's 24 overflowed past 16.7M triangles and sent hits to the
+    // wrong vertices ) and selects the shape's index range.
     uint instance = InstanceIndex();
-    uint triangle = InstanceID() + PrimitiveIndex();
-    float2 barycentrics = attributes.barycentrics;
     InstanceRecord record = LoadInstanceRecord( instance );
+    uint triangle = record.mTriangleOffset + PrimitiveIndex();
+    float2 barycentrics = attributes.barycentrics;
     uint3 indices = LoadInstanceTriangle( record, triangle );
 
     float3 a = LoadInstancePosition( record, indices.x );

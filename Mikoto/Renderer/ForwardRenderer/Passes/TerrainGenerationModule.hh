@@ -81,6 +81,8 @@ namespace mikoto::renderer {
 
         /** Landscapes this view draws, filtered once per frame by the terrain upload task. */
         MKT_NODISCARD auto GetTerrains() const -> const eastl::vector<Terrain> &;
+        /** @brief Counts grid generations: it changes whenever TerrainGenerationInfo::mVertices is rewritten. */
+        MKT_NODISCARD auto GetGeometryRevision() const -> core::u64;
 
         /** Bytes per landscape in Terrain_Surfaces (TerrainSurfaceData). */
         MKT_NODISCARD static auto GetSurfaceRecordSize() -> core::usize;
@@ -149,6 +151,7 @@ namespace mikoto::renderer {
         bool mNoiseReadbackComplete{};
         bool mColorsDirty{ true };
         bool mGeometryDirty{ true };
+        core::u64 mGeometryRevision{};
         bool mBoundsDirty{ true };
         bool mNodeBoundsDirty{ true };
         core::u32 mNodeBoundsCount{};

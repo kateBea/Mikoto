@@ -199,6 +199,7 @@ namespace mikoto::editor {
         SoftBodyDrag mSoftBodyDrag{};
 
         imgui::GizmoType mGizmoType{ imgui::GizmoType::eTranslation };
+        bool mUniversalRotating{};// The universal gizmo's held handle is its rotation ring.
         imgui::GizmoMode mGizmoMode{ imgui::GizmoMode::eLocal };
         bool mDraggingGizmo{};
         core::float3 mGizmoDragCenter{};

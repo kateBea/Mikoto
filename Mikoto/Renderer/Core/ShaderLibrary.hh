@@ -82,6 +82,9 @@ namespace mikoto::renderer {
         /** The device modules are created on. Compile() works before one is set. */
         auto SetDevice( rhi::IGpuDevice *device ) -> void;
 
+        /** Whether ray generation is compiled with shader execution reordering ( device support ). */
+        MKT_NODISCARD auto UsesExecutionReordering() const -> bool;
+
         /** Compiles one entry point to native code without caching it. For code needed
          * before the device exists, e.g. a context's presentation shaders.
          */

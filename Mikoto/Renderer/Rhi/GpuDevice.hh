@@ -72,11 +72,49 @@ namespace mikoto::renderer::rhi {
      */
     class IGpuDevice {
     public:
-        // CPU preparation only; the command list records initialization separately.
+        /**
+         * Creates and prepares a denoiser feature for one view on this device.
+         *
+         * Performs CPU-side SDK preparation and may allocate weights, scratch storage
+         * and temporal history. Creation submits no GPU work. Record the prepared
+         * setup with ICommandList::InitializeDenoiser() before recording evaluations.
+         * IsReady() reports successful preparation, not completion of GPU setup.
+         *
+         * @param description Feature type, quality, preset and input/output dimensions.
+         * @returns An owning, reference-counted handle. An unsupported or disabled
+         *          implementation returns a valid object with IsReady() == false;
+         *          GetError() describes the preparation failure when available.
+         * @pre The device is initialized and the description has valid dimensions
+         *      for the selected feature. The device must outlive the returned object.
+         * @note Call from a background preparation worker. SDK preparation can be
+         *       expensive and can wait for asynchronous device capability discovery.
+         * @note Features with temporal history belong to one view. Retain the feature
+         *       until all GPU recordings using it have completed.
+         * @see ICommandList::InitializeDenoiser(), ICommandList::DispatchDenoiser()
+         */
         MKT_NODISCARD virtual auto CreateDenoiser( const DenoiserDescription &description ) -> DenoiserHandle;
 
-        // Nonblocking: a preparing result retains the current graph until sizing
-        // is available. Native size remains the fallback for unsupported devices.
+        /**
+         * Queries recommended input dimensions for the requested output dimensions.
+         *
+         * Does not create a denoiser or wait for SDK preparation or feature creation.
+         * The caller uses the result to size inputs before creating the feature.
+         *
+         * @param description Requested feature and output dimensions. The current
+         *        Vulkan DLSS query uses mType and mOutputSize; it does not select a
+         *        quality mode from mQuality or change the supplied description.
+         * @returns Optimal, minimum and maximum input dimensions, together with a
+         *          sizing-query status. eAvailable makes the recommendations usable.
+         *          ePreparing means discovery or SDK access is pending; retry later
+         *          and keep the current input dimensions until a result is available.
+         *          eUnavailable supplies mOutputSize for all three dimensions as a
+         *          native-resolution fallback. This status alone does not determine
+         *          whether CreateDenoiser() supports that feature.
+         * @pre The device is initialized and mOutputSize contains nonzero dimensions.
+         * @note Currently only Vulkan DLSS Ray Reconstruction provides recommendations.
+         *       Other feature/backend combinations return the native-size fallback.
+         * @see CreateDenoiser(), DenoiserInputSizes
+         */
         MKT_NODISCARD virtual auto GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes;
 
         /**
@@ -154,8 +192,7 @@ namespace mikoto::renderer::rhi {
          * @param offset Byte offset aligned to the texture's GpuMemoryRequirements.
          * @returns The created texture.
          */
-        MKT_NODISCARD virtual auto CreatePlacedTexture( const TextureCreateDescription& description,
-            GpuMemoryBlockHandle block, core::usize offset ) -> TextureHandle;
+        MKT_NODISCARD virtual auto CreatePlacedTexture( const TextureCreateDescription& description, GpuMemoryBlockHandle block, core::usize offset ) -> TextureHandle;
 
 
         /**
@@ -329,9 +366,7 @@ namespace mikoto::renderer::rhi {
          * @param destination Tightly packed output rows in the texture format, top row first.
          * @returns True on success; false for unsupported or invalid reads.
          */
-        MKT_NODISCARD virtual auto ReadTextureRegion(
-            const ITexture* texture, const Rect& region,
-            eastl::span<core::u8> destination ) -> bool = 0;
+        MKT_NODISCARD virtual auto ReadTextureRegion( const ITexture* texture, const Rect& region, eastl::span<core::u8> destination ) -> bool = 0;
 
 
         /**

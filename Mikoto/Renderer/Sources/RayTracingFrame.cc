@@ -96,6 +96,7 @@ namespace mikoto::renderer {
 
         if ( context.EnsureBufferCapacity( mDeformedBuffer, deformedBytes ) ) {
             mSharedRay->mDeformedValid = false;
+            mSharedRay->mSurfacesValid = false;
         }
     }
 
@@ -329,7 +330,7 @@ namespace mikoto::renderer {
         mFrameConstants.mOcclusion = glm::uvec4{ IsOcclusionActive(),
             mConfiguration.mAoSamplesPerFrame, mAccumulatedOcclusionSamples, mConfiguration.mUseCosineWeightedAoSampling };
         mFrameConstants.mOcclusionMaxDistance = mConfiguration.mAoMaxDistance > 0.0f ? mConfiguration.mAoMaxDistance : 1e30f;
-        mFrameConstants.mLightDistribution = mSharedRay->mPackedScene.mLightDistribution;
+        mFrameConstants.mLightTree = mSharedRay->mPackedScene.mLightTree;
         mFrameConstants.mMaterialSampler = context.GetSampler( mMaterialSampler );
         mFrameConstants.mAtmosphereSampler = context.GetSampler( mAtmosphereSampler );
         mFrameConstants.mSceneIndex = context.GetSRV( mSceneAccelerationStructure );
@@ -348,6 +349,8 @@ namespace mikoto::renderer {
             mTracePassUsesPathTracing ? mConfiguration.mPathMaxBounces : mConfiguration.mRayGiMaxBounces,
             mTracePassUsesPathTracing ? 1u : 0u
         };
+        // Spectral transport is a path-tracing mode; hybrid lighting stays RGB.
+        mFrameConstants.mSpectral = mTracePassUsesPathTracing && mConfiguration.mSpectralRenderingEnabled ? 1u : 0u;
         mFrameConstants.mOptions = glm::uvec4{ mDenoiserDataBuffer.mHandle && mDenoiserSettings.mEnabled ? 0u : mAccumulatedRadianceSamples, mConfiguration.mShadowsEnabled ? mConfiguration.mShadowSamplesPerFrame : 0u,
             ( mConfiguration.mReflectionsEnabled ? kHybridReflectionsOption : 0u ) |
                 ( mConfiguration.mGlobalIlluminationEnabled ? kHybridGiOption : 0u ) |
@@ -384,6 +387,7 @@ namespace mikoto::renderer {
         Hash( viewHash, inverse );
         Hash( viewHash, mConfiguration.mPathMaxBounces );
         Hash( viewHash, mConfiguration.mPathTracingEnabled );
+        Hash( viewHash, mConfiguration.mSpectralRenderingEnabled );
         Hash( viewHash, mConfiguration.mShadowsEnabled );
         Hash( viewHash, mConfiguration.mReflectionsEnabled );
         Hash( viewHash, mConfiguration.mGlobalIlluminationEnabled );

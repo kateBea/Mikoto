@@ -171,6 +171,8 @@ namespace mikoto::editor {
             bool mCameraLightVolumesSelectedOnly{ true };
             bool mShowGizmos{ true };
             bool mShowGizmosInPlayMode{ true };
+            // Offers the universal gizmo ( move, rotate and scale handles at once ) in the toolbar and on Ctrl+4.
+            bool mAllowUniversalGizmo{ true };
             bool mShowGrid{ true };
             bool mShowBounds{};
             renderer::WindDebugView mWindDebugView{ renderer::WindDebugView::eDisabled };
@@ -189,6 +191,7 @@ namespace mikoto::editor {
             bool mRenderer{ true };
             bool mStats{ true };
             bool mPreferences{ true };
+            bool mAssistant{ true };
             bool mPlay{ true };
             bool mSimulate{ true };
             bool mStop{ true };

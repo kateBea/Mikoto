@@ -312,6 +312,13 @@ namespace mikoto::renderer {
     }
 
     auto WaterSimulationModule::RegisterWaterSimulation( FrameGraph &graph, bool hdr ) -> void {
+        RegisterSimulation( graph );
+        RegisterRender( graph, hdr );
+    }
+
+    // Planes, waves, FFT cascades, coast and interactors: everything that depends on the world,
+    // not on this view's colour. Path tracing registers it before tracing, which reads the surfaces.
+    auto WaterSimulationModule::RegisterSimulation( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
 
         mPlanes.clear();
@@ -380,6 +387,85 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
+        {
+            const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
+            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+
+            auto task{ FGTask::Transfer( "WaterSimulation_Prepare" ) };
+
+            // Preparation captures device addresses after terrain growth has
+            // finished; the graph must order these CPU recording callbacks too.
+            task.CopySource( terrain.mVertices )
+                .CopySource( terrain.mSamplingRecords );
+
+            for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory, info.mCoastScratch, info.mInteractors } ) {
+                task.CopyDestination( handle );
+            }
+
+            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                mUploads.Clear();
+                FilterWaterSimulators( ctx, b );
+            } ) );
+        }
+
+        {
+            const auto &waterData{ graph.GetData<WaterSimulationModuleInfo>() };
+
+            graph.AddTask( FGTask::Transfer( "WaterSimulation_Filter" )
+                .CopyDestination( waterData.mVertices )
+                .CopyDestination( waterData.mIndices )
+                .CopyDestination( waterData.mWaves )
+                .CopyDestination( waterData.mSurfaces )
+                .CopyDestination( waterData.mInteractors )
+                .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
+                    mUploads.Submit( ctx );
+                } ) );
+        }
+
+        graph.SetFrameResourceSetup( "WaterSimulation_Prepare",
+            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
+                mFftRecorded = false;
+                mFftHistoryValid = mShared->mHasCompletedFft && mShared->mCompletedPatches.size() == mFftPatches.size();
+                mSimulateFft = mShared->IsFftUpdateRequired( mFftPatches );
+                builder.UseResource( b.Get<WaterSimulationModuleInfo>().mFftInitialSpectrum,
+                    FGPipelineStage::eCopy, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
+            } );
+        graph.SetFrameResourceSetup( "WaterSimulation_Filter",
+            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
+                builder.UseResource( b.Get<WaterSimulationModuleInfo>().mFftInitialSpectrum,
+                    FGPipelineStage::eCopy, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
+            } );
+        graph.AddTask( FGTask::Transfer( "WaterSimulation_FftHistory" )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                if ( mSimulateFft && mFftHistoryValid ) {
+                    const auto &info{ b.Get<WaterSimulationModuleInfo>() };
+                    ctx.CopyBuffer( info.mFftDisplacement, info.mFftPrevious );
+                }
+            } ) );
+        graph.SetFrameResourceSetup( "WaterSimulation_FftHistory",
+            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
+                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
+                builder.UseResource( info.mFftDisplacement, FGPipelineStage::eCopy, FGResourceAccess::eRead );
+                builder.UseResource( info.mFftPrevious, FGPipelineStage::eCopy,
+                    mSimulateFft && mFftHistoryValid ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
+            } );
+
+        // Wicked Engine separates spectrum evolution, inverse FFT, displacement and gradients.
+        // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiOcean.cpp
+        RegisterFftSpectrumPass( graph );
+        RegisterFftRowsPass( graph );
+        RegisterFftColumnsPass( graph );
+        RegisterFftGradientsPass( graph );
+        RegisterFftMipPasses( graph );
+        RegisterCoastPass( graph );
+    }
+
+    // The raster water surface over this view's colour: scene snapshots, the plane pass, coast
+    // history and the underwater medium. Requires RegisterSimulation earlier in the same graph.
+    auto WaterSimulationModule::RegisterRender( FrameGraph &graph, bool hdr ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto &info{ graph.GetOrCreate<WaterSimulationModuleInfo>() };
         const auto colorTarget{ hdr ? graph.GetData<GeomShadingModuleInfo>().mColorImage : graph.GetData<PresentationPassData>().mColorImage };
 
         // Immutable pre-water HDR/depth snapshots serve both screen-space reflection
@@ -422,94 +508,28 @@ namespace mikoto::renderer {
             .PushShader( "WaterPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterPlane_Frag.slang", FGStageType::ePixel ) );
 
-        {
-            const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
-            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
-
-            auto task{ FGTask::Transfer( "WaterSimulation_Prepare" ) };
-
-            // Preparation captures device addresses after terrain growth has
-            // finished; the graph must order these CPU recording callbacks too.
-            task.CopySource( terrain.mVertices )
-                .CopySource( terrain.mSamplingRecords );
-
-            for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory, info.mCoastScratch, info.mInteractors } ) {
-                task.CopyDestination( handle );
-            }
-
-            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                mUploads.Clear();
-                FilterWaterSimulators( ctx, b );
-            } ) );
-        }
-
-        {
+        // Immutable pre-water HDR/depth snapshots for screen-space reflection and refraction.
+        if ( hdr ) {
             const auto &waterData{ graph.GetData<WaterSimulationModuleInfo>() };
 
-            auto task{ FGTask::Transfer( "WaterSimulation_Filter" ) };
+            graph.AddTask( FGTask::Transfer( "WaterSimulation_Snapshot" )
+                .CopySource( colorTarget )
+                .CopySource( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                .CopyDestination( waterData.mSceneColor )
+                .CopyDestination( waterData.mSceneDepth )
+                .Executes( [this, colorTarget]( TransferContext &ctx, core::Blackboard &b ) {
+                    if ( mPlanes.empty() ) {
+                        return;
+                    }
 
-            task.CopyDestination( waterData.mVertices )
-                .CopyDestination( waterData.mIndices )
-                .CopyDestination( waterData.mWaves )
-                .CopyDestination( waterData.mSurfaces )
-                .CopyDestination( waterData.mInteractors );
-
-            if ( hdr ) {
-                task.CopySource( colorTarget )
-                    .CopySource( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                    .CopyDestination( waterData.mSceneColor )
-                    .CopyDestination( waterData.mSceneDepth );
-            }
-
-            graph.AddTask( task.Executes( [this, hdr, colorTarget]( TransferContext &ctx, core::Blackboard &b ) {
-                mUploads.Submit( ctx );
-
-                if ( hdr && !mPlanes.empty() ) {
                     const auto &info{ b.Get<WaterSimulationModuleInfo>() };
                     const auto [width, height]{ rhi::InferDimensions( mResolution ) };
                     const rhi::TextureSlice slice{ .mWidth = static_cast<core::u32>( width ), .mHeight = static_cast<core::u32>( height ) };
                     ctx.CopyTexture( colorTarget, slice, info.mSceneColor, slice );
                     ctx.CopyTexture( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, slice, info.mSceneDepth, slice );
-                }
-            } ) );
+                } ) );
         }
 
-        graph.SetFrameResourceSetup( "WaterSimulation_Prepare",
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                mFftRecorded = false;
-                mFftHistoryValid = mShared->mHasCompletedFft && mShared->mCompletedPatches.size() == mFftPatches.size();
-                mSimulateFft = mShared->IsFftUpdateRequired( mFftPatches );
-                builder.UseResource( b.Get<WaterSimulationModuleInfo>().mFftInitialSpectrum,
-                    FGPipelineStage::eCopy, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-        graph.SetFrameResourceSetup( "WaterSimulation_Filter",
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( b.Get<WaterSimulationModuleInfo>().mFftInitialSpectrum,
-                    FGPipelineStage::eCopy, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-        graph.AddTask( FGTask::Transfer( "WaterSimulation_FftHistory" )
-            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                if ( mSimulateFft && mFftHistoryValid ) {
-                    const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                    ctx.CopyBuffer( info.mFftDisplacement, info.mFftPrevious );
-                }
-            } ) );
-        graph.SetFrameResourceSetup( "WaterSimulation_FftHistory",
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                builder.UseResource( info.mFftDisplacement, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( info.mFftPrevious, FGPipelineStage::eCopy,
-                    mSimulateFft && mFftHistoryValid ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-
-        // Wicked Engine separates spectrum evolution, inverse FFT, displacement and gradients.
-        // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiOcean.cpp
-        RegisterFftSpectrumPass( graph );
-        RegisterFftRowsPass( graph );
-        RegisterFftColumnsPass( graph );
-        RegisterFftGradientsPass( graph );
-        RegisterFftMipPasses( graph );
-        RegisterCoastPass( graph );
 
         {
             const auto &waterData{ graph.GetData<WaterSimulationModuleInfo>() };
@@ -699,23 +719,28 @@ namespace mikoto::renderer {
             } );
 
         if ( hdr ) {
-            {
-                const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
-
-                graph.AddTask( FGTask::Transfer( "Pass_WaterCoastHistory" )
-                    .CopySource( info.mCoast )
-                    .CopyDestination( info.mCoastHistory )
-                    .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                        if ( mPlanes.empty() ) {
-                            return;
-                        }
-                        const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                        ctx.CopyBuffer( info.mCoast, info.mCoastHistory );
-                    } ) );
-            }
-
+            RegisterCoastHistory( graph );
             RegisterUnderwaterPass( graph );
         }
+    }
+
+    auto WaterSimulationModule::RegisterCoastHistory( FrameGraph &graph ) -> void {
+        const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
+
+        graph.AddTask( FGTask::Transfer( "Pass_WaterCoastHistory" )
+            .CopySource( info.mCoast )
+            .CopyDestination( info.mCoastHistory )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                if ( mPlanes.empty() ) {
+                    return;
+                }
+                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
+                ctx.CopyBuffer( info.mCoast, info.mCoastHistory );
+            } ) );
+    }
+
+    auto WaterSimulationModule::GetPlanes() const -> const eastl::vector<Plane> & {
+        return mPlanes;
     }
 
     auto WaterSimulationModule::IsCameraUnderwater() const -> bool {

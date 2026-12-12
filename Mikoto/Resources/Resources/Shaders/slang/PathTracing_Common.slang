@@ -45,7 +45,7 @@ struct FrameParameters {
     uint mMaterialSampler;
     uint mAtmosphereSampler;
     uint mAtmosphereTextures[3];
-    uint mLightDistribution;
+    uint mLightTree;// byte offset of the LightTreeHeader in mData; zero without bounded lights
     uint64_t mArenaAttributes;
     uint mOcclusionOutput;
     uint mOcclusionHistory;
@@ -57,6 +57,11 @@ struct FrameParameters {
     uint64_t mReconstruction;
     uint64_t mArenaIndices;
     uint64_t mDeformed;// RayTracingDeform_Comp output: float4 positions, normals, previous positions
+    uint64_t mTerrainSurfaces;// TerrainSurfaceData records ( RaySurfaceTerrain ), or zero
+    uint64_t mEnvironmentDistribution;// the sky's importance table ( pbrt/InfiniteLights.slang ), or zero
+    uint64_t mRgbToSpectrumTable;// the RGB-to-spectrum table ( pbrt/Spectrum.slang ), or zero
+    uint mSpectral;// nonzero: path tracing carries sampled wavelengths instead of RGB
+    uint mFramePadding;
 };
 
 struct PushParameters {
@@ -88,7 +93,8 @@ struct SceneRecord {
     uint mHasFaces;
     uint mInstanceOffset;
     uint mInstanceCount;
-    uint2 mPadding;
+    uint mDirectionalLightCount;// lights are packed directional first
+    uint mPadding;
 };
 
 // One TLAS instance (RayTracingModule's WorldRayTracingData::Instance). Shapes are
@@ -96,7 +102,8 @@ struct SceneRecord {
 //
 //   world position = ObjectToWorld * p,   world normal = normalize( n * WorldToObject )
 //
-// A hit's global triangle id t (the TLAS InstanceID plus PrimitiveIndex) reads its
+// A hit's global triangle id t ( the record's mTriangleOffset plus PrimitiveIndex; the TLAS
+// InstanceID has only 24 bits, too few for large scenes ) reads its
 // shape-local indices at mFirstIndex + 3 ( t - mTriangleOffset ). The shape's streams
 // sit at the given byte offsets (float3 position and normal, float4 colour, float2 UVs
 // per vertex) in the arena or in the packed shape buffers.
@@ -113,15 +120,23 @@ struct InstanceRecord {
     uint mUv0Offset;
     uint mUv1Offset;
     uint mHistoryVertex;// First previous-position slot: packed history, or the deformed buffer ( float4 index ).
-    uint mPadding0;
-    uint mPadding1;
+    uint mSurface;      // Surface instances: kind << RaySurfaceKindShift | record in the kind's buffer.
+    uint mPadding;
 };
 
-// InstanceRecord::mFlags; mirrors kRayInstanceArenaBit and kRayInstanceDeformedBit. A deformed
-// instance is also an arena instance: only its positions and normals ( byte offsets into
-// mDeformed, float4 each ) come from the deformed buffer.
+// InstanceRecord::mSurface; mirrors RaySurfaceKind and kRaySurfaceKindShift.
+static const uint RaySurfaceKindShift = 24;
+static const uint RaySurfaceRecordMask = ( 1u << RaySurfaceKindShift ) - 1u;
+static const uint RaySurfaceTerrain = 0;
+
+// InstanceRecord::mFlags; mirrors kRayInstanceArenaBit, kRayInstanceDeformedBit and
+// kRayInstanceSurfaceBit. A deformed instance takes its positions and normals ( byte offsets
+// into mDeformed, float4 each ) from the deformed buffer; an arena one reads its other streams
+// from the arena. A surface ( terrain ) is deformed without the arena: indices and UVs are
+// packed, and its colours come from the deformed buffer too.
 static const uint InstanceArenaBit = 1u << 0;
 static const uint InstanceDeformedBit = 1u << 1;
+static const uint InstanceSurfaceBit = 1u << 2;
 
 // Object-space shading vertex gathered from a shape's streams.
 struct VertexRecord {
@@ -170,6 +185,9 @@ struct MaterialRecord {
     // KHR_materials_iridescence
     float4 mIridescence;
     int4 mIridescenceTextureInfo;
+
+    // Clear coat weight and roughness ( MaterialParameters::mSurfaceShading.xy ).
+    float4 mCoat;
 };
 
 // MaterialRecord::mProperties.w: tables the hit must fetch from the stored record.
@@ -184,14 +202,14 @@ struct LightRecord {
     float4 mSpot;
 };
 
-// Emissive triangle, sorted by global triangle id. mArea is in world space.
+// Emissive triangle, sorted by global triangle id. mArea is in world space; mBitTrail is its
+// path through the light tree ( pbrt/LightSampler.slang ).
 struct EmitterRecord {
     uint mTriangle;
-    float mCDF;
     float mArea;
-    float mProbability;
     uint mInstance;
-    uint3 mPadding;
+    uint mBitTrail;
+    uint4 mPadding;
 };
 
 SceneRecord GetSceneData() {
@@ -217,6 +235,23 @@ bool IsArenaInstance( InstanceRecord instance ) {
 
 bool IsDeformedInstance( InstanceRecord instance ) {
     return ( instance.mFlags & InstanceDeformedBit ) != 0;
+}
+
+bool IsSurfaceInstance( InstanceRecord instance ) {
+    return ( instance.mFlags & InstanceSurfaceBit ) != 0;
+}
+
+uint GetSurfaceKind( InstanceRecord instance ) {
+    return instance.mSurface >> RaySurfaceKindShift;
+}
+
+uint GetSurfaceRecord( InstanceRecord instance ) {
+    return instance.mSurface & RaySurfaceRecordMask;
+}
+
+// A surface keeps a per-vertex scalar in its positions' w: the normalised height for terrain.
+float LoadSurfaceScalar( InstanceRecord instance, uint vertex ) {
+    return LoadBufferValue<float4>( Parameters.mDeformed + instance.mPositionOffset, vertex * sizeof( float4 ) ).w;
 }
 
 uint64_t GetInstanceAttributes( InstanceRecord instance ) {
@@ -254,7 +289,9 @@ VertexRecord LoadInstanceVertex( InstanceRecord instance, uint vertex ) {
     VertexRecord record;
     record.mPosition = float4( LoadInstancePosition( instance, vertex ), 0.0 );
     record.mNormal = float4( LoadInstanceNormal( instance, vertex ), 0.0 );
-    record.mColor = LoadBufferValue<float4>( attributes + instance.mColorOffset, vertex * sizeof( float4 ) );
+    record.mColor = IsSurfaceInstance( instance ) ?
+        LoadBufferValue<float4>( Parameters.mDeformed + instance.mColorOffset, vertex * sizeof( float4 ) ) :
+        LoadBufferValue<float4>( attributes + instance.mColorOffset, vertex * sizeof( float4 ) );
     record.mUV = float4( LoadBufferValue<float2>( attributes + instance.mUv0Offset, vertex * sizeof( float2 ) ),
         LoadBufferValue<float2>( attributes + instance.mUv1Offset, vertex * sizeof( float2 ) ) );
 
@@ -408,6 +445,7 @@ MaterialRecord GetRayMaterial( MaterialParameters source ) {
     material.mSpecularOptions = source.mSpecularOptions;
     material.mIridescence = source.mIridescence;
     material.mIridescenceTextureInfo = source.mIridescenceTextureInfo;
+    material.mCoat = float4( source.mSurfaceShading.xy, 0.0, 0.0 );
 
     return material;
 }

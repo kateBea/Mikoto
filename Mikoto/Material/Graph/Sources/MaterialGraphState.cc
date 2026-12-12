@@ -393,6 +393,10 @@ namespace mikoto::material::graph {
         }
 
         BumpRevision();
+
+        // A loaded material renders its graph at once ( browser thumbnails, scenes, the
+        // runtime ). A graph that does not compile keeps its diagnostics for the editor.
+        ( void )Apply();
     }
 
     auto FormatDiagnostics( const MaterialGraphState &graph ) -> eastl::string {

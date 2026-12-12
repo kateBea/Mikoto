@@ -18,6 +18,7 @@
 #pragma once
 
 #include "PathTracing_Types.slang"
+#include "../pbrt/Sampling.slang"
 
 float MaxComponent( float3 value ) {
     return max( value.x, max( value.y, value.z ) );
@@ -34,31 +35,9 @@ float MaxComponent( float3 value ) {
 // Ref: Jarzynski & Olano, "Hash Functions for GPU Rendering", JCGT 2020
 // https://www.jcgt.org/published/0009/03/02/
 // https://pbr-book.org/4ed/Sampling_and_Reconstruction/Independent_Sampler
-static const uint kPcgStateMultiplier = 747796405u;
-static const uint kPcgStateIncrement = 2891336453u;
-static const uint kPcgOutputMultiplier = 277803737u;
-static const uint kPcgDynamicShift = 28u;
-static const uint kPcgMinimumShift = 4u;
-static const uint kPcgOutputShift = 22u;
-static const uint kPcgDiscardBits = 8u;
-static const float kPcgUint24ToUnitFloat = 1.0 / 16777216.0;
+// Every random number of a path comes from a ZSobolSampler ( pbrt/Sampling.slang, PBRT v4 8.7.7 ).
+typealias PathSampler = ZSobolSampler;
 
-float SamplePCG1D( inout uint state ) {
-    state = state * kPcgStateMultiplier + kPcgStateIncrement;
-    uint word = ( ( state >> ( ( state >> kPcgDynamicShift ) + kPcgMinimumShift ) ) ^ state ) * kPcgOutputMultiplier;
-    word = ( word >> kPcgOutputShift ) ^ word;
-    return float( word >> kPcgDiscardBits ) * kPcgUint24ToUnitFloat;
-}
-
-float2 SamplePCG2D( inout uint state ) {
-    float x = SamplePCG1D( state );
-    float y = SamplePCG1D( state );
-    return float2( x, y );
-}
-
-// Orthonormal shading frame { t, b, n } with b = n x t. BSDFs are evaluated and
-// sampled in this local space, where n = +z and cos( theta ) = w.z.
-// Ref: https://pbr-book.org/4ed/Reflection_Models/BSDF_Representation
 float3 Tangent( float3 normal ) {
     return normalize( cross( abs( normal.z ) < kShadingFramePoleCosine ? float3( 0, 0, 1 ) : float3( 0, 1, 0 ), normal ) );
 }
@@ -82,6 +61,3 @@ float3 Hemisphere( float3 normal, float cosine, float phi ) {
 
 // Shared VolumeTracking_Helpers expects this callback name in raster and RT
 // consumers. Keep the adapter here; the path tracer's sampler is named for PCG.
-float Random( inout uint state ) {
-    return SamplePCG1D( state );
-}

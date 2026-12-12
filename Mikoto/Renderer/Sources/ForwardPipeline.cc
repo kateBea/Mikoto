@@ -350,6 +350,17 @@ namespace mikoto::renderer {
         state.mWaterSimulation.RegisterWaterSimulation( context.mGraph, true );
     }
 
+    // Path tracing traces the water surface, so its simulation runs before the trace.
+    static auto RegisterWaterSimulation( PipelineContext &context ) -> void {
+        context.mState.mWaterSimulation.RegisterSimulation( context.mGraph );
+    }
+
+    // Path tracing traces the water ( RaySurfaceKind::eWater ) instead of drawing the raster
+    // plane over it: only the simulation's own history remains to keep.
+    static auto RegisterWaterHistory( PipelineContext &context ) -> void {
+        context.mState.mWaterSimulation.RegisterCoastHistory( context.mGraph );
+    }
+
     // Without MSAA, glass composites over opaque geometry and world text before tone mapping.
     static auto RegisterTransparency( PipelineContext &context ) -> void {
         if ( context.mKey.mMultisampling == rhi::Multisampling::eMsaaX1 ) {
@@ -380,8 +391,9 @@ namespace mikoto::renderer {
     }
 
     // Shared surface passes draw into a disposable HDR composite, never into the progressive
-    // reference or the denoiser history: bloom and exposure see grass, text and particles,
-    // while temporal filtering sees only traced light.
+    // reference or the denoiser history: bloom and exposure see text and particles, while
+    // temporal filtering sees only traced light. Terrain, water and near grass are traced
+    // ( RaySurfaceKind ), so no raster terrain, water or grass is composited.
     static auto RegisterPathComposite( PipelineContext &context ) -> void {
         context.mState.mPathTracing->RegisterSceneComposite( context.mGraph,
             context.mState.mDenoiserModule.GetOutput(), context.mKey.mResolution );
@@ -557,12 +569,12 @@ namespace mikoto::renderer {
         RegisterShadows,
         RegisterCloudLighting,
         RegisterParticleSimulation,
+        RegisterWaterSimulation,
         RegisterPathTracing,
         RegisterPathComposite,
-        RegisterTerrainColor,
         RegisterPathTracedContours,
         RegisterWorldText,
-        RegisterWater,
+        RegisterWaterHistory,
         RegisterParticleRender,
         RegisterWireframe,
         RegisterPathTracedHdrEffects,

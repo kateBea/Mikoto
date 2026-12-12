@@ -16,10 +16,20 @@
 
 #include "base/Thumbnail_Helpers.slang"
 
+// PreviewDraw::mFlags.x is the material's AlphaMode.
+static const float kAlphaModeMask = 1.0;
+static const float kAlphaModeBlend = 2.0;
+
+// Interleaved gradient noise ( Jimenez, "Next Generation Post Processing in Call of Duty:
+// Advanced Warfare", SIGGRAPH 2014 ): a per-pixel threshold in [0, 1).
+float InterleavedGradientNoise( float2 pixel ) {
+    return frac( 52.9829189 * frac( dot( pixel, float2( 0.06711056, 0.00583715 ) ) ) );
+}
+
 [shader( "fragment" )]
 void main( PreviewVertex input ) {
     PreviewDraw draw = ( ( BufferReference<PreviewDraw> )preview.mDraws )[preview.mDrawIndex];
-    if ( draw.mFlags.x != 1.0 ) {
+    if ( draw.mFlags.x != kAlphaModeMask && draw.mFlags.x != kAlphaModeBlend ) {
         return;
     }
     float alpha = PreviewBaseColor( draw, input ).a;
@@ -30,7 +40,11 @@ void main( PreviewVertex input ) {
     if ( ( graph.mMask & GraphOpacity ) != 0 ) {
         alpha = saturate( graph.mColorOpacity.a );
     }
-    if ( alpha < draw.mFlags.y ) {
+    // Masked surfaces cut at their cutoff. Blended ones cast hashed shadows: a texel is kept
+    // with probability alpha, so filtered shadow lookups see coverage alpha ( stochastic
+    // transparency, Enderton et al. 2010 ).
+    float threshold = draw.mFlags.x == kAlphaModeBlend ? InterleavedGradientNoise( input.mPosition.xy ) : draw.mFlags.y;
+    if ( alpha < threshold ) {
         discard;
     }
 }

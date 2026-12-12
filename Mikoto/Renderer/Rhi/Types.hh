@@ -491,6 +491,9 @@ namespace mikoto::renderer::rhi {
 
         // Optional task/amplification stage; requires the MeshShaders feature too.
         static constexpr GpuFeatureSupportFlags TaskShaders{ BIT_SET(14) };
+
+        // Shader execution reordering in ray generation ( VK_EXT_ray_tracing_invocation_reorder ).
+        static constexpr GpuFeatureSupportFlags ShaderExecutionReordering{ BIT_SET(15) };
     };
 
     enum class GpuDeviceType : core::i32 {

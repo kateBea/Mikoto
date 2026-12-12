@@ -329,7 +329,6 @@ namespace mikoto::editor {
             ImGui::TextColored( { 1.0f, .4f, .35f, 1.0f }, "Node %llu: %s", diagnostic.mNode, diagnostic.mMessage.c_str() );
         }
         if ( mPreviewResult.mSuccess ) {
-            imgui::ImGuiScopedTextFont codeFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Regular.ttf" ) };
             mGeneratedCode.Draw( "##GeneratedLua", ImGui::GetContentRegionAvail() );
         }
         else {

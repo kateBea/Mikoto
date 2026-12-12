@@ -321,6 +321,7 @@ namespace mikoto::project {
         out << YAML::Key << "PathSamplesPerFrame" << YAML::Value << settings.mRayTracing.mPathSamplesPerFrame;
         out << YAML::Key << "PathMaxBounces" << YAML::Value << settings.mRayTracing.mPathMaxBounces;
         out << YAML::Key << "PathMaxSamples" << YAML::Value << settings.mRayTracing.mPathMaxSamples;
+        out << YAML::Key << "SpectralRendering" << YAML::Value << settings.mRayTracing.mSpectralRenderingEnabled;
 
         out << YAML::Key << "Denoiser" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Enabled" << YAML::Value << settings.mDenoiser.mEnabled;
@@ -443,6 +444,7 @@ namespace mikoto::project {
         // Older projects used the path-tracing depth for reflections, capped at four.
         settings.mRayTracing.mReflectionMaxBounces = node["ReflectionMaxBounces"].as<unsigned>( glm::min( settings.mRayTracing.mPathMaxBounces, 4u ) );
         settings.mRayTracing.mPathMaxSamples = node["PathMaxSamples"].as<unsigned>( settings.mRayTracing.mPathMaxSamples );
+        settings.mRayTracing.mSpectralRenderingEnabled = node["SpectralRendering"].as<bool>( settings.mRayTracing.mSpectralRenderingEnabled );
         if ( const auto denoiser{ node["Denoiser"] } ) {
             settings.mDenoiser.mEnabled = denoiser["Enabled"].as<bool>( settings.mDenoiser.mEnabled );
             settings.mDenoiser.mBackend = static_cast<renderer::DenoiserBackend>( denoiser["Backend"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mBackend ) ) );
@@ -963,7 +965,7 @@ namespace mikoto::project {
                 value.mRayTracing.mShadowSamplesPerFrame, value.mRayTracing.mReflectionMaxBounces,
                 value.mRayTracing.mRayGiSamplesPerFrame,
                 value.mRayTracing.mRayGiMaxBounces, value.mRayTracing.mPathSamplesPerFrame,
-                value.mRayTracing.mPathMaxBounces, value.mRayTracing.mPathMaxSamples,
+                value.mRayTracing.mPathMaxBounces, value.mRayTracing.mPathMaxSamples, value.mRayTracing.mSpectralRenderingEnabled,
                 value.mAmbientOcclusion, value.mDepthOfFieldQuality,
                 value.mBloom.mEnabled, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,

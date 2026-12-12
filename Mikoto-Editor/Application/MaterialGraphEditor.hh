@@ -26,6 +26,7 @@
 #include <Renderer/Rhi/Texture.hh>
 
 #include <ImGui/GraphEditor.hh>
+#include <ImGui/TextEditor.hh>
 
 namespace mikoto::editor {
     /** The material node canvas ( UE5 material editor, Blender shader nodes ): nodes from
@@ -41,6 +42,14 @@ namespace mikoto::editor {
          * @return True when the document changed.
          */
         auto DrawToolbar( material::graph::MaterialGraphState &graph ) -> bool;
+
+        /** Whether the toolbar's "Code" toggle is on; the owner then calls DrawCode beside the canvas. */
+        MKT_NODISCARD auto IsCodeVisible() const -> bool { return mShowCode; }
+
+        /** The code a compiled version of the graph runs, in the selected shading language, read only.
+         * Regenerated when the graph's revision or the language changes.
+         */
+        auto DrawCode( const material::graph::MaterialGraphState &graph ) -> void;
 
         /** Draws and edits the canvas.
          * @param surfaceLabel Title for the Principled Surface node ( the material's shading model ).
@@ -80,6 +89,14 @@ namespace mikoto::editor {
 
         // ImGui popups and tooltips cannot open inside the node canvas: its transform offsets and
         // scales them. Nodes draw a button or record the text; both open after ed::End().
+        /** The language the generated-code view shows. Only Slang has a generator yet. */
+        enum class ShadingLanguage : core::u8 {
+            eSlang,
+            eHlsl,
+            eGlsl,
+            eCount,
+        };
+
         enum class ChoiceField : core::u8 {
             eUvSet,
             eTransformFrom,
@@ -124,7 +141,12 @@ namespace mikoto::editor {
         bool mRestoreLayout{ true };
         material::graph::NodeID mRenamingNode{ material::graph::kInvalidNodeID };
 
-        eastl::string mGeneratedSlang{};
+        ShadingLanguage mShadingLanguage{ ShadingLanguage::eSlang };
+        bool mShowCode{};
+        imgui::TextEditor mCodeView{};
+        // What mCodeView holds: the graph revision and language it was generated for.
+        core::u64 mCodeRevision{};
+        ShadingLanguage mCodeLanguage{ ShadingLanguage::eCount };
     };
 }// namespace mikoto::editor
 

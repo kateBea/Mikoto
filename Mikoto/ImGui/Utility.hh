@@ -53,6 +53,7 @@ namespace mikoto::imgui {
         eRotation,
         eScale,
         eBounds,
+        eUniversal,// Translation, rotation and scale handles together.
     };
 
     enum class GizmoMode {

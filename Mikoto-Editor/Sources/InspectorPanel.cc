@@ -2929,8 +2929,6 @@ namespace mikoto::editor {
         const core::f32 height{ ImGui::GetTextLineHeightWithSpacing() * 15.0f };
 
         if ( ImGui::BeginChild( "ScriptPreviewChild", ImVec2{ 0, height }, true, ImGuiWindowFlags_HorizontalScrollbar ) ) {
-            imgui::ImGuiScopedTextFont newFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Regular.ttf" ) };
-
             switch ( scriptComponent.GetLanguage() ) {
                 case scripting::ScriptLanguage::eLua:
                     mTextEditor.SetLanguage( TextLanguage::eLua );
@@ -2966,8 +2964,6 @@ namespace mikoto::editor {
 
         if ( mDisplayScriptPreview ) {
             if ( imgui::BeginWindow( imgui::widget::LocalizedLabel( "inspector_script_visualizer_scriptvisualizerpreviewwindow", "Script visualizer##ScriptVisualizerPreviewWindow" ).c_str(), MKT_ADDRESSOF( mDisplayScriptPreview ), ImGuiWindowFlags_MenuBar ) ) {
-                imgui::ImGuiScopedTextFont newFont{ imgui::ImGuiService::Get()->PushFont( "./Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Regular.ttf" ) };
-
                 if ( ImGui::BeginMenuBar() ) {
                     if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "inspector_edit", "Edit" ).c_str() ) ) {
                         if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_copy", "Copy" ).c_str(), "Ctrl+C", false, mTextEditor.HasSelection() ) ) {

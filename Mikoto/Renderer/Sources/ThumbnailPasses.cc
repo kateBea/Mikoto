@@ -981,11 +981,9 @@ namespace mikoto::renderer {
         eastl::vector<core::u32> transparent{};
 
         for ( core::u32 index{}; index < mMeshes.size(); ++index ) {
-            if ( mDrawData[index].mFlags.x == static_cast<core::f32>( material::AlphaMode::eBlend ) ) {
-                if ( !shadow ) {
-                    transparent.push_back( index );
-                }
-
+            // Blended meshes draw after the opaque ones, but still cast ( hashed ) shadows.
+            if ( !shadow && mDrawData[index].mFlags.x == static_cast<core::f32>( material::AlphaMode::eBlend ) ) {
+                transparent.push_back( index );
                 continue;
             }
 

@@ -73,7 +73,8 @@ namespace mikoto::renderer {
     // The compiler target each backend accepts. Vulkan takes SPIR-V straight from
     // Slang; OpenGL takes SPIR-V that its backend cross-compiles to GLSL (keeping
     // combined samplers); D3D11 and D3D12 take HLSL that their backends compile.
-    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage ) -> shaders::ShaderTargetDescription {
+    // reorder: the device runs shader execution reordering, which ray generation then uses.
+    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage, bool reorder ) -> shaders::ShaderTargetDescription {
         shaders::ShaderTargetDescription target{};
 
 #if defined( NDEBUG )
@@ -99,6 +100,11 @@ namespace mikoto::renderer {
                 if ( IsRayTracingStage( stage ) ) {
                     target.mOptimization = shaders::ShaderOptimization::eDefault;
                     target.mDebugInfo = shaders::ShaderDebugInfo::eNone;
+                }
+
+                // Only ray generation may reorder its threads ( PathTracing_Surface's TraceSurfaceRay ).
+                if ( reorder && stage == ShaderType::eRayGeneration ) {
+                    target.mMacros.push_back( { "MKT_SHADER_EXECUTION_REORDERING" } );
                 }
                 break;
             case GraphicsAPI::eOpenGL:
@@ -277,6 +283,10 @@ namespace mikoto::renderer {
         mVariants.clear();
     }
 
+    auto ShaderLibrary::UsesExecutionReordering() const -> bool {
+        return mDevice && mDevice->IsFeatureSupported( GpuFeatureSupportFlagsBits::ShaderExecutionReordering );
+    }
+
     auto ShaderLibrary::SetDevice( IGpuDevice *device ) -> void {
         const std::lock_guard lock{ mMutex };
         mDevice = device;
@@ -300,7 +310,7 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}' is not cached and no shader compiler was given.", path.GetPath() ) );
         }
 
-        const auto target{ GetCompileTarget( mApi, stage ) };
+        const auto target{ GetCompileTarget( mApi, stage, UsesExecutionReordering() ) };
         auto compiled{ mCompiler->Compile( shaders::ShaderCompileRequest{
             .mSourcePath{ path.GetAbsolute() },
             .mEntryPoint = eastl::string{ entryPoint },
@@ -337,7 +347,7 @@ namespace mikoto::renderer {
 
         if ( mCacheShaders ) {
             identity = string::Format( "mktshader|{}|{}|{}|{}|{}", absolute.c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
-                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage ) ).c_str() : "" ).c_str();
+                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage, UsesExecutionReordering() ) ).c_str() : "" ).c_str();
 
             metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / ( Hash( identity.data(), identity.size() ) + std::string{ kCacheExtension.data(), kCacheExtension.size() } );
 

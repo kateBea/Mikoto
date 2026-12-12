@@ -45,6 +45,10 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
+#include <Renderer/Grass/Grass.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Video/Video.hh>
@@ -87,6 +91,7 @@ namespace mikoto::renderer {
         RegisterGeometryPreparePass( graph );
         RegisterGeometryTransferPass( graph );
         RegisterDeformPass( graph );
+        RegisterSurfacePass( graph );
     }
 
     auto RayTracingModule::RegisterGeometryPreparePass( FrameGraph &graph ) -> void {
@@ -281,6 +286,311 @@ namespace mikoto::renderer {
         return moved;
     }
 
+    auto RayTracingModule::RegisterSurfacePass( FrameGraph &graph ) -> void {
+        mSurfacePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "RayTracing_SurfacePipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "RayTracingSurface_Comp.slang", FGStageType::eCompute ) );
+
+        mWaterSurfacePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "RayTracing_WaterSurfacePipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "RayTracingWaterSurface_Comp.slang", FGStageType::eCompute ) );
+
+        // Terrains are copied from the grid TerrainGenerationModule writes earlier in this graph;
+        // water is displaced from the simulation WaterSimulationModule::RegisterSimulation registered.
+        const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() };
+        mHasTerrainVertices = terrain != nullptr;
+        mTerrainVertices = terrain ? terrain->mVertices : FGBufferHandle{};
+
+        mGrassSurfacePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "RayTracing_GrassSurfacePipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "RayTracingGrassSurface_Comp.slang", FGStageType::eCompute ) );
+
+        // Grass blades come from GrassModule::RegisterGrassPreparation, earlier in this graph.
+        const auto *grass{ graph.TryGetData<GrassModuleInfo>() };
+        mHasGrass = grass != nullptr;
+        mGrassDescriptions = grass ? grass->mGrassDescriptions : FGBufferHandle{};
+        mGrassBlades = grass ? grass->mGrassBlades : FGBufferHandle{};
+        mGrassArguments = grass ? grass->mGrassArguments : FGBufferHandle{};
+
+        const auto *water{ graph.TryGetData<WaterSimulationModuleInfo>() };
+        mHasWater = water != nullptr;
+        mWaterSurfaces = water ? water->mSurfaces : FGBufferHandle{};
+        mWaterWaves = water ? water->mWaves : FGBufferHandle{};
+        mWaterDisplacement = water ? water->mFftDisplacement : FGBufferHandle{};
+
+        // After this frame's geometry upload ( the index read orders it ), which fixes the regions.
+        auto task{ FGTask::Compute( "RayTracing_Surfaces" ) };
+        task.Reads( mIndexBuffer )
+            .ReadsWrites( mDeformedBuffer );
+
+        if ( mHasTerrainVertices ) {
+            task.Reads( FGPipelineStage::eComputeShader, mTerrainVertices );
+        }
+
+        if ( grass ) {
+            for ( const auto handle: { grass->mGrassDescriptions, grass->mGrassBlades, grass->mGrassArguments } ) {
+                task.Reads( FGPipelineStage::eComputeShader, handle );
+            }
+        }
+
+        // The surface records point at the coast field and interactors too ( Water_Helpers ).
+        if ( water ) {
+            for ( const auto handle: { water->mSurfaces, water->mWaves, water->mFftDisplacement, water->mCoast, water->mInteractors } ) {
+                task.Reads( FGPipelineStage::eComputeShader, handle );
+            }
+        }
+
+        graph.AddTask( task.Executes( [this]( ComputeContext &context, core::Blackboard & ) {
+            if ( !mCanTraceFrame ) {
+                return;
+            }
+
+            try {
+                const SurfaceSources sources{
+                    .mTerrainVertices = mHasTerrainVertices ? context.GetAddress( mTerrainVertices ) : u64{},
+                    .mWaterSurfaces = mHasWater ? context.GetAddress( mWaterSurfaces ) : u64{},
+                    .mWaterWaves = mHasWater ? context.GetAddress( mWaterWaves ) : u64{},
+                    .mWaterDisplacement = mHasWater ? context.GetAddress( mWaterDisplacement ) : u64{},
+                    .mGrassDescriptions = mHasGrass ? context.GetAddress( mGrassDescriptions ) : u64{},
+                    .mGrassBlades = mHasGrass ? context.GetAddress( mGrassBlades ) : u64{},
+                    .mGrassArguments = mHasGrass ? context.GetAddress( mGrassArguments ) : u64{},
+                };
+
+                if ( WriteSurfaces( context, sources ) ) {
+                    mAccelerationBuildPending = true;
+                }
+            } catch ( const std::exception &error ) {
+                RecordTraceError( error.what() );
+            }
+
+            if ( mSeenDeformedRevision != mSharedRay->mDeformedRevisions ) {
+                mSeenDeformedRevision = mSharedRay->mDeformedRevisions;
+                ResetAccumulation();
+            }
+        } ) );
+    }
+
+    // The terrain this view generated for an entity, if its grid still has the packed size.
+    static auto FindTerrainGrid( const TerrainGenerationModule &module, const WorldRayTracingData::SurfaceShape &shape )
+        -> const TerrainGenerationModule::Terrain * {
+        for ( const auto &terrain: module.GetTerrains() ) {
+            if ( entt::to_integral( terrain.mEntity ) == shape.mEntity ) {
+                const bool sameGrid{ terrain.mWorld.GetResolutionX() == shape.mColumns && terrain.mWorld.GetResolutionY() == shape.mRows };
+                return sameGrid ? &terrain : nullptr;
+            }
+        }
+
+        return nullptr;
+    }
+
+    static constexpr u32 kNoSurfaceRecord{ ~0u };
+
+    // This view's record ( WaterSimulationModuleInfo::mSurfaces ) of the plane an entity owns, if
+    // its grid still has the packed size. Views keep their own lists; the packed scene is shared.
+    static auto FindWaterRecord( const WaterSimulationModule &module, const WorldRayTracingData::SurfaceShape &shape ) -> u32 {
+        const auto &planes{ module.GetPlanes() };
+
+        for ( u32 record{}; record < planes.size(); ++record ) {
+            const auto &plane{ planes[record] };
+
+            if ( entt::to_integral( plane.mEntity ) == shape.mEntity ) {
+                const bool sameGrid{ as<u32>( plane.mResolution.x ) + 1 == shape.mColumns && as<u32>( plane.mResolution.y ) + 1 == shape.mRows };
+                return sameGrid ? record : kNoSurfaceRecord;
+            }
+        }
+
+        return kNoSurfaceRecord;
+    }
+
+    // This view's grass description of a terrain, if it generated strip blades for it this frame.
+    static auto FindGrassRecord( const GrassModule &module, const WorldRayTracingData::SurfaceShape &shape ) -> u32 {
+        const auto &draws{ module.GetDraws() };
+
+        for ( u32 record{}; record < draws.size(); ++record ) {
+            if ( entt::to_integral( draws[record].mTerrain ) == shape.mEntity ) {
+                return draws[record].mCustomMesh ? kNoSurfaceRecord : record;
+            }
+        }
+
+        return kNoSurfaceRecord;
+    }
+
+    auto RayTracingModule::WriteSurfaces( ComputeContext &context, const SurfaceSources &sources ) -> bool {
+        auto &packed{ mSharedRay->mPackedScene };
+        auto &shapes{ packed.mSurfaceShapes };
+
+        // Regions belong to the uploaded layout; a pending repack writes them next frame.
+        if ( shapes.empty() || mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision ) {
+            return false;
+        }
+
+        // Matches RayTracingSurface_Comp.slang.
+        struct Parameters {
+            u64 mSource{};
+            u64 mDeformed{};
+            u32 mRegion{};
+            u32 mFirstVertex{};
+            u32 mColumns{};
+            u32 mRows{};
+            u32 mFlags{};
+            u32 mPadding{};
+        };
+
+        // Matches RayTracingGrassSurface_Comp.slang.
+        struct GrassParameters {
+            u64 mDescriptions{};
+            u64 mBlades{};
+            u64 mArguments{};
+            u64 mDeformed{};
+            u32 mRegion{};
+            u32 mRecord{};
+            u32 mBladeVertices{};
+            u32 mBladeBudget{};
+        };
+
+        // Matches RayTracingWaterSurface_Comp.slang.
+        struct WaterParameters {
+            u64 mSurfaces{};
+            u64 mWaves{};
+            u64 mDisplacement{};
+            u64 mDeformed{};
+            u32 mRegion{};
+            u32 mRecord{};
+            u32 mColumns{};
+            u32 mRows{};
+            u32 mFlags{};
+            eastl::array<u32, 3> mPadding{};
+        };
+
+        constexpr u32 kResetHistoryBit{ 1u << 0 };
+        constexpr u32 kGroupSize{ 256 };
+
+        const bool reset{ !mSharedRay->mSurfacesValid };
+        const u64 deformed{ context.GetAddress( mDeformedBuffer ) };
+        const u32 flags{ reset ? kResetHistoryBit : 0u };
+        const FGPipelineHandle *bound{};
+        bool moved{};
+
+        const auto bind{ [&]( const FGPipelineHandle &pipeline ) {
+            if ( bound != &pipeline ) {
+                context.Bind( pipeline );
+                bound = &pipeline;
+            }
+        } };
+
+        for ( auto &shape: shapes ) {
+            // Each kind checks its source still holds this shape, and names the revision its
+            // contents follow. Water moves every frame.
+            u64 inputs{ kRevisionHashSeed };
+            u32 record{ kNoSurfaceRecord };
+            bool animated{};
+
+            switch ( shape.mKind ) {
+                case RaySurfaceKind::eTerrain: {
+                    const auto *terrain{ mTerrain && sources.mTerrainVertices ? FindTerrainGrid( *mTerrain, shape ) : nullptr };
+
+                    if ( !terrain ) {
+                        continue;
+                    }
+
+                    Hash( inputs, mTerrain->GetGeometryRevision() );
+                    Hash( inputs, terrain->mFirstVertex );
+                    break;
+                }
+                case RaySurfaceKind::eWater: {
+                    record = mWater && sources.mWaterSurfaces ? FindWaterRecord( *mWater, shape ) : kNoSurfaceRecord;
+
+                    if ( record == kNoSurfaceRecord ) {
+                        continue;
+                    }
+
+                    animated = true;
+                    break;
+                }
+                case RaySurfaceKind::eGrass: {
+                    record = mGrass && sources.mGrassBlades ? FindGrassRecord( *mGrass, shape ) : kNoSurfaceRecord;
+
+                    if ( record == kNoSurfaceRecord ) {
+                        continue;
+                    }
+
+                    // Blades are regenerated around the camera every frame.
+                    animated = true;
+                    break;
+                }
+            }
+
+            const bool changed{ reset || animated || inputs != shape.mInputs };
+
+            // As in DeformShapes: one more pass after a change levels the previous rows.
+            if ( !changed && !shape.mSettle ) {
+                continue;
+            }
+
+            if ( shape.mKind == RaySurfaceKind::eTerrain ) {
+                bind( mSurfacePipeline );
+                context.SetParameters( Parameters{
+                    .mSource = sources.mTerrainVertices,
+                    .mDeformed = deformed,
+                    .mRegion = shape.mRegion,
+                    .mFirstVertex = FindTerrainGrid( *mTerrain, shape )->mFirstVertex,
+                    .mColumns = shape.mColumns,
+                    .mRows = shape.mRows,
+                    .mFlags = flags,
+                } );
+            }
+            else if ( shape.mKind == RaySurfaceKind::eGrass ) {
+                bind( mGrassSurfacePipeline );
+                context.SetParameters( GrassParameters{
+                    .mDescriptions = sources.mGrassDescriptions,
+                    .mBlades = sources.mGrassBlades,
+                    .mArguments = sources.mGrassArguments,
+                    .mDeformed = deformed,
+                    .mRegion = shape.mRegion,
+                    .mRecord = record,
+                    .mBladeVertices = shape.mColumns,
+                    .mBladeBudget = shape.mRows,
+                } );
+            }
+            else {
+                bind( mWaterSurfacePipeline );
+                context.SetParameters( WaterParameters{
+                    .mSurfaces = sources.mWaterSurfaces,
+                    .mWaves = sources.mWaterWaves,
+                    .mDisplacement = sources.mWaterDisplacement,
+                    .mDeformed = deformed,
+                    .mRegion = shape.mRegion,
+                    .mRecord = record,
+                    .mColumns = shape.mColumns,
+                    .mRows = shape.mRows,
+                    .mFlags = flags,
+                } );
+            }
+
+            context.Dispatch( ( shape.GetVertexCount() + kGroupSize - 1 ) / kGroupSize, 1, 1 );
+
+            shape.mSettle = changed;
+
+            if ( !changed ) {
+                continue;
+            }
+
+            // New contents need a new BLAS identity.
+            shape.mInputs = inputs;
+            shape.mRevision = kRevisionHashSeed;
+            Hash( shape.mRevision, shape.mEntity );
+            Hash( shape.mRevision, ++mSharedRay->mDeformedRevisions );
+            packed.mMeshes[shape.mMesh].mRevision = shape.mRevision;
+            moved = true;
+        }
+
+        mSharedRay->mSurfacesValid = true;
+        return moved;
+    }
+
     auto RayTracingModule::RegisterBuildPass( FrameGraph &graph ) -> void {
         mSceneAccelerationStructure = graph.ImportAccelerationStructure(
             "RayTracing_AccelerationStructure",
@@ -304,11 +614,12 @@ namespace mikoto::renderer {
                 // The command context reuses unchanged mesh BLAS entries and builds the TLAS.
                 // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html#_vk_khr_acceleration_structure
                 try {
-                    // Indexed by kRayPackedSource, kRayArenaSource and kRayDeformedSource.
-                    const eastl::array<FGAccelerationSource, 3> sources{
+                    // Indexed by kRayPackedSource, kRayArenaSource, kRayDeformedSource and kRaySurfaceSource.
+                    const eastl::array<FGAccelerationSource, kRaySourceCount> sources{
                         FGAccelerationSource{ .mVertices = mAttributeBuffer, .mIndices = mIndexBuffer },
                         FGAccelerationSource{ .mVertices = mArenaAttributeBuffer, .mIndices = mArenaIndexBuffer },
                         FGAccelerationSource{ .mVertices = mDeformedBuffer, .mIndices = mArenaIndexBuffer },
+                        FGAccelerationSource{ .mVertices = mDeformedBuffer, .mIndices = mIndexBuffer },
                     };
 
                     context.BuildAccelerationStructures( mSceneAccelerationStructure, sources, mSharedRay->mPackedScene.mMeshes );
@@ -324,6 +635,8 @@ namespace mikoto::renderer {
     auto RayTracingModule::RegisterFramePass( FrameGraph &graph ) -> void {
         mSheenModule.RegisterPasses( graph );
         mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
+        mSpectrumModule.RegisterPasses( graph );
+        mRgbToSpectrumTable = graph.GetData<SpectrumModuleInfo>().mTable;
         RegisterFramePreparePass( graph );
         RegisterFrameTransferPass( graph );
     }
@@ -332,6 +645,10 @@ namespace mikoto::renderer {
         mSceneDataBuffer = CreateUploadBuffer( graph, "RayTracing_MaterialsAndLights", sizeof( SceneHeader ) );
         mViewEffectsBuffer = CreateUploadBuffer( graph, "RayTracing_ViewEffects", sizeof( ViewEffects ) );
         mFrameConstantsBuffer = CreateUploadBuffer( graph, "RayTracing_Frame", sizeof( FrameConstants ) );
+        mEnvironmentDistributionBuffer = graph.Create( FGBufferDescription{}
+            .SetName( "RayTracing_EnvironmentDistribution" )
+            .SetSizeBytes( ( kEnvironmentDistributionFloats + kCameraMediaWords ) * sizeof( core::f32 ) )
+            .SetUsage( BufferUsageFlagsBits::Structured ) );
 
 #if MIKOTO_ENABLE_NRD
         if ( mDenoiserSettings.mEnabled ) {
@@ -350,8 +667,18 @@ namespace mikoto::renderer {
                 task.Reads( FGPipelineStage::eRayTracingShader, volumes->mData );
             }
 
+            // Terrain hits evaluate the layers from these records and paint weights.
+            if ( const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() } ) {
+                task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )
+                    .Reads( FGPipelineStage::eRayTracingShader, terrain->mPaintWeights );
+            }
+
             // Frame preparation requests the TLAS descriptor after the build pass runs.
             task.Reads( FGPipelineStage::eAccelStructRead, mSceneAccelerationStructure );
+
+            // Only their addresses go into the frame constants here.
+            task.Reads( FGPipelineStage::eRayTracingShader, mEnvironmentDistributionBuffer )
+                .Reads( FGPipelineStage::eRayTracingShader, mRgbToSpectrumTable );
 
             if ( mDenoiserDataBuffer.mHandle ) {
                 task.CopyDestination( mDenoiserDataBuffer )
@@ -372,6 +699,12 @@ namespace mikoto::renderer {
                 mFrameConstants.mVolumes = b.Contains<VolumeModuleInfo>()
                                                ? context.GetAddress( b.Get<VolumeModuleInfo>().mData )
                                                : 0;
+                // Traced terrain reads the raster terrain's surface records ( TerrainSurface_Helpers ).
+                mFrameConstants.mTerrainSurfaces = b.Contains<TerrainGenerationInfo>()
+                                                       ? context.GetAddress( b.Get<TerrainGenerationInfo>().mSurfaces )
+                                                       : 0;
+                mFrameConstants.mEnvironmentDistribution = context.GetAddress( mEnvironmentDistributionBuffer );
+                mFrameConstants.mRgbToSpectrumTable = context.GetAddress( mRgbToSpectrumTable );
                 mFrameUploads.Clear();
 
                 if ( !mCanTraceFrame ) {
@@ -429,12 +762,19 @@ namespace mikoto::renderer {
 
         CreateTraceResources( graph );
         CreateTracePipeline( graph );
+        RegisterEnvironmentPass( graph, atmosphere );
 
         {
             auto task{ FGTask::Compute( "RayTracing_Lighting" ) };
 
             if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
                 task.Reads( FGPipelineStage::eRayTracingShader, volumes->mData );
+            }
+
+            // Terrain hits evaluate the layers from these records and paint weights.
+            if ( const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() } ) {
+                task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )
+                    .Reads( FGPipelineStage::eRayTracingShader, terrain->mPaintWeights );
             }
 
             for ( const auto handle: { mAttributeBuffer, mIndexBuffer, mArenaAttributeBuffer, mArenaIndexBuffer, mDeformedBuffer,
@@ -458,7 +798,9 @@ namespace mikoto::renderer {
                 }
             }
 
-            task.Reads( FGPipelineStage::eRayTracingShader, mLightingHistory );
+            task.Reads( FGPipelineStage::eRayTracingShader, mLightingHistory )
+                .Reads( FGPipelineStage::eRayTracingShader, mEnvironmentDistributionBuffer )
+                .Reads( FGPipelineStage::eRayTracingShader, mRgbToSpectrumTable );
             // eWrite includes shader-storage read/modify/write access.
             // Hybrid shadow history is updated in place, so the graph must
             // order the previous trace and raster consumers before this use.
@@ -494,6 +836,73 @@ namespace mikoto::renderer {
 
                 info.mTraceOutputsReady = mCanTraceFrame;
                 info.mReconstructionReady = mCanTraceFrame && mReconstructionPipeline.mHandle;
+            } ) );
+        }
+    }
+
+    auto RayTracingModule::RegisterEnvironmentPass( FrameGraph &graph, bool atmosphere ) -> void {
+        FGPipelineDescription pipeline{};
+        pipeline.SetName( "RayTracing_EnvironmentPipeline" )
+            .SetPipelineType( PipelineType::eRayTracing )
+            .PushShader( "PathTracing_Environment_RayGen.slang", FGStageType::eRayGen )
+            .PushShader( "PathTracing_Miss.slang", FGStageType::eMiss )
+            .PushShader( "PathTracing_ClosestHit.slang", FGStageType::eClosestHit );
+        pipeline.mRayPayloadBytes = kRayHitPayloadBytes;
+        mEnvironmentPipeline = graph.Create( pipeline );
+        mEnvironmentShaderTable = graph.CreateShaderTable( mEnvironmentPipeline );
+
+        // Cells, then row CDFs, then the marginal: the dispatch size tells the shader which.
+        struct Stage {
+            core::cstr mName;
+            core::u32 mWidth;
+            core::u32 mHeight;
+        };
+
+        constexpr Stage kStages[]{
+            { "RayTracing_EnvironmentCells", kEnvironmentDistributionSize, kEnvironmentDistributionSize },
+            { "RayTracing_EnvironmentRows", kEnvironmentDistributionSize, 1 },
+            { "RayTracing_EnvironmentMarginal", 1, 1 },
+        };
+
+        for ( const auto &stage: kStages ) {
+            auto task{ FGTask::Compute( stage.mName ) };
+
+            // The camera-media probe traces the scene like the lighting pass.
+            for ( const auto handle: { mAttributeBuffer, mIndexBuffer, mArenaAttributeBuffer, mArenaIndexBuffer, mDeformedBuffer,
+                      mSceneDataBuffer, mViewEffectsBuffer, mFrameConstantsBuffer } ) {
+                task.Reads( FGPipelineStage::eRayTracingShader, handle );
+            }
+
+            task.Reads( FGPipelineStage::eRayTracingShader, mSceneAccelerationStructure );
+
+            if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+                task.Reads( FGPipelineStage::eRayTracingShader, volumes->mData );
+            }
+
+            if ( const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() } ) {
+                task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )
+                    .Reads( FGPipelineStage::eRayTracingShader, terrain->mPaintWeights );
+            }
+
+            if ( atmosphere ) {
+                const auto &sky{ graph.GetData<AtmosphereModuleInfo>() };
+
+                for ( const auto handle: { sky.mTransmittance, sky.mMultipleScattering, sky.mSkyView } ) {
+                    task.Reads( FGPipelineStage::eRayTracingShader, handle );
+                }
+            }
+
+            task.Writes( FGPipelineStage::eRayTracingShader, mEnvironmentDistributionBuffer );
+
+            graph.AddTask( task.Executes( [this, stage]( ComputeContext &context, core::Blackboard & ) {
+                if ( !mCanTraceFrame ) {
+                    return;
+                }
+
+                context.Bind( mEnvironmentPipeline );
+                context.BindShaderTable( mEnvironmentShaderTable );
+                context.SetParameters( context.GetAddress( mFrameConstantsBuffer ) );
+                context.DispatchRays( stage.mWidth, stage.mHeight );
             } ) );
         }
     }
@@ -835,6 +1244,24 @@ namespace mikoto::renderer {
 
     auto RayTracingModule::SetGeometryManager( GeometryModule &geometry ) -> void {
         mGeometry = &geometry;
+    }
+
+    auto RayTracingModule::SetGrass( const GrassModule *grass ) -> void {
+        mGrass = grass;
+    }
+
+    auto RayTracingModule::SetWater( const WaterSimulationModule *water ) -> void {
+        mWater = water;
+    }
+
+    auto RayTracingModule::SetTerrain( const TerrainGenerationModule *terrain ) -> void {
+        mTerrain = terrain;
+
+        // Terrain hits shade from the terrain's own layers ( TerrainMaterial_Helpers ); this
+        // material only carries the opaque standard lobe they fill in.
+        if ( mTerrain && !mTerrainMaterial ) {
+            mTerrainMaterial = material::SurfaceMaterialHandle::New( "RayTracedTerrain" );
+        }
     }
 
     auto RayTracingModule::SetMeshesVisible( bool visible ) -> void {

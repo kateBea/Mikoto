@@ -45,6 +45,8 @@
 #include <Assets/ImageProcessing.hh>
 
 #include <Material/Utility.hh>
+#include <Material/MaterialGraphRuntime.hh>
+#include <Material/Graph/MaterialGraphState.hh>
 
 #include <Renderer/Particle/ParticleEmitter.hh>
 
@@ -142,6 +144,44 @@ namespace mikoto::editor {
         core::Ref<asset::Animation> mAnimation{};
         bool mAnimationPreview{};
     };
+
+    MKT_NODISCARD static auto IsAnyTextureLoading( const eastl::vector<asset::AssetHandle<asset::Texture>>& requests ) -> bool {
+        return eastl::any_of( requests.begin(), requests.end(), []( const auto& request ) {
+            const auto state{ request.GetState() };
+            return state == asset::AssetState::eQueued || state == asset::AssetState::eLoading;
+        } );
+    }
+
+    /** Graph textures stream in the background. A thumbnail rendered before they arrive would
+     * cache the untextured fallback, so material previews request them first and wait. The
+     * renderer's graph payload then finds the same registry entries ready.
+     */
+    MKT_NODISCARD static auto RequestGraphTextures( const material::IMaterial& material ) -> eastl::vector<asset::AssetHandle<asset::Texture>> {
+        eastl::vector<asset::AssetHandle<asset::Texture>> requests{};
+        const auto* graph{ material.GetGraph() };
+
+        if ( !graph ) {
+            return requests;
+        }
+
+        const auto& program{ graph->GetProgram() };
+
+        for ( const auto& instruction: program.mInstructions ) {
+            const auto operation{ static_cast<material::MaterialGraphOperation>( instruction.mOperation.x ) };
+            const bool cube{ operation == material::MaterialGraphOperation::eTextureCube };
+
+            if ( ( operation != material::MaterialGraphOperation::eTexture2D && !cube ) || instruction.mOperation.z >= program.mTextures.size() ) {
+                continue;
+            }
+
+            requests.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
+                .mPath = program.mTextures[instruction.mOperation.z],
+                .mDimension = cube ? renderer::rhi::TextureDimension::eTextureCube : renderer::rhi::TextureDimension::eTexture2D,
+                .mPriority = LoadPriority::eBackground } ) );
+        }
+
+        return requests;
+    }
 
     static auto SavePreview( const asset::ImageHandle& image, const filesystem::Path& cached, bool compress ) -> asset::ImageHandle {
         auto encoded{ compress ? asset::CompressImage( image ) : image };
@@ -294,6 +334,9 @@ namespace mikoto::editor {
             core::Ref<asset::Animation> mAnimation{};
             bool mPrepareAnimation{};
             eastl::vector<asset::AssetHandle<asset::Texture>> mTextureRequests{};
+            // A loaded material waiting for its graph textures before the GPU preview.
+            material::MaterialHandle mMaterial{};
+            bool mAwaitingTextures{};
             bool mAwaitingModel{};
             std::chrono::steady_clock::time_point mLastRequested{ std::chrono::steady_clock::now() };
             filesystem::Path mCachePath{};
@@ -745,14 +788,7 @@ namespace mikoto::editor {
                             }
                         }
 
-                        bool pending{};
-
-                        for ( const auto& request: entry.mTextureRequests ) {
-                            const auto textureState{ request.GetState() };
-                            pending |= textureState == asset::AssetState::eQueued || textureState == asset::AssetState::eLoading;
-                        }
-
-                        if ( !pending ) {
+                        if ( !IsAnyTextureLoading( entry.mTextureRequests ) ) {
                             entry.mRequest = {};
                             entry.mAwaitingModel = false;
                             --mState->mPendingModels;
@@ -811,6 +847,11 @@ namespace mikoto::editor {
                     }
                 }
 
+                if ( entry.mAwaitingTextures && !IsAnyTextureLoading( entry.mTextureRequests ) ) {
+                    entry.mAwaitingTextures = false;
+                    mState->mModelQueue.push_back( it->first );
+                }
+
                 ++it;
             }
         }
@@ -818,6 +859,7 @@ namespace mikoto::editor {
         if ( !mThumbnailRenderer->IsBusy() ) {
             const auto state{ mState };
             filesystem::Path path{}, cached{}, materialPath{};
+            material::MaterialHandle loadedMaterial{};
             asset::ModelHandle model{};
             core::Ref<asset::Animation> animation{};
             core::u64 generation{};
@@ -834,6 +876,7 @@ namespace mikoto::editor {
                         animation = found->second.mAnimation;
                         cached = found->second.mCachePath;
                         materialPath = eastl::move( found->second.mMaterialPath );
+                        loadedMaterial = eastl::move( found->second.mMaterial );
                         generation = found->second.mGeneration;
                     }
                 }
@@ -888,41 +931,62 @@ namespace mikoto::editor {
                             publish( image );
                         }
                     } };
-                    material::MaterialHandle asset{};
+                    material::MaterialHandle asset{ eastl::move( loadedMaterial ) };
+                    bool awaitingTextures{};
 
-                    if ( !materialPath.IsEmpty() ) {
+                    if ( !asset && !materialPath.IsEmpty() ) {
                         // Texture creation stays on the device/context thread.
                         asset = material::LoadMaterial( filesystem::FileHandle::New( materialPath ) );
+                        auto textures{ RequestGraphTextures( *asset ) };
+
+                        if ( IsAnyTextureLoading( textures ) ) {
+                            // Park the loaded material; UploadReady queues it again once its textures are in.
+                            awaitingTextures = true;
+                            std::lock_guard lock{ state->mMutex };
+                            --state->mGpuJobs;
+                            const auto found{ state->mEntries.find( path ) };
+
+                            if ( found != state->mEntries.end() && found->second.mGeneration == generation ) {
+                                found->second.mMaterial = asset;
+                                found->second.mMaterialPath = materialPath;
+                                found->second.mReadyModel = model;
+                                found->second.mAnimation = animation;
+                                found->second.mTextureRequests = eastl::move( textures );
+                                found->second.mAwaitingTextures = true;
+                            }
+                        }
                     }
 
-                    // Use a fixed HDR panorama so browser thumbnails have stable
-                    // lighting regardless of the open scene. Load it once on the
-                    // import worker; image/file thumbnails never need it.
-                    ThumbnailPreviewSettings settings{};
-                    settings.mAnimation = animation;
-                    {
-                        const std::lock_guard lock{ state->mMutex };
-                        settings.mEnvironment = state->mEnvironment;
-                    }
+                    if ( !awaitingTextures ) {
+                        // Use a fixed HDR panorama so browser thumbnails have stable
+                        // lighting regardless of the open scene. Load it once on the
+                        // import worker; image/file thumbnails never need it.
+                        ThumbnailPreviewSettings settings{};
+                        settings.mAnimation = animation;
+                        {
+                            const std::lock_guard lock{ state->mMutex };
+                            settings.mEnvironment = state->mEnvironment;
+                        }
 
-                    settings.mBackgroundBlur = 3.0f;
-                    settings.mGround = false;
-                    // Let material spheres fill most of the tile; models use the bounds fit below.
-                    settings.mDistance = 3.4f;
-                    settings.mFitMaterialSphere = static_cast<bool>( asset );
+                        settings.mBackgroundBlur = 3.0f;
+                        settings.mGround = false;
+                        // Let material spheres fill most of the tile; models use the bounds fit below.
+                        settings.mDistance = 3.4f;
+                        settings.mFitMaterialSphere = static_cast<bool>( asset );
 
-                    if ( !asset ) {
-                        // Show more of the facade and less roof than the old
-                        // elevated orbit, while retaining a little side depth.
-                        settings.mYaw = 20.0f;
-                        settings.mPitch = 8.0f;
-                        settings.mFrameModelBounds = true;
-                    }
+                        if ( !asset ) {
+                            // Show more of the facade and less roof than the old
+                            // elevated orbit, while retaining a little side depth.
+                            settings.mYaw = 20.0f;
+                            settings.mPitch = 8.0f;
+                            settings.mFrameModelBounds = true;
+                        }
 
-                    const bool started{ mThumbnailRenderer->BeginModelPreview( model, settings, asset, complete ) };
+                        const bool started{ mThumbnailRenderer->BeginModelPreview( model, settings, asset, complete ) };
 
-                    if ( !started ) {
-                        MKT_THROW_RUNTIME_ERROR( "GPU preview renderer is busy." );
+                        if ( !started ) {
+                            MKT_THROW_RUNTIME_ERROR( "GPU preview renderer is busy." );
+                        }
                     }
                 } catch ( const std::exception& error ) {
                     std::lock_guard lock{ state->mMutex };

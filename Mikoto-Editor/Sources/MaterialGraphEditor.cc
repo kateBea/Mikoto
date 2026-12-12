@@ -67,7 +67,6 @@ namespace mikoto::editor {
 
     static constexpr core::cstr kImageFilter{ "png,jpg,jpeg,tga,bmp,hdr,exr,ktx,ktx2,dds" };
     static constexpr core::cstr kImagePayload{ "CONTENT_BROWSER_TEXT_IMAGE" };
-    static constexpr core::cstr kSlangPopup{ "Generated Slang" };
     static constexpr core::cstr kChoicePopup{ "Node option" };
 
     // Vector.Transform packs its source space above its destination space.
@@ -77,7 +76,10 @@ namespace mikoto::editor {
 
     static const eastl::vector<eastl::string> kUvSets{ "UV0", "UV1" };
     static const eastl::vector<eastl::string> kTransformSpaces{ "Tangent", "World", "View" };
-    static constexpr ImVec2 kSlangPopupSize{ 720.0f, 520.0f };
+    // Shading language picker, in MaterialGraphEditor::ShadingLanguage order.
+    static constexpr core::cstr kShadingLanguageNames[]{ "Slang", "HLSL", "GLSL" };
+    static constexpr core::f32 kShadingLanguageComboWidth{ 90.0f };
+    static constexpr ImVec4 kNoticeColor{ .95f, .75f, .30f, 1 };
 
     MKT_NODISCARD static auto HeaderColor( NodeCategory category ) -> ImVec4 {
         switch ( category ) {
@@ -663,35 +665,74 @@ namespace mikoto::editor {
 
         ImGui::SetItemTooltip( "Run this material as generated shader code instead of the interpreter" );
         ImGui::SameLine();
-        ImGui::BeginDisabled( graph.GetProgram().mInstructions.empty() );
 
-        // What a compiled material would run: phase 23e's generated Slang.
-        if ( ImGui::Button( "Slang" ) ) {
-            mGeneratedSlang = GenerateMaterialSlang( graph.GetProgram() );
-            ImGui::OpenPopup( kSlangPopup );
+        // The language generated code is shown in. Slang is the only generator so far.
+        const auto languageIndex{ static_cast<core::usize>( mShadingLanguage ) };
+        const auto *languageName{ kShadingLanguageNames[languageIndex] };
+        ImGui::SetNextItemWidth( kShadingLanguageComboWidth );
+
+        if ( ImGui::BeginCombo( "##ShadingLanguage", languageName ) ) {
+            for ( core::usize index{}; index < static_cast<core::usize>( ShadingLanguage::eCount ); ++index ) {
+                if ( ImGui::Selectable( kShadingLanguageNames[index], index == languageIndex ) ) {
+                    mShadingLanguage = static_cast<ShadingLanguage>( index );
+                }
+            }
+
+            ImGui::EndCombo();
         }
 
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip( "Show the Slang a compiled version of this material runs" );
+        ImGui::SetItemTooltip( "Shading language of the generated code" );
+        ImGui::SameLine();
 
-        ImGui::SetNextWindowSize( kSlangPopupSize, ImGuiCond_FirstUseEver );
+        // What a compiled material would run ( phase 23e's generated code ), beside the canvas.
+        imgui::CheckBox( "Code", mShowCode );
+        ImGui::SetItemTooltip( "Show the code a compiled version of this material runs" );
 
-        if ( ImGui::BeginPopupModal( kSlangPopup ) ) {
-            if ( ImGui::Button( "Copy" ) ) {
-                ImGui::SetClipboardText( mGeneratedSlang.c_str() );
-            }
-
+        if ( mShadingLanguage != ShadingLanguage::eSlang ) {
             ImGui::SameLine();
-
-            if ( ImGui::Button( "Close" ) ) {
-                ImGui::CloseCurrentPopup();
-            }
-
-            ImGui::InputTextMultiline( "##Slang", mGeneratedSlang.data(), mGeneratedSlang.size() + 1, ImGui::GetContentRegionAvail(), ImGuiInputTextFlags_ReadOnly );
-            ImGui::EndPopup();
+            ImGui::TextColored( kNoticeColor, "%s is not supported yet", languageName );
         }
 
         return changed;
+    }
+
+    auto MaterialGraphEditor::DrawCode( const MaterialGraphState &graph ) -> void {
+        const auto *languageName{ kShadingLanguageNames[static_cast<core::usize>( mShadingLanguage )] };
+        const bool supported{ mShadingLanguage == ShadingLanguage::eSlang };
+        const auto &program{ graph.GetProgram() };
+        const bool ready{ supported && !program.mInstructions.empty() };
+
+        if ( ready && ( graph.GetRevision() != mCodeRevision || mCodeLanguage != mShadingLanguage ) ) {
+            // Slang shares HLSL's syntax closely enough for its highlighting.
+            mCodeView.SetLanguage( imgui::TextLanguage::eHlsl );
+            mCodeView.SetReadOnly( true );
+            mCodeView.SetShowWhitespaces( false );
+            mCodeView.SetText( GenerateMaterialSlang( program ) );
+            mCodeRevision = graph.GetRevision();
+            mCodeLanguage = mShadingLanguage;
+        }
+
+        ImGui::TextDisabled( "Generated %s (read only)", languageName );
+        ImGui::SameLine();
+        ImGui::BeginDisabled( !ready );
+
+        if ( ImGui::SmallButton( "Copy" ) ) {
+            ImGui::SetClipboardText( mCodeView.GetText().c_str() );
+        }
+
+        ImGui::EndDisabled();
+
+        if ( !supported ) {
+            ImGui::TextColored( kNoticeColor, "%s output is not supported yet. Select Slang to see the generated code.", languageName );
+            return;
+        }
+
+        if ( !ready ) {
+            ImGui::TextWrapped( "Generated code appears once the graph compiles." );
+            return;
+        }
+
+        mCodeView.Draw( "##GeneratedMaterialCode", ImGui::GetContentRegionAvail() );
     }
 
     auto MaterialGraphEditor::ChoiceButton( core::cstr label, NodeID node, ChoiceField field,

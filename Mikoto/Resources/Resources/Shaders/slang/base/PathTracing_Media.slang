@@ -39,10 +39,11 @@
 // Participating media along paths: a path-local stack of nested media updated
 // at boundary crossings, homogeneous distance sampling and shadow transmittance.
 //
-// Distance sampling picks one RGB channel c uniformly, samples t ~ sigma_t[c] e^( -sigma_t[c] t ),
-// and divides by the channel-mixture density
-//   p( t ) = 1/3 sum_c sigma_t[c] e^( -sigma_t[c] t )
-// Henyey-Greenstein follows PBRT v4's convention (both directions point away).
+// Distance sampling picks one wavelength lane c uniformly ( an RGB channel when rendering RGB ),
+// samples t ~ sigma_t[c] e^( -sigma_t[c] t ), and divides by the lane-mixture density
+//   p( t ) = 1/n sum_c sigma_t[c] e^( -sigma_t[c] t )
+// which is PBRT's spectral MIS over the path's wavelengths ( 14.2.2, the one-sample balance
+// heuristic ). Henyey-Greenstein follows PBRT v4's convention (both directions point away).
 //
 // Ref: https://pbr-book.org/3ed-2018/Volume_Scattering/Media
 // https://github.com/mmp/pbrt-v3/blob/master/src/media/homogeneous.cpp
@@ -71,6 +72,64 @@ MediumState GetMediumState( MediumStack media, uint depth ) {
 
 // Push the entered material or pop the exited medium. This stack is path-local and changes only
 // when a boundary is actually crossed.
+// The media around the camera, found once per frame ( PathTracing_Environment_RayGen ); paths
+// from the camera or from surfaces it sees start inside them ( PBRT's camera medium ).
+MediumStack LoadCameraMedia() {
+    MediumStack media = ( MediumStack )0;
+    uint64_t table = Parameters.mEnvironmentDistribution;
+
+    if ( table == 0 ) {
+        return media;
+    }
+
+    media.mCount = min( LoadBufferValue<uint>( table, kCameraMediaOffset * sizeof( uint ) ), kPathMediumStackCapacity );
+
+    for ( uint i = 0; i < media.mCount; ++i ) {
+        media.mMaterials[i] = LoadBufferValue<uint>( table, ( kCameraMediaOffset + 1 + i ) * sizeof( uint ) );
+    }
+
+    return media;
+}
+
+// An unbounded spectrum is at most twice its colour's largest component ( Spectrum.slang ), so
+// scaling an RGB majorant by this bounds the spectral extinction.
+static const float kUnboundedSpectrumMajorantScale = 2.0;
+
+/** A medium's coefficients at the path's wavelengths. The extinction sigma_t = sigma_a + sigma_s is
+ *  an unbounded spectrum; the scattering is sigma_t times the single-scattering albedo
+ *  sigma_s / sigma_t as an albedo spectrum, so sigma_s <= sigma_t at every wavelength. RGB
+ *  rendering keeps the channels. */
+struct MediumCoefficients {
+    SampledSpectrum mExtinction;
+    SampledSpectrum mScattering;
+};
+
+MediumCoefficients GetMediumCoefficients( float3 absorption, float3 scattering, SampledWavelengths lambda ) {
+    MediumCoefficients result;
+    float3 extinction = absorption + scattering;
+
+    if ( !lambda.IsSpectral() ) {
+        result.mExtinction = RgbLanes( extinction );
+        result.mScattering = RgbLanes( scattering );
+        return result;
+    }
+
+    float3 albedo = select( extinction > 0.0, scattering / extinction, float3( 0.0 ) );
+    result.mExtinction = lambda.Unbounded( extinction );
+    result.mScattering = result.mExtinction * lambda.Albedo( albedo );
+    return result;
+}
+
+// The lanes a medium samples distances from: three RGB channels or the four wavelengths.
+uint GetMediumSamplingLanes( SampledWavelengths lambda ) {
+    return lambda.IsSpectral() ? kSpectrumSamples : kRgbChannelCount;
+}
+
+// The majorant scale tracking needs for this mode.
+float GetMediumMajorantScale( SampledWavelengths lambda ) {
+    return lambda.IsSpectral() ? kUnboundedSpectrumMajorantScale : 1.0;
+}
+
 bool CrossMediumBoundary( inout MediumStack media, Surface boundary ) {
     if ( boundary.mIsFrontFace ) {
         if ( media.mCount == kPathMediumStackCapacity ) {
@@ -110,42 +169,46 @@ float3 SampleHenyeyGreenstein( float3 view, float anisotropy, float2 sample ) {
     return Hemisphere( view, clamp( cosTheta, -1.0, 1.0 ), 2.0 * PI * sample.y );
 }
 
-// Sample free flight from one RGB extinction channel and weight with the channel-mixture PDF.
+// Sample free flight from one lane's extinction and weight with the lane-mixture PDF.
 // Both collision and no-collision outcomes retain their probability correction.
-bool SampleHomogeneousMedium( MediumState medium, float maximum, float2 sample, out float distance, out float3 weight ) {
+bool SampleHomogeneousMedium( MediumState medium, SampledWavelengths lambda, float maximum, float2 sample, out float distance, out SampledSpectrum weight ) {
     distance = maximum;
+    MediumCoefficients coefficients = GetMediumCoefficients( medium.mAbsorption, medium.mScattering, lambda );
     if ( !any( medium.mScattering > 0.0 ) ) {
         // Pure absorption has an exact deterministic solution and needs no random walk.
-        weight = exp( -medium.mAbsorption * maximum );
+        weight = exp( -coefficients.mExtinction * maximum );
         return false;
     }
-    float3 extinction = medium.mAbsorption + medium.mScattering;
-    uint channel = min( uint( sample.x * float( kRgbChannelCount ) ), kRgbChannelCount - 1u );
+    SampledSpectrum extinction = coefficients.mExtinction;
+    uint lanes = GetMediumSamplingLanes( lambda );
+    uint channel = min( uint( sample.x * float( lanes ) ), lanes - 1u );
     float freeFlight = extinction[channel] > 0.0 ? -log( 1.0 - sample.y ) / extinction[channel] : RAY_MAX_DISTANCE;
     bool hasScatteringEvent = freeFlight < maximum;
     distance = min( freeFlight, maximum );
-    float3 transmittance = exp( -extinction * distance );
-    float3 density = hasScatteringEvent ? extinction * transmittance : transmittance;
-    float pdf = ( density.x + density.y + density.z ) / float( kRgbChannelCount );
-    weight = pdf > 0.0 ? transmittance * ( hasScatteringEvent ? medium.mScattering : float3( 1 ) ) / pdf : float3( 0 );
+    SampledSpectrum transmittance = exp( -extinction * distance );
+    SampledSpectrum density = hasScatteringEvent ? extinction * transmittance : transmittance;
+    float pdf = lambda.Average( density );
+    weight = pdf > 0.0 ? transmittance * ( hasScatteringEvent ? coefficients.mScattering : SampledSpectrum( 1 ) ) / pdf : SampledSpectrum( 0 );
     return hasScatteringEvent;
 }
 
-// Weighted null-collision transport retains all RGB channels. Scatter,
-// absorption and null events use their average RGB probabilities; the chosen
-// event contributes its RGB probability divided by that scalar probability.
-// Empty density therefore has a unit weight, even inside a chromatic grid box.
+// Weighted null-collision transport retains all lanes ( RGB channels or wavelengths ). Scatter,
+// absorption and null events use their probabilities averaged over the lanes; the chosen
+// event contributes its per-lane probability divided by that scalar probability.
+// Empty density therefore has a unit weight, even inside a chromatic grid box. Spectral
+// rendering doubles the RGB majorants, which then bound the unbounded spectra.
 // https://jannovak.info/publications/SDTracking/index.html
 // Find the earliest candidate among overlapping scene volumes, then classify it as scattering,
 // absorption or a null event. Majorants bound density while null events preserve unbiased
 // continuation.
-bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint random,
-    out float distance, out float3 weight, out uint mediumIndex ) {
+bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRng random, SampledWavelengths lambda,
+    out float distance, out SampledSpectrum weight, out uint mediumIndex ) {
     distance = maximum;
     weight = 1.0;
     mediumIndex = kInvalidVolumeIndex;
     uint count = VolumeCount( Parameters.mVolumes );
     float cursor = 0;
+    float majorantScale = GetMediumMajorantScale( lambda );
 
     while ( cursor < maximum ) {
         float nearest = maximum;
@@ -168,7 +231,7 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
             float candidate;
             float bound;
             if ( SampleVolumeCandidate( Parameters.mVolumes, medium, origin, direction, entry, exit,
-                     random, candidate, bound ) ) {
+                     random, candidate, bound, majorantScale ) ) {
                 nearest = candidate;
                 majorant = bound;
                 candidateIndex = index;
@@ -185,14 +248,16 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
             // Analytic height sampling/transmittance use the same unclipped
             // exponential profile; its local majorant already includes density.
             float3 coefficient = medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz;
-            density = majorant / max( coefficient.x, max( coefficient.y, coefficient.z ) );
+            density = majorant / ( majorantScale * max( coefficient.x, max( coefficient.y, coefficient.z ) ) );
         }
         float3 scatteringCoefficient = GetVolumeScattering( medium, position, density );
-        float3 scattering = scatteringCoefficient * density / majorant;
-        float3 absorption = ( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz - scatteringCoefficient ) * density / majorant;
-        float scatterProbability = ( scattering.x + scattering.y + scattering.z ) / 3.0;
-        float absorbProbability = ( absorption.x + absorption.y + absorption.z ) / 3.0;
-        float choice = SamplePCG1D( random );
+        MediumCoefficients coefficients = GetMediumCoefficients( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz - scatteringCoefficient,
+                                                                 scatteringCoefficient, lambda );
+        SampledSpectrum scattering = coefficients.mScattering * density / majorant;
+        SampledSpectrum absorption = ( coefficients.mExtinction - coefficients.mScattering ) * density / majorant;
+        float scatterProbability = lambda.Average( scattering );
+        float absorbProbability = lambda.Average( absorption );
+        float choice = random.Get1D();
         if ( choice < scatterProbability ) {
             weight *= scattering / scatterProbability;
             distance = nearest;
@@ -222,8 +287,8 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout uint 
 // https://pbr-book.org/4ed/Light_Transport_II_Volume_Rendering/Volume_Scattering_Integrators#VolPathIntegrator::SampleLd
 // Multiply each intersected volume transmittance estimate along the finite segment. Volumes
 // disabled for shadow transport are skipped.
-float3 SceneFogTransmittance( float3 origin, float3 direction, float maximum, inout uint random ) {
-    float3 transmittance = 1.0;
+SampledSpectrum SceneFogTransmittance( float3 origin, float3 direction, float maximum, inout PcgRng random, SampledWavelengths lambda ) {
+    SampledSpectrum transmittance = 1.0;
     uint count = VolumeCount( Parameters.mVolumes );
     for ( uint index = 0; index < count; ++index ) {
         VolumeRecord medium = LoadVolume( Parameters.mVolumes, index );
@@ -238,7 +303,10 @@ float3 SceneFogTransmittance( float3 origin, float3 direction, float maximum, in
         if ( exit <= entry ) {
             continue;
         }
-        transmittance *= TrackVolumeTransmittance( Parameters.mVolumes, medium, origin, direction, entry, exit, random );
+        SampledSpectrum extinction = GetMediumCoefficients( medium.mAbsorptionDensity.xyz, medium.mScatteringPhase.xyz, lambda ).mExtinction;
+        SampledSpectrum analyticExtinction = lambda.IsSpectral() ? lambda.Unbounded( medium.mExtinctionMajorant.xyz ) : RgbLanes( medium.mExtinctionMajorant.xyz );
+        transmittance *= TrackVolumeTransmittance( Parameters.mVolumes, medium, origin, direction, entry, exit, random,
+                                                   extinction, analyticExtinction, GetMediumMajorantScale( lambda ) );
         if ( !any( transmittance > 0 ) ) {
             return 0;
         }
@@ -255,14 +323,18 @@ float GetScatteringCosine( Surface surface, float3 direction ) {
 // boundary and blocks this straight connection, just as in a unidirectional path tracer.
 // Follow a shadow segment through transparent null boundaries and active media. Opaque/non-null
 // boundaries block the connection; medium extinction attenuates each traversed interval.
-float3 ShadowTransmittance( Surface surface, float3 direction, float maximum, MediumStack media, inout uint random ) {
+SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float maximum, MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
     if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
         if ( !CrossMediumBoundary( media, surface ) ) {
-            return float3( 0 );
+            return SampledSpectrum( 0 );
         }
     }
     float3 origin = GetOffsetRayOrigin( surface, direction );
-    float3 transmittance = float3( 1 );
+    SampledSpectrum transmittance = SampledSpectrum( 1 );
+
+    // Ratio tracking draws a varying count of numbers from a generator hashed from the shadow ray,
+    // as PBRT's VolPathIntegrator::SampleLd does, so it takes no sampler dimensions.
+    PcgRng tracking = MakePcgRng( HashDirection( origin ), HashDirection( direction ) );
 
     for ( uint crossing = 0; crossing < kPathBoundaryCrossingLimit; ++crossing ) {
         Surface boundary;
@@ -271,31 +343,31 @@ float3 ShadowTransmittance( Surface surface, float3 direction, float maximum, Me
 
         // A real occluder makes the connection zero regardless of its fog transmittance.
         if ( hasBoundaryIntersection && !IsNullMediumBoundary( boundary, media ) ) {
-            return float3( 0 );
+            return SampledSpectrum( 0 );
         }
 
         float distance = hasBoundaryIntersection ? hit.mDistance : maximum;
         MediumState medium = GetMediumState( media, media.mCount );
-        transmittance *= exp( -( medium.mAbsorption + medium.mScattering ) * distance );
+        transmittance *= exp( -GetMediumCoefficients( medium.mAbsorption, medium.mScattering, lambda ).mExtinction * distance );
         if ( media.mCount == 0 && VolumeCount( Parameters.mVolumes ) != 0 ) {
-            transmittance *= SceneFogTransmittance( origin, direction, distance, random );
+            transmittance *= SceneFogTransmittance( origin, direction, distance, tracking, lambda );
         }
         if ( !hasBoundaryIntersection ) {
             return transmittance;
         }
         if ( !CrossMediumBoundary( media, boundary ) ) {
-            return float3( 0 );
+            return SampledSpectrum( 0 );
         }
         float3 next = GetOffsetRayOrigin( boundary, direction );
         maximum = max( 0.0, maximum - dot( next - origin, direction ) );
         origin = next;
     }
-    return float3( 0 );
+    return SampledSpectrum( 0 );
 }
 
-float3 ShadowTransmittanceTo( Surface surface, float3 target, MediumStack media, inout uint random ) {
+SampledSpectrum ShadowTransmittanceTo( Surface surface, float3 target, MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
     float3 origin = GetOffsetRayOrigin( surface, target - surface.mPosition );
     float3 delta = target - origin;
     float distance = length( delta );
-    return distance > 0.0 ? ShadowTransmittance( surface, delta / distance, NextFloat( distance, false ), media, random ) : float3( 0 );
+    return distance > 0.0 ? ShadowTransmittance( surface, delta / distance, NextFloat( distance, false ), media, random, lambda ) : SampledSpectrum( 0 );
 }

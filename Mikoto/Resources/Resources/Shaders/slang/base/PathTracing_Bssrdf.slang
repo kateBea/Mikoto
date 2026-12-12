@@ -87,6 +87,9 @@ static const float kBssrdfProbeQuantile = 0.999;
 static const float kBssrdfTangentAxisProbability = 0.25;
 static const float kBssrdfNormalAxisProbability = 0.5;
 
+// PCG sequence of the probe reservoir's RNG.
+static const uint64_t kBssrdfReservoirSequence = 0x6273737264ull;
+
 // Finds where light that entered at `entry` leaves the object (PBRT's probe-ray
 // BSSRDF sampling): sample a radius r from the diffusion profile and a projection
 // axis, cast a probe through the disk of radius r and pick one crossing. The exit
@@ -95,26 +98,33 @@ static const float kBssrdfNormalAxisProbability = 0.5;
 //   S( r ) / ( pdf( r ) * P( axis ) * P( crossing ) )
 //
 // and transport resumes from the exit with the normalized Fresnel exit lobe.
-bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float3 weight ) {
+//
+// The diffusion profiles are tabulated per RGB channel ( one albedo each ), so the probe and its
+// weight are RGB; spectral rendering carries that weight on as an unbounded spectrum. PBRT
+// instead evaluates its BSSRDFTable at each wavelength's albedo ( 11.4.3 ).
+bool SampleBssrdf( Surface entry, inout PathSampler random, SampledWavelengths lambda, out Surface exit, out SampledSpectrum weight ) {
     exit = ( Surface )0;
-    weight = float3( 0 );
-    uint channel = min( uint( SamplePCG1D( random ) * float( kRgbChannelCount ) ), kRgbChannelCount - 1u );
-    float choose = SamplePCG1D( random );
+    weight = SampledSpectrum( 0 );
+    uint channel = min( uint( random.Get1D() * float( kRgbChannelCount ) ), kRgbChannelCount - 1u );
+    float choose = random.Get1D();
     float3 tangent = Tangent( entry.mNormal );
     float3 bitangent = cross( entry.mNormal, tangent );
     float3 axis = choose < kBssrdfTangentAxisProbability ? tangent : choose < ( 1.0 - kBssrdfNormalAxisProbability ) ? bitangent : entry.mNormal;
-    float radius = SampleTabulatedBssrdfRadius( entry, channel, SamplePCG1D( random ) );
+    float radius = SampleTabulatedBssrdfRadius( entry, channel, random.Get1D() );
     float maximum = SampleTabulatedBssrdfRadius( entry, channel, kBssrdfProbeQuantile );
     if ( maximum <= 0.0 || radius >= maximum ) {
         return false;
     }
-    float phi = 2.0 * PI * SamplePCG1D( random );
+    float phi = 2.0 * PI * random.Get1D();
     float halfLength = sqrt( maximum * maximum - radius * radius );
     float3 start = entry.mPosition + ToWorld( float3( radius * cos( phi ), radius * sin( phi ), -halfLength ), axis );
     RayDesc ray = { start, 0.0, axis, 2.0 * halfLength };
 
     // Raw geometry hits preserve outward normals and include both sides of a closed mesh.
-    // A reservoir avoids storing a variable-length list of intersected surface points.
+    // A reservoir avoids storing a variable-length list of intersected surface points. As in PBRT
+    // ( WeightedReservoirSampler seeded from one sample ), the reservoir draws from its own RNG,
+    // so the number of crossings does not shift the path's sample dimensions.
+    PcgRng reservoir = MakePcgRng( uint64_t( asuint( random.Get1D() ) ), kBssrdfReservoirSequence );
     uint count = 0;
     for ( uint crossing = 0; crossing < kBssrdfProbeCrossingLimit; ++crossing ) {
         Hit hit = ( Hit )0;
@@ -125,10 +135,10 @@ bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float
         }
         Surface candidate = EvaluateSurface( hit.mInstance, hit.mTriangle, hit.mBarycentrics );
         bool hasAlphaCoverage = candidate.mAlphaMode == kAlphaModeOpaque ||
-            ( candidate.mAlphaMode == kAlphaModeMask ? candidate.mAlpha >= candidate.mCutoff : SamplePCG1D( random ) < candidate.mAlpha );
+            ( candidate.mAlphaMode == kAlphaModeMask ? candidate.mAlpha >= candidate.mCutoff : HashFloat( ray.Origin, ray.Direction, hit.mDistance ) < candidate.mAlpha );
         if ( hasAlphaCoverage && candidate.mMaterial == entry.mMaterial ) {
             ++count;
-            if ( SamplePCG1D( random ) * count < 1.0 ) {
+            if ( reservoir.Uniform() * count < 1.0 ) {
                 exit = candidate;
                 exit.mPosition = hit.mPosition;
                 exit.mPositionError = hit.mPositionError;
@@ -153,18 +163,19 @@ bool SampleBssrdf( Surface entry, inout uint random, out Surface exit, out float
     float3 normal = abs( ToLocal( exit.mGeometricNormal, entry.mNormal ) );
     float3 projected = sqrt( max( float3( 0 ), dot( local, local ) - local * local ) );
     float pdf = 0.0;
+    float3 profile = float3( 0 );
     for ( uint c = 0; c < kRgbChannelCount; ++c ) {
         if ( distance <= SampleTabulatedBssrdfRadius( entry, c, kBssrdfProbeQuantile ) ) {
             pdf += ( kBssrdfTangentAxisProbability * normal.x * EvaluateTabulatedBssrdfProfile( entry, c, projected.x, true ) +
                      kBssrdfTangentAxisProbability * normal.y * EvaluateTabulatedBssrdfProfile( entry, c, projected.y, true ) +
                      kBssrdfNormalAxisProbability * normal.z * EvaluateTabulatedBssrdfProfile( entry, c, projected.z, true ) ) / float( kRgbChannelCount );
         }
-        weight[c] = EvaluateTabulatedBssrdfProfile( entry, c, distance, false );
+        profile[c] = EvaluateTabulatedBssrdfProfile( entry, c, distance, false );
     }
     if ( pdf <= 0.0 ) {
         return false;
     }
-    weight *= float( count ) / pdf;
+    weight = lambda.Unbounded( profile * float( count ) / pdf );
     exit.mIsSubsurfaceExit = true;
     return true;
 }

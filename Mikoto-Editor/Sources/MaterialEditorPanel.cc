@@ -63,6 +63,10 @@ namespace mikoto::editor {
     using namespace renderer;
     using namespace renderer::rhi;
 
+    // Initial split of the graph column when the generated code is shown beside the canvas.
+    static constexpr core::f32 kGraphColumnWeight{ 0.6f };
+    static constexpr core::f32 kCodeColumnWeight{ 0.4f };
+
     struct MaterialEditorPanel::ModelLoad {
         std::mutex mMutex{};
         asset::ModelHandle mModel{};
@@ -205,7 +209,8 @@ namespace mikoto::editor {
             ImGui::SetNextWindowFocus();
         }
 
-        if ( !imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible ) ) {
+        // Native document decoration: the tab shows a dot while edits are unsaved, as the scene does.
+        if ( !imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible, mUnsaved ? ImGuiWindowFlags_UnsavedDocument : ImGuiWindowFlags_None ) ) {
             ImGui::End();
             return;
         }
@@ -314,7 +319,33 @@ namespace mikoto::editor {
             ImGui::EndChild();
             ImGui::TableSetColumnIndex( 1 );
 
-            DrawGraph();
+            // The generated code opens beside the canvas, as in the script graph editor.
+            const auto *graph{ mMaterialResource ? mMaterialResource->GetGraph() : nullptr };
+
+            if ( graph && mGraph.IsCodeVisible() &&
+                 ImGui::BeginTable( "Graph and code", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp ) ) {
+                ImGui::TableSetupColumn( "Graph", ImGuiTableColumnFlags_WidthStretch, kGraphColumnWeight );
+                ImGui::TableSetupColumn( "Code", ImGuiTableColumnFlags_WidthStretch, kCodeColumnWeight );
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 0 );
+
+                if ( ImGui::BeginChild( "Graph canvas", {}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar ) ) {
+                    DrawGraph();
+                }
+
+                ImGui::EndChild();
+                ImGui::TableSetColumnIndex( 1 );
+
+                if ( ImGui::BeginChild( "Generated code", {}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar ) ) {
+                    mGraph.DrawCode( *graph );
+                }
+
+                ImGui::EndChild();
+                ImGui::EndTable();
+            }
+            else {
+                DrawGraph();
+            }
 
             ImGui::EndTable();
         }

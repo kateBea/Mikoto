@@ -117,8 +117,8 @@ bool NextVolumeMajorant( uint64_t data, VolumeRecord medium, inout VolumeMajoran
 // Exponential free flight against a majorant extinction sigma_bar: t = start - ln( 1 - u ) / sigma_bar,
 // measured along the world ray. When a dense medium's flight is smaller than the float spacing
 // at a distant entry, step one ULP so progress is never lost.
-float VolumeFlightDistance( float start, float majorant, inout uint random ) {
-    float distance = -log( max( 1 - Random( random ), 1e-7 ) ) / majorant;
+float VolumeFlightDistance( float start, float majorant, inout PcgRng random ) {
+    float distance = -log( max( 1 - random.Get1D(), 1e-7 ) ) / majorant;
     float result = start + distance;
 
     return result > start ? result : asfloat( asuint( start ) + 1u );
@@ -128,18 +128,19 @@ float VolumeFlightDistance( float start, float majorant, inout uint random ) {
 // sample lands inside one. Empty intervals advance without evaluating detailed density or
 // consuming random numbers. Analytic media invert their optical depth directly instead.
 // RGB event weights are evaluated only after the scene has chosen the nearest candidate
-// across overlapping media.
+// across overlapping media. majorantScale enlarges the bound for coefficients that may exceed
+// the RGB maximum ( spectral path tracing's unbounded spectra ).
 bool SampleVolumeCandidate( uint64_t data, VolumeRecord medium, float3 origin, float3 direction,
-    float entry, float exit, inout uint random, out float distance, out float majorant ) {
+    float entry, float exit, inout PcgRng random, out float distance, out float majorant, float majorantScale = 1.0 ) {
     distance = exit;
     majorant = 0;
-    float extinction = max( medium.mExtinctionMajorant.x, max( medium.mExtinctionMajorant.y, medium.mExtinctionMajorant.z ) );
+    float extinction = majorantScale * max( medium.mExtinctionMajorant.x, max( medium.mExtinctionMajorant.y, medium.mExtinctionMajorant.z ) );
     if ( extinction <= 0 || exit <= entry ) {
         return false;
     }
 
     if ( IsAnalyticVolume( medium ) ) {
-        float integral = -log( max( 1 - Random( random ), 1e-7 ) ) / extinction;
+        float integral = -log( max( 1 - random.Get1D(), 1e-7 ) ) / extinction;
         float local;
         if ( !SampleVolumeAnalytic( MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ), integral, local ) ) {
             return false;
@@ -181,16 +182,19 @@ bool SampleVolumeCandidate( uint64_t data, VolumeRecord medium, float3 origin, f
 //
 // Russian roulette below T = 0.1 keeps the estimator unbiased (T /= survival probability).
 // Analytic media integrate their optical depth in closed form: T = exp( -sigma_t integral rho ).
-float3 TrackVolumeTransmittance( uint64_t data, VolumeRecord medium, float3 origin, float3 direction,
-    float entry, float exit, inout uint random ) {
+//
+// Generic over the coefficient vector: RGB, or the four lanes of spectral path tracing, which
+// passes its extinction per unit density ( coefficient ), the analytic media's extinction bound
+// ( analyticExtinction, as mExtinctionMajorant.xyz ) and a majorant scale that bounds both.
+vector<float, N> TrackVolumeTransmittance<let N : int>( uint64_t data, VolumeRecord medium, float3 origin, float3 direction,
+    float entry, float exit, inout PcgRng random, vector<float, N> coefficient, vector<float, N> analyticExtinction, float majorantScale ) {
     if ( IsAnalyticVolume( medium ) ) {
         float integral = VolumeAnalyticIntegral( MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ) );
-        return exp( -medium.mExtinctionMajorant.xyz * integral );
+        return exp( -analyticExtinction * integral );
     }
 
-    float3 transmittance = 1;
-    float maximum = max( medium.mExtinctionMajorant.x, max( medium.mExtinctionMajorant.y, medium.mExtinctionMajorant.z ) );
-    float3 coefficient = medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz;
+    vector<float, N> transmittance = vector<float, N>( 1.0 );
+    float maximum = majorantScale * max( medium.mExtinctionMajorant.x, max( medium.mExtinctionMajorant.y, medium.mExtinctionMajorant.z ) );
 
     VolumeMajorantIterator iterator = MakeVolumeMajorantIterator( medium, origin, direction, entry, exit );
     float start;
@@ -213,9 +217,14 @@ float3 TrackVolumeTransmittance( uint64_t data, VolumeRecord medium, float3 orig
             float density = VolumeDensity( data, medium, origin + direction * t, false );
             transmittance *= max( 0.0, 1 - coefficient * density / majorant );
 
-            float survive = max( transmittance.x, max( transmittance.y, transmittance.z ) );
+            float survive = 0.0;
+
+            for ( int lane = 0; lane < N; ++lane ) {
+                survive = max( survive, transmittance[lane] );
+            }
+
             if ( survive < .1 ) {
-                if ( survive <= 0 || Random( random ) >= survive ) {
+                if ( survive <= 0 || random.Get1D() >= survive ) {
                     return 0;
                 }
                 transmittance /= survive;
@@ -224,4 +233,11 @@ float3 TrackVolumeTransmittance( uint64_t data, VolumeRecord medium, float3 orig
     }
 
     return transmittance;
+}
+
+// RGB transmittance with the medium's own coefficients.
+float3 TrackVolumeTransmittance( uint64_t data, VolumeRecord medium, float3 origin, float3 direction,
+    float entry, float exit, inout PcgRng random ) {
+    return TrackVolumeTransmittance<3>( data, medium, origin, direction, entry, exit, random,
+        medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz, medium.mExtinctionMajorant.xyz, 1.0 );
 }

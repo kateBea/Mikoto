@@ -71,6 +71,7 @@
 
 #include <Math/Math.hh>
 
+#include <Panels/AssistantPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/HierarchyPanel.hh>
 #include <Panels/InspectorPanel.hh>
@@ -873,7 +874,7 @@ namespace mikoto::editor {
 
             ImGui::EndDisabled();
 
-            if ( ( toolbar.mSave || toolbar.mOpen ) && ( toolbar.mGame || toolbar.mRenderer || toolbar.mStats || toolbar.mPreferences ) ) {
+            if ( ( toolbar.mSave || toolbar.mOpen ) && ( toolbar.mGame || toolbar.mRenderer || toolbar.mStats || toolbar.mPreferences || toolbar.mAssistant ) ) {
                 divider();
             }
 
@@ -891,6 +892,10 @@ namespace mikoto::editor {
 
             if ( toolbar.mPreferences && button( ICON_MD_SETTINGS, "Preferences", "editor_layer_preferences", MKT_LOC( "editor_layer_open_editor_preferences" ).c_str() ) ) {
                 mContext.mPanelRegistry.Get<PreferencesPanel>()->SetVisible( true );
+            }
+
+            if ( toolbar.mAssistant && button( ICON_MD_AUTO_AWESOME, "Assistant", "editor_layer_assistant", MKT_LOC( "editor_layer_open_assistant" ).c_str() ) ) {
+                mContext.mPanelRegistry.Get<AssistantPanel>()->SetVisible( true );
             }
 
             if ( mContext.mEditorState->HasWorkspace() && ( toolbar.mPlay || toolbar.mSimulate || toolbar.mStop ) ) {

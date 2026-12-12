@@ -365,6 +365,12 @@ namespace mikoto::renderer::vulkan {
             supported |= GpuFeatureSupportFlagsBits::DrawIndirectCount;
         }
 
+        // Reordering only regroups ray-generation threads, so it needs the pipeline feature too.
+        if ( ( supported & GpuFeatureSupportFlagsBits::RayTracingPipelines ) != 0 &&
+             IsExtensionAvailable( VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME ) && mReorderFeatures.rayTracingInvocationReorder ) {
+            supported |= GpuFeatureSupportFlagsBits::ShaderExecutionReordering;
+        }
+
         if ( IsExtensionAvailable( VK_EXT_MESH_SHADER_EXTENSION_NAME ) && mMeshFeatures.meshShader ) {
             supported |= GpuFeatureSupportFlagsBits::MeshShaders;
             if ( mMeshFeatures.taskShader ) {
@@ -465,6 +471,11 @@ namespace mikoto::renderer::vulkan {
                 physicalDevice.mFeatures13.pNext = &physicalDevice.mFaultFeatures;
             }
 
+            if ( physicalDevice.IsExtensionAvailable( VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME ) ) {
+                physicalDevice.mReorderFeatures.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = &physicalDevice.mReorderFeatures;
+            }
+
             vkGetPhysicalDeviceFeatures2( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mFeatures2 ) );
             physicalDevice.mFeatures = physicalDevice.mFeatures2.features;
 
@@ -478,6 +489,7 @@ namespace mikoto::renderer::vulkan {
             physicalDevice.mRayQueryFeatures.pNext = nullptr;
             physicalDevice.mMeshFeatures.pNext = nullptr;
             physicalDevice.mFaultFeatures.pNext = nullptr;
+            physicalDevice.mReorderFeatures.pNext = nullptr;
 
             // Adapter identity, limits and memory heaps are also independent of requests.
             vkGetPhysicalDeviceProperties( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mProperties ) );

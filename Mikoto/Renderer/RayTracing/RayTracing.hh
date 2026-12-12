@@ -60,6 +60,10 @@ namespace mikoto::renderer {
         core::u32 mPathMaxBounces{ 8 };
         core::u32 mPathMaxSamples{ 4096 };
 
+        // Path tracing carries four sampled wavelengths instead of RGB ( PBRT chapter 4 ). Hybrid
+        // lighting stays RGB; the film converts back to linear RGB before tone mapping and denoising.
+        bool mSpectralRenderingEnabled{};
+
         auto Sanitize() -> void;
     };
 
@@ -83,15 +87,35 @@ namespace mikoto::renderer {
     // InstanceRecord::mFlags; mirror PathTracing_Common.slang. Without the arena bit the
     // shape lives in the ray-traced buffers packed on the CPU. With the deformed bit its
     // positions and normals come from the GPU-deformed buffer ( float4 each ) instead;
-    // indices, colours and UVs still come from the arena.
+    // indices, colours and UVs still come from the arena, or from the packed buffers for a
+    // surface. A surface ( terrain, water ) also takes its colour from the deformed buffer.
     inline constexpr core::u32 kRayInstanceArenaBit{ 1u << 0 };
     inline constexpr core::u32 kRayInstanceDeformedBit{ 1u << 1 };
+    inline constexpr core::u32 kRayInstanceSurfaceBit{ 1u << 2 };
 
     // Bottom-level build sources, selected by FGAccelerationGeometry::mSource.
     inline constexpr core::u32 kRayPackedSource{ 0 };
     inline constexpr core::u32 kRayArenaSource{ 1 };
     inline constexpr core::u32 kRayDeformedSource{ 2 };// deformed positions, arena indices
+    inline constexpr core::u32 kRaySurfaceSource{ 3 }; // deformed positions, packed indices
+    inline constexpr core::u32 kRaySourceCount{ 4 };
     inline constexpr core::u32 kRayDeformedStride{ 16 };// float4 per deformed position or normal
+
+    // A deformed arena shape keeps three float4 blocks per vertex: position, normal and previous
+    // position. A surface adds a fourth, its colour, since no arena stream holds it.
+    inline constexpr core::u32 kRayDeformedBlocks{ 3 };
+    inline constexpr core::u32 kRaySurfaceBlocks{ 4 };
+
+    // The sky's importance table ( pbrt/InfiniteLights.slang ): cells per side of the equal-area
+    // square, and its floats: cells, per-row CDFs, row integrals, the marginal CDF and the integral.
+    inline constexpr core::u32 kEnvironmentDistributionSize{ 128 };
+    inline constexpr core::u32 kEnvironmentDistributionFloats{ kEnvironmentDistributionSize * kEnvironmentDistributionSize +
+        kEnvironmentDistributionSize * ( kEnvironmentDistributionSize + 1 ) + kEnvironmentDistributionSize + ( kEnvironmentDistributionSize + 1 ) + 1 };
+
+    // After the table, the same buffer holds the media around the camera: a count and a stack of
+    // material indices ( kPathMediumStackCapacity in PathTracing_Constants.slang ).
+    inline constexpr core::u32 kRayMediumStackCapacity{ 8 };
+    inline constexpr core::u32 kCameraMediaWords{ 1 + kRayMediumStackCapacity };
 
     // FrameConstants::mOptions.z; mirror PathTracing_Common.slang without
     // changing the frame-buffer layout shared by every ray-generation variant.
@@ -137,11 +161,40 @@ namespace mikoto::renderer {
         bool mFoliage{};    // wind moves it every frame
     };
 
+    // Surfaces whose shape the GPU writes into the deformed buffer: a terrain's grid
+    // ( TerrainGenerationModule ) and, later, a water surface's displaced grid.
+    enum class RaySurfaceKind : core::u32 {
+        eTerrain,
+        eWater,
+        eGrass,// mColumns vertices per blade strip, mRows blade slots
+    };
+
+    // InstanceRecord::mSurface of a surface instance: its kind in the high byte, and the index of
+    // its record in that kind's own buffer ( terrain: TerrainGenerationInfo::mSurfaces ) below.
+    inline constexpr core::u32 kRaySurfaceKindShift{ 24 };
+    inline constexpr core::u32 kRaySurfaceRecordMask{ ( 1u << kRaySurfaceKindShift ) - 1u };
+
+    // CPU snapshot of one traced surface: a regular grid of columns x rows vertices, placed
+    // by mTransform. Its UVs and indices are static; positions, normals and colours are
+    // written on the GPU from the surface's own source.
+    struct SurfaceInstance {
+        Material mMaterial{};
+        core::float4x4 mTransform{ 1.0f };
+        core::float3 mMinimum{};// local bounds
+        core::float3 mMaximum{};
+        core::u32 mEntity{};    // entt id of the owning entity
+        core::u32 mRecord{};    // index of its record in the kind's buffer
+        core::u32 mColumns{};
+        core::u32 mRows{};
+        RaySurfaceKind mKind{};
+    };
+
     struct SceneInputs {
         eastl::vector<const material::MaterialGraphProgram*> mGraphPrograms{};
         ankerl::unordered_dense::map<const material::SurfaceMaterial*, core::u32> mGraphIndices{};
         eastl::vector<Light> mLights{};
         eastl::vector<MeshInstance> mMeshes{};
+        eastl::vector<SurfaceInstance> mSurfaces{};
         eastl::vector<rhi::TextureHandle> mTextures{};
         eastl::vector<RectangleEmitter> mRectangleEmitters{};
 

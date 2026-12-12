@@ -223,10 +223,16 @@ namespace mikoto::renderer {
 
         if ( state->mRayTracingPass ) {
             state->mRayTracingPass->SetGeometryManager( geometry );
+            state->mRayTracingPass->SetTerrain( &state->mTerrainGenerationModule );
+            state->mRayTracingPass->SetWater( &state->mWaterSimulation );
+            state->mRayTracingPass->SetGrass( &state->mGrassModule );
         }
 
         if ( state->mPathTracing ) {
             state->mPathTracing->GetRayTracingModule().SetGeometryManager( geometry );
+            state->mPathTracing->GetRayTracingModule().SetTerrain( &state->mTerrainGenerationModule );
+            state->mPathTracing->GetRayTracingModule().SetWater( &state->mWaterSimulation );
+            state->mPathTracing->GetRayTracingModule().SetGrass( &state->mGrassModule );
         }
 
         const auto finalImage{ mSettings.mView.mFinalImage };

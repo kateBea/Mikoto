@@ -31,7 +31,7 @@
 //   cosine:  pdf = cos( theta ) / pi   (concentric disk lifted to the hemisphere)
 //   uniform: pdf = 1 / ( 2 pi )        (cos( theta ) = u, phi = 2 pi v)
 float AmbientOcclusion( Surface surface, float3 view, float2 sample, bool useCosineWeightedSampling,
-    float maxDistance, inout uint random ) {
+    float maxDistance, inout PathSampler random ) {
     float3 normal = dot( surface.mGeometricNormal, view ) >= 0.0 ? surface.mGeometricNormal : -surface.mGeometricNormal;
 
     float3 local;
@@ -71,8 +71,7 @@ void RenderAmbientOcclusion( uint2 pixel ) {
     }
 
     // AO owns its sample stream/history and never perturbs the transport estimator.
-    uint random = ( pixel.x + pixel.y * DispatchRaysDimensions().x + 1u ) ^
-        ( Parameters.mFrame.x * SAMPLE_STREAMS_PER_FRAME * SAMPLE_SEED_STRIDE ) ^ OCCLUSION_SEED_SALT;
+    PathSampler random = StartPathSampler( pixel, previous, OCCLUSION_SEED_SALT );
 
     float3 origin;
     float3 direction;
@@ -83,7 +82,7 @@ void RenderAmbientOcclusion( uint2 pixel ) {
     float sum = 0.0;
     if ( IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, surface, hit, true ) ) {
         for ( uint index = 0; index < count; ++index ) {
-            float2 sample = SamplePCG2D( random );
+            float2 sample = random.Get2D();
             sum += AmbientOcclusion( surface, -direction, sample, Parameters.mOcclusion.w != 0,
                 Parameters.mOcclusionMaxDistance, random );
         }

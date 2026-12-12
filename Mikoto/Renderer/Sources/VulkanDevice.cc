@@ -1216,6 +1216,7 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceRayQueryFeaturesKHR queryFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
         VkPhysicalDeviceMeshShaderFeaturesEXT meshFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT };
         VkPhysicalDeviceFaultFeaturesEXT faultFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
+        VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT reorderFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_EXT };
 
         // Fault data is only queryable after loss when the feature was enabled at
         // creation. Unsupported optional diagnostics must not prevent startup.
@@ -1256,6 +1257,14 @@ namespace mikoto::renderer::vulkan {
             tracingFeatures.rayTracingPipeline = VK_TRUE;
             tracingFeatures.pNext = mEnabled13Features.pNext;
             mEnabled13Features.pNext = MKT_ADDRESSOF( tracingFeatures );
+        }
+
+        if ( rayTracingPipelines && IsFeatureRequested( GpuFeatureSupportFlagsBits::ShaderExecutionReordering ) &&
+             IsFeatureSupported( GpuFeatureSupportFlagsBits::ShaderExecutionReordering ) ) {
+            mExtensions.emplace_back( VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME );
+            reorderFeatures.rayTracingInvocationReorder = VK_TRUE;
+            reorderFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = MKT_ADDRESSOF( reorderFeatures );
         }
 
         if ( rayQueries ) {

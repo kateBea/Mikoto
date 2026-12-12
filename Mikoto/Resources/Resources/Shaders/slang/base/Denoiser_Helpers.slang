@@ -80,7 +80,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
     RayImages[nrd.mImages1.z][pixel] = 1;
     RayImages[nrd.mImages1.w][pixel] = 0;
     bool isFullPathTracingEnabled = Parameters.mFrame.w != 0;
-    uint random = GetPixelSampleSeed( pixel, 0 );
+    PathSampler random = StartPathSampler( pixel, GetFrameSampleBase() );
     float3 origin;
     float3 direction;
     GenerateCameraRay( pixel, kPixelCenter + ( isFullPathTracingEnabled ? nrd.mJitter.xy : float2( 0 ) ), origin, direction );
@@ -123,7 +123,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
     uint diffuseHitSamples = 0;
     float specularHit = NRD_FrontEnd_SpecHitDistAveraging_Begin();
     uint selectionSeed = Parameters.mFrame.x ^ kNrdLobeSelectionSeedSalt;
-    float selectionJitter = SamplePCG1D( selectionSeed );
+    float selectionJitter = HashToUnitFloat( selectionSeed );
     uint bayerIndex = ( pixel.x & ( kNrdBayerPeriod - 1u ) ) * kNrdBayerPeriod +
         ( ( pixel.y & ( kNrdBayerPeriod - 1u ) ) ^ ( pixel.x & ( kNrdBayerPeriod - 1u ) ) );
     float specularProbability = hasPrimarySurface ? SpecularProbability( s, -direction, ALL_LOBES ) : 1.0;
@@ -138,12 +138,18 @@ void RenderDenoiserInputs( uint2 pixel ) {
         float3 cameraOrigin = origin;
         float3 cameraDirection = direction;
         if ( isCameraPathFallbackRequired ) {
-            random = GetPixelSampleSeed( pixel, sample );
-            GenerateCameraRay( pixel, SamplePCG2D( random ), cameraOrigin, cameraDirection );
+            random = StartPathSampler( pixel, GetFrameSampleBase() + sample );
+        }
+
+        // Each sample's wavelengths ( RGB unless spectral path tracing is on ).
+        SampledWavelengths lambda = StartWavelengths( random );
+
+        if ( isCameraPathFallbackRequired ) {
+            GenerateCameraRay( pixel, random.Get2D(), cameraOrigin, cameraDirection );
             float4 lensRight = GetViewEffects().mLensRight;
             if ( lensRight.w > 0 ) {
                 ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz,
-                    SamplePCG2D( random ), cameraOrigin, cameraDirection );
+                    random.Get2D(), cameraOrigin, cameraDirection );
             }
         }
 
@@ -159,8 +165,8 @@ void RenderDenoiserInputs( uint2 pixel ) {
 
         float3 rayOrigin = cameraOrigin;
         float3 rayDirection = cameraDirection;
-        float3 value = 0;
-        float3 weight = 1;
+        SampledSpectrum value = 0;
+        SampledSpectrum weight = 1;
         float distance = 0;
         uint depth = isFullPathTracingEnabled ? Parameters.mFrame.z : ( isDiffuseLobe ? Parameters.mFrame.z : Parameters.mOptions.w ) + 1u;
         PreviousVertex previous = ( PreviousVertex )0;
@@ -168,13 +174,14 @@ void RenderDenoiserInputs( uint2 pixel ) {
 
         if ( !isCameraPathFallbackRequired ) {
             uint lobes = isDiffuseLobe ? DIFFUSE : SPECULAR;
-            value = SampleDirectLighting( s, -direction, random, lobes, isFullPathTracingEnabled );
+            value = SampleDirectLighting( s, -direction, random, lambda, lobes, isFullPathTracingEnabled );
             shouldTraceContinuation = depth > 0;
             if ( shouldTraceContinuation ) {
-                BSDFSample bounce = SampleBSDF( s, -direction, random, lobes );
+                BSDFSample bounce = SampleBSDF( s, -direction, random, lambda, lobes );
                 shouldTraceContinuation = bounce.mPDF > 0 && any( bounce.mValue > 0 );
                 if ( shouldTraceContinuation ) {
                     previous.mPosition = s.mPosition;
+                    previous.mNormal = s.mNormal;
                     previous.mBSDFPDF = bounce.mIsDelta ? 0 : bounce.mPDF;
                     previous.mLightCount = GetLightCount( isFullPathTracingEnabled );
                     rayOrigin = GetOffsetRayOrigin( s, bounce.mDirection );
@@ -187,22 +194,25 @@ void RenderDenoiserInputs( uint2 pixel ) {
 
         if ( shouldTraceContinuation ) {
             value += TracePathWithHitDistance( rayOrigin, rayDirection, random, depth,
-                         isCameraPathFallbackRequired, previous, distance ) *
+                         isCameraPathFallbackRequired, previous, lambda, distance ) *
                      weight;
         }
 
+        // The film: NRD's signals stay RGB.
+        float3 radiance = lambda.ToRgb( value );
+
         if ( isCameraPathFallbackRequired ) {
-            fallback += value;
+            fallback += radiance;
         }
         else if ( isDiffuseLobe ) {
-            diffuse += value * selectionWeight;
+            diffuse += radiance * selectionWeight;
             if ( distance > 0 ) {
                 diffuseHit += distance;
                 ++diffuseHitSamples;
             }
         }
         else {
-            specular += value * selectionWeight;
+            specular += radiance * selectionWeight;
             if ( distance > 0 ) {
                 NRD_FrontEnd_SpecHitDistAveraging_Add( specularHit, distance );
             }
@@ -261,6 +271,14 @@ void RenderDenoiserInputs( uint2 pixel ) {
         diffuseFactor = max( diffuseFactor * scale, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
         specularFactor = clamp( specularFactor * scale + s.mSheenColor * energy, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ), float3( 1 ) );
     }
+    // The clear coat over the base ( MaterialBSDF ), and glass, whose whole signal is specular:
+    // demodulating refraction by a 4% F0 would amplify it 25 times before filtering.
+    ApplyCoatToGuides( s, dot( s.mNormal, -direction ), diffuseFactor, specularFactor );
+    if ( IsTransmissiveGuide( s ) ) {
+        specularFactor = float3( 1 );
+    }
+    diffuseFactor = max( diffuseFactor, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
+    specularFactor = max( specularFactor, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
     float viewZ = mul( nrd.mWorldToView, float4( s.mPosition, 1 ) ).z;
     float4 packedDiffuse;
     float4 packedSpecular;

@@ -283,6 +283,16 @@ namespace mikoto::imgui {
             .Build() };
         mConsoleFont = AddInterfaceFont( consoleFontPath, 0 );
 
+        // Code editors keep one face regardless of the interface and console preferences.
+        const filesystem::Path codeFontPath{ filesystem::PathBuilder()
+            .SetPath( mFontsRootDir.GetC_Str() )
+            .SetPath( "JetBrainsMono" )
+            .SetPath( "fonts" )
+            .SetPath( "ttf" )
+            .SetPath( "JetBrainsMono-Light.ttf" )
+            .Build() };
+        mCodeFont = AddInterfaceFont( codeFontPath, 0 );
+
         try {
             InitImplementation();
         } catch ( ... ) {
@@ -443,6 +453,10 @@ namespace mikoto::imgui {
         return ImGuiScopedTextFont{ mConsoleFont, kFontBaseSize * mConsoleFontScale };
     }
 
+    auto ImGuiService::PushCodeFont() -> ImGuiScopedTextFont {
+        return ImGuiScopedTextFont{ mCodeFont, kFontBaseSize };
+    }
+
     auto ImGuiService::PushFont( eastl::string_view str ) -> ImGuiScopedTextFont {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -535,6 +549,7 @@ namespace mikoto::imgui {
         mSelectedInterfaceFont = nullptr;
         mImGuiFonts.clear();
         mConsoleFont = nullptr;
+        mCodeFont = nullptr;
         mPendingConsoleFont.reset();
 
         ImPlot::DestroyContext();

@@ -150,6 +150,9 @@ namespace mikoto::editor {
                 return ImGuizmo::OPERATION::ROTATE;
             case imgui::GizmoType::eScale:
                 return ImGuizmo::OPERATION::SCALE;
+            case imgui::GizmoType::eUniversal:
+                // Universal scale handles sit at the axis tips, clear of the move arrows.
+                return ImGuizmo::OPERATION::UNIVERSAL;
 
             default:;
         }
@@ -567,6 +570,10 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::SetGizmoType( imgui::GizmoType type ) -> void {
+        if ( type == imgui::GizmoType::eUniversal && !mEditorState->mViewSettings.mAllowUniversalGizmo ) {
+            return;
+        }
+
         SetCursorTool( CursorTool::eSelect );
         mGizmoType = type;
     }
@@ -1955,9 +1962,11 @@ namespace mikoto::editor {
         const auto pivotLabel{ MKT_LOC( mEditorState->mCenterPivot ? "viewport_toolbar_center" : "viewport_toolbar_pivot" ) };
         const float modeWidth{ compact ? buttonSize.x : ImGui::CalcTextSize( modeLabel.c_str() ).x + 12.0f * scale };
         const float pivotWidth{ compact ? buttonSize.x : ImGui::CalcTextSize( pivotLabel.c_str() ).x + 12.0f * scale };
-        const float width{ ( kToolbarIconButtonCount + 1 ) * buttonSize.x + modeWidth + pivotWidth + 40.0f * scale };
+        // The universal gizmo adds one button to either layout while it is allowed.
+        const float universalButtons{ mEditorState->mViewSettings.mAllowUniversalGizmo ? 1.0f : 0.0f };
+        const float width{ ( kToolbarIconButtonCount + 1 + universalButtons ) * buttonSize.x + modeWidth + pivotWidth + 40.0f * scale };
         const float top{ 8.0f * scale + ( mEditorState->mViewSettings.mShowViewportControls ? ( kToolbarButtonHeight + 2.0f * kToolbarInset ) * scale : 0.0f ) };
-        const float classicRows{ kClassicButtonCount + 1 + ( showClassicGrab ? 1.0f : 0.0f ) };
+        const float classicRows{ kClassicButtonCount + 1 + universalButtons + ( showClassicGrab ? 1.0f : 0.0f ) };
         const float classicContentHeight{ fontSize + classicRows * ( buttonSize.y + itemSpacing.y ) + 2.0f * inset };
         const ImVec2 size{ classic ? buttonSize.x + 2.0f * inset : width,
             classic ? glm::max( kClassicMinimumHeight * scale, classicContentHeight ) : buttonSize.y + 2.0f * inset };
@@ -2068,6 +2077,19 @@ namespace mikoto::editor {
 
             if ( !classic ) {
                 ImGui::SameLine();
+            }
+
+            if ( mEditorState->mViewSettings.mAllowUniversalGizmo ) {
+                if ( imgui::widget::ToggleIconButton( "SceneUniversal", ICON_MD_CONTROL_CAMERA, mCursorTool == CursorTool::eSelect && mGizmoType == imgui::GizmoType::eUniversal, buttonSize ) ) {
+                    SetGizmoType( imgui::GizmoType::eUniversal );
+                }
+
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_universal" ).c_str() );
+                imgui::SetCursorHandOnLastItemHovered();
+
+                if ( !classic ) {
+                    ImGui::SameLine();
+                }
             }
 
             const eastl::string iconBounds{ imgui::GetStringFromUnicode( 59902 ) };
@@ -2347,6 +2369,12 @@ namespace mikoto::editor {
 
         core::float4x4 objectTransform{ math::MakeGizmoTransform( screenText ? text::ScreenTextModel( screenText->GetScreenPlacement() ) : parentWorld * transformComponent.GetTransform(), localCenter ) };
 
+        // Turning the universal gizmo off in the view settings falls back to moving.
+        if ( mGizmoType == imgui::GizmoType::eUniversal && !mEditorState->mViewSettings.mAllowUniversalGizmo ) {
+            mGizmoType = imgui::GizmoType::eTranslation;
+        }
+
+        const bool universal{ mGizmoType == imgui::GizmoType::eUniversal };
         ImGuizmo::MODE mode{ GetGizmoMode( mGizmoMode ) };
         ImGuizmo::OPERATION type{ GetGizmoType( mGizmoType ) };
 
@@ -2362,11 +2390,21 @@ namespace mikoto::editor {
             if ( mGizmoType == imgui::GizmoType::eScale ) {
                 type = ImGuizmo::OPERATION( ImGuizmo::SCALE_X | ImGuizmo::SCALE_Y );
             }
+
+            if ( universal ) {
+                type = ImGuizmo::OPERATION( ImGuizmo::TRANSLATE_X | ImGuizmo::TRANSLATE_Y | ImGuizmo::ROTATE_Z | ImGuizmo::SCALE_XU | ImGuizmo::SCALE_YU );
+            }
         }
 
         // Rotation handles must not recompose the mesh's scaled/sheared basis.
         // Apply their world-space delta to the exact centered object matrix instead.
-        const bool rotating{ mGizmoType == imgui::GizmoType::eRotation };
+        // The universal gizmo rotates when its ring is grabbed: the handle under the cursor before
+        // the drag, then the one held during it.
+        if ( universal && !mDraggingGizmo ) {
+            mUniversalRotating = ImGuizmo::IsOver( ImGuizmo::ROTATE );
+        }
+
+        const bool rotating{ mGizmoType == imgui::GizmoType::eRotation || ( universal && mUniversalRotating ) };
         const auto centeredObject{ objectTransform };
 
         if ( rotating ) {
@@ -2858,6 +2896,8 @@ namespace mikoto::editor {
                 imgui::CheckBox( "##ShowGizmos", view.mShowGizmos );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_gizmos_in_play_mode" ).c_str() );
                 imgui::CheckBox( "##ShowGizmosInPlay", view.mShowGizmosInPlayMode );
+                ViewSettingsProperty( MKT_LOC( "viewport_allow_universal_gizmo" ).c_str() );
+                imgui::CheckBox( "##AllowUniversalGizmo", view.mAllowUniversalGizmo );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_grid" ).c_str() );
                 imgui::CheckBox( "##ShowGrid", view.mShowGrid );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_selected_wireframe" ).c_str() );

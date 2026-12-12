@@ -448,6 +448,7 @@ namespace mikoto::renderer {
                 arguments.push_back( DrawIndirectCommand{ vertices, 0, 0, 0 } );
             }
             mGrassDraws.push_back( GrassDraw{
+                .mTerrain = terrain.mEntity,
                 .mCandidateCount = tileCount * kGrassTileCandidateCount,
                 .mFirstBlade = bladeCount,
                 .mCapacity = capacity,
@@ -476,6 +477,10 @@ namespace mikoto::renderer {
         if ( !meshVertices.empty() ) {
             ctx.Upload( info.mGrassMeshes, 0, meshVertices.data(), meshVertices.size() * sizeof( GrassMeshVertex ) );
         }
+    }
+
+    auto GrassModule::GetDraws() const -> const eastl::vector<GrassDraw> & {
+        return mGrassDraws;
     }
 
     auto GrassModule::RegisterGrassPreparation( FrameGraph &graph ) -> void {

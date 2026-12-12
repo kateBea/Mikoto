@@ -1,0 +1,408 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Lights and next-event estimation ( PBRT v4 chapter 12 and 13.3 ). A light is chosen by the light
+// sampler ( LightSampler.slang ): directional lights and the sky uniformly as infinite lights, point
+// and spot lights and emissive triangles through the light tree. Next-event estimation weights
+// the light sample against BSDF sampling with the power heuristic; a BSDF path that reaches an
+// emitter asks GetEmitterSamplingPDF for the pdf light sampling would have had there.
+//
+//   pdf_light( x ) = P( light | p, n ) pdf( x | light )
+//
+// Emissive triangles are DiffuseAreaLights ( 12.5.1 ) sampled by solid angle when they cover a
+// useful part of the sphere around the receiver, by area otherwise ( Shapes.slang ). Point, spot
+// and directional lights keep the engine's range window, cone falloff and finite source sizes;
+// they are reached by light sampling only. Emitted radiance is an illuminant spectrum at the path's
+// wavelengths ( RGBIlluminantSpectrum, 4.6.3 ).
+
+#pragma once
+
+#include "InfiniteLights.slang"
+#include "LightSampler.slang"
+#include "Shapes.slang"
+#include "../base/PunctualLighting_Helpers.slang"
+
+
+// Veach's power heuristic (beta = 2), one sample per strategy:
+//
+//   w_s = p_s^2 / ( p_s^2 + p_c^2 )
+//
+// Both pdfs are divided by their maximum first, so a tiny emitter with a huge
+// pdf cannot overflow the squares.
+// ( PBRT 2.2.3, multiple importance sampling )
+float PowerHeuristic( float sampledPDF, float competingPDF ) {
+    float scale = max( sampledPDF, competingPDF );
+    if ( scale <= 0.0 ) {
+        return 0.0;
+    }
+
+    sampledPDF /= scale;
+    competingPDF /= scale;
+    return sampledPDF * sampledPDF / ( sampledPDF * sampledPDF + competingPDF * competingPDF );
+}
+
+bool HasEnvironment() {
+    SceneRecord scene = GetSceneData();
+    return HasAtmosphere() || ( GetViewEffects().mBackground.w > 0.0 &&
+                                  ( scene.mHasFaces != 0 || scene.mEnvironment >= 0 || Parameters.mFrame.w != 0 ) );
+}
+
+// The size of the light set next-event estimation draws from; zero means no light sampling, and
+// the full count means analytical lights take part ( the hybrid modes leave them to raster ).
+uint GetLightCount( bool shouldIncludeAnalyticalLights = true ) {
+    SceneRecord scene = GetSceneData();
+    return ( shouldIncludeAnalyticalLights ? scene.mLightCount : 0u ) + ( scene.mEmitterCount > 0 ? 1u : 0u ) + ( HasEnvironment() ? 1u : 0u );
+}
+
+bool IncludesAnalyticalLights( uint count ) {
+    return count == GetLightCount( true );
+}
+
+// Kinds of SampledLight.
+static const uint kSampledLightNone = 0;
+static const uint kSampledLightDirectional = 1;
+static const uint kSampledLightEnvironment = 2;
+static const uint kSampledLightAnalytical = 3;
+static const uint kSampledLightEmitter = 4;
+
+struct SampledLight {
+    uint mKind;
+    uint mIndex; // LightRecord index, or EmitterRecord index for emitters
+    float mPmf;
+};
+
+// Infinite lights and the tree, as BVHLightSampler counts them: the tree is one more strategy.
+uint GetInfiniteLightCount( bool shouldIncludeAnalyticalLights ) {
+    return ( shouldIncludeAnalyticalLights ? GetSceneData().mDirectionalLightCount : 0u ) + ( HasEnvironment() ? 1u : 0u );
+}
+
+uint GetLightStrategyCount( bool shouldIncludeAnalyticalLights ) {
+    return GetInfiniteLightCount( shouldIncludeAnalyticalLights ) + ( Parameters.mLightTree != 0 ? 1u : 0u );
+}
+
+/** BVHLightSampler::Sample ( 12.6.3 ) at p with normal n ( zero in media ). Without analytical
+ *  lights a tree leaf holding one yields kSampledLightAnalytical all the same; the caller counts
+ *  it as no contribution, which keeps the pmf identical to GetEmitterSamplingPDF's. */
+SampledLight SampleLight( float3 p, float3 n, float u, bool shouldIncludeAnalyticalLights ) {
+    SampledLight light;
+    light.mKind = kSampledLightNone;
+    light.mIndex = 0;
+    light.mPmf = 0.0;
+
+    uint infinite = GetInfiniteLightCount( shouldIncludeAnalyticalLights );
+    uint strategies = GetLightStrategyCount( shouldIncludeAnalyticalLights );
+
+    if ( strategies == 0 ) {
+        return light;
+    }
+
+    float pInfinite = float( infinite ) / float( strategies );
+
+    if ( u < pInfinite ) {
+        uint index = min( uint( u / pInfinite * float( infinite ) ), infinite - 1u );
+        uint directional = shouldIncludeAnalyticalLights ? GetSceneData().mDirectionalLightCount : 0u;
+        light.mKind = index < directional ? kSampledLightDirectional : kSampledLightEnvironment;
+        light.mIndex = index;
+        light.mPmf = 1.0 / float( strategies );
+        return light;
+    }
+
+    float pmf = 1.0 - pInfinite;
+    uint payload;
+
+    if ( !SampleLightTree( Parameters.mLightTree, p, n, min( ( u - pInfinite ) / ( 1.0 - pInfinite ), kOneMinusEpsilon ), pmf, payload ) ) {
+        return light;
+    }
+
+    light.mKind = ( payload & kLightTreeEmitterBit ) != 0 ? kSampledLightEmitter : kSampledLightAnalytical;
+    light.mIndex = payload & kLightTreePayloadMask;
+    light.mPmf = pmf;
+    return light;
+}
+
+// Solid-angle pdf of reaching sky direction w by light sampling: P( sky ) times the density of
+// the sky's importance table ( InfiniteLights.slang ).
+float GetEnvironmentSamplingPDF( uint count, float3 w ) {
+    if ( count == 0 || !HasEnvironment() ) {
+        return 0.0;
+    }
+
+    return GetSkyDirectionPDF( Parameters.mEnvironmentDistribution, w ) / float( GetLightStrategyCount( IncludesAnalyticalLights( count ) ) );
+}
+
+EmitterRecord LoadEmitter( uint index ) {
+    return LoadBufferValue<EmitterRecord>( Parameters.mData, GetSceneData().mEmitterOffset + index * sizeof( EmitterRecord ) );
+}
+
+// The emitter's world-space corners, as EvaluateSurface reconstructs them.
+void LoadEmitterTriangle( EmitterRecord emitter, out float3 p0, out float3 p1, out float3 p2 ) {
+    InstanceRecord placement = LoadInstanceRecord( emitter.mInstance );
+    float3x4 objectToWorld = GetObjectToWorld( placement );
+    uint3 indices = LoadInstanceTriangle( placement, emitter.mTriangle );
+    p0 = mul( objectToWorld, float4( LoadInstanceVertex( placement, indices.x ).mPosition.xyz, 1.0 ) );
+    p1 = mul( objectToWorld, float4( LoadInstanceVertex( placement, indices.y ).mPosition.xyz, 1.0 ) );
+    p2 = mul( objectToWorld, float4( LoadInstanceVertex( placement, indices.z ).mPosition.xyz, 1.0 ) );
+}
+
+/** Triangle::PDF ( 6.5.4 ) of the direction from p to x on the emitter: one over the solid angle
+ *  when it is sampled spherically, otherwise the area density in solid angle, d^2 / ( A |cos theta_l| ). */
+float GetEmitterDirectionPDF( EmitterRecord emitter, float3 p, float3 x, float3 lightNormal ) {
+    float3 p0;
+    float3 p1;
+    float3 p2;
+    LoadEmitterTriangle( emitter, p0, p1, p2 );
+    float solidAngle = TriangleSolidAngle( p0, p1, p2, p );
+
+    if ( UseSphericalTriangleSampling( solidAngle ) ) {
+        return 1.0 / solidAngle;
+    }
+
+    float3 delta = x - p;
+    float distance2 = dot( delta, delta );
+    float cosine = distance2 > 0.0 ? abs( dot( lightNormal, -delta / sqrt( distance2 ) ) ) : 0.0;
+    return cosine > 0.0 && emitter.mArea > 0.0 ? distance2 / ( emitter.mArea * cosine ) : 0.0;
+}
+
+// Reverse pdf for an emissive triangle hit by a BSDF path from the previous vertex ( position,
+// normal ): the probability light sampling there would have produced the same point.
+float GetEmitterSamplingPDF( uint triangle, Surface light, float3 previous, float3 previousNormal, uint count ) {
+    SceneRecord scene = GetSceneData();
+
+    if ( count == 0 || Parameters.mLightTree == 0 ) {
+        return 0.0;
+    }
+
+    // Emitters are sorted by triangle id.
+    uint low = 0;
+    uint high = scene.mEmitterCount;
+
+    while ( low < high ) {
+        uint middle = low + ( high - low ) / 2;
+
+        if ( LoadEmitter( middle ).mTriangle < triangle ) {
+            low = middle + 1;
+        }
+        else {
+            high = middle;
+        }
+    }
+
+    if ( low == scene.mEmitterCount ) {
+        return 0.0;
+    }
+
+    EmitterRecord emitter = LoadEmitter( low );
+
+    if ( emitter.mTriangle != triangle ) {
+        return 0.0;
+    }
+
+    bool includeAnalytical = IncludesAnalyticalLights( count );
+    float pTree = 1.0 - float( GetInfiniteLightCount( includeAnalytical ) ) / float( GetLightStrategyCount( includeAnalytical ) );
+    float pmf = pTree * LightTreePMF( Parameters.mLightTree, previous, previousNormal, emitter.mBitTrail );
+    return pmf > 0.0 ? pmf * GetEmitterDirectionPDF( emitter, previous, light.mPosition, light.mGeometricNormal ) : 0.0;
+}
+
+// `sample` places the point on a finite source ( sun disk, light sphere ); random only serves visibility.
+SampledSpectrum EvaluateAnalyticalLight( Surface surface, float3 view, uint index, uint lobes, float2 sample, inout PathSampler random, bool areShadowsEnabled,
+    SampledWavelengths lambda, MediumStack media = ( MediumStack )0 ) {
+    SceneRecord scene = GetSceneData();
+    LightRecord light = LoadBufferValue<LightRecord>( Parameters.mData, scene.mLightOffset + index * sizeof( LightRecord ) );
+    float3 direction = light.mPositionType.w == 0.0 ? normalize( -light.mDirectionRadius.xyz ) : light.mPositionType.xyz - surface.mPosition;
+    float distance = light.mPositionType.w == 0.0 ? RAY_MAX_DISTANCE : length( direction );
+    if ( distance <= 0.0 ) {
+        return SampledSpectrum( 0.0 );
+    }
+    direction = normalize( direction );
+
+    float3 target = light.mPositionType.xyz;
+    float sourceWeight = 1.0;
+    // A finite emitter must be sampled in both camera paths and hybrid shadow
+    // rays. Sampling its centre repeatedly cannot form a penumbra. Keep the
+    // full direct-light estimator (BSDF, cosine and source weight) together so
+    // increasing light size/sample count does not brighten unoccluded lighting.
+    // ( PBRT 12.5.1, area lights )
+    if ( light.mSpot.z > 0.0 ) {
+        if ( light.mPositionType.w == 0.0 ) {
+            // Uniform solar-disk solid angle, normalized to preserve normal-incidence irradiance.
+            // ( PBRT A.5, uniform cone sampling )
+            float oneMinusCosMax = 2.0 * pow( sin( 0.5 * light.mSpot.z ), 2.0 );
+            float oneMinusCos = sample.x * oneMinusCosMax;
+            float sine = sqrt( max( 0.0, oneMinusCos * ( 2.0 - oneMinusCos ) ) );
+            float phi = kTwoPi * sample.y;
+            direction = ToWorld( float3( sine * cos( phi ), sine * sin( phi ), 1.0 - oneMinusCos ), direction );
+            sourceWeight = 2.0 / ( 2.0 - oneMinusCosMax );
+        }
+        else if ( light.mPositionType.w == 1.0 ) {
+            // PBRT Sphere::Sample: sample the visible spherical emitter uniformly in solid angle.
+            // I/(pi*r^2) radiance and the cone PDF preserve the point source's far-field intensity.
+            // ( PBRT 6.2.4 )
+            float radius = light.mSpot.z;
+            if ( distance <= radius ) {
+                return SampledSpectrum( 0.0 );// The back of a one-sided emitting sphere does not light its interior.
+            }
+            float sinMax = radius / distance;
+            float sin2Max = sinMax * sinMax;
+            float cosMax = sqrt( max( 0.0, 1.0 - sin2Max ) );
+            float oneMinusCosMax = sin2Max / ( 1.0 + cosMax );
+            float cosTheta = 1.0 - sample.x * oneMinusCosMax;
+            // Cancel sin^2(thetaMax) algebraically to keep the point-source limit finite.
+            float sin2ThetaRatio = sample.x * ( 2.0 - sample.x * oneMinusCosMax ) / ( 1.0 + cosMax );
+            float cosAlpha = sinMax * sin2ThetaRatio + cosTheta * sqrt( max( 0.0, 1.0 - sin2ThetaRatio ) );
+            float sinAlpha = sqrt( max( 0.0, 1.0 - cosAlpha * cosAlpha ) );
+            float phi = kTwoPi * sample.y;
+            float3 normal = ToWorld( -float3( sinAlpha * cos( phi ), sinAlpha * sin( phi ), cosAlpha ), direction );
+            target += radius * normal;
+            direction = normalize( target - surface.mPosition );
+            sourceWeight = 2.0 / ( 1.0 + cosMax );
+        }
+    }
+
+    // Range and cone attenuation preserve the engine's punctual-light convention.
+    float attenuation = 1.0;
+    if ( light.mPositionType.w != 0.0 ) {
+        float falloff = saturate( 1.0 - pow( distance / max( light.mDirectionRadius.w, 0.0001 ), 4.0 ) );
+        attenuation = falloff * falloff / max( distance * distance, 0.0001 );
+    }
+    if ( light.mPositionType.w == 2.0 ) {
+        attenuation *= GetSpotConeAttenuation( dot( -direction, normalize( light.mDirectionRadius.xyz ) ), light.mSpot.x, light.mSpot.y );
+    }
+
+    SampledSpectrum illumination = lambda.Illuminant( light.mColorIntensity.rgb * light.mColorIntensity.w );
+    if ( light.mPositionType.w == 0 && HasAtmosphere() ) {
+        AtmosphereData atmosphere = Atmosphere();
+        if ( dot( normalize( -light.mDirectionRadius.xyz ), atmosphere.mSunDirection.xyz ) > 0.9999 ) {
+            // The explicit sun and atmospheric sky must use the same irradiance.
+            // Its air transmittance is separate from the cloud/fog shadow connection.
+            // The sun's spectrum filtered by the air's transmittance ( an albedo-like spectrum ).
+            illumination = lambda.Illuminant( atmosphere.mSunIlluminance.xyz ) *
+                           lambda.Albedo( AtmosSunTransmittance( atmosphere, GetAtmosphereWorldOrigin( atmosphere, surface.mPosition ), direction ) );
+        }
+    }
+    float pdf;
+    SampledSpectrum contribution = EvaluateBSDF( surface, view, direction, lambda, pdf, lobes ) * GetScatteringCosine( surface, direction ) *
+                          illumination * attenuation * sourceWeight;
+    if ( !any( contribution > 0.0 ) ) {
+        return SampledSpectrum( 0.0 );
+    }
+    SampledSpectrum transmittance = !areShadowsEnabled ? SampledSpectrum( 1 ) : light.mPositionType.w == 0.0 ? ShadowTransmittance( surface, direction, RAY_MAX_DISTANCE, media, random, lambda )
+                                                                                : ShadowTransmittanceTo( surface, target, media, random, lambda );
+    return contribution * transmittance;
+}
+
+float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout PathSampler random, bool areShadowsEnabled ) {
+    // The raster replacement evaluates every punctual light. Nonzero emitter
+    // sizes introduce only the finite-source sampling needed for soft shadows;
+    // zero-size lights keep their original deterministic directions. Raster lighting is RGB.
+    SampledSpectrum result = SampledSpectrum( 0.0 );
+    for ( uint index = 0; index < GetSceneData().mLightCount; ++index ) {
+        result += EvaluateAnalyticalLight( surface, view, index, ALL_LOBES, random.Get2D(), random, areShadowsEnabled, RgbWavelengths() );
+    }
+    return result.xyz;
+}
+
+/** One next-event estimate ( PBRT SampleLd, 13.3 ):
+ *
+ *    L_d = f( v, l ) |n . l| L_e( l ) T( x, y ) w_light / pdf_light
+ *
+ *  with T the transmittance along the shadow ray and w_light the power heuristic against the BSDF
+ *  pdf, all at the path's wavelengths. Point, spot and directional lights are light-sampled only
+ *  ( w = 1 ). */
+SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSampler random, SampledWavelengths lambda, uint lobes = ALL_LOBES,
+    bool shouldIncludeAnalyticalLights = true, MediumStack media = ( MediumStack )0, bool areShadowsEnabled = true ) {
+    float3 contextNormal = surface.mModel == MATERIAL_MEDIUM ? float3( 0.0 ) : surface.mNormal;
+    // PBRT SampleLd's fixed layout: one number picks the light, the rest place the sample on it,
+    // whatever kind of light is picked.
+    float lightChoice = random.Get1D();
+    float sampleChoice = random.Get1D();
+    float2 sample = random.Get2D();
+    SampledLight sampled = SampleLight( surface.mPosition, contextNormal, lightChoice, shouldIncludeAnalyticalLights );
+
+    if ( sampled.mKind == kSampledLightNone || sampled.mPmf <= 0.0 ) {
+        return SampledSpectrum( 0.0 );
+    }
+
+    if ( sampled.mKind == kSampledLightDirectional || sampled.mKind == kSampledLightAnalytical ) {
+        if ( !shouldIncludeAnalyticalLights ) {
+            return SampledSpectrum( 0.0 );
+        }
+
+        return EvaluateAnalyticalLight( surface, view, sampled.mIndex, lobes, sample, random, areShadowsEnabled, lambda, media ) / sampled.mPmf;
+    }
+
+    float3 direction;
+    SampledSpectrum emission;
+    float lightPDF;
+    Surface light = ( Surface )0;
+    bool isEnvironmentSample = sampled.mKind == kSampledLightEnvironment;
+
+    if ( isEnvironmentSample ) {
+        // ImageInfiniteLight ( 12.5.3 ): directions in proportion to the sky's brightness.
+        float skyPDF;
+        direction = SampleSkyDirection( Parameters.mEnvironmentDistribution, sampleChoice, sample, skyPDF );
+        emission = lambda.Illuminant( EvaluateEnvironmentRadiance( direction ) );
+        lightPDF = sampled.mPmf * skyPDF;
+    }
+    else {
+        EmitterRecord emitter = LoadEmitter( sampled.mIndex );
+        float3 p0;
+        float3 p1;
+        float3 p2;
+        LoadEmitterTriangle( emitter, p0, p1, p2 );
+
+        float solidAngle = TriangleSolidAngle( p0, p1, p2, surface.mPosition );
+        bool isSpherical = UseSphericalTriangleSampling( solidAngle );
+        float directionPDF = 0.0;
+        float3 barycentrics = isSpherical ? SampleSphericalTriangle( p0, p1, p2, surface.mPosition, sample, directionPDF ) : SampleUniformTriangle( sample );
+
+        if ( isSpherical && directionPDF <= 0.0 ) {
+            return SampledSpectrum( 0.0 );
+        }
+
+        light = EvaluateSurface( emitter.mInstance, emitter.mTriangle, barycentrics.yz );
+        float3 delta = light.mPosition - surface.mPosition;
+        float distance2 = dot( delta, delta );
+
+        if ( distance2 <= 0.0 ) {
+            return SampledSpectrum( 0.0 );
+        }
+
+        direction = delta / sqrt( distance2 );
+        float cosine = dot( light.mGeometricNormal, -direction );
+
+        if ( ( !light.mIsEmissionTwoSided && cosine <= 0.0 ) || abs( cosine ) <= 0.0 ||
+             ( light.mAlphaMode == 1 && light.mAlpha < light.mCutoff ) ) {
+            return SampledSpectrum( 0.0 );
+        }
+
+        // Area sampling converts its density 1 / A to solid angle.
+        if ( !isSpherical ) {
+            directionPDF = emitter.mArea > 0.0 ? distance2 / ( emitter.mArea * abs( cosine ) ) : 0.0;
+        }
+
+        emission = lambda.Illuminant( light.mEmission * ( light.mAlphaMode == 2 ? light.mAlpha : 1.0 ) );
+        lightPDF = sampled.mPmf * directionPDF;
+    }
+
+    float bsdfPDF;
+    SampledSpectrum value = EvaluateBSDF( surface, view, direction, lambda, bsdfPDF, lobes );
+
+    if ( lightPDF <= 0.0 || bsdfPDF <= 0.0 || !any( emission > 0.0 ) ) {
+        return SampledSpectrum( 0.0 );
+    }
+
+    SampledSpectrum transmittance = !areShadowsEnabled ? SampledSpectrum( 1 ) : isEnvironmentSample ? ShadowTransmittance( surface, direction, RAY_MAX_DISTANCE, media, random, lambda )
+                                                                : ShadowTransmittanceTo( surface, GetOffsetRayOrigin( light, surface.mPosition - light.mPosition ), media, random, lambda );
+    return value * emission * transmittance * GetScatteringCosine( surface, direction ) * PowerHeuristic( lightPDF, bsdfPDF ) / lightPDF;
+}

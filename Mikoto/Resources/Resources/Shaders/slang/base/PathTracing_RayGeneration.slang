@@ -29,16 +29,16 @@
 // made the forced-noinline path measurably slower on the GPU.
 // https://developer.nvidia.com/blog/best-practices-for-using-nvidia-rtx-ray-tracing-updated/
 #include "PathTracing_AmbientOcclusion.slang"
-#include "PathTracing_Bsdf.slang"
+#include "../pbrt/BSDF.slang"
 #include "PathTracing_Camera.slang"
 #include "PathTracing_Environment.slang"
 #include "PathTracing_Integrator.slang"
-#include "PathTracing_Lights.slang"
+#include "../pbrt/Lights.slang"
 #include "PathTracing_Media.slang"
 #include "PathTracing_Sampling.slang"
 #include "PathTracing_Surface.slang"
 
-// Transport and sampling are adapted from PBRT v4, in RGB for Mikoto's glTF materials.
+// Transport and sampling are adapted from PBRT v4, spectral or RGB ( pbrt/Spectrum.slang ).
 // PBRT-derived portions: Copyright (c) 1998-2020 Matt Pharr, Wenzel Jakob, Greg Humphreys.
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/cpu/integrators.cpp
 
@@ -80,11 +80,30 @@ ViewEffectsRecord GetViewEffects() {
     return LoadBufferValue<ViewEffectsRecord>( Parameters.mViewEffects, 0 );
 }
 
-uint GetPixelSampleSeed( uint2 pixel, uint sample ) {
-    // Reserve disjoint sample blocks even when samples per frame changes.
-    // Camera edits clear accumulation while this independent stream continues.
-    // https://pbr-book.org/4ed/Sampling_and_Reconstruction/Independent_Sampler
-    uint sampleIndex = Parameters.mFrame.x * SAMPLE_STREAMS_PER_FRAME + sample;
-    return ( pixel.x + pixel.y * DispatchRaysDimensions().x + 1u ) ^ ( sampleIndex * SAMPLE_SEED_STRIDE );
+// The sampler of one camera path. globalSample counts this pixel's samples: accumulated samples
+// for progressive path tracing ( one ZSobol sequence that restarts with accumulation ), or frame x
+// samples per frame for the denoised and hybrid modes. The sequence has kPathSequenceLength samples;
+// each later block of that length is scrambled with a fresh seed, so long runs stay well distributed.
+PathSampler StartPathSampler( uint2 pixel, uint globalSample, uint salt = 0 ) {
+    uint sampleIndex = globalSample & ( kPathSequenceLength - 1u );
+    uint block = globalSample >> kPathSequenceLog2;
+    return StartPixelSample( pixel, DispatchRaysDimensions().xy, kPathSequenceLength, sampleIndex,
+        uint( MixBits( uint64_t( block ) ^ uint64_t( salt ) ) ) );
+}
+
+/** The wavelengths of one camera sample. Spectral path tracing draws them first, as PBRT's
+ *  RayIntegrator::EvaluatePixelSample does; RGB rendering draws nothing, so its sample dimensions
+ *  stay where they were. */
+SampledWavelengths StartWavelengths( inout PathSampler random ) {
+    if ( Parameters.mSpectral == 0 || Parameters.mRgbToSpectrumTable == 0 ) {
+        return RgbWavelengths();
+    }
+
+    return SampleVisibleWavelengths( random.Get1D(), Parameters.mRgbToSpectrumTable );
+}
+
+// Samples of this pixel before this frame's, for modes that do not accumulate.
+uint GetFrameSampleBase() {
+    return Parameters.mFrame.x * max( Parameters.mFrame.y, 1u );
 }
 

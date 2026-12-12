@@ -12,12 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Unidirectional path tracing (PBRT PathIntegrator::Li, RGB, hardware TraceRay).
+// Unidirectional path tracing (PBRT PathIntegrator::Li, hardware TraceRay).
 // Each bounce adds emission (MIS-weighted against the previous vertex's light
 // sampling) and one next-event estimate, then continues along a BSDF or phase
 // sample:
 //
 //   L += beta ( w_bsdf L_e + L_d ),   beta *= f |cos| / pdf
+//
+// L and beta are SampledSpectrum at the path's wavelengths lambda ( PBRT 4.5.4 ): four sampled
+// wavelengths in spectral rendering, the RGB channels otherwise ( pbrt/Spectrum.slang ). Colours
+// enter as spectra where light is emitted or scattered; the caller films L back to RGB.
 //
 // Ref: https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer
 
@@ -33,7 +37,7 @@ static const uint kPathAtmosphereIntegrationSteps = 16u;
 // prefilter mode, otherwise a cubemap-mip footprint). Cone directions are sampled
 // with cos theta uniform in [ cos a, 1 ], so accumulation averages the blur.
 // Indirect lighting always uses the unblurred environment.
-float3 EvaluateCameraBackground( float3 direction, inout uint random ) {
+float3 EvaluateCameraBackground( float3 direction, inout PathSampler random ) {
     float3 isPrimaryBackgroundMiss = GetViewEffects().mBackground.xyz;
     if ( isPrimaryBackgroundMiss.z != 0.0 ) {
         return float3( 0.0 );
@@ -48,8 +52,8 @@ float3 EvaluateCameraBackground( float3 direction, inout uint random ) {
         float angle = isPrimaryBackgroundMiss.y != 0.0
                           ? pow( saturate( isPrimaryBackgroundMiss.x / 8.0 ), 2.0 ) * ( PI * 0.5 )
                           : min( ( exp2( isPrimaryBackgroundMiss.x ) - 1.0 ) / 512.0, PI * 0.5 );
-        float cosine = lerp( 1.0, cos( angle ), SamplePCG1D( random ) );
-        direction = Hemisphere( direction, cosine, SamplePCG1D( random ) * 2.0 * PI );
+        float cosine = lerp( 1.0, cos( angle ), random.Get1D() );
+        direction = Hemisphere( direction, cosine, random.Get1D() * 2.0 * PI );
     }
 
     return EvaluateEnvironmentRadiance( direction, true );
@@ -59,14 +63,14 @@ float3 EvaluateCameraBackground( float3 direction, inout uint random ) {
 // q = max( beta * etaScale ) and divide beta by q, which keeps the estimator
 // unbiased. etaScale undoes the eta^2 radiance scaling of refractions so paths
 // inside glass are not killed early.
-bool ApplyRussianRoulette( inout float3 throughput, float etaScale, uint depth, inout uint random ) {
+bool ApplyRussianRoulette( inout SampledSpectrum throughput, float etaScale, uint depth, inout PathSampler random ) {
     float survive = MaxComponent( throughput * etaScale );
     if ( survive <= 0.0 ) {
         return false;
     }
 
     if ( depth > kPathRouletteStartDepth && survive < 1.0 ) {
-        if ( SamplePCG1D( random ) >= survive ) {
+        if ( random.Get1D() >= survive ) {
             return false;
         }
         throughput /= survive;
@@ -83,16 +87,16 @@ bool ApplyRussianRoulette( inout float3 throughput, float etaScale, uint depth, 
 // pathTrace / pathTraceOneBounce does) duplicated the large Surface and broke
 // pipeline creation. RNG order and bounce accounting follow PBRT.
 // Ref: https://github.com/nvpro-samples/vk_gltf_renderer/blob/8c0ef8357b19acd05f5ae988a6c9cb912f39909b/shaders/gltf_pathtrace.slang#L693
-float3 TracePathWithHitDistance(
-    float3 origin, float3 direction, inout uint random, uint maxDepth,
-    bool isCameraPath, PreviousVertex previous, out float firstHitDistance ) {
+SampledSpectrum TracePathWithHitDistance(
+    float3 origin, float3 direction, inout PathSampler random, uint maxDepth,
+    bool isCameraPath, PreviousVertex previous, SampledWavelengths lambda, out float firstHitDistance ) {
     float etaScale = 1.0;
 
     firstHitDistance = kMaxDenoiserHitDistance;
-    float3 radiance = float3( 0.0 );
-    float3 throughput = float3( 1.0 );
+    SampledSpectrum radiance = SampledSpectrum( 0.0 );
+    SampledSpectrum throughput = SampledSpectrum( 1.0 );
 
-    MediumStack media = ( MediumStack )0;
+    MediumStack media = LoadCameraMedia();
 
     uint depth = 0;
     uint nullCrossings = 0;
@@ -112,15 +116,18 @@ float3 TracePathWithHitDistance(
 
         bool hasMediumScatteringEvent;
         float distance;
-        float3 mediumWeight;
+        SampledSpectrum mediumWeight;
         uint fogMedium = kInvalidVolumeIndex;
 
         if ( media.mCount == 0 && VolumeCount( Parameters.mVolumes ) != 0 ) {
-            hasMediumScatteringEvent = SampleSceneFog( origin, direction, hasSurfaceIntersection ? hit.mDistance : RAY_MAX_DISTANCE, random, distance, mediumWeight, fogMedium );
+            // Delta tracking takes a varying number of steps: they draw from a generator seeded by
+            // two fixed sampler dimensions ( PBRT VolPathIntegrator::Li ).
+            PcgRng tracking = MakeSegmentRng( random.Get1D(), random.Get1D() );
+            hasMediumScatteringEvent = SampleSceneFog( origin, direction, hasSurfaceIntersection ? hit.mDistance : RAY_MAX_DISTANCE, tracking, lambda, distance, mediumWeight, fogMedium );
         }
         else {
-            float2 mediumSample = SamplePCG2D( random );
-            hasMediumScatteringEvent = SampleHomogeneousMedium( medium, hasSurfaceIntersection ? hit.mDistance : RAY_MAX_DISTANCE, mediumSample, distance, mediumWeight );
+            float2 mediumSample = random.Get2D();
+            hasMediumScatteringEvent = SampleHomogeneousMedium( medium, lambda, hasSurfaceIntersection ? hit.mDistance : RAY_MAX_DISTANCE, mediumSample, distance, mediumWeight );
         }
 
         throughput *= mediumWeight;
@@ -138,8 +145,9 @@ float3 TracePathWithHitDistance(
 
                 AtmosIntegration air = AtmosIntegrate( atmosphere, planetOrigin, direction, atmosphere.mSunDirection.xyz, range, kPathAtmosphereIntegrationSteps, true, false, false );
 
-                radiance += throughput * air.mRadiance * atmosphere.mSunIlluminance.xyz;
-                throughput *= air.mTransmittance;
+                // In-scattered sunlight is an illuminant spectrum; the air's transmittance an albedo-like one.
+                radiance += throughput * lambda.Illuminant( air.mRadiance * atmosphere.mSunIlluminance.xyz );
+                throughput *= lambda.Albedo( air.mTransmittance );
             }
         }
 
@@ -162,9 +170,9 @@ float3 TracePathWithHitDistance(
                 shouldReceiveShadows = fog.mFlags.w != 0;
             }
 
-            radiance += throughput * SampleDirectLighting( event, -direction, random, ALL_LOBES, true, media, shouldReceiveShadows );
+            radiance += throughput * SampleDirectLighting( event, -direction, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
 
-            BSDFSample phase = SampleBSDF( event, -direction, random );
+            BSDFSample phase = SampleBSDF( event, -direction, random, lambda );
             if ( phase.mPDF <= 0.0 ) {
                 break;
             }
@@ -172,6 +180,7 @@ float3 TracePathWithHitDistance(
             throughput *= phase.mValue / phase.mPDF;
 
             previous.mPosition = event.mPosition;
+            previous.mNormal = float3( 0.0 );
             previous.mBSDFPDF = phase.mPDF;
             previous.mLightCount = GetLightCount();
 
@@ -191,9 +200,9 @@ float3 TracePathWithHitDistance(
         if ( !hasSurfaceIntersection ) {
             bool isPrimaryBackgroundMiss = isCameraPath && depth == 0;
             float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
-                               ? PowerHeuristic( previous.mBSDFPDF, GetEnvironmentSamplingPDF( previous.mLightCount ) )
+                               ? PowerHeuristic( previous.mBSDFPDF, GetEnvironmentSamplingPDF( previous.mLightCount, direction ) )
                                : 1.0;
-            radiance += throughput * weight * ( isPrimaryBackgroundMiss ? EvaluateCameraBackground( direction, random ) : EvaluateEnvironmentRadiance( direction ) );
+            radiance += throughput * weight * lambda.Illuminant( isPrimaryBackgroundMiss ? EvaluateCameraBackground( direction, random ) : EvaluateEnvironmentRadiance( direction ) );
             break;
         }
 
@@ -212,9 +221,9 @@ float3 TracePathWithHitDistance(
         // weighting balances this path against explicit light sampling.
         if ( any( surface.mEmission > 0.0 ) ) {
             float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
-                               ? PowerHeuristic( previous.mBSDFPDF, GetEmitterSamplingPDF( hit.mTriangle, surface, previous.mPosition, previous.mLightCount ) )
+                               ? PowerHeuristic( previous.mBSDFPDF, GetEmitterSamplingPDF( hit.mTriangle, surface, previous.mPosition, previous.mNormal, previous.mLightCount ) )
                                : 1.0;
-            radiance += throughput * surface.mEmission * weight;
+            radiance += throughput * lambda.Illuminant( surface.mEmission ) * weight;
         }
 
         // A terminal ray still sees emission, but does not create another scattering event.
@@ -229,8 +238,8 @@ float3 TracePathWithHitDistance(
         }
 
         // Next-event estimation, then BSDF continuation. Each uses the same lobe PDF.
-        radiance += throughput * SampleDirectLighting( surface, -direction, random, ALL_LOBES, true, media );
-        BSDFSample sample = SampleBSDF( surface, -direction, random );
+        radiance += throughput * SampleDirectLighting( surface, -direction, random, lambda, ALL_LOBES, true, media );
+        BSDFSample sample = SampleBSDF( surface, -direction, random, lambda );
         if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) ) {
             break;
         }
@@ -243,17 +252,17 @@ float3 TracePathWithHitDistance(
             etaScale *= sample.mEta * sample.mEta;
             if ( surface.mModel == MATERIAL_SUBSURFACE ) {
                 Surface exit;
-                float3 weight;
+                SampledSpectrum weight;
 
-                if ( !SampleBssrdf( surface, random, exit, weight ) ) {
+                if ( !SampleBssrdf( surface, random, lambda, exit, weight ) ) {
                     break;
                 }
 
                 throughput *= weight;
                 surface = exit;
-                radiance += throughput * SampleDirectLighting( surface, surface.mNormal, random, ALL_LOBES, true, media );
+                radiance += throughput * SampleDirectLighting( surface, surface.mNormal, random, lambda, ALL_LOBES, true, media );
 
-                sample = SampleBSDF( surface, surface.mNormal, random );
+                sample = SampleBSDF( surface, surface.mNormal, random, lambda );
                 if ( sample.mPDF <= 0.0 ) {
                     break;
                 }
@@ -263,7 +272,7 @@ float3 TracePathWithHitDistance(
             }
             else if ( surface.mIsThinWalled ) {
                 // ThinDielectric has no interior segment; thickness supplies optional absorption.
-                throughput *= exp( -surface.mAbsorption * surface.mThickness / max( abs( dot( surface.mNormal, sample.mDirection ) ), 1e-6 ) );
+                throughput *= exp( -lambda.Unbounded( surface.mAbsorption ) * surface.mThickness / max( abs( dot( surface.mNormal, sample.mDirection ) ), 1e-6 ) );
             }
             else if ( surface.mModel == MATERIAL_DIELECTRIC ) {
                 if ( !CrossMediumBoundary( media, surface ) ) {
@@ -278,6 +287,7 @@ float3 TracePathWithHitDistance(
         }
 
         previous.mPosition = surface.mPosition;
+        previous.mNormal = surface.mNormal;
         previous.mBSDFPDF = sample.mIsDelta ? 0.0 : sample.mPDF;
         previous.mLightCount = GetLightCount();
 
@@ -289,34 +299,35 @@ float3 TracePathWithHitDistance(
     return radiance;
 }
 
-float3 TracePath(
+SampledSpectrum TracePath(
     float3 origin, float3 direction,
-    inout uint random, uint maxDepth,
-    bool isCameraPath, PreviousVertex previous ) {
+    inout PathSampler random, uint maxDepth,
+    bool isCameraPath, PreviousVertex previous, SampledWavelengths lambda ) {
     float unused;
-    return TracePathWithHitDistance( origin, direction, random, maxDepth, isCameraPath, previous, unused );
+    return TracePathWithHitDistance( origin, direction, random, maxDepth, isCameraPath, previous, lambda, unused );
 }
 
 // Hybrid GI/reflections from a raster surface: indirect transport only (raster
 // already shades punctual direct light). Emitters and sky are light-sampled with
 // the requested lobes and the first BSDF pdf is handed to the transport loop so
 // its MIS weights stay exact.
-float3 TraceIndirectLighting( Surface surface, float3 view, inout uint random, uint lobes, uint maxDepth ) {
+SampledSpectrum TraceIndirectLighting( Surface surface, float3 view, inout PathSampler random, SampledWavelengths lambda, uint lobes, uint maxDepth ) {
     // Raster already supplies punctual direct lighting. Sample only emitters/sky
     // here, then hand the exact first-lobe PDF to the shared transport loop.
     if ( lobes == DIFFUSE && ( surface.mMetallic >= 1.0 || !any( surface.mBase > 0.0 ) ) ) {
-        return float3( 0.0 );
+        return SampledSpectrum( 0.0 );
     }
 
-    float3 radiance = SampleDirectLighting( surface, view, random, lobes, false );
-    BSDFSample sample = SampleBSDF( surface, view, random, lobes );
+    SampledSpectrum radiance = SampleDirectLighting( surface, view, random, lambda, lobes, false );
+    BSDFSample sample = SampleBSDF( surface, view, random, lambda, lobes );
     if ( sample.mPDF > 0.0 && any( sample.mValue > 0.0 ) ) {
         PreviousVertex previous;
         previous.mPosition = surface.mPosition;
+        previous.mNormal = surface.mNormal;
         previous.mBSDFPDF = sample.mPDF;
         previous.mLightCount = GetLightCount( false );
 
-        radiance += TracePath( GetOffsetRayOrigin( surface, sample.mDirection ), sample.mDirection, random, maxDepth, false, previous ) * sample.mValue * saturate( dot( surface.mNormal, sample.mDirection ) ) / sample.mPDF;
+        radiance += TracePath( GetOffsetRayOrigin( surface, sample.mDirection ), sample.mDirection, random, maxDepth, false, previous, lambda ) * sample.mValue * saturate( dot( surface.mNormal, sample.mDirection ) ) / sample.mPDF;
     }
 
     return radiance;

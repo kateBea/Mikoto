@@ -44,6 +44,10 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
+#include <Renderer/Grass/Grass.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Video/Video.hh>
@@ -56,6 +60,14 @@ namespace mikoto::renderer {
     using namespace core;
     using namespace rhi;
     using namespace scene;
+
+    // Least vertical and horizontal room, in metres, kept around a traced water plane's grid for
+    // its waves; the water's own wave depth widens it.
+    static constexpr f32 kWaterTraceBoundsMargin{ 2.0f };
+
+    // Near ( LOD 0 ) blade slots traced per terrain: 7 vertices and 5 triangles each. Slots no
+    // blade fills this frame are inactive; blades past the budget are not traced.
+    static constexpr u32 kRayGrassBladeBudget{ 65536 };
 
     using CachedMeshGeometry = WorldRayTracingData::CachedMeshGeometry;
 
@@ -201,6 +213,8 @@ namespace mikoto::renderer {
         return glm::dot( result, result ) > 1e-12f ? glm::normalize( result ) : normal;
     }
 
+    static constexpr f32 kPi{ 3.14159265358979323846f };
+
     // Emitted radiance of a packed material, L_e = factor * strength. Area emitters
     // store their light's radiance as the factor, with strength 1.
     MKT_NODISCARD static auto GetMaterialEmission( const Material &material ) -> float3 {
@@ -299,6 +313,7 @@ namespace mikoto::renderer {
 
         if ( scene ) {
             CollectMeshes( *scene, inputs );
+            CollectSurfaces( *scene, inputs );
             CollectLights( *scene, inputs );
         }
 
@@ -362,7 +377,34 @@ namespace mikoto::renderer {
             else {
                 mSharedRay->mDeformedValid = false;
             }
-            const bool shapesUnchanged{ sameBytes && next.mIndices == previous.mIndices &&
+
+            // Surface regions keep their contents the same way.
+            auto &surfaces{ next.mSurfaceShapes };
+            bool sameSurfaces{ mSharedRay->mSurfacesValid && surfaces.size() == previous.mSurfaceShapes.size() };
+
+            for ( usize index{}; sameSurfaces && index < surfaces.size(); ++index ) {
+                sameSurfaces = surfaces[index].SameRegion( previous.mSurfaceShapes[index] );
+            }
+
+            if ( sameSurfaces ) {
+                for ( usize index{}; index < surfaces.size(); ++index ) {
+                    const auto &old{ previous.mSurfaceShapes[index] };
+                    surfaces[index].mRevision = old.mRevision;
+                    surfaces[index].mInputs = old.mInputs;
+                    surfaces[index].mSettle = old.mSettle;
+                    next.mMeshes[surfaces[index].mMesh].mRevision = old.mRevision;
+                }
+            }
+            else {
+                mSharedRay->mSurfacesValid = false;
+            }
+
+            // The deformed buffer is sized by the geometry upload ( PrepareGeometryUpload ). GPU-deformed
+            // arena shapes and surfaces add regions without packed bytes, so a layout that grew them
+            // must go through that upload even when the packed buffers are byte-identical: skipping
+            // it left the regions past the end of the buffer ( device lost in RayTracing_Deform ).
+            const bool sameDeformedLayout{ next.mDeformedFloat4s == previous.mDeformedFloat4s };
+            const bool shapesUnchanged{ sameBytes && next.mIndices == previous.mIndices && sameDeformedLayout &&
                                         mSharedRay->mUploadedRevision == mSharedRay->mGeometryRevision };
 
             mSharedRay->mPackedScene = eastl::move( next );
@@ -576,6 +618,362 @@ namespace mikoto::renderer {
         }
     }
 
+    auto RayTracingModule::GetTracedWaterMaterial( u32 entity, const scene::WaterRenderComponent &water,
+        const material::SurfaceMaterial &source ) -> material::SurfaceMaterial & {
+        u64 revision{ kRevisionHashSeed };
+        Hash( revision, &source );
+        Hash( revision, source.GetRevision() );
+        Hash( revision, water.GetRevision() );
+
+        auto &traced{ mTracedWaterMaterials[entity] };
+
+        if ( !traced.mMaterial || traced.mInputs != revision ) {
+            const auto &appearance{ water.GetAppearance() };
+            auto dielectric{ source.GetDielectric() };
+            dielectric.mThinWalled = false;
+            dielectric.mScattering = appearance.mScattering;
+            dielectric.mPhaseAnisotropy = appearance.mAnisotropy;
+
+            traced.mMaterial = material::SurfaceMaterialHandle::New( source );
+            traced.mMaterial->SetShadingModel( material::ShadingModel::eDielectric );
+            traced.mMaterial->SetDielectric( dielectric );
+            traced.mInputs = revision;
+        }
+
+        return *traced.mMaterial;
+    }
+
+    auto RayTracingModule::GetTracedGrassMaterial( u32 entity, const scene::LandscapeComponent &landscape ) -> material::SurfaceMaterial & {
+        u64 revision{ kRevisionHashSeed };
+        Hash( revision, landscape.GetRevision() );
+
+        auto &traced{ mTracedGrassMaterials[entity] };
+
+        if ( !traced.mMaterial || traced.mInputs != revision ) {
+            traced.mMaterial = material::SurfaceMaterialHandle::New( "RayTracedGrass" );
+            traced.mMaterial->SetIsDoubleSided( true );
+            traced.mMaterial->SetRoughnessFactor( landscape.GetSurfaceSettings().mGrass.mRoughness );
+            traced.mInputs = revision;
+        }
+
+        return *traced.mMaterial;
+    }
+
+    auto RayTracingModule::CollectSurfaces( const scene::World &scene, SceneInputs &inputs ) -> void {
+        if ( !mMeshesVisible ) {
+            return;
+        }
+
+        const auto &registry{ scene.GetRegistry() };
+        const bool tracksGeometryHistory{ mDenoiserDataBuffer.mHandle || mReconstructionDataBuffer.mHandle };
+
+        // Surfaces never seen again drop their state: rebuilt below as each is found.
+        auto previousWater{ eastl::move( mTracedWaterMaterials ) };
+        mTracedWaterMaterials.clear();
+        auto previousGrass{ eastl::move( mTracedGrassMaterials ) };
+        mTracedGrassMaterials.clear();
+
+        const auto add{ [&]( const SurfaceInstance &surface ) {
+            // Contents ( sculpting, waves ) are rewritten by RayTracing_Surfaces, not the packed scene.
+            Hash( inputs.mHash, surface.mKind );
+            Hash( inputs.mHash, surface.mEntity );
+            Hash( inputs.mHash, surface.mRecord );
+            Hash( inputs.mHash, surface.mColumns );
+            Hash( inputs.mHash, surface.mRows );
+            Hash( inputs.mHash, surface.mTransform );
+            Hash( inputs.mHash, surface.mMaterial );
+
+            if ( tracksGeometryHistory ) {
+                Hash( inputs.mTopologyHash, surface.mKind );
+                Hash( inputs.mTopologyHash, surface.mEntity );
+                Hash( inputs.mTopologyHash, surface.mColumns );
+                Hash( inputs.mTopologyHash, surface.mRows );
+            }
+
+            inputs.mSurfaces.push_back( surface );
+        } };
+
+        // The world packed here is shared by every view of it, so what is traced must not depend
+        // on the view: surfaces come from the scene's components, and each view's writer finds its
+        // own record for them by entity ( RayTracingModule::WriteSurfaces ). Water and grass
+        // records are never stored in the packed scene.
+        //
+        // Finite water planes, on the uniform local grid of their resolution. The infinite
+        // ocean's grid follows the camera and is not traced yet. Only graphs that simulate the
+        // water before tracing it ( path tracing ) can write the planes.
+        if ( mWater && mHasWater ) {
+            for ( const auto [entity, tag, transform, water]:
+                registry.view<scene::TagComponent, scene::TransformComponent, scene::WaterRenderComponent>().each() ) {
+                const auto source{ water.GetMaterial() };
+
+                if ( !tag.IsActive() || !source || water.GetAppearance().mInfiniteOcean ) {
+                    continue;
+                }
+
+                const auto resolution{ water.GetPlaneResolution() };
+                const auto dimensions{ water.GetPlaneDimensions() };
+                const u32 columns{ as<u32>( resolution.x ) + 1 };
+                const u32 rows{ as<u32>( resolution.y ) + 1 };
+
+                if ( columns < 2 || rows < 2 ) {
+                    continue;
+                }
+
+                const u32 id{ entt::to_integral( entity ) };
+
+                if ( auto found{ previousWater.find( id ) }; found != previousWater.end() ) {
+                    mTracedWaterMaterials[id] = eastl::move( found->second );
+                }
+
+                // Waves and interactions displace the plane by at most about its wave depth.
+                const f32 margin{ glm::max( water.GetAppearance().mWaveDepth, kWaterTraceBoundsMargin ) };
+
+                add( SurfaceInstance{
+                    .mMaterial = PackMaterial( GetTracedWaterMaterial( id, water, *source ), inputs ),
+                    .mTransform = transform.GetWorldTransform(),
+                    .mMinimum = { -margin, -margin, -margin },
+                    .mMaximum = { dimensions.x + margin, margin, dimensions.y + margin },
+                    .mEntity = id,
+                    .mColumns = columns,
+                    .mRows = rows,
+                    .mKind = RaySurfaceKind::eWater,
+                } );
+            }
+        }
+
+        // Each terrain's near grass blades, world-space strips written every frame into a fixed
+        // number of slots ( blades change with the camera; the slots do not ). Imported tuft
+        // meshes are not traced yet.
+        if ( mGrass && mHasGrass ) {
+            for ( const auto [entity, tag, transform, landscape]:
+                registry.view<scene::TagComponent, scene::TransformComponent, scene::LandscapeComponent>().each() ) {
+                const auto &settings{ landscape.GetSurfaceSettings().mGrass };
+
+                if ( !tag.IsActive() || !settings.mEnabled || settings.mUseCustomMesh ) {
+                    continue;
+                }
+
+                const u32 id{ entt::to_integral( entity ) };
+
+                if ( auto found{ previousGrass.find( id ) }; found != previousGrass.end() ) {
+                    mTracedGrassMaterials[id] = eastl::move( found->second );
+                }
+
+                // World bounds: the landscape's box, raised by the tallest blade.
+                const auto &world{ landscape.GetWorldDescription() };
+                const f32 bottom{ world.mBaseElevation };
+                const f32 top{ world.mBaseElevation + world.mHeightScale };
+                const float3 low{ world.mOrigin.x, glm::min( bottom, top ), world.mOrigin.y };
+                const float3 high{ world.mOrigin.x + as<f32>( world.GetResolutionX() - 1 ) * world.mVertexSpacing,
+                    glm::max( bottom, top ) + glm::abs( settings.mHeight ) * ( 1.0f + glm::abs( settings.mHeightVariation ) ),
+                    world.mOrigin.y + as<f32>( world.GetResolutionY() - 1 ) * world.mVertexSpacing };
+                const auto landscapeWorld{ transform.GetWorldTransform() };
+                float3 minimum{ std::numeric_limits<f32>::max() };
+                float3 maximum{ std::numeric_limits<f32>::lowest() };
+
+                for ( u32 corner{}; corner < 8; ++corner ) {
+                    const float3 local{ corner & 1 ? high.x : low.x, corner & 2 ? high.y : low.y, corner & 4 ? high.z : low.z };
+                    const float3 point{ landscapeWorld * float4{ local, 1.0f } };
+                    minimum = glm::min( minimum, point );
+                    maximum = glm::max( maximum, point );
+                }
+
+                add( SurfaceInstance{
+                    .mMaterial = PackMaterial( GetTracedGrassMaterial( id, landscape ), inputs ),
+                    .mTransform = float4x4{ 1.0f },
+                    .mMinimum = minimum,
+                    .mMaximum = maximum,
+                    .mEntity = id,
+                    .mColumns = kGrassLowBladeVertexCount,
+                    .mRows = kRayGrassBladeBudget,
+                    .mKind = RaySurfaceKind::eGrass,
+                } );
+            }
+        }
+
+        if ( !mTerrain || !mTerrainMaterial || !mHasTerrainVertices ) {
+            return;
+        }
+
+        // Only grids the terrain module generated: a landscape it skipped has no vertices to copy.
+        // Its index is also its record in TerrainGenerationInfo::mSurfaces.
+        const auto &terrains{ mTerrain->GetTerrains() };
+
+        for ( u32 record{}; record < terrains.size(); ++record ) {
+            const auto &terrain{ terrains[record] };
+            const auto *tag{ registry.valid( terrain.mEntity ) ? registry.try_get<scene::TagComponent>( terrain.mEntity ) : nullptr };
+            const auto *transform{ tag ? registry.try_get<scene::TransformComponent>( terrain.mEntity ) : nullptr };
+
+            if ( !tag || !tag->IsActive() || !transform ) {
+                continue;
+            }
+
+            const auto &world{ terrain.mWorld };
+            const u32 columns{ world.GetResolutionX() };
+            const u32 rows{ world.GetResolutionY() };
+
+            if ( columns < 2 || rows < 2 ) {
+                continue;
+            }
+
+            // TerrainGeometry_Comp: x = origin.x + column spacing, z = origin.y + row spacing,
+            // y = base + normalised height x scale.
+            const f32 bottom{ world.mBaseElevation };
+            const f32 top{ world.mBaseElevation + world.mHeightScale };
+
+            SurfaceInstance surface{
+                .mMaterial = PackMaterial( *mTerrainMaterial, inputs ),
+                .mTransform = transform->GetWorldTransform(),
+                .mMinimum = { world.mOrigin.x, glm::min( bottom, top ), world.mOrigin.y },
+                .mMaximum = { world.mOrigin.x + as<f32>( columns - 1 ) * world.mVertexSpacing, glm::max( bottom, top ),
+                    world.mOrigin.y + as<f32>( rows - 1 ) * world.mVertexSpacing },
+                .mEntity = entt::to_integral( terrain.mEntity ),
+                .mRecord = record,
+                .mColumns = columns,
+                .mRows = rows,
+                .mKind = RaySurfaceKind::eTerrain,
+            };
+
+            add( surface );
+        }
+    }
+
+    auto RayTracingModule::AppendBladeStrips( GeometryData &next, u32 bladeVertices, u32 blades ) -> ShapeRange {
+        // Strip vertex k of a blade sits at height t = row / pairs on side s = -1, +1 ( the
+        // tip at s = 0 ), as GrassBladeCoordinates; its UV is ( ( s + 1 ) / 2, t ).
+        const u32 pairs{ ( bladeVertices - 1 ) / 2 };
+        const u32 vertices{ bladeVertices * blades };
+        const usize base{ ( next.mAttributes.size() + 15 ) & ~usize{ 15 } };
+        next.mAttributes.resize( base + usize{ vertices } * sizeof( float2 ) );
+
+        for ( u32 vertex{}; vertex < vertices; ++vertex ) {
+            const u32 strip{ vertex % bladeVertices };
+            const bool tip{ strip == pairs * 2 };
+            const f32 side{ tip ? 0.0f : ( strip & 1 ) != 0 ? 1.0f : -1.0f };
+            const float2 uv{ ( side + 1.0f ) * 0.5f, tip ? 1.0f : as<f32>( strip / 2 ) / as<f32>( pairs ) };
+            std::memcpy( next.mAttributes.data() + base + usize{ vertex } * sizeof( float2 ), &uv, sizeof( uv ) );
+        }
+
+        const u32 trianglesPerBlade{ bladeVertices - 2 };
+
+        ShapeRange shape{
+            .mFirstIndex = as<u32>( next.mIndices.size() ),
+            .mIndexCount = blades * trianglesPerBlade * kTriangleIndexCount,
+            .mVertexCount = vertices,
+        };
+
+        shape.mStreams[as<usize>( MeshStream::UV0 )] = as<u32>( base );
+        shape.mStreams[as<usize>( MeshStream::UV1 )] = as<u32>( base );
+
+        // The strip as a list: every other triangle swaps its first two corners to keep one winding.
+        next.mIndices.reserve( next.mIndices.size() + shape.mIndexCount );
+
+        for ( u32 blade{}; blade < blades; ++blade ) {
+            const u32 first{ blade * bladeVertices };
+
+            for ( u32 triangle{}; triangle < trianglesPerBlade; ++triangle ) {
+                const u32 corner{ first + triangle };
+                const bool odd{ ( triangle & 1 ) != 0 };
+                next.mIndices.insert( next.mIndices.end(), { odd ? corner + 1 : corner, odd ? corner : corner + 1, corner + 2 } );
+            }
+        }
+
+        return shape;
+    }
+
+    auto RayTracingModule::PackSceneSurfaces( GeometryData &next, eastl::span<const SurfaceInstance> surfaces,
+        eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void {
+        // One static grid ( UVs and indices ) per size, shared by every surface of that size.
+        // Positions, normals and colours live in each surface's own region of the deformed buffer.
+        eastl::hash_map<u64, ShapeRange> grids{};
+
+        for ( const auto &surface: surfaces ) {
+            const u32 columns{ surface.mColumns };
+            const u32 rows{ surface.mRows };
+            const u32 vertices{ columns * rows };
+            u64 gridKey{ kRevisionHashSeed };
+            Hash( gridKey, surface.mKind == RaySurfaceKind::eGrass );
+            Hash( gridKey, columns );
+            Hash( gridKey, rows );
+
+            auto grid{ grids.find( gridKey ) };
+
+            if ( grid == grids.end() && surface.mKind == RaySurfaceKind::eGrass ) {
+                grid = grids.emplace( gridKey, AppendBladeStrips( next, columns, rows ) ).first;
+            }
+
+            if ( grid == grids.end() ) {
+                // UVs span the grid, as in TerrainGeometry_Comp; both UV sets share them. Not a
+                // packed shape: it has no position stream for the history capture to read.
+                const usize base{ ( next.mAttributes.size() + 15 ) & ~usize{ 15 } };
+                next.mAttributes.resize( base + usize{ vertices } * sizeof( float2 ) );
+
+                for ( u32 row{}; row < rows; ++row ) {
+                    for ( u32 column{}; column < columns; ++column ) {
+                        const float2 uv{ as<f32>( column ) / as<f32>( columns - 1 ), as<f32>( row ) / as<f32>( rows - 1 ) };
+                        std::memcpy( next.mAttributes.data() + base + usize{ row * columns + column } * sizeof( float2 ), &uv, sizeof( uv ) );
+                    }
+                }
+
+                ShapeRange shape{
+                    .mFirstIndex = as<u32>( next.mIndices.size() ),
+                    .mIndexCount = ( columns - 1 ) * ( rows - 1 ) * 2 * kTriangleIndexCount,
+                    .mVertexCount = vertices,
+                };
+
+                shape.mStreams[as<usize>( MeshStream::UV0 )] = as<u32>( base );
+                shape.mStreams[as<usize>( MeshStream::UV1 )] = as<u32>( base );
+
+                // Two triangles per cell, wound so the geometric normal faces +Y ( up the grid ).
+                next.mIndices.reserve( next.mIndices.size() + shape.mIndexCount );
+
+                for ( u32 row{}; row + 1 < rows; ++row ) {
+                    for ( u32 column{}; column + 1 < columns; ++column ) {
+                        const u32 corner{ row * columns + column };
+                        const u32 below{ corner + columns };
+                        next.mIndices.insert( next.mIndices.end(), { corner, below, corner + 1, below, below + 1, corner + 1 } );
+                    }
+                }
+
+                grid = grids.emplace( gridKey, shape ).first;
+            }
+
+            const u32 region{ next.mDeformedFloat4s };
+            next.mDeformedFloat4s += kRaySurfaceBlocks * vertices;
+
+            ShapeRange shape{ grid->second };
+            shape.mHistoryVertex = region + 2 * vertices;
+            shape.mFlags = kRayInstanceDeformedBit | kRayInstanceSurfaceBit;
+            shape.mSurface = ( as<u32>( surface.mKind ) << kRaySurfaceKindShift ) | ( surface.mRecord & kRaySurfaceRecordMask );
+            shape.mMinimum = surface.mMinimum;
+            shape.mMaximum = surface.mMaximum;
+            shape.mRevision = kRevisionHashSeed;
+            Hash( shape.mRevision, surface.mEntity );
+            Hash( shape.mRevision, region );
+
+            // Region blocks: positions, normals, previous positions, colours ( kRaySurfaceBlocks ).
+            shape.mStreams[as<usize>( MeshStream::Position )] = region * kRayDeformedStride;
+            shape.mStreams[as<usize>( MeshStream::Normal )] = ( region + vertices ) * kRayDeformedStride;
+            shape.mStreams[as<usize>( MeshStream::Color )] = ( region + 3 * vertices ) * kRayDeformedStride;
+
+            next.mSurfaceShapes.push_back( WorldRayTracingData::SurfaceShape{
+                .mEntity = surface.mEntity,
+                .mRecord = surface.mRecord,
+                .mRegion = region,
+                .mColumns = columns,
+                .mRows = rows,
+                .mMesh = as<u32>( next.mMeshes.size() ),
+                .mKind = surface.mKind,
+                .mRevision = shape.mRevision,
+            } );
+
+            const u32 materialIndex{ as<u32>( materials.size() ) };
+            materials.push_back( surface.mMaterial );
+            sources.push_back( nullptr );
+            AppendInstance( next, surface.mTransform, materialIndex, shape );
+        }
+    }
+
     auto RayTracingModule::PackMaterial( material::SurfaceMaterial &source, SceneInputs &inputs ) const -> Material {
         // Resolve streamed textures before building the material's descriptor indices.
         source.UpdateTextureResidency();
@@ -707,6 +1105,7 @@ namespace mikoto::renderer {
         eastl::vector<Material> materials{};
         eastl::vector<const MeshRenderData *> sources{};
         PackSceneMeshes( next, inputs.mMeshes, materials, sources );
+        PackSceneSurfaces( next, inputs.mSurfaces, materials, sources );
         AppendRectangleEmitters( next, inputs, materials, sources );
 
         // Keep the TLAS bindable for sky-only scenes using a masked-out triangle.
@@ -727,9 +1126,16 @@ namespace mikoto::renderer {
 
         const auto triangleCount{ next.mTriangleCount };
 
-        const auto emitters{ CollectTriangleEmitters( next, materials, sources, triangleCount ) };
+        // Directional lights first: the shader samples them as infinite lights by index.
+        eastl::stable_partition( inputs.mLights.begin(), inputs.mLights.end(), []( const Light &light ) {
+            return light.mPositionType.w == as<f32>( LightType::eDirectional );
+        } );
+
+        eastl::vector<LightBounds> emitterBounds{};
+        auto emitters{ CollectTriangleEmitters( next, materials, sources, triangleCount, emitterBounds ) };
+        const auto tree{ BuildSceneLightTree( inputs.mLights, emitters, emitterBounds ) };
         PackSceneData( next, inputs, materials, emitters );
-        AppendLightDistribution( next, inputs.mLights, materials, emitters );
+        AppendLightTree( next, tree );
 
         return next;
     }
@@ -767,7 +1173,7 @@ namespace mikoto::renderer {
                 const auto extent{ mesh.GetBoundsExtent() };
                 const u32 vertices{ mesh.GetVertexCount() };
                 const u32 region{ next.mDeformedFloat4s };
-                next.mDeformedFloat4s += 3 * vertices;
+                next.mDeformedFloat4s += kRayDeformedBlocks * vertices;
 
                 ShapeRange shape{
                     .mFirstIndex = arena->mFirstIndex,
@@ -900,16 +1306,19 @@ namespace mikoto::renderer {
             .mFlags = shape.mFlags,
             .mStreams = shape.mStreams,
             .mHistoryVertex = shape.mHistoryVertex,
+            .mSurface = shape.mSurface,
         };
 
         FGAccelerationGeometry geometry{
-            .mSource = deformed ? kRayDeformedSource : arena ? kRayArenaSource : kRayPackedSource,
+            .mSource = deformed ? ( arena ? kRayDeformedSource : kRaySurfaceSource ) : arena ? kRayArenaSource : kRayPackedSource,
             .mFirstIndex = shape.mFirstIndex,
             .mIndexCount = shape.mIndexCount,
             .mVertexOffset = shape.mStreams[0],
             .mVertexCount = shape.mVertexCount,
             .mVertexStride = deformed ? kRayDeformedStride : as<u32>( kPositionStreamStride ),
-            .mInstanceID = next.mTriangleCount,
+            // Unused by the shaders: the custom index has 24 bits, global triangle ids need 32
+            // and come from the instance record ( PathTracing_ClosestHit ).
+            .mInstanceID = 0,
             .mRevision = shape.mRevision,
         };
 
@@ -1070,22 +1479,31 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::CollectTriangleEmitters( const GeometryData &next, eastl::span<const Material> materials,
-        eastl::span<const MeshRenderData *const> sources, u32 triangleCount ) -> eastl::vector<Emitter> {
-        // Weight emissive triangles by world-space area times emitted luminance,
-        //   w = A * ( 0.2126 R + 0.7152 G + 0.0722 B ),
-        // then normalize the selection CDF. Ids follow instance order, so the list
-        // stays sorted by global triangle id for the shader's binary search.
+        eastl::span<const MeshRenderData *const> sources, u32 triangleCount, eastl::vector<LightBounds> &bounds ) -> eastl::vector<Emitter> {
+        // Every emissive triangle is a DiffuseAreaLight ( PBRT v4 12.5.1 ). Its bounds for the light
+        // tree ( DiffuseAreaLight::Bounds ) are the triangle's box, power
+        //   phi = max( L_e ) A pi ( x2 when two-sided ),
+        // and the emission cones of a diffuse surface: theta_o = 0 around the normal, theta_e = pi / 2.
+        // Ids follow instance order, so the list stays sorted by global triangle id for the
+        // shader's binary search.
         eastl::vector<Emitter> emitters{};
-        f32 totalWeight{};
+        bounds.clear();
 
         for ( u32 instanceIndex{}; instanceIndex < next.mInstances.size(); ++instanceIndex ) {
             const auto &instance{ next.mInstances[instanceIndex] };
-            const auto emission{ GetMaterialEmission( materials[instance.mMaterial] ) };
-            const f32 luminance{ glm::dot( emission, float3{ 0.2126f, 0.7152f, 0.0722f } ) };
+            const auto &material{ materials[instance.mMaterial] };
+            const auto emission{ GetMaterialEmission( material ) };
+            const f32 radiance{ glm::max( emission.x, glm::max( emission.y, emission.z ) ) };
+            const bool twoSided{ IsEmissionTwoSided( material ) };
 
-            if ( luminance <= 0.0f ) {
+            if ( radiance <= 0.0f ) {
                 continue;
             }
+
+            // The shader's geometric normal is the object-space winding normal carried by the
+            // inverse transpose; for world-space edges that is their cross product times sign( det ).
+            const float3x3 linear{ float3{ instance.mObjectToWorld[0] }, float3{ instance.mObjectToWorld[1] }, float3{ instance.mObjectToWorld[2] } };
+            const f32 winding{ glm::determinant( linear ) < 0.0f ? -1.0f : 1.0f };
 
             // An arena shape reads the mesh's own CPU streams; the GPU holds the same bytes.
             const auto *mesh{ sources[instanceIndex] };
@@ -1109,27 +1527,101 @@ namespace mikoto::renderer {
                 const auto a{ toWorld( indices[first] ) };
                 const auto b{ toWorld( indices[first + 1] ) };
                 const auto c{ toWorld( indices[first + 2] ) };
-                const f32 area{ 0.5f * glm::length( glm::cross( b - a, c - a ) ) };
-                const f32 weight{ area * luminance };
+                const auto cross{ glm::cross( b - a, c - a ) };
+                const f32 area{ 0.5f * glm::length( cross ) };
 
-                if ( weight > 0.0f ) {
-                    totalWeight += weight;
-                    emitters.push_back( Emitter{
-                        .mTriangle = instance.mTriangleOffset + primitive,
-                        .mCDF = totalWeight,
-                        .mArea = area,
-                        .mWeight = weight,
-                        .mInstance = instanceIndex } );
+                if ( area <= 0.0f ) {
+                    continue;
                 }
+
+                emitters.push_back( Emitter{
+                    .mTriangle = instance.mTriangleOffset + primitive,
+                    .mArea = area,
+                    .mInstance = instanceIndex } );
+
+                bounds.push_back( LightBounds{
+                    .mMinimum = glm::min( a, glm::min( b, c ) ),
+                    .mMaximum = glm::max( a, glm::max( b, c ) ),
+                    .mPhi = radiance * area * kPi * ( twoSided ? 2.0f : 1.0f ),
+                    .mDirection = glm::normalize( cross ) * winding,
+                    .mCosThetaO = 1.0f,
+                    .mCosThetaE = 0.0f,
+                    .mTwoSided = twoSided } );
             }
         }
 
-        for ( auto &emitter: emitters ) {
-            emitter.mCDF /= totalWeight;
-            emitter.mWeight /= totalWeight;
+        return emitters;
+    }
+
+    auto RayTracingModule::BuildSceneLightTree( eastl::span<const Light> lights, eastl::span<Emitter> emitters,
+        eastl::span<const LightBounds> emitterBounds ) -> LightTree {
+        // Point and spot lights ( 12.6.1, PointLight / SpotLight::Bounds ): a box around the
+        // emitting sphere, phi = 4 pi max( I ). Points emit everywhere ( theta_o = pi, theta_e = pi / 2 );
+        // spots within their full-intensity cone, falling off over theta_e = theta_end - theta_start.
+        // The engine's range window only lowers what a light delivers, so the bounds stay valid.
+        eastl::vector<LightBounds> bounds{};
+        eastl::vector<u32> payloads{};
+
+        for ( u32 index{}; index < lights.size(); ++index ) {
+            const auto &light{ lights[index] };
+            const auto type{ static_cast<LightType>( static_cast<i32>( light.mPositionType.w ) ) };
+
+            if ( type != LightType::ePoint && type != LightType::eSpot ) {
+                continue;
+            }
+
+            const float3 color{ float3{ light.mColorIntensity } * light.mColorIntensity.w };
+            const float3 center{ light.mPositionType };
+            const f32 radius{ type == LightType::ePoint ? glm::max( light.mSpot.z, 0.0f ) : 0.0f };
+            LightBounds lightBounds{
+                .mMinimum = center - radius,
+                .mMaximum = center + radius,
+                .mPhi = 4.0f * kPi * glm::max( color.x, glm::max( color.y, color.z ) ),
+                .mDirection = float3{ 0.0f, 0.0f, 1.0f },
+                .mCosThetaO = -1.0f,
+                .mCosThetaE = 0.0f,
+            };
+
+            if ( type == LightType::eSpot ) {
+                const f32 cosStart{ glm::max( light.mSpot.x, light.mSpot.y ) };
+                const f32 cosEnd{ glm::min( light.mSpot.x, light.mSpot.y ) };
+                lightBounds.mDirection = glm::normalize( float3{ light.mDirectionRadius } );
+                lightBounds.mCosThetaO = cosStart;
+                lightBounds.mCosThetaE = std::cos( std::acos( glm::clamp( cosEnd, -1.0f, 1.0f ) ) - std::acos( glm::clamp( cosStart, -1.0f, 1.0f ) ) );
+            }
+
+            bounds.push_back( lightBounds );
+            payloads.push_back( index );
         }
 
-        return emitters;
+        const auto firstEmitter{ bounds.size() };
+
+        for ( u32 index{}; index < emitters.size(); ++index ) {
+            bounds.push_back( emitterBounds[index] );
+            payloads.push_back( kLightTreeEmitterBit | index );
+        }
+
+        auto tree{ BuildLightTree( bounds, payloads ) };
+
+        for ( u32 index{}; index < emitters.size(); ++index ) {
+            emitters[index].mBitTrail = tree.mBitTrails.empty() ? 0u : tree.mBitTrails[firstEmitter + index];
+        }
+
+        return tree;
+    }
+
+    auto RayTracingModule::AppendLightTree( GeometryData &next, const LightTree &tree ) -> void {
+        next.mLightTree = 0;
+
+        if ( tree.mNodes.empty() ) {
+            return;
+        }
+
+        // Node loads are 16-byte aligned.
+        next.mSceneData.resize( ( next.mSceneData.size() + 15 ) & ~usize{ 15 } );
+        next.mLightTree = as<u32>( next.mSceneData.size() );
+        AppendSceneBytes( next.mSceneData, &tree.mHeader, sizeof( tree.mHeader ) );
+        AppendSceneBytes( next.mSceneData, tree.mNodes.data(), tree.mNodes.size() * sizeof( LightTreeNode ) );
     }
 
     auto RayTracingModule::PackSceneData( GeometryData &next, const SceneInputs &inputs, eastl::span<Material> materials,
@@ -1170,6 +1662,9 @@ namespace mikoto::renderer {
             .mHasFaces = as<u32>( inputs.mCubeEnvironment ),
             .mInstanceOffset = as<u32>( instanceOffset ),
             .mInstanceCount = as<u32>( next.mInstances.size() ),
+            .mDirectionalLightCount = as<u32>( eastl::count_if( lights.begin(), lights.end(), []( const Light &light ) {
+                return light.mPositionType.w == as<f32>( LightType::eDirectional );
+            } ) ),
         };
 
         for ( const auto* graph: inputs.mGraphPrograms ) {
@@ -1184,81 +1679,6 @@ namespace mikoto::renderer {
 
         next.mSceneData.resize( instanceOffset );
         AppendSceneBytes( next.mSceneData, next.mInstances.data(), next.mInstances.size() * sizeof( WorldRayTracingData::Instance ) );
-    }
-
-    auto RayTracingModule::AppendLightDistribution( GeometryData &next, eastl::span<const Light> lights,
-        eastl::span<const Material> materials, eastl::span<const Emitter> emitters ) const -> void {
-        // PBRT PowerLightSampler: use emitted-power estimates to select a light,
-        // and retain the exact PMF for both next-event estimation and emitter-hit MIS.
-        // https://pbr-book.org/4ed/Light_Sources/Light_Sampling#PowerLightSampler
-        float3 minimum{ std::numeric_limits<f32>::max() };
-        float3 maximum{ std::numeric_limits<f32>::lowest() };
-
-        // World bounds of every placed shape (vertices are in object space).
-        if ( !next.mInstances.empty() ) {
-            minimum = next.mWorldMinimum;
-            maximum = next.mWorldMaximum;
-        }
-
-        constexpr f64 pi{ 3.14159265358979323846 };
-        const f64 radius2{ glm::max( glm::dot( maximum - minimum, maximum - minimum ) * .25f, .0001f ) };
-        const auto luminance{ []( const float3 &color ) -> f64 {
-            return glm::dot( glm::max( color, float3{ 0 } ), float3{ .2126f, .7152f, .0722f } );
-        } };
-        eastl::vector<f64> powers{};
-        for ( const auto &light: lights ) {
-            float3 illumination{ float3{ light.mColorIntensity } * light.mColorIntensity.w };
-            const bool directional{ light.mPositionType.w == as<f32>( LightType::eDirectional ) };
-            const bool spotlight{ light.mPositionType.w == as<f32>( LightType::eSpot ) };
-
-            if ( directional && mViewEffects.mControl.x != 0 &&
-                 glm::dot( -glm::normalize( float3{ light.mDirectionRadius } ), float3{ mViewEffects.mAtmosphere.mSunDirection } ) > .9999f ) {
-                // Match the explicit atmospheric sun used by the ray shader's light sample.
-                illumination = float3{ mViewEffects.mAtmosphere.mSunIlluminance };
-            }
-
-            const f64 intensity{ luminance( illumination ) };
-            const f64 solidAngle{ directional ? pi * radius2
-                                  : spotlight ? 2 * pi * ( 1 - .5 * ( light.mSpot.x + light.mSpot.y ) )
-                                              : 4 * pi };
-            powers.push_back( glm::max( intensity * solidAngle, 0.0 ) );
-        }
-
-        if ( !emitters.empty() ) {
-            f64 power{};
-            for ( const auto &emitter: emitters ) {
-                const auto &material{ materials[next.mInstances[emitter.mInstance].mMaterial] };
-                power += pi * emitter.mArea * luminance( GetMaterialEmission( material ) ) * ( IsEmissionTwoSided( material ) ? 2 : 1 );
-            }
-            powers.push_back( power );
-        }
-
-        // Keep the sky slot even when disabled. The shader conditions the distribution
-        // on the active light range; a unit-radiance sky is a proposal estimate only.
-        powers.push_back( 4 * pi * pi * radius2 );
-
-        // A uniform component gives every active light a nonzero selection probability.
-        constexpr f64 uniformWeight{ 0.05 };
-        constexpr f64 powerWeight{ 0.95 };
-
-        f64 total{};
-        for ( const auto power: powers ) {
-            total += power;
-        }
-
-        eastl::vector<float2> distribution{};
-        f64 cumulative{};
-        f32 previousCDF{};
-
-        for ( usize i{}; i < powers.size(); ++i ) {
-            cumulative += powerWeight * powers[i] / total + uniformWeight / powers.size();
-            const f32 nextCDF{ i + 1 == powers.size() ? 1.f : as<f32>( cumulative ) };
-            distribution.emplace_back( nextCDF, nextCDF - previousCDF );
-            previousCDF = nextCDF;
-        }
-
-        next.mLightDistribution = as<u32>( next.mSceneData.size() );
-        AppendSceneBytes( next.mSceneData, distribution.data(), distribution.size() * sizeof( float2 ) );
     }
 
 }// namespace mikoto::renderer

@@ -71,6 +71,31 @@ mikoto::platform::WindowsService* gWindowsService{ nullptr };
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
 
+template<typename DebugClass, typename... Args>
+auto RegisterDebugLayer( const char *configName, Args &&...args ) -> void {
+    if ( gConfiguration.Get<bool>( configName, false ) ) {
+        gApplication->PushLayer<DebugClass>( eastl::forward<Args>( args )... );
+    }
+}
+
+auto InitializeTestLayers() -> void {
+    // You can enable these from the configuration file to test some features standalone. See app-config.toml for examples.
+    RegisterDebugLayer<mikoto::editor::EditorRayTraceLayer>( "debug.ray_tracing_showcase", gWindow );
+    RegisterDebugLayer<mikoto::editor::EditorPathTraceDebugModule>( "debug.path_tracing_showcase" );
+
+    RegisterDebugLayer<mikoto::editor::TextDebugLayer>( "debug.text_rendering" );
+
+    RegisterDebugLayer<mikoto::editor::EditorTextureCompressionLayer>( "debug.texture_compression_benchmark" );
+
+    RegisterDebugLayer<mikoto::editor::EditorDebugLayer>( "debug.bindless_showcase", gWindow );
+    RegisterDebugLayer<mikoto::editor::EditorHelloTriangleLayer>( "debug.simple_raster_triangle", gWindow );
+    RegisterDebugLayer<mikoto::editor::EditorHelloCubeLayer>( "debug.simple_raster_cube", gWindow );
+
+#if MIKOTO_MODULE_NETWORKING
+    RegisterDebugLayer<mikoto::editor::NetworkDebugLayer>( "debug.simple_networking" );
+#endif
+}
+
 auto InitCVariables() -> void {
     MKT_BEGIN_PROFILER();
 
@@ -250,11 +275,28 @@ auto InitWindow() -> bool {
     return true;
 }
 
-template<typename DebugClass, typename... Args>
-auto RegisterDebugLayer( const char* configName, Args&&... args ) -> void {
-    if ( gConfiguration.Get<bool>( configName, false ) ) {
-        gApplication->PushLayer<DebugClass>( eastl::forward<Args>( args )... );
+auto InitializeApplication() -> void {
+    MKT_FILE_LOGGER_INFO( 
+        "Startup working directory: {}", 
+        mikoto::filesystem::GetProcessPath().GetC_Str() );
+
+    const mikoto::core::i64 compressionWorkers{ gConfiguration.Get<mikoto::core::i64>( "assets.texture_compression_workers", 0 ) };
+
+    if ( compressionWorkers < 0 || compressionWorkers > eastl::numeric_limits<mikoto::core::u32>::max() ) {
+        MKT_THROW_INVALID_ARGUMENT( "assets.texture_compression_workers must be a nonnegative 32-bit integer." );
     }
+
+    gApplication = new ( std::nothrow ) mikoto::editor::EditorApp{ 
+        gWindow, 
+        mikoto::core::as<mikoto::core::u32>( compressionWorkers ) 
+    };
+
+    gApplication->Init();
+}
+
+auto InitializeMainLayers() -> void {
+    // Editor layer always gets pushed
+    gApplication->PushLayer<mikoto::editor::EditorLayer>( gWindow );
 }
 
 auto InitEditor() -> bool {
@@ -265,33 +307,10 @@ auto InitEditor() -> bool {
     }
 
     try {
-        MKT_FILE_LOGGER_INFO( "Startup working directory: {}", mikoto::filesystem::GetProcessPath().GetC_Str() );
-        const mikoto::core::i64 compressionWorkers{ gConfiguration.Get<mikoto::core::i64>( "assets.texture_compression_workers", 0 ) };
+        InitializeApplication();
+        InitializeTestLayers();
 
-        if ( compressionWorkers < 0 || compressionWorkers > eastl::numeric_limits<mikoto::core::u32>::max() ) {
-            MKT_THROW_INVALID_ARGUMENT( "assets.texture_compression_workers must be a nonnegative 32-bit integer." );
-        }
-
-        gApplication = new ( std::nothrow ) mikoto::editor::EditorApp{ gWindow, mikoto::core::as<mikoto::core::u32>( compressionWorkers ) };
-        gApplication->Init();
-
-        // You can enable these from the configuration file to test some features standalone. See app-config.toml for examples.
-        RegisterDebugLayer<mikoto::editor::EditorRayTraceLayer>( "debug.ray_tracing_showcase", gWindow );
-        RegisterDebugLayer<mikoto::editor::EditorPathTraceDebugModule>( "debug.path_tracing_showcase" );
-
-        RegisterDebugLayer<mikoto::editor::TextDebugLayer>( "debug.text_rendering" );
-
-        RegisterDebugLayer<mikoto::editor::EditorTextureCompressionLayer>( "debug.texture_compression_benchmark" );
-
-        RegisterDebugLayer<mikoto::editor::EditorDebugLayer>( "debug.bindless_showcase", gWindow );
-        RegisterDebugLayer<mikoto::editor::EditorHelloTriangleLayer>( "debug.simple_raster_triangle", gWindow );
-        RegisterDebugLayer<mikoto::editor::EditorHelloCubeLayer>( "debug.simple_raster_cube", gWindow );
-
-#if MIKOTO_MODULE_NETWORKING
-        RegisterDebugLayer<mikoto::editor::NetworkDebugLayer>( "debug.simple_networking" );
-#endif
-        // Editor layer always gets pushed
-        gApplication->PushLayer<mikoto::editor::EditorLayer>( gWindow );
+        InitializeMainLayers();
 
     } catch ( const std::exception& e ) {
         MKT_CORE_LOGGER_ERROR( "Startup App Exception - e.what(): {}", e.what() );

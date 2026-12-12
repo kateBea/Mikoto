@@ -18,6 +18,7 @@
 #pragma once
 
 #include "PathTracing_Constants.slang"
+#include "../pbrt/Spectrum.slang"
 
 struct Surface {
     // Weighted F0/F90 also feed the denoiser guides; keep the unweighted
@@ -35,6 +36,10 @@ struct Surface {
     float mSheenRoughness;
     bool mUseSimplerVisibilityTerm;
     float mSheenAlbedo;
+
+    // KHR_materials_clearcoat ( the clear coat shading model ): weight and perceptual roughness.
+    float mCoatWeight;
+    float mCoatRoughness;
     float3 mPosition;
     float3 mPositionError;
     float3 mNormal;
@@ -67,7 +72,7 @@ struct Surface {
 
 struct BSDFSample {
     float3 mDirection;
-    float3 mValue;
+    SampledSpectrum mValue;
     float mPDF;
     float mEta;
     bool mIsDelta;
@@ -76,6 +81,7 @@ struct BSDFSample {
 
 struct PreviousVertex {
     float3 mPosition;
+    float3 mNormal;// zero in media; the light sampler's context for MIS at emitter hits
     float mBSDFPDF;
     uint mLightCount;
 };

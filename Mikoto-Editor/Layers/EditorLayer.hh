@@ -44,9 +44,7 @@ namespace mikoto::editor {
 
         // Used by the parts.
         auto SetCameraCapture( bool enabled ) -> void;
-
         auto UpdateDockSpacePanels( float ts ) -> void;
-
         auto UpdateSceneState( float ts ) -> void;
 
     private:
@@ -112,27 +110,22 @@ namespace mikoto::editor {
 
         // Application setup.
         auto InitAssets() -> void;
-
         auto InitEditorState() -> void;
-
         auto InitSceneRenderers() -> void;
 
-        auto DrawRenderingUnavailableNotice() -> void;
-
         auto InitEditorCamera() -> void;
-
         auto InitEditorPanels() -> void;
-
         auto InitActionCallbacks() -> void;
 
+
         auto RenderScene( float ts ) -> void;
+        auto DrawRenderingUnavailableNotice() -> void;
 
         auto UpdateViewportState( float ts ) -> void;
-
         auto UpdateCameraState( float ts ) -> void;
-
         auto UpdateRendererState( float ts ) -> void;
 
+    private:
         EditorContext mContext{};
         eastl::unique_ptr<EditorMenuBar> mMenuBar{};
         eastl::unique_ptr<EditorChrome> mChrome{};

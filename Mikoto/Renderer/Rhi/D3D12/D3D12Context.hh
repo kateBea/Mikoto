@@ -67,6 +67,9 @@ namespace mikoto::renderer::d3d12 {
         bool mStripDebug{ false };
         bool mWarningsAsErrors{ false };
 
+        // The source uses DXR 1.2 hit objects: its ray-tracing library targets Shader Model 6.9.
+        bool mUsesExecutionReordering{ false };
+
         auto SetSource( eastl::string_view value ) -> ShaderCompileDescription&;
         auto SetSourceName( eastl::string_view value ) -> ShaderCompileDescription&;
         auto SetDebugSymbolsDirectory( eastl::string_view value ) -> ShaderCompileDescription&;
@@ -84,6 +87,7 @@ namespace mikoto::renderer::d3d12 {
         auto StripReflection( bool value = true ) -> ShaderCompileDescription&;
         auto StripDebug( bool value = true ) -> ShaderCompileDescription&;
         auto WarningsAsErrors( bool value = true ) -> ShaderCompileDescription&;
+        auto UseExecutionReordering( bool value = true ) -> ShaderCompileDescription&;
     };
 
     // https://github.com/microsoft/DirectXShaderCompiler/wiki/Using-dxc.exe-and-dxcompiler.dll
@@ -95,6 +99,9 @@ namespace mikoto::renderer::d3d12 {
         auto Shutdown() -> void override;
 
         auto Compile(const ShaderCompileDescription& desc) -> Microsoft::WRL::ComPtr<IDxcBlob>;
+
+        /** Whether the DXC in use targets Shader Model 6.9. Usable before the service exists. */
+        MKT_NODISCARD static auto SupportsShaderModel6_9() -> bool;
 
         operator IDxcUtils*() const;
         operator IDxcCompiler3*() const;
@@ -109,6 +116,14 @@ namespace mikoto::renderer::d3d12 {
 
         // Shader profiles
         ankerl::unordered_dense::map<rhi::ShaderType, eastl::wstring> mProfiles{};
+
+        
+        // DXC 1.9 is the first release whose Shader Model 6.9 is final ( DXR 1.2 hit objects ).
+        static constexpr UINT32 kShaderModel6_9CompilerMajor{ 1 };
+        static constexpr UINT32 kShaderModel6_9CompilerMinor{ 9 };
+
+        // Ray-tracing libraries whose source uses hit objects.
+        static constexpr const wchar_t *kReorderingLibraryProfile{ L"lib_6_9" };
     };
 
     // Refs: https://alain.xyz/blog/raw-directx12

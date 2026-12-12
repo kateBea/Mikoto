@@ -18,8 +18,6 @@
 
 [shader( "raygeneration" )]
 void main() {
-    LoadFrameParameters();
-
     const uint2 pixel = DispatchRaysIndex().xy;
     RenderAmbientOcclusion( pixel );
     RenderRawLighting( pixel );

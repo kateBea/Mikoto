@@ -323,8 +323,6 @@ float GetScatteringCosine( Surface surface, float3 direction ) {
 // boundary and blocks this straight connection, just as in a unidirectional path tracer.
 // Follow a shadow segment through transparent null boundaries and active media. Opaque/non-null
 // boundaries block the connection; medium extinction attenuates each traversed interval.
-// Out of line ( see the note on inlining in PathTracing_Common.slang ).
-[noinline]
 SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float maximum, MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
     if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
         if ( !CrossMediumBoundary( media, surface ) ) {
@@ -367,9 +365,15 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
     return SampledSpectrum( 0 );
 }
 
-SampledSpectrum ShadowTransmittanceTo( Surface surface, float3 target, MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
+// The shadow segment from a surface to a point, for ShadowTransmittance: its direction and its
+// length, which stops just short of the target. False when the two coincide.
+bool GetShadowSegment( Surface surface, float3 target, out float3 direction, out float maximum ) {
     float3 origin = GetOffsetRayOrigin( surface, target - surface.mPosition );
     float3 delta = target - origin;
     float distance = length( delta );
-    return distance > 0.0 ? ShadowTransmittance( surface, delta / distance, NextFloat( distance, false ), media, random, lambda ) : SampledSpectrum( 0 );
+
+    direction = distance > 0.0 ? delta / distance : float3( 0.0 );
+    maximum = NextFloat( distance, false );
+
+    return distance > 0.0;
 }

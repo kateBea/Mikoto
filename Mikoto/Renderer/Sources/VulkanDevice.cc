@@ -3895,7 +3895,7 @@ namespace mikoto::renderer::vulkan {
         core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueuePresentKHR" );
         return result;
     }
-
+    
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo &submitInfo ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -5600,23 +5600,19 @@ namespace mikoto::renderer::vulkan {
             std::memcpy( records.data() + hitOffset + index * stride, shaderHandles.data() + 2 * handleSize, handleSize );
         }
 
-        // Upload heaps are written immediately through the command-list interface.
-        core::u64 fenceValue{ 0 };
-        renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-        CommandListHandle commands{ mDevice->CreateCommandList( rhi::QueueType::eTransfer ) };
+        // The table lives in an upload heap: a host write and flush, with no GPU recording or
+        // submission, so creating it never waits on a queue.
+        auto *storage{ core::checked_cast<Buffer *>( buffer.GetPtr() ) };
+        auto *mapped{ static_cast<core::u8 *>( storage->GetMappedAddress() ) };
 
-        commands->Open( {} );
-        commands->Write( buffer.GetPtr(), core::as<core::usize>( address - buffer->GetGpuDeviceAddress() ), records.data(), records.size() );
-        commands->Close();
+        if ( !mapped ) {
+            MKT_THROW_RUNTIME_ERROR( "Vulkan shader table buffer is not mapped." );
+        }
 
-        // Signal fenceValue on one fence on completion of these
-        // commands, then we wait for that completion this blocks the caller
-        // but client should ideally offload this task to worker threads
-        const auto submitInfo{ renderer::rhi::SubmitInfo{}
-                .AddSignal( fence, fenceValue )
-                .AddCommandList( commands ) };
-        mDevice->GetQueue( renderer::rhi::QueueType::eTransfer )->ExecuteCommandLists( submitInfo );
-        ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );
+        const core::usize tableOffset{ core::as<core::usize>( address - buffer->GetGpuDeviceAddress() ) };
+
+        std::memcpy( mapped + tableOffset, records.data(), records.size() );
+        storage->FlushHostWrites( tableOffset, records.size() );
 
         mSbtBuffer = eastl::move( buffer );
         mRayGenRegion = { address + rayGenOffset, stride, rayGenSize };

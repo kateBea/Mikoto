@@ -69,6 +69,7 @@ namespace mikoto::renderer::d3d12 {
     enum class DeviceFeatureSupport {
         eShaderModel6_6,
         eShaderModel6_8,
+        eShaderModel6_9,
     };
 
     class Fence final : public rhi::IFence {

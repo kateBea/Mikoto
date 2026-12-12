@@ -189,6 +189,12 @@ auto InitCVariables() -> void {
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "device_feature_shader_execution_reordering",
+        "Request shader execution reordering for ray-tracing pipelines.",
+        gConfiguration.Get<bool>( "renderer.device_feature_shader_execution_reordering", false ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
         "device_feature_mesh_shaders",
         "Request the optional hardware mesh-shader path.",
         gConfiguration.Get<bool>( "renderer.device_feature_mesh_shaders", true ),

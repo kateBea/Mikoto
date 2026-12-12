@@ -330,8 +330,6 @@ struct MaterialBSDF {
     }
 
     /** f( wo, wi ) of the requested lobes and the matching mixture pdf. */
-    // Out of line ( see the note on inlining in PathTracing_Common.slang ).
-    [noinline]
     SampledSpectrum Evaluate( float3 wo, float3 wi, uint lobes, out float pdf ) {
         pdf = 0.0;
 
@@ -376,8 +374,6 @@ struct MaterialBSDF {
     }
 
     // The mixture pdf of Evaluate without evaluating the stochastic layered f.
-    // Out of line ( see the note on inlining in PathTracing_Common.slang ).
-    [noinline]
     float PDF( float3 wo, float3 wi, uint lobes ) {
         float pdf;
 
@@ -459,8 +455,6 @@ struct MaterialBSDF {
     }
 
     /** Samples wi for wo with the requested lobes. `select` picks the lobe; uc and u drive it. */
-    // Out of line ( see the note on inlining in PathTracing_Common.slang ).
-    [noinline]
     MaterialSample Sample( float3 wo, float select, float uc, float2 u, uint lobes ) {
         switch ( mKind ) {
             case kMaterialBsdfConductor:

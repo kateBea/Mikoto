@@ -85,7 +85,8 @@ bool ApplyRussianRoulette( inout SampledSpectrum throughput, float etaScale, uin
 //
 // One inlinable loop on purpose: splitting it per bounce (as NVIDIA's
 // pathTrace / pathTraceOneBounce does) duplicated the large Surface and broke
-// pipeline creation. RNG order and bounce accounting follow PBRT.
+// pipeline creation. For the same reason each bounce has one intersection and one
+// scattering site, whatever kind of vertex it is. RNG order and bounce accounting follow PBRT.
 // Ref: https://github.com/nvpro-samples/vk_gltf_renderer/blob/8c0ef8357b19acd05f5ae988a6c9cb912f39909b/shaders/gltf_pathtrace.slang#L693
 SampledSpectrum TracePathWithHitDistance(
     float3 origin, float3 direction, inout PathSampler random, uint maxDepth,
@@ -151,126 +152,126 @@ SampledSpectrum TracePathWithHitDistance(
             }
         }
 
-        // A medium event consumes one bounce and samples a phase function.
-        if ( hasMediumScatteringEvent ) {
+        // The scattering vertex of this bounce is a medium event or the surface that was hit.
+        // `surface` holds either, so the one scattering site below serves both.
+        bool isMediumVertex = hasMediumScatteringEvent;
+        bool shouldReceiveShadows = true;
+
+        if ( isMediumVertex ) {
+            // A medium event consumes one bounce and samples a phase function.
             if ( depth >= maxDepth ) {
                 break;
             }
 
-            Surface event = ( Surface )0;
+            surface = ( Surface )0;
+            surface.mModel = MATERIAL_MEDIUM;
+            surface.mPosition = origin + distance * direction;
+            surface.mAnisotropy = medium.mAnisotropy;
 
-            event.mModel = MATERIAL_MEDIUM;
-            event.mPosition = origin + distance * direction;
-            event.mAnisotropy = medium.mAnisotropy;
-
-            bool shouldReceiveShadows = true;
             if ( fogMedium != kInvalidVolumeIndex ) {
                 VolumeRecord fog = LoadVolume( Parameters.mVolumes, fogMedium );
-                event.mAnisotropy = fog.mScatteringPhase.w;
+                surface.mAnisotropy = fog.mScatteringPhase.w;
                 shouldReceiveShadows = fog.mFlags.w != 0;
             }
-
-            radiance += throughput * SampleDirectLighting( event, -direction, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
-
-            BSDFSample phase = SampleBSDF( event, -direction, random, lambda );
-            if ( phase.mPDF <= 0.0 ) {
+        }
+        else {
+            // Miss/emission stage: connect BSDF-sampled paths to the light strategy.
+            // Sky and emitter hits use the previous vertex's PDF for MIS.
+            if ( !hasSurfaceIntersection ) {
+                bool isPrimaryBackgroundMiss = isCameraPath && depth == 0;
+                float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
+                                   ? PowerHeuristic( previous.mBSDFPDF, GetEnvironmentSamplingPDF( previous.mLightCount, direction ) )
+                                   : 1.0;
+                radiance += throughput * weight * lambda.Illuminant( isPrimaryBackgroundMiss ? EvaluateCameraBackground( direction, random ) : EvaluateEnvironmentRadiance( direction ) );
                 break;
             }
 
-            throughput *= phase.mValue / phase.mPDF;
+            // An IOR-one boundary only changes the medium; it consumes no scattering depth.
+            // A null boundary updates the active medium without consuming a scattering bounce. The
+            // crossing limit bounds malformed or deeply nested geometry traversal.
+            if ( IsNullMediumBoundary( surface, media ) ) {
+                if ( ++nullCrossings > kPathBoundaryCrossingLimit || !CrossMediumBoundary( media, surface ) ) {
+                    break;
+                }
+                origin = GetOffsetRayOrigin( surface, direction );
+                continue;
+            }
 
-            previous.mPosition = event.mPosition;
-            previous.mNormal = float3( 0.0 );
-            previous.mBSDFPDF = phase.mPDF;
-            previous.mLightCount = GetLightCount();
+            // Account for emitter hits using the previous scattering PDF. Multiple-importance
+            // weighting balances this path against explicit light sampling.
+            if ( any( surface.mEmission > 0.0 ) ) {
+                float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
+                                   ? PowerHeuristic( previous.mBSDFPDF, GetEmitterSamplingPDF( hit.mTriangle, surface, previous.mPosition, previous.mNormal, previous.mLightCount ) )
+                                   : 1.0;
+                radiance += throughput * lambda.Illuminant( surface.mEmission ) * weight;
+            }
 
-            origin = event.mPosition;
-
-            direction = phase.mDirection;
-
-            if ( !ApplyRussianRoulette( throughput, etaScale, ++depth, random ) ) {
+            // A terminal ray still sees emission, but does not create another scattering event.
+            if ( depth >= maxDepth || surface.mIsEmissionOnly ) {
                 break;
             }
 
-            continue;
+            float materialIOR = surface.mIOR;
+            if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled ) {
+                float outside = GetMediumState( media, surface.mIsFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 ) ).mIOR;
+                surface.mIOR = materialIOR / outside;
+            }
         }
 
-        // Miss/emission stage: connect BSDF-sampled paths to the light strategy.
-        // Sky and emitter hits use the previous vertex's PDF for MIS.
-        if ( !hasSurfaceIntersection ) {
-            bool isPrimaryBackgroundMiss = isCameraPath && depth == 0;
-            float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
-                               ? PowerHeuristic( previous.mBSDFPDF, GetEnvironmentSamplingPDF( previous.mLightCount, direction ) )
-                               : 1.0;
-            radiance += throughput * weight * lambda.Illuminant( isPrimaryBackgroundMiss ? EvaluateCameraBackground( direction, random ) : EvaluateEnvironmentRadiance( direction ) );
-            break;
-        }
+        // Next-event estimation, then the BSDF ( or phase function ) continuation, each with the
+        // same lobe PDF. This is the loop's only scattering site ( see the note on shader size in
+        // PathTracing_Common.slang ): a subsurface entry runs it a second time, from the exit point
+        // its BSSRDF sample picks, so it takes at most two passes.
+        float3 view = -direction;
+        bool isSubsurfaceExit = false;
+        bool isPathAlive = true;
+        BSDFSample sample;
 
-        // An IOR-one boundary only changes the medium; it consumes no scattering depth.
-        // A null boundary updates the active medium without consuming a scattering bounce. The
-        // crossing limit bounds malformed or deeply nested geometry traversal.
-        if ( IsNullMediumBoundary( surface, media ) ) {
-            if ( ++nullCrossings > kPathBoundaryCrossingLimit || !CrossMediumBoundary( media, surface ) ) {
+        while ( true ) {
+            radiance += throughput * SampleDirectLighting( surface, view, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
+            sample = SampleBSDF( surface, view, random, lambda );
+
+            if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) ) {
+                isPathAlive = false;
                 break;
             }
-            origin = GetOffsetRayOrigin( surface, direction );
-            continue;
-        }
 
-        // Account for emitter hits using the previous scattering PDF. Multiple-importance
-        // weighting balances this path against explicit light sampling.
-        if ( any( surface.mEmission > 0.0 ) ) {
-            float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
-                               ? PowerHeuristic( previous.mBSDFPDF, GetEmitterSamplingPDF( hit.mTriangle, surface, previous.mPosition, previous.mNormal, previous.mLightCount ) )
-                               : 1.0;
-            radiance += throughput * lambda.Illuminant( surface.mEmission ) * weight;
-        }
+            throughput *= sample.mValue * GetScatteringCosine( surface, sample.mDirection ) / sample.mPDF;
 
-        // A terminal ray still sees emission, but does not create another scattering event.
-        if ( depth >= maxDepth || surface.mIsEmissionOnly ) {
-            break;
-        }
+            if ( isMediumVertex || isSubsurfaceExit || !sample.mIsTransmitted || surface.mModel != MATERIAL_SUBSURFACE ) {
+                break;
+            }
 
-        float materialIOR = surface.mIOR;
-        if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled ) {
-            float outside = GetMediumState( media, surface.mIsFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 ) ).mIOR;
-            surface.mIOR = materialIOR / outside;
-        }
+            // Subsurface: the path leaves from an exit point near the entry, seen along its normal.
+            Surface exit;
+            SampledSpectrum weight;
 
-        // Next-event estimation, then BSDF continuation. Each uses the same lobe PDF.
-        radiance += throughput * SampleDirectLighting( surface, -direction, random, lambda, ALL_LOBES, true, media );
-        BSDFSample sample = SampleBSDF( surface, -direction, random, lambda );
-        if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) ) {
-            break;
-        }
-
-        throughput *= sample.mValue * abs( dot( surface.mNormal, sample.mDirection ) ) / sample.mPDF;
-
-        // Transmission may change the active medium or select a subsurface exit point. Update
-        // that state before offsetting and continuing the ray.
-        if ( sample.mIsTransmitted ) {
             etaScale *= sample.mEta * sample.mEta;
-            if ( surface.mModel == MATERIAL_SUBSURFACE ) {
-                Surface exit;
-                SampledSpectrum weight;
 
-                if ( !SampleBssrdf( surface, random, lambda, exit, weight ) ) {
-                    break;
-                }
-
-                throughput *= weight;
-                surface = exit;
-                radiance += throughput * SampleDirectLighting( surface, surface.mNormal, random, lambda, ALL_LOBES, true, media );
-
-                sample = SampleBSDF( surface, surface.mNormal, random, lambda );
-                if ( sample.mPDF <= 0.0 ) {
-                    break;
-                }
-
-                throughput *= sample.mValue * abs( dot( surface.mNormal, sample.mDirection ) ) / sample.mPDF;
-                etaScale /= surface.mIOR * surface.mIOR;
+            if ( !SampleBssrdf( surface, random, lambda, exit, weight ) ) {
+                isPathAlive = false;
+                break;
             }
-            else if ( surface.mIsThinWalled ) {
+
+            throughput *= weight;
+            surface = exit;
+            view = surface.mNormal;
+            isSubsurfaceExit = true;
+        }
+
+        if ( !isPathAlive ) {
+            break;
+        }
+
+        // Transmission may change the active medium. Update that state before offsetting and
+        // continuing the ray.
+        if ( isSubsurfaceExit ) {
+            etaScale /= surface.mIOR * surface.mIOR;
+        }
+        else if ( !isMediumVertex && sample.mIsTransmitted ) {
+            etaScale *= sample.mEta * sample.mEta;
+
+            if ( surface.mIsThinWalled ) {
                 // ThinDielectric has no interior segment; thickness supplies optional absorption.
                 throughput *= exp( -lambda.Unbounded( surface.mAbsorption ) * surface.mThickness / max( abs( dot( surface.mNormal, sample.mDirection ) ), 1e-6 ) );
             }
@@ -291,7 +292,8 @@ SampledSpectrum TracePathWithHitDistance(
         previous.mBSDFPDF = sample.mIsDelta ? 0.0 : sample.mPDF;
         previous.mLightCount = GetLightCount();
 
-        origin = GetOffsetRayOrigin( surface, sample.mDirection );
+        // A medium vertex continues from where it scattered, a surface from just off its side.
+        origin = isMediumVertex ? surface.mPosition : GetOffsetRayOrigin( surface, sample.mDirection );
 
         direction = sample.mDirection;
     }

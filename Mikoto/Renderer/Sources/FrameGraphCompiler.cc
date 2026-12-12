@@ -66,7 +66,6 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildResources() -> void {
-
         MKT_BEGIN_PROFILER();
 
         struct ResourceBuild {
@@ -230,7 +229,6 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildExecutionContext() -> void {
-
         MKT_BEGIN_PROFILER();
 
         // Kahn's topological sort. Ready passes form a min-heap of registration
@@ -279,7 +277,6 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::CullGraphNodes() -> void {
-
         MKT_BEGIN_PROFILER();
         auto& passesMap{ mNodeControl->mNodes };
 
@@ -306,7 +303,6 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildNodeBarriers() -> void {
-
         MKT_BEGIN_PROFILER();
 
         for ( const auto& passName: mExecutionPlan->mSortedPasses ) {

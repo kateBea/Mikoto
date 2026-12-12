@@ -119,8 +119,15 @@ namespace mikoto::renderer {
                 break;
             case GraphicsAPI::eD3D12:
                 target.mTarget = shaders::ShaderTarget::eHLSL;
-                target.mProfile = "sm_6_8";
+                // Shader Model 6.8 is the baseline. With reordering on, ray-tracing stages are
+                // written for 6.9, whose hit objects ( DXR 1.2 ) ray generation uses; D3D12's
+                // shader module then compiles them as a 6.9 library.
+                target.mProfile = reorder && IsRayTracingStage( stage ) ? "sm_6_9" : "sm_6_8";
                 target.mMacros.push_back( { "MKT_SUPPORT_D3D12" } );
+
+                if ( reorder && stage == ShaderType::eRayGeneration ) {
+                    target.mMacros.push_back( { "MKT_SHADER_EXECUTION_REORDERING" } );
+                }
                 break;
             default:
                 MKT_THROW_INVALID_ARGUMENT( "No shader target for this graphics API." );
@@ -284,7 +291,14 @@ namespace mikoto::renderer {
     }
 
     auto ShaderLibrary::UsesExecutionReordering() const -> bool {
-        return mDevice && mDevice->IsFeatureSupported( GpuFeatureSupportFlagsBits::ShaderExecutionReordering );
+        // The device enables reordering only when it was requested together with ray-tracing
+        // pipelines and both are supported; support alone leaves the extension off.
+        const auto isEnabled{ [this]( GpuFeatureSupportFlags feature ) {
+            return mDevice->IsFeatureRequested( feature ) && mDevice->IsFeatureSupported( feature );
+        } };
+
+        return mDevice && isEnabled( GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+               isEnabled( GpuFeatureSupportFlagsBits::ShaderExecutionReordering );
     }
 
     auto ShaderLibrary::SetDevice( IGpuDevice *device ) -> void {

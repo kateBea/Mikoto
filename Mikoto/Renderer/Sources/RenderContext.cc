@@ -82,6 +82,7 @@ namespace mikoto::renderer {
         constexpr eastl::pair<eastl::string_view, GpuFeatureSupportFlags> features[]{
             { "device_feature_raytracing_pipelines", GpuFeatureSupportFlagsBits::RayTracingPipelines },
             { "device_feature_ray_queries", GpuFeatureSupportFlagsBits::RayQueries },
+            { "device_feature_shader_execution_reordering", GpuFeatureSupportFlagsBits::ShaderExecutionReordering },
             { "device_feature_mesh_shaders", GpuFeatureSupportFlagsBits::MeshShaders },
             { "device_feature_task_shaders", GpuFeatureSupportFlagsBits::TaskShaders },
             { "device_feature_draw_indirect_count", GpuFeatureSupportFlagsBits::DrawIndirectCount },
@@ -103,11 +104,6 @@ namespace mikoto::renderer {
 
         if ( ( requested & GpuFeatureSupportFlagsBits::TaskShaders ) != 0 ) {
             requested |= GpuFeatureSupportFlagsBits::MeshShaders;
-        }
-
-        // Ray-tracing pipelines use reordering wherever the device offers it.
-        if ( ( requested & GpuFeatureSupportFlagsBits::RayTracingPipelines ) != 0 ) {
-            requested |= GpuFeatureSupportFlagsBits::ShaderExecutionReordering;
         }
 
         // A window always enables request for presentation

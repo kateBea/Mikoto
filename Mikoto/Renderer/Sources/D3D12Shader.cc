@@ -24,6 +24,7 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Shader.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderSystem.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
@@ -134,11 +135,18 @@ namespace mikoto::renderer::d3d12 {
         MKT_BEGIN_PROFILER();
 
         Context* ctx{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() ) };
+
+        // The same rule as ShaderLibrary::UsesExecutionReordering, which generated this HLSL:
+        // with reordering on, ray-tracing stages are written for Shader Model 6.9.
+        const auto reordering{ rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines | rhi::GpuFeatureSupportFlagsBits::ShaderExecutionReordering };
+        const bool usesReordering{ mDevice && mDevice->IsFeatureRequested( reordering ) && mDevice->IsFeatureSupported( reordering ) };
+
         auto description{ ShaderCompileDescription{}
             .SetSource( mSource )
             .SetSourceName( mSourceName )
             .SetEntryPoint( mEntryPoint )
             .SetProfile( mStage )
+            .UseExecutionReordering( usesReordering )
 #if !defined( NDEBUG )
             .EnableDebug()
 #else

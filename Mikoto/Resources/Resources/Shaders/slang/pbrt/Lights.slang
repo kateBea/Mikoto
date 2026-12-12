@@ -214,15 +214,27 @@ float GetEmitterSamplingPDF( uint triangle, Surface light, float3 previous, floa
     return pmf > 0.0 ? pmf * GetEmitterDirectionPDF( emitter, previous, light.mPosition, light.mGeometricNormal ) : 0.0;
 }
 
-// `sample` places the point on a finite source ( sun disk, light sphere ); random only serves visibility.
-SampledSpectrum EvaluateAnalyticalLight( Surface surface, float3 view, uint index, uint lobes, float2 sample, inout PathSampler random, bool areShadowsEnabled,
-    SampledWavelengths lambda, MediumStack media = ( MediumStack )0 ) {
+/** A direction towards one sampled light, ready for ConnectLightSample: the radiance arriving
+ *  along it, where its shadow ray ends, and the density it was drawn with. */
+struct LightSample {
+    float3 mDirection;
+    SampledSpectrum mRadiance;// emitted radiance, with any attenuation and source weight
+    float3 mTarget;// where the shadow ray ends, for a light at a finite distance
+    float mPDF;// solid-angle density; zero marks a sample that carries no light
+    bool mIsInfinite;// directional light or sky: the shadow ray has no end point
+    bool mIsDelta;// reached only by light sampling, so it takes no MIS weight against the BSDF
+};
+
+// A point, spot or directional light. `sample` places the point on a finite source ( sun disk,
+// light sphere ). These are reached only by light sampling, with density one.
+LightSample SampleAnalyticalLight( Surface surface, uint index, float2 sample, SampledWavelengths lambda ) {
+    LightSample result = ( LightSample )0;
     SceneRecord scene = GetSceneData();
     LightRecord light = LoadBufferValue<LightRecord>( Parameters.mData, scene.mLightOffset + index * sizeof( LightRecord ) );
     float3 direction = light.mPositionType.w == 0.0 ? normalize( -light.mDirectionRadius.xyz ) : light.mPositionType.xyz - surface.mPosition;
     float distance = light.mPositionType.w == 0.0 ? RAY_MAX_DISTANCE : length( direction );
     if ( distance <= 0.0 ) {
-        return SampledSpectrum( 0.0 );
+        return result;
     }
     direction = normalize( direction );
 
@@ -250,7 +262,7 @@ SampledSpectrum EvaluateAnalyticalLight( Surface surface, float3 view, uint inde
             // ( PBRT 6.2.4 )
             float radius = light.mSpot.z;
             if ( distance <= radius ) {
-                return SampledSpectrum( 0.0 );// The back of a one-sided emitting sphere does not light its interior.
+                return result;// The back of a one-sided emitting sphere does not light its interior.
             }
             float sinMax = radius / distance;
             float sin2Max = sinMax * sinMax;
@@ -290,15 +302,53 @@ SampledSpectrum EvaluateAnalyticalLight( Surface surface, float3 view, uint inde
                            lambda.Albedo( AtmosSunTransmittance( atmosphere, GetAtmosphereWorldOrigin( atmosphere, surface.mPosition ), direction ) );
         }
     }
-    float pdf;
-    SampledSpectrum contribution = EvaluateBSDF( surface, view, direction, lambda, pdf, lobes ) * GetScatteringCosine( surface, direction ) *
-                          illumination * attenuation * sourceWeight;
-    if ( !any( contribution > 0.0 ) ) {
+
+    result.mDirection = direction;
+    result.mRadiance = illumination * attenuation * sourceWeight;
+    result.mTarget = target;
+    result.mPDF = 1.0;
+    result.mIsInfinite = light.mPositionType.w == 0.0;
+    result.mIsDelta = true;
+
+    return result;
+}
+
+/** The connection every light kind shares ( PBRT SampleLd, 13.3 ):
+ *
+ *    L_d = f( v, l ) |n . l| L_e( l ) T( x, y ) w_light / pdf_light
+ *
+ *  with T the transmittance along the shadow ray and w_light the power heuristic against the BSDF
+ *  pdf ( one for lights only light sampling reaches ). The BSDF evaluation and the shadow ray are
+ *  the two heaviest routines of next-event estimation, so every light kind goes through this one
+ *  place ( see the note on shader size in PathTracing_Common.slang ). */
+SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample light, uint lobes, bool areShadowsEnabled,
+    MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
+    if ( light.mPDF <= 0.0 || !any( light.mRadiance > 0.0 ) ) {
         return SampledSpectrum( 0.0 );
     }
-    SampledSpectrum transmittance = !areShadowsEnabled ? SampledSpectrum( 1 ) : light.mPositionType.w == 0.0 ? ShadowTransmittance( surface, direction, RAY_MAX_DISTANCE, media, random, lambda )
-                                                                                : ShadowTransmittanceTo( surface, target, media, random, lambda );
-    return contribution * transmittance;
+
+    float bsdfPDF;
+    SampledSpectrum contribution = EvaluateBSDF( surface, view, light.mDirection, lambda, bsdfPDF, lobes ) *
+                                   GetScatteringCosine( surface, light.mDirection ) * light.mRadiance;
+
+    if ( !any( contribution > 0.0 ) || ( !light.mIsDelta && bsdfPDF <= 0.0 ) ) {
+        return SampledSpectrum( 0.0 );
+    }
+
+    if ( areShadowsEnabled ) {
+        float3 direction = light.mDirection;
+        float maximum = RAY_MAX_DISTANCE;
+
+        if ( !light.mIsInfinite && !GetShadowSegment( surface, light.mTarget, direction, maximum ) ) {
+            return SampledSpectrum( 0.0 );
+        }
+
+        contribution *= ShadowTransmittance( surface, direction, maximum, media, random, lambda );
+    }
+
+    float weight = light.mIsDelta ? 1.0 : PowerHeuristic( light.mPDF, bsdfPDF );
+
+    return contribution * weight / light.mPDF;
 }
 
 float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout PathSampler random, bool areShadowsEnabled ) {
@@ -307,18 +357,15 @@ float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout Pat
     // zero-size lights keep their original deterministic directions. Raster lighting is RGB.
     SampledSpectrum result = SampledSpectrum( 0.0 );
     for ( uint index = 0; index < GetSceneData().mLightCount; ++index ) {
-        result += EvaluateAnalyticalLight( surface, view, index, ALL_LOBES, random.Get2D(), random, areShadowsEnabled, RgbWavelengths() );
+        LightSample light = SampleAnalyticalLight( surface, index, random.Get2D(), RgbWavelengths() );
+
+        result += ConnectLightSample( surface, view, light, ALL_LOBES, areShadowsEnabled, ( MediumStack )0, random, RgbWavelengths() );
     }
     return result.xyz;
 }
 
-/** One next-event estimate ( PBRT SampleLd, 13.3 ):
- *
- *    L_d = f( v, l ) |n . l| L_e( l ) T( x, y ) w_light / pdf_light
- *
- *  with T the transmittance along the shadow ray and w_light the power heuristic against the BSDF
- *  pdf, all at the path's wavelengths. Point, spot and directional lights are light-sampled only
- *  ( w = 1 ). */
+/** One next-event estimate ( PBRT SampleLd, 13.3 ): picks a light, draws a direction towards it
+ *  and hands it to ConnectLightSample. Point, spot and directional lights are light-sampled only. */
 SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSampler random, SampledWavelengths lambda, uint lobes = ALL_LOBES,
     bool shouldIncludeAnalyticalLights = true, MediumStack media = ( MediumStack )0, bool areShadowsEnabled = true ) {
     float3 contextNormal = surface.mModel == MATERIAL_MEDIUM ? float3( 0.0 ) : surface.mNormal;
@@ -333,26 +380,20 @@ SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSa
         return SampledSpectrum( 0.0 );
     }
 
+    LightSample light = ( LightSample )0;
+
     if ( sampled.mKind == kSampledLightDirectional || sampled.mKind == kSampledLightAnalytical ) {
         if ( !shouldIncludeAnalyticalLights ) {
             return SampledSpectrum( 0.0 );
         }
 
-        return EvaluateAnalyticalLight( surface, view, sampled.mIndex, lobes, sample, random, areShadowsEnabled, lambda, media ) / sampled.mPmf;
+        light = SampleAnalyticalLight( surface, sampled.mIndex, sample, lambda );
     }
-
-    float3 direction;
-    SampledSpectrum emission;
-    float lightPDF;
-    Surface light = ( Surface )0;
-    bool isEnvironmentSample = sampled.mKind == kSampledLightEnvironment;
-
-    if ( isEnvironmentSample ) {
+    else if ( sampled.mKind == kSampledLightEnvironment ) {
         // ImageInfiniteLight ( 12.5.3 ): directions in proportion to the sky's brightness.
-        float skyPDF;
-        direction = SampleSkyDirection( Parameters.mEnvironmentDistribution, sampleChoice, sample, skyPDF );
-        emission = lambda.Illuminant( EvaluateEnvironmentRadiance( direction ) );
-        lightPDF = sampled.mPmf * skyPDF;
+        light.mDirection = SampleSkyDirection( Parameters.mEnvironmentDistribution, sampleChoice, sample, light.mPDF );
+        light.mRadiance = lambda.Illuminant( EvaluateEnvironmentRadiance( light.mDirection ) );
+        light.mIsInfinite = true;
     }
     else {
         EmitterRecord emitter = LoadEmitter( sampled.mIndex );
@@ -370,19 +411,19 @@ SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSa
             return SampledSpectrum( 0.0 );
         }
 
-        light = EvaluateSurface( emitter.mInstance, emitter.mTriangle, barycentrics.yz );
-        float3 delta = light.mPosition - surface.mPosition;
+        Surface source = EvaluateSurface( emitter.mInstance, emitter.mTriangle, barycentrics.yz );
+        float3 delta = source.mPosition - surface.mPosition;
         float distance2 = dot( delta, delta );
 
         if ( distance2 <= 0.0 ) {
             return SampledSpectrum( 0.0 );
         }
 
-        direction = delta / sqrt( distance2 );
-        float cosine = dot( light.mGeometricNormal, -direction );
+        light.mDirection = delta / sqrt( distance2 );
+        float cosine = dot( source.mGeometricNormal, -light.mDirection );
 
-        if ( ( !light.mIsEmissionTwoSided && cosine <= 0.0 ) || abs( cosine ) <= 0.0 ||
-             ( light.mAlphaMode == 1 && light.mAlpha < light.mCutoff ) ) {
+        if ( ( !source.mIsEmissionTwoSided && cosine <= 0.0 ) || abs( cosine ) <= 0.0 ||
+             ( source.mAlphaMode == 1 && source.mAlpha < source.mCutoff ) ) {
             return SampledSpectrum( 0.0 );
         }
 
@@ -391,18 +432,13 @@ SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSa
             directionPDF = emitter.mArea > 0.0 ? distance2 / ( emitter.mArea * abs( cosine ) ) : 0.0;
         }
 
-        emission = lambda.Illuminant( light.mEmission * ( light.mAlphaMode == 2 ? light.mAlpha : 1.0 ) );
-        lightPDF = sampled.mPmf * directionPDF;
+        light.mRadiance = lambda.Illuminant( source.mEmission * ( source.mAlphaMode == 2 ? source.mAlpha : 1.0 ) );
+        light.mTarget = GetOffsetRayOrigin( source, surface.mPosition - source.mPosition );
+        light.mPDF = directionPDF;
     }
 
-    float bsdfPDF;
-    SampledSpectrum value = EvaluateBSDF( surface, view, direction, lambda, bsdfPDF, lobes );
+    // The light was itself picked with probability mPmf.
+    light.mPDF *= sampled.mPmf;
 
-    if ( lightPDF <= 0.0 || bsdfPDF <= 0.0 || !any( emission > 0.0 ) ) {
-        return SampledSpectrum( 0.0 );
-    }
-
-    SampledSpectrum transmittance = !areShadowsEnabled ? SampledSpectrum( 1 ) : isEnvironmentSample ? ShadowTransmittance( surface, direction, RAY_MAX_DISTANCE, media, random, lambda )
-                                                                : ShadowTransmittanceTo( surface, GetOffsetRayOrigin( light, surface.mPosition - light.mPosition ), media, random, lambda );
-    return value * emission * transmittance * GetScatteringCosine( surface, direction ) * PowerHeuristic( lightPDF, bsdfPDF ) / lightPDF;
+    return ConnectLightSample( surface, view, light, lobes, areShadowsEnabled, media, random, lambda );
 }

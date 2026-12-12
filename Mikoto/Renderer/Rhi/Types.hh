@@ -492,7 +492,8 @@ namespace mikoto::renderer::rhi {
         // Optional task/amplification stage; requires the MeshShaders feature too.
         static constexpr GpuFeatureSupportFlags TaskShaders{ BIT_SET(14) };
 
-        // Shader execution reordering in ray generation ( VK_EXT_ray_tracing_invocation_reorder ).
+        // Shader execution reordering in ray generation: VK_EXT_ray_tracing_invocation_reorder on
+        // Vulkan, Shader Model 6.9 hit objects ( DXR 1.2 ) on D3D12.
         static constexpr GpuFeatureSupportFlags ShaderExecutionReordering{ BIT_SET(15) };
     };
 

@@ -33,9 +33,34 @@ device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer
 # Request features, not necesarily supported
 device_feature_raytracing_pipelines = true
 device_feature_ray_queries = false
+
+# Shader execution reordering ( SER ) for path tracing. Off by default.
+#   Each ray is traced into a hit object and the GPU regroups its threads by the
+#     instance they hit before shading, so neighbouring threads run the same material code.
+#     The image is the same either way, path tracing can be faster in scenes with many materials.
+#   Needs: device_feature_raytracing_pipelines = true, and
+#     Vulkan: a GPU/driver with VK_EXT_ray_tracing_invocation_reorder.
+#     D3D12: Shader Model 6.9 ( DXR 1.2 ), which takes a D3D12 runtime that reports 6.9 and a
+#       DXC 1.9 or later. D3D12 shaders stay on 6.8; only the ray-tracing stages move to 6.9, and
+#       only while this is on and 6.9 is available.
+#     Ignored when the requirement is not met.
+#   TODO: Revise later, testing showed some driver issues. The D3D12 path is wired up but untested.
+#   Changing it: takes effect on the next start. The path tracing ray generation shaders are
+#     recompiled and their pipelines rebuilt on that start ( about 30 s on an RTX 5070 Ti ).
+#   Known problem ( 2026-12-12 ): on an RTX 5070 Ti with NVIDIA driver 621.1 the editor stalls at
+#     startup when this is on. The pipelines build, then no GPU queue completes another submission
+#     ( first seen as an endless fence wait in the first texture upload; GPU idle, no validation
+#     errors ). With it off the editor starts. NVIDIA's Vulkan beta drivers 621.51 and later list
+#     SPIR-V compiler fixes for shader execution reordering.
+#     Beta drivers and their release notes: https://developer.nvidia.com/vulkan-driver
+#     Relavent fix notes: December 4th, 2026 - Windows 621.51, Linux 621.73.03
+device_feature_shader_execution_reordering = false
+
 device_feature_draw_indirect_count = true
+
 device_feature_mesh_shaders = true # Optional mesh stages; indexed rendering remains available.
 device_feature_task_shaders = true # Shadow task pre-culling when supported; mesh-only fallback otherwise.
+
 # Use mesh stages for ordinary raster meshes, depth and shadows when supported.
 mesh_shader_geometry = true
 

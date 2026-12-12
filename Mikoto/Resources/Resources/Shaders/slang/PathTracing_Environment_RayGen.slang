@@ -112,8 +112,6 @@ void FindCameraMedia( uint64_t table ) {
 
 [shader( "raygeneration" )]
 void main() {
-    LoadFrameParameters();
-
     uint64_t table = Parameters.mEnvironmentDistribution;
 
     if ( table == 0 ) {

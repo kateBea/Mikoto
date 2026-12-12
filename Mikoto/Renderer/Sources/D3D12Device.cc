@@ -3733,15 +3733,25 @@ namespace mikoto::renderer::d3d12 {
 
         // The renderer uses base-instance semantics for GPU-generated draws.
         // These are available in DXIL starting with shader model 6.8.
-        D3D12_FEATURE_DATA_SHADER_MODEL shaderModelData{ D3D_SHADER_MODEL_6_8 };
+        // Shader Model 6.9 is optional ( it brings DXR 1.2 shader execution reordering ). A runtime
+        // that predates it rejects a query for 6.9 outright, so the 6.8 baseline is asked again.
+        D3D12_FEATURE_DATA_SHADER_MODEL shaderModelData{ D3D_SHADER_MODEL_6_9 };
 
-        if ( FAILED( mDevice->CheckFeatureSupport( D3D12_FEATURE_SHADER_MODEL, &shaderModelData, sizeof( shaderModelData ) ) ) ||
-             shaderModelData.HighestShaderModel < D3D_SHADER_MODEL_6_8 ) {
+        if ( FAILED( mDevice->CheckFeatureSupport( D3D12_FEATURE_SHADER_MODEL, &shaderModelData, sizeof( shaderModelData ) ) ) ) {
+            shaderModelData.HighestShaderModel = D3D_SHADER_MODEL_6_8;
+
+            if ( FAILED( mDevice->CheckFeatureSupport( D3D12_FEATURE_SHADER_MODEL, &shaderModelData, sizeof( shaderModelData ) ) ) ) {
+                shaderModelData.HighestShaderModel = D3D_SHADER_MODEL_5_1;
+            }
+        }
+
+        if ( shaderModelData.HighestShaderModel < D3D_SHADER_MODEL_6_8 ) {
             MKT_THROW_RUNTIME_ERROR( "The D3D12 scene renderer requires Shader Model 6.8 and a compatible graphics driver/runtime." );
         }
 
         mDeviceFeaturesSupported[DeviceFeatureSupport::eShaderModel6_6] = true;
         mDeviceFeaturesSupported[DeviceFeatureSupport::eShaderModel6_8] = true;
+        mDeviceFeaturesSupported[DeviceFeatureSupport::eShaderModel6_9] = shaderModelData.HighestShaderModel >= D3D_SHADER_MODEL_6_9;
 
         QuerySupportedFeatures();
         if ( !IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) ) {
@@ -3808,6 +3818,15 @@ namespace mikoto::renderer::d3d12 {
         if ( SUCCEEDED( mDevice->CheckFeatureSupport( D3D12_FEATURE_D3D12_OPTIONS5, &tracingOptions, sizeof( tracingOptions ) ) ) ) {
             if ( tracingOptions.RaytracingTier >= D3D12_RAYTRACING_TIER_1_0 ) {
                 mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines;
+
+                // Shader execution reordering ( DXR 1.2 ): every Shader Model 6.9 driver accepts
+                // hit objects, and whether it reorders is up to the GPU. DXC must target 6.9 too.
+                // TODO: Revise later, testing showed some driver issues. The D3D12 path ( 6.9 query,
+                // lib_6_9 libraries, native hit objects ) is wired up but has not been run; on Vulkan
+                // SER stalled the editor at startup on NVIDIA driver 621.1 ( see app-config.toml ).
+                if ( IsSupported( DeviceFeatureSupport::eShaderModel6_9 ) && ShaderCompiler::SupportsShaderModel6_9() ) {
+                    mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::ShaderExecutionReordering;
+                }
             }
 
             // DXR 1.1 adds inline RayQuery traversal to the pipeline API in tier 1.0.

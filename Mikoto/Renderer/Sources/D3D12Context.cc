@@ -113,6 +113,26 @@ namespace mikoto::renderer::d3d12 {
         return *this;
     }
 
+    auto ShaderCompileDescription::UseExecutionReordering( bool value ) -> ShaderCompileDescription& {
+        mUsesExecutionReordering = value;
+        return *this;
+    }
+
+    auto ShaderCompiler::SupportsShaderModel6_9() -> bool {
+        Microsoft::WRL::ComPtr<IDxcCompiler3> compiler{};
+        Microsoft::WRL::ComPtr<IDxcVersionInfo> version{};
+        UINT32 major{};
+        UINT32 minor{};
+
+        if ( FAILED( DxcCreateInstance( CLSID_DxcCompiler, IID_PPV_ARGS( &compiler ) ) ) || FAILED( compiler.As( &version ) ) ||
+             FAILED( version->GetVersion( &major, &minor ) ) ) {
+            return false;
+        }
+
+        return major > kShaderModel6_9CompilerMajor ||
+               ( major == kShaderModel6_9CompilerMajor && minor >= kShaderModel6_9CompilerMinor );
+    }
+
     auto ShaderCompiler::Initialize() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -184,9 +204,16 @@ namespace mikoto::renderer::d3d12 {
             AddArgument( string::ToWide( desc.mEntryPoint ) );
         }
 
-        // Shader profile
+        // Shader profile. Shader Model 6.8 is the baseline; a ray-tracing library that uses
+        // hit objects ( shader execution reordering ) needs 6.9.
         AddArgument( L"-T" );
-        AddArgument( std::as_const( mProfiles ).at( desc.mShaderType ).c_str() );
+
+        if ( library && desc.mUsesExecutionReordering ) {
+            AddArgument( kReorderingLibraryProfile );
+        }
+        else {
+            AddArgument( std::as_const( mProfiles ).at( desc.mShaderType ).c_str() );
+        }
 
         // Macro definitions
         for ( const auto& [key, value]: desc.mDefinitions ) {

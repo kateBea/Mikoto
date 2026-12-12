@@ -20,8 +20,9 @@
 //   2. plan the batches: each pass gets a queue, and the frame order is split into
 //      one submission per queue segment (FGBatchPlanner);
 //   3. give every batch its command list and timeline value (FGTaskRecorder);
-//   4. place transients, then record: graphics walks the frame order, and every other
-//      batch takes its resources at its start and returns them at its end;
+//   4. group the passes that share one barrier call, place transients, then record:
+//      graphics walks the frame order, and every other batch takes its resources at
+//      its start and returns them at its end;
 //   5. submit through the scheduler, which orders the batches by their fences.
 //
 // Ownership crosses queues with the RHI's Release/AcquireResource pairs:
@@ -143,15 +144,30 @@ namespace mikoto::renderer {
         mResourceManager->ResolveImports();
         PrepareFrameResources();
 
-        // Batches widen transient lifetimes, so plan them before placing transients.
-        const auto passes{ GetPlanPasses() };
-        FGBatchPlanner planner{ eastl::span<const FGPlanPass>{ passes.data(), passes.size() } };
+        // Batches widen transient lifetimes, so plan them before placing transients. The plan
+        // depends on nothing but its input, so an unchanged input keeps the last plan.
+        auto passes{ GetPlanPasses() };
 
-        mSchedule = planner.Plan();
+        if ( !mHasPlan || passes != mPlannedPasses ) {
+            FGBatchPlanner planner{ eastl::span<const FGPlanPass>{ passes.data(), passes.size() } };
+
+            mPlannedSchedule = planner.Plan();
+            mPlannedPasses = eastl::move( passes );
+            mHasPlan = true;
+        }
+
+        // Assign gives this frame's command lists and timeline values to a copy of the plan.
+        mSchedule = mPlannedSchedule;
         mRecorder->Assign( mSchedule );
+
+        // Before transients: a texture is in use from the first pass of its barrier group.
+        PlanBarrierGroups();
 
         // After the frame order is final and before any context caches a native texture.
         UpdateTransientResources();
+
+        // After the schedule: a read group stays on one queue.
+        PlanReadGroups();
 
         for ( const auto &[name, node]: mNodeControl->mNodes ) {
             if ( auto *statistics{ mStatisticsManager->GetNode( name ) } ) {
@@ -166,10 +182,10 @@ namespace mikoto::renderer {
         SubmitBatches();
         ApplyTextureSwaps();
 
-        // A pass bound a resource it never declared. Re-run culling so that
-        // resource's producers are kept from the next frame on.
-        if ( mPassCullingEnabled && GetUndeclaredUseCount() != mUndeclaredUseCount ) {
-            CullUnusedPasses();
+        // A pass bound a resource it never declared. Order and cull again from the next
+        // frame on, so that resource's producers are kept and stay ahead of the pass.
+        if ( GetUndeclaredUseCount() != mUndeclaredUseCount ) {
+            mFrameOrderDirty = true;
         }
     }
 
@@ -192,19 +208,10 @@ namespace mikoto::renderer {
         const auto passCount{ core::as<core::u32>( mFramePassOrder.size() ) };
         eastl::vector<FGPlanPass> passes( passCount );
 
-        ankerl::unordered_dense::map<eastl::string, core::u32> indices{};
+        const bool asyncCompute{ IsAsyncComputeActive() };
 
         for ( core::u32 index{}; index < passCount; ++index ) {
-            indices.emplace( mFramePassOrder[index], index );
-        }
-
-        // A compute queue aliasing graphics cannot overlap anything.
-        const auto *graphicsQueue{ mDevice->GetQueue( rhi::QueueType::eGraphics ) };
-        const auto *computeQueue{ mDevice->GetQueue( rhi::QueueType::eCompute ) };
-        const bool asyncCompute{ mAsyncComputeEnabled && computeQueue && computeQueue != graphicsQueue };
-
-        for ( core::u32 index{}; index < passCount; ++index ) {
-            const auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[index] ) };
+            const auto &pass{ *mFramePasses[index] };
             auto &plan{ passes[index] };
 
             plan.mExecutes = IsPassExecutable( pass );
@@ -251,11 +258,7 @@ namespace mikoto::renderer {
                 track( handle, nullptr );
             }
 
-            for ( const auto &dependency: pass.mDependsOn ) {
-                if ( const auto found{ indices.find( dependency ) }; found != indices.end() && found->second < index ) {
-                    plan.mDependencies.push_back( found->second );
-                }
-            }
+            plan.mDependencies.assign( mFrameDependencies[index].begin(), mFrameDependencies[index].end() );
 
             if ( pass.mType == FGPassType::eVideo ) {
                 plan.mQueue = rhi::QueueType::eVideoDecode;
@@ -268,6 +271,176 @@ namespace mikoto::renderer {
         }
 
         return passes;
+    }
+
+    auto FrameGraph::GetAccessHistory( FGResourceHandle handle ) const -> const FGBarrierHistory * {
+        if ( const auto storage{ mNodeControl->mTextureStorage.find( handle ) }; storage != mNodeControl->mTextureStorage.end() ) {
+            handle = storage->second;
+        }
+
+        return &mResourceManager->Get( handle ).GetBarrierHistory();
+    }
+
+    /**
+     * Barrier groups ( the batches of Daxa's task graph ).
+     *
+     * Recording a pass's barriers just before it costs one barrier call per pass. Consecutive
+     * passes that leave each other's resources alone need nothing between them: the barriers
+     * of all of them are recorded in one call in front of the first.
+     *
+     * A pass joins the open group when every resource it uses is either new to the group or
+     * read by both in the same layout. Anything else starts a new group: a write, another
+     * layout, and a resource some pass binds without declaring it, whose state is unknown.
+     *
+     * Only passes recorded by a graphics batch are grouped. Passes on another queue record
+     * into their own command list and keep their own barriers.
+     */
+    auto FrameGraph::PlanBarrierGroups() -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto passCount{ core::as<core::u32>( mFramePassOrder.size() ) };
+
+        // Alone until it joins a group; passes on other queues and passes that do not execute stay so.
+        mBarrierGroups.resize( passCount );
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            mBarrierGroups[index] = BarrierGroup{ .mFirst = index, .mEnd = index + 1 };
+        }
+
+        // A use nothing can share.
+        const FGBarrierHistory exclusive{ .mAccess = rhi::BarrierAccessFlagsBits::MemoryWrite, .mIsValid = true };
+
+        for ( core::u32 batchIndex{}; batchIndex < mSchedule.mGraphicsBatchCount; ++batchIndex ) {
+            const auto &batch{ mSchedule.mBatches[batchIndex] };
+            bool isOpen{};
+            core::u32 first{};
+
+            for ( auto index{ batch.mBegin }; index < batch.mEnd; ++index ) {
+                const auto &pass{ *mFramePasses[index] };
+
+                if ( !IsPassExecutable( pass ) || mSchedule.mBatchOfPass[index] != core::as<core::i32>( batchIndex ) ) {
+                    continue;
+                }
+
+                const auto forEachUse{ [&]( const auto &visit ) {
+                    ForEachPassUse( pass, [&]( FGResourceHandle handle, const FGResourceTrack &usage ) {
+                        visit( GetAccessHistory( handle ), GetUseScope( mResourceManager->Get( handle ).mType, usage ) );
+                    } );
+
+                    for ( const auto handle: pass.mUndeclaredUses ) {
+                        visit( GetAccessHistory( handle ), exclusive );
+                    }
+                } };
+
+                bool joins{ mBarrierGroupingEnabled && !mFineGrainedBarriers && isOpen };
+
+                forEachUse( [&]( const FGBarrierHistory *history, const FGBarrierHistory &scope ) {
+                    const auto used{ mBarrierGroupUses.find( history ) };
+
+                    joins = joins && ( used == mBarrierGroupUses.end() || AreSharedReads( used->second, scope ) );
+                } );
+
+                if ( !joins ) {
+                    mBarrierGroupUses.clear();
+                    first = index;
+                    isOpen = true;
+                }
+
+                // Two uses of one history by the same pass that cannot share stay exclusive.
+                forEachUse( [&]( const FGBarrierHistory *history, const FGBarrierHistory &scope ) {
+                    auto &used{ mBarrierGroupUses[history] };
+
+                    used = used.mIsValid && !AreSharedReads( used, scope ) ? exclusive : scope;
+                } );
+
+                mBarrierGroups[index].mFirst = first;
+                mBarrierGroups[first].mEnd = index + 1;
+            }
+
+            mBarrierGroupUses.clear();
+        }
+    }
+
+    /**
+     * Read groups ( resource timelines with look-ahead ).
+     *
+     * A barrier is recorded just before its pass, where only the past is known. After a
+     * write, the first reader's barrier would then cover that reader alone, and every later
+     * reader on another stage or with another read access would need a barrier of its own.
+     * Walking the frame backwards gives each read the union of the reads that follow it up to
+     * the next write. The first reader's barrier carries the whole union, so the later readers
+     * find themselves covered ( IsBarrierRedundant ) and record nothing.
+     *
+     * A group ends at a write, at a change of layout, and at any pass off the graphics queue:
+     * a barrier may only name stages its own queue runs.
+     */
+    auto FrameGraph::PlanReadGroups() -> void {
+        MKT_BEGIN_PROFILER();
+
+        mOpenReadGroups.clear();
+
+        for ( auto index{ core::as<core::u32>( mFramePassOrder.size() ) }; index-- > 0; ) {
+            auto &pass{ *mFramePasses[index] };
+
+            pass.mReadGroups.clear();
+
+            if ( !IsPassExecutable( pass ) ) {
+                continue;
+            }
+
+            const auto owner{ mSchedule.mBatchOfPass[index] };
+            const bool mayGroup{ mReadBarrierMergingEnabled && !mFineGrainedBarriers && owner >= 0 &&
+                                 mSchedule.mBatches[owner].mQueue == rhi::QueueType::eGraphics };
+
+            // Only textures and buffers with storage take part; the key is the access history
+            // their barriers read, which resources sharing storage share.
+            const auto getHistory{ [&]( FGResourceHandle handle ) -> const FGBarrierHistory * {
+                const auto &resource{ mResourceManager->Get( handle ) };
+                const bool isGrouped{ ( resource.mType == FGResourceType::eTexture || resource.mType == FGResourceType::eBuffer ) && resource.mResource };
+
+                return isGrouped ? &resource.GetBarrierHistory() : nullptr;
+            } };
+
+            // Writes first: they close the group of the later readers, also for this pass's own reads.
+            eastl::fixed_vector<const FGBarrierHistory *, FrameGraphPass::kMaxResources> closed{};
+
+            ForEachPassUse( pass, [&]( FGResourceHandle handle, const FGResourceTrack &usage ) {
+                const auto *history{ getHistory( handle ) };
+
+                if ( !history ) {
+                    return;
+                }
+
+                const auto scope{ GetUseScope( mResourceManager->Get( handle ).mType, usage ) };
+
+                if ( !mayGroup || ( scope.mAccess & rhi::BarrierAccessFlagsBits::Writes ) ) {
+                    mOpenReadGroups.erase( history );
+                    closed.push_back( history );
+                }
+            } );
+
+            if ( !mayGroup ) {
+                continue;
+            }
+
+            ForEachPassUse( pass, [&]( FGResourceHandle handle, const FGResourceTrack &usage ) {
+                const auto *history{ getHistory( handle ) };
+
+                if ( !history || eastl::find( closed.begin(), closed.end(), history ) != closed.end() ) {
+                    return;
+                }
+
+                auto scope{ GetUseScope( mResourceManager->Get( handle ).mType, usage ) };
+
+                if ( const auto open{ mOpenReadGroups.find( history ) }; open != mOpenReadGroups.end() && open->second.mLayout == scope.mLayout ) {
+                    scope.mStages |= open->second.mStages;
+                    scope.mAccess |= open->second.mAccess;
+                }
+
+                mOpenReadGroups[history] = scope;
+                pass.mReadGroups.emplace_back( handle, scope );
+            } );
+        }
     }
 
     auto FrameGraph::RecordBatches() -> void {
@@ -304,14 +477,12 @@ namespace mikoto::renderer {
             }
 
             for ( auto index{ batch.mBegin }; index < batch.mEnd; ++index ) {
-                auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[index] ) };
-
-                if ( !IsPassExecutable( pass ) ) {
+                if ( !IsPassExecutable( *mFramePasses[index] ) ) {
                     continue;
                 }
 
                 const auto owner{ mSchedule.mBatchOfPass[index] };
-                RecordPass( pass, mSchedule.mBatches[owner], owner == core::as<core::i32>( batchIndex ) );
+                RecordPass( index, mSchedule.mBatches[owner], owner == core::as<core::i32>( batchIndex ) );
             }
 
             // Batches starting here take their resources once their producers have recorded.
@@ -331,14 +502,15 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FrameGraph::RecordPass( FrameGraphPass &pass, const FGBatch &batch, bool profile ) -> void {
+    auto FrameGraph::RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> void {
+        auto &pass{ *mFramePasses[index] };
         rhi::CommandListHandle list{ batch.mCommands };
         auto &commands{ *list };
 
         pass.mCommandList = list;
 
         // Built per execution: the pass's contexts are views over it.
-        FGPassRecording recording{ pass, *mResourceManager, mDevice, mDescriptorAllocator.get(), mPipelineLayout.GetPtr(), commands };
+        FGPassRecording recording{ pass, *mNodeControl, *mResourceManager, mDevice, mDescriptorAllocator.get(), mPipelineLayout.GetPtr(), commands };
 
 #if defined( MIKOTO_ENABLE_TRACY )
         // Attribute CPU command recording to the pass declaration. GPU zones belong to
@@ -364,9 +536,10 @@ namespace mikoto::renderer {
             mGpuProfiler->BeginPass( commands, pass.mName );
         }
 
-        // The pass's statistics include its barriers.
+        // The pass's statistics include the barriers it records: those of its whole
+        // barrier group when it is the first pass of one, none when it is a later one.
         const rhi::CommandListStatistics baseline{ commands.GetStatistics() };
-        SubmitResourceBarriers( pass, commands );
+        SubmitResourceBarriers( index, commands );
 
         core::Timer timer{ false };
 
@@ -448,7 +621,7 @@ namespace mikoto::renderer {
         const auto &resource{ mResourceManager->Get( handle ) };
 
         for ( const auto index: batch.mPasses ) {
-            const auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[index] ) };
+            const auto &pass{ *mFramePasses[index] };
 
             // A frame declaration overrides the static one, as in SubmitResourceBarriers.
             if ( const auto usage{ pass.mFrameResourceUsages.find( handle ) }; usage != pass.mFrameResourceUsages.end() ) {
@@ -559,11 +732,55 @@ namespace mikoto::renderer {
     }
 
     auto FrameGraph::SetAsyncComputeEnabled( bool enabled ) -> void {
+        // Reordering keeps async-capable passes in place only while async compute runs.
+        mFrameOrderDirty |= mPassReorderingEnabled && mAsyncComputeEnabled != enabled;
         mAsyncComputeEnabled = enabled;
+    }
+
+    auto FrameGraph::IsAsyncComputeActive() const -> bool {
+        // A compute queue aliasing graphics cannot overlap anything.
+        const auto *graphicsQueue{ mDevice->GetQueue( rhi::QueueType::eGraphics ) };
+        const auto *computeQueue{ mDevice->GetQueue( rhi::QueueType::eCompute ) };
+
+        return mAsyncComputeEnabled && computeQueue && computeQueue != graphicsQueue;
     }
 
     auto FrameGraph::IsAsyncComputeEnabled() const -> bool {
         return mAsyncComputeEnabled;
+    }
+
+    auto FrameGraph::SetReadBarrierMergingEnabled( bool enabled ) -> void {
+        mReadBarrierMergingEnabled = enabled;
+    }
+
+    auto FrameGraph::IsReadBarrierMergingEnabled() const -> bool {
+        return mReadBarrierMergingEnabled;
+    }
+
+    auto FrameGraph::SetBarrierGroupingEnabled( bool enabled ) -> void {
+        mBarrierGroupingEnabled = enabled;
+    }
+
+    auto FrameGraph::IsBarrierGroupingEnabled() const -> bool {
+        return mBarrierGroupingEnabled;
+    }
+
+    auto FrameGraph::SetPassReorderingEnabled( bool enabled ) -> void {
+        // The frame order is rebuilt by the next Execute().
+        mFrameOrderDirty |= mPassReorderingEnabled != enabled;
+        mPassReorderingEnabled = enabled;
+    }
+
+    auto FrameGraph::IsPassReorderingEnabled() const -> bool {
+        return mPassReorderingEnabled;
+    }
+
+    auto FrameGraph::SetFineGrainedBarriersEnabled( bool enabled ) -> void {
+        mFineGrainedBarriers = enabled;
+    }
+
+    auto FrameGraph::IsFineGrainedBarriersEnabled() const -> bool {
+        return mFineGrainedBarriers;
     }
 
     auto FrameGraph::GetAsyncComputePassCount() const -> core::u32 {

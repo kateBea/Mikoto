@@ -337,14 +337,18 @@ namespace mikoto::renderer {
         // texture, executed or not, so enabling or culling a pass rarely re-places.
         ankerl::unordered_dense::map<FGResourceHandle, FGTransientLifetime> lifetimes{};
 
+        // A use starts at the first pass of its barrier group, where the group's barriers are
+        // recorded. The first barrier of a transient discards its memory, and the texture
+        // that held that memory before must be done with it by then.
         const auto note{ [this, &lifetimes]( FGResourceHandle handle, core::u32 passIndex ) {
             if ( mTransients->IsTransient( handle ) ) {
+                lifetimes[handle].Include( mBarrierGroups[passIndex].mFirst );
                 lifetimes[handle].Include( passIndex );
             }
         } };
 
         for ( core::u32 passIndex{}; passIndex < mFramePassOrder.size(); ++passIndex ) {
-            const auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[passIndex] ) };
+            const auto &pass{ *mFramePasses[passIndex] };
 
             for ( const auto &[handle, usage]: pass.mResourceUsages ) {
                 note( handle, passIndex );
@@ -371,7 +375,7 @@ namespace mikoto::renderer {
             }
         }
 
-        auto placed{ mTransients->Update( lifetimes ) };
+        auto placed{ mTransients->Update( lifetimes, mFrameOrderVersion ) };
 
         for ( auto &[handle, texture]: placed ) {
             // SetResource retires the old storage by fence.

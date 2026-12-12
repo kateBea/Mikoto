@@ -20,25 +20,42 @@
 
 #include <Core/Core.hh>
 
-#include <Renderer/Core/FrameGraphCompiler.hh>
+#include <Renderer/Core/FrameGraphPass.hh>
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Rhi/CommandList.hh>
 
 namespace mikoto::renderer {
 
-    /** A resource and the use a pass declared for it. */
-    using FGPassBarrier = eastl::pair<FGResource *, FGBarrier>;
+    /** A resource and the scope its barrier must bring it to: the layout, stages and accesses of its next uses. */
+    using FGPassBarrier = eastl::pair<FGResource *, FGBarrierHistory>;
 
     /** Synchronization scope of one declared use: its layout, stages and accesses. */
     MKT_NODISCARD auto GetUseScope( FGResourceType type, const FGResourceTrack &usage ) -> FGBarrierHistory;
 
+    /** Whether two uses of one resource can stand behind the same barrier: both only read, in the same layout. */
+    MKT_NODISCARD auto AreSharedReads( const FGBarrierHistory &first, const FGBarrierHistory &second ) -> bool;
+
+    /** Visits the uses a pass's barriers come from, as ( handle, use ): a frame declaration replaces the static one. */
+    template<typename Visitor>
+    auto ForEachPassUse( const FrameGraphPass &pass, Visitor &&visit ) -> void {
+        for ( const auto &[handle, usage]: pass.mResourceUsages ) {
+            if ( !pass.mFrameResourceUsages.contains( handle ) ) {
+                visit( handle, usage );
+            }
+        }
+
+        for ( const auto &[handle, usage]: pass.mFrameResourceUsages ) {
+            visit( handle, usage );
+        }
+    }
+
     /**
-     * Records the transitions a pass needs before it runs. Each starts from the most
-     * recent scope known for the resource (this list's own recorded use, else the
-     * graph's history) and ends at the declared use. Read-after-read barriers already
-     * covered by the history are skipped. Histories advance only for recorded barriers.
+     * Records the given transitions in one call. Each starts from the most recent scope
+     * known for the resource (this list's own recorded use, else the graph's history)
+     * and ends at the given scope. With @p skipCoveredReads, read-after-read barriers
+     * already covered by the history are skipped. Histories advance only for recorded barriers.
      */
-    auto RecordPassBarriers( rhi::ICommandList &commands, eastl::span<const FGPassBarrier> barriers ) -> void;
+    auto RecordPassBarriers( rhi::ICommandList &commands, eastl::span<const FGPassBarrier> barriers, bool skipCoveredReads ) -> void;
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_CORE_FRAME_GRAPH_BARRIERS_HH

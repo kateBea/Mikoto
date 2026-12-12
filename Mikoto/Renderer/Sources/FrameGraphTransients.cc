@@ -94,24 +94,56 @@ namespace mikoto::renderer {
         mIsDirty = true;
     }
 
-    auto FGTransientAllocator::Update( const ankerl::unordered_dense::map<FGResourceHandle, FGTransientLifetime>& lifetimes )
+    auto FGTransientAllocator::Update( const ankerl::unordered_dense::map<FGResourceHandle, FGTransientLifetime>& lifetimes, core::u64 orderVersion )
         -> eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>> {
         MKT_BEGIN_PROFILER();
 
         bool changed{ mIsDirty };
 
+        if ( orderVersion != mOrderVersion ) {
+            mOrderVersion = orderVersion;
+            mOrderFrames = 0;
+
+            for ( auto& entry: mEntries ) {
+                entry.mOrderLifetime = {};
+            }
+        }
+
+        bool grew{};
+
         for ( auto& entry: mEntries ) {
             const auto observed{ lifetimes.find( entry.mHandle ) };
 
-            if ( observed == lifetimes.end() || entry.mLifetime.Contains( observed->second ) ) {
+            if ( observed == lifetimes.end() ) {
+                continue;
+            }
+
+            entry.mOrderLifetime.Merge( observed->second );
+
+            if ( entry.mLifetime.Contains( observed->second ) ) {
                 continue;
             }
 
             entry.mLifetime.Merge( observed->second );
-
-            // Dedicated textures never overlap, so their storage is independent of lifetimes.
-            changed |= IsAliasing();
+            grew = true;
         }
+
+        // Once the order has stayed, drop what earlier orders added. Only once per order:
+        // the count stops at kSettleFrames.
+        if ( !grew && mOrderFrames < kSettleFrames && ++mOrderFrames == kSettleFrames ) {
+            for ( auto& entry: mEntries ) {
+                if ( entry.mOrderLifetime.IsValid() && !entry.mOrderLifetime.Contains( entry.mLifetime ) ) {
+                    entry.mLifetime = entry.mOrderLifetime;
+                    grew = true;
+                }
+            }
+        }
+        else if ( grew ) {
+            mOrderFrames = 0;
+        }
+
+        // Dedicated textures never overlap, so their storage is independent of lifetimes.
+        changed |= grew && IsAliasing();
 
         if ( !changed ) {
             return {};

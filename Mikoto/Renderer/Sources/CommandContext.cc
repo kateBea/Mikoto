@@ -128,9 +128,9 @@ namespace mikoto::renderer {
     // Pass recording
     // =================================================
 
-    FGPassRecording::FGPassRecording( FrameGraphPass &pass, FGResourceManager &resources, rhi::IGpuDevice *device,
+    FGPassRecording::FGPassRecording( FrameGraphPass &pass, const FGNodeControl &control, FGResourceManager &resources, rhi::IGpuDevice *device,
         FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands )
-        : mPass{ pass }, mResources{ resources }, mDevice{ device }, mDescriptors{ descriptors }, mLayout{ layout }, mCommands{ commands } {
+        : mPass{ pass }, mControl{ control }, mResources{ resources }, mDevice{ device }, mDescriptors{ descriptors }, mLayout{ layout }, mCommands{ commands } {
     }
 
     auto FGPassRecording::GetPass() -> FrameGraphPass & {
@@ -179,9 +179,30 @@ namespace mikoto::renderer {
         return core::checked_cast<rhi::ITexture *>( mResources.Get( handle.mHandle ).mResource.GetPtr() );
     }
 
+    auto FGPassRecording::LookUpBuffer( FGBufferHandle handle ) -> rhi::IBuffer * {
+        NoteLookUp( handle.mHandle );
+        return core::checked_cast<rhi::IBuffer *>( mResources.Get( handle.mHandle ).mResource.GetPtr() );
+    }
+
+    auto FGPassRecording::LookUpTexture( FGTextureHandle handle ) -> rhi::ITexture * {
+        NoteLookUp( handle.mHandle );
+        return core::checked_cast<rhi::ITexture *>( mResources.Get( handle.mHandle ).mResource.GetPtr() );
+    }
+
+    auto FGPassRecording::NoteLookUp( FGResourceHandle handle ) -> void {
+        if ( mPass.mType != FGPassType::eTransfer ) {
+            NoteUse( handle );
+        }
+    }
+
     auto FGPassRecording::NoteUse( FGResourceHandle handle ) -> void {
         if ( handle == FGResourceManager::kInvalidResourceHandle ) {
             return;
+        }
+
+        // Declarations name the storage of a texture view.
+        if ( const auto storage{ mControl.mTextureStorage.find( handle ) }; storage != mControl.mTextureStorage.end() ) {
+            handle = storage->second;
         }
 
         // Declared uses are the common case and return here.
@@ -189,15 +210,17 @@ namespace mikoto::renderer {
             return;
         }
 
-        const bool added{ mPass.mUndeclaredUses.insert( handle ).second };
+        // A declaration bug: the graph records no barrier for the resource and cannot order
+        // this pass against its other users, which barrier groups and reordering rely on.
+        // Reported once per pass and resource in every build; debug builds stop on it.
+        if ( mPass.mUndeclaredUses.insert( handle ).second ) {
+            const auto resource{ mControl.mResources.find( handle ) };
+            const eastl::string name{ resource != mControl.mResources.end() ? resource->second.mName : eastl::string{ "unregistered" } };
 
-#if !defined( NDEBUG )
-        if ( added ) {
-            MKT_CORE_LOGGER_WARN( "Pass '{}' uses resource {} without declaring it; the graph places no barrier for it.", mPass.mName.c_str(), handle );
+            MKT_CORE_LOGGER_ERROR( "Frame graph pass '{}' uses resource '{}' ( handle {} ) without declaring it.",
+                mPass.mName.c_str(), name.c_str(), handle );
+            MKT_ASSERT( false, "A frame graph pass uses a resource it did not declare." );
         }
-#else
-        ( void )added;
-#endif
     }
 
     auto FGPassRecording::SetParameters( const void *data, core::u32 bytes ) -> void {
@@ -297,19 +320,19 @@ namespace mikoto::renderer {
     }
 
     auto PassContext::GetAddress( FGBufferHandle buffer ) -> core::u64 {
-        return core::as<core::u64>( mRecording.GetBuffer( buffer )->GetShaderDeviceAddress() );
+        return core::as<core::u64>( mRecording.LookUpBuffer( buffer )->GetShaderDeviceAddress() );
     }
 
     auto PassContext::GetSRV( FGTextureHandle texture ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateTextureIndex_SRV( mRecording.GetTexture( texture ) );
+        return mRecording.GetDescriptors().AllocateTextureIndex_SRV( mRecording.LookUpTexture( texture ) );
     }
 
     auto PassContext::GetSRV( FGBufferHandle buffer ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateBufferIndex_SRV( mRecording.GetBuffer( buffer ) );
+        return mRecording.GetDescriptors().AllocateBufferIndex_SRV( mRecording.LookUpBuffer( buffer ) );
     }
 
     auto PassContext::GetSRV( FGAccelerationStructureHandle structure ) -> core::u32 {
-        mRecording.NoteUse( structure.mHandle );
+        mRecording.NoteLookUp( structure.mHandle );
 
         auto &resource{ mRecording.GetResources().Get( structure.mHandle ) };
         auto *native{ core::checked_cast<rhi::IAccelerationStructure *>( resource.mResource.GetPtr() ) };
@@ -318,11 +341,11 @@ namespace mikoto::renderer {
     }
 
     auto PassContext::GetUAV( FGTextureHandle texture ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateTextureIndex_UAV( mRecording.GetTexture( texture ) );
+        return mRecording.GetDescriptors().AllocateTextureIndex_UAV( mRecording.LookUpTexture( texture ) );
     }
 
     auto PassContext::GetUAV( FGBufferHandle buffer ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateBufferIndex_UAV( mRecording.GetBuffer( buffer ) );
+        return mRecording.GetDescriptors().AllocateBufferIndex_UAV( mRecording.LookUpBuffer( buffer ) );
     }
 
     auto PassContext::GetSampler( FGSamplerHandle sampler ) -> core::u32 {

@@ -50,13 +50,35 @@ namespace mikoto::renderer {
         core::u32 mVolume{};
     };
 
+    // Every cloud dispatch reads the frame constants and the volume models.
     static auto CloudParameters( ComputeContext &ctx, Blackboard &blackboard ) -> CloudsParameters {
         const auto &clouds{ blackboard.Get<CloudsModuleInfo>() };
         return {
             .mFrame = ctx.GetAddress( clouds.mFrame ),
             .mModels = ctx.GetAddress( clouds.mModels ),
-            .mCamera = ctx.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
         };
+    }
+
+    // The view passes ( trace, temporal, composite ) also read the camera.
+    static auto CloudViewParameters( ComputeContext &ctx, Blackboard &blackboard ) -> CloudsParameters {
+        auto parameters{ CloudParameters( ctx, blackboard ) };
+        parameters.mCamera = ctx.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
+
+        return parameters;
+    }
+
+    // The declarations matching CloudParameters and CloudViewParameters. The camera module
+    // registers after the cloud model passes, so only the view passes may name its buffer.
+    static auto ReadsCloudParameters( FGTask &task, FrameGraph &graph ) -> FGTask & {
+        const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+
+        return task.Reads( clouds.mFrame )
+            .Reads( clouds.mModels );
+    }
+
+    static auto ReadsCloudViewParameters( FGTask &task, FrameGraph &graph ) -> FGTask & {
+        return ReadsCloudParameters( task, graph )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
     }
 
     CloudsModule::CloudsModule( RenderResolution resolution ) : mResolution{ resolution } {
@@ -592,6 +614,8 @@ namespace mikoto::renderer {
         {
             auto task{ FGTask::Compute( "Pass_Clouds_Noise" ) };
 
+            ReadsCloudParameters( task, graph );
+
             for ( const auto output: { noise, baseShape, weather } ) {
                 task.Writes( output );
             }
@@ -676,9 +700,11 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < mCapacity; ++index ) {
             const auto field{ graph.GetData<CloudsModuleInfo>().mVolumes[index].mModel };
             const auto name{ string::Format( "Pass_Clouds_Model_{}", index ) };
-            graph.AddTask( FGTask::Compute( name )
-                .Reads( graph.GetData<CloudsModuleInfo>().mFrame )
-                .Reads( graph.GetData<CloudsModuleInfo>().mModels )
+            auto task{ FGTask::Compute( name ) };
+
+            ReadsCloudParameters( task, graph );
+
+            graph.AddTask( task
                 .Reads( graph.GetData<CloudsModuleInfo>().mNoise )
                 .Reads( graph.GetData<CloudsModuleInfo>().mBaseShapeNoise )
                 .Reads( graph.GetData<CloudsModuleInfo>().mWeatherMap )
@@ -799,9 +825,8 @@ namespace mikoto::renderer {
                     task.Reads( handle );
                 }
 
-                task.Reads( clouds.mFrame )
+                ReadsCloudParameters( task, graph )
                     .Reads( clouds.mInteractions )
-                    .Reads( clouds.mModels )
                     .Reads( clouds.mNoise )
                     .Reads( clouds.mDistanceFields );
 
@@ -852,12 +877,10 @@ namespace mikoto::renderer {
                     .Reads( clouds.mVolumes[i].mLocalLighting );
             }
 
-            task.Reads( clouds.mFrame )
+            ReadsCloudViewParameters( task, graph )
                 .Reads( clouds.mInteractions )
-                .Reads( clouds.mModels )
                 .Reads( clouds.mNoise )
                 .Reads( clouds.mDistanceFields )
-                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
                 .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
                 .Reads( graph.GetData<AtmosphereModuleInfo>().mParameters )
                 .Reads( graph.GetData<AtmosphereModuleInfo>().mTransmittance );
@@ -871,7 +894,7 @@ namespace mikoto::renderer {
                 .Writes( clouds.mRawTransmittance );
 
             graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
-                auto parameters{ CloudParameters( ctx, b ) };
+                auto parameters{ CloudViewParameters( ctx, b ) };
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
                 parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
                 parameters.mOutput = ctx.GetUAV( clouds.mRawRadiance );
@@ -893,10 +916,8 @@ namespace mikoto::renderer {
 
             auto task{ FGTask::Compute( "Pass_Clouds_Temporal" ) };
 
-            task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                .Reads( clouds.mFrame )
-                .Reads( clouds.mInteractions )
-                .Reads( clouds.mModels );
+            ReadsCloudViewParameters( task, graph )
+                .Reads( clouds.mInteractions );
 
             for ( const auto input: { clouds.mRawRadiance, clouds.mRawTransmittance, clouds.mRadianceHistory, clouds.mTransmittanceHistory } ) {
                 task.Reads( input );
@@ -907,7 +928,7 @@ namespace mikoto::renderer {
 
             graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                auto parameters{ CloudParameters( ctx, b ) };
+                auto parameters{ CloudViewParameters( ctx, b ) };
                 parameters.mInput = ctx.GetSRV( clouds.mRawRadiance );
                 parameters.mInputMetadata = ctx.GetSRV( clouds.mRawTransmittance );
                 parameters.mHistory = ctx.GetSRV( clouds.mRadianceHistory );
@@ -947,9 +968,8 @@ namespace mikoto::renderer {
 
             auto task{ FGTask::Compute( "Pass_Clouds_Composite" ) };
 
-            task.Reads( clouds.mFrame )
-                .Reads( clouds.mInteractions )
-                .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+            ReadsCloudViewParameters( task, graph )
+                .Reads( clouds.mInteractions );
 
             for ( const auto input: { clouds.mSceneCopy, clouds.mRadiance, clouds.mTransmittance, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget,
                       graph.GetData<AtmosphereModuleInfo>().mAerialRadiance, graph.GetData<AtmosphereModuleInfo>().mAerialTransmittance } ) {
@@ -966,7 +986,7 @@ namespace mikoto::renderer {
 
             graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                auto parameters{ CloudParameters( ctx, b ) };
+                auto parameters{ CloudViewParameters( ctx, b ) };
                 parameters.mInput = ctx.GetSRV( clouds.mSceneCopy );
                 parameters.mHistory = ctx.GetSRV( clouds.mRadiance );
                 parameters.mHistoryMetadata = ctx.GetSRV( clouds.mTransmittance );

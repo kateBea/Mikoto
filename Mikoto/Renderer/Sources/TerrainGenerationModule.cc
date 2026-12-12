@@ -611,7 +611,8 @@ namespace mikoto::renderer {
                         .mVertices = ctx.GetAddress( info.mVertices ),
                         .mRecords = ctx.GetAddress( info.mSamplingRecords ),
                         .mScratch = ctx.GetAddress( info.mBoundsScratch ),
-                        .mBounds = ctx.GetAddress( info.mHeightBounds ),
+                        // Only the reduction writes the terrain-wide bounds.
+                        .mBounds = phase == 1 ? ctx.GetAddress( info.mHeightBounds ) : SPointer{},
                         .mPhase = phase,
                     };
                     ctx.Bind( pipeline );

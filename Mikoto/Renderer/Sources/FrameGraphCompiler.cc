@@ -58,8 +58,7 @@ namespace mikoto::renderer {
         BuildExecutionContext();
         CullGraphNodes();
 
-        // Allocate only after the execution plan and its resource transitions are known.
-        BuildNodeBarriers();
+        // Allocate only after the execution plan is known.
         BuildResources();
 
         return mExecutionPlan;
@@ -302,25 +301,4 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FGCompiler::BuildNodeBarriers() -> void {
-        MKT_BEGIN_PROFILER();
-
-        for ( const auto& passName: mExecutionPlan->mSortedPasses ) {
-            const auto& pass{ mNodeControl->mNodes.at( passName ) };
-            auto& barriers{ mExecutionPlan->mBarriers[passName] };
-
-            // Keep every declared use, including currently disabled passes.
-            // EnablePass/DisablePass and Once/OnWake policies can change the
-            // actual producer without recompiling this plan. Resolve source
-            // states when recording; compilation must not advance resource state.
-            for ( const auto& [resourceHandle, usage]: pass.mResourceUsages ) {
-                const auto& resource{ mNodeControl->mResources.at( resourceHandle ) };
-                barriers.emplace( resourceHandle, eastl::make_pair(
-                resource.mName, FGBarrier{
-                    .mResourceID = resourceHandle,
-                    .mNewStages = usage.mStages,
-                    .mNewAccess = usage.mAccess } ) );
-            }
-        }
-    }
 }// namespace mikoto::renderer

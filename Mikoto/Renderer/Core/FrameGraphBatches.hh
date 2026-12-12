@@ -46,6 +46,9 @@ namespace mikoto::renderer {
 
         // Explicit dependencies on earlier frame-order passes.
         eastl::vector<core::u32> mDependencies{};
+
+        // Equal inputs plan equal batches ( FrameGraph reuses the last plan ).
+        auto operator==( const FGPlanPass &other ) const -> bool = default;
     };
 
     /** Work for one queue, recorded into one command list and submitted once. */

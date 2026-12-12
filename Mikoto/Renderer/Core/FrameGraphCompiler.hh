@@ -38,21 +38,10 @@ namespace mikoto::renderer {
     struct FGNodeControl;
     class FGResourceManager;
 
-    struct FGBarrier {
-        FGResourceHandle mResourceID{};
-
-        // Source states depend on the passes that execute and are resolved when recording.
-        eastl::fixed_vector<FGPipelineStage, 2> mNewStages{};
-        FGResourceAccess mNewAccess{};
-    };
-
     struct FGExecutionPlan : public core::ReferenceCounted<FGExecutionPlan> {
-        // Pass names in execution order
+        // Pass names in execution order. Barriers are not part of the plan: they depend on the
+        // passes that execute and are resolved from the pass declarations when recording.
         eastl::vector<eastl::string> mSortedPasses{};
-
-        // [passName] -> [resourceHandle] -> [resourceName, barrier]
-        ankerl::unordered_dense::map<eastl::string,
-            ankerl::unordered_dense::map<FGResourceHandle, eastl::pair<eastl::string, FGBarrier>>> mBarriers{};
     };
 
     class FGCompiler final {
@@ -65,7 +54,6 @@ namespace mikoto::renderer {
     private:
         auto BuildNodeEdges() -> void;
         auto CullGraphNodes() -> void;
-        auto BuildNodeBarriers() -> void;
         auto BuildResources() -> void;
 
         // Builds the pass order; native recording contexts remain graph runtime state.

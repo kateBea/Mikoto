@@ -24,6 +24,7 @@
 #include <Application/ParameterCollectionFile.hh>
 
 namespace mikoto::editor {
+
     auto ReadParameterCollection( const filesystem::Path &path ) -> eastl::optional<material::graph::ParameterCollection> {
         try {
             return material::graph::ParameterCollection::Read( YAML::LoadFile( path.GetC_Str() ) );

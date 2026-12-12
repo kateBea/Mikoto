@@ -844,6 +844,10 @@ namespace mikoto::renderer {
 
         // Takes effect from this frame; scheduling is rebuilt every Execute().
         state.mFrameGraph->SetAsyncComputeEnabled( mSettings.mAsyncComputeEnabled );
+        state.mFrameGraph->SetReadBarrierMergingEnabled( mSettings.mReadBarrierMergingEnabled );
+        state.mFrameGraph->SetBarrierGroupingEnabled( mSettings.mBarrierGroupingEnabled );
+        state.mFrameGraph->SetPassReorderingEnabled( mSettings.mPassReorderingEnabled );
+        state.mFrameGraph->SetFineGrainedBarriersEnabled( mSettings.mFineGrainedBarriersEnabled );
         state.mGeometryManagement.ExecuteWorldGraph( RenderSystem::Get().GetFrameIndex() );
         state.mFrameGraph->Execute();
 

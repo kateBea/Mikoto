@@ -220,7 +220,13 @@ namespace mikoto::renderer {
         return scope;
     }
 
-    auto RecordPassBarriers( rhi::ICommandList &commands, eastl::span<const FGPassBarrier> barriers ) -> void {
+    auto AreSharedReads( const FGBarrierHistory &first, const FGBarrierHistory &second ) -> bool {
+        const bool writes{ static_cast<bool>( ( first.mAccess | second.mAccess ) & rhi::BarrierAccessFlagsBits::Writes ) };
+
+        return !writes && first.mLayout == second.mLayout;
+    }
+
+    auto RecordPassBarriers( rhi::ICommandList &commands, eastl::span<const FGPassBarrier> barriers, bool skipCoveredReads ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( barriers.empty() ) {
@@ -278,18 +284,12 @@ namespace mikoto::renderer {
                 stageBefore = recorded->mStages;
                 accessBefore = recorded->mAccess;
             }
-            const auto layoutAfter{ resource.mType == FGResourceType::eTexture ?
-                GetTextureLayout( required.mNewStages.front(), required.mNewAccess ) : rhi::TextureLayoutBits::Unknown };
 
-            renderer::rhi::PipelineStageFlags stageAfter{ renderer::rhi::PipelineStageFlagsBits::None };
-            renderer::rhi::BarrierAccessFlags accessAfter{ renderer::rhi::BarrierAccessFlagsBits::None };
-
-            // Stages remain individual graph declarations. Only the barrier's
-            // execution and memory scopes are unions, as in Vulkan sync2.
-            for ( const auto stage: required.mNewStages ) {
-                stageAfter |= GetPipelineStages( stage );
-                accessAfter |= GetBarrierAccess( stage, required.mNewAccess, resource.mType );
-            }
+            // The scope may cover more than one use: the reads of a read group, and the
+            // passes of a barrier group reading the same resource.
+            const auto layoutAfter{ required.mLayout };
+            const auto stageAfter{ required.mStages };
+            const auto accessAfter{ required.mAccess };
 
             const BarrierScope before{
                 .mLayout = layoutBefore,
@@ -302,7 +302,7 @@ namespace mikoto::renderer {
                 .mAccess = accessAfter,
             };
 
-            if ( IsBarrierRedundant( resource.mType, history.mIsValid || recorded.has_value(), before, after ) ) {
+            if ( skipCoveredReads && IsBarrierRedundant( resource.mType, history.mIsValid || recorded.has_value(), before, after ) ) {
                 // An earlier barrier already made the last write visible to these
                 // stages and accesses, in this layout. Re-emitting it only stalls.
                 continue;

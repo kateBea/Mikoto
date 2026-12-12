@@ -78,6 +78,10 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mFrameResourceUsages{};
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mPreviousFrameResourceUsages{};
 
+        // This frame's read groups ( FrameGraph::PlanReadGroups ): for each resource the pass
+        // reads, the scope of the whole run of reads the read belongs to. Rebuilt every Execute().
+        eastl::vector<eastl::pair<FGResourceHandle, FGBarrierHistory>> mReadGroups{};
+
         // Resources this pass bound (descriptor or device address) without declaring
         // them. Recorded by FGPassRecording; culling treats them as reads, so a
         // bindless consumer can never lose its producer.

@@ -37,6 +37,7 @@ namespace mikoto::renderer {
     }// namespace rhi
 
     struct FrameGraphPass;
+    struct FGNodeControl;
     class FGResourceManager;
     class FrameGraphDescriptorAllocator;
 
@@ -51,7 +52,7 @@ namespace mikoto::renderer {
         /** Bindless graphs pass their descriptor allocator and shared layout; graphs without
          * bindless tables pass neither and bind fixed slots per draw (SetBinding).
          */
-        FGPassRecording( FrameGraphPass &pass, FGResourceManager &resources, rhi::IGpuDevice *device,
+        FGPassRecording( FrameGraphPass &pass, const FGNodeControl &control, FGResourceManager &resources, rhi::IGpuDevice *device,
             FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands );
 
         MKT_NODISCARD auto GetPass() -> FrameGraphPass &;
@@ -68,8 +69,20 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetBuffer( FGBufferHandle handle ) -> rhi::IBuffer *;
         MKT_NODISCARD auto GetTexture( FGTextureHandle handle ) -> rhi::ITexture *;
 
-        /** Records a resource bound without a declaration in this pass. Culling treats it as
-         * a read, so a bindless consumer keeps its producer; debug builds warn once.
+        /** Native objects for a descriptor index or device address the pass writes into its
+         * work. A transfer pass runs no shader, so what it looks up goes into a table and is
+         * used by the passes reading that table, which declare it. Every other pass uses it
+         * in its own shaders, so the lookup is checked as a use.
+         */
+        MKT_NODISCARD auto LookUpBuffer( FGBufferHandle handle ) -> rhi::IBuffer *;
+        MKT_NODISCARD auto LookUpTexture( FGTextureHandle handle ) -> rhi::ITexture *;
+        auto NoteLookUp( FGResourceHandle handle ) -> void;
+
+        /** Checks a use against the pass's declarations; a texture view counts as its storage.
+         * An undeclared use is a declaration bug: the graph records no barrier for it and cannot
+         * order the pass against the resource's other users. It is logged as an error once per
+         * pass and resource, and debug builds stop on it. Until it is fixed the graph treats it
+         * as a read that nothing else shares a barrier group with.
          */
         auto NoteUse( FGResourceHandle handle ) -> void;
 
@@ -105,6 +118,7 @@ namespace mikoto::renderer {
 
     private:
         FrameGraphPass &mPass;
+        const FGNodeControl &mControl;
         FGResourceManager &mResources;
         rhi::IGpuDevice *mDevice{};
         FrameGraphDescriptorAllocator *mDescriptors{};

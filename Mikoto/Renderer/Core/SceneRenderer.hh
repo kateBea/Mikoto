@@ -147,6 +147,22 @@ namespace mikoto::renderer {
         // particles) on a separate compute queue. Applied per frame; no rebuild.
         bool mAsyncComputeEnabled{ true };
 
+        // Issues one barrier in front of a run of reads of a resource instead of one per reader
+        // that adds a stage or an access ( FrameGraph::PlanReadGroups ). Applied per frame; no rebuild.
+        bool mReadBarrierMergingEnabled{ true };
+
+        // Records the barriers of consecutive passes that leave each other's resources alone
+        // in one call ( FrameGraph::PlanBarrierGroups ). Applied per frame; no rebuild.
+        bool mBarrierGroupingEnabled{ true };
+
+        // Moves every pass to the earliest place its dependencies allow, so independent passes
+        // share barrier groups ( FrameGraph::OrderPassesByLevel ). Applied per frame; no rebuild.
+        bool mPassReorderingEnabled{ true };
+
+        // For testing: one barrier per declared use of every pass, nothing merged, grouped or
+        // skipped ( FrameGraph::SetFineGrainedBarriersEnabled ). Applied per frame; no rebuild.
+        bool mFineGrainedBarriersEnabled{};
+
         core::f32 mSelectionOutlineWidth{ 3.0f };
         core::float4 mSelectionOutlineColor{ 1.0f, 0.55f, 0.08f, 1.0f };
 

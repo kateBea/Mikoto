@@ -441,6 +441,9 @@ namespace mikoto::renderer {
                               } };
 
         ( void )mStatisticsManager->RegisterNode( name );
+
+        // Adding a pass can move every pass in memory; the frame passes are rebuilt with the order.
+        mFrameOrderDirty = true;
         return node;
     }
 

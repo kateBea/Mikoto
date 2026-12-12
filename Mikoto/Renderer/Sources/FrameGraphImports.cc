@@ -14,6 +14,8 @@
 
 #include <EASTL/algorithm.h>
 #include <EASTL/heap.h>
+#include <EASTL/numeric_limits.h>
+#include <EASTL/sort.h>
 
 #include <Core/String.hh>
 
@@ -285,37 +287,76 @@ namespace mikoto::renderer {
     }
 
     auto FrameGraph::PrepareFrameResources() -> void {
-        if ( !mHasFrameResourceSetup ) {
-            return;
-        }
-        // Island rebuilds its video/image declarations for each update:
-        // https://github.com/tgfrerer/island/blob/72ec1b1750456cdbafa093077658d14e1fa0514f/apps/examples/video_player_example/video_player_example_app/video_player_example_app.cpp#L515-L540
-        // Mikoto instead preserves pass/pipeline objects and refreshes only imports
-        // and resource uses before recording any commands from the frame snapshot.
-        mNodeControl->mUsedFrameImports.clear();
-        for ( const auto &name: mNodeControl->mPassOrder ) {
-            auto &pass{ mNodeControl->mNodes.at( name ) };
-            if ( pass.mFrameResourceSetups.empty() ) {
-                continue;
-            }
-            pass.mPreviousFrameResourceUsages.swap( pass.mFrameResourceUsages );
-            pass.mFrameResourceUsages.clear();
-            if ( pass.mIsAlive ) {
-                FGNodeBuilder builder{ pass, *mNodeControl, mResourceManager.get(), true };
-                for ( const auto &setup: pass.mFrameResourceSetups ) {
-                    setup( builder, mBlackboard );
+        if ( mHasFrameResourceSetup ) {
+            // Island rebuilds its video/image declarations for each update:
+            // https://github.com/tgfrerer/island/blob/72ec1b1750456cdbafa093077658d14e1fa0514f/apps/examples/video_player_example/video_player_example_app/video_player_example_app.cpp#L515-L540
+            // Mikoto instead preserves pass/pipeline objects and refreshes only imports
+            // and resource uses before recording any commands from the frame snapshot.
+            mNodeControl->mUsedFrameImports.clear();
+            for ( const auto &name: mNodeControl->mPassOrder ) {
+                auto &pass{ mNodeControl->mNodes.at( name ) };
+                if ( pass.mFrameResourceSetups.empty() ) {
+                    continue;
                 }
+                pass.mPreviousFrameResourceUsages.swap( pass.mFrameResourceUsages );
+                pass.mFrameResourceUsages.clear();
+                if ( pass.mIsAlive ) {
+                    FGNodeBuilder builder{ pass, *mNodeControl, mResourceManager.get(), true };
+                    for ( const auto &setup: pass.mFrameResourceSetups ) {
+                        setup( builder, mBlackboard );
+                    }
+                }
+                mFrameOrderDirty |= !HaveMatchingResourceUses( pass.mPreviousFrameResourceUsages, pass.mFrameResourceUsages );
             }
-            mFrameOrderDirty |= !HaveMatchingResourceUses( pass.mPreviousFrameResourceUsages, pass.mFrameResourceUsages );
+        }
+
+        if ( !mFrameOrderDirty ) {
+            return;
         }
 
         // Only CPU dependencies change. Pipeline/session compilation and persistent
         // allocation stay in Compile(); unchanged bindings reuse the previous order.
-        if ( mFrameOrderDirty ) {
+        if ( mHasFrameResourceSetup ) {
             BuildFramePassOrder();
-            // Liveness depends on the same per-frame declarations as the order.
-            CullUnusedPasses();
-            mFrameOrderDirty = false;
+        }
+        else {
+            mFramePassOrder = mExecutionPlan->mSortedPasses;
+        }
+
+        if ( mPassReorderingEnabled ) {
+            OrderPassesByLevel();
+        }
+
+        // Liveness depends on the same per-frame declarations as the order.
+        CullUnusedPasses();
+        mFrameOrderDirty = false;
+        ++mFrameOrderVersion;
+
+        RefreshFramePasses();
+    }
+
+    auto FrameGraph::RefreshFramePasses() -> void {
+        const auto passCount{ core::as<core::u32>( mFramePassOrder.size() ) };
+        ankerl::unordered_dense::map<eastl::string, core::u32> indices{};
+
+        mFramePasses.resize( passCount );
+        mFrameDependencies.resize( passCount );
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            mFramePasses[index] = &mNodeControl->mNodes.at( mFramePassOrder[index] );
+            indices.emplace( mFramePassOrder[index], index );
+        }
+
+        // Only earlier passes: the order already satisfies every dependency.
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            auto &dependencies{ mFrameDependencies[index] };
+            dependencies.clear();
+
+            for ( const auto &dependency: mFramePasses[index]->mDependsOn ) {
+                if ( const auto found{ indices.find( dependency ) }; found != indices.end() && found->second < index ) {
+                    dependencies.push_back( found->second );
+                }
+            }
         }
     }
 
@@ -406,6 +447,194 @@ namespace mikoto::renderer {
         if ( mFramePassOrder.size() != mNodeControl->mNodes.size() ) {
             MKT_THROW_RUNTIME_ERROR( "Per-frame resource bindings introduce a dependency cycle." );
         }
+    }
+
+    /**
+     * Pass reordering.
+     *
+     * The dependency order keeps each module's chain of passes together, so neighbours
+     * nearly always depend on each other and a barrier group rarely grows past one pass.
+     * Here every pass moves to a level: level 0 needs nothing, a pass on level N needs a pass
+     * on a lower level. Passes of one level do not depend on each other, so they end up side
+     * by side and share barrier groups.
+     *
+     * A forward walk of the frame order puts every pass on the earliest level it may take.
+     * It tracks, for every resource, its last writer and the readers since, the same edges
+     * the order was built from: a read follows the last writer, a write also follows the
+     * readers since. Explicit dependencies are edges too.
+     *
+     * As early as possible makes transients live long: the pass writing one moves up while a
+     * reader may have to stay late, and the memory stays taken in between. A backward walk
+     * then moves every pass that writes a transient to the latest level its successors allow,
+     * next to the first reader ( Daxa moves passes with slack the same way ). Walking backwards,
+     * the successors are already final, and a chain of transient passes closes up behind its end.
+     *
+     * Two kinds of pass act outside the declared uses and are handled with care. A pass that
+     * binds a resource without declaring it counts as a reader, so it stays behind the writer
+     * it followed. A generic pass, or one that declares no write, has effects the graph cannot
+     * see: it keeps its place on a level of its own, after every earlier pass and before every
+     * later one.
+     *
+     * With async compute running, the passes that may leave for the compute queue keep their
+     * place too. The batch planner forms a compute window from neighbouring compute passes; moved
+     * to their levels, consecutive ones always had graphics passes between them, each became a
+     * window of its own, and every window boundary hands its resources between the queues. Kept
+     * in place they form the same windows as without reordering, and the graphics passes between
+     * them still move to their levels.
+     *
+     * Passes of one level keep the order they had.
+     */
+    auto FrameGraph::OrderPassesByLevel() -> void {
+        MKT_BEGIN_PROFILER();
+
+        static constexpr core::i32 kNoPass{ -1 };
+        static constexpr core::i32 kNoCeiling{ eastl::numeric_limits<core::i32>::max() };
+
+        struct Users {
+            core::i32 mWriter{ kNoPass };
+            eastl::vector<core::u32> mReaders{};
+        };
+
+        const auto passCount{ core::as<core::u32>( mFramePassOrder.size() ) };
+        const bool keepAsyncPlaces{ IsAsyncComputeActive() };
+
+        ankerl::unordered_dense::map<const FGBarrierHistory *, Users> resources{};
+        ankerl::unordered_dense::map<eastl::string, core::u32> indices{};
+
+        eastl::vector<core::i32> levels( passCount );
+        eastl::vector<eastl::vector<core::u32>> successors( passCount );
+        eastl::vector<bool> keepsPlace( passCount );
+        eastl::vector<bool> writesTransient( passCount );
+
+        const auto isTransient{ [this]( FGResourceHandle handle ) {
+            if ( const auto storage{ mNodeControl->mTextureStorage.find( handle ) }; storage != mNodeControl->mTextureStorage.end() ) {
+                handle = storage->second;
+            }
+
+            return mTransients->IsTransient( handle );
+        } };
+
+        // Lowest level a pass may take, set by the last pass that keeps its place.
+        core::i32 lowest{};
+        core::i32 highest{};
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            const auto &pass{ mNodeControl->mNodes.at( mFramePassOrder[index] ) };
+            core::i32 level{ lowest };
+            bool writes{};
+
+            const auto follow{ [&]( core::u32 producer ) {
+                level = eastl::max( level, levels[producer] + 1 );
+                successors[producer].push_back( index );
+            } };
+
+            for ( const auto &dependency: pass.mDependsOn ) {
+                if ( const auto found{ indices.find( dependency ) }; found != indices.end() ) {
+                    follow( found->second );
+                }
+            }
+
+            const auto forEachUse{ [&]( const auto &visit ) {
+                ForEachPassUse( pass, [&]( FGResourceHandle handle, const FGResourceTrack &usage ) {
+                    visit( resources[GetAccessHistory( handle )], usage.mAccess == FGResourceAccess::eWrite, handle );
+                } );
+
+                for ( const auto handle: pass.mUndeclaredUses ) {
+                    visit( resources[GetAccessHistory( handle )], false, handle );
+                }
+            } };
+
+            forEachUse( [&]( const Users &users, bool isWrite, FGResourceHandle handle ) {
+                if ( users.mWriter != kNoPass ) {
+                    follow( core::as<core::u32>( users.mWriter ) );
+                }
+
+                if ( isWrite ) {
+                    for ( const auto reader: users.mReaders ) {
+                        if ( reader != index ) {
+                            follow( reader );
+                        }
+                    }
+
+                    writesTransient[index] = writesTransient[index] || isTransient( handle );
+                }
+
+                writes |= isWrite;
+            } );
+
+            // The same queue preference GetPlanPasses starts from; the planner still decides.
+            const bool mayRunAsync{ pass.mQueue == rhi::QueueType::eCompute &&
+                                    ( pass.mType == FGPassType::eCompute || pass.mType == FGPassType::eTransfer ) };
+
+            if ( pass.mType == FGPassType::eGeneric || !writes || ( keepAsyncPlaces && mayRunAsync ) ) {
+                level = eastl::max( level, highest + 1 );
+                lowest = level + 1;
+                keepsPlace[index] = true;
+            }
+
+            forEachUse( [index]( Users &users, bool isWrite, FGResourceHandle ) {
+                if ( isWrite ) {
+                    users.mWriter = core::as<core::i32>( index );
+                    users.mReaders.clear();
+                }
+                else if ( users.mReaders.empty() || users.mReaders.back() != index ) {
+                    users.mReaders.push_back( index );
+                }
+            } );
+
+            highest = eastl::max( highest, level );
+            levels[index] = level;
+            indices.emplace( pass.mName, index );
+        }
+
+        // Backwards: transient writers move down to just before their earliest successor. A pass
+        // that keeps its place bounds every earlier pass, which must stay before it.
+        core::i32 ceiling{ kNoCeiling };
+
+        for ( auto index{ passCount }; index-- > 0; ) {
+            if ( keepsPlace[index] ) {
+                ceiling = levels[index];
+                continue;
+            }
+
+            if ( !writesTransient[index] ) {
+                continue;
+            }
+
+            core::i32 latest{ ceiling };
+
+            for ( const auto successor: successors[index] ) {
+                latest = eastl::min( latest, levels[successor] );
+            }
+
+            // Nothing after it to move towards.
+            if ( latest == kNoCeiling ) {
+                continue;
+            }
+
+            levels[index] = eastl::max( levels[index], latest - 1 );
+        }
+
+        // ( level, place in the current order ): sorting it gives the new order.
+        eastl::vector<eastl::pair<core::i32, core::u32>> order{};
+        order.reserve( passCount );
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            order.emplace_back( levels[index], index );
+        }
+
+        eastl::sort( order.begin(), order.end() );
+
+        eastl::vector<eastl::string> ordered{};
+        ordered.reserve( passCount );
+
+        for ( const auto &[level, index]: order ) {
+            ordered.push_back( eastl::move( mFramePassOrder[index] ) );
+        }
+
+        mFramePassOrder = eastl::move( ordered );
+
+        MKT_CORE_LOGGER_INFO( "Frame graph ordered {} passes into {} levels.", mFramePassOrder.size(), highest + 1 );
     }
 
     auto FrameGraph::GetUndeclaredUseCount() const -> core::usize {
@@ -564,31 +793,56 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FrameGraph::SubmitResourceBarriers( const FrameGraphPass &pass, rhi::ICommandList &commands ) -> void {
-        eastl::vector<FGPassBarrier> barriers{};
-        const auto &staticBarriers{ mExecutionPlan->mBarriers.at( pass.mName ) };
-        barriers.reserve( staticBarriers.size() + pass.mFrameResourceUsages.size() );
-        for ( const auto &[handle, namedBarrier]: staticBarriers ) {
-            if ( !pass.mFrameResourceUsages.contains( handle ) ) {
-                auto &resource{ mResourceManager->Get( handle ) };
-                if ( !resource.mIsDeferredImport || resource.mResource ) {
-                    barriers.emplace_back( &resource, namedBarrier.second );
-                }
-            }
+    auto FrameGraph::SubmitResourceBarriers( core::u32 index, rhi::ICommandList &commands ) -> void {
+        const auto group{ mBarrierGroups[index] };
+
+        // The first pass of a barrier group records the barriers of every member in one call.
+        if ( group.mFirst != index ) {
+            return;
         }
-        for ( const auto &[handle, usage]: pass.mFrameResourceUsages ) {
-            auto &resource{ mResourceManager->Get( handle ) };
-            if ( resource.mIsDeferredImport && !resource.mResource ) {
-                // Inactive optional imports have no native allocation to transition.
+
+        eastl::vector<FGPassBarrier> barriers{};
+
+        for ( auto member{ index }; member < group.mEnd; ++member ) {
+            // Passes of other queues and passes that do not execute sit between the members.
+            if ( mBarrierGroups[member].mFirst != index ) {
                 continue;
             }
-            barriers.emplace_back( &resource, FGBarrier{
-                .mResourceID = handle,
-                .mNewStages = usage.mStages,
-                .mNewAccess = usage.mAccess,
+
+            const auto &pass{ *mFramePasses[member] };
+
+            ForEachPassUse( pass, [&]( FGResourceHandle handle, const FGResourceTrack &usage ) {
+                auto &resource{ mResourceManager->Get( handle ) };
+
+                // Inactive optional imports have no native allocation to transition.
+                if ( resource.mIsDeferredImport && !resource.mResource ) {
+                    return;
+                }
+
+                // A read group already holds the scope of this read and of the reads after it.
+                const auto grouped{ eastl::find_if( pass.mReadGroups.begin(), pass.mReadGroups.end(),
+                    [handle]( const auto &read ) {
+                        return read.first == handle;
+                    } ) };
+                const auto scope{ grouped != pass.mReadGroups.end() ? grouped->second : GetUseScope( resource.mType, usage ) };
+
+                // Members reading the same resource share one barrier.
+                const auto shared{ eastl::find_if( barriers.begin(), barriers.end(),
+                    [&]( const FGPassBarrier &barrier ) {
+                        return &barrier.first->GetBarrierHistory() == &resource.GetBarrierHistory() && AreSharedReads( barrier.second, scope );
+                    } ) };
+
+                if ( shared != barriers.end() ) {
+                    shared->second.mStages |= scope.mStages;
+                    shared->second.mAccess |= scope.mAccess;
+                    return;
+                }
+
+                barriers.emplace_back( &resource, scope );
             } );
         }
-        RecordPassBarriers( commands, barriers );
+
+        RecordPassBarriers( commands, barriers, !mFineGrainedBarriers );
     }
 
     auto FrameGraph::RetireFrameImports() -> void {

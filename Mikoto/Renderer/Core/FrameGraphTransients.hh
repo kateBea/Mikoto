@@ -68,8 +68,13 @@ namespace mikoto::renderer {
      *
      * Textures whose lifetimes do not overlap share memory. Placement is
      * Daxa's: largest first, each at the lowest offset not used by an already
-     * placed texture with an overlapping lifetime. Lifetimes only grow, so a
-     * changing frame order converges after at most a few re-placements.
+     * placed texture with an overlapping lifetime.
+     *
+     * Placed lifetimes grow at once to cover every frame, so a changing frame order
+     * converges after at most a few re-placements. Lifetimes are positions in one frame
+     * order, though: after the order is rebuilt, what an earlier order added only holds
+     * memory. Each order therefore also collects its own lifetimes, and once it has stayed
+     * for kSettleFrames frames they replace the placed ones if they are tighter.
      */
     class FGTransientAllocator final {
     public:
@@ -80,12 +85,17 @@ namespace mikoto::renderer {
 
         auto Register( FGResourceHandle handle, const rhi::TextureCreateDescription& description ) -> void;
 
+        /** Frames a frame order must stay before its own lifetimes replace the placed ones. */
+        static constexpr core::u32 kSettleFrames{ 120 };
+
         /**
-         * Grows placed lifetimes to cover @p lifetimes, re-placing every texture when any grew.
+         * Grows placed lifetimes to cover @p lifetimes, re-placing every texture when any grew,
+         * and settles on the lifetimes of a frame order that has stayed ( see the class ).
          * @param lifetimes Pass-index lifetimes observed in the current frame order.
+         * @param orderVersion Changes whenever the frame order is rebuilt.
          * @returns Textures whose storage changed; the caller publishes them and retires the old ones.
          */
-        MKT_NODISCARD auto Update( const ankerl::unordered_dense::map<FGResourceHandle, FGTransientLifetime>& lifetimes )
+        MKT_NODISCARD auto Update( const ankerl::unordered_dense::map<FGResourceHandle, FGTransientLifetime>& lifetimes, core::u64 orderVersion )
             -> eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>>;
 
         MKT_NODISCARD auto IsAliasing() const -> bool;
@@ -99,6 +109,9 @@ namespace mikoto::renderer {
             rhi::TextureCreateDescription mDescription{};
             rhi::GpuMemoryRequirements mRequirements{};
             FGTransientLifetime mLifetime{};
+
+            // What the current frame order has used so far.
+            FGTransientLifetime mOrderLifetime{};
 
             core::usize mOffset{};
             core::u32 mGroup{};
@@ -126,6 +139,10 @@ namespace mikoto::renderer {
 
         bool mAliasingEnabled{ true };
         bool mIsDirty{ true };
+
+        // The frame order mOrderLifetime belongs to, and the frames it has stayed.
+        core::u64 mOrderVersion{};
+        core::u32 mOrderFrames{};
     };
 }// namespace mikoto::renderer
 

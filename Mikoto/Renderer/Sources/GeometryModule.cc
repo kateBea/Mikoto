@@ -1337,6 +1337,7 @@ namespace mikoto::renderer {
         auto task{ FGTask::Compute( names[as<usize>( stream )] ) };
         task.Reads( scene.mCameraDrawBuffer )
             .Reads( view.mBlendOrder )
+            .Reads( view.mCullView )
             .ReadsWrites( list.mCommands )
             .ReadsWrites( list.mCounts );
 

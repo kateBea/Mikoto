@@ -1122,6 +1122,38 @@ namespace mikoto::editor {
                 ImGui::SameLine();
                 imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_async_compute_help" ).c_str() );
 
+                // Applied every frame by the frame graph; no rebuild.
+                RendererControlRow( MKT_LOC( "renderer_merge_read_barriers" ).c_str() );
+                if ( imgui::CheckBox( "##renderer_merge_read_barriers", settings.mReadBarrierMergingEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_merge_read_barriers_help" ).c_str() );
+
+                // Applied every frame by the frame graph; no rebuild.
+                RendererControlRow( MKT_LOC( "renderer_group_pass_barriers" ).c_str() );
+                if ( imgui::CheckBox( "##renderer_group_pass_barriers", settings.mBarrierGroupingEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_group_pass_barriers_help" ).c_str() );
+
+                // Applied every frame by the frame graph; no rebuild.
+                RendererControlRow( MKT_LOC( "renderer_reorder_passes" ).c_str() );
+                if ( imgui::CheckBox( "##renderer_reorder_passes", settings.mPassReorderingEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_reorder_passes_help" ).c_str() );
+
+                // Applied every frame by the frame graph; no rebuild.
+                RendererControlRow( MKT_LOC( "renderer_fine_grained_barriers" ).c_str() );
+                if ( imgui::CheckBox( "##renderer_fine_grained_barriers", settings.mFineGrainedBarriersEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_fine_grained_barriers_help" ).c_str() );
+
                 RendererControlRow( MKT_LOC( "renderer_visualize_main_camera_frustum" ).c_str() );
                 if ( imgui::CheckBox( "##renderer_visualize_main_camera_frustum", settings.mVisualizeFrustum ) ) {
                     if ( settings.mVisualizeFrustum ) {

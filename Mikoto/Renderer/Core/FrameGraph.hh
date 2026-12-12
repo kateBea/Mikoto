@@ -274,6 +274,33 @@ namespace mikoto::renderer {
          */
         auto SetAsyncComputeEnabled( bool enabled ) -> void;
 
+        /** Issues one barrier in front of a run of reads of a resource, covering every reader
+         * in it, instead of one barrier per reader that adds a stage or an access.
+         * On by default; takes effect from the next Execute().
+         */
+        auto SetReadBarrierMergingEnabled( bool enabled ) -> void;
+
+        /** Records the barriers of consecutive passes that leave each other's resources alone
+         * in one call in front of the first of them, instead of one call per pass.
+         * On by default; takes effect from the next Execute().
+         */
+        auto SetBarrierGroupingEnabled( bool enabled ) -> void;
+
+        /** Moves every pass to the earliest place its dependencies allow, so independent passes
+         * sit next to each other and share barrier groups. Declared resource uses and explicit
+         * dependencies are the only order the graph keeps: a pass relying on the recording order
+         * in any other way has to declare it first. While async compute runs, the passes that may
+         * leave for the compute queue keep their place, so their compute windows stay whole.
+         * On by default; takes effect from the next Execute().
+         */
+        auto SetPassReorderingEnabled( bool enabled ) -> void;
+
+        /** For testing: every pass records its own barrier for every use it declares. Nothing is
+         * merged, grouped or skipped as already covered, whatever the switches above say.
+         * Off by default; takes effect from the next Execute().
+         */
+        auto SetFineGrainedBarriersEnabled( bool enabled ) -> void;
+
         /** Registers a declarative task (Daxa's add_task); the only way to add a pass.
          * Declarations are static; use SetFrameResourceSetup / AddFrameResourceSetup
          * for per-frame refinement.
@@ -309,6 +336,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsPassCulled( eastl::string_view passName ) const -> bool;
         MKT_NODISCARD auto GetPassQueue( eastl::string_view passName ) const -> rhi::QueueType;
         MKT_NODISCARD auto IsAsyncComputeEnabled() const -> bool;
+        MKT_NODISCARD auto IsReadBarrierMergingEnabled() const -> bool;
+        MKT_NODISCARD auto IsBarrierGroupingEnabled() const -> bool;
+        MKT_NODISCARD auto IsPassReorderingEnabled() const -> bool;
+        MKT_NODISCARD auto IsFineGrainedBarriersEnabled() const -> bool;
 
         /** Whether passes address resources through the bindless table (Vulkan, D3D12).
          * Without it (D3D11, OpenGL) pipelines declare fixed slots and passes bind by slot:
@@ -456,6 +487,8 @@ namespace mikoto::renderer {
         // Frame declarations (FrameGraphImports.cc): per-frame uses, frame order, culling.
         auto PrepareFrameResources() -> void;
         auto BuildFramePassOrder() -> void;
+        auto OrderPassesByLevel() -> void;
+        auto RefreshFramePasses() -> void;
         auto CullUnusedPasses() -> void;
         auto RetireFrameImports() -> void;
         MKT_NODISCARD auto GetUndeclaredUseCount() const -> core::usize;
@@ -463,6 +496,17 @@ namespace mikoto::renderer {
         // Planning: what the batch planner sees of each frame-order pass.
         MKT_NODISCARD auto GetPlanPasses() const -> eastl::vector<FGPlanPass>;
         MKT_NODISCARD auto IsPassExecutable( const FrameGraphPass &pass ) const -> bool;
+
+        // Async compute is enabled and the device has a compute queue apart from graphics.
+        MKT_NODISCARD auto IsAsyncComputeActive() const -> bool;
+
+        // Barriers: groups the passes whose barriers are recorded together, and gives each
+        // read the scope of the run of reads it starts or continues.
+        auto PlanBarrierGroups() -> void;
+        auto PlanReadGroups() -> void;
+
+        // The access history every use of a resource goes through; views resolve to their storage.
+        MKT_NODISCARD auto GetAccessHistory( FGResourceHandle handle ) const -> const FGBarrierHistory *;
 
         // Transients: placed for the current frame order and schedule; their access
         // history restarts every frame.
@@ -472,11 +516,11 @@ namespace mikoto::renderer {
         // Recording (FrameGraphExecution.cc): graphics records the frame order; other
         // batches take their resources at their start and return them at their end.
         auto RecordBatches() -> void;
-        auto RecordPass( FrameGraphPass &pass, const FGBatch &batch, bool profile ) -> void;
+        auto RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> void;
         auto EnterBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
         auto LeaveBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
         auto BindResources( rhi::ICommandList &commands ) -> void;
-        auto SubmitResourceBarriers( const FrameGraphPass &pass, rhi::ICommandList &commands ) -> void;
+        auto SubmitResourceBarriers( core::u32 index, rhi::ICommandList &commands ) -> void;
         MKT_NODISCARD auto GetFirstBatchUse( const FGBatch &batch, FGResourceHandle handle ) const -> FGBarrierHistory;
 
         // After recording: submission, history swaps and fence-based retirement.
@@ -503,6 +547,13 @@ namespace mikoto::renderer {
             eastl::string mPass{};
             FGTextureHandle mFirst{};
             FGTextureHandle mSecond{};
+        };
+
+        // The barrier group of a frame pass ( PlanBarrierGroups ): the pass that records the
+        // barriers of every member and, for that pass, where the group ends in the frame order.
+        struct BarrierGroup {
+            core::u32 mFirst{};
+            core::u32 mEnd{};
         };
 
     private:
@@ -540,6 +591,21 @@ namespace mikoto::renderer {
         bool mHasFrameResourceSetup{};
         bool mFrameOrderDirty{ true };
 
+        // Counts frame order rebuilds; transient lifetimes are positions in one order.
+        core::u64 mFrameOrderVersion{};
+
+        // The frame order as passes, and each pass's explicit dependencies as earlier positions,
+        // so the per-frame work looks nothing up by name. Rebuilt with the order; adding a pass
+        // moves the passes in memory and marks the order dirty.
+        eastl::vector<FrameGraphPass *> mFramePasses{};
+        eastl::vector<eastl::vector<core::u32>> mFrameDependencies{};
+
+        // The last batch plan and its input: an equal input reuses it.
+        eastl::vector<FGPlanPass> mPlannedPasses{};
+        FGSchedule mPlannedSchedule{};
+        bool mHasPlan{};
+        bool mPassReorderingEnabled{ true };
+
         // Dead-pass culling state.
         bool mPassCullingEnabled{};
         core::u32 mCulledPassCount{};
@@ -555,6 +621,16 @@ namespace mikoto::renderer {
         // This frame's batches, rebuilt every Execute() from the frame order.
         bool mAsyncComputeEnabled{};
         FGSchedule mSchedule{};
+
+        // Read groups still open while PlanReadGroups walks the frame, by access history.
+        bool mReadBarrierMergingEnabled{ true };
+        ankerl::unordered_dense::map<const FGBarrierHistory *, FGBarrierHistory> mOpenReadGroups{};
+
+        // This frame's barrier groups by frame pass, and the uses of the group being built by access history.
+        bool mBarrierGroupingEnabled{ true };
+        bool mFineGrainedBarriers{};
+        eastl::vector<BarrierGroup> mBarrierGroups{};
+        ankerl::unordered_dense::map<const FGBarrierHistory *, FGBarrierHistory> mBarrierGroupUses{};
     };
 }// namespace mikoto::renderer
 

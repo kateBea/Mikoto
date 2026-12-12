@@ -447,7 +447,8 @@ namespace mikoto::renderer::vulkan {
                 renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
 
                 cmd->Open( { .mScopeName = string::Format( "Buffer Transition: {}", mDebugName ) } );
-                cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+                cmd->SetBarrier( rhi::BarrierDescription{}
+                    .AddTexture( rhi::TextureBarrierDescription{}
                     .SetTexture( this )
                     .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
                     .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )

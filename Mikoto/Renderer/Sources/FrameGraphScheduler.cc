@@ -211,6 +211,18 @@ namespace mikoto::renderer {
             }
         }
 
+        // A queue runs its submissions in submission order. Without this edge a batch that waits
+        // for another queue lets the next batch of its own queue, waiting for nothing, be
+        // submitted first, and that batch then runs before the work it was recorded after.
+        for ( core::usize index{}; index < count; ++index ) {
+            for ( auto previous{ index }; previous-- > 0; ) {
+                if ( mSubmissions[previous].mQueueType == mSubmissions[index].mQueueType ) {
+                    depend( previous, index );
+                    break;
+                }
+            }
+        }
+
         // Kahn's sort, always taking the earliest pushed ready submission so the push
         // order holds wherever no dependency requires another.
         eastl::vector<core::usize> order{};

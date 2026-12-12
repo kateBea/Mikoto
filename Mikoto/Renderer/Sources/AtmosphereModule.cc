@@ -470,8 +470,9 @@ namespace mikoto::renderer {
             core::u32 mAerialRadiance{};
             core::u32 mAerialTransmittance{};
         } params{
-            .mAtmosphere = ctx.GetAddress( info.mParameters ),
-            .mCamera = stage == 2 || stage >= 4 ? ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ) : SPointer{},
+            // The scene copy ( stage 5 ) only samples the source and returns.
+            .mAtmosphere = stage == 5 ? SPointer{} : ctx.GetAddress( info.mParameters ),
+            .mCamera = stage == 2 || stage == 4 || stage >= 6 ? ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ) : SPointer{},
             .mTransmittance = stage == 0 || stage == 5 ? 0 : ctx.GetSRV( info.mTransmittance ),
             .mMultipleScattering = stage >= 2 && stage <= 4 ? ctx.GetSRV( info.mMultipleScattering ) : 0,
             .mSkyView = stage >= 6 ? ctx.GetSRV( info.mSkyView ) : 0,

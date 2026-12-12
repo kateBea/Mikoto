@@ -168,12 +168,13 @@ namespace mikoto::renderer {
         eastl::optional<RenderGraphKey> mFailedKey{};
         eastl::string mRenderStateError{};// Why mFailedKey failed.
 
+        // TODO: Remove this and rearchitect video rendering in world
         core::u64 mVideoRevision{};
 
         // Material scan for the subsurface requirement.
+        core::u64 mRequirementFrame{};
         const scene::World *mRequirementScene{};
         eastl::shared_ptr<SceneGeometryCache> mRequirementCache{};
-        core::u64 mRequirementFrame{};
         core::RevisionTracked::Revision mRequirementChangesRevision{};
         eastl::vector<MaterialRequirementBinding> mRequirementBindings{};
         ankerl::unordered_dense::map<const material::IMaterial *, MaterialRequirement> mMaterialRequirements{};

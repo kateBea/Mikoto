@@ -1609,6 +1609,7 @@ namespace mikoto::scene {
         emitter << YAML::Key << "HeightBlendWidth" << YAML::Value << surface.mHeightBlendWidth;
         emitter << YAML::Key << "HeightBlend" << YAML::Value << surface.mHeightBlendEnabled;
         emitter << YAML::Key << "ElevationDebug" << YAML::Value << surface.mShowElevationColors;
+        emitter << YAML::Key << "VirtualTexture" << YAML::Value << surface.mVirtualTexture;
         emitter << YAML::Key << "ElevationGradient" << YAML::Value << material::SerializeColorGradient( surface.mElevationGradient );
         const auto &grass{ surface.mGrass };
         emitter << YAML::Key << "Grass" << YAML::Value << YAML::BeginMap;
@@ -1745,6 +1746,7 @@ namespace mikoto::scene {
                 << YAML::Key << "Appearance" << YAML::Value << YAML::BeginMap
                 << YAML::Key << "InfiniteOcean" << YAML::Value << appearance.mInfiniteOcean
                 << YAML::Key << "AdaptiveGeometry" << YAML::Value << appearance.mAdaptiveGeometry
+                << YAML::Key << "QuadtreeGeometry" << YAML::Value << appearance.mQuadtreeGeometry
                 << YAML::Key << "GeometryFocusRadius" << YAML::Value << appearance.mGeometryFocusRadius
                 << YAML::Key << "DepthBasedRefraction" << YAML::Value << appearance.mDepthBasedRefractionEnabled
                 << YAML::Key << "ScreenSpaceReflections" << YAML::Value << appearance.mScreenSpaceReflectionsEnabled
@@ -1984,6 +1986,8 @@ namespace mikoto::scene {
         emitter << YAML::Key << "Color" << YAML::Value << textComponent.GetColor();
         emitter << YAML::Key << "OutlineWidth" << YAML::Value << textComponent.GetOutlineWidth();
         emitter << YAML::Key << "OutlineColor" << YAML::Value << textComponent.GetOutlineColor();
+        emitter << YAML::Key << "BackgroundColor" << YAML::Value << textComponent.GetBackground();
+        emitter << YAML::Key << "BackgroundPadding" << YAML::Value << textComponent.GetBackgroundPadding();
 
         if ( const auto material{ textComponent.GetMaterial() } ) {
             emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( material ).GetC_Str();
@@ -3529,6 +3533,14 @@ namespace mikoto::scene {
                         record.mText->SetOutlineColor( text["OutlineColor"].as<mikoto::core::float4>() );
                     }
 
+                    if ( text["BackgroundColor"] ) {
+                        record.mText->SetBackground( text["BackgroundColor"].as<mikoto::core::float4>() );
+                    }
+
+                    if ( text["BackgroundPadding"] ) {
+                        record.mText->SetBackgroundPadding( text["BackgroundPadding"].as<float>() );
+                    }
+
                     if ( text["LineSpacing"] ) {
                         record.mText->SetLineSpacing( text["LineSpacing"].as<float>() );
                     }
@@ -3730,6 +3742,7 @@ namespace mikoto::scene {
                         surface.mHeightBlendWidth = glm::clamp( source["HeightBlendWidth"].as<float>( .2f ), .001f, 1.0f );
                         surface.mHeightBlendEnabled = source["HeightBlend"].as<bool>( true );
                         surface.mShowElevationColors = source["ElevationDebug"].as<bool>( false );
+                        surface.mVirtualTexture = source["VirtualTexture"].as<bool>( false );
                         if ( source["ElevationGradient"] ) {
                             surface.mElevationGradient = material::DeserializeColorGradient( source["ElevationGradient"] );
                         }
@@ -3890,6 +3903,7 @@ namespace mikoto::scene {
                     if ( const auto properties{ node["Appearance"] } ) {
                         appearance.mInfiniteOcean = properties["InfiniteOcean"].as<bool>( false );
                         appearance.mAdaptiveGeometry = properties["AdaptiveGeometry"].as<bool>( appearance.mAdaptiveGeometry );
+                        appearance.mQuadtreeGeometry = properties["QuadtreeGeometry"].as<bool>( appearance.mQuadtreeGeometry );
                         appearance.mGeometryFocusRadius = properties["GeometryFocusRadius"].as<core::f32>( appearance.mGeometryFocusRadius );
                         appearance.mDepthBasedRefractionEnabled = properties["DepthBasedRefraction"].as<bool>( appearance.mDepthBasedRefractionEnabled );
                         appearance.mScreenSpaceReflectionsEnabled = properties["ScreenSpaceReflections"].as<bool>( appearance.mScreenSpaceReflectionsEnabled );
@@ -4812,6 +4826,7 @@ namespace mikoto::scene {
         mRenderState.Reset();
         mGeometryCache.reset();
         mImportedMaterials.clear();
+        mWaterSurfaces.Clear();
 
         mHighlightedEntities.clear();
         mNextHighlightedEntities.clear();
@@ -4853,6 +4868,10 @@ namespace mikoto::scene {
 
     auto World::GetWindField() const -> const WindField & {
         return mWind;
+    }
+
+    auto World::GetWaterSurfaces() const -> const WaterSurfaceSnapshots & {
+        return mWaterSurfaces;
     }
 
     auto World::GetAnimation() -> animation::AnimationWorld & {

@@ -62,7 +62,7 @@ namespace mikoto::renderer {
     };
 
     class GeometryModule;
-    class TerrainGenerationModule;
+    class TerrainModule;
     class WaterSimulationModule;
     class GrassModule;
     class HairModule;
@@ -216,7 +216,7 @@ namespace mikoto::renderer {
         // Static meshes are traced from this module's arenas instead of a CPU copy.
         auto SetGeometryManager( GeometryModule &geometry ) -> void;
         // Terrains are traced from the grid this module generates on the GPU.
-        auto SetTerrain( const TerrainGenerationModule *terrain ) -> void;
+        auto SetTerrain( const TerrainModule *terrain ) -> void;
         // Finite water planes are traced from the surfaces this module simulates.
         auto SetWater( const WaterSimulationModule *water ) -> void;
         // Near grass blades are traced from the blades this module generates each frame.
@@ -521,7 +521,7 @@ namespace mikoto::renderer {
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedGrassMaterials{};// keyed by terrain entity
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedHairMaterials{}; // keyed by groom entity
         const GeometryModule *mGeometry{};
-        const TerrainGenerationModule *mTerrain{};
+        const TerrainModule *mTerrain{};
         material::SurfaceMaterialHandle mTerrainMaterial{};
         FGBufferHandle mSceneDataBuffer{};
         FGBufferHandle mViewEffectsBuffer{};

@@ -159,6 +159,7 @@ namespace mikoto::renderer {
             .mFog = requirements.mFog,
             .mCloudVolumes = requirements.mCloudVolumes,
             .mWaterRefractionPlanes = requirements.mWaterRefractionPlanes,
+            .mTerrainVirtualTexture = requirements.mTerrainVirtualTexture,
             .mTransparency = {
                 .mOrderIndependent = settings.mTransparency.mMethod == TransparencyMethod::eOrderIndependent &&
                     settings.mMultisampling == rhi::Multisampling::eMsaaX1 && !rayTracing.mPathTracingEnabled,
@@ -231,7 +232,7 @@ namespace mikoto::renderer {
 
         if ( state->mRayTracingPass ) {
             state->mRayTracingPass->SetGeometryManager( geometry );
-            state->mRayTracingPass->SetTerrain( &state->mTerrainGenerationModule );
+            state->mRayTracingPass->SetTerrain( &state->mTerrainModule );
             state->mRayTracingPass->SetWater( &state->mWaterSimulation );
             state->mRayTracingPass->SetGrass( &state->mGrassModule );
             state->mRayTracingPass->SetHair( &state->mHairModule );
@@ -239,7 +240,7 @@ namespace mikoto::renderer {
 
         if ( state->mPathTracing ) {
             state->mPathTracing->GetRayTracingModule().SetGeometryManager( geometry );
-            state->mPathTracing->GetRayTracingModule().SetTerrain( &state->mTerrainGenerationModule );
+            state->mPathTracing->GetRayTracingModule().SetTerrain( &state->mTerrainModule );
             state->mPathTracing->GetRayTracingModule().SetWater( &state->mWaterSimulation );
             state->mPathTracing->GetRayTracingModule().SetGrass( &state->mGrassModule );
             state->mPathTracing->GetRayTracingModule().SetHair( &state->mHairModule );
@@ -475,6 +476,7 @@ namespace mikoto::renderer {
             .mFog = registry && !pathTracing && !registry->view<scene::FogComponent>().empty(),
             .mCloudVolumes = clouds,
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
+            .mTerrainVirtualTexture = TerrainVirtualTexture::IsRequired( pathTracing ? nullptr : scene ),
         };
     }
 
@@ -548,16 +550,13 @@ namespace mikoto::renderer {
         // The world's own graph prepares first: this view imports the storages it sizes.
         mState->mParticleSimulation.PrepareWorldGraph();
         mState->mHairModule.PrepareWorldGraph();
+        mState->mWaterSimulation.PrepareWorldGraph();
         mState->mGeometryManagement.PrepareWorldGraph( RenderSystem::Get().GetFrameIndex() );
         mState->mParticleSimulation.PrepareFrame( *mState->mFrameGraph );
 
         mState->mFrameGraph->PrepareResources(
             [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
                 mState->mGeometryManagement.PrepareWorld( context, blackboard );
-
-                if ( !mState->mKey.mPathTracing ) {
-                    mState->mWaterSimulation.PrepareWorld( context, blackboard );
-                }
             } );
 
         mState->mRenderPrepass.PrepareWorld();
@@ -588,9 +587,9 @@ namespace mikoto::renderer {
         state.mGeometryManagement.SetScene( scene );
         state.mDebugOverlayModule.SetScene( scene );
         state.mDebugPasses.SetScene( scene );
-        state.mTerrainGenerationModule.SetScene( scene );
+        state.mTerrainModule.SetScene( scene );
         state.mGrassModule.SetScene( scene );
-        state.mGrassModule.SetTerrain( &state.mTerrainGenerationModule );
+        state.mGrassModule.SetTerrain( &state.mTerrainModule );
         state.mHairModule.SetScene( scene );
         state.mTextRendering.SetScene( scene );
         state.mParticleSimulation.SetScene( scene );
@@ -605,6 +604,11 @@ namespace mikoto::renderer {
         // World rendering, picking and canvas projection share the camera snapshot.
         state.mAtmosModule.SetCamera( camera );
         state.mGuiModule.SetCamera( camera );
+
+        if ( camera ) {
+            const auto [viewportWidth, viewportHeight]{ camera->GetViewPort() };
+            state.mDebugPasses.SetDisplayAspect( viewportHeight > 0.0f ? viewportWidth / viewportHeight : 0.0f );
+        }
         state.mCameraPass.SetCamera( camera );
         state.mWeatherModule.SetCamera( camera );
         state.mRenderPrepass.SetCamera( camera );
@@ -616,7 +620,7 @@ namespace mikoto::renderer {
         state.mGeometryManagement.SetCamera( camera );
         state.mDisplayEffectsModule.SetCamera( camera );
         state.mWaterSimulation.SetCamera( camera );
-        state.mTerrainGenerationModule.SetCamera( camera );
+        state.mTerrainModule.SetCamera( camera );
         state.mGrassModule.SetCamera( camera );
         state.mHairModule.SetCamera( camera );
         state.mTransparencyModule.SetCamera( camera );
@@ -717,7 +721,15 @@ namespace mikoto::renderer {
         // Editor overlays.
         state.mOutlineModule.SetEnabled( view.mEditorOverlays && mInputs.mWorld != nullptr );
         // Editor viewports and the Game preview; never captures or thumbnails.
-        state.mDebugPasses.SetInfoOverlayEnabled( view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview ) );
+        const bool infoOverlay{ view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview ) };
+        state.mDebugPasses.SetInfoOverlayEnabled( infoOverlay );
+        state.mDebugPasses.SetInfoOverlayCorner( view.mInfoOverlayCorner );
+
+        // The overlay's GPU pass list needs per-pass timestamps, which the profiler records only
+        // while enabled ( GPU Stats panel > Capture GPU queries ). It stays on after the overlay closes.
+        if ( infoOverlay && !graph.GetGpuProfiler().IsEnabled() ) {
+            graph.GetGpuProfiler().SetEnabled( true );
+        }
         state.mDebugOverlayModule.GetPhysicsSettings() = view.mPhysicsDebug;
         state.mDebugOverlayModule.GetSceneVolumeSettings() = view.mSceneVolumes;
 

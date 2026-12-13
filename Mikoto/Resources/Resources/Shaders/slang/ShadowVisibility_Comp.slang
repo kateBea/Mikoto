@@ -18,6 +18,7 @@
 #include "base/Memory_Helpers.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/ShadowMap_Helpers.slang"
+#include "base/HairOpacityShadow_Helpers.slang"
 
 // Tardif: camera-space visibility -> downsample -> horizontal/vertical Gaussian -> upsample.
 // https://alextardif.com/shadowmapping.html
@@ -159,6 +160,19 @@ float EvaluateVisibility( int2 pixel, uint2 size, CameraInfo camera ) {
         float next = cascade + 1 < record.mFaceCount ? VisibilityCascade( record, cascade + 1, world, normal ) : 1.0;
         visibility = lerp( visibility, next, blend );
     }
+
+    // Hair lets part of the light through ( base/HairOpacityShadow_Helpers ).
+    if ( camera.mHairShadow != 0 ) {
+        HairOpacityRecord hair = LoadBufferValue<HairOpacityRecord>( camera.mHairShadow, 0 );
+        HairOpacityLookup lookup;
+
+        if ( hair.mRecord == parameters.mRecord && FindHairOpacity( hair, world, depth, lookup ) ) {
+            visibility *= ResolveHairOpacity( lookup,
+                textures[NonUniformResourceIndex( GetHairOpacityTexture( hair.mOpticalDepth, lookup.mCascade ) )],
+                textures[NonUniformResourceIndex( GetHairOpacityTexture( hair.mDepth, lookup.mCascade ) )] );
+        }
+    }
+
     return visibility;
 }
 

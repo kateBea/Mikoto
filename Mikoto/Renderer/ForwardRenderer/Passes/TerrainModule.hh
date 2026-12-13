@@ -12,17 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_LANDSCAPE_MODULE_HH
-#define MIKOTO_RENDERER_FORWARD_RENDERER_LANDSCAPE_MODULE_HH
+#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_TERRAIN_MODULE_HH
+#define MIKOTO_RENDERER_FORWARD_RENDERER_TERRAIN_MODULE_HH
 
 #include <EASTL/array.h>
 #include <EASTL/shared_ptr.h>
+#include <EASTL/unique_ptr.h>
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainVirtualTexture.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 
 #include <Scene/Camera.hh>
@@ -30,7 +32,7 @@
 
 namespace mikoto::renderer {
 
-    struct TerrainGenerationInfo {
+    struct TerrainModuleInfo {
         FGBufferHandle mVertices{};// Heightfield grids: one float4 per grid point.
         FGPipelineHandle mPipeline{};
         FGBufferHandle mLodRecords{};
@@ -60,9 +62,9 @@ namespace mikoto::renderer {
         FGPipelineHandle mTerrainDepthPipeline{};
     };
 
-    class TerrainGenerationModule {
+    class TerrainModule {
     public:
-        explicit TerrainGenerationModule( rhi::RenderResolution resolution );
+        explicit TerrainModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
@@ -74,14 +76,15 @@ namespace mikoto::renderer {
 
         /** Opaque terrain depth (and visibility IDs) before Hi-Z, grass and contact rays. */
         auto RegisterTerrainDepth( FrameGraph &graph ) -> void;
-        auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true ) -> void;
+        /** @param virtualTexture Some landscape bakes its layers ( TerrainVirtualTexture ). */
+        auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true, bool virtualTexture = false ) -> void;
         auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
 
         struct Terrain;
 
         /** Landscapes this view draws, filtered once per frame by the terrain upload task. */
         MKT_NODISCARD auto GetTerrains() const -> const eastl::vector<Terrain> &;
-        /** @brief Counts grid generations: it changes whenever TerrainGenerationInfo::mVertices is rewritten. */
+        /** @brief Counts grid generations: it changes whenever TerrainModuleInfo::mVertices is rewritten. */
         MKT_NODISCARD auto GetGeometryRevision() const -> core::u64;
 
         /** Bytes per landscape in Terrain_Surfaces (TerrainSurfaceData). */
@@ -137,6 +140,9 @@ namespace mikoto::renderer {
 
         eastl::vector<Terrain> mTerrains{};
 
+        // Present while the view's graph has a terrain virtual texture.
+        eastl::unique_ptr<TerrainVirtualTexture> mVirtualTexture{};
+
 
         eastl::vector<LayerRequest> mLayerRequests{};
         eastl::vector<eastl::shared_ptr<const TerrainPaintMap>> mPaintSources{};
@@ -163,4 +169,4 @@ namespace mikoto::renderer {
 
 }// namespace mikoto::renderer
 
-#endif//MIKOTO_RENDERER_FORWARD_RENDERER_LANDSCAPE_MODULE_HH
+#endif//MIKOTO_RENDERER_FORWARD_RENDERER_TERRAIN_MODULE_HH

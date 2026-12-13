@@ -43,6 +43,7 @@ struct CameraInfo {
     uint64_t mHairGrooms;
     uint64_t mHairDensity;
     uint mHairGroomCount;
+    uint64_t mHairShadow;// HairOpacityRecord ( base/HairOpacityShadow_Helpers ), or 0.
 
     // Order-independent transparency's frame record ( Transparency_Helpers.slang ); 0 without.
     uint64_t mTransparency;

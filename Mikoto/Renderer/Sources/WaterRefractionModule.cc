@@ -19,7 +19,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 
 #include <Scene/World.hh>
@@ -94,7 +94,7 @@ namespace mikoto::renderer {
     }
 
     auto WaterRefractionModule::RegisterPasses( FrameGraph &graph, GeometryShadingModule &geometry,
-        TerrainGenerationModule &terrain, core::u32 capacity ) -> void {
+        TerrainModule &terrain, core::u32 capacity ) -> void {
         auto &info{ graph.GetOrCreate<WaterRefractionInfo>() };
         if ( capacity == 0 ) {
             return;

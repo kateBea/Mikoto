@@ -45,7 +45,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
@@ -298,9 +298,9 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "RayTracingWaterSurface_Comp.slang", FGStageType::eCompute ) );
 
-        // Terrains are copied from the grid TerrainGenerationModule writes earlier in this graph;
+        // Terrains are copied from the grid TerrainModule writes earlier in this graph;
         // water is displaced from the simulation WaterSimulationModule::RegisterSimulation registered.
-        const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() };
+        const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() };
         mHasTerrainVertices = terrain != nullptr;
         mTerrainVertices = terrain ? terrain->mVertices : FGBufferHandle{};
 
@@ -353,7 +353,7 @@ namespace mikoto::renderer {
 
         // The surface records point at the coast field and interactors too ( Water_Helpers ).
         if ( water ) {
-            for ( const auto handle: { water->mSurfaces, water->mWaves, water->mFftDisplacement, water->mCoast, water->mInteractors } ) {
+            for ( const auto handle: { water->mSurfaces, water->mWaves, water->mFftDisplacement, water->mCoast, water->mWake, water->mInteractors } ) {
                 task.Reads( FGPipelineStage::eComputeShader, handle );
             }
         }
@@ -390,8 +390,8 @@ namespace mikoto::renderer {
     }
 
     // The terrain this view generated for an entity, if its grid still has the packed size.
-    static auto FindTerrainGrid( const TerrainGenerationModule &module, const WorldRayTracingData::SurfaceShape &shape )
-        -> const TerrainGenerationModule::Terrain * {
+    static auto FindTerrainGrid( const TerrainModule &module, const WorldRayTracingData::SurfaceShape &shape )
+        -> const TerrainModule::Terrain * {
         for ( const auto &terrain: module.GetTerrains() ) {
             if ( entt::to_integral( terrain.mEntity ) == shape.mEntity ) {
                 const bool sameGrid{ terrain.mWorld.GetResolutionX() == shape.mColumns && terrain.mWorld.GetResolutionY() == shape.mRows };
@@ -757,7 +757,7 @@ namespace mikoto::renderer {
             }
 
             // Terrain hits evaluate the layers from these records and paint weights.
-            if ( const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() } ) {
+            if ( const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() } ) {
                 task.CopySource( terrain->mSurfaces )
                     .CopySource( terrain->mPaintWeights );
             }
@@ -788,8 +788,8 @@ namespace mikoto::renderer {
                                                ? context.GetAddress( b.Get<VolumeModuleInfo>().mData )
                                                : 0;
                 // Traced terrain reads the raster terrain's surface records ( TerrainSurface_Helpers ).
-                mFrameConstants.mTerrainSurfaces = b.Contains<TerrainGenerationInfo>()
-                                                       ? context.GetAddress( b.Get<TerrainGenerationInfo>().mSurfaces )
+                mFrameConstants.mTerrainSurfaces = b.Contains<TerrainModuleInfo>()
+                                                       ? context.GetAddress( b.Get<TerrainModuleInfo>().mSurfaces )
                                                        : 0;
                 mFrameConstants.mEnvironmentDistribution = context.GetAddress( mEnvironmentDistributionBuffer );
                 mFrameConstants.mRgbToSpectrumTable = context.GetAddress( mRgbToSpectrumTable );
@@ -860,7 +860,7 @@ namespace mikoto::renderer {
             }
 
             // Terrain hits evaluate the layers from these records and paint weights.
-            if ( const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() } ) {
+            if ( const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() } ) {
                 task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )
                     .Reads( FGPipelineStage::eRayTracingShader, terrain->mPaintWeights );
             }
@@ -967,7 +967,7 @@ namespace mikoto::renderer {
                 task.Reads( FGPipelineStage::eRayTracingShader, volumes->mData );
             }
 
-            if ( const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() } ) {
+            if ( const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() } ) {
                 task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )
                     .Reads( FGPipelineStage::eRayTracingShader, terrain->mPaintWeights );
             }
@@ -1346,7 +1346,7 @@ namespace mikoto::renderer {
         mWater = water;
     }
 
-    auto RayTracingModule::SetTerrain( const TerrainGenerationModule *terrain ) -> void {
+    auto RayTracingModule::SetTerrain( const TerrainModule *terrain ) -> void {
         mTerrain = terrain;
 
         // Terrain hits shade from the terrain's own layers ( TerrainMaterial_Helpers ); this

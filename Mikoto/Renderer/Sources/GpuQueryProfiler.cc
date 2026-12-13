@@ -87,8 +87,12 @@ namespace mikoto::renderer {
                 for ( core::u32 index{}; index < slot.mPassNames.size(); ++index ) {
                     if ( slot.mTimestamps->TryGetResult( 2 + index * 2, *slot.mFence, slot.mCompletion, begin ) &&
                          slot.mTimestamps->TryGetResult( 3 + index * 2, *slot.mFence, slot.mCompletion, end ) ) {
-                        snapshot.mPasses.push_back( { slot.mPassNames[index],
-                            slot.mTimestamps->GetElapsedMilliseconds( begin.mValues[0], end.mValues[0] ) } );
+                        // A pass whose end reads earlier than its begin ( a copy-only pass on some
+                        // drivers ) has no valid range: unsigned subtraction would wrap to ~1.8e13 ms.
+                        if ( end.mValues[0] >= begin.mValues[0] ) {
+                            snapshot.mPasses.push_back( { slot.mPassNames[index],
+                                slot.mTimestamps->GetElapsedMilliseconds( begin.mValues[0], end.mValues[0] ) } );
+                        }
                     }
                     else {
                         allPassesReady = false;

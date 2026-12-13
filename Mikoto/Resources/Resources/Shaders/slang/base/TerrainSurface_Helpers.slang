@@ -41,7 +41,7 @@ struct TerrainSurfaceData {
     uint64_t mWeightBuffer;
     uint64_t mLightBuffer;
     uint64_t mShadowBuffer;
-    uint64_t mReserved;
+    uint64_t mVirtualTexture;// TerrainVirtualRecord ( base/TerrainVirtual_Helpers ), or 0.
     ColorGradientSettings mElevationGradient;
     MaterialGraphBinding mGraph;
 };

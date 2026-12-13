@@ -44,7 +44,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/Grass/Grass.hh>
@@ -891,7 +891,7 @@ namespace mikoto::renderer {
         }
 
         // Only grids the terrain module generated: a landscape it skipped has no vertices to copy.
-        // Its index is also its record in TerrainGenerationInfo::mSurfaces.
+        // Its index is also its record in TerrainModuleInfo::mSurfaces.
         const auto &terrains{ mTerrain->GetTerrains() };
 
         for ( u32 record{}; record < terrains.size(); ++record ) {

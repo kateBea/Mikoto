@@ -24,6 +24,92 @@ namespace mikoto::scene {
     // contraction steps find the rest position well below a millimetre.
     static constexpr core::u32 kRestPositionSteps{ 4 };
 
+    // FFT normals come from central differences half a sample of the finest cascade apart.
+    static constexpr core::f32 kFftNormalStepSamples{ 0.5f };
+
+    auto WaterSurfaceSnapshots::Publish( entt::entity entity, eastl::shared_ptr<const WaterFftSnapshot> snapshot ) const -> void {
+        std::lock_guard lock{ mMutex };
+        mSnapshots[entity] = eastl::move( snapshot );
+    }
+
+    auto WaterSurfaceSnapshots::Find( entt::entity entity ) const -> eastl::shared_ptr<const WaterFftSnapshot> {
+        std::lock_guard lock{ mMutex };
+        const auto found{ mSnapshots.find( entity ) };
+        return found != mSnapshots.end() ? found->second : eastl::shared_ptr<const WaterFftSnapshot>{};
+    }
+
+    auto WaterSurfaceSnapshots::Clear() const -> void {
+        std::lock_guard lock{ mMutex };
+        mSnapshots.clear();
+    }
+
+    // Wraps a sample index into a periodic grid of the given size.
+    MKT_NODISCARD static auto WrapSample( core::i32 index, core::i32 size ) -> core::i32 {
+        return ( index % size + size ) % size;
+    }
+
+    // GetWaterFftDisplacementLevel on the CPU: bilinear and periodic, with the filtered level's
+    // grid shifted by mTexelOffset so its samples sit at the centres of their footprints.
+    MKT_NODISCARD static auto SampleFftCascade( const WaterFftSnapshot &snapshot, core::usize cascade, const core::float2 &uv ) -> core::float3 {
+        const auto size{ static_cast<core::i32>( snapshot.mResolution ) };
+        const core::float2 position{ glm::fract( uv ) * static_cast<core::f32>( size ) - snapshot.mTexelOffset };
+        const core::float2 lower{ glm::floor( position ) };
+        const core::float2 blend{ position - lower };
+        const auto x0{ WrapSample( static_cast<core::i32>( lower.x ), size ) };
+        const auto y0{ WrapSample( static_cast<core::i32>( lower.y ), size ) };
+        const auto x1{ WrapSample( x0 + 1, size ) };
+        const auto y1{ WrapSample( y0 + 1, size ) };
+        const auto *grid{ snapshot.mDisplacement.data() + cascade * snapshot.mResolution * snapshot.mResolution };
+        const auto at{ [&]( core::i32 x, core::i32 y ) -> core::float3 {
+            return grid[static_cast<core::usize>( y ) * snapshot.mResolution + static_cast<core::usize>( x )];
+        } };
+
+        return glm::mix( glm::mix( at( x0, y0 ), at( x1, y0 ), blend.x ), glm::mix( at( x0, y1 ), at( x1, y1 ), blend.x ), blend.y );
+    }
+
+    // The FFT displacement at a rest position: every cascade at its own scale, summed.
+    MKT_NODISCARD static auto SumFftDisplacement( const WaterFftSnapshot &snapshot, const core::float2 &rest ) -> core::float3 {
+        core::float3 sum{};
+
+        for ( core::usize cascade{}; cascade < snapshot.mCascades.size(); ++cascade ) {
+            sum += SampleFftCascade( snapshot, cascade, rest * snapshot.mCascades[cascade].mInverseLength );
+        }
+
+        return sum;
+    }
+
+    // The displaced surface point of a rest position, in the water's local frame.
+    MKT_NODISCARD static auto GetFftSurfacePoint( const WaterFftSnapshot &snapshot, const core::float2 &rest ) -> core::float3 {
+        const auto displacement{ SumFftDisplacement( snapshot, rest ) };
+        return { rest.x + displacement.x, displacement.y, rest.y + displacement.z };
+    }
+
+    MKT_NODISCARD static auto SampleFftSurface( const WaterFftSnapshot &snapshot, const core::float2 &target, core::float3 &normal ) -> core::float3 {
+        core::float2 rest{ target };
+
+        // Choppy waves move points sideways: find the rest position whose displaced point lies
+        // above the query, as for Gerstner waves.
+        for ( core::u32 step{}; step < kRestPositionSteps; ++step ) {
+            const auto displacement{ SumFftDisplacement( snapshot, rest ) };
+            rest = target - core::float2{ displacement.x, displacement.z };
+        }
+
+        // Tangents by central differences of the displaced surface, over half a sample of
+        // the finest cascade; normal = tangentZ × tangentX, as in SumWaves.
+        core::f32 finest{};
+
+        for ( const auto &cascade: snapshot.mCascades ) {
+            finest = glm::max( finest, cascade.mInverseLength );
+        }
+
+        const auto step{ kFftNormalStepSamples / ( finest * static_cast<core::f32>( snapshot.mResolution ) ) };
+        const auto tangentX{ GetFftSurfacePoint( snapshot, rest + core::float2{ step, 0.0f } ) - GetFftSurfacePoint( snapshot, rest - core::float2{ step, 0.0f } ) };
+        const auto tangentZ{ GetFftSurfacePoint( snapshot, rest + core::float2{ 0.0f, step } ) - GetFftSurfacePoint( snapshot, rest - core::float2{ 0.0f, step } ) };
+        normal = glm::normalize( glm::cross( tangentZ, tangentX ) );
+
+        return GetFftSurfacePoint( snapshot, rest );
+    }
+
     struct WaveSum {
         core::float3 mOffset{};// Height in y, horizontal displacement in x and z.
         core::float3 mTangentX{ 1.0f, 0.0f, 0.0f };
@@ -66,13 +152,26 @@ namespace mikoto::scene {
     }
 
     auto SampleWaterSurface( const WaterSimulationComponent &simulation, const core::float4x4 &world,
-        const core::float3 &position ) -> eastl::optional<WaterSurfaceSample> {
-        if ( simulation.GetType() == WaterSimulationType::eFastFourierTransform ) {
-            return eastl::nullopt;
-        }
-
+        const core::float3 &position, const WaterFftSnapshot *fft ) -> eastl::optional<WaterSurfaceSample> {
         const auto local{ core::float3{ glm::inverse( world ) * core::float4{ position, 1.0f } } };
         const core::float2 target{ local.x, local.z };
+        const auto normalMatrix{ glm::transpose( glm::inverse( core::float3x3{ world } ) ) };
+
+        if ( simulation.GetType() == WaterSimulationType::eFastFourierTransform ) {
+            if ( !fft || fft->mCascades.empty() || fft->mResolution == 0 ||
+                 fft->mDisplacement.size() != fft->mCascades.size() * fft->mResolution * fft->mResolution ) {
+                return eastl::nullopt;
+            }
+
+            core::float3 normal{};
+            const auto surface{ SampleFftSurface( *fft, target, normal ) };
+
+            return WaterSurfaceSample{
+                .mPoint = core::float3{ world * core::float4{ surface, 1.0f } },
+                .mNormal = glm::normalize( normalMatrix * normal ),
+            };
+        }
+
         core::float2 rest{ target };
         WaveSum sum{ SumWaves( simulation, rest ) };
 
@@ -83,7 +182,6 @@ namespace mikoto::scene {
 
         const core::float3 surface{ rest.x + sum.mOffset.x, sum.mOffset.y, rest.y + sum.mOffset.z };
         const auto normal{ glm::normalize( glm::cross( sum.mTangentZ, sum.mTangentX ) ) };
-        const auto normalMatrix{ glm::transpose( glm::inverse( core::float3x3{ world } ) ) };
 
         return WaterSurfaceSample{
             .mPoint = core::float3{ world * core::float4{ surface, 1.0f } },

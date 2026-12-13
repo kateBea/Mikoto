@@ -25,6 +25,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
+#include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 
@@ -378,6 +379,11 @@ namespace mikoto::renderer {
 
                     if ( stage == VisibilityStage::eEvaluate ) {
                         task.Reads( data.mRecordsBuffer );
+
+                        // Hair's opacity shadow maps darken the sun's visibility ( HairModule ).
+                        if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() } ) {
+                            hair->DeclareReads( task );
+                        }
 
                         for ( const auto map: data.mDirectional[light] ) {
                             if ( map.mHandle ) {

@@ -21,7 +21,7 @@
 // Selection depends only on the node and the camera, so the level a neighbour ends at can be
 // recomputed by descending to it; patches use that to stitch edges against coarser neighbours.
 //
-// CPU mirror: TerrainLodRecord and the constants in TerrainGenerationModule.cc.
+// CPU mirror: TerrainLodRecord and the constants in TerrainModule.cc.
 
 #pragma once
 
@@ -36,11 +36,16 @@ static const uint kTerrainLodGroupSize = 64;
 // Nodes closer than this are treated as this close, so the error metric stays finite.
 static const float kTerrainMinLodDistance = 0.5;
 
+// Projected patch size the walk aims for; keep in sync with TerrainModule.cc.
+static const float kTerrainTargetPatchPixels = 128.0;
+
 // Edge bits of a patch whose neighbour is one level coarser.
 static const uint kTerrainEdgeLeft = 1u << 0;  // -x
 static const uint kTerrainEdgeRight = 1u << 1; // +x
 static const uint kTerrainEdgeBack = 1u << 2;  // -z
 static const uint kTerrainEdgeFront = 1u << 3; // +z
+// Set on patches of a landscape's top level: nothing coarser follows, so they never morph.
+static const uint kTerrainPatchTopLevel = 1u << 4;
 
 struct TerrainLodRecord {
     float4x4 mWorld;

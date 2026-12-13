@@ -36,7 +36,7 @@
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
@@ -192,7 +192,7 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
-    auto GrassModule::SetTerrain( const TerrainGenerationModule *terrain ) -> void {
+    auto GrassModule::SetTerrain( const TerrainModule *terrain ) -> void {
         mTerrain = terrain;
     }
 
@@ -437,7 +437,7 @@ namespace mikoto::renderer {
             description.mControl = { glm::min( grass.mLayer, kTerrainSurfaceLayerCount - 1 ), glm::floatBitsToUint( grass.mSelfShadow ),
                 grass.mOcclusionEnabled ? 1u : 0u, glm::floatBitsToUint( glm::max( grass.mWindDistance, 1.0f ) ) };
             description.mPalette = source.mPalette;
-            description.mSurface = ctx.GetAddress( info.mTerrainSurfaces ) + source.mTerrain * TerrainGenerationModule::GetSurfaceRecordSize();
+            description.mSurface = ctx.GetAddress( info.mTerrainSurfaces ) + source.mTerrain * TerrainModule::GetSurfaceRecordSize();
             description.mWindField = ctx.GetAddress( b.Get<WeatherModuleInfo>().mWindField );
             descriptions.push_back( description );
             for ( core::u32 lod{}; lod < kGrassLodCount; ++lod ) {
@@ -485,7 +485,7 @@ namespace mikoto::renderer {
 
         // Grass reads the terrain's grid, surfaces and paint weights; it names them here so
         // every grass task declares them like its own resources.
-        const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+        const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
         info.mTerrainVertices = terrain.mVertices;
         info.mTerrainSurfaces = terrain.mSurfaces;
         info.mTerrainPaintWeights = terrain.mPaintWeights;

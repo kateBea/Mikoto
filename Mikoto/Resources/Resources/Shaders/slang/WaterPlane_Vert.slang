@@ -21,17 +21,31 @@
 MKT_DECLARE_PUSH_CONSTANT( WaterParameters, parameters );
 
 [shader( "vertex" )]
-WaterVaryings main( uint vertexID : SV_VertexID ) {
+WaterVaryings main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     BufferReference<WaterSurface> surfaces = ( BufferReference<WaterSurface> )parameters.mSurfaces;
     WaterSurface surface = surfaces[parameters.mSurface];
-    BufferReference<uint> indices = ( BufferReference<uint> )parameters.mIndices;
-    uint index = indices[surface.mGeometry.y + vertexID];
-
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    float2 grid = float2( index % surface.mGeometry.z, index / surface.mGeometry.z );
     bool ocean = ( surface.mGeometry.w & 64u ) != 0;
-    float2 gridSize = float2( surface.mGeometry.z, surface.mCoast.w ) - 1;
-    float3 rest = GetWaterGridRest( surface, camera, grid / max( gridSize, 1 ) );
+    bool quadtree = ( surface.mGeometry.w & kWaterQuadtreeGeometry ) != 0;
+
+    // Quadtree planes draw patches without an index buffer: six vertices per quad. Otherwise
+    // the index buffer names a point of the plane's grid.
+    float2 grid;
+    float2 gridSize;
+    WaterPatch patch = (WaterPatch)0;
+    if ( quadtree ) {
+        patch = LoadWaterPatch( surface, instanceID );
+        uint quad = vertexID / 6;
+        grid = float2( uint2( quad % kWaterPatchQuads, quad / kWaterPatchQuads ) + kWaterQuadCorners[vertexID % 6] );
+        gridSize = kWaterPatchQuads;
+    }
+    else {
+        BufferReference<uint> indices = ( BufferReference<uint> )parameters.mIndices;
+        uint index = indices[surface.mGeometry.y + vertexID];
+        grid = float2( index % surface.mGeometry.z, index / surface.mGeometry.z );
+        gridSize = float2( surface.mGeometry.z, surface.mCoast.w ) - 1;
+    }
+    float3 rest = quadtree ? GetWaterPatchRest( surface, patch, grid ) : GetWaterGridRest( surface, camera, grid / max( gridSize, 1 ) );
     // Neighbouring rest positions measure the actual nonuniform mesh footprint.
     // The projected and finite paths share this criterion instead of a fixed
     // distance fade, which previously erased geometric waves beyond 800 metres.
@@ -43,8 +57,10 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
     float waveWeight = WaterWaveWeight( surface, rest.xz );
     for ( uint axis = 0; axis < 2; ++axis ) {
         float2 offset = axis == 0 ? float2( 1, 0 ) : float2( 0, 1 );
-        float3 before = GetWaterGridRest( surface, camera, max( grid - offset, 0 ) / max( gridSize, 1 ) );
-        float3 after = GetWaterGridRest( surface, camera, min( grid + offset, gridSize ) / max( gridSize, 1 ) );
+        float2 lower = max( grid - offset, 0 );
+        float2 upper = min( grid + offset, gridSize );
+        float3 before = quadtree ? GetWaterPatchRest( surface, patch, lower ) : GetWaterGridRest( surface, camera, lower / max( gridSize, 1 ) );
+        float3 after = quadtree ? GetWaterPatchRest( surface, patch, upper ) : GetWaterGridRest( surface, camera, upper / max( gridSize, 1 ) );
         meshFootprint = max( meshFootprint, max( length( rest - before ), length( after - rest ) ) );
         waveWeight = min( waveWeight, min( WaterWaveWeight( surface, before.xz ), WaterWaveWeight( surface, after.xz ) ) );
     }
@@ -76,7 +92,8 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
     output.mWorldPosition = worldPosition.xyz;
     output.mRestPosition = rest.xz;
     output.mMeshFootprint = meshFootprint;
-    // Rest-grid coordinates stick to the moving mesh, including lateral motion.
-    output.mGrid = ocean ? rest.xz : grid;
+    // Rest-grid coordinates stick to the moving mesh, including lateral motion. Quadtree grid
+    // lines follow each patch's own cells.
+    output.mGrid = ocean ? rest.xz : quadtree ? rest.xz / ( patch.mArea.z / kWaterPatchQuads ) : grid;
     return output;
 }

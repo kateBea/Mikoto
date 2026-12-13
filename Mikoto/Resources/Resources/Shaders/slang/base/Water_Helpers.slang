@@ -58,7 +58,16 @@ struct WaterSurface {
     uint4 mArtTextures;// Foam mask, normal map, repeat sampler, reserved.
     float4 mArtSettings;// Foam tiling/contrast, normal tiling/strength.
     float4 mArtScroll;// Scroll metres/sec XY, mask strength, reserved.
+    Pointer mPatches;
+    uint2 mPatchRange;// First quadtree patch, patch count.
+    Pointer mWakeField;   // Wake height per coast cell ( WaterWake_Comp ).
+    Pointer mWakeSources; // WaterWakeSource records.
+    uint2 mWakeRange;     // First wake source, source count.
+};
 
+struct WaterWakeSource {
+    float4 mPositionAge;// Water-local XZ, age in seconds, source radius in metres.
+    float4 mStrength;   // Displaced volume in cubic metres, reserved.
 };
 
 struct WaterParameters {
@@ -95,6 +104,41 @@ struct WaterVaryings {
 
 static const uint kWaterAdaptiveGeometry = 512u;
 static const uint kWaterDistantReflectionFilter = 1024u;
+static const uint kWaterQuadtreeGeometry = 2048u;
+
+// Quadtree water ( CDLOD; Strugar 2009, "Continuous Distance-Dependent Level of Detail for
+// Rendering Heightmaps" ): each selected node is one instance of a patch of kWaterPatchQuads^2
+// quads. Keep in sync with WaterSimulationModule.cc.
+static const uint kWaterPatchQuads = 16;
+static const uint2 kWaterQuadCorners[6] = { uint2( 0, 0 ), uint2( 0, 1 ), uint2( 1, 0 ), uint2( 1, 0 ), uint2( 0, 1 ), uint2( 1, 1 ) };
+
+struct WaterPatch {
+    float4 mArea; // Local origin XZ, node size, reserved.
+    float4 mMorph;// Morph start and end distance in local units, reserved.
+};
+
+WaterPatch LoadWaterPatch( WaterSurface surface, uint instance ) {
+    return LoadBufferValue<WaterPatch>( surface.mPatches, ( surface.mPatchRange.x + instance ) * sizeof( WaterPatch ) );
+}
+
+// Patch grid point -> rest position. Each vertex blends toward the next coarser grid as the
+// camera distance d crosses the morph band ( CDLOD section 2.3 ):
+//   k = saturate( ( d - start ) / ( end - start ) ),
+//   p' = p - frac( g / 2 ) * 2 * cell * k,
+// which moves odd grid points onto their even neighbours, so a patch meets its coarser
+// neighbour without cracks once k reaches 1 at the range boundary. Points past the plane's
+// edge are clamped onto it.
+float3 GetWaterPatchRest( WaterSurface surface, WaterPatch patch, float2 grid ) {
+    float cell = patch.mArea.z / kWaterPatchQuads;
+    float2 rest = patch.mArea.xy + grid * cell;
+    float3 camera = float3( surface.mGeometryLod.x, surface.mGeometryLod.w, surface.mGeometryLod.y );
+    float distance = length( float3( rest.x - camera.x, camera.y, rest.y - camera.z ) );
+    float morph = saturate( ( distance - patch.mMorph.x ) / max( patch.mMorph.y - patch.mMorph.x, 1e-5 ) );
+
+    rest -= frac( grid * .5 ) * 2 * cell * morph;
+    rest = clamp( rest, float2( 0 ), surface.mBounds.xy );
+    return float3( rest.x, 0, rest.y );
+}
 static const uint kWaterSimulationFft = 2;// WaterSimulationType::eFastFourierTransform.
 
 // Periodic bilinear lookup in the FFT output. Coordinates use the same rest plane
@@ -235,6 +279,10 @@ float WaterInteractionHeight( WaterSurface surface, float2 rest ) {
         return 0;
     }
     float height = WaterCoastLookup( surface.mCoastField, surface, rest, surface.mCoastPatch.xy ).z;
+    // Kelvin wakes ride on the same cells; a plane without sources this frame has none.
+    if ( surface.mWakeRange.y > 0 && surface.mWakeField != 0 ) {
+        height += WaterCoastLookup( surface.mWakeField, surface, rest, surface.mCoastPatch.xy ).x;
+    }
     return height * smoothstep( 1, 16, edge ) / max( length( mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) ) ), .0001 );
 }
 

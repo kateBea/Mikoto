@@ -31,6 +31,9 @@ static const uint kHairResetBit = 1u << 1;
 // Strands hold at most this many points ( asset::kGroomMaximumPoints ).
 static const uint kHairMaximumPoints = 32;
 
+// Body capsules a groom collides with; keep in sync with HairTypes.hh.
+static const uint kHairMaxCapsules = 8;
+
 struct HairGroomRecord {
     float4x4 mTransform;    // groom space to world, relative to the world's origin
     float4 mBoundsMinimum;  // world box of the density grid
@@ -43,7 +46,8 @@ struct HairGroomRecord {
     float4 mStep;           // step ( s ), step / previous step, time ( s )
     float4 mColor;          // single-pass transmittance exp( -4 sigma_a )
     uint4 mLayout;          // first strand, strand count, points per strand, first point
-    uint4 mOptions;         // flags, constraint iterations, first density cell
+    uint4 mOptions;         // flags, constraint iterations, first density cell, capsule count
+    float4 mCapsules[kHairMaxCapsules * 2];// capsule c: end A and radius in [ 2 c ], end B in [ 2 c + 1 ]
 };
 
 struct HairStrandRecord {

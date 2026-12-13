@@ -107,6 +107,9 @@ namespace mikoto::renderer {
         
         bool mHeightBlendEnabled{ true };
         bool mShowElevationColors{};
+        // Bake the blended layers into a virtual texture ( TerrainVirtualTexture ) instead of
+        // evaluating them per pixel.
+        bool mVirtualTexture{};
     };
 
     /** Immutable normalized RGBA layer weights shared by scene copies and undo. */

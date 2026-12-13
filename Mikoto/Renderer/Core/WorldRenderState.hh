@@ -29,6 +29,7 @@
 #include <Renderer/Core/WorldRenderGraph.hh>
 #include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/Particle/ParticleGpu.hh>
+#include <Renderer/Water/WaterWorld.hh>
 
 namespace mikoto::renderer {
 
@@ -71,10 +72,8 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetRayTracing() -> WorldRayTracingData &;
 
-        /** Retrieves lazily created FFT backing shared by every view of this world.
-         * @return Ocean spectra, displacement and gradient storage; no view history.
-         */
-        MKT_NODISCARD auto GetWater() -> WorldWaterData &;
+        /** The ocean FFT simulation shared by every view of this world, created on first use. */
+        MKT_NODISCARD auto GetWater() -> WaterWorld &;
 
         /** The GPU particle simulation, created when the scene first has a GPU emitter. */
         MKT_NODISCARD auto GetParticles() -> ParticleGpuWorld &;
@@ -94,7 +93,7 @@ namespace mikoto::renderer {
         ~WorldRenderState() override;
 
     private:
-        eastl::optional<WorldWaterData> mWater{};
+        eastl::unique_ptr<WaterWorld> mWater{};
         WorldLightData mLights{};
         GeometryWorld mGeometry{};
         WorldRenderGraph mGraph{};

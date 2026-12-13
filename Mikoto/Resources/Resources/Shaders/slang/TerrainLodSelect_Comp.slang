@@ -18,6 +18,8 @@
 //
 // Counters: [ 0, kTerrainMaxLevels ] nodes per step, then one patch count per landscape.
 
+#include "base/Geometry_Types.slang"
+#include "base/GeometryOcclusion_Helpers.slang"
 #include "base/TerrainLod_Helpers.slang"
 
 struct Parameters {
@@ -29,11 +31,60 @@ struct Parameters {
     Pointer mCounters;
     Pointer mPatches;   // uint2 per patch.
     Pointer mCamera;
+    Pointer mHiZFrame;  // The view's Hi-Z record ( GeometryHiZFrame ), or 0 without occlusion.
     uint mStep;
     uint mNodeCapacity;
     float mTargetPixels;
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
+
+MKT_DECLARE_TEXTURE_SRV( Texture2D<float> ) hiZLevels;
+
+// Nodes hidden behind this frame's seed meshes ( the geometry module's Hi-Z, built before the
+// terrain draws ) are dropped with their subtree. The test is GeometryCull_Comp's IsOccluded
+// on the node's world box: the farthest Hi-Z depth over the box's screen rectangle, at the level
+// where that rectangle spans two texels, against the box's nearest depth. Neighbour stitching
+// does not depend on culling ( TerrainLevelAt ), so edges still meet.
+bool TerrainNodeOccluded( float3 lower, float3 upper ) {
+    if ( parameters.mHiZFrame == 0 ) {
+        return false;
+    }
+
+    GeometryHiZFrame hiZ = LoadBufferValue<GeometryHiZFrame>( parameters.mHiZFrame, 0 );
+    if ( hiZ.mEnabled == 0 || hiZ.mLevelCount == 0 ) {
+        return false;
+    }
+
+    OcclusionFrame frame;
+    frame.mViewProjection = hiZ.mViewProjection;
+    frame.mDimensions = hiZ.mDimensions;
+    frame.mLevelCount = hiZ.mLevelCount;
+    frame.mEnabled = hiZ.mEnabled;
+
+    OcclusionBounds bounds;
+    bounds.mCenter = float4( 0.5 * ( lower + upper ), 0.0 );
+    bounds.mExtent = float4( 0.5 * ( upper - lower ), 1.0 );
+
+    uint2 minimumPixel;
+    uint2 maximumPixel;
+    float nearestDepth;
+    if ( !GetOcclusionRectangle( bounds, frame, minimumPixel, maximumPixel, nearestDepth ) ) {
+        return false;
+    }
+
+    uint2 extent = maximumPixel - minimumPixel + 1;
+    uint level = min( uint( ceil( log2( float( max( extent.x, extent.y ) ) ) ) ), hiZ.mLevelCount - 1 );
+    uint2 first = minimumPixel >> level;
+    uint2 last = maximumPixel >> level;
+    uint texture = hiZ.mLevels[level];
+
+    float depth = hiZLevels[NonUniformResourceIndex( texture )].Load( int3( first, 0 ) );
+    depth = max( depth, hiZLevels[NonUniformResourceIndex( texture )].Load( int3( uint2( last.x, first.y ), 0 ) ) );
+    depth = max( depth, hiZLevels[NonUniformResourceIndex( texture )].Load( int3( uint2( first.x, last.y ), 0 ) ) );
+    depth = max( depth, hiZLevels[NonUniformResourceIndex( texture )].Load( int3( last, 0 ) ) );
+
+    return nearestDepth > depth + kHiZDepthBias;
+}
 
 [shader( "compute" )]
 [numthreads( kTerrainLodGroupSize, 1, 1 )]
@@ -54,7 +105,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float3 upper;
     TerrainNodeBox( parameters.mVertices, parameters.mBounds, record, level, node, lower, upper );
 
-    if ( !TerrainBoxVisible( lower, upper, camera ) ) {
+    if ( !TerrainBoxVisible( lower, upper, camera ) || TerrainNodeOccluded( lower, upper ) ) {
         return;
     }
 
@@ -96,6 +147,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         if ( TerrainLevelAt( parameters.mVertices, parameters.mBounds, record, uint2( leaf ), camera, parameters.mTargetPixels ) > level ) {
             edges |= 1u << side;
         }
+    }
+
+    if ( level + 1 == record.mLevels ) {
+        edges |= kTerrainPatchTopLevel;
     }
 
     uint slot = InterlockedAddBufferUint( parameters.mCounters, ( kTerrainMaxLevels + 1 + terrain ) * sizeof( uint ), 1u );

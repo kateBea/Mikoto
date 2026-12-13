@@ -142,7 +142,7 @@ ParticleOutput main( FSInput input ) {
     }
 
     float weight = TransparencyWeight( frame, input.mPosition.xy, depth, color.a );
-    TransparencyAccumulation accumulation = TransparencyAccumulate( output.mColor.rgb, weight, extinction );
+    TransparencyAccumulation accumulation = TransparencyAccumulate( output.mColor.rgb, weight, extinction, color.a );
     output.mColor = accumulation.mColor;
     output.mEmission = float4( output.mEmission.rgb * weight, 0.0 );
     output.mExtinction = accumulation.mExtinction;

@@ -28,7 +28,7 @@
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 namespace mikoto::renderer {
@@ -534,7 +534,7 @@ namespace mikoto::renderer {
 
         {
             const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+            const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
             auto task{ FGTask::Transfer( "Pass_Clouds_Upload" ) };
 
@@ -555,7 +555,7 @@ namespace mikoto::renderer {
                 mFrame.mLocalLights = ctx.GetAddress( clouds.mLocalLights );
                 mFrame.mMeshShadows = ctx.GetAddress( clouds.mMeshShadows );
                 mFrame.mBolts = ctx.GetAddress( clouds.mBolts );
-                const auto &terrain{ b.Get<TerrainGenerationInfo>() };
+                const auto &terrain{ b.Get<TerrainModuleInfo>() };
                 mFrame.mTerrainVertices = ctx.GetAddress( terrain.mVertices );
                 mFrame.mTerrainRecords = ctx.GetAddress( terrain.mSamplingRecords );
                 mFrame.mTerrainBounds = ctx.GetAddress( terrain.mHeightBounds );
@@ -821,7 +821,7 @@ namespace mikoto::renderer {
             const auto name{ string::Format( "Pass_Clouds_Lighting_{}", index ) };
             {
                 const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-                const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+                const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
                 auto task{ FGTask::Compute( name ) };
 

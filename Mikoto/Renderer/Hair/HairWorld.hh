@@ -109,6 +109,8 @@ namespace mikoto::renderer {
             core::u32 mGuideCount{};
             core::u32 mFirstFrame{};       // its skinned root frames, if any
             core::u32 mFrameCount{};
+            core::u32 mFirstCapsule{};     // its body capsules, if skinned
+            core::u32 mCapsuleCount{};
             core::f32 mRootRadius{};       // groom space, the widest root
             core::f32 mWorldRootRadius{};  // the same in world units
             core::f32 mReach{};            // groom space, the farthest point from its root
@@ -155,6 +157,17 @@ namespace mikoto::renderer {
         /** Binds the roots of frames [ firstFrame, end ) to the mesh's nearest skinned vertices. */
         auto BindRoots( core::u32 firstFrame, const asset::MeshNode &mesh ) -> void;
 
+        // A body capsule in the mesh's rest space, carried by one skinning joint.
+        struct Capsule {
+            core::u32 mJoint{};// palette index
+            core::float3 mA{};
+            core::float3 mB{};
+            core::f32 mRadius{};
+        };
+
+        /** Fits a capsule to the skin each joint carries and keeps those the groom can reach. */
+        auto BuildCapsules( Groom &groom, const asset::MeshNode &mesh ) -> void;
+
         const scene::World *mWorld{};
         eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kHairStorageCount> mStorages{};
 
@@ -166,6 +179,7 @@ namespace mikoto::renderer {
         eastl::vector<core::u32> mGuides{};
         eastl::vector<RootBinding> mBindings{};      // per skinned frame
         eastl::vector<core::float3> mBindingRoots{}; // per skinned frame: its guide's root, groom space
+        eastl::vector<Capsule> mCapsules{};          // per skinned groom: its body capsules
         eastl::vector<core::float3> mPreviousTranslations{};
         eastl::vector<core::float4x4> mPreviousTransforms{};
         eastl::vector<core::u32> mSettleFrames{};// per groom: frames left until its strands come to rest

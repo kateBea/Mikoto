@@ -415,6 +415,14 @@ namespace mikoto::editor {
             if ( BeginRendererRows( "RendererStatistics" ) ) {
                 RendererControlRow( MKT_LOC( "renderer_statistics_overlay" ).c_str() );
                 imgui::CheckBox( "##renderer_statistics_overlay", mEditorState->mShowRendererInfo );
+
+                // Combo items follow InfoOverlayCorner.
+                RendererControlRow( MKT_LOC( "renderer_statistics_corner" ).c_str() );
+                auto corner{ core::as<int>( mEditorState->mRendererInfoCorner ) };
+                if ( ImGui::Combo( "##renderer_statistics_corner", &corner, MKT_LOC( "renderer_statistics_corners" ).c_str() ) ) {
+                    mEditorState->mRendererInfoCorner = core::as<renderer::InfoOverlayCorner>( corner );
+                }
+
                 ImGui::EndTable();
             }
 

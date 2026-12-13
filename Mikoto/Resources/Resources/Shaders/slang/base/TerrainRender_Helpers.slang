@@ -26,14 +26,14 @@ struct TerrainElevationColors {
     float4 mHigh;
 };
 
-// Matches the CPU flag bits in TerrainGenerationModule.cc.
+// Matches the CPU flag bits in TerrainModule.cc.
 enum class TerrainDebugFlag : uint {
     eNone = 0,
     eGridLines = 1u << 0,
     eVertices = 1u << 1
 };
 
-// Matches TerrainParameters in TerrainGenerationModule.cc.
+// Matches TerrainParameters in TerrainModule.cc.
 // Sharing this layout keeps the vertex and fragment stages in agreement.
 struct TerrainParameters {
     float4x4 mWorld;

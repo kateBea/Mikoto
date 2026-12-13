@@ -27,7 +27,7 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 
 namespace mikoto::renderer {
 
@@ -396,7 +396,7 @@ namespace mikoto::renderer {
             const auto output{ graph.GetData<CloudsModuleInfo>().mVolumes[i].mLocalLighting };
             {
                 const auto &info{ graph.GetData<CloudsModuleInfo>() };
-                const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+                const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
                 auto task{ FGTask::Compute( string::Format( "Pass_Clouds_LocalLighting_{}", i ) ) };
 

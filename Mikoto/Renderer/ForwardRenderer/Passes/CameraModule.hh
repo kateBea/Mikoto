@@ -57,6 +57,7 @@ namespace mikoto::renderer {
         core::u64 mHairGrooms{};
         core::u64 mHairDensity{};
         core::u32 mHairGroomCount{};
+        core::u64 mHairShadow{};// HairOpacityRecord ( HairModule ), or 0.
 
         // Order-independent transparency's frame record ( TransparencyModule ); 0 without.
         core::u64 mTransparency{};

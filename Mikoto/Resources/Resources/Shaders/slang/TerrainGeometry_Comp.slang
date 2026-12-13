@@ -18,7 +18,7 @@
 
 #include "base/Memory_Helpers.slang"
 
-// Matches TerrainBuildDescription in TerrainGenerationModule.cc (64 bytes).
+// Matches TerrainBuildDescription in TerrainModule.cc (64 bytes).
 // Matches the CPU terrain geometry dispatch divisor.
 static const uint kTerrainGeometryGroupSize = 128;
 

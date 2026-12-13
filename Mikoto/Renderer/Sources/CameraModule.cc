@@ -117,6 +117,10 @@ namespace mikoto::renderer {
                 mCameraData.mHairGrooms = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eGrooms ) ) : 0;
                 mCameraData.mHairDensity = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eDensity ) ) : 0;
 
+                // Hair's opacity shadow maps, when this view renders them ( HairModule::RegisterHairShadows ).
+                const auto *opacity{ b.TryGet<HairOpacityInfo>() };
+                mCameraData.mHairShadow = mCameraData.mHairGroomCount > 0 && opacity ? ctx.GetAddress( opacity->mRecord ) : 0;
+
                 const auto *transparency{ b.TryGet<TransparencyModuleInfo>() };
                 mCameraData.mTransparency = transparency ? ctx.GetAddress( transparency->mFrame ) : 0;
                 mCameraData.mAtmosphere = 0;

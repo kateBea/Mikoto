@@ -16,6 +16,7 @@
 #include <limits>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/hash_map.h>
 
 #include <glm/gtc/matrix_inverse.hpp>
 
@@ -309,6 +310,133 @@ namespace mikoto::renderer {
         }
     }
 
+    // Capsules from the skin ( the user's choice over a signed distance field: they follow the
+    // animation for free ). Each joint's capsule is fitted to the vertices it moves most: their
+    // mean, their principal axis by power iteration on the covariance, the axis extent, and a
+    // radius at a high percentile of their distance to the axis, so stray vertices do not inflate
+    // it. Only capsules within the groom's reach of its roots are kept, nearest first.
+    auto HairWorld::BuildCapsules( Groom &groom, const asset::MeshNode &mesh ) -> void {
+        static constexpr u32 kMinimumVertices{ 16 };
+        static constexpr u32 kPowerIterations{ 16 };
+        static constexpr f32 kRadiusPercentile{ .75f };
+
+        groom.mFirstCapsule = as<u32>( mCapsules.size() );
+        groom.mCapsuleCount = 0;
+
+        if ( groom.mFrameCount == 0 ) {
+            return;
+        }
+
+        const auto &skin{ mesh.GetSkinningVertices() };
+
+        // Vertices by their strongest joint.
+        eastl::hash_map<u32, eastl::vector<float3>> clusters{};
+
+        for ( const auto &vertex: skin ) {
+            u32 joint{ vertex.mJoints0.x };
+            f32 strongest{ vertex.mWeights0.x };
+
+            for ( u32 index{}; index < kSkinInfluences; ++index ) {
+                if ( vertex.mWeights0[index] > strongest ) {
+                    strongest = vertex.mWeights0[index];
+                    joint = vertex.mJoints0[index];
+                }
+
+                if ( vertex.mWeights1[index] > strongest ) {
+                    strongest = vertex.mWeights1[index];
+                    joint = vertex.mJoints1[index];
+                }
+            }
+
+            clusters[joint].push_back( vertex.mPosition );
+        }
+
+        // The roots' box in rest space: capsules farther than the reach cannot be touched.
+        float3 lower{ std::numeric_limits<f32>::max() };
+        float3 upper{ std::numeric_limits<f32>::lowest() };
+
+        for ( u32 frame{ groom.mFirstFrame }; frame < groom.mFirstFrame + groom.mFrameCount; ++frame ) {
+            lower = glm::min( lower, mBindingRoots[frame] );
+            upper = glm::max( upper, mBindingRoots[frame] );
+        }
+
+        const float3 centre{ 0.5f * ( lower + upper ) };
+        eastl::vector<eastl::pair<f32, Capsule>> candidates{};
+
+        for ( auto &[joint, points]: clusters ) {
+            if ( points.size() < kMinimumVertices ) {
+                continue;
+            }
+
+            float3 mean{};
+
+            for ( const auto &point: points ) {
+                mean += point;
+            }
+
+            mean /= as<f32>( points.size() );
+
+            float3x3 covariance{ 0.0f };
+
+            for ( const auto &point: points ) {
+                const auto offset{ point - mean };
+                covariance += glm::outerProduct( offset, offset );
+            }
+
+            float3 axis{ 0.0f, 1.0f, 0.0f };
+
+            for ( u32 iteration{}; iteration < kPowerIterations; ++iteration ) {
+                const auto next{ covariance * axis };
+                axis = glm::dot( next, next ) > 1e-20f ? glm::normalize( next ) : axis;
+            }
+
+            f32 first{ std::numeric_limits<f32>::max() };
+            f32 last{ std::numeric_limits<f32>::lowest() };
+            eastl::vector<f32> distances{};
+            distances.reserve( points.size() );
+
+            for ( const auto &point: points ) {
+                const auto along{ glm::dot( point - mean, axis ) };
+                first = glm::min( first, along );
+                last = glm::max( last, along );
+                distances.push_back( glm::length( point - mean - axis * along ) );
+            }
+
+            const auto rank{ distances.begin() + as<usize>( kRadiusPercentile * as<f32>( distances.size() - 1 ) ) };
+            eastl::nth_element( distances.begin(), rank, distances.end() );
+            const auto radius{ *rank };
+
+            // The segment stops a radius short of the cluster's ends, so the caps cover them.
+            const auto shrink{ glm::min( radius, 0.5f * ( last - first ) ) };
+            const Capsule capsule{
+                .mJoint = joint,
+                .mA = mean + axis * ( first + shrink ),
+                .mB = mean + axis * ( last - shrink ),
+                .mRadius = radius,
+            };
+
+            // Distance from the capsule to the roots' box, against the reach.
+            const auto axisSegment{ capsule.mB - capsule.mA };
+            const auto t{ glm::clamp( glm::dot( centre - capsule.mA, axisSegment ) / glm::max( glm::dot( axisSegment, axisSegment ), 1e-12f ), 0.0f, 1.0f ) };
+            const auto nearest{ capsule.mA + t * axisSegment };
+            const auto gap{ glm::length( glm::max( glm::abs( nearest - centre ) - 0.5f * ( upper - lower ), float3{ 0.0f } ) ) - radius };
+
+            if ( gap <= groom.mReach ) {
+                candidates.emplace_back( gap, capsule );
+            }
+        }
+
+        eastl::sort( candidates.begin(), candidates.end(), []( const auto &a, const auto &b ) {
+            return a.first < b.first;
+        } );
+
+        for ( u32 index{}; index < candidates.size() && index < kHairMaxCapsules; ++index ) {
+            mCapsules.push_back( candidates[index].second );
+        }
+
+        groom.mCapsuleCount = as<u32>( mCapsules.size() ) - groom.mFirstCapsule;
+    }
+
     auto HairWorld::BuildLayout( const eastl::vector<Layout> &layout, eastl::span<const asset::MeshNode *const> meshes ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -319,6 +447,7 @@ namespace mikoto::renderer {
         mGuides.clear();
         mBindings.clear();
         mBindingRoots.clear();
+        mCapsules.clear();
         mPreviousTranslations.assign( layout.size(), float3{ std::numeric_limits<f32>::quiet_NaN() } );
         mPreviousTransforms.assign( layout.size(), float4x4{ 0.0f } );
         mSettleFrames.assign( layout.size(), kHairSettleFrames );
@@ -371,6 +500,7 @@ namespace mikoto::renderer {
 
             if ( layout[index].mSkinned && meshes[index] ) {
                 BindRoots( groom.mFirstFrame, *meshes[index] );
+                BuildCapsules( groom, *meshes[index] );
             }
 
             for ( u32 strand{}; strand < strands; ++strand ) {
@@ -585,6 +715,23 @@ namespace mikoto::renderer {
             groom.mMoving = mSettleFrames[index] > 0;
             mPreviousTransforms[index] = world;
 
+            // Body capsules follow their joints: rest ends through the joint's skinning matrix.
+            u32 capsules{};
+            eastl::array<float4, kHairMaxCapsules * 2> capsuleEnds{};
+
+            for ( u32 capsule{ groom.mFirstCapsule }; posed && capsule < groom.mFirstCapsule + groom.mCapsuleCount; ++capsule ) {
+                const auto &body{ mCapsules[capsule] };
+
+                if ( body.mJoint >= palette.size() ) {
+                    continue;
+                }
+
+                const auto skinning{ world * palette[body.mJoint] };
+                capsuleEnds[2 * capsules] = float4{ float3{ skinning * float4{ body.mA, 1.0f } }, body.mRadius * scale };
+                capsuleEnds[2 * capsules + 1] = float4{ float3{ skinning * float4{ body.mB, 1.0f } }, 0.0f };
+                ++capsules;
+            }
+
             mRecords.push_back( HairGroomRecord{
                 .mTransform = world,
                 .mBoundsMinimum = { groom.mMinimum, 0.0f },
@@ -598,8 +745,10 @@ namespace mikoto::renderer {
                 .mStep = { step, ratio, as<f32>( time.mSimulationTime ), 0.0f },
                 .mColor = { groom.mColor, 0.0f },
                 .mLayout = { groom.mFirstStrand, groom.mStrandCount, groom.mPointsPerStrand, groom.mFirstPoint },
-                .mOptions = { flags, eastl::max( simulation.mIterations, 1u ), index * kHairDensityCells, 0u },
+                .mOptions = { flags, eastl::max( simulation.mIterations, 1u ), index * kHairDensityCells, capsules },
             } );
+
+            eastl::copy( capsuleEnds.begin(), capsuleEnds.end(), mRecords.back().mCapsules );
         }
 
         mReset = false;

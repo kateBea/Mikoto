@@ -28,6 +28,7 @@
 #include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/Text/Font.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Gui/Canvas.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
@@ -37,6 +38,7 @@
 namespace mikoto::renderer {
 
     inline constexpr core::u32 kMaxGlyphs{ 65536 };
+    inline constexpr core::u32 kMaxTextBackgrounds{ 256 };
 
     struct alignas( 16 ) TextDrawParameters {
         core::float4x4 mProjection{};
@@ -77,6 +79,10 @@ namespace mikoto::renderer {
         FGPipelineHandle mSlugScreenPipeline{};
 
         FGBufferHandle mMsdfTextRenderData{};
+
+        // Cards behind screen text ( TextComponent::GetBackground ), drawn with the canvas shaders.
+        FGPipelineHandle mBackgroundPipeline{};
+        FGBufferHandle mBackgrounds{};
     };
 
     class TextRenderModule final {
@@ -123,6 +129,7 @@ namespace mikoto::renderer {
         eastl::vector<TextDrawParameters> mTextInfo{};
 
         eastl::vector<DrawBatch> mBatches{};
+        eastl::vector<CanvasQuad> mBackgrounds{};
 
         MaterialGraphPayload mGraphPayload{};
         text::TextLayout mLayout{};

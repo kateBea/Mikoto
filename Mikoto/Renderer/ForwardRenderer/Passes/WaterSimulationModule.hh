@@ -26,6 +26,7 @@
 #include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 #include <Renderer/ForwardRenderer/WaterSpectrum.hh>
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Water/WaterWorld.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
@@ -38,35 +39,6 @@ namespace mikoto::renderer {
 
     class WorldRenderState;
 
-    struct WaterFftPatch {
-        entt::entity mEntity{ entt::null };
-        scene::WaterSimulationComponent::FftSettings mSettings{};
-        WaterSpectrumBand mBand{};
-        core::f64 mTime{};
-
-        auto operator==( const WaterFftPatch & ) const -> bool = default;
-    };
-
-    /** World-owned FFT allocations. View-dependent coast/history stay in the module. */
-    struct WorldWaterData {
-        explicit WorldWaterData();
-        /** Tests water identity/settings/time against the last submitted FFT snapshot.
-         * @param patches Ordered water/cascade inputs prepared by a world view.
-         * @return True when a nonempty snapshot needs GPU evaluation.
-         */
-        MKT_NODISCARD auto IsFftUpdateRequired( const eastl::vector<WaterFftPatch> &patches ) const -> bool;
-
-        eastl::shared_ptr<FGSharedBufferStorage> mInitial{};
-        eastl::shared_ptr<FGSharedBufferStorage> mSpectrum{};
-        eastl::shared_ptr<FGSharedBufferStorage> mRows{};
-        eastl::shared_ptr<FGSharedBufferStorage> mDisplacement{};
-        eastl::shared_ptr<FGSharedBufferStorage> mPrevious{};
-        eastl::shared_ptr<FGSharedBufferStorage> mGradients{};
-        eastl::vector<WaterFftPatch> mCompletedPatches{};
-        eastl::vector<WaterFftPatch> mUploadedSpectra{};
-        bool mHasCompletedFft{};
-    };
-
     struct WaterSimulationModuleInfo {
         FGBufferHandle mVertices{};
         FGBufferHandle mIndices{};
@@ -76,13 +48,11 @@ namespace mikoto::renderer {
         FGBufferHandle mCoastHistory{};
         FGBufferHandle mCoastScratch{};
         FGBufferHandle mInteractors{};
-        FGBufferHandle mFftInitialSpectrum{};
-        FGBufferHandle mFftSpectrum{};
-        FGBufferHandle mFftRows{};
-        FGBufferHandle mFftDisplacement{};
-        FGBufferHandle mFftPrevious{};
+        FGBufferHandle mPatches{};// Quadtree nodes of every plane drawn this frame.
+        FGBufferHandle mWake{};       // Wake height per coast cell ( WaterWake_Comp ).
+        FGBufferHandle mWakeSources{};// Wake point sources of every plane, in water-local space.
+        FGBufferHandle mFftDisplacement{};// Imported from WaterWorld.
         FGBufferHandle mFftGradients{};
-        FGPipelineHandle mFftTransformPipeline{};
         FGTextureHandle mSceneColor{};
         FGTextureHandle mSceneDepth{};
         FGSamplerHandle mSampler{};
@@ -104,8 +74,8 @@ namespace mikoto::renderer {
         auto RegisterRender( FrameGraph &graph, bool hdr ) -> void;
         /** Keeps this frame's coast field for the next one; after every reader of the history. */
         auto RegisterCoastHistory( FrameGraph &graph ) -> void;
-        /** Sizes shared FFT storage without recording GPU commands. */
-        auto PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
+        /** Adds the ocean FFT to the world's graph once the world has FFT water. */
+        auto PrepareWorldGraph() -> void;
         /** Publishes results only after the view graph was successfully submitted. */
         auto CommitSimulation() -> void;
 
@@ -122,20 +92,9 @@ namespace mikoto::renderer {
         auto RegisterUnderwaterPass( FrameGraph &graph ) -> void;
         auto RegisterCoastPass( FrameGraph &graph ) -> void;
         MKT_NODISCARD auto IsCameraUnderwater() const -> bool;
-
-        auto RegisterFftSpectrumPass( FrameGraph &graph ) -> void;
-        auto RegisterFftRowsPass( FrameGraph &graph ) -> void;
-        auto RegisterFftColumnsPass( FrameGraph &graph ) -> void;
-        auto RegisterFftTransformPass( FrameGraph &graph, core::cstr name, FGPipelineHandle pipeline,
-            FGBufferHandle input, FGBufferHandle output, bool columns ) -> void;
-        auto RegisterFftGradientsPass( FrameGraph &graph ) -> void;
-        auto RegisterFftMipPasses( FrameGraph &graph ) -> void;
-        MKT_NODISCARD auto GetFftInverseDelta( core::usize index ) const -> core::f32;
-        auto PrepareFftInputs( TransferContext &ctx, const WaterSimulationModuleInfo &info ) -> void;
-
-        /** The FFT settings to simulate: the authored ones, with wind from the world when asked. */
-        MKT_NODISCARD auto ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent &simulation ) const
-            -> scene::WaterSimulationComponent::FftSettings;
+        auto RegisterWakePass( FrameGraph &graph ) -> void;
+        /** Drops wake sources along moving interactors' paths and retires old ones. */
+        auto EmitWakeSources( core::f64 time ) -> void;
 
     public:
         // One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces.
@@ -145,6 +104,8 @@ namespace mikoto::renderer {
             core::u32 mFirstVertex{};
             core::u32 mFirstIndex{};
             core::u32 mIndexCount{};
+            core::u32 mPatchCount{};// Quadtree nodes this frame; zero draws the authored grid.
+            core::u32 mWakeCount{}; // Wake sources over this plane this frame.
             core::float2 mDimensions{};
             core::float2 mResolution{};
             core::float2 mCoastOrigin{};
@@ -165,23 +126,28 @@ namespace mikoto::renderer {
     private:
         BufferUploadBatch mUploads{};
         eastl::vector<Plane> mPlanes{};
-        eastl::vector<WaterFftPatch> mFftPatches{};
         core::Ref<WorldRenderState> mWorldState{};
-        WorldWaterData *mShared{};
+        WaterWorld *mWater{};
         struct InteractorHistory {
             core::float3 mPosition{};
             core::float3 mVelocity{};
             core::f64 mTime{};
         };
         eastl::unordered_map<entt::entity, InteractorHistory> mInteractorHistory{};
+        struct WakeSource {
+            core::float3 mPosition{};// World position where the interactor passed.
+            core::f64 mBirth{};      // Preview time of the drop.
+            core::f32 mRadius{};     // Interactor radius, metres.
+            core::f32 mStrength{};   // Displaced volume, cubic metres.
+        };
+        eastl::vector<WakeSource> mWakeSources{};
+        // Where each moving interactor last dropped a source.
+        eastl::unordered_map<entt::entity, core::float3> mWakeEmitters{};
         struct TextureBindings {
             FGTextureHandle mFoam{};
             FGTextureHandle mNormal{};
         };
         eastl::unordered_map<entt::entity, TextureBindings> mArtBindings{};
-        bool mFftHistoryValid{};
-        bool mSimulateFft{};
-        bool mFftRecorded{};
 
         const scene::World *mScene{ nullptr };
         const scene::Camera *mCamera{ nullptr };

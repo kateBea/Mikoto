@@ -36,7 +36,7 @@ static const uint kResetHistoryBit = 1u << 0;
 static const float4 kNeutralColor = float4( 1.0 );
 
 struct SurfaceParameters {
-    uint64_t mSource;  // terrain: TerrainGenerationInfo::mVertices
+    uint64_t mSource;  // terrain: TerrainModuleInfo::mVertices
     uint64_t mDeformed;
     uint mRegion;      // first float4 of the region
     uint mFirstVertex; // first grid point of this surface in mSource

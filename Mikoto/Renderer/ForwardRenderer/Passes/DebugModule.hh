@@ -15,6 +15,8 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_DEBUG_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_DEBUG_MODULE_HH
 
+#include <EASTL/array.h>
+#include <EASTL/string.h>
 #include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
@@ -28,6 +30,7 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Gui/Canvas.hh>
+#include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
 
 namespace mikoto::scene {
     class World;
@@ -98,6 +101,38 @@ namespace mikoto::renderer {
         FGPipelineHandle mMeshPipeline{};
     };
 
+    /** Corner of the render target the info overlay is pinned to. */
+    enum class InfoOverlayCorner : core::u8 {
+        eTopLeft,
+        eTopRight,
+        eBottomLeft,
+        eBottomRight,
+    };
+
+    /** How one info overlay row is drawn: its font, size and colour. */
+    enum class InfoOverlayRowStyle : core::u8 {
+        eTitle,
+        eSubtitle,
+        eHeading,
+        eRow,    // Label left, value right.
+        eNote,
+        eRule,   // A separator line.
+    };
+
+    /** An optional highlight for a row's value: drawn bold, in its own colour. */
+    enum class InfoOverlayAccent : core::u8 {
+        eNone,
+        eCpuBound,   // Blue.
+        eGpuBound,   // Green.
+    };
+
+    struct InfoOverlayRow {
+        InfoOverlayRowStyle mStyle{};
+        eastl::string mLabel{};
+        eastl::string mValue{};
+        InfoOverlayAccent mAccent{ InfoOverlayAccent::eNone };
+    };
+
     class DebugModule {
     public:
         explicit DebugModule( renderer::rhi::RenderResolution resolution );
@@ -120,9 +155,17 @@ namespace mikoto::renderer {
         auto RegisterSimpleComputePass( FrameGraph& graph ) -> void;
 
         auto SetInfoOverlayEnabled( bool enabled ) -> void;
+        auto SetInfoOverlayCorner( InfoOverlayCorner corner ) -> void;
+
+        /** Width over height of the viewport the image is shown in, which may differ from the
+         * render target's: the overlay lays out in that shape so it is not stretched. */
+        auto SetDisplayAspect( core::f32 aspect ) -> void;
         auto RegisterInfoOverlayPass( FrameGraph& graph ) -> void;
 
-        /** The info overlay's text for @p graph's last frame, also shown in the editor's Renderer panel. */
+        /** The info overlay's rows for @p graph's last frame. */
+        MKT_NODISCARD auto BuildInfoOverlay( FrameGraph& graph ) const -> eastl::vector<InfoOverlayRow>;
+
+        /** The same rows as plain text, shown in the editor's Renderer panel. */
         MKT_NODISCARD auto FormatInfoOverlay( FrameGraph& graph ) const -> eastl::string;
 
     private:
@@ -140,16 +183,33 @@ namespace mikoto::renderer {
 
     private:
         static constexpr core::usize kMaxInfoOverlayQuads{ 4096 };
-        static constexpr core::cstr kInfoOverlayFont{ "Resources/Fonts/Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro/Fira_Sans/FiraSans-Light.ttf" };
+
+        enum class InfoOverlayFont : core::u8 {
+            eBody,
+            eHeading,
+            eCount,
+        };
+
+        // Indexed by InfoOverlayFont.
+        static constexpr core::cstr kInfoOverlayFonts[]{
+            "Resources/Fonts/Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro/JetBrains_Mono/static/JetBrainsMono-Light.ttf",
+            "Resources/Fonts/Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro/JetBrains_Mono/static/JetBrainsMono-SemiBold.ttf",
+        };
 
         bool mOverdrawDebugViewEnabled{};
         bool mMeshletDebugViewEnabled{};
         bool mUseMeshShaderDebugView{};
 
         bool mInfoOverlayEnabled{};
-        FontHandle mInfoFont{};
+        InfoOverlayCorner mInfoOverlayCorner{ InfoOverlayCorner::eBottomRight };
+        core::f32 mDisplayAspect{};// Zero: the render target's own.
+        eastl::array<FontHandle, eastl::size( kInfoOverlayFonts )> mInfoFonts{};
         FGBufferHandle mInfoBuffer{};
-        eastl::vector<CanvasQuad> mInfoQuads{};
+        eastl::vector<CanvasQuad> mInfoQuads{};// Panel, rules and glyphs Slug cannot draw.
+        FGBufferHandle mInfoGlyphBuffer{};
+        eastl::array<FGTextureHandle, 2> mInfoBlur{};// The frosted backdrop and its ping-pong target.
+        static constexpr core::u32 kInfoBlurDownsample{ 4 };// InfoOverlayBlur_Comp's kBlurDownsample.
+        eastl::vector<TextDrawParameters> mInfoGlyphs{};// Slug outline glyphs ( SlugHornText shaders ).
 
         static constexpr core::usize kMaxArmatureBones{ 32'768 };
         

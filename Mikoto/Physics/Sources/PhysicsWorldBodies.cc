@@ -716,8 +716,10 @@ namespace mikoto::physics {
                 normal = glm::normalize( core::float3{ world[1] } );
 
                 if ( surface->HasComponent<scene::WaterSimulationComponent>() ) {
+                    // FFT water uses the renderer's latest read-back displacement, when there is one.
+                    const auto fft{ mScene->GetWaterSurfaces().Find( surface->Get() ) };
                     const auto sample{ scene::SampleWaterSurface( surface->GetComponent<scene::WaterSimulationComponent>(), world,
-                        boundsCenter ) };
+                        boundsCenter, fft.get() ) };
 
                     if ( sample ) {
                         point = sample->mPoint;

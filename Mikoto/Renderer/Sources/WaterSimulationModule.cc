@@ -16,6 +16,7 @@
 #include <cmath>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/numeric_limits.h>
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
@@ -38,10 +39,11 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/WaterSpectrum.hh>
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Water/WaterWorld.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
@@ -54,12 +56,9 @@ namespace mikoto::renderer {
 
     using namespace mikoto::core;
 
-    static constexpr u32 kFftResolution{ kWaterSpectrumResolution };// Keep in sync with WaterFFT_Helpers.slang.
-    static constexpr u32 kFftTileSize{ 8 };
-    static constexpr u32 kFftSampleCount{ kFftResolution * kFftResolution };
-    static constexpr u32 kFftGradientComponents{ 3 };
-    static constexpr u32 kFftGradientMipCount{ std::bit_width( kFftResolution ) };
-    static constexpr u32 kFftGradientSampleCount{ ( kFftSampleCount * 4 - 1 ) / 3 };
+    // The name of the ocean FFT's work in the world graph.
+    static constexpr cstr kWaterWorldWork{ "Water" };
+
     static constexpr f32 kWaterGravity{ 9.81f };
     // Keep the appearance flags in sync with WaterScreenSpace_Helpers.slang.
     static constexpr u32 kWaterScreenReflections{ 128u };
@@ -70,7 +69,35 @@ namespace mikoto::renderer {
     static constexpr f32 kWaterCoastMaximumStep{ .04f };
     static constexpr u32 kWaterMaximumInteractors{ 32 };
     static constexpr u32 kWaterDistantReflectionFilter{ 1024u };
-    static constexpr f64 kFftLoopSeconds{ 600.0 };// Frequencies are snapped to this period.
+    static constexpr u32 kWaterQuadtreeGeometry{ 2048u };
+
+    // Quadtree water ( CDLOD, Strugar 2009, "Continuous Distance-Dependent Level of Detail for
+    // Rendering Heightmaps" ): every drawn node is one instance of a patch of kWaterPatchQuads^2
+    // quads. Keep in sync with base/Water_Helpers.slang.
+    static constexpr u32 kWaterPatchQuads{ 16 };
+    static constexpr u32 kWaterPatchVertexCount{ kWaterPatchQuads * kWaterPatchQuads * 6 };
+    static constexpr u32 kWaterMaxPatchesPerPlane{ 4096 };
+    static constexpr u32 kWaterMaxPatchLevels{ 16 };
+    // A level's range must exceed its node's diagonal by a margin, so neighbouring nodes differ
+    // by one level at most and the morph closes every seam.
+    static constexpr f32 kWaterMinimumRangeToNodeSize{ 2.5f };
+    // Vertices start morphing toward the coarser grid at this fraction of their level's range.
+    static constexpr f32 kWaterMorphStartRatio{ .7f };
+
+    // Wakes: moving interactors drop Cauchy-Poisson point sources along their path
+    // ( WaterWake_Comp ). Keep the record in sync with base/Water_Helpers.slang.
+    static constexpr u32 kWaterMaxWakeSources{ 1024 };
+    static constexpr f64 kWaterWakeLifetime{ 12.0 };       // Seconds a source keeps radiating.
+    static constexpr f32 kWaterWakeMinimumSpeed{ .5f };    // m/s; slower motion leaves no wake.
+    // Sources sit an eighth of the Kelvin wavelength 2 pi U^2 / g apart, so the sum over the
+    // path stays smooth at every speed, within these bounds in metres.
+    static constexpr f32 kWaterWakeSpacingRatio{ .125f };
+    static constexpr f32 kWaterWakeMinimumSpacing{ .25f };
+    static constexpr f32 kWaterWakeMaximumSpacing{ 4.0f };
+    // Fraction of the swept volume pi R^2 ds that becomes the source's initial displacement.
+    static constexpr f32 kWaterWakeVolumeScale{ .05f };
+    // Sources farther than this from a plane's rest surface ( beyond their radius ) skip it.
+    static constexpr f32 kWaterWakeSurfaceMargin{ 1.0f };
 
     // Keep these records in sync with base/Water_Helpers.slang. Using float4
     // groups avoids float3 array-stride differences between shader backends.
@@ -110,39 +137,113 @@ namespace mikoto::renderer {
         core::uint4 mArtTextures{ 0xffffffffu };
         core::float4 mArtSettings{};// Foam tiling/contrast, detail-normal tiling/strength.
         core::float4 mArtScroll{};// Scroll XY, foam-mask strength, reserved.
+        SPointer mPatches{};
+        core::uint2 mPatchRange{};// First patch, patch count ( quadtree geometry ).
+        SPointer mWakeField{};
+        SPointer mWakeSources{};
+        core::uint2 mWakeRange{};// First wake source, source count.
     };
+
+    struct WaterWakeGPU {
+        core::float4 mPositionAge{};// Water-local XZ, age in seconds, source radius in metres.
+        core::float4 mStrength{};   // Displaced volume in cubic metres, reserved.
+    };
+
+    struct WaterPatchGPU {
+        core::float4 mArea{}; // Local origin XZ, node size, reserved.
+        core::float4 mMorph{};// Morph start and end distance ( local units ), reserved.
+    };
+
+    // CDLOD selection in the water's local frame. Level 0 is the finest; a node of level l is
+    // drawn once the camera is beyond range( l - 1 ) of it, otherwise its four children are.
+    // range( l ) = finest range * 2^l.
+    struct WaterPatchSelection {
+        core::float2 mDimensions{};
+        core::float3 mCamera{};
+        f32 mFinestRange{};
+        u32 mTopLevel{};
+        eastl::vector<WaterPatchGPU> *mPatches{};
+        u32 mBudget{};
+
+        MKT_NODISCARD auto GetRange( u32 level ) const -> f32 {
+            return mFinestRange * static_cast<f32>( 1u << level );
+        }
+
+        // Distance from the camera to the node's square on the rest plane.
+        MKT_NODISCARD auto GetDistance( const core::float2 &origin, f32 size ) const -> f32 {
+            const core::float2 camera{ mCamera.x, mCamera.z };
+            const auto closest{ glm::clamp( camera, origin, origin + size ) };
+            return glm::length( core::float3{ camera.x - closest.x, mCamera.y, camera.y - closest.y } );
+        }
+
+        auto Select( const core::float2 &origin, f32 size, u32 level ) -> void {
+            const bool outside{ glm::any( glm::greaterThanEqual( origin, mDimensions ) ) };
+
+            if ( outside || mBudget == 0 ) {
+                return;
+            }
+
+            if ( level > 0 && GetDistance( origin, size ) < GetRange( level - 1 ) ) {
+                const auto half{ size * .5f };
+
+                for ( u32 child{}; child < 4; ++child ) {
+                    Select( origin + core::float2{ ( child & 1 ) * half, ( child >> 1 ) * half }, half, level - 1 );
+                }
+
+                return;
+            }
+
+            // The top level never morphs: nothing coarser follows it.
+            const auto end{ level == mTopLevel ? eastl::numeric_limits<f32>::max() : GetRange( level ) };
+            const auto previous{ level == 0 ? 0.0f : GetRange( level - 1 ) };
+            const auto start{ level == mTopLevel ? end : previous + ( end - previous ) * kWaterMorphStartRatio };
+
+            mPatches->push_back( { .mArea = { origin, size, 0.0f }, .mMorph = { start, end, 0.0f, 0.0f } } );
+            --mBudget;
+        }
+    };
+
+    // The finest node holds kWaterPatchQuads cells of the authored grid spacing; the top level is
+    // the first whose node covers the whole plane. Roots tile the plane when it is not square.
+    static auto SelectPatches( WaterSimulationModule::Plane &plane, const scene::WaterRenderComponent &water, f32 focusRange,
+        const core::float4 &localCamera, eastl::vector<WaterPatchGPU> &patches ) -> void {
+        const auto dimensions{ water.GetPlaneDimensions() };
+        const auto resolution{ glm::max( water.GetPlaneResolution(), core::float2{ 1.0f } ) };
+        const auto spacing{ glm::min( dimensions.x / resolution.x, dimensions.y / resolution.y ) };
+        const auto finestSize{ spacing * kWaterPatchQuads };
+        const auto largest{ glm::max( dimensions.x, dimensions.y ) };
+
+        u32 topLevel{};
+
+        while ( topLevel + 1 < kWaterMaxPatchLevels && finestSize * static_cast<f32>( 1u << topLevel ) < largest ) {
+            ++topLevel;
+        }
+
+        WaterPatchSelection selection{
+            .mDimensions = dimensions,
+            .mCamera = core::float3{ localCamera },
+            .mFinestRange = glm::max( focusRange, kWaterMinimumRangeToNodeSize * finestSize ),
+            .mTopLevel = topLevel,
+            .mPatches = &patches,
+            .mBudget = kWaterMaxPatchesPerPlane,
+        };
+
+        const auto rootSize{ finestSize * static_cast<f32>( 1u << topLevel ) };
+        const auto first{ patches.size() };
+
+        for ( f32 z{}; z < dimensions.y; z += rootSize ) {
+            for ( f32 x{}; x < dimensions.x; x += rootSize ) {
+                selection.Select( { x, z }, rootSize, topLevel );
+            }
+        }
+
+        plane.mPatchCount = core::as<u32>( patches.size() - first );
+    }
 
     struct WaterInteractorGPU {
         core::float4 mPositionRadius{};// Water-local XYZ, world-space sphere radius.
         core::float4 mVelocityStrength{};// Water-axis velocity in m/s, acceleration scale.
         core::float4 mPreviousFoam{};// Swept centre XZ, contact foam rate, reserved.
-    };
-
-    struct WaterFftSpectrumParameters {
-        core::u64 mInitialSpectrum{};
-        core::u64 mOutput{};
-        core::u32 mInitialOffset{};
-        core::u32 mOutputOffset{};
-        core::f32 mPatchLength{};
-        core::f32 mTime{};
-        core::f32 mChoppiness{};
-        core::f32 mDepth{};
-    };
-
-    struct WaterFftTransformParameters {
-        core::u64 mInput{};
-        core::u64 mOutput{};
-        core::u32 mSampleOffset{};
-        core::u32 mColumns{};
-    };
-
-    struct WaterFftGradientParameters {
-        core::u64 mDisplacement{};
-        core::u64 mGradients{};
-        core::u64 mPrevious{};
-        core::u32 mSampleOffset{};
-        core::f32 mInverseDoubleSpacing{};
-        core::f32 mInverseDelta{};
     };
 
     static auto CreateWaterFftBuffer( FrameGraph &graph, cstr name ) -> FGBufferHandle {
@@ -152,30 +253,6 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::Structured |
                            rhi::BufferUsageFlagsBits::CopyDest | rhi::BufferUsageFlagsBits::CopySource )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-    }
-
-    static auto CreateSharedWaterBuffer( core::cstr name ) -> eastl::shared_ptr<FGSharedBufferStorage> {
-        auto storage{ eastl::make_shared<FGSharedBufferStorage>() };
-        storage->mDescription = rhi::BufferCreateDescription{}
-            .SetName( name )
-            .SetByteSize( sizeof( core::float4 ) )
-            .SetBufferUsage( rhi::BufferUsageFlagsBits::Structured |
-                rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( rhi::HeapType::eDeviceLocal );
-        return storage;
-    }
-
-    WorldWaterData::WorldWaterData()
-        : mInitial{ CreateSharedWaterBuffer( "World_WaterInitialSpectrum" ) },
-          mSpectrum{ CreateSharedWaterBuffer( "World_WaterSpectrum" ) },
-          mRows{ CreateSharedWaterBuffer( "World_WaterFftRows" ) },
-          mDisplacement{ CreateSharedWaterBuffer( "World_WaterDisplacement" ) },
-          mPrevious{ CreateSharedWaterBuffer( "World_WaterPreviousDisplacement" ) },
-          mGradients{ CreateSharedWaterBuffer( "World_WaterGradients" ) } {
-    }
-
-    auto WorldWaterData::IsFftUpdateRequired( const eastl::vector<WaterFftPatch> &patches ) const -> bool {
-        return !patches.empty() && ( !mHasCompletedFft || mCompletedPatches != patches );
     }
 
     WaterSimulationModule::~WaterSimulationModule() = default;
@@ -197,101 +274,33 @@ namespace mikoto::renderer {
         if ( mScene != scene || mWorldState != state ) {
             mPlanes.clear();
             mInteractorHistory.clear();
-            mFftRecorded = false;
-            mFftPatches.clear();
         }
         mWorldState = eastl::move( state );
-        mShared = &mWorldState->GetWater();
-        // Old command lists retain the outgoing allocations while the new backend
-        // receives fresh imports. No native device handles escape the RHI.
-        if ( mShared->mInitial->mBuffer &&
-            mShared->mInitial->mBuffer->GetOwningDevice() != RenderSystem::Get()->GetGpuDevice() ) {
-            *mShared = WorldWaterData{};
-            mPlanes.clear();
-        }
+        mWater = &mWorldState->GetWater();
         mScene = scene;
         mRefraction.SetWorld( scene );
-    }
-
-    auto WaterSimulationModule::ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent &simulation ) const
-        -> scene::WaterSimulationComponent::FftSettings {
-        using FftSettings = scene::WaterSimulationComponent::FftSettings;
-
-        // Steps small enough to look continuous, large enough that a steady wind keeps one spectrum.
-        constexpr core::f32 kWindSpeedStep{ .25f };
-        constexpr core::f32 kWindDirectionStep{ 2.0f };
-        constexpr core::f32 kCalmSpeed{ 1e-3f };
-
-        auto settings{ simulation.GetFftSettings() };
-        const auto *transform{ mScene ? mScene->GetRegistry().try_get<scene::TransformComponent>( entity ) : nullptr };
-
-        if ( !settings.mUseWorldWind || !transform ) {
-            return settings;
-        }
-
-        // The prevailing wind ( no gusts ), turned into the water's local frame: directions
-        // are degrees from local +X toward +Z.
-        const auto &model{ transform->GetTransform() };
-        const auto wind{ mScene->GetWindField().SamplePrevailing( core::float3{ model[3] } ) };
-        const core::float2 horizontal{ glm::dot( wind, glm::normalize( core::float3{ model[0] } ) ),
-            glm::dot( wind, glm::normalize( core::float3{ model[2] } ) ) };
-        const auto speed{ glm::length( horizontal ) };
-
-        settings.mWindSpeed = glm::min( glm::round( speed / kWindSpeedStep ) * kWindSpeedStep, FftSettings::kMaxWindSpeed );
-
-        if ( speed > kCalmSpeed ) {
-            settings.mWindDirection = glm::round( glm::degrees( glm::atan( horizontal.y, horizontal.x ) ) / kWindDirectionStep ) * kWindDirectionStep;
-        }
-
-        return settings;
     }
 
     auto WaterSimulationModule::GetRefraction() -> WaterRefractionModule & {
         return mRefraction;
     }
 
-    auto WaterSimulationModule::PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void {
-        mFftPatches.clear();
-        if ( !mScene ) {
+    auto WaterSimulationModule::PrepareWorldGraph() -> void {
+        // The ocean FFT runs in the world's graph once there is FFT water; work stays registered.
+        if ( !mWorldState || !mWater || !mScene ||
+             ( !mWorldState->GetRenderGraph().HasWork( kWaterWorldWork ) && !WaterWorld::HasFftWater( *mScene ) ) ) {
             return;
         }
-        // The key consists of actual water membership, authored spectrum and simulation
-        // time, never a renderer frame index. Paused/extra views reuse completed work.
-        for ( const auto [entity, water, tag, transform]: mScene->GetRegistry()
-            .view<scene::WaterRenderComponent, scene::TagComponent, scene::TransformComponent>().each() ) {
-            const auto *simulation{ mScene->GetRegistry().try_get<scene::WaterSimulationComponent>( entity ) };
-            if ( !tag.IsActive() || water.GetShape() != scene::WaterShape::ePlane || !simulation ||
-                simulation->GetType() != scene::WaterSimulationType::eFastFourierTransform ) {
-                continue;
-            }
-            const auto settings{ ResolveFftSettings( entity, *simulation ) };
-            for ( core::u32 cascade{}; cascade < settings.mCascadeCount; ++cascade ) {
-                auto bandSettings{ settings };
-                bandSettings.mSeed += cascade * 0x9e3779b9u;
-                mFftPatches.push_back( WaterFftPatch{
-                    .mEntity = entity,
-                    .mSettings = bandSettings,
-                    .mBand = GetWaterSpectrumBand( settings, cascade ),
-                    .mTime = simulation->GetTime(),
-                } );
-            }
-        }
-        if ( mFftPatches.empty() ) {
-            return;
-        }
-        const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-        const auto samples{ mFftPatches.size() * kFftSampleCount };
-        bool replaced{ context.EnsureBufferCapacity( info.mFftInitialSpectrum, samples * sizeof( core::float2 ) ) };
-        replaced |= context.EnsureBufferCapacity( info.mFftSpectrum, samples * sizeof( core::float4 ) );
-        replaced |= context.EnsureBufferCapacity( info.mFftRows, samples * sizeof( core::float4 ) );
-        const auto filtered{ mFftPatches.size() * kFftGradientSampleCount * sizeof( core::float4 ) };
-        replaced |= context.EnsureBufferCapacity( info.mFftDisplacement, filtered );
-        replaced |= context.EnsureBufferCapacity( info.mFftPrevious, filtered );
-        replaced |= context.EnsureBufferCapacity( info.mFftGradients, filtered * kFftGradientComponents );
-        if ( replaced ) {
-            mShared->mHasCompletedFft = false;
-            mShared->mUploadedSpectra.clear();
-        }
+
+        auto *water{ mWater };
+
+        mWorldState->GetRenderGraph().AddWork( kWaterWorldWork,
+            [water]( FrameGraph &graph ) {
+                water->RegisterWorldGraph( graph );
+            },
+            [water]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
+                water->Prepare( context, blackboard );
+            } );
     }
 
     auto WaterSimulationModule::CommitSimulation() -> void {
@@ -301,11 +310,6 @@ namespace mikoto::renderer {
             plane.mCoastTime = plane.mPendingCoastTime;
             plane.mOceanTime = plane.mPendingOceanTime;
             plane.mCoastInitialized = true;
-        }
-        if ( mFftRecorded ) {
-            mShared->mCompletedPatches = mFftPatches;
-            mShared->mHasCompletedFft = true;
-            mFftRecorded = false;
         }
     }
 
@@ -320,7 +324,6 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
 
         mPlanes.clear();
-        mFftPatches.clear();
 
         auto &info{ graph.GetOrCreate<WaterSimulationModuleInfo>() };
         info.mVertices = graph.Create( FGBufferDescription{}
@@ -359,25 +362,16 @@ namespace mikoto::renderer {
         info.mCoastHistory = CreateWaterFftBuffer( graph, "Water_CoastHistory" );
         info.mCoastScratch = CreateWaterFftBuffer( graph, "Water_CoastScratch" );
         info.mInteractors = CreateWaterFftBuffer( graph, "Water_Interactors" );
+        info.mPatches = CreateWaterFftBuffer( graph, "Water_Patches" );
+        info.mWake = CreateWaterFftBuffer( graph, "Water_Wake" );
+        info.mWakeSources = CreateWaterFftBuffer( graph, "Water_WakeSources" );
 
-        info.mFftRows = graph.ImportBuffer( "Water_FftRows", [this] {
-            return mShared->mRows;
-        } );
-        info.mFftSpectrum = graph.ImportBuffer( "Water_FftSpectrum", [this] {
-            return mShared->mSpectrum;
-        } );
+        // The world graph evaluated the FFT before this view ( WaterWorld ).
         info.mFftGradients = graph.ImportBuffer( "Water_FftGradients", [this] {
-            return mShared->mGradients;
+            return mWater->GetStorage( WaterFftStorage::eGradients );
         } );
         info.mFftDisplacement = graph.ImportBuffer( "Water_FftDisplacement", [this] {
-            return mShared->mDisplacement;
-        } );
-        info.mFftInitialSpectrum = graph.ImportBuffer( "Water_FftInitialSpectrum", [this] {
-            return mShared->mInitial;
-        } );
-
-        info.mFftPrevious = graph.ImportBuffer( "Water_FftPrevious", [this] {
-            return mShared->mPrevious;
+            return mWater->GetStorage( WaterFftStorage::eDisplacement );
         } );
 
         info.mArtSampler = graph.Create( FGSamplerDescription{}
@@ -387,7 +381,7 @@ namespace mikoto::renderer {
 
         {
             const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
-            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+            const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
             auto task{ FGTask::Transfer( "WaterSimulation_Prepare" ) };
 
@@ -396,7 +390,8 @@ namespace mikoto::renderer {
             task.CopySource( terrain.mVertices )
                 .CopySource( terrain.mSamplingRecords );
 
-            for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory, info.mCoastScratch, info.mInteractors } ) {
+            for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory,
+                      info.mCoastScratch, info.mInteractors, info.mPatches, info.mWake, info.mWakeSources } ) {
                 task.CopyDestination( handle );
             }
 
@@ -415,47 +410,15 @@ namespace mikoto::renderer {
                 .CopyDestination( waterData.mWaves )
                 .CopyDestination( waterData.mSurfaces )
                 .CopyDestination( waterData.mInteractors )
+                .CopyDestination( waterData.mPatches )
+                .CopyDestination( waterData.mWakeSources )
                 .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                     mUploads.Submit( ctx );
                 } ) );
         }
 
-        graph.SetFrameResourceSetup( "WaterSimulation_Prepare",
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                mFftRecorded = false;
-                mFftHistoryValid = mShared->mHasCompletedFft && mShared->mCompletedPatches.size() == mFftPatches.size();
-                mSimulateFft = mShared->IsFftUpdateRequired( mFftPatches );
-                builder.UseResource( b.Get<WaterSimulationModuleInfo>().mFftInitialSpectrum,
-                    FGPipelineStage::eCopy, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-        graph.SetFrameResourceSetup( "WaterSimulation_Filter",
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                builder.UseResource( b.Get<WaterSimulationModuleInfo>().mFftInitialSpectrum,
-                    FGPipelineStage::eCopy, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-        graph.AddTask( FGTask::Transfer( "WaterSimulation_FftHistory" )
-            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                if ( mSimulateFft && mFftHistoryValid ) {
-                    const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                    ctx.CopyBuffer( info.mFftDisplacement, info.mFftPrevious );
-                }
-            } ) );
-        graph.SetFrameResourceSetup( "WaterSimulation_FftHistory",
-            [this]( FGNodeBuilder &builder, core::Blackboard &b ) {
-                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                builder.UseResource( info.mFftDisplacement, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-                builder.UseResource( info.mFftPrevious, FGPipelineStage::eCopy,
-                    mSimulateFft && mFftHistoryValid ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-
-        // Wicked Engine separates spectrum evolution, inverse FFT, displacement and gradients.
-        // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiOcean.cpp
-        RegisterFftSpectrumPass( graph );
-        RegisterFftRowsPass( graph );
-        RegisterFftColumnsPass( graph );
-        RegisterFftGradientsPass( graph );
-        RegisterFftMipPasses( graph );
         RegisterCoastPass( graph );
+        RegisterWakePass( graph );
     }
 
     // The raster water surface over this view's colour: scene snapshots, the plane pass, coast
@@ -534,12 +497,13 @@ namespace mikoto::renderer {
 
             auto task{ FGTask::Raster( "WaterSimulation_Render" ) };
 
-            const auto &terrain{ graph.GetData<TerrainGenerationInfo>() };
+            const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
             for ( const auto stage: { FGPipelineStage::eVertexShader, FGPipelineStage::ePixelShader } ) {
                 task.Reads( stage, terrain.mVertices )
                     .Reads( stage, terrain.mSamplingRecords )
-                    .Reads( stage, waterData.mCoast );
+                    .Reads( stage, waterData.mCoast )
+                    .Reads( stage, waterData.mWake );
             }
 
             task.Reads( FGPipelineStage::eVertexShader, waterData.mVertices )
@@ -547,6 +511,7 @@ namespace mikoto::renderer {
                 .Reads( FGPipelineStage::eVertexShader, waterData.mWaves )
                 .Reads( waterData.mWaves )
                 .Reads( FGPipelineStage::eVertexShader, waterData.mSurfaces )
+                .Reads( FGPipelineStage::eVertexShader, waterData.mPatches )
                 .Reads( waterData.mSurfaces )
                 .Reads( FGPipelineStage::eVertexShader, waterData.mFftDisplacement )
                 .Reads( waterData.mFftDisplacement )
@@ -672,9 +637,17 @@ namespace mikoto::renderer {
                     params.mToneMap = static_cast<core::i32>( mScene->GetToneMapping() );
                 }
 
+                // Quadtree planes draw one patch instance per selected node.
                 for ( const auto &plane: mPlanes ) {
                     ctx.SetParameters( params );
-                    ctx.Draw( plane.mIndexCount );
+
+                    if ( plane.mPatchCount > 0 ) {
+                        ctx.Draw( kWaterPatchVertexCount, plane.mPatchCount );
+                    }
+                    else {
+                        ctx.Draw( plane.mIndexCount );
+                    }
+
                     ++params.mSurface;
                 }
 
@@ -866,251 +839,6 @@ namespace mikoto::renderer {
         }
     }
 
-    auto WaterSimulationModule::RegisterFftSpectrumPass( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Water_FftSpectrumPipeline" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "WaterFFT_Spectrum_Comp.slang", FGStageType::eCompute ) ) };
-
-        graph.AddTask( FGTask::Compute( "WaterSimulation_FftSpectrum" )
-            .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &blackboard ) {
-                if ( !mSimulateFft ) {
-                    return;
-                }
-
-                const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                mShared->mHasCompletedFft = false;
-                const auto initialSpectrum{ ctx.GetAddress( info.mFftInitialSpectrum ) };
-                const auto output{ ctx.GetAddress( info.mFftSpectrum ) };
-
-                ctx.Bind( pipeline );
-
-                for ( u32 index{}; index < mFftPatches.size(); ++index ) {
-                    const auto &patch{ mFftPatches[index] };
-                    const auto offset{ index * kFftSampleCount };
-                    const WaterFftSpectrumParameters params{
-                        .mInitialSpectrum = initialSpectrum,
-                        .mOutput = output,
-                        .mInitialOffset = offset,
-                        .mOutputOffset = offset,
-                        .mPatchLength = patch.mBand.mPatchLength,
-                        .mTime = as<f32>( std::fmod( patch.mTime, kFftLoopSeconds ) ),
-                        .mChoppiness = patch.mSettings.mChoppiness,
-                        .mDepth = patch.mSettings.mSpectrum == scene::WaterSpectrumType::eTma ? patch.mSettings.mWaterDepth : 0.0f
-                    };
-
-                    ctx.SetParameters( params );
-                    ctx.Dispatch( kFftResolution / kFftTileSize, kFftResolution / kFftTileSize, 1 );
-                }
-            } ) );
-        graph.SetFrameResourceSetup( "WaterSimulation_FftSpectrum",
-            [this]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                builder.UseResource( info.mFftInitialSpectrum, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mFftSpectrum, FGPipelineStage::eComputeShader, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-    }
-
-    auto WaterSimulationModule::RegisterFftRowsPass( FrameGraph &graph ) -> void {
-        auto &info{ graph.GetOrCreate<WaterSimulationModuleInfo>() };
-        info.mFftTransformPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Water_FftTransformPipeline" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "WaterFFT_Transform_Comp.slang", FGStageType::eCompute ) );
-
-        RegisterFftTransformPass( graph, "WaterSimulation_FftRows", info.mFftTransformPipeline, info.mFftSpectrum, info.mFftRows, false );
-    }
-
-    auto WaterSimulationModule::RegisterFftColumnsPass( FrameGraph &graph ) -> void {
-        const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
-        RegisterFftTransformPass( graph, "WaterSimulation_FftColumns", info.mFftTransformPipeline, info.mFftRows, info.mFftDisplacement, true );
-    }
-
-    auto WaterSimulationModule::RegisterFftTransformPass( FrameGraph &graph, cstr name, FGPipelineHandle pipeline,
-        FGBufferHandle input, FGBufferHandle output, bool columns ) -> void {
-        graph.AddTask( FGTask::Compute( name )
-            .Executes( [this, pipeline, input, output, columns]( ComputeContext &ctx, core::Blackboard & ) {
-                if ( !mSimulateFft ) {
-                    return;
-                }
-
-                const auto source{ ctx.GetAddress( input ) };
-                const auto destination{ ctx.GetAddress( output ) };
-                ctx.Bind( pipeline );
-
-                // A group transforms a full row or column. Separate passes synchronize the two axes.
-                for ( u32 index{}; index < mFftPatches.size(); ++index ) {
-                    const WaterFftTransformParameters params{
-                        .mInput = source,
-                        .mOutput = destination,
-                        .mSampleOffset = index * kFftSampleCount,
-                        .mColumns = as<u32>( columns )
-                    };
-
-                    ctx.SetParameters( params );
-                    ctx.Dispatch( kFftResolution, 1, 1 );
-                }
-            } ) );
-        graph.SetFrameResourceSetup( name,
-            [this, input, output]( FGNodeBuilder &builder, core::Blackboard & ) {
-                builder.UseResource( input, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( output, FGPipelineStage::eComputeShader, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-    }
-
-    auto WaterSimulationModule::RegisterFftGradientsPass( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Water_FftGradientsPipeline" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "WaterFFT_Gradients_Comp.slang", FGStageType::eCompute ) ) };
-
-        graph.AddTask( FGTask::Compute( "WaterSimulation_FftGradients" )
-            .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &blackboard ) {
-                if ( !mSimulateFft ) {
-                    return;
-                }
-
-                const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                const auto displacement{ ctx.GetAddress( info.mFftDisplacement ) };
-                const auto gradients{ ctx.GetAddress( info.mFftGradients ) };
-                ctx.Bind( pipeline );
-
-                for ( u32 index{}; index < mFftPatches.size(); ++index ) {
-                    const WaterFftGradientParameters params{
-                        .mDisplacement = displacement,
-                        .mGradients = gradients,
-                        .mPrevious = ctx.GetAddress( info.mFftPrevious ),
-                        .mSampleOffset = index * kFftSampleCount,
-                        .mInverseDoubleSpacing = kFftResolution / ( 2.0f * mFftPatches[index].mBand.mPatchLength ),
-                        .mInverseDelta = GetFftInverseDelta( index ),
-                    };
-
-                    ctx.SetParameters( params );
-                    ctx.Dispatch( kFftResolution / kFftTileSize, kFftResolution / kFftTileSize, 1 );
-                }
-            } ) );
-        graph.SetFrameResourceSetup( "WaterSimulation_FftGradients",
-            [this]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                builder.UseResource( info.mFftDisplacement, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mFftPrevious, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( info.mFftGradients, FGPipelineStage::eComputeShader, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-            } );
-    }
-
-    auto WaterSimulationModule::RegisterFftMipPasses( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Water_FftGradientMipPipeline" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "WaterFFT_GradientMip_Comp.slang", FGStageType::eCompute ) ) };
-
-        for ( u32 level{ 1 }; level < kFftGradientMipCount; ++level ) {
-            const auto targetResolution{ kFftResolution >> level };
-            const auto sourceResolution{ targetResolution * 2 };
-            // Sum of all larger square levels. Offsets count tangent samples;
-            // every sample consists of the X and Z float4 derivative records.
-            const auto sourceOffset{ ( kFftSampleCount - sourceResolution * sourceResolution ) * 4 / 3 };
-            const auto targetOffset{ ( kFftSampleCount - targetResolution * targetResolution ) * 4 / 3 };
-            graph.AddTask( FGTask::Compute( string::Format( "WaterSimulation_FftGradientMip_{}", level ) )
-                .Executes( [this, pipeline, sourceResolution, targetResolution, sourceOffset, targetOffset]( ComputeContext &ctx, core::Blackboard &blackboard ) {
-                    if ( !mSimulateFft ) {
-                        return;
-                    }
-
-                    const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                    ctx.Bind( pipeline );
-
-                    for ( u32 patch{}; patch < mFftPatches.size(); ++patch ) {
-                        const auto patchOffset{ patch * kFftGradientSampleCount };
-                        struct Parameters {
-                            core::u64 mGradients{};
-                            core::u64 mDisplacement{};
-                            core::u32 mDisplacementSourceOffset{};
-                            core::u32 mDisplacementTargetOffset{};
-                            core::u32 mSourceOffset{};
-                            core::u32 mTargetOffset{};
-                            core::u32 mSourceResolution{};
-                            core::u32 mTargetResolution{};
-                        } parameters{
-                            .mGradients = ctx.GetAddress( info.mFftGradients ),
-                            .mDisplacement = ctx.GetAddress( info.mFftDisplacement ),
-                            .mDisplacementSourceOffset = patchOffset + sourceOffset,
-                            .mDisplacementTargetOffset = patchOffset + targetOffset,
-                            .mSourceOffset = ( patchOffset + sourceOffset ) * kFftGradientComponents,
-                            .mTargetOffset = ( patchOffset + targetOffset ) * kFftGradientComponents,
-                            .mSourceResolution = sourceResolution,
-                            .mTargetResolution = targetResolution,
-                        };
-
-                        ctx.SetParameters( parameters );
-                        ctx.Dispatch( ( targetResolution + kFftTileSize - 1 ) / kFftTileSize,
-                            ( targetResolution + kFftTileSize - 1 ) / kFftTileSize, 1 );
-                    }
-                    if ( targetResolution == 1 ) {
-                        mFftRecorded = true;
-                    }
-                } ) );
-            graph.SetFrameResourceSetup( string::Format( "WaterSimulation_FftGradientMip_{}", level ),
-                [this]( FGNodeBuilder &builder, core::Blackboard &blackboard ) {
-                    // A storage write includes read-modify-write access. Each
-                    // dependent level is a separate graph pass, so graph barriers
-                    // expose the previous level before this pass reads it.
-                    const auto &info{ blackboard.Get<WaterSimulationModuleInfo>() };
-                    builder.UseResource( info.mFftGradients, FGPipelineStage::eComputeShader, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-                    builder.UseResource( info.mFftDisplacement, FGPipelineStage::eComputeShader, mSimulateFft ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
-                } );
-        }
-    }
-
-    auto WaterSimulationModule::GetFftInverseDelta( core::usize index ) const -> core::f32 {
-        if ( !mFftHistoryValid || index >= mShared->mCompletedPatches.size() ) {
-            return 0.0f;
-        }
-        const auto &previous{ mShared->mCompletedPatches[index] };
-        const auto &current{ mFftPatches[index] };
-        const auto delta{ current.mTime - previous.mTime };
-        if ( previous.mEntity != current.mEntity || previous.mSettings != current.mSettings ||
-            previous.mBand != current.mBand || delta <= 0.0 || delta > .25 ) {
-            return 0.0f;
-        }
-        return core::as<core::f32>( 1.0 / delta );
-    }
-
-    auto WaterSimulationModule::PrepareFftInputs( TransferContext &ctx, const WaterSimulationModuleInfo &info ) -> void {
-        const auto samples{ mFftPatches.size() * kFftSampleCount };
-
-        if ( samples == 0 ) {
-            return;
-        }
-
-        if ( !mSimulateFft ) {
-            return;
-        }
-        const auto cachedCount{ mShared->mHasCompletedFft ? mShared->mUploadedSpectra.size() : 0 };
-        // CPU upload records may change before recording finishes. Failed uploads
-        // must not publish that partially staged cache to the next view/retry.
-        mShared->mHasCompletedFft = false;
-        mShared->mUploadedSpectra.resize( mFftPatches.size() );
-
-        eastl::vector<core::float2> spectrum{};
-
-        for ( usize index{}; index < mFftPatches.size(); ++index ) {
-            const auto &patch{ mFftPatches[index] };
-            auto settings{ patch.mSettings };
-            settings.mChoppiness = 0.0f;// Only evolution uses choppiness; h0 stays reusable.
-            auto &uploaded{ mShared->mUploadedSpectra[index] };
-            if ( index < cachedCount && settings == uploaded.mSettings && patch.mBand == uploaded.mBand ) {
-                continue;
-            }
-
-            GenerateWaterSpectrum( settings, patch.mBand, spectrum );
-            const auto bytes{ spectrum.size() * sizeof( core::float2 ) };
-            mUploads.Upload( info.mFftInitialSpectrum, index * bytes, spectrum.data(), bytes );
-            uploaded.mSettings = settings;
-            uploaded.mBand = patch.mBand;
-        }
-    }
-
     auto WaterSimulationModule::RegisterCoastPass( FrameGraph &graph ) -> void {
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "Water_CoastSimulation" )
@@ -1155,13 +883,13 @@ namespace mikoto::renderer {
                         parameters.mSurface = index;
                         parameters.mStepCount = mPlanes[index].mCoastSteps;
                         ctx.SetParameters( parameters );
-                        ctx.Dispatch( kWaterCoastSide / kFftTileSize, kWaterCoastSide / kFftTileSize, 1 );
+                        ctx.Dispatch( kWaterCoastSide / kWaterFftTileSize, kWaterCoastSide / kWaterFftTileSize, 1 );
                     }
                 } ) );
             graph.SetFrameResourceSetup( name,
                 [this, step]( FGNodeBuilder &builder, core::Blackboard &b ) {
                     const auto &water{ b.Get<WaterSimulationModuleInfo>() };
-                    const auto &terrain{ b.Get<TerrainGenerationInfo>() };
+                    const auto &terrain{ b.Get<TerrainModuleInfo>() };
                     for ( const auto buffer: { water.mSurfaces, water.mWaves, water.mFftDisplacement,
                         water.mFftGradients, water.mInteractors, terrain.mVertices, terrain.mSamplingRecords } ) {
                         builder.UseResource( buffer, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
@@ -1172,6 +900,95 @@ namespace mikoto::renderer {
                         FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
                 } );
         }
+    }
+
+    // Kelvin wakes from point sources ( WaterWake_Comp ). A source is dropped each time an
+    // interactor has moved an eighth of its Kelvin wavelength, carrying the volume its sphere
+    // swept since the last drop, so the sum over the path does not depend on the spacing.
+    auto WaterSimulationModule::EmitWakeSources( core::f64 time ) -> void {
+        // A seek backwards restarts the wakes; old sources retire after their lifetime.
+        eastl::erase_if( mWakeSources, [time]( const WakeSource &source ) {
+            return source.mBirth > time || time - source.mBirth > kWaterWakeLifetime;
+        } );
+
+        eastl::unordered_map<entt::entity, core::float3> emitters{};
+
+        for ( const auto &[entity, history]: mInteractorHistory ) {
+            const auto *interaction{ mScene->GetRegistry().try_get<scene::WaterInteractorComponent>( entity ) };
+            const auto speed{ glm::length( core::float2{ history.mVelocity.x, history.mVelocity.z } ) };
+
+            if ( !interaction || speed < kWaterWakeMinimumSpeed ) {
+                continue;
+            }
+
+            const auto last{ mWakeEmitters.find( entity ) };
+
+            if ( last == mWakeEmitters.end() ) {
+                emitters.emplace( entity, history.mPosition );
+                continue;
+            }
+
+            const auto wavelength{ glm::two_pi<f32>() * speed * speed / kWaterGravity };
+            const auto spacing{ glm::clamp( wavelength * kWaterWakeSpacingRatio, kWaterWakeMinimumSpacing, kWaterWakeMaximumSpacing ) };
+            const auto travelled{ glm::distance( core::float2{ last->second.x, last->second.z }, core::float2{ history.mPosition.x, history.mPosition.z } ) };
+
+            if ( travelled < spacing ) {
+                emitters.emplace( entity, last->second );
+                continue;
+            }
+
+            const auto radius{ glm::clamp( interaction->mRadius, .1f, 8.0f ) };
+            const auto volume{ glm::pi<f32>() * radius * radius * travelled };
+
+            mWakeSources.push_back( WakeSource{
+                .mPosition = history.mPosition,
+                .mBirth = time,
+                .mRadius = radius,
+                .mStrength = kWaterWakeVolumeScale * glm::clamp( interaction->mStrength, 0.0f, 10.0f ) * volume,
+            } );
+            emitters.emplace( entity, history.mPosition );
+        }
+
+        mWakeEmitters = eastl::move( emitters );
+
+        // Over budget, the oldest sources go first: they are the weakest.
+        if ( mWakeSources.size() > kWaterMaxWakeSources ) {
+            mWakeSources.erase( mWakeSources.begin(), mWakeSources.end() - kWaterMaxWakeSources );
+        }
+    }
+
+    auto WaterSimulationModule::RegisterWakePass( FrameGraph &graph ) -> void {
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Water_WakePipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "WaterWake_Comp.slang", FGStageType::eCompute ) ) };
+
+        const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
+
+        graph.AddTask( FGTask::Compute( "WaterSimulation_Wake" )
+            .Reads( info.mSurfaces )
+            .Reads( info.mWakeSources )
+            .Writes( info.mWake )
+            .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
+                const auto &data{ b.Get<WaterSimulationModuleInfo>() };
+                struct Parameters {
+                    SPointer mSurfaces{};
+                    core::u32 mSurface{};
+                } parameters{ .mSurfaces = ctx.GetAddress( data.mSurfaces ) };
+
+                ctx.Bind( pipeline );
+
+                // Planes without sources read no wake ( mWakeRange ), so their cells are not cleared.
+                for ( core::u32 index{}; index < mPlanes.size(); ++index ) {
+                    if ( mPlanes[index].mWakeCount == 0 ) {
+                        continue;
+                    }
+
+                    parameters.mSurface = index;
+                    ctx.SetParameters( parameters );
+                    ctx.Dispatch( kWaterCoastSide / kWaterFftTileSize, kWaterCoastSide / kWaterFftTileSize, 1 );
+                }
+            } ) );
     }
 
     auto WaterSimulationModule::FilterWaterSimulators( TransferContext &ctx, core::Blackboard &b ) -> void {
@@ -1271,12 +1088,15 @@ namespace mikoto::renderer {
         eastl::vector<WaterWaveGPU> waves{};
 
         const auto &coastInfo{ b.Get<WaterSimulationModuleInfo>() };
-        const auto &terrainInfo{ b.Get<TerrainGenerationInfo>() };
+        const auto &terrainInfo{ b.Get<TerrainModuleInfo>() };
         const auto coastBytes{ mPlanes.size() * kWaterCoastSide * kWaterCoastSide * sizeof( core::float4 ) };
         const bool coastReplaced{ ctx.EnsureBufferCapacity( coastInfo.mCoast, coastBytes ) };
         const bool historyReplaced{ ctx.EnsureBufferCapacity( coastInfo.mCoastHistory, coastBytes ) };
         ctx.EnsureBufferCapacity( coastInfo.mCoastScratch, coastBytes );
+        ctx.EnsureBufferCapacity( coastInfo.mWake, coastBytes );
+        eastl::vector<WaterWakeGPU> wakes{};
         eastl::vector<WaterInteractorGPU> interactors{};
+        eastl::vector<WaterPatchGPU> patches{};
         eastl::unordered_map<entt::entity, InteractorHistory> currentInteractions{};
         const auto interactionTime{ mScene->GetTime().mPreviewTime };
         for ( const auto [entity, interaction, transform, tag]: mScene->GetRegistry()
@@ -1299,6 +1119,7 @@ namespace mikoto::renderer {
             currentInteractions.emplace( entity, sample );
         }
         mInteractorHistory = eastl::move( currentInteractions );
+        EmitWakeSources( interactionTime );
         eastl::vector<entt::entity> interactorOrder{};
         interactorOrder.reserve( mInteractorHistory.size() );
         for ( const auto &[entity, history]: mInteractorHistory ) {
@@ -1311,7 +1132,6 @@ namespace mikoto::renderer {
             return leftDistance == rightDistance ? entt::to_integral( left ) < entt::to_integral( right ) : leftDistance < rightDistance;
         } );
 
-        core::u32 firstFftPatch{};
         for ( auto &plane: mPlanes ) {
             const auto &water{ mScene->GetRegistry().get<scene::WaterRenderComponent>( plane.mEntity ) };
             const auto material{ water.GetMaterial() };
@@ -1375,15 +1195,15 @@ namespace mikoto::renderer {
             surface.mDynamics.w *= simulation ? simulation->GetTimeScale() : 0.0f;
 
             if ( simulation && simulation->GetType() == scene::WaterSimulationType::eFastFourierTransform ) {
-                const auto settings{ ResolveFftSettings( plane.mEntity, *simulation ) };
+                // Without a patch this frame ( world graph not run yet ), no cascade is sampled.
+                const auto settings{ mWater->ResolveFftSettings( plane.mEntity, *simulation ) };
+                const auto firstPatch{ mWater->GetFirstPatch( plane.mEntity ) };
                 surface.mSimulation.z = as<u32>( scene::WaterSimulationType::eFastFourierTransform );
-                surface.mSimulation.w = firstFftPatch * kFftSampleCount;
-                surface.mFft.w = as<f32>( settings.mCascadeCount );
+                surface.mSimulation.w = firstPatch == WaterWorld::kInvalidPatch ? 0 : firstPatch * kWaterFftSampleCount;
+                surface.mFft.w = firstPatch == WaterWorld::kInvalidPatch ? 0.0f : as<f32>( settings.mCascadeCount );
 
                 for ( u32 cascade{}; cascade < settings.mCascadeCount; ++cascade ) {
-                    const auto band{ GetWaterSpectrumBand( settings, cascade ) };
-                    surface.mFft[cascade] = 1.0f / band.mPatchLength;
-                    ++firstFftPatch;
+                    surface.mFft[cascade] = 1.0f / GetWaterSpectrumBand( settings, cascade ).mPatchLength;
                 }
             }
             else if ( simulation ) {
@@ -1412,6 +1232,14 @@ namespace mikoto::renderer {
             // existing vertex budget near the camera without CPU mesh regeneration.
             const f32 focusRadius{ glm::clamp( appearance.mGeometryFocusRadius, 1.0f, 200.0f ) };
             surface.mGeometryLod = { localCamera.x, localCamera.z, cell * focusRadius };
+            plane.mPatchCount = 0;
+
+            if ( appearance.mQuadtreeGeometry && !appearance.mInfiniteOcean ) {
+                SelectPatches( plane, water, focusRadius * glm::min( cell.x, cell.y ), localCamera, patches );
+                surface.mGeometry.w |= kWaterQuadtreeGeometry;
+                surface.mGeometryLod = { localCamera.x, localCamera.z, 0.0f, localCamera.y };
+                surface.mPatchRange = { core::as<core::u32>( patches.size() ) - plane.mPatchCount, plane.mPatchCount };
+            }
             const core::float2 origin{ glm::floor( core::float2{ localCamera.x, localCamera.z } / cell ) * cell - cell * ( .5f * kWaterCoastSide ) };
             const auto time{ mScene->GetTime().mPreviewTime };
             const auto delta{ time - plane.mCoastTime };
@@ -1428,7 +1256,7 @@ namespace mikoto::renderer {
             surface.mCoastPrevious = { plane.mCoastOrigin, static_cast<core::f32>( glm::clamp( delta, 0.0, .25 ) ), reset ? 1.0f : 0.0f };
             core::float2 drift{};
             if ( simulation && simulation->GetType() == scene::WaterSimulationType::eFastFourierTransform ) {
-                const auto angle{ glm::radians( ResolveFftSettings( plane.mEntity, *simulation ).mWindDirection ) };
+                const auto angle{ glm::radians( mWater->ResolveFftSettings( plane.mEntity, *simulation ).mWindDirection ) };
                 drift = { glm::cos( angle ), glm::sin( angle ) };
             }
             else if ( simulation && !simulation->GetWaves().empty() ) {
@@ -1470,6 +1298,29 @@ namespace mikoto::renderer {
                 }
             }
             surface.mInteractorRange.y = core::as<core::u32>( interactors.size() ) - surface.mInteractorRange.x;
+
+            // Wake sources near this plane's rest surface, in its local frame.
+            surface.mWakeRange.x = core::as<core::u32>( wakes.size() );
+
+            if ( appearance.mInteractionsEnabled ) {
+                const auto verticalScale{ glm::length( core::float3{ surface.mWorld[1] } ) };
+
+                for ( const auto &source: mWakeSources ) {
+                    const core::float3 local{ surface.mWorldToLocal * core::float4{ source.mPosition, 1.0f } };
+
+                    if ( glm::abs( local.y * verticalScale ) > source.mRadius + kWaterWakeSurfaceMargin ) {
+                        continue;
+                    }
+
+                    wakes.push_back( WaterWakeGPU{
+                        .mPositionAge = { local.x, local.z, core::as<f32>( time - source.mBirth ), source.mRadius },
+                        .mStrength = { source.mStrength, 0.0f, 0.0f, 0.0f },
+                    } );
+                }
+            }
+
+            surface.mWakeRange.y = core::as<core::u32>( wakes.size() ) - surface.mWakeRange.x;
+            plane.mWakeCount = surface.mWakeRange.y;
             // Only CommitSimulation advances history metadata after submission.
             plane.mPendingCoastOrigin = origin;
             plane.mPendingCoastWorld = surface.mWorld;
@@ -1480,11 +1331,21 @@ namespace mikoto::renderer {
 
         if ( !surfaces.empty() ) {
             const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-            PrepareFftInputs( ctx, info );
 
             ctx.EnsureBufferCapacity( info.mInteractors, interactors.size() * sizeof( WaterInteractorGPU ) );
+            ctx.EnsureBufferCapacity( info.mPatches, patches.size() * sizeof( WaterPatchGPU ) );
+            ctx.EnsureBufferCapacity( info.mWakeSources, wakes.size() * sizeof( WaterWakeGPU ) );
             for ( auto &surface: surfaces ) {
                 surface.mInteractors = ctx.GetAddress( info.mInteractors );
+                surface.mPatches = ctx.GetAddress( info.mPatches );
+                surface.mWakeSources = ctx.GetAddress( info.mWakeSources );
+                surface.mWakeField = ctx.GetAddress( info.mWake );
+            }
+            if ( !wakes.empty() ) {
+                mUploads.Upload( info.mWakeSources, 0, wakes.data(), wakes.size() * sizeof( WaterWakeGPU ) );
+            }
+            if ( !patches.empty() ) {
+                mUploads.Upload( info.mPatches, 0, patches.data(), patches.size() * sizeof( WaterPatchGPU ) );
             }
             if ( !interactors.empty() ) {
                 mUploads.Upload( info.mInteractors, 0, interactors.data(), interactors.size() * sizeof( WaterInteractorGPU ) );

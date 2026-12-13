@@ -26,7 +26,7 @@
 //   global shape:  x_i += s_g w_i ( t_i - x_i ),   w_i = saturate( 1 - u_i / kGlobalShapeRange )
 //   local shape:   x_i += s_l ( x_{i-1} + R_i F ( r_i - r_{i-1} ) - x_i )
 //   length:        x_i  = x_{i-1} + L_i ( x_i - x_{i-1} ) / | x_i - x_{i-1} |   ( follow the leader )
-//   collision:     points inside the sphere move to its surface
+//   collision:     points inside the sphere or a body capsule move to its surface
 //
 // Follow the leader keeps every segment's rest length in one pass from the root, but moves mass
 // unevenly; its velocity correction ( Mueller et al. 2012, "Fast Simulation of Inextensible
@@ -204,6 +204,22 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
                     if ( dot( offset, offset ) < reach * reach ) {
                         constrained = centre + normalize( offset + 1e-9 ) * reach;
+                    }
+                }
+
+                // Body capsules: a point closer to the segment A B than the capsule's radius
+                // moves out along the shortest way, from the segment's nearest point
+                // c = A + saturate( ( p - A ) . ( B - A ) / | B - A |^2 ) ( B - A ).
+                for ( uint capsule = 0; capsule < min( groom.mOptions.w, kHairMaxCapsules ); ++capsule ) {
+                    float4 endA = groom.mCapsules[2 * capsule];
+                    float3 endB = groom.mCapsules[2 * capsule + 1].xyz;
+                    float3 axis = endB - endA.xyz;
+                    float along = saturate( dot( constrained - endA.xyz, axis ) / max( dot( axis, axis ), 1e-12 ) );
+                    float3 offset = constrained - ( endA.xyz + along * axis );
+                    float reach = endA.w + rest.w * scale;
+
+                    if ( dot( offset, offset ) < reach * reach ) {
+                        constrained = endA.xyz + along * axis + normalize( offset + 1e-9 ) * reach;
                     }
                 }
 

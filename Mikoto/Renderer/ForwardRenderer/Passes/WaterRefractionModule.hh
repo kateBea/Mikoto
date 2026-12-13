@@ -29,7 +29,7 @@ namespace mikoto::scene {
 
 namespace mikoto::renderer {
     class GeometryShadingModule;
-    class TerrainGenerationModule;
+    class TerrainModule;
 
     using WaterRefractionPlanes = eastl::fixed_vector<core::float4, 4, true>;
 
@@ -62,7 +62,7 @@ namespace mikoto::renderer {
         auto SetResolutionScale( core::f32 scale ) -> void;
 
         auto RegisterPasses( FrameGraph &graph, GeometryShadingModule &geometry,
-            TerrainGenerationModule &terrain, core::u32 capacity ) -> void;
+            TerrainModule &terrain, core::u32 capacity ) -> void;
 
         /** Collects enabled water planes without allocating GPU resources.
          * @param world Borrowed world; null produces an empty collection.

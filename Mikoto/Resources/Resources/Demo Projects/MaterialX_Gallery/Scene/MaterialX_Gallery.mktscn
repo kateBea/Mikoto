@@ -2028,18 +2028,25 @@
         "Alignment": 0,
         "Backend": 1,
         "Color": [
-          0.93,
-          0.95,
-          1,
+          0.04,
+          0.04,
+          0.05,
           1
         ],
-        "OutlineWidth": 0.02,
+        "OutlineWidth": 0.0,
         "OutlineColor": [
           0,
           0,
           0,
           1
-        ]
+        ],
+        "BackgroundColor": [
+          0.72,
+          0.73,
+          0.75,
+          0.55
+        ],
+        "BackgroundPadding": 10
       }
     },
     {

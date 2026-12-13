@@ -18,6 +18,7 @@
 #include <EASTL/algorithm.h>
 
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
 
 #include <Material/SkyboxMaterial.hh>
 
@@ -150,11 +151,15 @@ namespace mikoto::renderer {
     }
 
     auto HairModule::SelectDraws() -> void {
-        mDraws.clear();
-        mDrawnStrands = 0;
+        mDrawnStrands = SelectDraws( mDraws, false );
+    }
+
+    auto HairModule::SelectDraws( eastl::vector<HairDraw> &draws, bool shadows ) const -> u32 {
+        draws.clear();
+        u32 strands{};
 
         if ( !mWorld || !mCamera ) {
-            return;
+            return strands;
         }
 
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
@@ -171,7 +176,9 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < grooms.size(); ++index ) {
             const auto &groom{ grooms[index] };
 
-            if ( groom.mStrandCount == 0 || groom.mPointsPerStrand < 2 || IsOutsideView( viewProjection, groom.mMinimum, groom.mMaximum ) ) {
+            // Grooms behind the camera still cast shadows into view.
+            if ( groom.mStrandCount == 0 || groom.mPointsPerStrand < 2 ||
+                 ( !shadows && IsOutsideView( viewProjection, groom.mMinimum, groom.mMaximum ) ) ) {
                 continue;
             }
 
@@ -186,7 +193,7 @@ namespace mikoto::renderer {
 
             const u32 drawn{ glm::clamp( as<u32>( std::ceil( fraction * as<f32>( groom.mStrandCount ) ) ), 1u, groom.mStrandCount ) };
 
-            mDraws.push_back( HairDraw{
+            draws.push_back( HairDraw{
                 .mGroom = index,
                 .mDrawn = drawn,
                 .mStride = GetHairStrandStride( groom.mStrandCount, drawn ),
@@ -194,8 +201,10 @@ namespace mikoto::renderer {
                 .mVertexCount = drawn * ( groom.mPointsPerStrand - 1 ) * kVerticesPerSegment,
             } );
 
-            mDrawnStrands += drawn;
+            strands += drawn;
         }
+
+        return strands;
     }
 
     // The strands' geometry for one draw: what Hair_Vert reads.
@@ -442,6 +451,204 @@ namespace mikoto::renderer {
             parameters.mTransmittance = ctx.GetSRV( b.Get<TransparencyModuleInfo>().mExtinctionTarget );
             DrawStrands( ctx, parameters );
             ctx.EndRender();
+        } ) );
+    }
+
+    // Keep in sync with base/HairShadow_Helpers.slang.
+    struct HairShadowParameters {
+        float4 mToLight{};
+        u64 mPositions{};
+        u64 mGrooms{};
+        u64 mRecords{};
+        u32 mGroom{};
+        u32 mStride{ 1 };
+        f32 mWidthScale{ 1.0f };
+        u32 mRecord{};
+        u32 mFace{};
+        f32 mMapSize{};
+    };
+
+    // Mirrors HairOpacityRecord in base/HairOpacityShadow_Helpers.slang.
+    struct HairOpacityRecord {
+        u64 mShadowRecords{};
+        u32 mRecord{};
+        u32 mCascadeCount{};
+        uint4 mOpticalDepth{};
+        uint4 mDepth{};
+    };
+
+    // The first directional light with a shadow record, or kMaxShadowLightsPerType.
+    MKT_NODISCARD static auto GetHairShadowLight( const ShadowMapInfo &shadows ) -> u32 {
+        for ( u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
+            if ( shadows.mDirectionalRecords[light] < shadows.mRecordCount ) {
+                return light;
+            }
+        }
+
+        return kMaxShadowLightsPerType;
+    }
+
+    // Opacity shadow maps ( base/HairOpacityShadow_Helpers ) for the first shadowed sun: per cascade,
+    // a depth pass keeps the strand nearest the light and an additive pass sums the strands' optical
+    // depth. Every groom near or out of view is drawn, at the camera's level of detail, every frame
+    // ( strands move even when the cascade's casters are cached ). Local lights do not take hair yet.
+    auto HairModule::RegisterHairShadows( FrameGraph &graph ) -> void {
+        auto &opacity{ graph.GetOrCreate<HairOpacityInfo>() };
+
+        for ( u32 cascade{}; cascade < HairOpacityInfo::kMaxCascades; ++cascade ) {
+            opacity.mOpticalDepth[cascade] = graph.Create( FGTextureDescription{}
+                .SetName( string::Format( "Hair_OpacityShadow_{}", cascade ).c_str() )
+                .SetWidth( HairOpacityInfo::kResolution )
+                .SetHeight( HairOpacityInfo::kResolution )
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetFormat( rhi::Format::eR16_FLOAT )
+                .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+
+            opacity.mDepth[cascade] = graph.Create( FGTextureDescription{}
+                .SetName( string::Format( "Hair_OpacityDepth_{}", cascade ).c_str() )
+                .SetWidth( HairOpacityInfo::kResolution )
+                .SetHeight( HairOpacityInfo::kResolution )
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetFormat( rhi::Format::eD32 )
+                .SetUsage( rhi::TextureUsageFlagsBits::DepthTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+        }
+
+        opacity.mRecord = graph.Create( FGBufferDescription{}
+            .SetName( "Hair_OpacityRecord" )
+            .SetSizeBytes( sizeof( HairOpacityRecord ) )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+
+        const auto strandPipeline{ [&graph]( cstr name, cstr fragment, bool depth ) {
+            auto description{ FGPipelineDescription{}
+                .SetName( name )
+                .SetPipelineType( rhi::PipelineType::eGraphics )
+                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+                .SetCullMode( rhi::CullMode::eNone )
+                .SetDepthTest( depth )
+                .SetDepthWrite( depth )
+                .PushShader( "HairShadow_Vert.slang", FGStageType::eVertex )
+                .PushShader( fragment, FGStageType::ePixel ) };
+
+            if ( depth ) {
+                description.SetDepthFormat( rhi::Format::eD32 );
+            }
+            else {
+                // Optical depth adds up over every strand along the light ray.
+                description.SetAlphaBlendState( rhi::BlendState{
+                        .mSrcColorFactor = rhi::BlendFactor::eOne,
+                        .mDstColorFactor = rhi::BlendFactor::eOne,
+                        .mSrcAlphaFactor = rhi::BlendFactor::eOne,
+                        .mDstAlphaFactor = rhi::BlendFactor::eOne,
+                    } )
+                    .AddColorFormat( rhi::Format::eR16_FLOAT );
+            }
+
+            return graph.Create( description );
+        } };
+
+        const auto depthPipeline{ strandPipeline( "Hair_OpacityDepthPipeline", "HairOpacityDepth_Frag.slang", true ) };
+        const auto opacityPipeline{ strandPipeline( "Hair_OpacityPipeline", "HairOpacity_Frag.slang", false ) };
+
+        graph.AddTask( FGTask::Transfer( "Hair_OpacityRecord" )
+            .CopyDestination( opacity.mRecord )
+            .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
+                const auto &shadows{ b.Get<ShadowMapInfo>() };
+                const auto &info{ b.Get<HairOpacityInfo>() };
+                const auto light{ GetHairShadowLight( shadows ) };
+
+                eastl::vector<HairDraw> draws{};
+                if ( mScene && light < kMaxShadowLightsPerType ) {
+                    [[maybe_unused]] const auto selected{ SelectDraws( draws, true ) };
+                }
+
+                const bool casting{ !draws.empty() };
+
+                HairOpacityRecord record{};
+
+                if ( casting ) {
+                    record = {
+                        .mShadowRecords = ctx.GetAddress( shadows.mRecordsBuffer ),
+                        .mRecord = shadows.mDirectionalRecords[light],
+                        .mCascadeCount = glm::min( shadows.mDirectionalCascadeCount, HairOpacityInfo::kMaxCascades ),
+                        .mOpticalDepth = { ctx.GetSRV( info.mOpticalDepth[0] ), ctx.GetSRV( info.mOpticalDepth[1] ),
+                            ctx.GetSRV( info.mOpticalDepth[2] ), ctx.GetSRV( info.mOpticalDepth[3] ) },
+                        .mDepth = { ctx.GetSRV( info.mDepth[0] ), ctx.GetSRV( info.mDepth[1] ),
+                            ctx.GetSRV( info.mDepth[2] ), ctx.GetSRV( info.mDepth[3] ) },
+                    };
+                }
+
+                ctx.UploadValue( info.mRecord, 0, record );
+            } ) );
+
+        const auto &data{ graph.GetData<HairModuleInfo>() };
+        const auto &shadow{ graph.GetData<ShadowMapInfo>() };
+
+        auto task{ FGTask::Raster( "Hair_OpacityShadows" ) };
+
+        for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), shadow.mRecordsBuffer } ) {
+            task.Reads( FGPipelineStage::eVertexShader, buffer );
+        }
+
+        for ( u32 cascade{}; cascade < HairOpacityInfo::kMaxCascades; ++cascade ) {
+            task.DepthAttachment( opacity.mDepth[cascade] )
+                .ColorAttachment( opacity.mOpticalDepth[cascade] );
+        }
+
+        graph.AddTask( task.Executes( [this, depthPipeline, opacityPipeline]( RasterContext &ctx, Blackboard &b ) {
+            SelectDraws( mShadowDraws, true );
+
+            const auto &hair{ b.Get<HairModuleInfo>() };
+            const auto &shadows{ b.Get<ShadowMapInfo>() };
+            const auto &info{ b.Get<HairOpacityInfo>() };
+            const auto light{ GetHairShadowLight( shadows ) };
+
+            if ( mShadowDraws.empty() || !mScene || light >= kMaxShadowLightsPerType ) {
+                return;
+            }
+
+            constexpr u32 size{ HairOpacityInfo::kResolution };
+
+            HairShadowParameters parameters{
+                .mToLight = float4{ glm::normalize( shadows.mDirectionalToLight[light] ), 0.0f },
+                .mPositions = ctx.GetAddress( hair.Get( HairStorage::ePositions ) ),
+                .mGrooms = ctx.GetAddress( hair.Get( HairStorage::eGrooms ) ),
+                .mRecords = ctx.GetAddress( shadows.mRecordsBuffer ),
+                .mRecord = shadows.mDirectionalRecords[light],
+                .mMapSize = as<f32>( size ),
+            };
+
+            const auto cascades{ glm::min( shadows.mDirectionalCascadeCount, HairOpacityInfo::kMaxCascades ) };
+
+            for ( u32 cascade{}; cascade < cascades; ++cascade ) {
+                parameters.mFace = cascade;
+
+                const auto drawStrands{ [&]( FGPipelineHandle pipeline ) {
+                    ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( size ), as<f32>( size ) ) ) );
+                    ctx.Bind( pipeline );
+
+                    for ( const auto &draw: mShadowDraws ) {
+                        parameters.mGroom = draw.mGroom;
+                        parameters.mStride = draw.mStride;
+                        parameters.mWidthScale = draw.mWidthScale;
+                        ctx.SetParameters( parameters );
+                        ctx.Draw( draw.mVertexCount );
+                    }
+                } };
+
+                // The nearest strand, then the optical depth of them all.
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ as<i32>( size ), as<i32>( size ) } )
+                    .AddDepthTarget( info.mDepth[cascade], rhi::LoadOp::eClear ) );
+                drawStrands( depthPipeline );
+                ctx.EndRender();
+
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ as<i32>( size ), as<i32>( size ) } )
+                    .AddRenderTarget( info.mOpticalDepth[cascade], rhi::Color{}, rhi::LoadOp::eClear ) );
+                drawStrands( opacityPipeline );
+                ctx.EndRender();
+            }
         } ) );
     }
 

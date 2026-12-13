@@ -22,7 +22,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
@@ -47,7 +47,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mGrassRenderPipeline{};
         FGPipelineHandle mGrassMeshPipeline{};
 
-        // Terrain inputs, named by the grass preparation from TerrainGenerationInfo.
+        // Terrain inputs, named by the grass preparation from TerrainModuleInfo.
         FGBufferHandle mTerrainVertices{};
         FGBufferHandle mTerrainSurfaces{};
         FGBufferHandle mTerrainPaintWeights{};
@@ -63,7 +63,7 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
-        auto SetTerrain( const TerrainGenerationModule *terrain ) -> void;
+        auto SetTerrain( const TerrainModule *terrain ) -> void;
 
         auto RegisterGrassPreparation( FrameGraph &graph ) -> void;
         auto RegisterGrassShadows( FrameGraph &graph ) -> void;
@@ -105,7 +105,7 @@ namespace mikoto::renderer {
     private:
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
-        const TerrainGenerationModule *mTerrain{};
+        const TerrainModule *mTerrain{};
         eastl::vector<GrassDraw> mGrassDraws{};
         eastl::vector<GrassMesh> mGrassMeshes{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };

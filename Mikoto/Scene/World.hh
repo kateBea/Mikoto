@@ -50,6 +50,7 @@
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
+#include <Scene/WaterSurface.hh>
 #include <Scene/WorldPartition.hh>
 #include <Scene/WorldSystem.hh>
 
@@ -313,6 +314,9 @@ namespace mikoto::scene {
          */
         MKT_NODISCARD auto GetWind() -> WindField &;
         MKT_NODISCARD auto GetWindField() const -> const WindField &;
+
+        /** FFT water surfaces the renderer read back, for buoyancy ( a thread-safe cache ). */
+        MKT_NODISCARD auto GetWaterSurfaces() const -> const WaterSurfaceSnapshots &;
         MKT_NODISCARD auto IsSimulating() const -> bool;
 
         MKT_NODISCARD auto GetWorldStats() const -> const WorldStatistics&;
@@ -471,6 +475,7 @@ namespace mikoto::scene {
         // Declared before the registry so animator removal callbacks can always reach it.
         animation::AnimationWorld mAnimation{};
         WindField mWind{};
+        WaterSurfaceSnapshots mWaterSurfaces{};
         entt::registry mRegistry{};
         WorldState mWorldState{ WorldState::eIdle };
 

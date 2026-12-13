@@ -91,6 +91,22 @@ namespace mikoto::scene {
         return mOutlineColor;
     }
 
+    auto TextComponent::SetBackground( const core::float4 &color ) -> void {
+        mBackground = glm::clamp( color, core::float4{ 0 }, core::float4{ 1 } );
+    }
+
+    auto TextComponent::GetBackground() const -> const core::float4 & {
+        return mBackground;
+    }
+
+    auto TextComponent::SetBackgroundPadding( core::f32 pixels ) -> void {
+        mBackgroundPadding = glm::clamp( pixels, 0.0f, kMaxBackgroundPadding );
+    }
+
+    auto TextComponent::GetBackgroundPadding() const -> core::f32 {
+        return mBackgroundPadding;
+    }
+
     MeshComponent::MeshComponent( asset::ModelHandle model, core::i32 meshIndex ) {
         SetMesh( eastl::move( model ), meshIndex );
     }

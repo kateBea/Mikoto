@@ -16,8 +16,12 @@
 // accumulated ( sum w C, sum w ) and L the accumulated extinction sum sigma per channel:
 //
 //   C_t   = A.rgb / A.a       the weighted average colour of the transparent fragments
-//   T     = exp( -L )         the light every fragment lets through, prod( 1 - alpha_i )
-//   C'    = C_scene T + C_t ( 1 - T )
+//   T     = exp( -L )         the light every fragment lets through, prod( 1 - alpha_i ( 1 - c_i ) )
+//   O     = 1 - exp( -L_a )   the layer's coverage, prod over 1 - alpha_i
+//   C'    = C_scene T + C_t O
+//
+// Without colour, O = 1 - T. With colour, T filters what is behind per channel while the
+// layer's own colour is weighted by its coverage O, so a red glass stays red over black.
 //
 // T is per channel when transparency is coloured, which one blend factor cannot express, so
 // the resolve draws twice: the filter stage multiplies the scene by T ( blend ZERO, SRC_COLOR )
@@ -44,11 +48,13 @@ static const float kMinimumWeight = 1e-8;
 [shader( "fragment" )]
 float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0 {
     int3 pixel = int3( int2( position.xy ), 0 );
-    float3 extinction = textures[parameters.mExtinction].Load( pixel ).rgb;
+    float4 extinction = textures[parameters.mExtinction].Load( pixel );
 
-    float3 transmittance = exp( -( parameters.mColored != 0 ? extinction : extinction.rrr ) );
+    float3 transmittance = exp( -( parameters.mColored != 0 ? extinction.rgb : extinction.rrr ) );
+    float opacity = parameters.mColored != 0 ? 1.0 - exp( -extinction.a ) : 1.0 - transmittance.r;
 
-    if ( 1.0 - min( transmittance.r, min( transmittance.g, transmittance.b ) ) < kMinimumOpacity ) {
+    // A white filter lets everything through yet still reflects at its coverage.
+    if ( max( opacity, 1.0 - min( transmittance.r, min( transmittance.g, transmittance.b ) ) ) < kMinimumOpacity ) {
         discard;
     }
 
@@ -57,5 +63,5 @@ float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0
     }
 
     float4 accumulated = textures[parameters.mAccumulation].Load( pixel );
-    return float4( accumulated.rgb / max( accumulated.a, kMinimumWeight ) * ( 1.0 - transmittance ), 0.0 );
+    return float4( accumulated.rgb / max( accumulated.a, kMinimumWeight ) * opacity, 0.0 );
 }

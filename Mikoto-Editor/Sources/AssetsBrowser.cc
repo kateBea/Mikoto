@@ -38,6 +38,105 @@ namespace mikoto::editor {
     using namespace renderer;
     using namespace renderer::rhi;
 
+    // Prefab cards: a rounded panel with a subtle drop shadow cast straight down, as if lit from
+    // above. The shadow is copies of the card's shape, each one a little lower and fainter, so it
+    // only shows under the bottom edge ( a cheap one-sided blur ). Hovered cards lift a little more.
+    static constexpr f32 kCardRounding{ 4.0f };
+    static constexpr f32 kCardPadding{ 6.0f };          // Inside the card, around its contents.
+    static constexpr f32 kCardMargin{ 2.0f };           // Around the card; with the cell padding, half the gap between cards.
+    static constexpr f32 kCardLineSpacing{ 1.0f };      // Between the name and detail lines.
+    static constexpr f32 kMinThumbnailSize{ 48.0f };
+    static constexpr f32 kMaxThumbnailSize{ 256.0f };
+    static constexpr i32 kMaxPrefabColumns{ 64 };
+    static constexpr f32 kColumnFitTolerance{ 1e-3f };  // Keeps a size computed for n columns at n after rounding.
+
+    // Width a card adds around its thumbnail in its column: frame and cell padding on both sides,
+    // plus the card's own padding and margin.
+    static auto GetCardChrome() -> f32 {
+        const auto &style{ ImGui::GetStyle() };
+        return 2.0f * ( style.FramePadding.x + style.CellPadding.x + kCardPadding + kCardMargin );
+    }
+
+    // How many columns of at least this thumbnail size fit, and the thumbnail size that fills a
+    // row of n columns exactly. The grid uses both, so the slider's steps match the grid.
+    static auto GetPrefabColumns( f32 gridWidth, f32 thumbnailSize ) -> i32 {
+        return eastl::clamp( as<i32>( gridWidth / ( thumbnailSize + GetCardChrome() ) + kColumnFitTolerance ), 1, kMaxPrefabColumns );
+    }
+
+    static auto GetPrefabThumbnailSize( f32 gridWidth, i32 columns ) -> f32 {
+        return eastl::max( 1.0f, gridWidth / as<f32>( columns ) - GetCardChrome() );
+    }
+    static constexpr u32 kCardShadowLayers{ 4 };
+    static constexpr f32 kCardShadowStep{ 1.0f };       // Pixels each layer drops below the previous one.
+    static constexpr f32 kCardShadowAlpha{ .05f };      // Opacity of the nearest layer.
+    static constexpr f32 kCardShadowOffset{ 1.0f };     // Pixels the first layer drops below the card.
+    static constexpr f32 kCardHoverLift{ 1.6f };        // Shadow offset and opacity scale on hover.
+    static constexpr f32 kCardFillLighten{ .045f };     // Text colour mixed into the window background.
+    static constexpr f32 kCardBorderAlpha{ .07f };
+    static constexpr f32 kCardSelectedBorder{ 1.5f };
+
+    static auto DrawPrefabCard( ImDrawList &drawList, ImVec2 min, ImVec2 max, bool hovered, bool selected ) -> void {
+        const auto &style{ ImGui::GetStyle() };
+        const auto text{ style.Colors[ImGuiCol_Text] };
+        const auto window{ style.Colors[ImGuiCol_WindowBg] };
+        const f32 lift{ hovered ? kCardHoverLift : 1.0f };
+
+        // Layer i drops ( offset + i * step ) * lift and fades linearly to zero, so the shadow is
+        // darkest right under the edge. Layers never grow sideways: the sides and top stay clean.
+        for ( u32 layer{}; layer < kCardShadowLayers; ++layer ) {
+            const f32 drop{ ( kCardShadowOffset + kCardShadowStep * as<f32>( layer ) ) * lift };
+            const f32 fade{ 1.0f - as<f32>( layer ) / as<f32>( kCardShadowLayers ) };
+            drawList.AddRectFilled( ImVec2{ min.x, min.y + drop }, ImVec2{ max.x, max.y + drop },
+                ImGui::GetColorU32( ImVec4{ 0.0f, 0.0f, 0.0f, kCardShadowAlpha * fade * lift } ), kCardRounding );
+        }
+
+        const ImVec4 fill{ window.x + ( text.x - window.x ) * kCardFillLighten, window.y + ( text.y - window.y ) * kCardFillLighten,
+            window.z + ( text.z - window.z ) * kCardFillLighten, 1.0f };
+        drawList.AddRectFilled( min, max, ImGui::GetColorU32( fill ), kCardRounding );
+
+        const auto border{ selected ? ImGui::GetColorU32( ImGuiCol_CheckMark ) : ImGui::GetColorU32( ImVec4{ text.x, text.y, text.z, kCardBorderAlpha } ) };
+        drawList.AddRect( min, max, border, kCardRounding, 0, selected ? kCardSelectedBorder : 1.0f );
+    }
+
+
+    // One line of card text cut to the card's width: the longest prefix ( whole UTF-8 code
+    // points ) that fits with "..." after it. Cards stay one size and text never leaves them;
+    // the item tooltip shows the full name and path.
+    static auto FittedText( eastl::string_view text, f32 width, bool disabled ) -> void {
+        static constexpr eastl::string_view kEllipsis{ "..." };
+        static constexpr u8 kContinuationMask{ 0xC0 };
+        static constexpr u8 kContinuationByte{ 0x80 };
+
+        const auto widthOf{ []( eastl::string_view part ) {
+            return ImGui::CalcTextSize( part.data(), part.data() + part.size() ).x;
+        } };
+
+        eastl::string fitted{ text };
+
+        if ( widthOf( text ) > width ) {
+            const f32 room{ width - widthOf( kEllipsis ) };
+            usize end{ text.size() };
+
+            while ( end > 0 && widthOf( text.substr( 0, end ) ) > room ) {
+                --end;
+
+                while ( end > 0 && ( as<u8>( text[end] ) & kContinuationMask ) == kContinuationByte ) {
+                    --end;
+                }
+            }
+
+            fitted = eastl::string{ text.substr( 0, end ) };
+            fitted.append( kEllipsis.data(), kEllipsis.size() );
+        }
+
+        if ( disabled ) {
+            ImGui::TextDisabled( "%s", fitted.c_str() );
+        }
+        else {
+            ImGui::TextUnformatted( fitted.c_str() );
+        }
+    }
+
 
     static auto GetPrefabModelName( const EditorState::Prefab &prefab ) -> eastl::string {
         if ( const auto model{ prefab.mRequest.GetIfReady() }; model && !model->GetName().empty() ) {
@@ -116,16 +215,56 @@ namespace mikoto::editor {
             mThumbnailCache->UploadReady();
         }
 
-        ImGui::TextUnformatted( MKT_LOC( "prefabs_browser_thumbnail_size" ).c_str() );
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth( -1.0f );
-        ImGui::SliderFloat( "##ThumbnailSize", &mThumbnailSize, 48.0f, 256.0f, "%.0f px", ImGuiSliderFlags_AlwaysClamp );
+        // Labelled rows share one label column, so the thumbnail-size and path frames start at the
+        // same x whatever the language. The filter sits under them at full width.
+        const auto &sizeLabel{ MKT_LOC( "prefabs_browser_thumbnail_size" ) };
+        const auto &pathLabel{ MKT_LOC( "prefabs_browser_path" ) };
+        // SameLine's offset counts from the window's edge, so the column starts after the line's
+        // own start ( the window padding ), then the widest label, then the usual item gap.
+        const f32 labelColumn{ ImGui::GetCursorPosX()
+            + eastl::max( ImGui::CalcTextSize( sizeLabel.c_str() ).x, ImGui::CalcTextSize( pathLabel.c_str() ).x )
+            + ImGui::GetStyle().ItemSpacing.x };
 
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( sizeLabel.c_str() );
+        ImGui::SameLine( labelColumn );
         ImGui::SetNextItemWidth( -1.0f );
-        const auto filterHint{ string::Format( "{}{}", ICON_MD_SEARCH, MKT_LOC( "prefabs_browser_filter_prefabs" ).c_str() ) };
 
-        if ( ImGui::InputTextWithHint( "##Filter", filterHint.c_str(), mFilter.InputBuf, IM_ARRAYSIZE( mFilter.InputBuf ) ) ) {
-            mFilter.Build();
+        // The slider moves through the sizes the grid can show: one step per column count whose
+        // filled thumbnail lands between the minimum and maximum, from many small cards to few
+        // large ones. In-between sizes would round to the same columns and change nothing.
+        const f32 gridWidth{ mPrefabGridWidth > 0.0f ? mPrefabGridWidth : ImGui::GetContentRegionAvail().x };
+        eastl::vector<i32> steps{};
+
+        for ( i32 columns{ kMaxPrefabColumns }; columns >= 1; --columns ) {
+            const f32 size{ GetPrefabThumbnailSize( gridWidth, columns ) };
+
+            if ( size >= kMinThumbnailSize && size <= kMaxThumbnailSize ) {
+                steps.push_back( columns );
+            }
+        }
+
+        if ( steps.empty() ) {
+            steps.push_back( GetPrefabColumns( gridWidth, eastl::clamp( mThumbnailSize, kMinThumbnailSize, kMaxThumbnailSize ) ) );
+        }
+
+        // The current step is the one closest to the columns the grid shows now.
+        const i32 currentColumns{ GetPrefabColumns( gridWidth, mThumbnailSize ) };
+        const auto distance{ [currentColumns]( i32 columns ) {
+            return columns > currentColumns ? columns - currentColumns : currentColumns - columns;
+        } };
+        i32 step{};
+
+        for ( i32 index{}; index < as<i32>( steps.size() ); ++index ) {
+            if ( distance( steps[index] ) < distance( steps[step] ) ) {
+                step = index;
+            }
+        }
+
+        const auto sizeText{ string::Format( "{:.0f} px", GetPrefabThumbnailSize( gridWidth, steps[step] ) ) };
+
+        if ( ImGui::SliderInt( "##ThumbnailSize", &step, 0, as<i32>( steps.size() ) - 1, sizeText.c_str(), ImGuiSliderFlags_AlwaysClamp ) ) {
+            mThumbnailSize = GetPrefabThumbnailSize( gridWidth, steps[step] );
         }
 
         // Resolve selection against the live collection rather than retaining
@@ -135,11 +274,20 @@ namespace mikoto::editor {
         const filesystem::Path path{ selected != prefabs.end() ? selected->second.mReference.GetPath() : filesystem::Path{} };
         eastl::string pathText{ path.IsEmpty() ? "Resources/Prefabs" : path.GetC_Str() };
 
-        ImGui::TextUnformatted( MKT_LOC( "prefabs_browser_path" ).c_str() );
-        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( pathLabel.c_str() );
+        ImGui::SameLine( labelColumn );
         ImGui::SetNextItemWidth( -1.0f );
         ImGui::InputText( "##PrefabPath", pathText.data(), pathText.size() + 1, ImGuiInputTextFlags_ReadOnly );
         mikoto::imgui::widget::ItemTooltip( "%s", pathText.c_str() );
+
+        ImGui::SetNextItemWidth( -1.0f );
+        const auto filterHint{ string::Format( "{}{}", ICON_MD_SEARCH, MKT_LOC( "prefabs_browser_filter_prefabs" ).c_str() ) };
+
+        if ( ImGui::InputTextWithHint( "##Filter", filterHint.c_str(), mFilter.InputBuf, IM_ARRAYSIZE( mFilter.InputBuf ) ) ) {
+            mFilter.Build();
+        }
+
         ImGui::Separator();
 
         eastl::vector<PrefabModelType> filtered{};
@@ -165,9 +313,16 @@ namespace mikoto::editor {
             else {
                 const auto& style{ ImGui::GetStyle() };
                 const core::f32 availableWidth{ ImGui::GetContentRegionAvail().x };
-                const core::f32 padding{ 2.0f * ( style.FramePadding.x + style.CellPadding.x ) };
-                const core::i32 columns{ eastl::clamp( static_cast<core::i32>( availableWidth / ( mThumbnailSize + padding + 12.0f ) ), 1, 64 ) };
-                const core::f32 size{ eastl::max( 1.0f, eastl::min( mThumbnailSize, availableWidth / columns - padding ) ) };
+                mPrefabGridWidth = availableWidth;
+                // The slider picks how many columns fit; the cards then grow to fill their column,
+                // so the grid stays packed instead of leaving the leftover width between cards.
+                const core::i32 columns{ GetPrefabColumns( availableWidth, mThumbnailSize ) };
+                const core::f32 size{ GetPrefabThumbnailSize( availableWidth, columns ) };
+
+                // Gap between cards. Across: the column pitch minus the card's width, which leaves
+                // 2 ( margin + cell padding x ). Down: the margins above and below the card plus the
+                // cell padding y of both rows. The vertical margin is chosen so the two gaps match.
+                const core::f32 rowMargin{ kCardMargin + style.CellPadding.x - style.CellPadding.y };
 
                 if ( ImGui::BeginTable( "Prefabs", columns, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings ) ) {
                     for ( const auto type: filtered ) {
@@ -179,6 +334,30 @@ namespace mikoto::editor {
                         const auto modelName{ GetPrefabModelName( prefab ) };
                         const auto model{ prefab.mRequest.GetIfReady() };
                         renderer::rhi::TextureHandle thumbnail{};
+
+                        // The card's height from its contents: the thumbnail, then the name and two or
+                        // three detail lines ( see below ), each one line cut to the card's width. Drawn
+                        // first so it sits behind them. The lines are packed with kCardLineSpacing.
+                        const core::f32 contentWidth{ size + 2.0f * style.FramePadding.x };
+                        const core::f32 lineStep{ ImGui::GetTextLineHeight() + kCardLineSpacing };
+                        const core::u32 textLines{ model ? 4u : 3u };
+                        const core::f32 contentHeight{ size + 2.0f * style.FramePadding.y + style.ItemSpacing.y + lineStep * as<core::f32>( textLines ) };
+
+                        ImGui::SetCursorPosY( ImGui::GetCursorPosY() + rowMargin );
+                        ImGui::Indent( kCardMargin + kCardPadding );
+
+                        const ImVec2 cardMin{ ImGui::GetCursorScreenPos().x - kCardPadding, ImGui::GetCursorScreenPos().y };
+                        const ImVec2 cardMax{ cardMin.x + contentWidth + 2.0f * kCardPadding, cardMin.y + contentHeight + 2.0f * kCardPadding };
+                        auto &drawList{ *ImGui::GetWindowDrawList() };
+
+                        // The shadow spreads past the table cell, which would clip it.
+                        drawList.PushClipRect( ImGui::GetWindowPos(), ImVec2{ ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
+                            ImGui::GetWindowPos().y + ImGui::GetWindowSize().y }, true );
+                        DrawPrefabCard( drawList, cardMin, cardMax, ImGui::IsMouseHoveringRect( cardMin, cardMax ),
+                            mSelectedPrefab == static_cast<core::i32>( type ) );
+                        drawList.PopClipRect();
+
+                        ImGui::SetCursorPosY( ImGui::GetCursorPosY() + kCardPadding );
 
                         if ( mThumbnailCache && prefab.mRequest.GetState() == asset::AssetState::eReady && !modelPath.IsEmpty() ) {
                             if ( !mThumbnailCache->Contains( modelPath ) ) {
@@ -245,23 +424,29 @@ namespace mikoto::editor {
                         const core::f32 labelWidth{ size + 2.0f * style.FramePadding.x };
                         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{} );
                         ImGui::PushStyleVar( ImGuiStyleVar_ButtonTextAlign, ImVec2{ 0.5f, 0.5f } );
-                        ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + labelWidth );
-                        ImGui::TextWrapped( "%s", modelName.c_str() );
-                        ImGui::PopTextWrapPos();
+                        ImGui::PushStyleVar( ImGuiStyleVar_ItemSpacing, ImVec2{ style.ItemSpacing.x, kCardLineSpacing } );
+                        FittedText( modelName, labelWidth, false );
+
                         if ( model ) {
-                            ImGui::TextDisabled( "%zu nodes / %zu rigs", model->GetMeshNodeCount(), model->GetRigs().size() );
+                            FittedText( string::Format( "{} nodes / {} rigs", model->GetMeshNodeCount(), model->GetRigs().size() ), labelWidth, true );
+
                             core::usize clips{};
+
                             for ( core::u32 rig{}; rig < model->GetRigs().size(); ++rig ) {
                                 clips += model->GetAnimations( rig ).size();
                             }
-                            ImGui::TextDisabled( "%zu clips", clips );
+
+                            FittedText( string::Format( "{} clips", clips ), labelWidth, true );
                         }
                         else {
-                            ImGui::TextDisabled( "%s", prefab.mRequest.GetState() == asset::AssetState::eFailed ? "Load failed" : "Loading..." );
+                            FittedText( prefab.mRequest.GetState() == asset::AssetState::eFailed ? "Load failed" : "Loading...", labelWidth, true );
                         }
-                        const auto filename{ modelPath.GetFilename() };
-                        ImGui::TextDisabled( "%.*s", core::as<int>( filename.size() ), filename.data() );
-                        ImGui::PopStyleVar( 2 );
+
+                        FittedText( modelPath.GetFilename(), labelWidth, true );
+                        ImGui::PopStyleVar( 3 );
+
+                        ImGui::Unindent( kCardMargin + kCardPadding );
+                        ImGui::Dummy( ImVec2{ 0.0f, kCardPadding + rowMargin } );
                         ImGui::PopID();
                     }
 

@@ -178,10 +178,14 @@ struct TransparencyAccumulation {
     float4 mExtinction;
 };
 
-TransparencyAccumulation TransparencyAccumulate( float3 color, float weight, float3 extinction ) {
+// The extinction target holds the filter's per-channel extinction in rgb and the plain coverage
+// extinction -ln( 1 - alpha ) in a. A coloured filter lets its own colour through, so the light
+// it reflects is weighted by its coverage alpha, not by 1 - T per channel ( which would remove a
+// red glass's red ); the resolve takes 1 - exp( -a ) as the transparent layer's opacity.
+TransparencyAccumulation TransparencyAccumulate( float3 color, float weight, float3 extinction, float alpha ) {
     TransparencyAccumulation output;
     output.mColor = float4( color * weight, weight );
-    output.mExtinction = float4( extinction, 0.0 );
+    output.mExtinction = float4( extinction, -log( 1.0 - min( alpha, kTransparencyMaximumAlpha ) ) );
     return output;
 }
 

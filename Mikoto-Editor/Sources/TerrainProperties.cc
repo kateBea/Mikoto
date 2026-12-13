@@ -208,6 +208,9 @@ namespace mikoto::editor {
             TerrainPropertyRow( MKT_LOC( "terrain_elevation_debug" ).c_str() );
             changed |= imgui::CheckBox( "##TerrainElevationDebug", surface.mShowElevationColors );
 
+            TerrainPropertyRow( MKT_LOC( "terrain_virtual_texture" ).c_str() );
+            changed |= imgui::CheckBox( "##TerrainVirtualTexture", surface.mVirtualTexture );
+
             const auto textureSlot{ [&]( core::u32 slot, core::cstr label, asset::AssetRef<asset::Texture> &reference ) {
                 ImGui::PushID( core::as<int>( slot ) );
                 TerrainPropertyRow( label );

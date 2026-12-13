@@ -25,6 +25,8 @@
 #include "base/TerrainMaterial_Helpers.slang"
 #include "base/TerrainRender_Helpers.slang"
 #include "base/TerrainSurface_Helpers.slang"
+#include "base/TerrainVirtual_Helpers.slang"
+#include "base/HairOpacityShadow_Helpers.slang"
 #include "base/WaterRefractionFrame_Helpers.slang"
 
 // Layer textures come from the terrain heap; implicit derivatives choose mip levels.
@@ -49,14 +51,42 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
     float3 n = normalize( normal );
     float3 v = normalize( camera.mViewPosition.xyz - world );
     SamplerState layerSampler = terrainSamplers[surface.mControls.x];
-    TerrainFragmentSampler layerTextures = { surface.mControls.x };
-    TerrainLayerShading layers = EvaluateTerrainLayers( layerTextures, surface, world, float3( 0 ), float3( 0 ), n, uv, height );
+    float2 uvDx = ddx( uv );
+    float2 uvDy = ddy( uv );
+
+    // Landscapes with a virtual texture read their baked layers ( base/TerrainVirtual_Helpers ); until
+    // a page within kTerrainVirtualMaxFallbackMips of the wanted one is resident, and in water
+    // refraction captures, the layers are evaluated here.
+    TerrainLayerShading layers;
+    TerrainVirtualPage page;
+    TerrainVirtualRecord record;
+    bool baked = false;
+
+    if ( !waterRefraction && surface.mVirtualTexture != 0 ) {
+        record = LoadBufferValue<TerrainVirtualRecord>( surface.mVirtualTexture, 0 );
+        baked = FindTerrainVirtualPage( record, uv, uvDx, uvDy, uint2( position.xy ), true, page ) &&
+            page.mCoarser <= kTerrainVirtualMaxFallbackMips;
+    }
+
+    if ( baked ) {
+        float4 albedoRoughness;
+        SampleTerrainVirtual( terrainTextures[NonUniformResourceIndex( record.mAlbedo )], terrainTextures[NonUniformResourceIndex( record.mNormal )],
+            terrainSamplers[record.mSampler], record, page, uvDx, uvDy, albedoRoughness, layers.mNormal );
+
+        layers.mAlbedo = albedoRoughness.rgb * albedoRoughness.rgb;
+        layers.mRoughness = albedoRoughness.a;
+    }
+    else {
+        TerrainFragmentSampler layerTextures = { surface.mControls.x };
+        layers = EvaluateTerrainLayers( layerTextures, surface, world, float3( 0 ), float3( 0 ), n, uv, height );
+    }
+
     float3 albedo = layers.mAlbedo;
     float roughness = layers.mRoughness;
     n = layers.mNormal;
     MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, world, normalize( normal ), float4( albedo, 1 ) );
-    graphInput.mUvDx = ddx( uv );
-    graphInput.mUvDy = ddy( uv );
+    graphInput.mUvDx = uvDx;
+    graphInput.mUvDy = uvDy;
     graphInput.mPositionDx = ddx( world );
     graphInput.mPositionDy = ddy( world );
     SetMaterialGraphTangentFrame( graphInput, graphInput.mUvDx, graphInput.mUvDy,
@@ -117,7 +147,21 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
         float visibility = ( nl / ( nl * ( 1 - k ) + k ) ) * ( nv / ( nv * ( 1 - k ) + k ) );
         float3 fresnel = f0 + ( 1 - f0 ) * pow( 1 - vh, 5 );
         float3 brdf = albedo * ( 1 - fresnel ) * ( 1 - metallic ) / 3.14159265 + distribution * visibility * fresnel / max( 4 * nl * nv, 1e-5 );
-        color += brdf * incoming * nl * TerrainSunShadow( surface, light, world, n, viewDepth, position.xyz, false, !waterRefraction );
+        float shadow = TerrainSunShadow( surface, light, world, n, viewDepth, position.xyz, false, !waterRefraction );
+
+        // Hair over the ground lets part of the sun through ( base/HairOpacityShadow_Helpers ).
+        if ( !waterRefraction && camera.mHairShadow != 0 && light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
+            HairOpacityRecord hair = LoadBufferValue<HairOpacityRecord>( camera.mHairShadow, 0 );
+            HairOpacityLookup lookup;
+
+            if ( int( hair.mRecord ) == light.mShadowIndex && FindHairOpacity( hair, world, viewDepth, lookup ) ) {
+                shadow *= ResolveHairOpacity( lookup,
+                    terrainTextures[NonUniformResourceIndex( GetHairOpacityTexture( hair.mOpticalDepth, lookup.mCascade ) )],
+                    terrainTextures[NonUniformResourceIndex( GetHairOpacityTexture( hair.mDepth, lookup.mCascade ) )] );
+            }
+        }
+
+        color += brdf * incoming * nl * shadow;
     }
     if ( surface.mEnvironment.x != 0xffffffffu ) {
         SamplerState environmentSampler = terrainSamplers[surface.mEnvironment.z];

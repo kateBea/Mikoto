@@ -3672,7 +3672,10 @@ namespace mikoto::editor {
             water.SetAppearance( oceanAppearance );
         }
         ImGui::BeginDisabled( oceanAppearance.mInfiniteOcean );
-        bool geometryChanged{ imgui::CheckBox( MKT_LOC( "water_adaptive_geometry" ), oceanAppearance.mAdaptiveGeometry ) };
+        bool geometryChanged{ imgui::CheckBox( MKT_LOC( "water_quadtree_geometry" ), oceanAppearance.mQuadtreeGeometry ) };
+        ImGui::BeginDisabled( oceanAppearance.mQuadtreeGeometry );
+        geometryChanged |= imgui::CheckBox( MKT_LOC( "water_adaptive_geometry" ), oceanAppearance.mAdaptiveGeometry );
+        ImGui::EndDisabled();
         geometryChanged |= DrawFloatProperty( MKT_LOC( "water_geometry_focus" ), &oceanAppearance.mGeometryFocusRadius, { 1.0f, 200.0f }, "%.1f m", true );
         if ( geometryChanged ) {
             water.SetAppearance( oceanAppearance );
@@ -4514,6 +4517,22 @@ namespace mikoto::editor {
 
         if ( ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "inspector_outline_colour", "Outline colour" ).c_str(), glm::value_ptr( outlineColor ), ImGuiColorEditFlags_AlphaBar ) ) {
             text.SetOutlineColor( outlineColor );
+        }
+
+        // Screen text only: a rounded card behind the text block.
+        if ( !text.IsWorldText() ) {
+            auto background{ text.GetBackground() };
+
+            if ( ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "inspector_text_background", "Background" ).c_str(), glm::value_ptr( background ), ImGuiColorEditFlags_AlphaBar ) ) {
+                text.SetBackground( background );
+            }
+
+            core::f32 padding{ text.GetBackgroundPadding() };
+
+            if ( DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_text_background_padding", "Background padding" ).c_str(), &padding,
+                     { 0.0f, scene::TextComponent::kMaxBackgroundPadding }, "%.0f px", false ) ) {
+                text.SetBackgroundPadding( padding );
+            }
         }
 
         ImGui::SeparatorText( MKT_LOC( "inspector_text" ).c_str() );

@@ -39,8 +39,7 @@ namespace mikoto::renderer {
             mRayTracing->mPackedSceneHash = 0;
         }
         if ( mWater ) {
-            mWater->mHasCompletedFft = false;
-            mWater->mUploadedSpectra.clear();
+            mWater->Invalidate();
         }
         if ( mParticles ) {
             mParticles->Invalidate();
@@ -70,9 +69,9 @@ namespace mikoto::renderer {
         BumpRevision();
     }
 
-    auto WorldRenderState::GetWater() -> WorldWaterData & {
+    auto WorldRenderState::GetWater() -> WaterWorld & {
         if ( !mWater ) {
-            mWater.emplace();
+            mWater = eastl::make_unique<WaterWorld>( mGeometry.mGraphWorld );
         }
         return *mWater;
     }

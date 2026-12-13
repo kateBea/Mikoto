@@ -82,7 +82,7 @@ namespace mikoto::renderer {
 
     // Cloud sunlight queries the generated terrain independently of the shadow cascades.
     static auto RegisterTerrainGeneration( PipelineContext &context ) -> void {
-        context.mState.mTerrainGenerationModule.RegisterTerrainGeneration( context.mGraph );
+        context.mState.mTerrainModule.RegisterTerrainGeneration( context.mGraph );
     }
 
     // Cloud light grids precede surface lighting; view reconstruction comes after the last
@@ -135,8 +135,8 @@ namespace mikoto::renderer {
     // Terrain and blade depth precede shadows and lighting, and give Hi-Z the real terrain
     // surface; colour comes later in the HDR pass.
     static auto RegisterTerrainSurface( PipelineContext &context ) -> void {
-        context.mState.mTerrainGenerationModule.RegisterTerrainLod( context.mGraph );
-        context.mState.mTerrainGenerationModule.RegisterTerrainDepth( context.mGraph );
+        context.mState.mTerrainModule.RegisterTerrainLod( context.mGraph );
+        context.mState.mTerrainModule.RegisterTerrainDepth( context.mGraph );
         context.mState.mGrassModule.RegisterGrassPreparation( context.mGraph );
     }
 
@@ -185,6 +185,7 @@ namespace mikoto::renderer {
         context.mState.mShadowMapping.RegisterUploadPass( context.mGraph );
         context.mState.mShadowMapping.RegisterShadowMaps( context.mGraph );
         context.mState.mGrassModule.RegisterGrassShadows( context.mGraph );
+        context.mState.mHairModule.RegisterHairShadows( context.mGraph );
         context.mState.mShadowMapping.RegisterDirectionalVisibility( context.mGraph, context.mKey.mResolution );
     }
 
@@ -333,7 +334,7 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterTerrainColor( PipelineContext &context ) -> void {
-        context.mState.mTerrainGenerationModule.RegisterTerrainRendering( context.mGraph );
+        context.mState.mTerrainModule.RegisterTerrainRendering( context.mGraph, true, context.mKey.mTerrainVirtualTexture );
         context.mState.mGrassModule.RegisterGrass( context.mGraph );
 
         // Hair accumulates into the transparency targets. Sorted, it is their only client and is
@@ -395,7 +396,7 @@ namespace mikoto::renderer {
     static auto RegisterWater( PipelineContext &context ) -> void {
         auto &state{ context.mState };
         state.mWaterSimulation.GetRefraction().RegisterPasses( context.mGraph,
-            state.mGeometryShading, state.mTerrainGenerationModule, context.mKey.mWaterRefractionPlanes );
+            state.mGeometryShading, state.mTerrainModule, context.mKey.mWaterRefractionPlanes );
         state.mWaterSimulation.RegisterWaterSimulation( context.mGraph, true );
     }
 

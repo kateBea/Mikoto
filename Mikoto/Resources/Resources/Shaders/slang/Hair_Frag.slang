@@ -135,7 +135,7 @@ float3 ShadeStrand( HairVaryings input ) {
 
 struct HairAccumulation {
     float4 mColor : SV_Target0;     // sum of w alpha C, sum of w alpha
-    float4 mExtinction : SV_Target1;// sum of -ln( 1 - alpha ), per channel
+    float4 mExtinction : SV_Target1;// sum of -ln( 1 - alpha ), per channel; coverage in a ( base/Transparency_Helpers )
 };
 
 [shader( "fragment" )]
@@ -167,7 +167,8 @@ HairAccumulation main( HairVaryings input ) {
 
     float weight = grid ? TransparencyWeight( frame, input.mPosition.xy, depth, coverage ) : coverage * BlendWeight( depth );
     output.mColor = float4( ShadeStrand( input ) * weight, weight );
-    output.mExtinction = float4( float3( extinction ), 0.0 );
+    // Hair filters no colour: its coverage extinction equals the per-channel one.
+    output.mExtinction = float4( float3( extinction ), extinction );
     return output;
 }
 

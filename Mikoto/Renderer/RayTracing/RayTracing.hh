@@ -162,7 +162,7 @@ namespace mikoto::renderer {
     };
 
     // Surfaces whose shape the GPU writes into the deformed buffer: a terrain's grid
-    // ( TerrainGenerationModule ) and, later, a water surface's displaced grid.
+    // ( TerrainModule ) and, later, a water surface's displaced grid.
     enum class RaySurfaceKind : core::u32 {
         eTerrain,
         eWater,
@@ -171,7 +171,7 @@ namespace mikoto::renderer {
     };
 
     // InstanceRecord::mSurface of a surface instance: its kind in the high byte, and the index of
-    // its record in that kind's own buffer ( terrain: TerrainGenerationInfo::mSurfaces ) below.
+    // its record in that kind's own buffer ( terrain: TerrainModuleInfo::mSurfaces ) below.
     inline constexpr core::u32 kRaySurfaceKindShift{ 24 };
     inline constexpr core::u32 kRaySurfaceRecordMask{ ( 1u << kRaySurfaceKindShift ) - 1u };
 

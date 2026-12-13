@@ -398,6 +398,7 @@ namespace mikoto::editor {
 
         EditRendererSettings( *mEditorState->mEditorRenderer, [this]( renderer::SceneRenderSettings &settings ) {
             settings.mView.mInfoOverlay = mEditorState->mShowRendererInfo;
+            settings.mView.mInfoOverlayCorner = mEditorState->mRendererInfoCorner;
         } );
 
         if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
@@ -963,9 +964,11 @@ namespace mikoto::editor {
         if ( mCursorTool == CursorTool::eLandscape ) {
             ReleaseTerrainStroke();
         }
+
         if ( tool == CursorTool::eLandscape && mEditorState->mTerrainTool.mBrush.mMode == TerrainEditMode::eGenerate ) {
             mEditorState->mTerrainTool.mBrush.mMode = TerrainEditMode::eSculpt;
         }
+
         mEditorState->mTerrainTool.mEnabled = tool == CursorTool::eLandscape;
         mCursorTool = tool;
     }

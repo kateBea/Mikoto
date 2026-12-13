@@ -64,6 +64,9 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kHairSimulateBit{ 1u << 0 };// guides are simulated; otherwise they follow the pose rigidly
     inline constexpr core::u32 kHairResetBit{ 1u << 1 };   // positions restart from the pose this frame
 
+    // Body capsules a groom collides with ( HairWorld::BuildCapsules ); keep in sync with Hair_Types.slang.
+    inline constexpr core::u32 kHairMaxCapsules{ 8 };
+
     struct HairGroomRecord {
         core::float4x4 mTransform{ 1.0f };// groom space to world, relative to the world's origin
         core::float4 mBoundsMinimum{};    // world box of the density grid ( xyz ), w: unused
@@ -76,7 +79,9 @@ namespace mikoto::renderer {
         core::float4 mStep{};             // step ( s ), step / previous step, time ( s ), unused
         core::float4 mColor{};            // raster single-pass transmittance exp( -4 sigma_a ), w: unused
         core::uint4 mLayout{};            // first strand, strand count, points per strand, first point
-        core::uint4 mOptions{};           // flags, constraint iterations, first density cell, unused
+        core::uint4 mOptions{};           // flags, constraint iterations, first density cell, capsule count
+        // Capsule c: end A ( xyz, world ) and radius ( w ) in [ 2 c ], end B in [ 2 c + 1 ].
+        core::float4 mCapsules[kHairMaxCapsules * 2]{};
     };
 
     struct HairStrandRecord {

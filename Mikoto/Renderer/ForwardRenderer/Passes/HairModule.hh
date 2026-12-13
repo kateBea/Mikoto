@@ -72,6 +72,28 @@ namespace mikoto::renderer {
      * coverage times the grid's transmittance with the order-independent grid ( phase 36 ),
      * whose occupancy and splat passes the strands then join ( Hair_Occupancy, Hair_Splat ).
      */
+    /** Hair's opacity shadow maps for the first shadowed sun ( base/HairOpacityShadow_Helpers ):
+     * per cascade, the nearest strand depth and the summed optical depth, plus the record
+     * receivers find them through ( CameraInfo::mHairShadow ). */
+    struct HairOpacityInfo {
+        static constexpr core::u32 kMaxCascades{ 4 };// kHairOpacityMaxCascades.
+        static constexpr core::u32 kResolution{ 1024 };// Texels per cascade side.
+
+        eastl::array<FGTextureHandle, kMaxCascades> mOpticalDepth{};
+        eastl::array<FGTextureHandle, kMaxCascades> mDepth{};
+        FGBufferHandle mRecord{};
+
+        // Every opacity map, for receivers to declare their reads.
+        template<typename Task>
+        auto DeclareReads( Task &task ) const -> void {
+            for ( core::u32 cascade{}; cascade < kMaxCascades; ++cascade ) {
+                task.Reads( mOpticalDepth[cascade] ).Reads( mDepth[cascade] );
+            }
+
+            task.Reads( mRecord );
+        }
+    };
+
     class HairModule {
     public:
         explicit HairModule( rhi::RenderResolution resolution );
@@ -94,6 +116,9 @@ namespace mikoto::renderer {
         /** Hair depth, after the strands accumulated. */
         auto RegisterHairDepth( FrameGraph &graph ) -> void;
 
+        /** The strands into the sun's opacity shadow maps ( HairOpacityInfo ), after the casters. */
+        auto RegisterHairShadows( FrameGraph &graph ) -> void;
+
         /** The world's hair, or null while the scene has none. */
         MKT_NODISCARD auto GetWorld() const -> const HairWorld *;
 
@@ -109,6 +134,8 @@ namespace mikoto::renderer {
             core::u32 mVertexCount{};
         };
 
+        /** Picks this frame's draws: @p shadows keeps grooms outside the camera's view too. */
+        auto SelectDraws( eastl::vector<HairDraw> &draws, bool shadows ) const -> core::u32;
         auto SelectDraws() -> void;
 
         /** Draws every selected groom with @p parameters, filling in each draw's own fields. */
@@ -120,6 +147,7 @@ namespace mikoto::renderer {
         HairWorld *mWorld{};
         eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kHairStorageCount> mPlaceholders{};
         eastl::vector<HairDraw> mDraws{};
+        eastl::vector<HairDraw> mShadowDraws{};
         core::u32 mDrawnStrands{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
     };

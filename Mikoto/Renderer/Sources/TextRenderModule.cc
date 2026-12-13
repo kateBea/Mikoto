@@ -90,11 +90,18 @@ namespace mikoto::renderer {
             .SetSizeBytes( kMaxGlyphs * sizeof( TextDrawParameters ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
+        info.mBackgrounds = graph.Create( FGBufferDescription{}
+            .SetName( "ScreenText_Backgrounds" )
+            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
+            .SetSizeBytes( kMaxTextBackgrounds * sizeof( CanvasQuad ) )
+            .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
+
         {
             auto &p{ graph.GetOrCreate<TextRenderingPassParameters>() };
 
             graph.AddTask( FGTask::Transfer( "MSDFText_Upload" )
                 .CopyDestination( p.mMsdfTextRenderData )
+                .CopyDestination( p.mBackgrounds )
                 .Executes( [this]( TransferContext& ctx, core::Blackboard& b ) {
                     SetupTextRenderData( ctx, b );
 
@@ -110,6 +117,10 @@ namespace mikoto::renderer {
 
                     if ( mGlyphCount ) {
                         ctx.Upload( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, 0, mTextInfo.data(), sizeof( TextDrawParameters ) * mGlyphCount );
+                    }
+
+                    if ( !mBackgrounds.empty() ) {
+                        ctx.UploadArray( b.Get<TextRenderingPassParameters>().mBackgrounds, 0, mBackgrounds );
                     }
                 } ) );
         }
@@ -169,10 +180,23 @@ namespace mikoto::renderer {
         auto& info{ graph.GetOrCreate<TextRenderingPassParameters>() };
         info.mScreenPipeline = graph.Create( CreatePipeline( "MSDFText_Screen", false, false ) );
         info.mSlugScreenPipeline = graph.Create( CreatePipeline( "SlugText_Screen", true, false ) );
+        info.mBackgroundPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "ScreenText_Backgrounds" )
+            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
+            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( renderer::rhi::CullMode::eNone )
+            .SetBlendEnable( true )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
+            .PushShader( "Canvas_Vert.slang", FGStageType::eVertex )
+            .PushShader( "Canvas_Frag.slang", FGStageType::ePixel ) );
 
         graph.AddTask( FGTask::Raster( "MSDFText_ScreenOverlay" )
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
             .Reads( graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<TextRenderingPassParameters>().mBackgrounds )
+            .Reads( graph.GetData<TextRenderingPassParameters>().mBackgrounds )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
             .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( mGlyphCount <= mWorldGlyphCount ) {
@@ -186,6 +210,22 @@ namespace mikoto::renderer {
                 ctx
                     .SetViewport( renderer::rhi::ViewportState{}
                         .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::u32>( width ), core::as<core::u32>( height ) ) ) );
+
+                // Cards first, so every text block sits on its own.
+                if ( !mBackgrounds.empty() ) {
+                    struct CanvasParameters {
+                        SPointer mQuads{};
+                        core::u32 mSampler{};
+                        core::u32 mOffset{};
+                    } canvas{
+                        .mQuads = ctx.GetAddress( p.mBackgrounds ),
+                        .mSampler = ctx.GetSampler( b.Get<GeomShadingModuleInfo>().mDefaultSampler ),
+                    };
+
+                    ctx.Bind( p.mBackgroundPipeline );
+                    ctx.SetParameters( canvas );
+                    ctx.Draw( 6, core::as<core::u32>( mBackgrounds.size() ) );
+                }
 
                 struct DrawParams {
                     core::u32 mSampler{};
@@ -220,6 +260,7 @@ namespace mikoto::renderer {
         mGraphPayload.Begin();
         mTextInfo.clear();
         mBatches.clear();
+        mBackgrounds.clear();
 
         // Keep scratch capacity across frames. Text components decode UTF-8
         // when edited; gathering here reads those existing code points.
@@ -268,7 +309,18 @@ namespace mikoto::renderer {
         }
 
         const auto dimensions = InferDimensions( mResolution );
-        const auto screenProjection = text::ScreenTextProjection( dimensions.first, dimensions.second );
+
+        // Screen text lays out in a space of the displayed viewport's shape, as tall as the target,
+        // so a target stretched into a differently shaped viewport keeps glyphs square.
+        auto screenWidth{ core::as<core::f32>( dimensions.first ) };
+        if ( mCamera ) {
+            const auto [viewportWidth, viewportHeight]{ mCamera->GetViewPort() };
+            if ( viewportHeight > 0.0f ) {
+                screenWidth = core::as<core::f32>( dimensions.second ) * viewportWidth / viewportHeight;
+            }
+        }
+
+        const auto screenProjection = text::ScreenTextProjection( screenWidth, core::as<core::f32>( dimensions.second ) );
 
         const auto textureID = [&]( const renderer::rhi::TextureHandle& texture ) {
             return mAtlasBindings.Resolve( texture, [&]( const renderer::rhi::TextureHandle& page ) {
@@ -305,6 +357,27 @@ namespace mikoto::renderer {
                 const auto view{ world ? camera->GetViewMatrix() : core::float4x4{ 1.0f } };
 
                 truncated |= layout.mTruncated;
+
+                // A rounded card around the laid-out block, padded in screen pixels. Corners go
+                // through the same placement as the glyphs.
+                if ( !world && text.GetBackground().a > 0.0f && !layout.mGlyphs.empty() && mBackgrounds.size() < kMaxTextBackgrounds ) {
+                    static constexpr core::f32 kBackgroundRounding{ 8.0f };
+
+                    const core::float2 padding{ text.GetBackgroundPadding() };
+                    const auto lower{ core::float2{ model * core::float4{ layout.mMinimum - padding, 0.0f, 1.0f } } };
+                    const auto upper{ core::float2{ model * core::float4{ layout.mMaximum + padding, 0.0f, 1.0f } } };
+                    const auto origin{ glm::min( lower, upper ) };
+                    const auto size{ glm::abs( upper - lower ) };
+
+                    auto &card{ mBackgrounds.emplace_back() };
+                    card.mPositions[0] = screenProjection * core::float4{ origin, 0, 1 };
+                    card.mPositions[1] = screenProjection * core::float4{ origin + core::float2{ size.x, 0 }, 0, 1 };
+                    card.mPositions[2] = screenProjection * core::float4{ origin + size, 0, 1 };
+                    card.mPositions[3] = screenProjection * core::float4{ origin + core::float2{ 0, size.y }, 0, 1 };
+                    card.mSize = size;
+                    card.mColor = text.GetBackground();
+                    card.mRounding = kBackgroundRounding;
+                }
 
                 const auto material{ text.GetMaterial() };
                 const auto graph{ material.IsEmpty() ? material::MaterialGraphBinding{} :

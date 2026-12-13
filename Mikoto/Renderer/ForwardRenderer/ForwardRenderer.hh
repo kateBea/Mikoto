@@ -110,6 +110,7 @@ namespace mikoto::renderer {
             bool mFog{};
             core::u32 mCloudVolumes{};
             core::u32 mWaterRefractionPlanes{};
+            bool mTerrainVirtualTexture{};
         };
 
         /** A graph compiling on a worker thread. */

@@ -70,7 +70,7 @@ OrderIndependentOutput main( FSInput input ) {
     }
 
     float weight = TransparencyWeight( frame, input.mScreenPos.xy, depth, alpha );
-    TransparencyAccumulation accumulation = TransparencyAccumulate( shaded.mColor.rgb, weight, TransparencyExtinction( alpha, filter ) );
+    TransparencyAccumulation accumulation = TransparencyAccumulate( shaded.mColor.rgb, weight, TransparencyExtinction( alpha, filter ), alpha );
 
     OrderIndependentOutput output;
     output.mColor = accumulation.mColor;

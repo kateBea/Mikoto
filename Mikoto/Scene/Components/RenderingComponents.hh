@@ -389,6 +389,10 @@ namespace mikoto::scene {
 
         auto SetOutlineWidth( core::f32 width ) -> void;
         auto SetOutlineColor( const core::float4 &color ) -> void;
+
+        /** A rounded card behind screen text; zero alpha draws none. */
+        auto SetBackground( const core::float4 &color ) -> void;
+        auto SetBackgroundPadding( core::f32 pixels ) -> void;
         auto SetMaterial( core::Ref<material::TextMaterial> material ) -> void;
 
         auto SetBackend( TextBackend value ) -> void;
@@ -431,6 +435,10 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetBackend() const -> TextBackend;
         MKT_NODISCARD auto GetOutlineWidth() const -> core::f32;
         MKT_NODISCARD auto GetOutlineColor() const -> const core::float4 &;
+        MKT_NODISCARD auto GetBackground() const -> const core::float4 &;
+        MKT_NODISCARD auto GetBackgroundPadding() const -> core::f32;
+
+        static constexpr core::f32 kMaxBackgroundPadding{ 64.0f };
 
         MKT_NODISCARD auto GetContents() const -> const eastl::string &;
         MKT_NODISCARD auto GetUnicodeContents() const -> const text::UnicodeString &;
@@ -462,6 +470,8 @@ namespace mikoto::scene {
 
         core::f32 mOutlineWidth{};
         core::float4 mOutlineColor{ 0, 0, 0, 1 };
+        core::float4 mBackground{ 0, 0, 0, 0 };
+        core::f32 mBackgroundPadding{ 10.0f };
 
         text::ScreenPlacement mScreenPlacement{};
 

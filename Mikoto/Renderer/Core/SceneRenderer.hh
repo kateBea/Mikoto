@@ -100,6 +100,7 @@ namespace mikoto::renderer {
         // Selection outlines, armatures and the overlays below; off for game views and previews.
         bool mEditorOverlays{};
         bool mInfoOverlay{};
+        InfoOverlayCorner mInfoOverlayCorner{ InfoOverlayCorner::eBottomRight };
         bool mInfiniteGrid{};
 
         // Mesh edges drawn over the shaded image.

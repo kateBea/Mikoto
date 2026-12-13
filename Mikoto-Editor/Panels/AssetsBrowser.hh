@@ -143,6 +143,7 @@ namespace mikoto::editor {
 
         ImGuiTextFilter mFilter{};
         core::f32 mThumbnailSize{ 112.0f };
+        core::f32 mPrefabGridWidth{};   // The prefab grid's width last frame, for the size slider's steps.
         core::i32 mSelectedPrefab{ -1 };
     };
 }

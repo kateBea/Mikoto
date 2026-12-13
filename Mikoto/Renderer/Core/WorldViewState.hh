@@ -51,7 +51,7 @@
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
@@ -110,6 +110,7 @@ namespace mikoto::renderer {
         bool mFog{};
         core::u32 mCloudVolumes{};
         core::u32 mWaterRefractionPlanes{};
+        bool mTerrainVirtualTexture{};// A landscape bakes its layers ( raster views only ).
 
         // Order-independent transparency: on only without MSAA, in raster views.
         TransparencyLayout mTransparency{};
@@ -142,7 +143,7 @@ namespace mikoto::renderer {
         CameraModule mCameraPass{ mTargetResolution };
         PrepassModule mRenderPrepass{ mTargetResolution };
         ShadowMappingModule mShadowMapping{};
-        TerrainGenerationModule mTerrainGenerationModule{ mTargetResolution };
+        TerrainModule mTerrainModule{ mTargetResolution };
         GrassModule mGrassModule{ mTargetResolution };
         HairModule mHairModule{ mTargetResolution };
         TransparencyModule mTransparencyModule{ mTargetResolution };

@@ -204,7 +204,9 @@ namespace mikoto::scene {
     struct WaterAppearanceSettings {
         bool mInfiniteOcean{};
         bool mAdaptiveGeometry{ true };
-        core::f32 mGeometryFocusRadius{ 20.0f };// World metres around the camera projection.
+        // Distance-based patches ( CDLOD ) instead of one grid; replaces the adaptive grid.
+        bool mQuadtreeGeometry{};
+        core::f32 mGeometryFocusRadius{ 20.0f };// World metres around the camera projection; the finest quadtree range.
         bool mDepthBasedRefractionEnabled{ true };
         bool mScreenSpaceReflectionsEnabled{ true };
         bool mScreenSpaceRefractionEnabled{ true };

@@ -352,6 +352,19 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     }
 
     float3 normal = a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z;
+
+    // Hybrid tracing shades hair strips with the default model, but their normal rows hold the
+    // fibre's tangent: take the hair frame's normal instead, the direction to the viewer projected
+    // onto the fibre's normal plane ( EvaluateHairSurface ).
+    if ( IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceHair && dot( normal, normal ) > kMinShadingVectorLengthSquared ) {
+        float3 fibre = normalize( normal );
+        float3 eye = dot( toEye, toEye ) > 0.0 ? normalize( toEye ) : surface.mGeometricNormal;
+        normal = eye - fibre * dot( fibre, eye );
+        if ( dot( normal, normal ) <= kMinShadingVectorLengthSquared ) {
+            normal = surface.mGeometricNormal - fibre * dot( fibre, surface.mGeometricNormal );
+        }
+    }
+
     surface.mNormal = dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : surface.mGeometricNormal;
     if ( dot( surface.mNormal, surface.mGeometricNormal ) < 0.0 ) {
         surface.mNormal = -surface.mNormal;

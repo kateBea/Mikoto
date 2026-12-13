@@ -120,6 +120,30 @@ namespace YAML {
         }
     };
 
+    // Large-world positions: three doubles. Also reads positions written as floats.
+    template<>
+    struct convert<mikoto::core::double3> {
+        static auto encode( const mikoto::core::double3 &rhs ) -> Node {
+            Node node{};
+            node.push_back( rhs.x );
+            node.push_back( rhs.y );
+            node.push_back( rhs.z );
+            return node;
+        }
+
+        static auto decode( const Node &node, mikoto::core::double3 &rhs ) -> bool {
+            if ( !node.IsSequence() || node.size() != mikoto::core::double3::length() ) {
+                return false;
+            }
+
+            rhs.x = node[0].as<mikoto::core::f64>();
+            rhs.y = node[1].as<mikoto::core::f64>();
+            rhs.z = node[2].as<mikoto::core::f64>();
+
+            return true;
+        }
+    };
+
     template<>
     struct convert<mikoto::core::float4> {
         static auto encode( const mikoto::core::float4 &rhs ) -> Node {
@@ -178,6 +202,9 @@ namespace YAML {
 }// namespace YAML
 
 namespace mikoto::scene {
+
+    // Version of the actor document format ( scenes, prefabs and streamed cells ).
+    static constexpr core::i32 kSceneDocumentVersion{ 5 };
 
     using namespace mikoto::core;
     using namespace mikoto::animation;
@@ -1315,6 +1342,13 @@ namespace mikoto::scene {
         return out;
     }
 
+    // yaml-cpp writes doubles with max_digits10 ( 17 ) digits, so positions round-trip exactly.
+    static auto operator<<( YAML::Emitter &out, const mikoto::core::double3 &v ) -> YAML::Emitter & {
+        out << YAML::Flow;
+        out << YAML::BeginSeq << v.x << v.y << v.z << YAML::EndSeq;
+        return out;
+    }
+
     static auto operator<<( YAML::Emitter &emitter, const mikoto::core::float4x4 &matrix ) -> YAML::Emitter & {
         MKT_BEGIN_PROFILER();
         emitter << YAML::Flow << YAML::BeginSeq;
@@ -2251,6 +2285,17 @@ namespace mikoto::scene {
             emitter << YAML::EndSeq << YAML::EndMap;
         }
 
+        if ( root->HasComponent<GroomComponent>() ) {
+            emitter << YAML::Key << "GroomComponent" << YAML::Value;
+            root->GetComponent<GroomComponent>().Serialize( emitter );
+        }
+
+        if ( root->HasComponent<StreamingComponent>() ) {
+            emitter << YAML::Key << "StreamingComponent" << YAML::Value << YAML::BeginMap;
+            emitter << YAML::Key << "Policy" << YAML::Value << static_cast<core::i32>( root->GetComponent<StreamingComponent>().GetPolicy() );
+            emitter << YAML::EndMap;
+        }
+
         if ( root->HasComponent<PrefabInstanceComponent>() ) {
             const auto &prefab{ root->GetComponent<PrefabInstanceComponent>() };
             emitter << YAML::Key << "PrefabInstanceComponent" << YAML::Value << YAML::BeginMap;
@@ -2474,7 +2519,7 @@ namespace mikoto::scene {
         YAML::Node materials{ YAML::NodeType::Sequence };
         YAML::Emitter emitter{};
         emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Version" << YAML::Value << 5;
+        emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
         emitter << YAML::Key << "Scene" << YAML::Value << root.GetComponent<TagComponent>().GetTag().c_str();
         emitter << YAML::Key << "PrefabRoot" << YAML::Value << rootID;
         emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
@@ -2556,6 +2601,67 @@ namespace mikoto::scene {
         return archive;
     }
 
+    auto World::CaptureCell( eastl::span<const core::u64> roots ) const -> ActorArchive {
+        MKT_BEGIN_PROFILER();
+
+        // The scene format, restricted to these hierarchies: LoadActorDocument reads it back.
+        ActorArchive cell{};
+        ActorMaterialFiles materialFiles{ cell.mMaterials };
+        ActorMaterialIDs materialIDs{};
+        YAML::Node materials{ YAML::NodeType::Sequence };
+        YAML::Emitter emitter{};
+
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
+        emitter << YAML::Key << "Scene" << YAML::Value << GetName().data();
+        emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto id: roots ) {
+            SerializeNode( emitter, FindByID( id ), *this, materialIDs, materials, materialFiles );
+        }
+
+        emitter << YAML::EndSeq;
+        emitter << YAML::Key << "Materials" << YAML::Value << materials;
+        emitter << YAML::EndMap;
+
+        cell.mDocument = YAML::Load( emitter.c_str() );
+        cell.mActorCount = roots.size();
+        return cell;
+    }
+
+    auto World::LoadCell( const ActorArchive &cell ) -> eastl::vector<core::u64> {
+        MKT_BEGIN_PROFILER();
+
+        eastl::vector<core::u64> roots{};
+        ( void )LoadActorDocument( cell.mDocument, cell.mSourcePath, &cell.mMaterials, ActorDocumentMode::eCell, nullptr, {}, &roots );
+        return roots;
+    }
+
+    auto World::SetPartitionSettings( const WorldPartitionSettings &settings ) -> void {
+        mPartitionSettings = settings;
+        mPartitionSettings.Sanitize();
+    }
+
+    auto World::GetPartitionSettings() const -> const WorldPartitionSettings & {
+        return mPartitionSettings;
+    }
+
+    auto World::GetPartition() -> WorldPartition & {
+        return mPartition;
+    }
+
+    auto World::GetPartition() const -> const WorldPartition & {
+        return mPartition;
+    }
+
+    auto World::SetCookedCellsEnabled( const bool enabled ) -> void {
+        sCookedCellsEnabled.store( enabled, std::memory_order_relaxed );
+    }
+
+    auto World::GetCookedCells() const -> const eastl::optional<CookedCells> & {
+        return mCookedCells;
+    }
+
     auto World::InstantiateHierarchy( const ActorArchive &archive, Actor *parent,
         const eastl::optional<core::float4x4> &rootTransform ) -> Actor * {
         if ( parent && FindByID( parent->GetComponent<TagComponent>().GetGuid() ) != parent ) {
@@ -2567,7 +2673,7 @@ namespace mikoto::scene {
         checked.RebuildMetadata();
         auto document{ YAML::Clone( archive.mDocument ) };
         document["PrefabRoot"] = checked.mRootActorID;
-        return LoadActorDocument( document, archive.mSourcePath, &archive.mMaterials, true, parent, rootTransform );
+        return LoadActorDocument( document, archive.mSourcePath, &archive.mMaterials, ActorDocumentMode::ePrefab, parent, rootTransform );
     }
 
     auto ActorArchive::GetStorageDocument( const filesystem::Path &filename ) const -> YAML::Node {
@@ -2687,7 +2793,7 @@ namespace mikoto::scene {
 
                     if ( name == "MaterialPath" || name == "ModelPath" || name == "AnimationPath" ||
                          name == "FontPath" || name == "ClipPath" || name == "ScriptPath" ||
-                         name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" ) {
+                         name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" || name == "GroomPath" ) {
                         const auto text{ entry.second.as<std::string>( "" ) };
 
                         if ( text.empty() || text.starts_with( "@material:" ) ) {
@@ -2762,13 +2868,15 @@ namespace mikoto::scene {
         YAML::Node materials{ YAML::NodeType::Sequence };
 
         emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Version" << YAML::Value << 5;
+        emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
 
         emitter << YAML::Key << "Scene" << YAML::Value << GetName().data();
         emitter << YAML::Key << "EnvironmentLightingSource" << YAML::Value << static_cast<core::i32>( mEnvironmentLightingSource );
         emitter << YAML::Key << "Atmosphere" << YAML::Value;
         SerializeAtmosphere( emitter, mAtmosphereSettings );
         emitter << YAML::Key << "ToneMapping" << YAML::Value << static_cast<core::i32>( mToneMapping );
+        emitter << YAML::Key << "WorldPartition" << YAML::Value;
+        mPartitionSettings.Serialize( emitter );
         emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &root: mRootEntities ) {
@@ -2814,18 +2922,52 @@ namespace mikoto::scene {
         constexpr core::usize kMaximumWorldBytes{ 1024ull * 1024 * 1024 };
         auto data{ YAML::Load( file->GetDecodedContents( kMaximumWorldBytes ).c_str() ) };
 
+        // With a current cook, the streamed hierarchies stay in their cell files until a
+        // streaming source comes near ( WorldPartition::Build, Update ).
+        mCookedCells.reset();
+
+        if ( sCookedCellsEnabled.load( std::memory_order_relaxed ) && WorldPartitionSettings::Deserialize( data["WorldPartition"] ).mEnabled ) {
+            if ( auto cooked{ WorldPartition::ReadCooked( file->GetPath(), WorldPartition::GetSignature( data ) ) } ) {
+                ankerl::unordered_dense::set<core::u64> streamed{};
+
+                for ( const auto &cell: cooked->mCells ) {
+                    streamed.insert( cell.mRoots.begin(), cell.mRoots.end() );
+                }
+
+                YAML::Node kept{ YAML::NodeType::Sequence };
+
+                for ( const auto &record: data["Objects"] ) {
+                    if ( !streamed.contains( record["ID"].as<core::u64>( 0 ) ) ) {
+                        kept.push_back( record );
+                    }
+                }
+
+                data["Objects"] = kept;
+                mCookedCells = eastl::move( cooked );
+            }
+        }
+
         if ( data["RelativeAssetPaths"].as<bool>( false ) ) {
             ConvertSceneAssetPaths( data, file->GetPath(), false );
         }
 
-        ( void )LoadActorDocument( data, file->GetPath(), nullptr, false );
+        ( void )LoadActorDocument( data, file->GetPath(), nullptr, ActorDocumentMode::eReplace );
         SetCompressionEnabled( file->GetCompression() == filesystem::FileCompression::eZstd );
     }
 
     auto World::LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
-        const eastl::vector<material::MaterialHandle> *retainedMaterials, bool append,
-        Actor *parent, const eastl::optional<core::float4x4> &rootTransform ) -> Actor * {
+        const eastl::vector<material::MaterialHandle> *retainedMaterials, ActorDocumentMode mode,
+        Actor *parent, const eastl::optional<core::float4x4> &rootTransform, eastl::vector<core::u64> *createdRoots ) -> Actor * {
         MKT_BEGIN_PROFILER();
+
+        // Prefabs and cells join the live scene; only a replace clears it.
+        const bool append{ mode != ActorDocumentMode::eReplace };
+
+        // A cell keeps references to actors loaded outside it ( always-loaded actors, other
+        // cells ); anything else outside the document is gone, as for prefabs.
+        const auto external = [&]( core::u64 id ) -> core::u64 {
+            return mode == ActorDocumentMode::eCell && id != 0 && FindByID( id ) ? id : 0;
+        };
 
         if ( mLoadingActorArchive ) {
             MKT_THROW_RUNTIME_ERROR( "Actor archives cannot be instantiated recursively during reconstruction." );
@@ -3021,6 +3163,11 @@ namespace mikoto::scene {
                         }
 
                         record.mTransform.SetTransform( local );
+
+                        // The matrix holds a float translation; the position keeps the double one.
+                        if ( const auto position{ transform["Position"] } ) {
+                            record.mTransform.SetTranslation( position.as<core::double3>() );
+                        }
                     }
                     else {
                         // Legacy files store editable fields only. Do not guess their
@@ -3975,6 +4122,7 @@ namespace mikoto::scene {
                 scene.SetEnvironmentLightingSource( core::as<EnvironmentLightingSource>( environmentSource ) );
                 scene.SetAtmosphereSettings( atmosphereSettings );
                 scene.SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
+                scene.SetPartitionSettings( WorldPartitionSettings::Deserialize( data["WorldPartition"] ) );
                 scene.SetName( name.c_str() );
             }
 
@@ -4012,7 +4160,7 @@ namespace mikoto::scene {
                     auto *animator{ mAnimation.Find( id ) };
 
                     if ( !animator ) {
-                        ( "Unable to register the scene animator" );
+                        MKT_THROW_RUNTIME_ERROR( "Unable to register the scene animator" );
                     }
 
                     if ( record.mController ) {
@@ -4023,8 +4171,9 @@ namespace mikoto::scene {
                         eastl::string error{};
                         const auto settings{ nlohmann::json::parse( record.mAnimatorNode["Settings"].as<std::string>() ) };
 
+                        // Scenes with unreadable settings kept loading before; report instead of failing.
                         if ( !DecodeAnimatorSettings( settings, *animator, error ) ) {
-                            ( error );
+                            MKT_CORE_LOGGER_ERROR( "Animator settings ignored: {}", error.c_str() );
                         }
                     }
 
@@ -4055,10 +4204,25 @@ namespace mikoto::scene {
                 info.mName = record.mName;
                 info.mEntityType = record.mType;
                 info.mRoot = record.mParent < 0 ? nullptr : entities.at( record.mParent );
+                info.mGuid = mode == ActorDocumentMode::eCell ? record.mFileID : 0;
                 auto *entity = scene.CreateActorDefault( info );
 
                 entities.push_back( entity );
                 createdActors.push_back( entity->GetComponent<TagComponent>().GetGuid() );
+
+                if ( const auto groom{ record.mPhysicsNode["GroomComponent"] } ) {
+                    entity->AddComponent<GroomComponent>().Deserialize( groom );
+                }
+
+                if ( const auto streaming{ record.mPhysicsNode["StreamingComponent"] } ) {
+                    const auto policy{ streaming["Policy"].as<core::i32>( 0 ) };
+
+                    if ( policy < 0 || policy >= static_cast<core::i32>( StreamingPolicy::eCount ) ) {
+                        MKT_THROW_RUNTIME_ERROR( "Invalid streaming policy." );
+                    }
+
+                    entity->AddComponent<StreamingComponent>( static_cast<StreamingPolicy>( policy ) );
+                }
 
                 if ( const auto prefab{ record.mPhysicsNode["PrefabInstanceComponent"] } ) {
                     entity->AddComponent<PrefabInstanceComponent>(
@@ -4295,7 +4459,7 @@ namespace mikoto::scene {
                     auto &component{ entity->GetComponent<PostProcessMaterialComponent>() };
                     const auto found{ fileEntities.find( component.GetCameraEntityID() ) };
                     // A removed preset camera disables grain rather than invalidating the scene.
-                    component.SetCameraEntityID( found == fileEntities.end() ? 0
+                    component.SetCameraEntityID( found == fileEntities.end() ? external( component.GetCameraEntityID() )
                                                                              : entities[found->second]->GetComponent<TagComponent>().GetGuid() );
                 }
 
@@ -4303,7 +4467,7 @@ namespace mikoto::scene {
                     auto &camera{ entity->GetComponent<CameraComponent>().GetCamera() };
                     auto exposure{ camera.GetAutoExposureSettings() };
                     const auto found{ fileEntities.find( exposure.mVolumeEntityID ) };
-                    exposure.mVolumeEntityID = found == fileEntities.end() ? 0
+                    exposure.mVolumeEntityID = found == fileEntities.end() ? external( exposure.mVolumeEntityID )
                         : entities[found->second]->GetComponent<TagComponent>().GetGuid();
                     camera.SetAutoExposureSettings( exposure );
                 }
@@ -4320,12 +4484,13 @@ namespace mikoto::scene {
                 if ( entity->HasComponent<LightComponent>() ) {
                     auto &area{ entity->GetComponent<LightComponent>().Get<renderer::AreaLight>() };
                     const auto found{ fileEntities.find( area.GetEmissionSourceEntityID() ) };
-                    area.SetEmissionSourceEntityID( found == fileEntities.end() ? 0 : entities[found->second]->GetComponent<TagComponent>().GetGuid() );
+                    area.SetEmissionSourceEntityID( found == fileEntities.end() ? external( area.GetEmissionSourceEntityID() )
+                                                                                 : entities[found->second]->GetComponent<TagComponent>().GetGuid() );
                 }
 
                 const auto remapAudio = [&]( core::u64 id ) -> core::u64 {
                     const auto found{ fileEntities.find( id ) };
-                    return found == fileEntities.end() ? 0 : entities[found->second]->GetComponent<TagComponent>().GetGuid();
+                    return found == fileEntities.end() ? external( id ) : entities[found->second]->GetComponent<TagComponent>().GetGuid();
                 };
 
                 if ( entity->HasComponent<AudioSourceComponent>() ) {
@@ -4347,6 +4512,10 @@ namespace mikoto::scene {
                     const auto found{ fileEntities.find( id ) };
 
                     if ( found == fileEntities.end() ) {
+                        if ( const auto loaded{ external( id ) } ) {
+                            return loaded;
+                        }
+
                         MKT_THROW_RUNTIME_ERROR( "Physics component references a missing entity." );
                     }
 
@@ -4367,7 +4536,15 @@ namespace mikoto::scene {
 
             Actor *root{ entities.empty() ? nullptr : entities.front() };
 
-            if ( append ) {
+            if ( createdRoots ) {
+                for ( core::usize index{}; index < records.size(); ++index ) {
+                    if ( records[index].mParent < 0 ) {
+                        createdRoots->push_back( entities[index]->GetComponent<TagComponent>().GetGuid() );
+                    }
+                }
+            }
+
+            if ( mode == ActorDocumentMode::ePrefab ) {
                 const auto rootIndex{ fileEntities.at( data["PrefabRoot"].as<core::u64>() ) };
                 root = entities[rootIndex];
                 const auto rootID{ root->GetComponent<TagComponent>().GetGuid() };
@@ -4422,11 +4599,11 @@ namespace mikoto::scene {
 
 
     auto World::UpdateWorldTransforms( eastl::span<const core::usize> parents,
-        eastl::span<const mikoto::core::float4x4> localTransforms,
-        eastl::span<mikoto::core::float4x4> worldTransforms,
+        eastl::span<const TransformPose> localPoses,
+        eastl::span<TransformPose> worldPoses,
         eastl::span<core::u8> dirty ) -> core::usize {
-        assert( parents.size() == localTransforms.size() );
-        assert( parents.size() == worldTransforms.size() );
+        assert( parents.size() == localPoses.size() );
+        assert( parents.size() == worldPoses.size() );
         assert( parents.size() == dirty.size() );
 
         core::usize updated{};
@@ -4441,9 +4618,8 @@ namespace mikoto::scene {
                 continue;
             }
 
-            worldTransforms[index] = parent == kNoTransformParent
-                                         ? localTransforms[index]
-                                         : worldTransforms[parent] * localTransforms[index];
+            worldPoses[index] = parent == kNoTransformParent ? localPoses[index] : worldPoses[parent].Compose( localPoses[index] );
+
             ++updated;
         }
 
@@ -4628,8 +4804,8 @@ namespace mikoto::scene {
         // Discard cached transforms and geometry together with their entity identities.
         mTransformEntities.clear();
         mTransformParents.clear();
-        mLocalTransforms.clear();
-        mWorldTransforms.clear();
+        mLocalPoses.clear();
+        mWorldPoses.clear();
         mTransformDirty.clear();
         // Old views retain their state/resources; the next view of this cleared
         // world gets a fresh state rather than reusing the previous actor slots.
@@ -4883,8 +5059,14 @@ namespace mikoto::scene {
         UpdateWorldTransformations();
         UpdateMeshResidency();
 
+        // The physics step runs on Jolt's job system while the simulation phase ( particles,
+        // audio, water, captures ) reads last update's poses, then joins and presents.
         RunSystems( WorldPhase::ePhysics, frame );
         RunSystems( WorldPhase::eSimulation, frame );
+
+        for ( auto &system: mSystems ) {
+            system->Complete( frame );
+        }
 
         // This revision belongs to the world update, independent of how many views render.
         BumpRevision();
@@ -5156,7 +5338,11 @@ namespace mikoto::scene {
 
             result->AddComponent<HighlightComponent>();
             result->AddComponent<TagComponent>( info.mName );
-            result->AddComponent<TransformComponent>( mikoto::core::float3{ 0.0f }, mikoto::core::float3{ 1.0f }, mikoto::core::float3{ 0.0f } );
+            result->AddComponent<TransformComponent>( mikoto::core::double3{ 0.0 }, mikoto::core::float3{ 1.0f }, mikoto::core::float3{ 0.0f } );
+
+            if ( info.mGuid != 0 && info.mGuid <= eastl::numeric_limits<core::u32>::max() && !mEntities.contains( info.mGuid ) ) {
+                result->GetComponent<TagComponent>().GetGuidObject() = math::random::Guid{ static_cast<core::u32>( info.mGuid ) };
+            }
 
             // TODO: improve
             do {
@@ -6012,6 +6198,14 @@ namespace mikoto::scene {
                     copy->AddComponent<PrefabInstanceComponent>( sourceActor->GetComponent<PrefabInstanceComponent>() );
                 }
 
+                if ( const auto *sourceActor{ FindByID( source ) }; sourceActor->HasComponent<StreamingComponent>() ) {
+                    copy->AddComponent<StreamingComponent>( sourceActor->GetComponent<StreamingComponent>() );
+                }
+
+                if ( const auto *sourceActor{ FindByID( source ) }; sourceActor->HasComponent<GroomComponent>() ) {
+                    copy->AddComponent<GroomComponent>( sourceActor->GetComponent<GroomComponent>() );
+                }
+
                 RemapPhysicsEntities( *copy, [&]( core::u64 id ) {
                     const auto found{ entityIDs.find( id ) };
                     return found == entityIDs.end() ? id : found->second;
@@ -6594,15 +6788,15 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
         mTransformEntities.clear();
         mTransformParents.clear();
-        mLocalTransforms.clear();
-        mWorldTransforms.clear();
+        mLocalPoses.clear();
+        mWorldPoses.clear();
         mTransformDirty.clear();
 
         const auto count{ mEntities.size() };
         mTransformEntities.reserve( count );
         mTransformParents.reserve( count );
-        mLocalTransforms.reserve( count );
-        mWorldTransforms.reserve( count );
+        mLocalPoses.reserve( count );
+        mWorldPoses.reserve( count );
         mTransformDirty.reserve( count );
 
         // The growing array is also a breadth-first queue. Hierarchy traversal
@@ -6617,8 +6811,8 @@ namespace mikoto::scene {
             mTransformEntities.push_back( entity->Get() );
             mTransformParents.push_back( parent );
             auto *transform{ mRegistry.try_get<TransformComponent>( entity->Get() ) };
-            mLocalTransforms.push_back( transform ? transform->mTransform : mikoto::core::float4x4{ 1.0f } );
-            mWorldTransforms.emplace_back( 1.0f );
+            mLocalPoses.push_back( transform ? transform->GetLocalPose() : TransformPose{} );
+            mWorldPoses.emplace_back();
             mTransformDirty.push_back( 1 );
         };
 
@@ -6655,7 +6849,7 @@ namespace mikoto::scene {
             anyDirty |= mTransformDirty[index] != 0;
 
             if ( transform && mTransformDirty[index] ) {
-                mLocalTransforms[index] = transform->mTransform;
+                mLocalPoses[index] = transform->GetLocalPose();
             }
         }
 
@@ -6665,8 +6859,8 @@ namespace mikoto::scene {
 
         const auto count{ mTransformEntities.size() };
         const auto updated{ UpdateWorldTransforms(
-            { mTransformParents.data(), count }, { mLocalTransforms.data(), count },
-            { mWorldTransforms.data(), count }, { mTransformDirty.data(), count } ) };
+            { mTransformParents.data(), count }, { mLocalPoses.data(), count },
+            { mWorldPoses.data(), count }, { mTransformDirty.data(), count } ) };
 
         if ( updated == 0 ) {
             return;
@@ -6677,8 +6871,12 @@ namespace mikoto::scene {
         for ( core::usize index{}; index < count; ++index ) {
             if ( mTransformDirty[index] ) {
                 if ( auto *transform{ mRegistry.try_get<TransformComponent>( mTransformEntities[index] ) } ) {
-                    if ( transform->mWorldTransform != mWorldTransforms[index] ) {
-                        transform->mWorldTransform = mWorldTransforms[index];
+                    const auto &pose{ mWorldPoses[index] };
+                    const auto relative{ pose.ToRelativeMatrix( mOrigin ) };
+
+                    if ( transform->mWorldPosition != pose.mPosition || transform->mWorldTransform != relative ) {
+                        transform->mWorldPosition = pose.mPosition;
+                        transform->mWorldTransform = relative;
                         transform->mWorldRevision = TransformComponent::NextWorldRevision();
                         // Publish after parent propagation. Every changed child
                         // queues its own GPU record, including hierarchy edits.
@@ -6689,6 +6887,60 @@ namespace mikoto::scene {
                 }
             }
         }
+    }
+
+    auto World::SetOrigin( const core::double3 &origin ) -> void {
+        if ( mOrigin == origin ) {
+            return;
+        }
+
+        // CPU particles live in world space relative to the origin: they move with it.
+        const core::float3 shift{ origin - mOrigin };
+
+        for ( auto [entity, simulator]: mRegistry.view<ParticleSimulatorComponent>().each() ) {
+            for ( auto &instance: simulator.GetInstances() ) {
+                instance.ShiftOrigin( shift );
+            }
+        }
+
+        // Every relative matrix changes: rebuilding the order marks every transform dirty.
+        mOrigin = origin;
+        mTransformOrderDirty = true;
+        ++mOriginRevision;
+    }
+
+    auto World::FollowOrigin( const core::double3 &focus ) -> core::double3 {
+        const auto offset{ focus - mOrigin };
+
+        if ( glm::all( glm::lessThanEqual( glm::abs( offset ), core::double3{ kOriginRecenterDistance } ) ) ) {
+            return core::double3{ 0.0 };
+        }
+
+        const auto previous{ mOrigin };
+        SetOrigin( glm::round( focus / kOriginGrid ) * kOriginGrid );
+        return mOrigin - previous;
+    }
+
+    auto World::GetOriginRevision() const -> core::u64 {
+        return mOriginRevision;
+    }
+
+    auto World::GetOrigin() const -> const core::double3 & {
+        return mOrigin;
+    }
+
+    auto World::SetActorWorldPose( const entt::entity entity, const core::double3 &position, const core::quat &rotation, const core::float3 &scale ) -> void {
+        auto basis{ core::float3x3{ glm::mat3_cast( rotation ) } };
+        basis[0] *= scale.x;
+        basis[1] *= scale.y;
+        basis[2] *= scale.z;
+
+        const TransformPose world{ .mPosition = position, .mBasis = basis };
+        const auto *relation{ mRegistry.try_get<RelationComponent>( entity ) };
+        const auto *parent{ relation && relation->HasParent() ? FindByID( *relation->GetParent() ) : nullptr };
+        const auto local{ parent ? parent->GetComponent<TransformComponent>().GetWorldPose().ToLocal( world ) : world };
+
+        mRegistry.get<TransformComponent>( entity ).SetLocalPose( local.mPosition, local.mBasis );
     }
 
     auto World::GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> & {

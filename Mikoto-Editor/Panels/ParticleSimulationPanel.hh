@@ -22,6 +22,7 @@
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
+#include <Application/ParticleGraphEditor.hh>
 #include <Application/PreviewEnvironment.hh>
 
 #include <Panels/Panel.hh>
@@ -54,7 +55,8 @@ namespace mikoto::editor {
         auto DrawEmitterMaterial() -> void;
         auto DrawPreview( core::f32 timeStep ) -> void;
         auto DrawSettings() -> void;
-        auto DrawStacks() -> void;
+        auto DrawDescription() -> void;
+        auto DrawGraph() -> void;
         auto DrawStatistics() -> void;
         auto SetRecipe( const renderer::ParticleRecipeV1& recipe ) -> void;
         auto ReplaceEmitter( renderer::ParticleEmitterDescription description ) -> void;
@@ -74,6 +76,9 @@ namespace mikoto::editor {
         core::usize mSelectedEmitter{};
         renderer::ParticleEmitterDescription mDescription{};// The selected emitter, as edited.
         renderer::ParticleSimulationMode mMode{ renderer::ParticleSimulationMode::eGpu };
+
+        ParticleGraphEditor mGraph{};
+        eastl::optional<ParticleItem> mFocus{};// Selected in the graph: opened in the properties next frame.
 
         PreviewEnvironment mEnvironment{};
         asset::AssetHandle<asset::Texture> mEnvironmentTexture{};

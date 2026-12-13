@@ -25,6 +25,12 @@ else()
     set(JPH_DEBUG_RENDERER ON CACHE BOOL "Debug renderer is always enabled" FORCE)
     set(CPP_RTTI_ENABLED ON CACHE BOOL "Build Jolt with RTTI" FORCE)
     set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "Enable exceptions consistently with Mikoto and yaml-cpp" FORCE)
+    # Large worlds ( phase 30 ): positions in double, as in the vcpkg overlay port.
+    set(DOUBLE_PRECISION ON CACHE BOOL "Build Jolt with double-precision positions" FORCE)
+    # No Jolt compute in Mikoto, so no shader compiler needed ( as in the vcpkg overlay port ).
+    set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
+    set(JPH_USE_VK OFF CACHE BOOL "" FORCE)
+    set(JPH_USE_CPU_COMPUTE OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(JoltPhysics
         GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
         GIT_TAG v5.6.0

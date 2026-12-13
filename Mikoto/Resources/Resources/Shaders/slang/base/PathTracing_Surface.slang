@@ -172,6 +172,43 @@ Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3
     return surface;
 }
 
+// A traced hair strip ( RaySurfaceKind::eHair, RayTracingHairSurface_Comp ): its normal rows hold the
+// fibre's tangent and its UV's x runs across the fibre, so h = 2 u - 1 ( PBRT's curves ). The
+// shading frame's normal is the direction to the viewer projected onto the fibre's normal plane.
+Surface EvaluateHairSurface( Surface surface, MaterialRecord material, VertexRecord a, VertexRecord b, VertexRecord c,
+    float3 weights, float3 toEye ) {
+    float3 tangent = a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z;
+    tangent = dot( tangent, tangent ) > kMinShadingVectorLengthSquared ? normalize( tangent ) : Tangent( surface.mGeometricNormal );
+    float across = a.mUV.x * weights.x + b.mUV.x * weights.y + c.mUV.x * weights.z;
+
+    float3 eye = dot( toEye, toEye ) > 0.0 ? normalize( toEye ) : surface.mGeometricNormal;
+    float3 normal = eye - tangent * dot( tangent, eye );
+
+    if ( dot( normal, normal ) <= kMinShadingVectorLengthSquared ) {
+        normal = surface.mGeometricNormal - tangent * dot( tangent, surface.mGeometricNormal );
+    }
+
+    surface.mTangent = tangent;
+    surface.mNormal = dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : Tangent( tangent );
+    surface.mHair = float4( clamp( 2.0 * across - 1.0, -1.0, 1.0 ), material.mOptical.y, material.mOptical.z, material.mOptical.w );
+    surface.mIOR = material.mOptical.x;
+    surface.mAbsorption = material.mAbsorption.xyz;
+    surface.mBase = exp( -4.0 * surface.mAbsorption );
+    surface.mRoughness = material.mOptical.y;
+    surface.mMetallic = 0.0;
+    surface.mTransmission = 0.0;
+    surface.mThickness = 0.0;
+    surface.mF0 = float3( 0.04 );
+    surface.mDielectricF0 = float3( 0.04 );
+    surface.mF90 = 1.0;
+    surface.mSpecularStrength = 1.0;
+    surface.mEmission = 0.0;
+    surface.mIsDoubleSided = true;
+    surface.mIsThinWalled = false;
+
+    return surface;
+}
+
 // Everything transport needs at a hit, evaluated once per vertex: interpolated
 // position (with its floating-point error bound), normals, texture coordinates and
 // their footprint, and the material model's BSDF coefficients. The instance places
@@ -229,6 +266,10 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     // Opaque visibility needs sidedness only; alpha coverage still needs textures.
     if ( isVisibilityQuery && surface.mAlphaMode == kAlphaModeOpaque ) {
         return surface;
+    }
+
+    if ( IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceHair && surface.mModel == MATERIAL_HAIR ) {
+        return EvaluateHairSurface( surface, material, a, b, c, weights, toEye );
     }
 
     if ( IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceTerrain && Parameters.mTerrainSurfaces != 0 ) {

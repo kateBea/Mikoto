@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
 
@@ -61,7 +61,7 @@ namespace mikoto::physics {
             }
 
             const auto &world{ transform.GetWorldTransform() };
-            const core::float3 position{ world[3] };
+            const auto position{ transform.GetWorldPosition() };
             const core::quat rotation{ glm::normalize( glm::quat_cast( world ) ) };
             auto it{ mCharacters.find( entity ) };
 
@@ -104,7 +104,7 @@ namespace mikoto::physics {
                         settings.mMaxSlopeAngle = component.GetMaxSlopeAngle();
                         settings.mMaxStrength = component.GetMaxStrength();
                         settings.mSupportingVolume = JPH::Plane{ JPH::Vec3::sAxisY(), -component.GetRadius() };
-                        state.mVirtual = new JPH::CharacterVirtual{ &settings, GetFloat3F( position ), GetQuatF( rotation ), tag.GetGuid(), &mSimulationInfo->mPhysicsSystem };
+                        state.mVirtual = new JPH::CharacterVirtual{ &settings, ToJolt( position ), GetQuatF( rotation ), tag.GetGuid(), &mSimulationInfo->mPhysicsSystem };
                         state.mVirtual->SetCharacterVsCharacterCollision( &mCharacterCollisions );
                         mCharacterCollisions.Add( state.mVirtual );
                     }
@@ -116,7 +116,7 @@ namespace mikoto::physics {
                         settings.mGravityFactor = component.GetGravityFactor();
                         settings.mFriction = .5f;
                         settings.mSupportingVolume = JPH::Plane{ JPH::Vec3::sAxisY(), -component.GetRadius() };
-                        state.mRigid = new JPH::Character{ &settings, GetFloat3F( position ), GetQuatF( rotation ), tag.GetGuid(), &mSimulationInfo->mPhysicsSystem };
+                        state.mRigid = new JPH::Character{ &settings, ToJolt( position ), GetQuatF( rotation ), tag.GetGuid(), &mSimulationInfo->mPhysicsSystem };
                         state.mRigid->AddToPhysicsSystem( JPH::EActivation::Activate );
                     }
                 } catch ( const std::exception &error ) {
@@ -142,16 +142,16 @@ namespace mikoto::physics {
     // rotation alone turns it in place and keeps the simulated position. The scene holds
     // the blended pose, which trails the simulation, so treating a scripted turn as a
     // teleport dropped the last step every frame and left a turning character in place.
-    auto PhysicsWorld::ApplyCharacterSceneEdit( CharacterState &state, const core::float3 &position, const core::quat &rotation ) -> void {
+    auto PhysicsWorld::ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void {
         const auto joltRotation{ GetQuatF( rotation ) };
 
         if ( position != state.mScenePosition ) {
             if ( state.mRigid ) {
-                state.mRigid->SetPositionAndRotation( GetFloat3F( position ), joltRotation );
+                state.mRigid->SetPositionAndRotation( ToJolt( position ), joltRotation );
             }
 
             if ( state.mVirtual ) {
-                state.mVirtual->SetPosition( GetFloat3F( position ) );
+                state.mVirtual->SetPosition( ToJolt( position ) );
                 state.mVirtual->SetRotation( joltRotation );
             }
 
@@ -188,7 +188,7 @@ namespace mikoto::physics {
 
             const auto &transform{ registry.get<scene::TransformComponent>( entity ) };
             found->second.mSceneRevision = transform.GetWorldRevision();
-            found->second.mScenePosition = core::float3{ transform.GetWorldTransform()[3] };
+            found->second.mScenePosition = transform.GetWorldPosition();
         }
     }
 
@@ -293,7 +293,7 @@ namespace mikoto::physics {
                 continue;
             }
 
-            const BodyPose pose{ GetFloat3F( state.mRigid ? state.mRigid->GetPosition() : state.mVirtual->GetPosition() ),
+            const BodyPose pose{ ToDouble3( state.mRigid ? state.mRigid->GetPosition() : state.mVirtual->GetPosition() ),
                 GetQuatF( state.mRigid ? state.mRigid->GetRotation() : state.mVirtual->GetRotation() ) };
 
             state.mPreviousPose = state.mSimulatedPose;

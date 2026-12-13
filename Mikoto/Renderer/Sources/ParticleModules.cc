@@ -419,12 +419,34 @@ namespace mikoto::renderer {
         out << YAML::EndSeq;
     }
 
+    auto ParticleGraphPosition::Serialize( YAML::Emitter &out ) const -> void {
+        if ( mPlaced ) {
+            EmitSequence( out, &mPosition.x, 2 );
+        }
+        else {
+            out << YAML::Null;
+        }
+    }
+
+    auto ParticleGraphPosition::Deserialize( const YAML::Node &node ) -> ParticleGraphPosition {
+        if ( !node || !node.IsSequence() || node.size() != 2 ) {
+            return {};
+        }
+
+        return { .mPosition = { node[0].as<f32>(), node[1].as<f32>() }, .mPlaced = true };
+    }
+
     auto ParticleModule::Serialize( YAML::Emitter &out ) const -> void {
         const auto &descriptor{ GetDescriptor() };
 
         out << YAML::BeginMap;
         out << YAML::Key << "Type" << YAML::Value << descriptor.mKey;
         out << YAML::Key << "Enabled" << YAML::Value << mEnabled;
+
+        if ( mGraph.mPlaced ) {
+            out << YAML::Key << "Graph" << YAML::Value;
+            mGraph.Serialize( out );
+        }
 
         for ( usize index{}; index < descriptor.mParameters.size(); ++index ) {
             const auto &parameter{ descriptor.mParameters[index] };
@@ -512,6 +534,7 @@ namespace mikoto::renderer {
 
         auto module{ Create( descriptor->mType ) };
         module.mEnabled = node["Enabled"].as<bool>( true );
+        module.mGraph = ParticleGraphPosition::Deserialize( node["Graph"] );
 
         for ( usize index{}; index < descriptor->mParameters.size(); ++index ) {
             const auto &parameter{ descriptor->mParameters[index] };

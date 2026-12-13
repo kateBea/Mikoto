@@ -110,15 +110,34 @@ namespace mikoto::scene {
         bool mIsHighlighted{ false };
     };
 
+    /** A pose for large worlds: a double-precision position and a float basis ( rotation
+     * times scale, including any shear from a scaled parent ). Float keeps millimetres only
+     * within about 8 km of zero; double keeps them across any world ( phase 30 ).
+     */
+    struct TransformPose {
+        core::double3 mPosition{};
+        core::float3x3 mBasis{ 1.0f };
+
+        /** The pose as a float matrix relative to @p origin: precise near the origin. */
+        MKT_NODISCARD auto ToRelativeMatrix( const core::double3 &origin ) const -> core::float4x4;
+
+        /** this * local: the world pose of a child at @p local under this pose. */
+        MKT_NODISCARD auto Compose( const TransformPose &local ) const -> TransformPose;
+
+        /** this^-1 * world: the local pose under this pose that lands at @p world. */
+        MKT_NODISCARD auto ToLocal( const TransformPose &world ) const -> TransformPose;
+
+        auto operator==( const TransformPose &other ) const -> bool = default;
+    };
+
     class TransformComponent : public GeometryChangeSource {
     public:
         explicit TransformComponent();
 
         TransformComponent(
-            const core::float3 &position,
+            const core::double3 &position,
             const core::float3 &size,
-            const core::float3 &angles,
-            const core::float4x4 &worldTransform = math::constants::Identity<core::float4x4>() );
+            const core::float3 &angles );
 
         TransformComponent( const TransformComponent &other );
         TransformComponent( TransformComponent &&other ) noexcept;
@@ -126,26 +145,41 @@ namespace mikoto::scene {
         auto operator=( TransformComponent &&other ) noexcept -> TransformComponent &;
 
         auto SetRotation( const core::float3 &value ) -> void;
-        auto SetTranslation( const core::float3 &value ) -> void;
+        auto SetTranslation( const core::double3 &value ) -> void;
         auto SetTransform( const core::float4x4 &transform ) -> void;
         auto SetRotation( const core::quat &quaternion ) -> void;
 
-        auto SetWorldTransform( const core::float4x4 &worldTransform ) -> void;
+        /** Sets the parent-relative pose without the float round trip of SetTransform: the
+         * translation stays double. The basis may carry shear ( a scaled parent's inverse ).
+         */
+        auto SetLocalPose( const core::double3 &translation, const core::float3x3 &basis ) -> void;
 
         auto SetScale( const core::float3 &value ) -> void;
         auto SetUniformSale( const bool value ) -> void;
 
-        MKT_NODISCARD auto GetTranslation() const -> const core::float3 &;
+        /** Parent-relative translation, in double precision. */
+        MKT_NODISCARD auto GetTranslation() const -> const core::double3 &;
         MKT_NODISCARD auto GetRotation() const -> const core::float3 &;
         MKT_NODISCARD auto GetScale() const -> const core::float3 &;
+
+        /** Parent-relative matrix. Its translation is float: exact for children and for roots
+         * near the origin; GetTranslation keeps the double value.
+         */
         MKT_NODISCARD auto GetTransform() const -> const core::float4x4 &;
         MKT_NODISCARD auto HasUniformScale() const -> bool;
 
         MKT_NODISCARD auto GetRotationQuat() const -> core::quat;
+
+        /** World matrix relative to the world's origin ( World::GetOrigin ), for rendering and
+         * every float consumer. Absolute positions come from GetWorldPosition.
+         */
         MKT_NODISCARD auto GetWorldTransform() const -> const core::float4x4 &;
+        MKT_NODISCARD auto GetWorldPosition() const -> const core::double3 &;
+        MKT_NODISCARD auto GetWorldPose() const -> TransformPose;
+        MKT_NODISCARD auto GetLocalPose() const -> TransformPose;
         MKT_NODISCARD auto GetWorldRevision() const -> core::u64;
 
-        auto ComputeTransform( const core::float3 &position, const core::float3 &size, const core::float3 &angles ) -> void;
+        auto ComputeTransform( const core::double3 &position, const core::float3 &size, const core::float3 &angles ) -> void;
 
         ~TransformComponent() = default;
 
@@ -156,11 +190,12 @@ namespace mikoto::scene {
         static auto NextWorldRevision() -> core::u64;
 
         // Transform vectors
-        core::float3 mTranslation{};
+        core::double3 mTranslation{};
         core::float3 mRotation{};
         core::float3 mScale{};
 
-        // Defines transformations in world space
+        // World pose: the absolute position, and the matrix relative to the world's origin.
+        core::double3 mWorldPosition{};
         core::float4x4 mWorldTransform{ math::constants::Identity<core::float4x4>() };
 
         // Model matrix (defines object translation, rotation and scale
@@ -171,6 +206,29 @@ namespace mikoto::scene {
         // Assignment and local edits invalidate the scene-owned world cache.
         bool mTransformDirty{ true };
         core::u64 mWorldRevision{ NextWorldRevision() };
+    };
+
+    /** How world partition treats a hierarchy; read on its root ( phase 30c ). */
+    enum class StreamingPolicy : core::u8 {
+        // Streams with its cell when the hierarchy holds meshes, colliders, lights, particles
+        // or sounds, and nothing global ( cameras, scripts, players, environment, joints ) or
+        // moving ( dynamic or kinematic bodies, soft bodies, cloth ).
+        eAutomatic,
+        // Streams with the cell its root starts in, even if it moves out of it while playing.
+        eSpatial,
+        eAlwaysLoaded,
+        eCount,
+    };
+
+    class StreamingComponent {
+    public:
+        explicit StreamingComponent( StreamingPolicy policy = StreamingPolicy::eAutomatic );
+
+        auto SetPolicy( StreamingPolicy policy ) -> void;
+        MKT_NODISCARD auto GetPolicy() const -> StreamingPolicy;
+
+    private:
+        StreamingPolicy mPolicy{ StreamingPolicy::eAutomatic };
     };
 
     /**

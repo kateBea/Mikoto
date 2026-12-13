@@ -43,6 +43,7 @@ namespace mikoto::animation {
 
 namespace mikoto::scene {
     class World;
+    struct DeformedMeshComponent;
 }
 
 namespace mikoto::renderer {
@@ -64,6 +65,7 @@ namespace mikoto::renderer {
             core::RefConst<asset::Model> mModel{};// Pins the immutable mesh node and its skin binding.
             const asset::MeshNode *mNode{};
             bool mPosed{};
+            bool mSimulated{};// bounds follow the simulated surface, mesh revision is its pose revision
             core::float4x4 mTransform{ 1.0f };
             core::float3 mCenter{};
             core::float3 mExtent{};
@@ -105,7 +107,8 @@ namespace mikoto::renderer {
      *   instances    ECS extraction driven by GeometryChanges: stable slots, records,
      *                transforms, world bounds and classification
      *   materials    one packed MeshMaterialInfo per material revision; views add descriptors
-     *   deformation  skinning palettes and cached deformation jobs (skinning, displacement)
+     *   deformation  skinning palettes, simulated surfaces ( soft bodies, cloth ) and cached
+     *                deformation jobs ( skinning, displacement, simulation )
      *   draw tables  camera and light draw sets, rebuilt only when membership or class changes
      *
      * Preparation runs once per world change on the CPU; the first view to execute after it
@@ -171,6 +174,7 @@ namespace mikoto::renderer {
             core::u32 mMaterial{ kGeometryInvalidIndex };
             core::u32 mPalette{ kGeometryInvalidIndex };
             core::u32 mJob{ kGeometryInvalidIndex };     // deformation job
+            core::u32 mSimulation{ kGeometryInvalidIndex };// simulated surface
             core::u32 mWindSlot{ kGeometryInvalidIndex };
             core::u32 mObjectID{};
             bool mHighlighted{};
@@ -209,7 +213,8 @@ namespace mikoto::renderer {
         struct DeformationJob {
             core::u32 mMesh{};
             core::u32 mPalette{ kGeometryInvalidIndex };
-            core::u32 mMaterial{ kGeometryInvalidIndex };// displacement source, or invalid
+            core::u32 mMaterial{ kGeometryInvalidIndex };  // displacement source, or invalid
+            core::u32 mSimulation{ kGeometryInvalidIndex };// simulated positions, or invalid
             core::u32 mVertexCount{};
             core::u32 mOffset{};// first float4 of positions; normals follow mVertexCount later
             core::u64 mInputRevision{ ~core::u64{} };
@@ -232,9 +237,46 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::map<PaletteKey, core::u32, PaletteKeyHash> mPaletteSlots{};
         eastl::vector<core::u32> mFreePalettes{};
         eastl::vector<DeformationJob> mJobs{};
-        ankerl::unordered_dense::map<core::u64, core::u32> mJobSlots{};// ( mesh, palette, material ) -> job
+        // ( mesh, palette, material, simulation ) -> job; instances sharing all four share output.
+        struct JobKey {
+            core::u32 mMesh{};
+            core::u32 mPalette{};
+            core::u32 mMaterial{};
+            core::u32 mSimulation{};
+
+            auto operator==( const JobKey &other ) const -> bool = default;
+        };
+        struct JobKeyHash {
+            using is_avalanching = void;
+
+            auto operator()( const JobKey &key ) const noexcept -> core::u64 {
+                const auto first{ ( core::u64{ key.mMesh } << 32 ) | key.mPalette };
+                const auto second{ ( core::u64{ key.mMaterial } << 32 ) | key.mSimulation };
+                return ankerl::unordered_dense::hash<core::u64>{}( first * 0x9e3779b97f4a7c15ull ^ second );
+            }
+        };
+        ankerl::unordered_dense::map<JobKey, core::u32, JobKeyHash> mJobSlots{};
         core::u32 mDeformationFloat4s{};
         bool mWarnedDeformationCapacity{};
+
+        // Simulated surfaces: one region per instance in one u32 buffer,
+        //   [ positions: float4 x V ][ adjacency offsets: V + 1 ][ adjacent triangles: index count ]
+        // Positions are uploaded per published pose; the adjacency of the rest topology once,
+        // so the deformation pass gathers face normals per vertex without atomics.
+        struct SimulationSlot {
+            entt::entity mEntity{ entt::null };
+            core::u32 mMesh{ kGeometryInvalidIndex };
+            core::u32 mVertexCount{};
+            core::u32 mOffset{ kGeometryInvalidIndex };// first u32 of the region
+            core::u32 mWords{};                        // region size, 16-byte aligned
+            core::u64 mRevision{};                     // uploaded pose revision
+        };
+        eastl::vector<SimulationSlot> mSimulations{};
+        eastl::vector<core::u32> mFreeSimulations{};
+        eastl::vector<core::u32> mSimulationData{};
+        eastl::vector<core::u32> mDirtySimulations{};
+        core::u32 mSimulationLiveWords{};
+        bool mSimulationUploadAll{};
 
         // Wind slots: instance slot per wind entry, sampled on the GPU every frame.
         eastl::vector<core::u32> mWindInstances{};
@@ -272,6 +314,7 @@ namespace mikoto::renderer {
         eastl::shared_ptr<FGSharedBufferStorage> mSubsurfaceStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mPaletteStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mDeformationStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mSimulationStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mWindStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mWindListStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mCameraDrawStorage{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -288,7 +331,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ResolveInstance( entt::entity entity ) -> core::u32;
         MKT_NODISCARD auto ResolveMaterial( const material::MaterialHandle &source ) -> core::u32;
         MKT_NODISCARD auto ResolvePalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node, core::RefConst<asset::Model> model ) -> core::u32;
-        MKT_NODISCARD auto ResolveJob( core::u32 mesh, core::u32 palette, core::u32 material ) -> core::u32;
+        MKT_NODISCARD auto ResolveJob( core::u32 mesh, core::u32 palette, core::u32 material, core::u32 simulation ) -> core::u32;
+        MKT_NODISCARD auto ResolveSimulation( core::u32 instance, const scene::DeformedMeshComponent &surface ) -> core::u32;
+        auto ReleaseSimulation( core::u32 instance ) -> void;
+        auto CompactSimulations() -> void;
 
         auto RefreshMaterial( core::u32 slot ) -> bool;
         auto WriteInstance( core::u32 slot, const SceneGeometryCache::Entry &derived ) -> void;

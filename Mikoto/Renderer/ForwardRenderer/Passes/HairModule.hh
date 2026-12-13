@@ -1,0 +1,122 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_HAIR_MODULE_HH
+#define MIKOTO_RENDERER_FORWARD_RENDERER_HAIR_MODULE_HH
+
+#include <EASTL/array.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Hair/HairWorld.hh>
+#include <Renderer/Rhi/Types.hh>
+
+#include <Scene/Camera.hh>
+#include <Scene/World.hh>
+
+namespace mikoto::renderer {
+    class WorldRenderState;
+
+    class HairModule;
+    struct HairRasterParameters;
+
+    struct HairModuleInfo {
+        // The world's hair storages ( HairWorld ), imported into this view's graph.
+        eastl::array<FGBufferHandle, kHairStorageCount> mBuffers{};
+        const HairModule *mModule{};
+
+        // Order-independent strands: accumulation, composite, then depth ( HairModule ).
+        FGTextureHandle mAccumulation{};
+        FGTextureHandle mTransmittance{};
+        FGPipelineHandle mRenderPipeline{};
+        FGPipelineHandle mCompositePipeline{};
+        FGPipelineHandle mDepthPipeline{};
+
+        MKT_NODISCARD auto Get( HairStorage storage ) const -> FGBufferHandle {
+            return mBuffers[static_cast<core::u32>( storage )];
+        }
+    };
+
+    /** A view of the world's strand hair ( phase 35c ): the simulation's storages imported into
+     * the view's graph, read by the traced hair surfaces, and the raster strands.
+     *
+     * Raster strands are camera-facing ribbons, one quad per segment, lit with Karis' far-field
+     * approximation of the Marschner model ( "Physically Based Hair Shading in Unreal", 2016 ),
+     * the groom's density grid for self-shadowing and the sun's cascades for scene shadows.
+     *
+     * Level of detail ( Huang et al. 2025, "Real-time Level-of-Detail Strand Hair"; UE5 groom
+     * LOD ): once a strand projects thinner than the groom's strand pixels, only a fraction f of
+     * the strands is drawn, picked by a stride coprime with the count so they spread over the
+     * whole groom, each 1 / f wider, which keeps the projected coverage. Strands thinner than a
+     * pixel are drawn a pixel wide with their true coverage as opacity.
+     *
+     * Transparency without sorting ( McGuire and Bavoil 2013, weighted blended OIT ): every
+     * strand fragment adds its weighted colour and -ln( 1 - coverage ) to two targets
+     * ( Hair_Render ), a full-screen pass lays the weighted average over the scene with the
+     * product of the coverages as opacity ( Hair_Composite ), and where the hair ends up mostly
+     * opaque its nearest fragment writes depth for later passes ( Hair_Depth ).
+     */
+    class HairModule {
+    public:
+        explicit HairModule( rhi::RenderResolution resolution );
+
+        auto SetScene( const scene::World *scene ) -> void;
+        auto SetCamera( const scene::Camera *camera ) -> void;
+
+        /** Adds the world's hair simulation to the world's graph once the scene has a groom. */
+        auto PrepareWorldGraph() -> void;
+
+        /** Imports the hair storages; both the raster and the path-traced pipelines. */
+        auto RegisterHairPreparation( FrameGraph &graph ) -> void;
+
+        /** The raster strands, after the opaque scene. */
+        auto RegisterHair( FrameGraph &graph ) -> void;
+
+        /** The world's hair, or null while the scene has none. */
+        MKT_NODISCARD auto GetWorld() const -> const HairWorld *;
+
+        /** Strands this view drew last frame, over every groom. */
+        MKT_NODISCARD auto GetDrawnStrandCount() const -> core::u32;
+
+    private:
+        struct HairDraw {
+            core::u32 mGroom{};
+            core::u32 mDrawn{};
+            core::u32 mStride{ 1 };
+            core::f32 mWidthScale{ 1.0f };
+            core::u32 mVertexCount{};
+        };
+
+        auto SelectDraws() -> void;
+
+        /** Draws every selected groom with @p parameters, filling in each draw's own fields. */
+        auto DrawStrands( RasterContext &ctx, HairRasterParameters parameters ) const -> void;
+
+        const scene::World *mScene{};
+        const scene::Camera *mCamera{};
+        WorldRenderState *mWorldState{};
+        HairWorld *mWorld{};
+        eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kHairStorageCount> mPlaceholders{};
+        eastl::vector<HairDraw> mDraws{};
+        core::u32 mDrawnStrands{};
+        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+    };
+
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_FORWARD_RENDERER_HAIR_MODULE_HH

@@ -1,0 +1,4807 @@
+# Hair and fur showcase ( phase 35 ), path traced with the Chiang hair BSDF: hair caps, melanin, styles, fur on meshes and on the
+# skinned player, simulation in wind, traced DOTS strands. Black walls explain each station.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Hair and Fur (path traced)",
+  "EnvironmentLightingSource": 2,
+  "ToneMapping": 0,
+  "Atmosphere": {
+    "PlanetRadius": 6360,
+    "AtmosphereHeight": 100,
+    "WorldUnitsPerKilometer": 1000,
+    "GroundHeight": 0.1,
+    "SunElevation": 40,
+    "SunAzimuth": 145,
+    "SunIlluminance": 1,
+    "UseDirectionalLight": true,
+    "AerialPerspective": true,
+    "AerialDistance": 160
+  },
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          -15
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          36,
+          0.1,
+          50
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Intro / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 3,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Intro / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -20.3,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "HAIR AND FUR  ·  PATH TRACED",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 4,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Intro / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -20.3,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Strand hair ( phase 35 ): grooms are polylines of points, one guide\nper clump. Guides are simulated on the GPU once per frame for the\nwhole world; every other strand follows its guide's motion.\n\nYOU are furry too: fur grown on the Xbot's mesh, each guide root\nbound to the nearest skinned vertex, so the fur rides the animation\nand swings as you run and jump.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset\n\nEvery strand here is traced: two crossed ribbons per strand ( DOTS )\nshaded with the Chiang hair BSDF. Pause to let the image converge.\nCompare with Hair_and_Fur (raster).",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Long hair in the wind / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Long hair in the wind / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.519,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Long hair in the wind",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.519,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 9000,
+          "Points": 16,
+          "Clumps": 320,
+          "Length": 0.45,
+          "LengthVariation": 0.2,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.85,
+          "Frizz": 0.04,
+          "Seed": 7
+        },
+        "Appearance": {
+          "Eumelanin": 1.3,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Simulation / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 9,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Simulation / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.299999999999999,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  ·  GUIDES AND SIMULATION",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 10,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Simulation / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.299999999999999,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "A gusty wind area blows over this head ( WindAreaComponent ).\n\nEach guide takes a Verlet step under gravity and drag toward the\nwind, a = g + k ( w - v ). Then, per constraint iteration:\n  global shape   pulls points near the root toward the pose\n  local shape    keeps each segment's bend relative to its parent\n  length         follow the leader ( Mueller et al. 2012 )\n  collision      the head's sphere\nThe first two points stay pinned to the scalp.\n\nFollowers add their guide's displacement to their own pose.\nInspector: Hair and fur > Simulation ( stiffness, damping, wind ).",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Gusty wind over the long hair",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.6,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WindAreaComponent": {
+        "Shape": 1,
+        "Velocity": [
+          2.6,
+          0.2,
+          1.4
+        ],
+        "Dimensions": [
+          3,
+          3,
+          3
+        ],
+        "Falloff": 0.3,
+        "GustStrength": 0.7,
+        "GustFrequency": 0.6,
+        "GustWavelength": 4,
+        "Turbulence": 0.8,
+        "Seed": 5,
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Back light ( light through the hair )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          2.2,
+          -3.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": false,
+          "Color": [
+            1.0,
+            0.78,
+            0.5
+          ],
+          "Intensity": 6,
+          "Radius": 6
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Melanin / Blond / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.8,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Melanin / Blond / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.8,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Melanin / Blond",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.8,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 12,
+          "Clumps": 160,
+          "Length": 0.22,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.75,
+          "Frizz": 0.05,
+          "Seed": 20
+        },
+        "Appearance": {
+          "Eumelanin": 0.3,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 16,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Blond",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.12,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Blond\neumelanin 0.3",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Melanin / Brown / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.9,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Melanin / Brown / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.9,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Melanin / Brown",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.9,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 12,
+          "Clumps": 160,
+          "Length": 0.22,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.75,
+          "Frizz": 0.05,
+          "Seed": 21
+        },
+        "Appearance": {
+          "Eumelanin": 1.3,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 20,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Brown",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.220000000000001,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Brown\neumelanin 1.3",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Melanin / Black / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Melanin / Black / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Melanin / Black",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 12,
+          "Clumps": 160,
+          "Length": 0.22,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.75,
+          "Frizz": 0.05,
+          "Seed": 22
+        },
+        "Appearance": {
+          "Eumelanin": 8.0,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 24,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Black",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.32,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Black\neumelanin 8",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Melanin / Red / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.1,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "Melanin / Red / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.1,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Melanin / Red",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.1,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 12,
+          "Clumps": 160,
+          "Length": 0.22,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.75,
+          "Frizz": 0.05,
+          "Seed": 23
+        },
+        "Appearance": {
+          "Eumelanin": 0.3,
+          "Pheomelanin": 2.4,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 28,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Red",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.42,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Red\neu 0.3 · pheo 2.4",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Melanin / Dyed teal / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.2,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "Melanin / Dyed teal / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.2,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Melanin / Dyed teal",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.2,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 12,
+          "Clumps": 160,
+          "Length": 0.22,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.75,
+          "Frizz": 0.05,
+          "Seed": 24
+        },
+        "Appearance": {
+          "Eumelanin": 1.3,
+          "Pheomelanin": 0.0,
+          "UseColor": true,
+          "Color": [
+            0.1,
+            0.45,
+            0.55
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 32,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Dyed teal",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.5200000000000005,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Dyed teal\ncolour",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Melanin / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 34,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Melanin / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.299999999999999,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  ·  MELANIN AND COLOUR",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 35,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Melanin / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.299999999999999,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Fibres absorb light by their melanin ( d'Eon et al. 2011 ):\n  sigma_a = eumelanin ( 0.419, 0.697, 1.37 )\n          + pheomelanin ( 0.187, 0.4, 1.05 )   per unit radius\nLow eumelanin gives blond, high black; pheomelanin turns red.\n\nOr pick a colour: sigma_a is solved from it and the azimuthal\nroughness ( Chiang et al. 2016, eq. 9 ).\n\nLight that enters a fibre is tinted by T = exp( -sigma_a 2 cos g / cos t )\non every pass: TT and TRT carry the colour, R stays white.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Style / Straight, shiny / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.35,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "Style / Straight, shiny / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.35,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "Style / Straight, shiny",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.35,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 14,
+          "Clumps": 160,
+          "Length": 0.25,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.7,
+          "Frizz": 0.05,
+          "Seed": 40
+        },
+        "Appearance": {
+          "Eumelanin": 0.9,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.12,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 39,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Straight, shiny",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.6700000000000002,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Straight, shiny\nbeta_m 0.12",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Style / Wavy / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.45,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Style / Wavy / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.45,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "Style / Wavy",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.45,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 14,
+          "Clumps": 160,
+          "Length": 0.25,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.008,
+          "CurlTurns": 3,
+          "Droop": 0.7,
+          "Frizz": 0.05,
+          "Seed": 41
+        },
+        "Appearance": {
+          "Eumelanin": 0.9,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 43,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Wavy",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.77,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Wavy\ncurl 8 mm, 3 turns",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "Style / Tight curls / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.45,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "Style / Tight curls / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.45,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "Style / Tight curls",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.45,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 14,
+          "Clumps": 160,
+          "Length": 0.25,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.012,
+          "CurlTurns": 10,
+          "Droop": 0.4,
+          "Frizz": 0.15,
+          "Seed": 42
+        },
+        "Appearance": {
+          "Eumelanin": 0.9,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 47,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Tight curls",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.13,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Tight curls\n12 mm, 10 turns",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "Style / Clumped, rough / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.35,
+          0.71,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "Style / Clumped, rough / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.35,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.09,
+          0.09,
+          0.09
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "Style / Clumped, rough",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.35,
+          1.501,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.09,
+        "Shape": {
+          "Strands": 2700,
+          "Points": 14,
+          "Clumps": 48,
+          "Length": 0.25,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.85,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.7,
+          "Frizz": 0.05,
+          "Seed": 43
+        },
+        "Appearance": {
+          "Eumelanin": 0.9,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.5,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 51,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Clumped, rough",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.03,
+          0.95,
+          -1.35
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Clumped, rough\nclumping 0.85",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "Style / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 53,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Style / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.3000000000000003,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  ·  CURLS, CLUMPS, ROUGHNESS",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 54,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Style / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.3000000000000003,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Procedural grooms ( Hair and fur > Shape ):\n  curl radius and turns wind a helix around each strand\n  clumping gathers tips toward their clump's guide\n  droop falls with gravity, frizz bends every segment\n\nLongitudinal roughness beta_m widens the highlights along the\nfibre ( 0.12 sharp, 0.5 soft ); azimuthal roughness beta_n spreads\nlight around it. The cuticle tilt alpha ( 2 degrees ) shifts R\ntoward the root and TRT toward the tip: two separate highlights.\n\nImported grooms: double-click an .abc in the Content Browser\n( Alembic curves -> .mkgroom ), then drag it onto a groom.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "Fur / ginger ball",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.6,
+          0.75,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.55,
+          0.55,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "GroomComponent": {
+        "Source": 1,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 11250,
+          "Points": 6,
+          "Clumps": 600,
+          "Length": 0.09,
+          "LengthVariation": 0.35,
+          "RootRadius": 8e-05,
+          "TipRadius": 2e-05,
+          "Clumping": 0.25,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.35,
+          "Frizz": 0.12,
+          "Seed": 3
+        },
+        "Appearance": {
+          "Eumelanin": 0.35,
+          "Pheomelanin": 1.6,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.08,
+          "LocalStiffness": 0.7,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 3,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "Fur / dark block",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.4,
+          0.45,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "GroomComponent": {
+        "Source": 1,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 6750,
+          "Points": 5,
+          "Clumps": 400,
+          "Length": 0.05,
+          "LengthVariation": 0.2,
+          "RootRadius": 7e-05,
+          "TipRadius": 2e-05,
+          "Clumping": 0.15,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.1,
+          "Frizz": 0.08,
+          "Seed": 9
+        },
+        "Appearance": {
+          "Eumelanin": 6.0,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": false,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "Fur / long white ball",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.0,
+          0.9,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "GroomComponent": {
+        "Source": 1,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 6750,
+          "Points": 10,
+          "Clumps": 400,
+          "Length": 0.22,
+          "LengthVariation": 0.3,
+          "RootRadius": 6e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.45,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.8,
+          "Frizz": 0.06,
+          "Seed": 11
+        },
+        "Appearance": {
+          "Eumelanin": 0.05,
+          "Pheomelanin": 0.0,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.35,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "ID": 58,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Ginger fur",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.279999999999999,
+          0.12,
+          -0.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Ginger fur\nsimulated",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 59,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Short dark fur",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.08,
+          0.12,
+          -0.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Short dark fur\nsimulation off",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 60,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Long white fur",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.68,
+          0.12,
+          -0.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Long white fur\ndroop 0.8",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.8,
+          0.85,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "Fur / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 62,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Fur / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.6999999999999997,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  ·  FUR ON MESHES",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 63,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Fur / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.6999999999999997,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Fur grows from the entity's mesh ( source: Fur on mesh ):\nroots spread by triangle area, growing along the interpolated\nnormal, one guide per clump.\n\nOn a skinned mesh ( you ) each guide root is bound to its nearest\nskinned vertex's four strongest joints; every frame the root frame\nis the linear blend of their palette matrices.\n\nSelf-shadowing: each groom splats its strands' projected area\ninto a 32^3 grid; light is attenuated by marching through it,\nso the inside of the fur stays dark.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 64,
+      "TagComponent": {
+        "Name": "Distance row / 6 m / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          0.71,
+          0.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 65,
+      "TagComponent": {
+        "Name": "Distance row / 6 m / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          0.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 66,
+      "TagComponent": {
+        "Name": "Distance row / 6 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          0.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 5400,
+          "Points": 12,
+          "Clumps": 256,
+          "Length": 0.35,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.8,
+          "Frizz": 0.05,
+          "Seed": 60
+        },
+        "Appearance": {
+          "Eumelanin": 0.6,
+          "Pheomelanin": 0.6,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 67,
+      "TagComponent": {
+        "Name": "Distance row / 12 m / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          0.71,
+          -6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 68,
+      "TagComponent": {
+        "Name": "Distance row / 12 m / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 69,
+      "TagComponent": {
+        "Name": "Distance row / 12 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 5400,
+          "Points": 12,
+          "Clumps": 256,
+          "Length": 0.35,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.8,
+          "Frizz": 0.05,
+          "Seed": 61
+        },
+        "Appearance": {
+          "Eumelanin": 0.6,
+          "Pheomelanin": 0.6,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 70,
+      "TagComponent": {
+        "Name": "Distance row / 18 m / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          0.71,
+          -12.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 71,
+      "TagComponent": {
+        "Name": "Distance row / 18 m / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -12.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 72,
+      "TagComponent": {
+        "Name": "Distance row / 18 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -12.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 5400,
+          "Points": 12,
+          "Clumps": 256,
+          "Length": 0.35,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.8,
+          "Frizz": 0.05,
+          "Seed": 62
+        },
+        "Appearance": {
+          "Eumelanin": 0.6,
+          "Pheomelanin": 0.6,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 73,
+      "TagComponent": {
+        "Name": "Distance row / 26 m / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          0.71,
+          -20.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 74,
+      "TagComponent": {
+        "Name": "Distance row / 26 m / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -20.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 75,
+      "TagComponent": {
+        "Name": "Distance row / 26 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -20.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 5400,
+          "Points": 12,
+          "Clumps": 256,
+          "Length": 0.35,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.8,
+          "Frizz": 0.05,
+          "Seed": 63
+        },
+        "Appearance": {
+          "Eumelanin": 0.6,
+          "Pheomelanin": 0.6,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 76,
+      "TagComponent": {
+        "Name": "Distance row / 36 m / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          0.71,
+          -30.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 77,
+      "TagComponent": {
+        "Name": "Distance row / 36 m / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -30.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 78,
+      "TagComponent": {
+        "Name": "Distance row / 36 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -30.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 5400,
+          "Points": 12,
+          "Clumps": 256,
+          "Length": 0.35,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.8,
+          "Frizz": 0.05,
+          "Seed": 64
+        },
+        "Appearance": {
+          "Eumelanin": 0.6,
+          "Pheomelanin": 0.6,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 79,
+      "TagComponent": {
+        "Name": "Distance row / 51 m / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          0.71,
+          -45.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 80,
+      "TagComponent": {
+        "Name": "Distance row / 51 m / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -45.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 81,
+      "TagComponent": {
+        "Name": "Distance row / 51 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.5,
+          1.519,
+          -45.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 5400,
+          "Points": 12,
+          "Clumps": 256,
+          "Length": 0.35,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.8,
+          "Frizz": 0.05,
+          "Seed": 65
+        },
+        "Appearance": {
+          "Eumelanin": 0.6,
+          "Pheomelanin": 0.6,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 82,
+      "TagComponent": {
+        "Name": "Distance / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 83,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Distance / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.700000000000001,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "5  ·  TRACED STRANDS",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 84,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Distance / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.700000000000001,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Every strand is two crossed triangle strips ( DOTS, NVIDIA RTXCR )\nrebuilt each frame from the simulated points, at least one\nof them nearly face-on to any ray.\n\nThe hit's place across the strip gives h, the offset across the\nfibre; the Chiang BSDF ( PBRT v4 HairBxDF ) then scatters by\nR, TT, TRT and the rest, with longitudinal lobes M_p,\nazimuthal logistics N_p and attenuations A_p.\n\nGrooms above 65 536 strands trace a spread subset, wider to keep\nthe coverage. Light from behind passes through ( TT ): see the\nback-lit long hair at station 1.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "ID": 85,
+      "Type": 3,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Intensity": 3,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "ID": 86,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.6,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 30,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "ID": 87,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Breeze",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WindAreaComponent": {
+        "Shape": 0,
+        "Velocity": [
+          0.8,
+          0.0,
+          0.5
+        ],
+        "Dimensions": [
+          1,
+          1,
+          1
+        ],
+        "Falloff": 0.3,
+        "GustStrength": 0.3,
+        "GustFrequency": 0.25,
+        "GustWavelength": 12,
+        "Turbulence": 0.3,
+        "Seed": 2,
+        "Enabled": true
+      }
+    },
+    {
+      "ID": 88,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Screen controls",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "HAIR AND FUR  ·  PATH TRACED   |   WASD walk · Shift run · Space jump · RMB orbit · R reset",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": false,
+        "Size": 18,
+        "WorldSize": 1,
+        "ScreenSize": 18,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1,
+          1
+        ],
+        "OutlineWidth": 0.02,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 89,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          3.0,
+          11
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 200,
+        "Main": true,
+        "FixedAspect": true,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 0,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "SkyboxBlur": 0
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "ID": 90,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15,
+          0.15,
+          5
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 91,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "ID": 92,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../Assets/Models/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 91
+              }
+            },
+            {
+              "ID": 93,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / body ( furry, skinned )",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../Assets/Models/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 91
+              },
+              "GroomComponent": {
+                "Source": 1,
+                "GroomPath": "",
+                "CapRadius": 0.11,
+                "Shape": {
+                  "Strands": 9000,
+                  "Points": 6,
+                  "Clumps": 600,
+                  "Length": 2.5,
+                  "LengthVariation": 0.3,
+                  "RootRadius": 0.025,
+                  "TipRadius": 0.008,
+                  "Clumping": 0.3,
+                  "CurlRadius": 0.0,
+                  "CurlTurns": 4.0,
+                  "Droop": 0.35,
+                  "Frizz": 0.1,
+                  "Seed": 17
+                },
+                "Appearance": {
+                  "Eumelanin": 0.6,
+                  "Pheomelanin": 2.0,
+                  "UseColor": false,
+                  "Color": [
+                    0.35,
+                    0.2,
+                    0.1
+                  ],
+                  "LongitudinalRoughness": 0.3,
+                  "AzimuthalRoughness": 0.3,
+                  "CuticleTilt": 2.0,
+                  "IndexOfRefraction": 1.55
+                },
+                "Simulation": {
+                  "Enabled": true,
+                  "Damping": 0.15,
+                  "LocalStiffness": 0.7,
+                  "GlobalStiffness": 0.25,
+                  "Gravity": 1.0,
+                  "Wind": 0.5,
+                  "Iterations": 3,
+                  "CollisionRadius": 0.0
+                },
+                "Lod": {
+                  "Enabled": true,
+                  "StrandPixels": 0.25,
+                  "MinimumFraction": 0.05
+                }
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 91,
+            "ModelPath": "../Assets/Models/Character/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/HairShowcase.cs",
+        "ClassName": "HairShowcasePlayer",
+        "Properties": "{}"
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Black_Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pole.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Mannequin.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Fur_Base.mktmtl"
+    }
+  ]
+}

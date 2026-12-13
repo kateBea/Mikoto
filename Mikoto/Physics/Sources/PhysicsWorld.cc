@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
 
@@ -246,11 +246,20 @@ namespace mikoto::physics {
     }
 
     auto PhysicsWorld::Step( core::f32 step ) -> void {
+        BeginStep( step );
+        Simulate();
+        EndStep();
+    }
+
+    auto PhysicsWorld::BeginStep( core::f32 step ) -> void {
         MKT_BEGIN_PROFILER();
         MKT_ASSERT( mSimulationInfo->mBodyInterface, "BodyInterface is NULL forgot to call PhysicsWorld::Init()" );
         MKT_ASSERT( mSimulationInfo->mTempAllocator, "TempAllocator is NULL forgot to call PhysicsWorld::Init()" );
 
-        if ( step <= 0.0f ) {
+        mStepDelta = glm::max( step, 0.0f );
+        mStepErrors = JPH::EPhysicsUpdateError::None;
+
+        if ( mStepDelta == 0.0f ) {
             return;
         }
 
@@ -275,12 +284,30 @@ namespace mikoto::physics {
         }
 
         mClothWindListener->SetEnabled( hasCloth );
+        mStepHasCloth = hasCloth;
+    }
+
+    auto PhysicsWorld::Simulate() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mStepDelta == 0.0f ) {
+            return;
+        }
 
         const auto &engine{ PhysicSystem::Get()->GetJoltEngine() };
-        const auto errors{ mSimulationInfo->mPhysicsSystem.Update( step, hasCloth ? kClothCollisionSteps : kRigidCollisionSteps,
-            mSimulationInfo->mTempAllocator.get(), engine.GetJobSystem() ) };
+        mStepErrors = mSimulationInfo->mPhysicsSystem.Update( mStepDelta, mStepHasCloth ? kClothCollisionSteps : kRigidCollisionSteps,
+            mSimulationInfo->mTempAllocator.get(), engine.GetJobSystem() );
+    }
 
-        ReportUpdateErrors( errors );
+    auto PhysicsWorld::EndStep() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mStepDelta == 0.0f ) {
+            return;
+        }
+
+        mStepDelta = 0.0f;
+        ReportUpdateErrors( mStepErrors );
 
         PostUpdate();
         UpdateVehicleWheels();
@@ -319,6 +346,7 @@ namespace mikoto::physics {
 
         // Cooking a compound also caches its child shapes; keep references stable during that traversal.
         mEntityBodies.reserve( mEntityBodies.size() + registry.view<scene::TransformComponent>().size() );
+        auto previousCompoundMembers{ eastl::move( mCompoundMembers ) };
         mCompoundMembers.clear();
 
         for ( auto [owner, compound]: registry.view<scene::CompoundColliderComponent>().each() ) {
@@ -342,7 +370,39 @@ namespace mikoto::physics {
             RemoveEntityBody( entity );
         }
 
-        for ( auto entity: registry.view<scene::TransformComponent>() ) {
+        FlagTerrainModeChanges();
+
+        // The entities that may need a body built or rebuilt: every transform once, then only
+        // what changed structure, what has a body ( its revisions say whether it changed ) and
+        // what just left a compound.
+        ankerl::unordered_dense::set<entt::entity> candidates{};
+
+        if ( mFullSynchronize ) {
+            for ( auto entity: registry.view<scene::TransformComponent>() ) {
+                candidates.insert( entity );
+            }
+
+            mFullSynchronize = false;
+        }
+        else {
+            candidates.insert( mStructureChanges.begin(), mStructureChanges.end() );
+
+            for ( const auto &[entity, state]: mEntityBodies ) {
+                candidates.insert( entity );
+            }
+
+            for ( const auto entity: previousCompoundMembers ) {
+                if ( !mCompoundMembers.contains( entity ) ) {
+                    candidates.insert( entity );
+                }
+            }
+        }
+
+        for ( const auto entity: candidates ) {
+            if ( !registry.valid( entity ) || !registry.all_of<scene::TransformComponent>( entity ) ) {
+                continue;
+            }
+
             if ( scene::HasCollider( registry, entity ) && !registry.any_of<scene::CharacterControllerComponent, scene::SoftBodyComponent, scene::ClothComponent>( entity ) && !mCompoundMembers.contains( entity ) ) {
                 if ( IsBodyCurrent( entity ) ) {
                     continue;
@@ -355,6 +415,11 @@ namespace mikoto::physics {
             }
         }
 
+        // Tile collision follows the streaming sources, whether or not its entity changed.
+        StreamTerrainTiles();
+
+        // Before joints and vehicles, which constrain these bodies.
+        AddPendingBodies();
         mStructureChanges.clear();
 
         SynchronizeVehicles();
@@ -382,7 +447,7 @@ namespace mikoto::physics {
             }
 
             auto &state{ found->second };
-            const BodyPose pose{ GetFloat3F( body->GetPosition() ), GetQuatF( body->GetRotation() ) };// Entity origin, never center of mass.
+            const BodyPose pose{ ToDouble3( body->GetPosition() ), GetQuatF( body->GetRotation() ) };// Entity origin, never center of mass.
 
             // Kinematic bodies follow the scene, so only dynamic ones blend between steps.
             state.mPreviousPose = rb.IsDynamic() ? state.mSimulatedPose : pose;
@@ -415,7 +480,7 @@ namespace mikoto::physics {
         UpdateRagdollPoses( blend );
 
         // Set all simulated world poses before converting children back to local space.
-        ankerl::unordered_dense::map<entt::entity, core::float4x4> poses{};
+        ankerl::unordered_dense::map<entt::entity, scene::TransformPose> poses{};
 
         for ( auto &[entity, state]: mEntityBodies ) {
             if ( state.mBodyID.IsInvalid() || !registry.all_of<scene::RigidBodyComponent, scene::TransformComponent>( entity ) ) {
@@ -434,7 +499,12 @@ namespace mikoto::physics {
 
             state.mPosition = pose.mPosition;
             state.mRotation = pose.mRotation;
-            poses.emplace( entity, glm::translate( core::float4x4{ 1 }, pose.mPosition ) * glm::mat4_cast( pose.mRotation ) * glm::scale( core::float4x4{ 1 }, state.mDescription.mScale ) );
+
+            auto basis{ core::float3x3{ glm::mat3_cast( pose.mRotation ) } };
+            basis[0] *= state.mDescription.mScale.x;
+            basis[1] *= state.mDescription.mScale.y;
+            basis[2] *= state.mDescription.mScale.z;
+            poses.emplace( entity, scene::TransformPose{ .mPosition = pose.mPosition, .mBasis = basis } );
         }
 
         // Characters place themselves; their blended poses go through the same write-back.
@@ -465,18 +535,18 @@ namespace mikoto::physics {
             return;
         }
 
-        // Resolve the new world transform of intermediate (nonphysical) parents too.
-        auto worldPose = [&]( auto &&self, scene::Actor *entity ) -> core::float4x4 {
+        // Resolve the new world pose of intermediate (nonphysical) parents too.
+        auto worldPose = [&]( auto &&self, scene::Actor *entity ) -> scene::TransformPose {
             if ( auto it = poses.find( entity->Get() ); it != poses.end() ) {
                 return it->second;
             }
 
-            auto local = entity->GetComponent<scene::TransformComponent>().GetTransform();
+            const auto local{ entity->GetComponent<scene::TransformComponent>().GetLocalPose() };
             const auto &relation = entity->GetComponent<scene::RelationComponent>();
 
             if ( relation.HasParent() ) {
                 if ( auto *parent = mScene->FindByID( *relation.GetParent() ) ) {
-                    return self( self, parent ) * local;
+                    return self( self, parent ).Compose( local );
                 }
             }
 
@@ -488,11 +558,11 @@ namespace mikoto::physics {
 
             if ( auto *relation = registry.try_get<scene::RelationComponent>( entity ); relation && relation->HasParent() ) {
                 if ( auto *parent = mScene->FindByID( *relation->GetParent() ) ) {
-                    local = glm::inverse( worldPose( worldPose, parent ) ) * pose;
+                    local = worldPose( worldPose, parent ).ToLocal( pose );
                 }
             }
 
-            registry.get<scene::TransformComponent>( entity ).SetTransform( local );
+            registry.get<scene::TransformComponent>( entity ).SetLocalPose( local.mPosition, local.mBasis );
         }
 
         mScene->UpdateWorldTransformations();
@@ -505,6 +575,11 @@ namespace mikoto::physics {
         visitor.template operator()<scene::TransformComponent>();
         visitor.template operator()<scene::RigidBodyComponent>();
         scene::ForEachColliderComponent( visitor );
+
+        // A character, soft body or cloth replaces the entity's body; removing one brings it back.
+        visitor.template operator()<scene::CharacterControllerComponent>();
+        visitor.template operator()<scene::SoftBodyComponent>();
+        visitor.template operator()<scene::ClothComponent>();
     }
 
     auto PhysicsWorld::ConnectObservers() -> void {
@@ -603,6 +678,9 @@ namespace mikoto::physics {
 
         mSimulationInfo->mContactListener.Clear();
         mReportedUpdateErrors = JPH::EPhysicsUpdateError::None;
+
+        // Nothing has a body now: the next synchronization looks at every transform again.
+        mFullSynchronize = true;
     }
 
     auto PhysicsWorld::SetGravity( const core::float3 &gravity ) -> void {
@@ -685,50 +763,53 @@ namespace mikoto::physics {
         return eastl::make_unique<PhysicsWorld>( spec );
     }
 
-    auto PhysicsWorld::GetFloat4x4F( const JPH::RMat44 &m ) -> core::float4x4 {
-        MKT_BEGIN_PROFILER();
-        core::float4x4 out{};
+    auto PhysicsWorld::ToRelativeMatrix( const JPH::RMat44 &matrix ) const -> core::float4x4 {
+        core::float4x4 out{ 1.0f };
 
-        for ( core::i32 c{}; c < 4; ++c ) {
-            // RMat44 stores row-major internally,
-            // Jolt provides columns.
-            JPH::Vec4 col{ m.GetColumn4( c ) };
-            out[c][0] = col.GetX();
-            out[c][1] = col.GetY();
-            out[c][2] = col.GetZ();
-            out[c][3] = col.GetW();
+        // The basis columns are float in Jolt too; only the translation is double.
+        for ( core::i32 column{}; column < 3; ++column ) {
+            out[column] = core::float4{ GetFloat3F( matrix.GetColumn3( column ) ), 0.0f };
         }
 
+        out[3] = core::float4{ ToRelative( matrix.GetTranslation() ), 1.0f };
         return out;
     }
 
-    auto PhysicsWorld::GetFloat3F( const JPH::Vec3 &v ) -> core::float3 {
-        MKT_BEGIN_PROFILER();
+    auto PhysicsWorld::ToJolt( const core::double3 &position ) -> JPH::RVec3 {
+        return JPH::RVec3{ position.x, position.y, position.z };
+    }
 
+    auto PhysicsWorld::ToDouble3( JPH::RVec3Arg position ) -> core::double3 {
+        return core::double3{ position.GetX(), position.GetY(), position.GetZ() };
+    }
+
+    auto PhysicsWorld::ToRelative( JPH::RVec3Arg position ) const -> core::float3 {
+        // Subtract in double, then narrow: small near the origin, so precise.
+        return core::float3{ ToDouble3( position ) - mScene->GetOrigin() };
+    }
+
+    auto PhysicsWorld::FromRelative( const core::float3 &position ) const -> JPH::RVec3 {
+        return ToJolt( mScene->GetOrigin() + core::double3{ position } );
+    }
+
+    auto PhysicsWorld::GetFloat3F( const JPH::Vec3 &v ) -> core::float3 {
         return core::float3{ v.GetX(), v.GetY(), v.GetZ() };
     }
 
     auto PhysicsWorld::GetQuatF( const JPH::Quat &q ) -> core::quat {
-        MKT_BEGIN_PROFILER();
-
         return core::quat{ q.GetW(), q.GetX(), q.GetY(), q.GetZ() };
     }
 
     auto PhysicsWorld::GetFloat3F( const core::float3 &v ) -> JPH::Vec3 {
-        MKT_BEGIN_PROFILER();
-
         return JPH::Vec3{ v.x, v.y, v.z };
     }
 
     auto PhysicsWorld::GetQuatF( const core::float3 &vec3EulerAnglesGLM ) -> JPH::Quat {
-        MKT_BEGIN_PROFILER();
         core::quat gq{ core::quat{ vec3EulerAnglesGLM } };// requires GLM_FORCE_RADIANS
         return GetQuatF( gq );
     }
 
     auto PhysicsWorld::GetQuatF( const core::quat &q ) -> JPH::Quat {
-        MKT_BEGIN_PROFILER();
-
         // glm stores (w, x, y, z)
         return JPH::Quat{ q.x, q.y, q.z, q.w };
     }

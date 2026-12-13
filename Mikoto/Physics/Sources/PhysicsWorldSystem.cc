@@ -19,6 +19,7 @@
 #include <Core/Types.hh>
 
 #include <Physics/PhysicSystem.hh>
+#include <Physics/PhysicsJolt.hh>
 #include <Physics/PhysicsWorld.hh>
 #include <Physics/PhysicsWorldSystem.hh>
 
@@ -56,6 +57,7 @@ namespace mikoto::physics {
     }
 
     auto PhysicsWorldSystem::Detach( scene::World &world ) -> void {
+        Join();
         world.SetPhysicsWorld( nullptr );
 
         if ( mPhysics ) {
@@ -83,7 +85,8 @@ namespace mikoto::physics {
 
         const auto steps{ eastl::min( static_cast<core::u32>( mAccumulator / fixedStep ), kMaxStepsPerUpdate ) };
 
-        for ( core::u32 step{}; step < steps; ++step ) {
+        // Catch-up steps run here; each needs the previous one read back first.
+        for ( core::u32 step{ 1 }; step < steps; ++step ) {
             mPhysics->Step( fixedStep );
         }
 
@@ -91,17 +94,71 @@ namespace mikoto::physics {
         mAccumulator = eastl::min( mAccumulator - steps * fixedStep, static_cast<core::f64>( fixedStep ) );
 
         // Bodies are shown between their last two steps, by how far the remainder reaches into the next.
-        mPhysics->Present( static_cast<core::f32>( mAccumulator / fixedStep ) );
+        mPresentAlpha = static_cast<core::f32>( mAccumulator / fixedStep );
+        mPresentPending = true;
+
+        if ( steps == 0 ) {
+            return;
+        }
+
+        // The last step's solver runs on Jolt's job system; Complete joins it.
+        mPhysics->BeginStep( fixedStep );
+
+        auto *jobs{ PhysicSystem::Get()->GetJoltEngine().GetJobSystem() };
+        auto *physics{ mPhysics.get() };
+
+        mStepBarrier = jobs->CreateBarrier();
+        mStepBarrier->AddJob( jobs->CreateJob( "Mikoto.PhysicsStep", JPH::Color::sGreen, [physics] {
+            physics->Simulate();
+        } ) );
+    }
+
+    auto PhysicsWorldSystem::Complete( scene::WorldFrame &frame ) -> void {
+        ( void )frame;
+        MKT_BEGIN_PROFILER_NAMED();
+
+        Join();
+
+        if ( mPresentPending && mPhysics ) {
+            mPhysics->Present( mPresentAlpha );
+        }
+
+        mPresentPending = false;
+    }
+
+    auto PhysicsWorldSystem::Join() -> void {
+        if ( !mStepBarrier ) {
+            return;
+        }
+
+        // The waiting thread helps executing jobs, so this costs no idle worker.
+        auto *jobs{ PhysicSystem::Get()->GetJoltEngine().GetJobSystem() };
+        jobs->WaitForJobs( mStepBarrier );
+        jobs->DestroyBarrier( mStepBarrier );
+        mStepBarrier = nullptr;
+
+        mPhysics->EndStep();
+    }
+
+    auto PhysicsWorldSystem::OnClear( scene::World &world ) -> void {
+        ( void )world;
+
+        // Destroying entities removes bodies: never while the solver holds them.
+        Join();
+        mPresentPending = false;
     }
 
     auto PhysicsWorldSystem::OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void {
         ( void )world;
+
+        Join();
 
         if ( previous == next ) {
             return;
         }
 
         mAccumulator = 0.0;
+        mPresentPending = false;
 
         // Fresh contact callbacks before scripts start.
         if ( next == scene::WorldState::ePlaying && mPhysics ) {

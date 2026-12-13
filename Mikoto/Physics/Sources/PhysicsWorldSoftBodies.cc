@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
 
@@ -86,7 +86,7 @@ namespace mikoto::physics {
     }
 
     auto PhysicsWorld::PickSoftBody( const RayCast &ray ) const -> SoftBodyHit {
-        const JPH::RRayCast query{ JPH::RVec3{ GetFloat3F( ray.GetOrigin() ) }, GetFloat3F( ray.GetDirection() ) };
+        const JPH::RRayCast query{ FromRelative( ray.GetOrigin() ), GetFloat3F( ray.GetDirection() ) };
         JPH::RayCastResult hit{};
 
         if ( !mSimulationInfo->mPhysicsSystem.GetNarrowPhaseQuery().CastRay( query, hit, {}, {}, SoftBodyPickFilter{} ) ) {
@@ -126,7 +126,7 @@ namespace mikoto::physics {
         return {
             .mEntity = entity->Get(),
             .mParticle = nearest,
-            .mPosition = GetFloat3F( JPH::Vec3{ body.GetCenterOfMassTransform() * motion.GetVertex( nearest ).mPosition } )
+            .mPosition = ToRelative( body.GetCenterOfMassTransform() * motion.GetVertex( nearest ).mPosition )
         };
     }
 
@@ -152,7 +152,7 @@ namespace mikoto::physics {
         particles.reserve( motion.GetVertices().size() );
 
         for ( const auto &vertex: motion.GetVertices() ) {
-            particles.push_back( { .mPosition = GetFloat3F( JPH::Vec3{ world * vertex.mPosition } ),
+            particles.push_back( { .mPosition = ToRelative( world * vertex.mPosition ),
                 .mPinned = vertex.mInvMass == 0.0f } );
         }
     }
@@ -177,7 +177,7 @@ namespace mikoto::physics {
             auto &vertex{ motion.GetVertex( mSoftBodyGrab.mParticle ) };
 
             // Advance through the solver so connected particles react during the step.
-            const JPH::Vec3 localTarget{ body.GetInverseCenterOfMassTransform() * JPH::RVec3{ GetFloat3F( mSoftBodyGrab.mTarget ) } };
+            const JPH::Vec3 localTarget{ body.GetInverseCenterOfMassTransform() * FromRelative( mSoftBodyGrab.mTarget ) };
             vertex.mVelocity = ( localTarget - vertex.mPosition ) / timeStep;
         }
 
@@ -240,12 +240,14 @@ namespace mikoto::physics {
 
                 core::float3 skew{};
                 core::float3 scale{};
-                core::float3 position{};
+                core::float3 relativePosition{};
                 core::float4 perspective{};
                 
                 core::quat rotation{};
 
-                const bool decomposed{ glm::decompose( transform.GetWorldTransform(), scale, rotation, position, skew, perspective ) };
+                // Rotation and scale from the float matrix; the position from the double pose.
+                const bool decomposed{ glm::decompose( transform.GetWorldTransform(), scale, rotation, relativePosition, skew, perspective ) };
+                const auto position{ transform.GetWorldPosition() };
                 auto *mesh{ registry.try_get<scene::MeshComponent>( entity ) };
                 auto it{ mSoftBodies.find( entity ) };
                 const bool sourceChanged{ mesh && mesh->GetMesh() && it != mSoftBodies.end() && mesh->GetMesh()->GetRenderData() != it->second.mSource };
@@ -358,7 +360,7 @@ namespace mikoto::physics {
                         settings.Optimize();
 
                         // The native body owns simulation; the private mesh publishes deformation to rendering.
-                        JPH::SoftBodyCreationSettings bodySettings{ &settings, GetFloat3F( position ), GetQuatF( rotation ), kMovingLayer };
+                        JPH::SoftBodyCreationSettings bodySettings{ &settings, ToJolt( position ), GetQuatF( rotation ), kMovingLayer };
                         bodySettings.mPressure = component.GetPressure();
                         bodySettings.mGravityFactor = component.GetGravityFactor();
                         bodySettings.mLinearDamping = component.GetLinearDamping();
@@ -381,9 +383,8 @@ namespace mikoto::physics {
 
                         mSimulationInfo->mBodyInterface->AddBody( state.mBody->GetID(), JPH::EActivation::Activate );
 
-                        state.mDeformed = core::Ref<renderer::MeshRenderData>::New( *state.mSource );
-                        state.mPositions.resize( vertices.size() );
-                        registry.emplace_or_replace<scene::DeformedMeshComponent>( entity, state.mDeformed );
+                        // The renderer keeps drawing the rest mesh until the first pose is published.
+                        registry.emplace_or_replace<scene::DeformedMeshComponent>( entity );
                     } catch ( const std::exception &error ) {
                         state.mError = error.what();
                         MKT_CORE_LOGGER_WARN( "Soft body disabled: {}", error.what() );
@@ -401,7 +402,7 @@ namespace mikoto::physics {
                 auto &state{ it->second };
 
                 if ( state.mBody && ( glm::length2( state.mPosition - position ) > .000001f || glm::abs( glm::dot( state.mRotation, rotation ) ) < .99999f ) ) {
-                    mSimulationInfo->mBodyInterface->SetPositionAndRotation( state.mBody->GetID(), GetFloat3F( position ), GetQuatF( rotation ), JPH::EActivation::Activate );
+                    mSimulationInfo->mBodyInterface->SetPositionAndRotation( state.mBody->GetID(), ToJolt( position ), GetQuatF( rotation ), JPH::EActivation::Activate );
                     state.mPosition = position;
                     state.mRotation = rotation;
                 }
@@ -500,35 +501,52 @@ namespace mikoto::physics {
             auto &body{ *state.mBody };
             auto &motion{ *static_cast<JPH::SoftBodyMotionProperties *>( body.GetMotionProperties() ) };
 
-            ApplyClothWind( motion, state.mWindForces, mClothWindField, GetFloat4x4F( body.GetCenterOfMassTransform() ), wind, cloth.GetDrag(), cloth.GetLift(), cloth.GetWindGustStrength(), dt );
+            ApplyClothWind( motion, state.mWindForces, mClothWindField, ToRelativeMatrix( body.GetCenterOfMassTransform() ), wind, cloth.GetDrag(), cloth.GetLift(), cloth.GetWindGustStrength(), dt );
         }
 
         mClothWindField.Advance( mClothWindField.GetTime() + dt, dt );
     }
 
     auto PhysicsWorld::PostUpdateSoftBodies() -> void {
+        auto &registry{ mScene->GetRegistry() };
+
         for ( auto &[entity, state]: mSoftBodies ) {
-            if ( !state.mBody || !state.mDeformed ) {
+            auto *surface{ state.mBody && registry.valid( entity ) ? registry.try_get<scene::DeformedMeshComponent>( entity ) : nullptr };
+
+            if ( !surface ) {
                 continue;
             }
 
-            bool changed{};
-            const auto* motion{ static_cast<const JPH::SoftBodyMotionProperties *>( state.mBody->GetMotionProperties() ) };
-            const auto& vertices{ motion->GetVertices() };
+            // Only positions cross to the renderer: normals and the deformation cache are
+            // rebuilt on the GPU from the shared rest mesh's topology.
+            const auto *motion{ static_cast<const JPH::SoftBodyMotionProperties *>( state.mBody->GetMotionProperties() ) };
+            const auto &vertices{ motion->GetVertices() };
+            const auto count{ state.mVertexMap.size() };
+            bool changed{ surface->mRevision == 0 || surface->mPositions.size() != count };
 
-            for ( core::usize i{}; i < state.mVertexMap.size(); ++i ) {
-                const auto position{ GetFloat3F( vertices[state.mVertexMap[i]].mPosition ) / state.mScale };
-                changed |= state.mPositions[i] != position;
-                state.mPositions[i] = position;
+            surface->mPositions.resize( count );
+
+            auto minimum{ core::float3{ eastl::numeric_limits<core::f32>::max() } };
+            auto maximum{ -minimum };
+
+            for ( core::usize i{}; i < count; ++i ) {
+                const core::float4 position{ GetFloat3F( vertices[state.mVertexMap[i]].mPosition ) / state.mScale, 1.0f };
+                changed |= surface->mPositions[i] != position;
+                surface->mPositions[i] = position;
+
+                minimum = glm::min( minimum, core::float3{ position } );
+                maximum = glm::max( maximum, core::float3{ position } );
             }
 
             // Publish the last simulated pose even when this step puts the body to sleep.
-            if ( changed ) {
-                state.mDeformed->UpdatePositions( state.mPositions );
+            if ( changed && count != 0 ) {
+                surface->mBoundsCenter = ( minimum + maximum ) * .5f;
+                surface->mBoundsExtent = ( maximum - minimum ) * .5f;
+                ++surface->mRevision;
             }
-            
+
             state.mRotation = GetQuatF( state.mBody->GetRotation() );
-            state.mPosition = GetFloat3F( state.mBody->GetPosition() );
+            state.mPosition = ToDouble3( state.mBody->GetPosition() );
 
             SetEntityWorldPose( entity, state.mPosition, state.mRotation, state.mScale );
         }

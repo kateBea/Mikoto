@@ -49,6 +49,7 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
@@ -62,6 +63,9 @@
 namespace mikoto::renderer {
 
     class WorldRenderState;
+
+    // Mesh-drawing passes the armature-only view hides ( ForwardRenderer kSurfacePasses ).
+    inline constexpr core::usize kArmatureHiddenPassCount{ 7 };
 
     /**
      * Everything the shape of a view's frame graph depends on: graph settings and what the
@@ -135,6 +139,7 @@ namespace mikoto::renderer {
         ShadowMappingModule mShadowMapping{};
         TerrainGenerationModule mTerrainGenerationModule{ mTargetResolution };
         GrassModule mGrassModule{ mTargetResolution };
+        HairModule mHairModule{ mTargetResolution };
         MousePickingModule mMousePickingModule{ mTargetResolution };
         OutlineModule mOutlineModule{ mTargetResolution };
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
@@ -177,7 +182,7 @@ namespace mikoto::renderer {
 
         // Debug passes
         bool mArmatureMeshesHidden{};
-        eastl::array<bool, 4> mArmatureHiddenPasses{};
+        eastl::array<bool, kArmatureHiddenPassCount> mArmatureHiddenPasses{};// one per ForwardRenderer kSurfacePasses
         DebugModule mDebugPasses{ mTargetResolution };
         MaterialModule mMaterialModule{ mTargetResolution };
         DebugOverlayModule mDebugOverlayModule{ mTargetResolution };

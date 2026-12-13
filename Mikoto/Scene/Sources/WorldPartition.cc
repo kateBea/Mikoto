@@ -1,0 +1,585 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <limits>
+#include <string_view>
+
+#include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
+
+#include <Core/Exception.hh>
+#include <Core/String.hh>
+#include <Filesystem/File.hh>
+#include <Logging/Logger.hh>
+#include <Threading/TaskService.hh>
+
+#include <Scene/Actor.hh>
+#include <Scene/Component.hh>
+#include <Scene/Utility.hh>
+#include <Scene/World.hh>
+#include <Scene/WorldPartition.hh>
+
+namespace mikoto::scene {
+
+    // Cooked cells: one scene-format document per cell and an index beside them.
+    static constexpr core::i32 kCookVersion{ 1 };
+    static constexpr std::string_view kCookDirectorySuffix{ ".cells" };
+    static constexpr std::string_view kCookIndexName{ "cells.mktcells" };
+    static constexpr core::usize kMaximumCellBytes{ 1024ull * 1024 * 1024 };
+
+    // Cell files read at once; more wait, nearest first.
+    static constexpr core::usize kMaximumCellReads{ 4 };
+
+    // FNV-1a, 64 bit ( Fowler, Noll, Vo ): h = ( h xor byte ) * prime, per byte.
+    static constexpr core::u64 kSignatureSeed{ 0xcbf29ce484222325ull };
+    static constexpr core::u64 kSignaturePrime{ 0x100000001b3ull };
+
+    // =================================================
+    // Settings and coordinates
+    // =================================================
+
+    auto WorldPartitionSettings::Sanitize() -> void {
+        mCellSize = eastl::max( mCellSize, kMinimumCellSize );
+        mLoadRadius = eastl::max( mLoadRadius, 0.0 );
+        mUnloadRadius = eastl::max( mUnloadRadius, mLoadRadius );
+        mCellsPerFrame = eastl::max( mCellsPerFrame, 1u );
+    }
+
+    auto WorldPartitionSettings::Serialize( YAML::Emitter &out ) const -> void {
+        out << YAML::BeginMap;
+        out << YAML::Key << "Enabled" << YAML::Value << mEnabled;
+        out << YAML::Key << "CellSize" << YAML::Value << mCellSize;
+        out << YAML::Key << "LoadRadius" << YAML::Value << mLoadRadius;
+        out << YAML::Key << "UnloadRadius" << YAML::Value << mUnloadRadius;
+        out << YAML::Key << "CellsPerFrame" << YAML::Value << mCellsPerFrame;
+        out << YAML::EndMap;
+    }
+
+    auto WorldPartitionSettings::Deserialize( const YAML::Node &node ) -> WorldPartitionSettings {
+        WorldPartitionSettings settings{};
+
+        if ( !node || !node.IsMap() ) {
+            return settings;
+        }
+
+        settings.mEnabled = node["Enabled"].as<bool>( settings.mEnabled );
+        settings.mCellSize = node["CellSize"].as<core::f64>( settings.mCellSize );
+        settings.mLoadRadius = node["LoadRadius"].as<core::f64>( settings.mLoadRadius );
+        settings.mUnloadRadius = node["UnloadRadius"].as<core::f64>( settings.mUnloadRadius );
+        settings.mCellsPerFrame = node["CellsPerFrame"].as<core::u32>( settings.mCellsPerFrame );
+        settings.Sanitize();
+
+        return settings;
+    }
+
+    auto CellCoordinates::Of( const core::double3 &position, const core::f64 cellSize ) -> CellCoordinates {
+        return {
+            .mX = static_cast<core::i32>( std::floor( position.x / cellSize ) ),
+            .mZ = static_cast<core::i32>( std::floor( position.z / cellSize ) ),
+        };
+    }
+
+    auto CellCoordinates::DistanceTo( const core::double3 &position, const core::f64 cellSize ) const -> core::f64 {
+        // Distance to a rectangle: the offset past each edge, zero between the edges.
+        const auto minimumX{ static_cast<core::f64>( mX ) * cellSize };
+        const auto minimumZ{ static_cast<core::f64>( mZ ) * cellSize };
+        const auto dx{ eastl::max( { minimumX - position.x, 0.0, position.x - ( minimumX + cellSize ) } ) };
+        const auto dz{ eastl::max( { minimumZ - position.z, 0.0, position.z - ( minimumZ + cellSize ) } ) };
+
+        return std::sqrt( dx * dx + dz * dz );
+    }
+
+    auto CellCoordinates::GetKey() const -> core::u64 {
+        return ( static_cast<core::u64>( static_cast<core::u32>( mX ) ) << 32 ) | static_cast<core::u32>( mZ );
+    }
+
+    // =================================================
+    // Which hierarchies stream
+    // =================================================
+
+    // Components that make a hierarchy global: it is used from anywhere ( cameras, scripts,
+    // players, listeners, environment, screen-space effects ) or links to other actors
+    // ( joints, vehicles, ragdolls, mixers ), which a cell could not keep loaded together.
+    template<typename... Components>
+    static auto HasAny( const entt::registry &registry, entt::entity entity ) -> bool {
+        return registry.any_of<Components...>( entity );
+    }
+
+    // What moves while playing ( dynamic or kinematic bodies, soft bodies, cloth ) would leave
+    // the cell it was assigned to, which then unloads or reloads it in the wrong place: it stays
+    // loaded, as Unreal keeps moving actors out of World Partition's spatial grid.
+    static auto MovesWhilePlaying( const entt::registry &registry, const entt::entity entity ) -> bool {
+        const auto *body{ registry.try_get<RigidBodyComponent>( entity ) };
+        return ( body && !body->IsBodyType( RigidBodyComponent::BodyType::eStatic ) ) || registry.any_of<SoftBodyComponent, ClothComponent>( entity );
+    }
+
+    static auto IsGlobal( const entt::registry &registry, const entt::entity entity ) -> bool {
+        if ( MovesWhilePlaying( registry, entity ) ) {
+            return true;
+        }
+
+        bool joint{};
+
+        ForEachJointComponent( [&]<typename T>( const char * ) {
+            joint |= registry.all_of<T>( entity );
+        } );
+
+        return joint || HasAny<CameraComponent, ScriptComponent, CharacterControllerComponent, RagdollComponent, VehicleComponent,
+            VehicleWheelComponent, BridgeSegmentComponent, AudioListenerComponent, AudioMixerComponent, AudioMixerGroupComponent,
+            SkyLightComponent, SkyboxMaterialComponent, CloudComponent, FogComponent, WaterRenderComponent, WaterSimulationComponent,
+            LandscapeComponent, WindAreaComponent, PostProcessVolumeComponent, PostProcessMaterialComponent, TextureRenderComponent,
+            CanvasComponent, GroupComponent>( registry, entity );
+    }
+
+    // Content a cell is for: what is drawn, collided with or lit.
+    static auto IsSpatialContent( const entt::registry &registry, const entt::entity entity ) -> bool {
+        return HasCollider( registry, entity ) ||
+               HasAny<MeshComponent, LightComponent, ParticleSimulatorComponent, TextComponent, AudioSourceComponent, VideoComponent, GroomComponent>( registry, entity );
+    }
+
+    auto WorldPartition::IsSpatiallyLoaded( const World &world, const Actor &root ) -> bool {
+        const auto &registry{ world.GetRegistry() };
+
+        if ( const auto *streaming{ registry.try_get<StreamingComponent>( root.Get() ) } ) {
+            switch ( streaming->GetPolicy() ) {
+                case StreamingPolicy::eSpatial:
+                    return true;
+                case StreamingPolicy::eAlwaysLoaded:
+                    return false;
+                default:
+                    break;
+            }
+        }
+
+        // Automatic: the whole hierarchy must be local, and hold something spatial.
+        bool spatial{};
+        eastl::vector<const Actor *> pending{ &root };
+
+        while ( !pending.empty() ) {
+            const auto *actor{ pending.back() };
+            pending.pop_back();
+
+            if ( IsGlobal( registry, actor->Get() ) ) {
+                return false;
+            }
+
+            spatial |= IsSpatialContent( registry, actor->Get() );
+
+            for ( const auto child: actor->GetComponent<RelationComponent>().GetChildren() ) {
+                if ( const auto *found{ world.FindByID( child ) } ) {
+                    pending.push_back( found );
+                }
+            }
+        }
+
+        return spatial;
+    }
+
+    auto WorldPartition::GetSources( const World &world ) -> eastl::vector<core::double3> {
+        const auto &registry{ world.GetRegistry() };
+        eastl::vector<core::double3> sources{};
+
+        for ( auto [entity, camera, transform]: registry.view<CameraComponent, TransformComponent>().each() ) {
+            if ( camera.IsMainCamera() ) {
+                sources.push_back( transform.GetWorldPosition() );
+            }
+        }
+
+        for ( auto [entity, character, transform]: registry.view<CharacterControllerComponent, TransformComponent>().each() ) {
+            sources.push_back( transform.GetWorldPosition() );
+        }
+
+        // Without a camera or a player, stream around the world's origin rather than nothing.
+        if ( sources.empty() ) {
+            sources.push_back( world.GetOrigin() );
+        }
+
+        return sources;
+    }
+
+    // =================================================
+    // Streaming
+    // =================================================
+
+    auto WorldPartition::GetDistance( const Cell &cell, eastl::span<const core::double3> sources ) const -> core::f64 {
+        auto distance{ std::numeric_limits<core::f64>::max() };
+
+        for ( const auto &source: sources ) {
+            distance = eastl::min( distance, cell.mCoordinates.DistanceTo( source, mSettings.mCellSize ) );
+        }
+
+        return distance;
+    }
+
+    struct CellRoots {
+        CellCoordinates mCoordinates{};
+        eastl::vector<core::u64> mRoots{};
+    };
+
+    // The streamed roots by the cell their root stands in. A hierarchy stays whole: a long
+    // object spanning cells loads with the cell of its root.
+    static auto GroupRoots( const World &world, const core::f64 cellSize ) -> ankerl::unordered_dense::map<core::u64, CellRoots> {
+        ankerl::unordered_dense::map<core::u64, CellRoots> cells{};
+
+        for ( const auto *root: world.GetRootActors() ) {
+            if ( !WorldPartition::IsSpatiallyLoaded( world, *root ) ) {
+                continue;
+            }
+
+            const auto coordinates{ CellCoordinates::Of( root->GetComponent<TransformComponent>().GetWorldPosition(), cellSize ) };
+            auto &cell{ cells[coordinates.GetKey()] };
+            cell.mCoordinates = coordinates;
+            cell.mRoots.push_back( root->GetComponent<TagComponent>().GetGuid() );
+        }
+
+        return cells;
+    }
+
+    auto WorldPartition::Build( World &world, eastl::span<const core::double3> sources ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        Clear();
+        mSettings = world.GetPartitionSettings();
+        mSettings.Sanitize();
+        world.UpdateWorldTransformations();
+
+        // A cooked scene was loaded without its streamed hierarchies: every cell starts on disk.
+        if ( const auto &cooked{ world.GetCookedCells() } ) {
+            for ( const auto &source: cooked->mCells ) {
+                auto &cell{ mCells[source.mCoordinates.GetKey()] };
+                cell.mCoordinates = source.mCoordinates;
+                cell.mFile = source.mFile;
+                cell.mRootCount = source.mRoots.size();
+                mStatistics.mStreamedActors += cell.mRootCount;
+            }
+
+            mBuilt = true;
+            MKT_CORE_LOGGER_INFO( "World partition: {} cooked cells, {} streamed hierarchies.", mCells.size(), mStatistics.mStreamedActors );
+            return;
+        }
+
+        // Archive every cell, then destroy the far ones; the near ones stay as they are.
+        for ( auto &[key, source]: GroupRoots( world, mSettings.mCellSize ) ) {
+            auto &cell{ mCells[key] };
+            cell.mCoordinates = source.mCoordinates;
+            cell.mArchive = world.CaptureCell( source.mRoots );
+            cell.mRootCount = source.mRoots.size();
+            cell.mRoots = eastl::move( source.mRoots );
+            cell.mLoaded = true;
+
+            mStatistics.mStreamedActors += cell.mRootCount;
+
+            if ( GetDistance( cell, sources ) > mSettings.mLoadRadius ) {
+                Unload( world, cell );
+            }
+        }
+
+        mBuilt = true;
+        MKT_CORE_LOGGER_INFO( "World partition: {} cells, {} streamed hierarchies.", mCells.size(), mStatistics.mStreamedActors );
+    }
+
+    auto WorldPartition::BeginRead( Cell &cell ) -> void {
+        auto read{ eastl::make_shared<CellRead>() };
+        cell.mRead = read;
+
+        // Parsing and path conversion only: no world access, so any worker may run it.
+        auto task{ [read, file = cell.mFile] {
+            try {
+                const auto handle{ filesystem::FileHandle::New( file ) };
+                read->mArchive.mDocument = YAML::Load( handle->GetDecodedContents( kMaximumCellBytes ).c_str() );
+                read->mArchive.mSourcePath = file.ToAbsolute();
+
+                if ( read->mArchive.mDocument["RelativeAssetPaths"].as<bool>( false ) ) {
+                    World::ConvertSceneAssetPaths( read->mArchive.mDocument, read->mArchive.mSourcePath, false );
+                    read->mArchive.mDocument["RelativeAssetPaths"] = false;
+                }
+            } catch ( const std::exception &error ) {
+                read->mError = error.what();
+            }
+
+            read->mDone.store( true, std::memory_order_release );
+        } };
+
+        if ( auto *tasks{ threading::TaskService::GetPtr() } ) {
+            tasks->ExecuteWorkerTask( eastl::move( task ) );
+        }
+        else {
+            task();
+        }
+    }
+
+    auto WorldPartition::FinishReads() -> void {
+        for ( auto &[key, cell]: mCells ) {
+            if ( !cell.mRead || !cell.mRead->mDone.load( std::memory_order_acquire ) ) {
+                continue;
+            }
+
+            // An unreadable cell stays unloaded; the world keeps running without it.
+            if ( !cell.mRead->mError.empty() ) {
+                MKT_CORE_LOGGER_ERROR( "World partition: cell ( {}, {} ) could not be read: {}", cell.mCoordinates.mX, cell.mCoordinates.mZ, cell.mRead->mError.c_str() );
+                cell.mRootCount = 0;
+            }
+            else {
+                cell.mArchive = eastl::move( cell.mRead->mArchive );
+            }
+
+            cell.mRead.reset();
+        }
+    }
+
+    auto WorldPartition::Load( World &world, Cell &cell ) -> void {
+        try {
+            cell.mRoots = world.LoadCell( cell.mArchive );
+            cell.mLoaded = true;
+        } catch ( const std::exception &error ) {
+            // A cell that cannot load stays unloaded; the world keeps running without it.
+            MKT_CORE_LOGGER_ERROR( "World partition: cell ( {}, {} ) failed to load: {}", cell.mCoordinates.mX, cell.mCoordinates.mZ, error.what() );
+            cell.mArchive = {};
+            cell.mRootCount = 0;
+        }
+    }
+
+    auto WorldPartition::Unload( World &world, Cell &cell ) -> void {
+        // Roots a script destroyed or moved elsewhere are skipped.
+        for ( const auto root: cell.mRoots ) {
+            if ( world.FindByID( root ) ) {
+                world.RemoveActor( root );
+            }
+        }
+
+        cell.mRoots.clear();
+        cell.mLoaded = false;
+    }
+
+    auto WorldPartition::Update( World &world, eastl::span<const core::double3> sources ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mBuilt ) {
+            return;
+        }
+
+        const auto start{ std::chrono::steady_clock::now() };
+        eastl::vector<eastl::pair<core::f64, Cell *>> loads{};
+
+        FinishReads();
+
+        for ( auto &[key, cell]: mCells ) {
+            const auto distance{ GetDistance( cell, sources ) };
+
+            if ( cell.mLoaded && distance > mSettings.mUnloadRadius ) {
+                Unload( world, cell );
+            }
+            else if ( !cell.mLoaded && cell.mRootCount > 0 && distance <= mSettings.mLoadRadius ) {
+                loads.emplace_back( distance, &cell );
+            }
+        }
+
+        // Nearest first, within the frame's budget.
+        eastl::sort( loads.begin(), loads.end(), []( const auto &a, const auto &b ) {
+            return a.first < b.first;
+        } );
+
+        // Archived cells instantiate within the frame budget; cooked ones are read first.
+        auto reading{ static_cast<core::usize>( eastl::count_if( mCells.begin(), mCells.end(), []( const auto &entry ) {
+            return static_cast<bool>( entry.second.mRead );
+        } ) ) };
+        core::usize instantiated{};
+
+        for ( auto [distance, cell]: loads ) {
+            if ( cell->mArchive.mDocument.IsMap() ) {
+                if ( instantiated < mSettings.mCellsPerFrame ) {
+                    Load( world, *cell );
+                    ++instantiated;
+                }
+            }
+            else if ( !cell->mRead && reading < kMaximumCellReads ) {
+                BeginRead( *cell );
+                ++reading;
+            }
+        }
+
+        mStatistics.mCells = mCells.size();
+        mStatistics.mLoadedCells = static_cast<core::usize>( eastl::count_if( mCells.begin(), mCells.end(), []( const auto &entry ) {
+            return entry.second.mLoaded;
+        } ) );
+        mStatistics.mPendingLoads = loads.size() - instantiated;
+        mStatistics.mReadingCells = reading;
+        mStatistics.mLastUpdateMilliseconds = std::chrono::duration<core::f64, std::milli>( std::chrono::steady_clock::now() - start ).count();
+    }
+
+    // =================================================
+    // Cooking
+    // =================================================
+
+    auto WorldPartition::GetCookDirectory( const filesystem::Path &sceneFile ) -> filesystem::Path {
+        auto directory{ sceneFile.GetPathTyped<std::filesystem::path>() };
+        directory += kCookDirectorySuffix;
+        return filesystem::Path{ directory };
+    }
+
+    auto WorldPartition::GetSignature( const YAML::Node &document ) -> core::u64 {
+        auto signature{ kSignatureSeed };
+        const auto mix = [&]( std::string_view bytes ) {
+            for ( const auto byte: bytes ) {
+                signature = ( signature ^ static_cast<core::u8>( byte ) ) * kSignaturePrime;
+            }
+
+            // A separator, so "ab" + "c" and "a" + "bc" differ.
+            signature = ( signature ^ 0xffu ) * kSignaturePrime;
+        };
+
+        // Keys and scalars in document order. Asset paths ( every "...Path" key ) are skipped:
+        // packaging rewrites them, and they do not decide which hierarchies stream.
+        const auto visit = [&]( auto &&self, const YAML::Node &node ) -> void {
+            if ( node.IsScalar() ) {
+                mix( node.Scalar() );
+            }
+            else if ( node.IsSequence() ) {
+                mix( "[" );
+
+                for ( const auto &child: node ) {
+                    self( self, child );
+                }
+            }
+            else if ( node.IsMap() ) {
+                mix( "{" );
+
+                for ( const auto &entry: node ) {
+                    const auto &key{ entry.first.Scalar() };
+
+                    if ( std::string_view{ key }.ends_with( "Path" ) || key == "RelativeAssetPaths" ) {
+                        continue;
+                    }
+
+                    mix( key );
+                    self( self, entry.second );
+                }
+            }
+        };
+
+        visit( visit, document );
+        return signature;
+    }
+
+    auto WorldPartition::Cook( const World &world, const filesystem::Path &sceneFile ) -> core::usize {
+        MKT_BEGIN_PROFILER();
+
+        // The signature of the file as saved: a runtime loading it compares the two.
+        const auto saved{ filesystem::FileHandle::New( sceneFile ) };
+        const auto signature{ GetSignature( YAML::Load( saved->GetDecodedContents( kMaximumCellBytes ).c_str() ) ) };
+
+        auto settings{ world.GetPartitionSettings() };
+        settings.Sanitize();
+
+        const auto directory{ GetCookDirectory( sceneFile ).GetPathTyped<std::filesystem::path>() };
+        std::filesystem::create_directories( directory );
+
+        YAML::Emitter index{};
+        index << YAML::BeginMap;
+        index << YAML::Key << "Version" << YAML::Value << kCookVersion;
+        index << YAML::Key << "Signature" << YAML::Value << signature;
+        index << YAML::Key << "Cells" << YAML::Value << YAML::BeginSeq;
+
+        core::usize written{};
+
+        for ( const auto &[key, cell]: GroupRoots( world, settings.mCellSize ) ) {
+            const auto name{ string::Format( "cell_{}_{}.mktcell", cell.mCoordinates.mX, cell.mCoordinates.mZ ) };
+            const filesystem::Path file{ directory / std::filesystem::u8path( name.c_str() ) };
+
+            // A scene-format document with its materials saved beside it, paths relative to it.
+            YAML::Emitter document{};
+            document << world.CaptureCell( cell.mRoots ).GetStorageDocument( file );
+
+            if ( !document.good() ) {
+                MKT_THROW_RUNTIME_ERROR( "Could not encode a world partition cell." );
+            }
+
+            filesystem::FileHandle::New( file, true )->Write( eastl::string_view{ document.c_str(), document.size() } );
+
+            index << YAML::BeginMap;
+            index << YAML::Key << "X" << YAML::Value << cell.mCoordinates.mX;
+            index << YAML::Key << "Z" << YAML::Value << cell.mCoordinates.mZ;
+            index << YAML::Key << "File" << YAML::Value << name.c_str();
+            index << YAML::Key << "Roots" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+
+            for ( const auto root: cell.mRoots ) {
+                index << root;
+            }
+
+            index << YAML::EndSeq << YAML::EndMap;
+            ++written;
+        }
+
+        index << YAML::EndSeq << YAML::EndMap;
+        filesystem::FileHandle::New( filesystem::Path{ directory / kCookIndexName }, true )->Write( eastl::string_view{ index.c_str(), index.size() } );
+
+        MKT_CORE_LOGGER_INFO( "World partition: cooked {} cells into {}.", written, directory.generic_string() );
+        return written;
+    }
+
+    auto WorldPartition::ReadCooked( const filesystem::Path &sceneFile, const core::u64 signature ) -> eastl::optional<CookedCells> {
+        const auto directory{ GetCookDirectory( sceneFile ).GetPathTyped<std::filesystem::path>() };
+        const auto indexPath{ directory / kCookIndexName };
+        std::error_code error{};
+
+        if ( !std::filesystem::is_regular_file( indexPath, error ) ) {
+            return eastl::nullopt;
+        }
+
+        try {
+            const auto index{ YAML::Load( filesystem::FileHandle::New( filesystem::Path{ indexPath } )->GetDecodedContents( kMaximumCellBytes ).c_str() ) };
+
+            // The scene changed since it was cooked: stream it from memory instead.
+            if ( index["Version"].as<core::i32>( 0 ) != kCookVersion || index["Signature"].as<core::u64>( 0 ) != signature ) {
+                MKT_CORE_LOGGER_INFO( "World partition: the cooked cells of this scene are out of date; cook them again." );
+                return eastl::nullopt;
+            }
+
+            CookedCells cooked{ .mSignature = signature };
+
+            for ( const auto &entry: index["Cells"] ) {
+                auto &cell{ cooked.mCells.emplace_back() };
+                cell.mCoordinates = { .mX = entry["X"].as<core::i32>(), .mZ = entry["Z"].as<core::i32>() };
+                cell.mFile = filesystem::Path{ directory / std::filesystem::u8path( entry["File"].as<std::string>() ) };
+
+                for ( const auto &root: entry["Roots"] ) {
+                    cell.mRoots.push_back( root.as<core::u64>() );
+                }
+            }
+
+            return cooked;
+        } catch ( const std::exception &failure ) {
+            MKT_CORE_LOGGER_ERROR( "World partition: cooked cell index is unreadable: {}", failure.what() );
+            return eastl::nullopt;
+        }
+    }
+
+    auto WorldPartition::Clear() -> void {
+        mCells.clear();
+        mStatistics = {};
+        mBuilt = false;
+    }
+
+    auto WorldPartition::IsBuilt() const -> bool {
+        return mBuilt;
+    }
+
+    auto WorldPartition::GetStatistics() const -> const WorldPartitionStatistics & {
+        return mStatistics;
+    }
+
+}// namespace mikoto::scene

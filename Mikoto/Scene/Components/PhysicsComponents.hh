@@ -1207,9 +1207,17 @@ namespace mikoto::scene {
         bool mEnabled{ true };
     };
 
-    /** Runtime geometry owned by one deformable instance. Never serialized or copied. */
+    /** Simulated surface of one deformable instance ( soft body, cloth ). Never serialized or copied.
+     *
+     * Positions are mesh-local, one per render vertex of the MeshComponent's mesh, which stays the
+     * shared rest mesh: the renderer uploads only these positions and rebuilds normals on the GPU
+     * ( GeometryDeform_Comp ). Revision 0 means no pose has been published yet ( rest mesh ).
+     */
     struct DeformedMeshComponent {
-        core::Ref<renderer::MeshRenderData> mMesh{};
+        eastl::vector<core::float4> mPositions{};
+        core::float3 mBoundsCenter{};
+        core::float3 mBoundsExtent{};
+        core::u64 mRevision{};
     };
 
     /** Specializes soft-body authoring for fabric with bending compliance.

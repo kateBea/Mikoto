@@ -59,6 +59,8 @@ namespace mikoto::editor {
         auto DrawNameTextInput( scene::Actor *entity ) -> void;
 
         auto DrawPrefabComponentTab( scene::Actor &actor ) -> void;
+        auto DrawStreamingComponentTab( scene::Actor &actor ) -> void;
+        auto DrawGroomComponentTab( scene::Actor &actor ) -> void;
         auto DrawTransformComponentTab( scene::Actor &entity ) -> void;
         auto DrawScriptingComponentTab( scene::Actor &entity ) -> void;
         auto DrawAnimatorComponentTab( scene::Actor &entity ) -> void;

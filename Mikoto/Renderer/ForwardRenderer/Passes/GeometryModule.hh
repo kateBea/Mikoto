@@ -46,6 +46,7 @@ namespace mikoto::renderer {
         FGBufferHandle mSceneBuffer{};// GeometrySceneRecord
         FGBufferHandle mAttributeBuffer{};
         FGBufferHandle mIndexBuffer{};
+        FGBufferHandle mSimulationBuffer{};// simulated surfaces: positions and vertex-triangle adjacency
         FGBufferHandle mMeshletBuffer{};// only with mesh shaders
         FGBufferHandle mMeshBuffer{};
         FGBufferHandle mShadowLodBuffer{};

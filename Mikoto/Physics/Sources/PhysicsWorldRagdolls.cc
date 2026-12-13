@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
 
@@ -88,7 +88,7 @@ namespace mikoto::physics {
                         }
 
                         state.mBindings.push_back( { bone.mBodyEntityID, index,
-                            glm::inverse( GetFloat4x4F( body->GetWorldTransform() ) ) * transform.GetWorldTransform() * state.mAnimationPose[index] } );
+                            glm::inverse( ToRelativeMatrix( body->GetWorldTransform() ) ) * transform.GetWorldTransform() * state.mAnimationPose[index] } );
                     }
                 }
 
@@ -116,7 +116,10 @@ namespace mikoto::physics {
 
             const auto &body{ found->second };
 
-            return glm::translate( core::float4x4{ 1 }, glm::mix( body.mPreviousPose.mPosition, body.mSimulatedPose.mPosition, blend ) ) *
+            // Relative to the world's origin, like the entity matrices it is combined with.
+            const auto position{ glm::mix( body.mPreviousPose.mPosition, body.mSimulatedPose.mPosition, core::f64{ blend } ) };
+
+            return glm::translate( core::float4x4{ 1 }, core::float3{ position - mScene->GetOrigin() } ) *
                    glm::mat4_cast( glm::slerp( body.mPreviousPose.mRotation, body.mSimulatedPose.mRotation, blend ) );
         } };
 

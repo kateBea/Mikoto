@@ -106,10 +106,25 @@ else()
         GIT_TAG v1.39.5
     )
     FetchContent_MakeAvailable(materialx)
+    # MaterialXFormat bundles a modified pugixml; keep it out of the pugi namespace that
+    # assimp's pugixml uses ( the vcpkg overlay port does the same ).
+    target_compile_definitions(MaterialXFormat PRIVATE pugi=MaterialX_pugi)
     set(MIKOTO_MATERIALX_LIBRARIES "${materialx_SOURCE_DIR}/libraries")
 endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE MaterialXCore MaterialXFormat)
+
+# Alembic ( phase 35a ): groom curves are imported into cooked .mkgroom files. Editor only: the
+# runtime reads the cooked grooms. Without it the importer reports that it is missing.
+if(MIKOTO_USE_VCPKG)
+    find_package(Alembic CONFIG REQUIRED)
+else()
+    find_package(Alembic CONFIG QUIET)
+endif()
+if(Alembic_FOUND)
+    target_link_libraries(${PROJECT_NAME} PRIVATE Alembic::Alembic)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE MIKOTO_EDITOR_ALEMBIC=1)
+endif()
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
         "${MIKOTO_MATERIALX_LIBRARIES}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/MaterialX/libraries"

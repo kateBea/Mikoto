@@ -112,6 +112,18 @@ namespace mikoto::physics {
          */
         auto Step( core::f32 step ) -> void;
 
+        /** Step in three parts ( phase 31e ), so the solver can run on Jolt's job system while
+         * the world's thread does other work:
+         *
+         *   BeginStep  characters, buoyancy, grabs, cloth wind; touches the scene
+         *   Simulate   PhysicsSystem::Update only; any thread. Jolt locks every body for its
+         *              duration, so nothing may read or write bodies until it returns
+         *   EndStep    vehicles, characters and soft bodies read back; touches the scene
+         */
+        auto BeginStep( core::f32 step ) -> void;
+        auto Simulate() -> void;
+        auto EndStep() -> void;
+
         auto Synchronize() -> void;
 
         /** Writes rigid body poses back to the scene, blended between the last two steps.
@@ -173,13 +185,28 @@ namespace mikoto::physics {
 
         auto ReportUpdateErrors( JPH::EPhysicsUpdateError errors ) -> void;
 
-        auto SetEntityWorldPose( entt::entity entity, const core::float3 &position, const core::quat &rotation, const core::float3 &scale = core::float3{ 1 } ) -> void;
+        auto SetEntityWorldPose( entt::entity entity, const core::double3 &position, const core::quat &rotation, const core::float3 &scale = core::float3{ 1 } ) -> void;
 
         auto ReadHeightField( entt::entity entity, ColliderShapeDescription &description ) -> void;
+
+        // Phase 30d ( PhysicsWorldTerrain.cc ): while the world partition streams, a height
+        // field loads as tiles of the cell size, each a Jolt height field cut from its samples,
+        // gathered into one static compound body per entity.
+        MKT_NODISCARD auto IsTerrainStreaming() const -> bool;
+        auto SynchronizeTerrainTiles( entt::entity entity, const ColliderShapeDescription &description,
+            const core::double3 &position, const core::quat &rotation, bool trigger ) -> void;
+        auto FlagTerrainModeChanges() -> void;
+        auto StreamTerrainTiles() -> void;
         auto ReadColliderDescription( entt::entity entity, bool &trigger, eastl::vector<entt::entity>* ancestors = nullptr ) -> ColliderShapeDescription;
         auto ReadCompound( entt::entity entity, ColliderShapeDescription &description, eastl::vector<entt::entity> &ancestors ) -> void;
         
         auto DisableBody( entt::entity entity, const char *message ) -> void;
+
+        /** Adds the bodies created by this synchronization in two batches ( phase 31a ). */
+        auto AddPendingBodies() -> void;
+
+        /** Removes a body from the system ( unless it is still waiting for its batch ) and destroys it. */
+        auto ReleaseBody( JPH::BodyID id ) -> void;
         
         auto SynchronizeJoints() -> void;
         auto SynchronizeBridges() -> void;
@@ -189,7 +216,7 @@ namespace mikoto::physics {
         auto SynchronizeCharacters() -> void;
         auto RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void;
         auto SynchronizeEntity( entt::entity entity ) -> void;
-        auto SynchronizeBodyProperties( entt::entity entity, const core::float3 &position, const core::quat &rotation, bool trigger, bool shapeChanged ) -> void;
+        auto SynchronizeBodyProperties( entt::entity entity, const core::double3 &position, const core::quat &rotation, bool trigger, bool shapeChanged ) -> void;
         
         auto UpdateVehicleWheels() -> void;
         auto RemoveVehicle( entt::entity entity ) -> void;
@@ -241,11 +268,10 @@ namespace mikoto::physics {
             bool mCloth{};
             asset::ModelHandle mModel{};
             renderer::MeshRenderDataHandle mSource{};
-            core::Ref<renderer::MeshRenderData> mDeformed{};
-            eastl::vector<core::u32> mVertexMap{};
-            eastl::vector<core::float3> mPositions{};
+            eastl::vector<core::u32> mVertexMap{};// render vertex -> simulated particle
             eastl::vector<core::float4> mWindForces{};
-            core::float3 mScale{ 1 }, mPosition{};
+            core::float3 mScale{ 1 };
+            core::double3 mPosition{};
             core::quat mRotation{ 1, 0, 0, 0 };
             eastl::string mError{};
         };
@@ -257,8 +283,9 @@ namespace mikoto::physics {
             core::float3 mTarget{};
         } mSoftBodyGrab{};
 
+        // Jolt works in absolute world space with double positions ( JPH_DOUBLE_PRECISION ).
         struct BodyPose {
-            core::float3 mPosition{};
+            core::double3 mPosition{};
             core::quat mRotation{ 1, 0, 0, 0 };
 
             auto operator==( const BodyPose & ) const -> bool = default;
@@ -269,17 +296,17 @@ namespace mikoto::physics {
             JPH::Ref<JPH::CharacterVirtual> mVirtual{};
             eastl::vector<ContactEvent> mContacts{};
             core::u64 mRevision{};
-            core::float3 mPosition{};// Pose last seen in or written to the scene.
+            core::double3 mPosition{};// Pose last seen in or written to the scene.
             core::quat mRotation{ 1, 0, 0, 0 };
             // The scene transform as physics last left it. A different world revision means
             // someone else edited the transform since: a script, the editor or a moving parent.
             core::u64 mSceneRevision{};
-            core::float3 mScenePosition{};
+            core::double3 mScenePosition{};
             BodyPose mPreviousPose{}, mSimulatedPose{};// The last two steps, for presentation.
             eastl::string mError{};
         };
 
-        auto ApplyCharacterSceneEdit( CharacterState &state, const core::float3 &position, const core::quat &rotation ) -> void;
+        auto ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void;
 
         struct JointState {
             JPH::Ref<JPH::TwoBodyConstraint> mConstraint{};
@@ -327,7 +354,7 @@ namespace mikoto::physics {
             bool mShapeValid{};
             bool mCookingFailed{};
             bool mTrigger{};
-            core::float3 mPosition{};// Pose last seen in or written to the scene.
+            core::double3 mPosition{};// Pose last seen in or written to the scene.
             core::quat mRotation{ 1, 0, 0, 0 };
             BodyPose mPreviousPose{}, mSimulatedPose{};// The last two steps, for presentation.
             eastl::optional<BodyInputs> mInputs{};
@@ -342,7 +369,15 @@ namespace mikoto::physics {
     private:
         MKT_NODISCARD static auto GetQuatF( const JPH::Quat &jphQuat ) -> core::quat;
         MKT_NODISCARD static auto GetFloat3F( const JPH::Vec3 &jphVec3 ) -> core::float3;
-        MKT_NODISCARD static auto GetFloat4x4F( const JPH::RMat44 &jphMat ) -> core::float4x4;
+        /** A Jolt world matrix as a float matrix relative to the world's origin. */
+        MKT_NODISCARD auto ToRelativeMatrix( const JPH::RMat44 &matrix ) const -> core::float4x4;
+
+        // Positions: Jolt's are absolute and double; the scene's float matrices are relative to
+        // the world's origin ( scene::World::GetOrigin ).
+        MKT_NODISCARD static auto ToJolt( const core::double3 &position ) -> JPH::RVec3;
+        MKT_NODISCARD static auto ToDouble3( JPH::RVec3Arg position ) -> core::double3;
+        MKT_NODISCARD auto ToRelative( JPH::RVec3Arg position ) const -> core::float3;
+        MKT_NODISCARD auto FromRelative( const core::float3 &position ) const -> JPH::RVec3;
 
         MKT_NODISCARD static auto GetQuatF( const core::quat &q ) -> JPH::Quat;
         MKT_NODISCARD static auto GetFloat3F( const core::float3 &vec3GLM ) -> JPH::Vec3;
@@ -357,6 +392,11 @@ namespace mikoto::physics {
         core::float3 mGravity{ GetGravityFor( GravityBody::eEarth ) };
         JPH::EPhysicsUpdateError mReportedUpdateErrors{ JPH::EPhysicsUpdateError::None };
 
+        // The step between BeginStep and EndStep.
+        core::f32 mStepDelta{};
+        bool mStepHasCloth{};
+        JPH::EPhysicsUpdateError mStepErrors{ JPH::EPhysicsUpdateError::None };
+
         JPH::CharacterVsCharacterCollisionSimple mCharacterCollisions{};
         ankerl::unordered_dense::map<entt::entity, CharacterState> mCharacters{};
 
@@ -367,12 +407,32 @@ namespace mikoto::physics {
         ankerl::unordered_dense::map<entt::entity, VehicleState> mVehicles{};
         ankerl::unordered_dense::map<entt::entity, SoftBodyState> mSoftBodies{};
 
+        struct TerrainTiles {
+            ColliderShapeDescription mDescription{};// the samples the tiles were cut from
+            core::double3 mPosition{};
+            core::quat mRotation{ 1, 0, 0, 0 };
+            bool mTrigger{};
+            bool mDirty{};// pose or source changed: rebuild the body at the next stream pass
+            ankerl::unordered_dense::map<core::u32, JPH::RefConst<JPH::Shape>> mShapes{};// loaded tiles, null = no collision samples
+        };
+        ankerl::unordered_dense::map<entt::entity, TerrainTiles> mTerrainTiles{};
+
         ankerl::unordered_dense::map<entt::entity, BodyState> mEntityBodies{};
         std::set<entt::entity> mCompoundMembers{};
 
         // Entities that gained or lost a component bodies are built from since the last
         // synchronization; revisions alone cannot tell a replaced component from an edited one.
         ankerl::unordered_dense::set<entt::entity> mStructureChanges{};
+
+        // Change-driven synchronization ( phase 31c ): after one full pass, only entities whose
+        // physics components were added or removed, entities that already have a body and
+        // entities leaving a compound are examined, not every transform in the world.
+        bool mFullSynchronize{ true };
+
+        // Bodies created but not yet in the broadphase, by activation: added together at the
+        // end of the entity synchronization.
+        eastl::vector<JPH::BodyID> mPendingMovingBodies{};
+        eastl::vector<JPH::BodyID> mPendingStaticBodies{};
     };
 }// namespace mikoto::physics
 

@@ -271,4 +271,42 @@ namespace mikoto::material::graph {
         result.mIR = builder.Finish();
         return result;
     }
+
+    auto CompileFunction( const MaterialDocument &document, const CompileOptions &options ) -> CompileResult {
+        MKT_BEGIN_PROFILER();
+
+        IRBuilder builder{};
+        eastl::vector<eastl::string> callStack{};
+        const auto *output{ document.IsFunction() ? document.FindOutputNode() : nullptr };
+
+        if ( !output ) {
+            builder.Error( "The material function has no Group Output." );
+        }
+        else {
+            eastl::vector<IRValue> inputs{};
+
+            for ( const auto &pin: document.GetInterface().mInputs ) {
+                auto value{ pin.mDefault.Convert( pin.mType ) };
+                value.mType = pin.mType;
+
+                const IRParameter parameter{ .mName = pin.mName, .mDefault = value };
+                inputs.push_back( IsTexture( pin.mType ) ? builder.TextureParameter( parameter ) : builder.Parameter( parameter ) );
+            }
+
+            Evaluator body{ builder, options, document, document.GetDomain(), callStack, inputs };
+            const auto values{ body.EvaluateInputs( *output ) };
+            const auto pins{ document.GetInputs( *output ) };
+
+            for ( core::usize index{}; index < values.size() && index < pins.size(); ++index ) {
+                if ( values[index] != kInvalidIRValue ) {
+                    builder.AddOutput( pins[index].mName, values[index] );
+                }
+            }
+        }
+
+        CompileResult result{};
+        result.mDiagnostics = builder.GetDiagnostics();
+        result.mIR = builder.Finish();
+        return result;
+    }
 }// namespace mikoto::material::graph

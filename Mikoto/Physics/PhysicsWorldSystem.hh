@@ -17,6 +17,10 @@
 
 #include <EASTL/unique_ptr.h>
 
+#include <Jolt/Jolt.h>
+
+#include <Jolt/Core/JobSystem.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -26,14 +30,20 @@ namespace mikoto::physics {
 
     class PhysicsWorld;
 
-    /** Steps one world update may take to catch up; time beyond them is dropped. The step
-     * itself comes from PhysicSystem::GetFixedStep, a project setting.
+    /** Steps one world update may take to catch up; time beyond them is dropped, so a slow
+     * frame slows the simulation down instead of spiralling into ever more steps ( phase 31h:
+     * at most 2 ). The step itself comes from PhysicSystem::GetFixedStep, a project setting.
      */
-    inline constexpr core::u32 kMaxStepsPerUpdate{ 4 };
+    inline constexpr core::u32 kMaxStepsPerUpdate{ 2 };
 
     /** The physics of one world. Each world simulates itself: the system owns its
      * PhysicsWorld, synchronizes it once per world update, and while playing or
      * simulating advances it in fixed steps from an accumulator.
+     *
+     * The last step of an update is left running on Jolt's job system ( phase 31e ):
+     * Update launches it, the world's simulation phase runs alongside, and Complete joins it
+     * and presents the poses. Every other entry point joins first, so no caller ever sees
+     * bodies mid-step.
      */
     class PhysicsWorldSystem final : public scene::WorldSystem {
     public:
@@ -46,6 +56,8 @@ namespace mikoto::physics {
         auto Detach( scene::World &world ) -> void override;
 
         auto Update( scene::WorldFrame &frame ) -> void override;
+        auto Complete( scene::WorldFrame &frame ) -> void override;
+        auto OnClear( scene::World &world ) -> void override;
         auto OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void override;
 
         /** Registers the system for every world created from now on. */
@@ -53,8 +65,14 @@ namespace mikoto::physics {
         static auto Unregister() -> void;
 
     private:
+        /** Waits for the step in flight, then reads it back. */
+        auto Join() -> void;
+
         eastl::unique_ptr<PhysicsWorld> mPhysics{};
         core::f64 mAccumulator{};
+        core::f32 mPresentAlpha{};
+        bool mPresentPending{};
+        JPH::JobSystem::Barrier *mStepBarrier{};// non-null while a step runs on the job system
     };
 }// namespace mikoto::physics
 

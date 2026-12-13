@@ -44,6 +44,7 @@ namespace mikoto::editor {
     private:
         auto DrawToolbar() -> void;
         auto DrawDiscardPrompt() -> void;
+        auto DrawGraph() -> void;
         auto New() -> void;
         auto Open( const filesystem::Path &path ) -> void;
         auto RequestOpen( const filesystem::Path &path ) -> void;

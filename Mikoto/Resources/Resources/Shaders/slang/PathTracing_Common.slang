@@ -144,6 +144,7 @@ struct InstanceRecord {
 static const uint RaySurfaceKindShift = 24;
 static const uint RaySurfaceRecordMask = ( 1u << RaySurfaceKindShift ) - 1u;
 static const uint RaySurfaceTerrain = 0;
+static const uint RaySurfaceHair = 3;
 
 // InstanceRecord::mFlags; mirrors kRayInstanceArenaBit, kRayInstanceDeformedBit and
 // kRayInstanceSurfaceBit. A deformed instance takes its positions and normals ( byte offsets

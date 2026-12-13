@@ -234,6 +234,9 @@ namespace mikoto::editor {
             file->Write( mContext.mEditorState->mActiveScene->SerializeText( snapshot, true ) );
             auto runtime{ WorldHandle::New( "Play" ) };
             runtime->Deserialize( snapshot );
+
+            // Same origin as the editor's scene, so the editor camera keeps its place.
+            runtime->SetOrigin( mContext.mEditorState->mActiveScene->GetOrigin() );
             mEditScene = mContext.mEditorState->mActiveScene;
             mEditScene->SetState( scene::WorldState::eIdle );
             mEditorAnimatorSuspensions.clear();
@@ -296,6 +299,10 @@ namespace mikoto::editor {
         // entities are omitted by SelectEntities when absent from the edit scene.
         const auto selectedEntities{ mContext.mEditorState->mSelectedEntityIDs };
         mContext.mEditorState->SelectEntity( nullptr );
+
+        // The runtime's origin may have moved during Play: bring the editor camera back to the
+        // editor scene's origin.
+        mContext.mEditorCamera->TranslateView( core::float3{ mRuntimeScene->GetOrigin() - mEditScene->GetOrigin() } );
         mContext.mEditorState->mActiveScene = mEditScene;
         mContext.mEditorState->SelectEntities( selectedEntities );
         mContext.mEditorState->mRuntimeActive = false;

@@ -85,6 +85,7 @@
 #include <Panels/LandscapePanel.hh>
 #include <Panels/LayoutsPanel.hh>
 #include <Panels/LightingPanel.hh>
+#include <Panels/WorldPartitionPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/ProjectPanel.hh>
 #include <Panels/RendererPanel.hh>
@@ -877,6 +878,11 @@ namespace mikoto::editor {
             .mGroup = "Rendering",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<WorldPartitionPanel>( WorldPartitionPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "Scene",
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<PassVisualizerPanel>( PassVisualizerDescription{
             .mState = mContext.mEditorState.get(),
             .mGroup = "Rendering",
@@ -1159,7 +1165,20 @@ namespace mikoto::editor {
     auto EditorLayer::UpdateSceneState( float ts ) -> void {
         MKT_BEGIN_PROFILER();
         scene::SceneManager::Get()->CollectRetiredScenes();
-        mContext.mEditorState->mActiveScene->Update( ts );
+        auto *scene{ mContext.mEditorState->mActiveScene };
+
+        // Camera-relative rendering ( phase 30b ): the origin stays near the camera that draws.
+        // The editor camera lives relative to the origin, so it moves back by the shift and
+        // stays where it was in absolute terms; game cameras follow their entities.
+        if ( const auto *camera{ mContext.mEditorState->mActiveCamera } ) {
+            const auto shift{ scene->FollowOrigin( scene->GetOrigin() + core::double3{ camera->GetPosition() } ) };
+
+            if ( shift != core::double3{ 0.0 } ) {
+                mContext.mEditorCamera->TranslateView( -core::float3{ shift } );
+            }
+        }
+
+        scene->Update( ts );
         mContext.mEditorState->ValidateSelection();
     }
 

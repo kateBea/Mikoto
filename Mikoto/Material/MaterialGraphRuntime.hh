@@ -97,6 +97,12 @@ namespace mikoto::material {
         eNoise,
         eVoronoi,
         eStore,// .w: MaterialGraphOutput
+
+        // .w: graph::PackMaterialXNoise
+        eMaterialXNoise,
+        eMaterialXFractal,
+        eMaterialXCellNoise,
+        eMaterialXWorley,
     };
 
     struct MaterialGraphInstruction {

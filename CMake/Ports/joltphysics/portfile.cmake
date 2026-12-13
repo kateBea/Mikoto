@@ -39,6 +39,15 @@ vcpkg_cmake_configure(
         -DENABLE_ALL_WARNINGS=OFF
         -DOVERRIDE_CXX_FLAGS=OFF
         -DCPP_EXCEPTIONS_ENABLED=ON
+        # Large worlds ( phase 30 ): positions in double. Jolt exports JPH_DOUBLE_PRECISION to
+        # its consumers, so Mikoto compiles against the same layout.
+        -DDOUBLE_PRECISION=ON
+        # Mikoto uses no Jolt compute ( GPU hair, compute tests ). Off, so the build needs no
+        # shader compiler: Jolt derives dxc from wherever find_package(Vulkan) found glslc, and
+        # vcpkg's shaderc ships glslc without dxc.
+        -DJPH_USE_DX12=OFF
+        -DJPH_USE_VK=OFF
+        -DJPH_USE_CPU_COMPUTE=OFF
         ${FEATURE_OPTIONS}
     OPTIONS_RELEASE
         -DGENERATE_DEBUG_SYMBOLS=OFF

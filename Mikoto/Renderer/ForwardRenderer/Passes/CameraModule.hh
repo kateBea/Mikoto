@@ -52,6 +52,11 @@ namespace mikoto::renderer {
         core::u32 mAtmosphereTransmittance{};
         core::u32 mAtmosphereSampler{};
         core::u64 mClouds{};
+
+        // The world's grooms, for hair shadows on other surfaces.
+        core::u64 mHairGrooms{};
+        core::u64 mHairDensity{};
+        core::u32 mHairGroomCount{};
     };
 
     struct CameraModuleInfo {

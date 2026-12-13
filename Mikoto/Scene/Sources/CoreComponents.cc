@@ -200,6 +200,32 @@ namespace mikoto::scene {
         return mIsHighlighted;
     }
 
+    auto TransformPose::ToRelativeMatrix( const core::double3 &origin ) const -> core::float4x4 {
+        // Subtract in double first: the difference is small near the origin, so it survives
+        // the conversion to float.
+        core::float4x4 matrix{ mBasis };
+        matrix[3] = core::float4{ core::float3{ mPosition - origin }, 1.0f };
+        return matrix;
+    }
+
+    auto TransformPose::Compose( const TransformPose &local ) const -> TransformPose {
+        // The parent's basis turns the local offset, then the parent's position moves it;
+        // the offset is turned in double so a far child keeps its precision.
+        return {
+            .mPosition = mPosition + core::double3x3{ mBasis } * local.mPosition,
+            .mBasis = mBasis * local.mBasis,
+        };
+    }
+
+    auto TransformPose::ToLocal( const TransformPose &world ) const -> TransformPose {
+        const auto inverse{ glm::inverse( mBasis ) };
+
+        return {
+            .mPosition = core::double3x3{ inverse } * ( world.mPosition - mPosition ),
+            .mBasis = inverse * world.mBasis,
+        };
+    }
+
     TransformComponent::TransformComponent() {
         MKT_BEGIN_PROFILER();
         ComputeTransform( mTranslation, mScale, mRotation );
@@ -207,11 +233,9 @@ namespace mikoto::scene {
     }
 
     TransformComponent::TransformComponent(
-        const core::float3 &position,
+        const core::double3 &position,
         const core::float3 &size,
-        const core::float3 &angles,
-        const core::float4x4 &worldTransform )
-        : mWorldTransform{ worldTransform } {
+        const core::float3 &angles ) {
         MKT_BEGIN_PROFILER();
         ComputeTransform( position, size, angles );
     }
@@ -236,6 +260,7 @@ namespace mikoto::scene {
             mRotation = other.mRotation;
             mScale = other.mScale;
             mTransform = other.mTransform;
+            mWorldPosition = other.mWorldPosition;
             mWorldTransform = other.mWorldTransform;
             mWorldRevision = NextWorldRevision();
             mHasUniformScale = other.mHasUniformScale;
@@ -255,7 +280,7 @@ namespace mikoto::scene {
         return *this;
     }
 
-    auto TransformComponent::GetTranslation() const -> const core::float3 & {
+    auto TransformComponent::GetTranslation() const -> const core::double3 & {
         MKT_BEGIN_PROFILER();
         return mTranslation;
     }
@@ -289,19 +314,19 @@ namespace mikoto::scene {
         return mWorldTransform;
     }
 
-    auto TransformComponent::SetWorldTransform( const core::float4x4 &worldTransform ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mWorldTransform != worldTransform ) {
-            mWorldTransform = worldTransform;
-            mWorldRevision = NextWorldRevision();
-            NotifyGeometryChanged( false );
-        }
-        // Local space remains authoritative at the next scene update.
-        mTransformDirty = true;
+    auto TransformComponent::GetWorldPosition() const -> const core::double3 & {
+        return mWorldPosition;
     }
 
-    auto TransformComponent::ComputeTransform( const core::float3 &position, const core::float3 &size, const core::float3 &angles ) -> void {
+    auto TransformComponent::GetWorldPose() const -> TransformPose {
+        return { .mPosition = mWorldPosition, .mBasis = core::float3x3{ mWorldTransform } };
+    }
+
+    auto TransformComponent::GetLocalPose() const -> TransformPose {
+        return { .mPosition = mTranslation, .mBasis = core::float3x3{ mTransform } };
+    }
+
+    auto TransformComponent::ComputeTransform( const core::double3 &position, const core::float3 &size, const core::float3 &angles ) -> void {
         MKT_BEGIN_PROFILER();
         mTranslation = position;
         mRotation = angles;
@@ -313,7 +338,7 @@ namespace mikoto::scene {
     }
 
     auto TransformComponent::RecomputeLocalTransform() -> void {
-        const auto transform{ math::RecomputeTransform( mTranslation, mScale, mRotation ) };
+        const auto transform{ math::RecomputeTransform( core::float3{ mTranslation }, mScale, mRotation ) };
 
         if ( mTransform != transform ) {
             mTransform = transform;
@@ -329,11 +354,34 @@ namespace mikoto::scene {
         }
 
         mTransform = transform;
-        math::Decompose( mTransform, mTranslation, mRotation, mScale );
+
+        core::float3 translation{ mTranslation };
+        math::Decompose( mTransform, translation, mRotation, mScale );
+        mTranslation = translation;
         mTransformDirty = true;
     }
 
-    auto TransformComponent::SetTranslation( const core::float3 &value ) -> void {
+    auto TransformComponent::SetLocalPose( const core::double3 &translation, const core::float3x3 &basis ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        core::float4x4 transform{ basis };
+        transform[3] = core::float4{ core::float3{ translation }, 1.0f };
+
+        if ( mTranslation == translation && mTransform == transform ) {
+            return;
+        }
+
+        // The displayed rotation and scale come from the basis; the translation keeps its
+        // double value instead of the matrix column's float one.
+        SetTransform( transform );
+
+        if ( mTranslation != translation ) {
+            mTranslation = translation;
+            mTransformDirty = true;
+        }
+    }
+
+    auto TransformComponent::SetTranslation( const core::double3 &value ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mTranslation == value ) {
@@ -343,7 +391,7 @@ namespace mikoto::scene {
         mTranslation = value;
         // Translation must preserve the exact imported/gizmo basis, including
         // negative scale and shear under a nonuniformly scaled parent.
-        mTransform[3] = core::float4{ value, 1.0f };
+        mTransform[3] = core::float4{ core::float3{ value }, 1.0f };
         mTransformDirty = true;
     }
 
@@ -406,6 +454,18 @@ namespace mikoto::scene {
 
     auto TransformComponent::GetWorldRevision() const -> core::u64 {
         return mWorldRevision;
+    }
+
+    StreamingComponent::StreamingComponent( const StreamingPolicy policy )
+        : mPolicy{ policy } {
+    }
+
+    auto StreamingComponent::SetPolicy( const StreamingPolicy policy ) -> void {
+        mPolicy = policy;
+    }
+
+    auto StreamingComponent::GetPolicy() const -> StreamingPolicy {
+        return mPolicy;
     }
 
     RelationComponent::RelationComponent( const eastl::optional<core::u64> parent )

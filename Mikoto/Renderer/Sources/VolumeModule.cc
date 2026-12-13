@@ -214,6 +214,10 @@ namespace mikoto::renderer {
         return mData;
     }
 
+    auto VolumeModule::ResetHistory() -> void {
+        mHistoryValid = false;
+    }
+
     auto VolumeModule::Prepare( const World *scene, const Camera *camera, f32 ambientScale, bool includeClouds ) -> bool {
         MKT_BEGIN_PROFILER();
 

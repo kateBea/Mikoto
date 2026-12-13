@@ -847,7 +847,8 @@ namespace mikoto::editor {
 
             TerrainRow( "Location" );
 
-            if ( ImGui::DragFloat3( "##TerrainLocation", &location.x, 0.1f ) ) {
+            // Positions are double ( large worlds ), so the location is edited as doubles.
+            if ( ImGui::DragScalarN( "##TerrainLocation", ImGuiDataType_Double, &location.x, 3, 0.1f, nullptr, nullptr, "%.3f" ) ) {
                 transform.SetTranslation( location );
             }
 

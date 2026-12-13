@@ -224,6 +224,14 @@ namespace mikoto::renderer {
         }
 
         out << YAML::EndMap;
+
+        out << YAML::Key << "Graph" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &position: copy.mGraph ) {
+            position.Serialize( out );
+        }
+
+        out << YAML::EndSeq;
         out << YAML::EndMap;
     }
 
@@ -240,6 +248,13 @@ namespace mikoto::renderer {
 
         if ( const auto sprite{ node["Sprite"] } ) {
             description.mSprite.Deserialize( sprite );
+        }
+
+        // Editor layout only: a missing or malformed entry leaves its node to the editor's layout.
+        if ( const auto graph{ node["Graph"] }; graph && graph.IsSequence() ) {
+            for ( u32 index{}; index < eastl::min<u32>( static_cast<u32>( graph.size() ), kGraphFixedNodes ); ++index ) {
+                description.mGraph[index] = ParticleGraphPosition::Deserialize( graph[index] );
+            }
         }
 
         if ( const auto stacks{ node["Stacks"] } ) {
@@ -413,6 +428,14 @@ namespace mikoto::renderer {
 
     auto ParticleEmitterInstance::GetRestartRevision() const -> u64 {
         return mRestartRevision;
+    }
+
+    auto ParticleEmitterInstance::ShiftOrigin( const core::float3 &shift ) -> void {
+        for ( auto &particle: mParticles ) {
+            particle.mPosition -= shift;
+        }
+
+        mPreviousOrigin -= shift;
     }
 
     auto ParticleEmitterInstance::IsEmitting() const -> bool {

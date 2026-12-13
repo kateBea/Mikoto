@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
 
@@ -87,7 +87,8 @@ namespace mikoto::physics {
             return {};
         }
 
-        const JPH::RRayCast query{ JPH::RVec3{ GetFloat3F( ray.GetOrigin() ) }, GetFloat3F( ray.GetDirection() ) };
+        // Rays and hits are relative to the world's origin, like the scene's float matrices.
+        const JPH::RRayCast query{ FromRelative( ray.GetOrigin() ), GetFloat3F( ray.GetDirection() ) };
         const auto &system{ mSimulationInfo->mPhysicsSystem };
         JPH::RayCastResult hit{};
 
@@ -105,7 +106,7 @@ namespace mikoto::physics {
         const auto normal{ lock.GetBody().GetWorldSpaceSurfaceNormal( hit.mSubShapeID2, point ) };
 
         RayCastHit result{};
-        result.SetPosition( { point.GetX(), point.GetY(), point.GetZ() } );
+        result.SetPosition( ToRelative( point ) );
         result.SetNormal( { normal.GetX(), normal.GetY(), normal.GetZ() } );
         result.SetFraction( hit.mFraction );
         result.SetHit( true );

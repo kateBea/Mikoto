@@ -242,6 +242,10 @@ namespace mikoto::material::graph {
             case IROp::eNormalMap: return Operation::eNormalMap;
             case IROp::eNoise: return Operation::eNoise;
             case IROp::eVoronoi: return Operation::eVoronoi;
+            case IROp::eMaterialXNoise: return Operation::eMaterialXNoise;
+            case IROp::eMaterialXFractal: return Operation::eMaterialXFractal;
+            case IROp::eMaterialXCellNoise: return Operation::eMaterialXCellNoise;
+            case IROp::eMaterialXWorley: return Operation::eMaterialXWorley;
             default: return eastl::nullopt;
         }
     }
@@ -460,7 +464,7 @@ namespace mikoto::material::graph {
                     break;
                 case IROp::eSample2D:
                 case IROp::eSampleCube:
-                    immediate = dataSamples[i] ? 0u : kMaterialGraphColorTextureBit;
+                    immediate = dataSamples[i] || ( instruction.mImmediate & kSampleLinearData ) != 0 ? 0u : kMaterialGraphColorTextureBit;
                     break;
                 default:
                     break;

@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Material.h>
@@ -32,8 +33,10 @@
 #include <Core/String.hh>
 
 #include <Material/Graph/MaterialDocument.hh>
+#include <Material/Graph/MaterialNodeLibrary.hh>
 #include <Material/SurfaceMaterial.hh>
 
+#include <Application/MaterialFunctionFile.hh>
 #include <Application/MaterialXImport.hh>
 
 namespace mx = MaterialX;
@@ -62,6 +65,101 @@ namespace mikoto::editor {
     static constexpr core::i32 kGltfAlphaMask{ 1 };
     static constexpr core::i32 kGltfAlphaBlend{ 2 };
 
+    // =================================================
+    // Colour spaces
+    // =================================================
+
+    // Mikoto shades in linear Rec.709 ( MaterialX's lin_rec709 ). MaterialX's colour-management
+    // library ( libraries/cmlib ) defines every other space as a transfer curve followed by a
+    // primaries matrix to lin_rec709; the matrices are its values, as rows: out[k] = dot( row k, in ).
+    enum class TransferCurve : core::u8 {
+        eLinear,
+        eSrgb, // IEC 61966-2-1: c / 12.92 below 0.04045, ( ( c + 0.055 ) / 1.055 )^2.4 above
+        eGamma,// max( c, 0 )^gamma
+    };
+
+    using Primaries = eastl::array<eastl::array<core::f32, 3>, 3>;
+
+    static constexpr Primaries kAp1ToRec709{ { { 1.705050992658f, -0.621792120657f, -0.083258872001f },
+        { -0.130256417507f, 1.140804736575f, -0.010548319068f },
+        { -0.024003356805f, -0.128968976065f, 1.15297233287f } } };
+
+    static constexpr Primaries kAdobeToRec709{ { { 1.39835574f, -0.398355744f, 0.0f },
+        { 0.0f, 1.0f, 0.0f },
+        { 0.0f, -0.0429289893f, 1.04292899f } } };
+
+    static constexpr Primaries kDisplayP3ToRec709{ { { 1.22493029f, -0.22492968f, 0.00000006f },
+        { -0.04205868f, 1.04205894f, -0.00000001f },
+        { -0.01964128f, -0.07864794f, 1.09828925f } } };
+
+    static constexpr core::f32 kSrgbThreshold{ 0.04045f };
+    static constexpr core::f32 kSrgbLinearSlope{ 12.92f };
+    static constexpr core::f32 kSrgbOffset{ 0.055f };
+    static constexpr core::f32 kSrgbExponent{ 2.4f };
+    static constexpr core::f32 kAdobeGamma{ 563.0f / 256.0f };
+
+    struct ColorSpace {
+        core::cstr mName{};
+        TransferCurve mCurve{ TransferCurve::eLinear };
+        core::f32 mGamma{ 1.0f };
+        const Primaries *mPrimaries{};
+    };
+
+    static constexpr eastl::array kColorSpaces{
+        ColorSpace{ "lin_rec709" },
+        ColorSpace{ "raw" },
+        ColorSpace{ "srgb_texture", TransferCurve::eSrgb },
+        ColorSpace{ "g22_rec709", TransferCurve::eGamma, 2.2f },
+        ColorSpace{ "g18_rec709", TransferCurve::eGamma, 1.8f },
+        ColorSpace{ "rec709_display", TransferCurve::eGamma, 2.4f },
+        ColorSpace{ "acescg", TransferCurve::eLinear, 1.0f, &kAp1ToRec709 },
+        ColorSpace{ "lin_ap1", TransferCurve::eLinear, 1.0f, &kAp1ToRec709 },
+        ColorSpace{ "g22_ap1", TransferCurve::eGamma, 2.2f, &kAp1ToRec709 },
+        ColorSpace{ "lin_adobergb", TransferCurve::eLinear, 1.0f, &kAdobeToRec709 },
+        ColorSpace{ "adobergb", TransferCurve::eGamma, kAdobeGamma, &kAdobeToRec709 },
+        ColorSpace{ "lin_displayp3", TransferCurve::eLinear, 1.0f, &kDisplayP3ToRec709 },
+        ColorSpace{ "srgb_displayp3", TransferCurve::eSrgb, 1.0f, &kDisplayP3ToRec709 },
+    };
+
+    /** The space named @p name; no name is the working space. Null for a space Mikoto does not know. */
+    static auto FindColorSpace( const std::string &name ) -> const ColorSpace * {
+        if ( name.empty() ) {
+            return &kColorSpaces.front();
+        }
+
+        const auto found{ eastl::find_if( kColorSpaces.begin(), kColorSpaces.end(), [&name]( const ColorSpace &space ) {
+            return name == space.mName;
+        } ) };
+
+        return found != kColorSpaces.end() ? &*found : nullptr;
+    }
+
+    static auto ToLinearRec709( const core::float3 &color, const ColorSpace &space ) -> core::float3 {
+        core::float3 linear{ color };
+
+        for ( core::u32 channel{}; channel < 3; ++channel ) {
+            const auto c{ color[channel] };
+
+            if ( space.mCurve == TransferCurve::eSrgb ) {
+                linear[channel] = c <= kSrgbThreshold ? c / kSrgbLinearSlope : glm::pow( ( c + kSrgbOffset ) / ( 1.0f + kSrgbOffset ), kSrgbExponent );
+            }
+            else if ( space.mCurve == TransferCurve::eGamma ) {
+                linear[channel] = glm::pow( glm::max( c, 0.0f ), space.mGamma );
+            }
+        }
+
+        if ( !space.mPrimaries ) {
+            return linear;
+        }
+
+        const auto &rows{ *space.mPrimaries };
+        return {
+            rows[0][0] * linear.x + rows[0][1] * linear.y + rows[0][2] * linear.z,
+            rows[1][0] * linear.x + rows[1][1] * linear.y + rows[1][2] * linear.z,
+            rows[2][0] * linear.x + rows[2][1] * linear.y + rows[2][2] * linear.z,
+        };
+    }
+
     // A value, or the output pin of a Mikoto node.
     struct Operand {
         NodeID mNode{ kInvalidNodeID };
@@ -86,14 +184,33 @@ namespace mikoto::editor {
         std::optional<material::SubsurfaceSettings> mSubsurface{};
     };
 
+    // A material function written for a node definition of the document.
+    struct FunctionFile {
+        filesystem::Path mPath{};// empty: the definition is inlined instead
+        MaterialInterface mInterface{};
+    };
+
+    // What every translator of one import shares.
+    struct ImportContext {
+        std::string mSourceUri{};// the document's own elements; library elements come from elsewhere
+        std::string mStem{};     // file names start with the document's name
+        std::unordered_set<std::string> mVariantInputs{};// inputs some variant overrides: parameters
+        std::unordered_map<std::string, FunctionFile> mFunctions{};// by node definition name
+    };
+
     class MaterialXTranslator {
     public:
-        MaterialXTranslator( MaterialDocument &document, std::filesystem::path directory, eastl::vector<eastl::string> &messages )
-            : mDocument{ document }, mDirectory{ eastl::move( directory ) }, mMessages{ messages } {
+        MaterialXTranslator( MaterialDocument &document, std::filesystem::path directory, eastl::vector<eastl::string> &messages, ImportContext &context )
+            : mDocument{ document }, mDirectory{ eastl::move( directory ) }, mMessages{ messages }, mContext{ context } {
         }
 
         auto MapSurface( const mx::NodePtr &shader, SurfaceProperties &properties ) -> void;
         auto Layout() -> void;
+
+        /** A value as the parameter node of its type stores it; nullopt for types with no parameter node. */
+        MKT_NODISCARD static auto ToParameterValue( const Value &value ) -> eastl::optional<eastl::pair<eastl::string_view, Value>>;
+
+        auto ToValue( const mx::ValueElementPtr &element ) -> Value;
 
     private:
         // Nodes and pins.
@@ -108,9 +225,18 @@ namespace mikoto::editor {
         auto Translate( const mx::NodePtr &node, const std::string &output, const Scope &scope ) -> Operand;
         auto TranslateNode( const mx::NodePtr &node, const std::string &output, const Scope &scope ) -> Operand;
         auto TranslateOutput( const mx::OutputPtr &output, const Scope &scope ) -> Operand;
+        auto TranslateNoise( const mx::NodePtr &node, const Scope &scope ) -> Operand;
+        auto Narrow( const Operand &vector, core::u32 width ) -> Operand;
         auto Input( const mx::NodePtr &node, const std::string &name, const Scope &scope ) -> Operand;
         auto Source( const mx::InputPtr &input, const Scope &scope ) -> Operand;
-        auto ToValue( const mx::ValueElementPtr &element ) -> Value;
+
+        // Material parameters: node-graph interface inputs and inputs a variant overrides.
+        auto Parameter( const std::string &name, const Value &value ) -> Operand;
+
+        // Node definitions of the document itself become material functions.
+        auto CallFunction( const mx::NodePtr &node, const std::string &output, const Scope &scope,
+            const mx::NodeDefPtr &definition, const mx::NodeGraphPtr &graph ) -> eastl::optional<Operand>;
+        auto WriteFunction( const mx::NodeDefPtr &definition, const mx::NodeGraphPtr &graph ) -> FunctionFile;
 
         // Extra lobes are material properties: constants only.
         auto Constant( const mx::NodePtr &shader, const std::string &name, const Scope &scope ) -> std::optional<core::float4>;
@@ -125,8 +251,14 @@ namespace mikoto::editor {
         std::filesystem::path mDirectory{};
         eastl::vector<eastl::string> &mMessages;
 
+        ImportContext &mContext;
+
         std::unordered_map<std::string, Operand> mTranslated{};
         std::unordered_map<std::string, NodeID> mGeometry{};
+        std::unordered_map<std::string, Operand> mParameters{};
+        std::unordered_map<std::string, NodeID> mCalls{};
+        NodeID mGroupInput{ kInvalidNodeID };// in a material function: its interface inputs
+        bool mConstantOnly{};                // reading a material property: values, never parameters
         Scope mRoot{};
     };
 
@@ -293,14 +425,27 @@ namespace mikoto::editor {
             return Value::Bool( value->asA<bool>() );
         }
 
+        // Colours convert from their colour space ( the element's, or the nearest ancestor's ).
+        const auto linear{ [&]( const core::float3 &color ) {
+            const auto &name{ element->getActiveColorSpace() };
+            const auto *space{ FindColorSpace( name ) };
+
+            if ( !space ) {
+                Report( element, string::Format( "colour space '{}' is not converted", name.c_str() ) );
+                return color;
+            }
+
+            return ToLinearRec709( color, *space );
+        } };
+
         if ( value->isA<mx::Color3>() ) {
             const auto color{ value->asA<mx::Color3>() };
-            return Value::Color( { color[0], color[1], color[2], 1.0f } );
+            return Value::Color( core::float4{ linear( { color[0], color[1], color[2] } ), 1.0f } );
         }
 
         if ( value->isA<mx::Color4>() ) {
             const auto color{ value->asA<mx::Color4>() };
-            return Value::Color( { color[0], color[1], color[2], color[3] } );
+            return Value::Color( core::float4{ linear( { color[0], color[1], color[2] } ), color[3] } );
         }
 
         if ( value->isA<mx::Vector2>() ) {
@@ -346,11 +491,26 @@ namespace mikoto::editor {
                 return Input( scope.mCall, interfaceName, *scope.mParent );
             }
 
-            // Inside a document node graph: the graph's own interface input.
+            // Inside a material function: the function's own input.
+            if ( !interfaceName.empty() && mGroupInput != kInvalidNodeID ) {
+                return { .mNode = mGroupInput, .mPin = interfaceName.c_str() };
+            }
+
+            // Inside a document node graph: the graph's interface input, a material parameter
+            // unless something drives it.
             if ( !interfaceName.empty() ) {
                 if ( const auto outer{ input->getInterfaceInput() } ) {
-                    return Source( outer, scope );
+                    if ( mConstantOnly || outer->hasNodeName() || outer->hasNodeGraphString() || outer->hasOutputString() ) {
+                        return Source( outer, scope );
+                    }
+
+                    return Parameter( outer->getName(), ToValue( outer ) );
                 }
+            }
+
+            // An input some variant overrides becomes a parameter, so the variant's instance can set it.
+            if ( !scope.mCall && !mConstantOnly && input->hasValue() && mContext.mVariantInputs.contains( name ) ) {
+                return Parameter( name, ToValue( input ) );
             }
 
             if ( input->hasNodeName() || input->hasNodeGraphString() || input->hasValue() ) {
@@ -397,6 +557,133 @@ namespace mikoto::editor {
     // =================================================
     // Pattern nodes
     // =================================================
+
+    // =================================================
+    // Noise
+    // =================================================
+
+    static auto IsMaterialXNoise( const std::string &category ) -> bool {
+        return category == "noise2d" || category == "noise3d" || category == "fractal2d" || category == "fractal3d" ||
+               category == "cellnoise2d" || category == "cellnoise3d" || category == "worleynoise2d" || category == "worleynoise3d";
+    }
+
+    // Components of a MaterialX type: float 1, vector2 2, colour3 and vector3 3, the rest 4.
+    static auto GetComponents( const std::string &type ) -> core::u32 {
+        if ( type == "float" ) {
+            return 1;
+        }
+
+        if ( type == "vector2" ) {
+            return 2;
+        }
+
+        return type == "vector3" || type == "color3" ? 3 : 4;
+    }
+
+    // MaterialX samples the extra scalar of its 4-wide noise ( and fractal's second component )
+    // at these fixed offsets ( mx_noise3d_vector4, mx_fractal3d_noise_vec2 ).
+    static constexpr core::float4 kNoiseFourthOffset{ 19.0f, 73.0f, 29.0f, 0.0f };
+    static constexpr core::float4 kFractalExtraOffset{ 19.0f, 193.0f, 17.0f, 0.0f };
+
+    // Worley's style input: 1 shades each cell with its random value.
+    static constexpr core::i32 kWorleySolidStyle{ 1 };
+
+    auto MaterialXTranslator::Narrow( const Operand &vector, core::u32 width ) -> Operand {
+        if ( width >= 3 ) {
+            return vector;
+        }
+
+        const auto split{ Op( "Vector.Split", { { "Vector", vector } }, "X" ) };
+        return width == 1 ? split : Op( "Vector.Append", { { "A", split }, { "B", { .mNode = split.mNode, .mPin = "Y" } } }, "Result" );
+    }
+
+    auto MaterialXTranslator::TranslateNoise( const mx::NodePtr &node, const Scope &scope ) -> Operand {
+        const auto &category{ node->getCategory() };
+        const auto in{ [&]( const std::string &name ) {
+            return Input( node, name, scope );
+        } };
+
+        const bool planar{ category.ends_with( "2d" ) };
+        const auto kind{ category.substr( 0, category.size() - 2 ) };
+        const auto width{ GetComponents( node->getType() ) };
+        const auto position{ in( planar ? "texcoord" : "position" ) };
+
+        // The node's settings: 2D reads Position.xy; fractal octaves and Worley's style are uniforms.
+        core::u32 option{ planar ? kNoisePlanarBit : 0u };
+
+        if ( kind == "fractal" ) {
+            const auto octaves{ in( "octaves" ) };
+
+            if ( octaves.IsLinked() ) {
+                Report( node, "a linked octave count reads as 3" );
+            }
+
+            const auto count{ octaves.IsLinked() ? kNoiseDefaultOctaves : static_cast<core::u32>( glm::max( octaves.mValue.AsFloat4().x, 1.0f ) ) };
+            option |= glm::min( count, kNoiseMaxOctaves ) << kNoiseOctavesShift;
+        }
+
+        if ( kind == "worleynoise" ) {
+            const auto style{ in( "style" ) };
+
+            if ( style.IsLinked() ) {
+                Report( node, "a linked cell style reads as distance" );
+            }
+            else if ( static_cast<core::i32>( style.mValue.AsFloat4().x ) == kWorleySolidStyle ) {
+                option |= kNoiseSolidCellsBit;
+            }
+        }
+
+        const auto create{ [&]( const Operand &at, bool vector ) {
+            Operand result{};
+
+            if ( kind == "noise" ) {
+                result = Op( "Procedural.PerlinNoise", { { "Position", at } }, vector ? "Vector" : "Value" );
+            }
+            else if ( kind == "fractal" ) {
+                result = Op( "Procedural.FractalNoise", { { "Position", at }, { "Lacunarity", in( "lacunarity" ) }, { "Diminish", in( "diminish" ) } }, vector ? "Vector" : "Value" );
+            }
+            else if ( kind == "cellnoise" ) {
+                result = Op( "Procedural.CellNoise", { { "Position", at } }, vector ? "Vector" : "Value" );
+            }
+            else {
+                result = Op( "Procedural.WorleyNoise", { { "Position", at }, { "Jitter", in( "jitter" ) } }, vector ? "Distances" : "Distance" );
+            }
+
+            mDocument.FindNode( result.mNode )->mSettings.mOption = option;
+            return result;
+        } };
+
+        const auto shifted{ [&]( const core::float4 &offset ) {
+            const auto value{ planar ? Value::Vector( 2, offset ) : Value::Vector( 3, offset ) };
+            return Op( "Math.Add", { { "A", position }, { "B", Operand{ .mValue = value } } }, "Result" );
+        } };
+
+        Operand value{};
+
+        if ( width == 1 ) {
+            value = create( position, false );
+        }
+        else if ( kind == "fractal" && width == 2 ) {
+            value = Op( "Vector.Append", { { "A", create( position, false ) }, { "B", create( shifted( kFractalExtraOffset ), false ) } }, "Result" );
+        }
+        else if ( width == 4 && ( kind == "noise" || kind == "fractal" ) ) {
+            const auto fourth{ create( shifted( kind == "noise" ? kNoiseFourthOffset : kFractalExtraOffset ), false ) };
+            value = Op( "Vector.Append", { { "A", create( position, true ) }, { "B", fourth } }, "Result" );
+        }
+        else {
+            value = Narrow( create( position, true ), width );
+        }
+
+        if ( kind == "noise" ) {
+            return Op( "Math.Add", { { "A", Multiply( value, in( "amplitude" ) ) }, { "B", in( "pivot" ) } }, "Result" );
+        }
+
+        if ( kind == "fractal" ) {
+            return Multiply( value, in( "amplitude" ) );
+        }
+
+        return value;
+    }
 
     auto MaterialXTranslator::TranslateNode( const mx::NodePtr &node, const std::string &output, const Scope &scope ) -> Operand {
         const auto &category{ node->getCategory() };
@@ -595,27 +882,71 @@ namespace mikoto::editor {
         if ( category == "image" ) {
             const auto &type{ node->getType() };
             const bool rgba{ type == "color4" || type == "vector4" };
-            const auto sampled{ Op( "Texture.Sample2D", { { "Texture", in( "file" ) }, { "UV", in( "texcoord" ) } }, rgba ? "Color" : "RGB" ) };
+            const bool color{ type == "color3" || type == "color4" };
 
             if ( node->getInput( "uaddressmode" ) || node->getInput( "vaddressmode" ) || node->getInput( "filtertype" ) ) {
                 Report( node, "address and filter modes use the material's sampler" );
             }
 
-            return sampled;
+            // Only colour images have a colour space; everything else is linear data.
+            const auto *space{ &kColorSpaces.front() };
+
+            if ( color ) {
+                const auto file{ node->getInput( "file" ) };
+                const auto &name{ file ? file->getActiveColorSpace() : node->getActiveColorSpace() };
+                space = FindColorSpace( name );
+
+                if ( !space ) {
+                    Report( node, string::Format( "colour space '{}' is not converted; the image is read as linear", name.c_str() ) );
+                    space = &kColorSpaces.front();
+                }
+            }
+
+            // The sampler decodes sRGB itself; any other curve and the primaries follow in the graph.
+            const bool decode{ space->mCurve == TransferCurve::eSrgb };
+            const auto sample{ Add( "Texture.Sample2D" ) };
+            Apply( sample, "Texture", in( "file" ) );
+            Apply( sample, "UV", in( "texcoord" ) );
+            mDocument.FindNode( sample )->mSettings.mOption = decode ? 0u : kSampleLinearBit;
+
+            Operand rgb{ .mNode = sample, .mPin = "RGB" };
+
+            if ( space->mCurve == TransferCurve::eGamma ) {
+                rgb = Op( "Math.Power", { { "A", rgb }, { "B", constant( space->mGamma ) } }, "Result" );
+            }
+
+            if ( space->mPrimaries ) {
+                const auto &rows{ *space->mPrimaries };
+                const auto row{ [&]( core::u32 index ) {
+                    const auto weights{ Operand{ .mValue = Value::Vector( 3, { rows[index][0], rows[index][1], rows[index][2], 0.0f } ) } };
+                    return Op( "Vector.Dot", { { "A", rgb }, { "B", weights } }, "Result" );
+                } };
+
+                const auto rg{ Op( "Vector.Append", { { "A", row( 0 ) }, { "B", row( 1 ) } }, "Result" ) };
+                rgb = Op( "Vector.Append", { { "A", rg }, { "B", row( 2 ) } }, "Result" );
+            }
+
+            const bool transformed{ rgb.mNode != sample };
+
+            if ( !rgba ) {
+                return rgb;
+            }
+
+            return transformed ? Op( "Vector.Append", { { "A", rgb }, { "B", { .mNode = sample, .mPin = "Alpha" } } }, "Result" ) : Operand{ .mNode = sample, .mPin = "Color" };
         }
 
         // Geometry.
         if ( category == "texcoord" ) {
-            const auto uv{ GeometryInput( "UV0" ) };
             const auto index{ in( "index" ) };
 
+            // The second UV set; MaterialX's other sets have no Mikoto equivalent.
             if ( !index.IsLinked() && index.mValue.AsFloat4().x >= 1.0f ) {
-                const auto node1{ Add( "Input.UV" ) };
-                mDocument.FindNode( node1 )->mSettings.mOption = 1;
-                return { .mNode = node1, .mPin = "UV" };
+                const auto secondary{ Add( "Input.UV" ) };
+                mDocument.FindNode( secondary )->mSettings.mOption = 1;
+                return { .mNode = secondary, .mPin = "UV" };
             }
 
-            return uv;
+            return GeometryInput( "UV0" );
         }
 
         if ( category == "position" ) {
@@ -640,29 +971,24 @@ namespace mikoto::editor {
             return { .mNode = node1, .mPin = "Time" };
         }
 
-        // Noise: Mikoto's own noise and cellular noise, with MaterialX's amplitude and pivot.
-        if ( category == "noise2d" || category == "noise3d" ) {
-            const auto position{ category == "noise3d" ? in( "position" ) :
-                                                       Op( "Vector.Append", { { "A", in( "texcoord" ) }, { "B", constant( 0.0f ) } }, "Result" ) };
-            const auto noise{ Op( "Procedural.Noise", { { "Position", position } }, "Value" ) };
-
-            Report( node, "approximated by Mikoto's noise; the pattern differs" );
-            return Op( "Math.Add", { { "A", Multiply( noise, in( "amplitude" ) ) }, { "B", in( "pivot" ) } }, "Result" );
+        // MaterialX's noise library: Mikoto's MaterialX noise nodes compute the same functions
+        // ( MaterialXNoise_Helpers.slang ), so the patterns match other MaterialX renderers.
+        if ( IsMaterialXNoise( category ) ) {
+            return TranslateNoise( node, scope );
         }
 
-        if ( category == "worleynoise2d" || category == "worleynoise3d" || category == "cellnoise2d" || category == "cellnoise3d" ) {
-            const bool flat{ category.ends_with( "2d" ) };
-            const auto position{ flat ? Op( "Vector.Append", { { "A", in( "texcoord" ) }, { "B", constant( 0.0f ) } }, "Result" ) : in( "position" ) };
-
-            Report( node, "approximated by Mikoto's Voronoi distance" );
-            return Op( "Procedural.Voronoi", { { "Position", position } }, "Distance" );
-        }
-
-        // Anything else: its node-graph implementation in the data library, inlined.
+        // Anything else: its node-graph implementation. The document's own definitions become
+        // material functions; the data library's are inlined.
         const auto definition{ node->getNodeDef() };
         const auto implementation{ definition ? definition->getImplementation() : mx::InterfaceElementPtr{} };
 
         if ( const auto graph{ implementation ? implementation->asA<mx::NodeGraph>() : mx::NodeGraphPtr{} } ) {
+            if ( definition->getActiveSourceUri() == mContext.mSourceUri ) {
+                if ( auto called{ CallFunction( node, output, scope, definition, graph ) } ) {
+                    return *called;
+                }
+            }
+
             const auto outputs{ graph->getOutputs() };
             auto selected{ output.empty() ? mx::OutputPtr{} : graph->getOutput( output ) };
 
@@ -681,11 +1007,61 @@ namespace mikoto::editor {
     }
 
     // =================================================
+    // Parameters
+    // =================================================
+
+    auto MaterialXTranslator::ToParameterValue( const Value &value ) -> eastl::optional<eastl::pair<eastl::string_view, Value>> {
+        switch ( value.mType ) {
+            case ValueType::eBool:
+            case ValueType::eInt:
+            case ValueType::eFloat:
+                return eastl::make_pair( eastl::string_view{ "Parameter.Scalar" }, value.Convert( ValueType::eFloat ) );
+            case ValueType::eFloat2:
+            case ValueType::eFloat3:
+            case ValueType::eFloat4:
+            case ValueType::eColor:
+                return eastl::make_pair( eastl::string_view{ "Parameter.Vector" }, value.Convert( ValueType::eFloat4 ) );
+            case ValueType::eTexture2D:
+                return eastl::make_pair( eastl::string_view{ "Parameter.Texture2D" }, value );
+            default:
+                return eastl::nullopt;
+        }
+    }
+
+    auto MaterialXTranslator::Parameter( const std::string &name, const Value &value ) -> Operand {
+        if ( const auto found{ mParameters.find( name ) }; found != mParameters.end() ) {
+            return found->second;
+        }
+
+        const auto parameter{ ToParameterValue( value ) };
+
+        // Types with no parameter node ( strings, matrices ) stay values.
+        if ( !parameter ) {
+            return { .mValue = value };
+        }
+
+        const auto node{ Add( parameter->first ) };
+        auto &settings{ mDocument.FindNode( node )->mSettings };
+        settings.mName = name.c_str();
+        settings.mValue = parameter->second;
+
+        const Operand operand{ .mNode = node, .mPin = parameter->second.mType == ValueType::eTexture2D ? "Texture" : "Value" };
+        mParameters.emplace( name, operand );
+        return operand;
+    }
+
+    // =================================================
     // Surface shaders
     // =================================================
 
     auto MaterialXTranslator::Constant( const mx::NodePtr &shader, const std::string &name, const Scope &scope ) -> std::optional<core::float4> {
+        mConstantOnly = true;
         const auto operand{ Input( shader, name, scope ) };
+        mConstantOnly = false;
+
+        if ( mContext.mVariantInputs.contains( name ) ) {
+            Report( shader, string::Format( "'{}' is a material property: variants cannot change it", name.c_str() ) );
+        }
 
         if ( operand.IsLinked() ) {
             Report( shader, string::Format( "'{}' is driven by a node graph; Mikoto keeps it as a constant property, so it is left at its default", name.c_str() ) );
@@ -1019,6 +1395,178 @@ namespace mikoto::editor {
         return result;
     }
 
+    // =================================================
+    // Material functions
+    // =================================================
+
+    static auto ToValueType( const std::string &type ) -> ValueType {
+        if ( type == "float" ) {
+            return ValueType::eFloat;
+        }
+
+        if ( type == "integer" ) {
+            return ValueType::eInt;
+        }
+
+        if ( type == "boolean" ) {
+            return ValueType::eBool;
+        }
+
+        if ( type == "vector2" ) {
+            return ValueType::eFloat2;
+        }
+
+        if ( type == "vector3" ) {
+            return ValueType::eFloat3;
+        }
+
+        if ( type == "vector4" ) {
+            return ValueType::eFloat4;
+        }
+
+        if ( type == "color3" || type == "color4" ) {
+            return ValueType::eColor;
+        }
+
+        return type == mx::FILENAME_TYPE_STRING ? ValueType::eTexture2D : ValueType::eNone;
+    }
+
+    auto MaterialXTranslator::WriteFunction( const mx::NodeDefPtr &definition, const mx::NodeGraphPtr &graph ) -> FunctionFile {
+        MaterialInterface pins{};
+
+        for ( const auto &input: definition->getActiveInputs() ) {
+            const auto type{ ToValueType( input->getType() ) };
+
+            if ( type == ValueType::eNone ) {
+                Report( definition, string::Format( "input '{}' of type '{}' has no function pin; the definition is inlined", input->getName().c_str(), input->getType().c_str() ) );
+                return {};
+            }
+
+            const auto value{ ToValue( input ) };
+            pins.mInputs.push_back( { .mName = input->getName().c_str(), .mType = type, .mDefault = value.mType == ValueType::eNone ? value : value.Convert( type ) } );
+        }
+
+        for ( const auto &output: definition->getActiveOutputs() ) {
+            const auto type{ ToValueType( output->getType() ) };
+
+            if ( type == ValueType::eNone || type == ValueType::eTexture2D ) {
+                Report( definition, string::Format( "output '{}' of type '{}' has no function pin; the definition is inlined", output->getName().c_str(), output->getType().c_str() ) );
+                return {};
+            }
+
+            pins.mOutputs.push_back( { .mName = output->getName().c_str(), .mType = type, .mDefault = Value{} } );
+        }
+
+        auto function{ MaterialDocument::CreateFunction( MaterialDomain::eSurface ) };
+        function.SetInterface( pins );
+
+        NodeID groupInput{ kInvalidNodeID };
+        NodeID groupOutput{ kInvalidNodeID };
+
+        for ( const auto &node: function.GetNodes() ) {
+            groupInput = node.mType == kGroupInputNode ? node.mID : groupInput;
+            groupOutput = node.mType == kGroupOutputNode ? node.mID : groupOutput;
+        }
+
+        // The graph's body, with its interface inputs reading the function's inputs.
+        MaterialXTranslator body{ function, mDirectory, mMessages, mContext };
+        body.mGroupInput = groupInput;
+
+        for ( const auto &pin: pins.mOutputs ) {
+            if ( const auto output{ graph->getOutput( pin.mName.c_str() ) } ) {
+                body.Apply( groupOutput, pin.mName, body.TranslateOutput( output, body.mRoot ) );
+            }
+        }
+
+        body.Layout();
+
+        const auto path{ mDirectory / ( mContext.mStem + "_" + ToFileName( definition->getNodeString() ) + ".mfunc" ) };
+        return { .mPath = WriteMaterialFunction( function, filesystem::Path{ path } ), .mInterface = eastl::move( pins ) };
+    }
+
+    auto MaterialXTranslator::CallFunction( const mx::NodePtr &node, const std::string &output, const Scope &scope,
+        const mx::NodeDefPtr &definition, const mx::NodeGraphPtr &graph ) -> eastl::optional<Operand> {
+        auto [entry, added]{ mContext.mFunctions.try_emplace( definition->getName() ) };
+
+        if ( added ) {
+            entry->second = WriteFunction( definition, graph );
+        }
+
+        const auto &function{ entry->second };
+
+        if ( function.mPath.IsEmpty() || function.mInterface.mOutputs.empty() ) {
+            return eastl::nullopt;
+        }
+
+        // One call per node, whichever of its outputs is read.
+        const auto key{ scope.mId + "/" + node->getNamePath() };
+        auto [call, created]{ mCalls.try_emplace( key, kInvalidNodeID ) };
+
+        if ( created ) {
+            call->second = Add( kFunctionCallNode );
+            ( void )mDocument.SetCall( call->second, function.mPath.GetC_Str(), function.mInterface );
+
+            for ( const auto &pin: function.mInterface.mInputs ) {
+                Apply( call->second, pin.mName, Input( node, pin.mName.c_str(), scope ) );
+            }
+        }
+
+        const auto pin{ output.empty() ? function.mInterface.mOutputs.front().mName : eastl::string{ output.c_str() } };
+        return Operand{ .mNode = call->second, .mPin = pin };
+    }
+
+    // =================================================
+    // Variants
+    // =================================================
+
+    // Each variant becomes an instance of every imported material it can change.
+    static auto WriteVariantInstances( const mx::DocumentPtr &document, MaterialXTranslator &translator, const std::filesystem::path &parent,
+        const material::SurfaceMaterialDescription &description, MaterialXImportResult &result ) -> void {
+        material::SurfaceMaterial base{ description };
+        base.Deserialize( filesystem::Path{ parent } );
+        const auto &parameters{ base.GetGraph()->GetParameters() };
+
+        for ( const auto &set: document->getVariantSets() ) {
+            for ( const auto &variant: set->getVariants() ) {
+                eastl::vector<eastl::pair<eastl::string, Value>> overrides{};
+
+                for ( const auto &input: variant->getInputs() ) {
+                    const auto known{ eastl::any_of( parameters.begin(), parameters.end(), [&input]( const IRParameter &parameter ) {
+                        return parameter.mName == input->getName().c_str();
+                    } ) };
+                    const auto value{ MaterialXTranslator::ToParameterValue( translator.ToValue( input ) ) };
+
+                    if ( known && value ) {
+                        overrides.emplace_back( input->getName().c_str(), value->second );
+                    }
+                }
+
+                if ( overrides.empty() ) {
+                    continue;
+                }
+
+                material::SurfaceMaterial instance{ description };
+
+                if ( !instance.GetGraph()->SetParent( filesystem::Path{ parent }.GetC_Str() ) ) {
+                    result.mMessages.push_back( string::Format( "Variant '{}': the parent material could not be loaded.", variant->getName().c_str() ) );
+                    continue;
+                }
+
+                for ( const auto &[name, value]: overrides ) {
+                    if ( !instance.GetGraph()->SetParameterValue( name, value ) ) {
+                        result.mMessages.push_back( string::Format( "Variant '{}': '{}' does not fit its parameter.", variant->getName().c_str(), name.c_str() ) );
+                    }
+                }
+
+                const auto target{ parent.parent_path() / ( parent.stem().string() + "_" + ToFileName( set->getName() ) + "_" + ToFileName( variant->getName() ) + ".mktmtl" ) };
+                instance.Serialize( filesystem::Path{ target } );
+                result.mMaterials.emplace_back( target );
+                result.mMessages.push_back( string::Format( "Variant '{}' of '{}' written as an instance of '{}'.", variant->getName().c_str(),
+                    set->getName().c_str(), parent.filename().string().c_str() ) );
+            }
+        }
+    }
+
     auto ImportMaterialX( const filesystem::Path &file ) -> MaterialXImportResult {
         MaterialXImportResult result{};
 
@@ -1063,12 +1611,22 @@ namespace mikoto::editor {
             }
         }
 
+        ImportContext context{ .mSourceUri = document->getSourceUri(), .mStem = source.stem().string() };
+
+        for ( const auto &set: document->getVariantSets() ) {
+            for ( const auto &variant: set->getVariants() ) {
+                for ( const auto &input: variant->getInputs() ) {
+                    context.mVariantInputs.insert( input->getName() );
+                }
+            }
+        }
+
         for ( const auto &[name, shader]: surfaces ) {
             auto graph{ MaterialDocument::CreateDefault( MaterialDomain::eSurface ) };
             SurfaceProperties properties{};
             properties.mDescription.mName = name.c_str();
 
-            MaterialXTranslator translator{ graph, directory, result.mMessages };
+            MaterialXTranslator translator{ graph, directory, result.mMessages, context };
             translator.MapSurface( shader, properties );
             translator.Layout();
 
@@ -1089,6 +1647,10 @@ namespace mikoto::editor {
             const auto target{ directory / ( source.stem().string() + "_" + ToFileName( name ) + ".mktmtl" ) };
             material.Serialize( filesystem::Path{ target } );
             result.mMaterials.emplace_back( target );
+
+            if ( !context.mVariantInputs.empty() ) {
+                WriteVariantInstances( document, translator, target, properties.mDescription, result );
+            }
         }
 
         return result;

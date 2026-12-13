@@ -772,8 +772,9 @@ namespace mikoto::scripting {
             }
 
             const auto& transform{ entity->GetComponent<scene::TransformComponent>() };
-            const float3 value{ kind == 0 ? transform.GetTranslation() : kind == 1 ? transform.GetRotation()
-                                                                                   : transform.GetScale() };
+            // The .NET binding carries floats: positions narrow from the transform's double.
+            const float3 value{ kind == 0 ? float3{ transform.GetTranslation() } : kind == 1 ? transform.GetRotation()
+                                                                                             : transform.GetScale() };
             *output = { value.x, value.y, value.z };
             return 1;
         } catch ( ... ) {

@@ -49,7 +49,12 @@ namespace mikoto::editor {
         /** The code a compiled version of the graph runs, in the selected shading language, read only.
          * Regenerated when the graph's revision or the language changes.
          */
-        auto DrawCode( const material::graph::MaterialGraphState &graph ) -> void;
+        auto DrawCode( const material::graph::MaterialGraphState &graph, eastl::string_view functionName = {} ) -> void;
+
+        /** A material function's code is regenerated after this: its graph keeps no program to
+         * track, so the owner calls this whenever the function changes.
+         */
+        auto InvalidateCode() -> void { mFunctionCodeStale = true; }
 
         /** Draws and edits the canvas.
          * @param surfaceLabel Title for the Principled Surface node ( the material's shading model ).
@@ -147,6 +152,8 @@ namespace mikoto::editor {
         // What mCodeView holds: the graph revision and language it was generated for.
         core::u64 mCodeRevision{};
         ShadingLanguage mCodeLanguage{ ShadingLanguage::eCount };
+        bool mCodeReady{};
+        bool mFunctionCodeStale{ true };
     };
 }// namespace mikoto::editor
 

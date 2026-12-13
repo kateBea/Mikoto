@@ -130,10 +130,24 @@ namespace mikoto::material::graph {
 
     static auto EmitSample2D( NodeEmitContext &context ) -> void {
         auto &builder{ context.mBuilder };
-        const auto color{ builder.Emit( IROp::eSample2D, context.mInputs ) };
+        const auto linear{ ( context.mSettings.mOption & kSampleLinearBit ) != 0 };
+        const auto color{ builder.Emit( IROp::eSample2D, context.mInputs, linear ? kSampleLinearData : 0u ) };
         context.mOutputs.push_back( color );
         context.mOutputs.push_back( builder.Swizzle( color, "rgb" ) );
         context.mOutputs.push_back( builder.Swizzle( color, "a" ) );
+    }
+
+    // MaterialX noise: a scalar and a vector result; whichever no output reads is dropped.
+    template<IROp Op>
+    static auto EmitMaterialXNoise( NodeEmitContext &context ) -> void {
+        const auto option{ context.mSettings.mOption };
+        const core::u32 dimensions{ ( option & kNoisePlanarBit ) != 0 ? 2u : 3u };
+        const bool solid{ ( option & kNoiseSolidCellsBit ) != 0 };
+        const auto octaves{ GetNoiseOctaves( option ) };
+
+        for ( const core::u32 width: { 1u, kMaterialXNoiseMaxWidth } ) {
+            context.mOutputs.push_back( context.mBuilder.Emit( Op, context.mInputs, PackMaterialXNoise( dimensions, width, solid, octaves ) ) );
+        }
     }
 
     static auto EmitSampleCube( NodeEmitContext &context ) -> void {
@@ -340,6 +354,23 @@ namespace mikoto::material::graph {
                 { FromInput( "Position", T::eFloat3, I::eWorldPosition ), Pin( "Scale", T::eFloat, Value::Float( 1.0f ) ) }, { Out( "Value", T::eFloat ) }, &EmitOp<IROp::eNoise> },
             { "Procedural.Voronoi", "Voronoi", C::eProcedural, kAllDomains,
                 { FromInput( "Position", T::eFloat3, I::eWorldPosition ), Pin( "Scale", T::eFloat, Value::Float( 1.0f ) ) }, { Out( "Distance", T::eFloat ) }, &EmitOp<IROp::eVoronoi> },
+
+            // MaterialX's noise library, matching other MaterialX renderers ( MaterialXNoise_Helpers.slang ).
+            // Perlin and fractal noise lie around zero; cell noise in [0, 1); Worley gives the distances
+            // to the nearest three feature points ( F1, F2, F3 ).
+            { "Procedural.PerlinNoise", "Perlin Noise", C::eProcedural, kAllDomains,
+                { FromInput( "Position", T::eFloat3, I::eWorldPosition ) },
+                { Out( "Value", T::eFloat ), Out( "Vector", T::eFloat3 ) }, &EmitMaterialXNoise<IROp::eMaterialXNoise> },
+            { "Procedural.FractalNoise", "Fractal Noise", C::eProcedural, kAllDomains,
+                { FromInput( "Position", T::eFloat3, I::eWorldPosition ), Pin( "Lacunarity", T::eFloat, Value::Float( 2.0f ) ),
+                    Pin( "Diminish", T::eFloat, Value::Float( kHalf ) ) },
+                { Out( "Value", T::eFloat ), Out( "Vector", T::eFloat3 ) }, &EmitMaterialXNoise<IROp::eMaterialXFractal> },
+            { "Procedural.CellNoise", "Cell Noise", C::eProcedural, kAllDomains,
+                { FromInput( "Position", T::eFloat3, I::eWorldPosition ) },
+                { Out( "Value", T::eFloat ), Out( "Vector", T::eFloat3 ) }, &EmitMaterialXNoise<IROp::eMaterialXCellNoise> },
+            { "Procedural.WorleyNoise", "Worley Noise", C::eProcedural, kAllDomains,
+                { FromInput( "Position", T::eFloat3, I::eWorldPosition ), Pin( "Jitter", T::eFloat, Value::Float( 1.0f ) ) },
+                { Out( "Distance", T::eFloat ), Out( "Distances", T::eFloat3 ) }, &EmitMaterialXNoise<IROp::eMaterialXWorley> },
 
             { "Procedural.ColorRamp", "Color Ramp", C::eProcedural, kAllDomains,
                 { Pin( "Factor", T::eFloat, Value::Float( kHalf ) ) }, { Out( "Color", T::eColor ), Out( "Alpha", T::eFloat ) }, &EmitColorRampAlpha },

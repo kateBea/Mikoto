@@ -15,6 +15,7 @@
 #ifndef MIKOTO_MATERIAL_GRAPH_HELPERS_SLANG
 #define MIKOTO_MATERIAL_GRAPH_HELPERS_SLANG
 
+#include "MaterialXNoise_Helpers.slang"
 #include "Memory_Helpers.slang"
 
 // The material graph interpreter: a register VM over float4 values, with screen-space
@@ -121,6 +122,18 @@ static const uint GraphOpNormalMap = 32;
 static const uint GraphOpNoise = 33;
 static const uint GraphOpVoronoi = 34;
 static const uint GraphOpStore = 35;
+static const uint GraphOpMaterialXNoise = 36;
+static const uint GraphOpMaterialXFractal = 37;
+static const uint GraphOpMaterialXCellNoise = 38;
+static const uint GraphOpMaterialXWorley = 39;
+
+// MaterialX noise immediates ( graph::PackMaterialXNoise ).
+static const uint GraphNoiseDimensionMask = 0xFu;
+static const uint GraphNoiseWidthShift = 4;
+static const uint GraphNoiseWidthMask = 0xFu;
+static const uint GraphNoiseSolidBit = 1u << 8;
+static const uint GraphNoiseOctavesShift = 12;
+static const uint GraphNoiseOctavesMask = 0x3Fu;
 
 // Built-in inputs ( graph::MaterialInput ).
 static const uint GraphInputUV0 = 0;
@@ -274,6 +287,12 @@ struct MaterialGraphRegister {
     float4 mDx;
     float4 mDy;
 };
+
+// A noise result as a register: scalars splatted, vectors padded with zeros.
+float4 GetMaterialXNoiseRegister( float3 value, uint immediate ) {
+    uint width = ( immediate >> GraphNoiseWidthShift ) & GraphNoiseWidthMask;
+    return width == 1 ? value.xxxx : float4( width == 2 ? float3( value.xy, 0 ) : value, 0 );
+}
 
 // One operation of the interpreter. Compiled materials call it with constant operations
 // and registers, so the switch folds away and both paths compute exactly the same thing.
@@ -577,6 +596,23 @@ MaterialGraphRegister ExecuteMaterialGraphOperation( uint operation, uint immedi
             break;
         case GraphOpVoronoi:
             value = MaterialGraphVoronoi( a.xyz * b.x ).xxxx;
+            break;
+
+        // MaterialX's noise library; patterns carry no gradients, like the noises above.
+        case GraphOpMaterialXNoise:
+            value = GetMaterialXNoiseRegister( MxPerlin( a.xyz, immediate & GraphNoiseDimensionMask ), immediate );
+            break;
+        case GraphOpMaterialXFractal:
+            value = GetMaterialXNoiseRegister( MxFractal( a.xyz, immediate & GraphNoiseDimensionMask,
+                ( immediate >> GraphNoiseOctavesShift ) & GraphNoiseOctavesMask, b.x, c.x ), immediate );
+            break;
+        case GraphOpMaterialXCellNoise:
+            value = GetMaterialXNoiseRegister( MxCellNoise( a.xyz, immediate & GraphNoiseDimensionMask,
+                ( ( immediate >> GraphNoiseWidthShift ) & GraphNoiseWidthMask ) > 1 ), immediate );
+            break;
+        case GraphOpMaterialXWorley:
+            value = GetMaterialXNoiseRegister( MxWorley( a.xyz, b.x, immediate & GraphNoiseDimensionMask,
+                ( immediate >> GraphNoiseWidthShift ) & GraphNoiseWidthMask, ( immediate & GraphNoiseSolidBit ) != 0 ), immediate );
             break;
     }
 

@@ -20,6 +20,8 @@
 
 #include <Core/Core.hh>
 
+#include <Material/Graph/MaterialDocument.hh>
+#include <Material/Graph/MaterialIR.hh>
 #include <Material/MaterialGraphRuntime.hh>
 
 namespace mikoto::material::graph {
@@ -39,6 +41,14 @@ namespace mikoto::material::graph {
      * material's program buffer, so instance values and collections need no new code.
      */
     MKT_NODISCARD auto GenerateMaterialSlang( const MaterialGraphProgram &program ) -> eastl::string;
+
+    /** Readable Slang for a material function's body ( CompileFunction's IR ): a function named
+     * @p name taking the interface inputs and returning its outputs, one statement per
+     * operation. Functions have no compiled form of their own ( materials inline them ), so this
+     * is for reading; texture, normal-map and space operations are written as calls named after
+     * the operations the interpreter runs.
+     */
+    MKT_NODISCARD auto GenerateFunctionSlang( eastl::string_view name, const MaterialInterface &interface, const MaterialIR &ir ) -> eastl::string;
 
     /** Records the shape of a material marked Compiled. Shapes are numbered from 1 in the
      * order first seen and never renumbered in a session, so a shader built before a shape

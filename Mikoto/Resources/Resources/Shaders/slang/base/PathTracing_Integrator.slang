@@ -288,7 +288,7 @@ SampledSpectrum TracePathWithHitDistance(
         }
 
         previous.mPosition = surface.mPosition;
-        previous.mNormal = surface.mNormal;
+        previous.mNormal = GetLightContextNormal( surface );
         previous.mBSDFPDF = sample.mIsDelta ? 0.0 : sample.mPDF;
         previous.mLightCount = GetLightCount();
 

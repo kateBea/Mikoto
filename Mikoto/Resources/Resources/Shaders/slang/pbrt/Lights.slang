@@ -368,7 +368,7 @@ float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout Pat
  *  and hands it to ConnectLightSample. Point, spot and directional lights are light-sampled only. */
 SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSampler random, SampledWavelengths lambda, uint lobes = ALL_LOBES,
     bool shouldIncludeAnalyticalLights = true, MediumStack media = ( MediumStack )0, bool areShadowsEnabled = true ) {
-    float3 contextNormal = surface.mModel == MATERIAL_MEDIUM ? float3( 0.0 ) : surface.mNormal;
+    float3 contextNormal = GetLightContextNormal( surface );
     // PBRT SampleLd's fixed layout: one number picks the light, the rest place the sample on it,
     // whatever kind of light is picked.
     float lightChoice = random.Get1D();

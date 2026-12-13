@@ -82,6 +82,10 @@ namespace mikoto::material::graph {
         { IROp::eNormalMap, "NormalMap", Signature::eFixed, 2, { T::eFloat3, T::eFloat }, T::eFloat3 },
         { IROp::eNoise, "Noise", Signature::eFixed, 2, { T::eFloat3, T::eFloat }, T::eFloat },
         { IROp::eVoronoi, "Voronoi", Signature::eFixed, 2, { T::eFloat3, T::eFloat }, T::eFloat },
+        { IROp::eMaterialXNoise, "MaterialXNoise", Signature::eSpecial, 1 },
+        { IROp::eMaterialXFractal, "MaterialXFractal", Signature::eSpecial, 3 },
+        { IROp::eMaterialXCellNoise, "MaterialXCellNoise", Signature::eSpecial, 1 },
+        { IROp::eMaterialXWorley, "MaterialXWorley", Signature::eSpecial, 2 },
         { IROp::ePrincipled, "Principled", Signature::eFixed, 4, { T::eColor, T::eFloat, T::eFloat, T::eFloat3 }, T::eClosure },
         { IROp::eEmission, "Emission", Signature::eFixed, 2, { T::eColor, T::eFloat }, T::eClosure },
         { IROp::eVolume, "Volume", Signature::eFixed, 2, { T::eColor, T::eFloat }, T::eClosure },
@@ -430,6 +434,30 @@ namespace mikoto::material::graph {
 
             case IROp::eConvert:
                 return static_cast<ValueType>( immediate );
+
+            // A position, then scalars; the immediate gives the result's width.
+            case IROp::eMaterialXNoise:
+            case IROp::eMaterialXFractal:
+            case IROp::eMaterialXCellNoise:
+            case IROp::eMaterialXWorley: {
+                for ( core::usize i{}; i < arguments.size(); ++i ) {
+                    arguments[i] = Convert( arguments[i], i == 0 ? ValueType::eFloat3 : ValueType::eFloat );
+
+                    if ( arguments[i] == kInvalidIRValue ) {
+                        return ValueType::eNone;
+                    }
+                }
+
+                const auto components{ ( immediate >> kMaterialXNoiseWidthShift ) & kMaterialXNoiseWidthMask };
+                const auto dimensions{ immediate & kMaterialXNoiseDimensionMask };
+
+                if ( components == 0 || components > kMaterialXNoiseMaxWidth || ( dimensions != 2 && dimensions != 3 ) ) {
+                    Error( "MaterialX noise takes 2 or 3 dimensions and gives 1 to 3 components." );
+                    return ValueType::eNone;
+                }
+
+                return GetVectorType( components );
+            }
 
             default:
                 return ValueType::eNone;

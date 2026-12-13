@@ -94,6 +94,9 @@ namespace mikoto::renderer {
         // Returns true if density/shape/wind changed, invalidating path accumulation.
         auto Prepare( const scene::World *scene, const scene::Camera *camera, core::f32 ambientScale, bool includeClouds = true ) -> bool;
 
+        /** Drops the fog history: the next frame starts over ( an origin shift ). */
+        auto ResetHistory() -> void;
+
         MKT_NODISCARD auto GetData() const -> const eastl::vector<core::ubyte> &;
         MKT_NODISCARD auto GetCount() const -> core::u32 {
             return mCount;

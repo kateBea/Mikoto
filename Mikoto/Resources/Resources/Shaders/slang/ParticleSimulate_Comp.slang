@@ -34,6 +34,7 @@ struct SimulateParameters {
     Pointer mCurves;
     Pointer mCollisionFrame;
     Pointer mCollisionDepth;
+    float4 mOriginShift;// xyz: how far the world's origin moved since the last frame ( camera-relative rendering ).
     uint mCapacity;
     uint mCollision;
     uint mEmitterCount;
@@ -144,6 +145,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     ParticleGpuState particle = LoadElement<ParticleGpuState>( parameters.mPool, index );
     uint slot = particle.mIdentity.x;
     bool dead = slot >= parameters.mEmitterCount;
+
+    // Positions are relative to the world's origin: keep the absolute place when it moves.
+    particle.mPositionAge.xyz -= parameters.mOriginShift.xyz;
 
     if ( !dead ) {
         ParticleGpuEmitter emitter = LoadBufferValue<ParticleGpuEmitter>( parameters.mEmitters, slot * sizeof( ParticleGpuEmitter ) );

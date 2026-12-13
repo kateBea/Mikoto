@@ -45,6 +45,28 @@ namespace mikoto::renderer {
         if ( mParticles ) {
             mParticles->Invalidate();
         }
+        if ( mHair ) {
+            mHair->Invalidate();
+        }
+        BumpRevision();
+    }
+
+    auto WorldRenderState::SynchronizeOrigin( const core::u64 revision ) -> void {
+        if ( revision == mOriginRevision ) {
+            return;
+        }
+
+        mOriginRevision = revision;
+
+        // Transforms republish on their own; the light extraction and the packed ray-tracing
+        // scene ( terrain, water and grass surfaces hold world-space vertices ) are redone.
+        // GPU particles shift themselves.
+        mLights.mPreparedWorldRevision = ~core::u64{};
+
+        if ( mRayTracing ) {
+            mRayTracing->mPackedSceneHash = 0;
+        }
+
         BumpRevision();
     }
 
@@ -76,6 +98,17 @@ namespace mikoto::renderer {
 
     auto WorldRenderState::FindParticles() -> ParticleGpuWorld * {
         return mParticles.get();
+    }
+
+    auto WorldRenderState::GetHair() -> HairWorld & {
+        if ( !mHair ) {
+            mHair = eastl::make_unique<HairWorld>( mGeometry.mGraphWorld );
+        }
+        return *mHair;
+    }
+
+    auto WorldRenderState::FindHair() -> HairWorld * {
+        return mHair.get();
     }
 
     auto WorldRenderState::GetRayTracing() -> WorldRayTracingData & {

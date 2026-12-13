@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
 
@@ -90,8 +90,9 @@ namespace mikoto::physics {
     };
 
     static auto Frame( const JPH::Body &body, const core::float3 &anchor, const core::quat &rotation ) -> JointFrame {
+        // Anchored to the world: the anchor is an absolute world point.
         if ( &body == &JPH::Body::sFixedToWorld ) {
-            return { Vec( anchor ), Quat( rotation ) };
+            return { JPH::RVec3{ Vec( anchor ) }, Quat( rotation ) };
         }
 
         return { body.GetWorldTransform() * Vec( anchor ), body.GetRotation() * Quat( rotation ) };
@@ -335,8 +336,8 @@ namespace mikoto::physics {
             JPH::PulleyConstraintSettings s{};
             s.mBodyPoint1 = fa.mPoint;
             s.mBodyPoint2 = fb.mPoint;
-            s.mFixedPoint1 = Vec( joint.GetFixedPointA() );
-            s.mFixedPoint2 = Vec( joint.GetFixedPointB() );
+            s.mFixedPoint1 = JPH::RVec3{ Vec( joint.GetFixedPointA() ) };
+            s.mFixedPoint2 = JPH::RVec3{ Vec( joint.GetFixedPointB() ) };
             s.mRatio = joint.GetRatio();
             s.mMinLength = joint.GetMinLength();
             s.mMaxLength = joint.GetMaxLength();

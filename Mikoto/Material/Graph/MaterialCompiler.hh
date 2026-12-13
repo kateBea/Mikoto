@@ -49,6 +49,12 @@ namespace mikoto::material::graph {
      * interface defaults as inputs, and the IR only matters for its diagnostics.
      */
     MKT_NODISCARD auto Compile( const MaterialDocument &document, const CompileOptions &options = {} ) -> CompileResult;
+
+    /** A material function's body on its own, for reading it: its inputs become parameters
+     * ( never folded into constants ) and its Group Output pins become the IR's outputs, so
+     * GenerateFunctionSlang can print it as a function. Materials still inline functions.
+     */
+    MKT_NODISCARD auto CompileFunction( const MaterialDocument &document, const CompileOptions &options = {} ) -> CompileResult;
 }// namespace mikoto::material::graph
 
 #endif// MIKOTO_MATERIAL_GRAPH_MATERIAL_COMPILER_HH

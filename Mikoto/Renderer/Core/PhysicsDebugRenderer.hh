@@ -163,6 +163,11 @@ namespace mikoto::renderer {
 
         auto SetCamera( const scene::Camera* camera ) -> void;
 
+        /** Jolt draws absolute positions; lines are kept relative to the world's origin, like
+         * the cameras that draw them ( phase 30b ).
+         */
+        auto SetOrigin( const core::double3& origin ) -> void;
+
         auto BeginFrame() -> void;
         auto GetLines() const -> const eastl::vector<DebugLine>&;
         auto GetDroppedLineCount() const -> core::usize;
@@ -207,6 +212,7 @@ namespace mikoto::renderer {
         bool mIsSupported{};
 
         const scene::Camera* mCamera{};
+        core::double3 mOrigin{};
 
         eastl::vector<DebugLine> mLines{};
         core::usize mDroppedLines{};
@@ -254,6 +260,7 @@ namespace mikoto::renderer {
         auto Shutdown() -> void {}
         auto Render() -> void {}
         auto SetCamera( const scene::Camera* ) -> void {}
+        auto SetOrigin( const core::double3& ) -> void {}
         auto DisplayImGuiWindowLines( bool& ) -> void {}
         auto DisplayImGuiWindowTriangles( bool& ) -> void {}
 

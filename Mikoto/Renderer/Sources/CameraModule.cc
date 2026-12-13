@@ -20,6 +20,7 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
+#include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 #include <Scene/Camera.hh>
@@ -79,6 +80,11 @@ namespace mikoto::renderer {
                 task.CopySource( fog->mFrame );
             }
 
+            if ( const auto *hair{ graph.TryGetData<HairModuleInfo>() } ) {
+                task.CopySource( hair->Get( HairStorage::eGrooms ) )
+                    .CopySource( hair->Get( HairStorage::eDensity ) );
+            }
+
             graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
                 const auto &data{ b.Get<CameraModuleInfo>() };
 
@@ -98,6 +104,13 @@ namespace mikoto::renderer {
                 mCameraData.mFogFrame = b.Contains<FogModuleInfo>() ? ctx.GetAddress( b.Get<FogModuleInfo>().mFrame ) : 0;
 
                 mCameraData.mClouds = b.Contains<CloudsModuleInfo>() ? ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ) : 0;
+
+                // Hair shadows on surfaces need the world's grooms; none while the scene has none.
+                const auto *hair{ b.TryGet<HairModuleInfo>() };
+                const auto *hairWorld{ hair && hair->mModule ? hair->mModule->GetWorld() : nullptr };
+                mCameraData.mHairGroomCount = hairWorld ? static_cast<core::u32>( hairWorld->GetGrooms().size() ) : 0;
+                mCameraData.mHairGrooms = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eGrooms ) ) : 0;
+                mCameraData.mHairDensity = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eDensity ) ) : 0;
                 mCameraData.mAtmosphere = 0;
                 if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
                     // Surface passes consume these bindings after the LUT bake.

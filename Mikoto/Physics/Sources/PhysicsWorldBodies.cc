@@ -14,9 +14,12 @@
 
 #include <Scene/WaterSurface.hh>
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
+
+    // A scene pose closer than 0.1 mm to the body's is not an edit ( squared metres ).
+    static constexpr core::f64 kPoseEpsilonSquared{ 1e-8 };
 
     using namespace mikoto::core;
     using namespace mikoto::scene;
@@ -102,10 +105,54 @@ namespace mikoto::physics {
         return desc;
     }
 
+    // Jolt's batch insert ( AddBodiesPrepare builds the broadphase nodes, AddBodiesFinalize
+    // attaches them under the tree roots ): one insert for every body this synchronization
+    // created, instead of one each. Scene loads, spawns and streamed cells all come through
+    // here. Rouwe, "Architecting Jolt Physics for Horizon Forbidden West", GDC 2022.
+    auto PhysicsWorld::AddPendingBodies() -> void {
+        MKT_BEGIN_PROFILER();
+        auto *bodyInterface{ mSimulationInfo->mBodyInterface };
+
+        const auto add = [&]( eastl::vector<JPH::BodyID> &bodies, const JPH::EActivation activation ) {
+            if ( bodies.empty() ) {
+                return;
+            }
+
+            const auto count{ static_cast<int>( bodies.size() ) };
+            const auto state{ bodyInterface->AddBodiesPrepare( bodies.data(), count ) };
+            bodyInterface->AddBodiesFinalize( bodies.data(), count, state, activation );
+            bodies.clear();
+        };
+
+        add( mPendingStaticBodies, JPH::EActivation::DontActivate );
+        add( mPendingMovingBodies, JPH::EActivation::Activate );
+    }
+
+    auto PhysicsWorld::ReleaseBody( const JPH::BodyID id ) -> void {
+        auto *bodyInterface{ mSimulationInfo->mBodyInterface };
+
+        // A body still waiting for its batch was never added.
+        const auto pending = [id]( eastl::vector<JPH::BodyID> &bodies ) {
+            const auto found{ eastl::find( bodies.begin(), bodies.end(), id ) };
+
+            if ( found == bodies.end() ) {
+                return false;
+            }
+
+            bodies.erase( found );
+            return true;
+        };
+
+        if ( !pending( mPendingMovingBodies ) && !pending( mPendingStaticBodies ) ) {
+            bodyInterface->RemoveBody( id );
+        }
+
+        bodyInterface->DestroyBody( id );
+    }
+
     auto PhysicsWorld::DisableBody( entt::entity entity, const char *message ) -> void {
         auto &state{ mEntityBodies.at( entity ) };
         auto *body{ GetJoltBody( state.mBodyID ) };
-        auto *bodyInterface{ mSimulationInfo->mBodyInterface };
         auto *rb{ mScene->GetRegistry().try_get<scene::RigidBodyComponent>( entity ) };
         const bool changed = state.mError != message;
 
@@ -113,8 +160,7 @@ namespace mikoto::physics {
             RemoveJoints( entity );
             RemoveBridges( entity );
             RemoveVehicle( entity );
-            bodyInterface->RemoveBody( body->GetID() );
-            bodyInterface->DestroyBody( body->GetID() );
+            ReleaseBody( body->GetID() );
             body = nullptr;
         }
 
@@ -152,10 +198,12 @@ namespace mikoto::physics {
             return;
         }
 
-        core::float3 position{}, skew{};
+        // Rotation, scale and shear come from the float matrix; the position from the double pose.
+        core::float3 relativePosition{}, skew{};
         core::quat rotation{};
         core::float4 perspective{};
-        const bool validTransform{ glm::decompose( tr.GetWorldTransform(), desc.mScale, rotation, position, skew, perspective ) };
+        const bool validTransform{ glm::decompose( tr.GetWorldTransform(), desc.mScale, rotation, relativePosition, skew, perspective ) };
+        const auto position{ tr.GetWorldPosition() };
 
         const auto motion{ rb ? GetJoltMotionType( rb->GetBodyType() ) : JPH::EMotionType::Static };
         const bool triangleMesh{ ( desc.mKind == ColliderShapeKind::eMesh && !desc.mIsConvex ) || desc.mKind == ColliderShapeKind::eHeightField || desc.mKind == ColliderShapeKind::ePlane };
@@ -171,6 +219,24 @@ namespace mikoto::physics {
         }
 
         rotation = glm::normalize( rotation );
+
+        // While the world partition streams, height fields load per tile ( 30d ).
+        if ( desc.mKind == ColliderShapeKind::eHeightField && IsTerrainStreaming() ) {
+            SynchronizeTerrainTiles( entity, desc, position, rotation, trigger );
+            return;
+        }
+
+        // Back to one body: the tile compound must not pass for the cooked shape.
+        if ( mTerrainTiles.erase( entity ) != 0 ) {
+            if ( body ) {
+                ReleaseBody( body->GetID() );
+                body = nullptr;
+            }
+
+            state.mBodyID = {};
+            state.mShapeValid = false;
+        }
+
         const auto activation = motion == JPH::EMotionType::Static ? JPH::EActivation::DontActivate : JPH::EActivation::Activate;
 
         // Sensors must be in the moving broadphase layer to overlap kinematic bodies, even when static.
@@ -205,9 +271,7 @@ namespace mikoto::physics {
                 if ( triangleMesh != wasTriangle ) {
                     RemoveBridges( entity );
                     RemoveVehicle( entity );
-
-                    bodyInterface->RemoveBody( body->GetID() );
-                    bodyInterface->DestroyBody( body->GetID() );
+                    ReleaseBody( body->GetID() );
 
                     body = nullptr;
                 }
@@ -217,7 +281,7 @@ namespace mikoto::physics {
             }
 
             if ( !body ) {
-                JPH::BodyCreationSettings settings{ cooked->GetNativeShape(), GetFloat3F( position ), GetQuatF( rotation ), motion, layer };
+                JPH::BodyCreationSettings settings{ cooked->GetNativeShape(), ToJolt( position ), GetQuatF( rotation ), motion, layer };
                 settings.mIsSensor = trigger;
                 settings.mCollideKinematicVsNonDynamic = true;
                 settings.mAllowDynamicOrKinematic = !triangleMesh;
@@ -249,7 +313,8 @@ namespace mikoto::physics {
 
                 state.mBodyID = body->GetID();
 
-                bodyInterface->AddBody( body->GetID(), activation );
+                // Into the broadphase with this synchronization's other new bodies.
+                ( activation == JPH::EActivation::Activate ? mPendingMovingBodies : mPendingStaticBodies ).push_back( body->GetID() );
                 state.mPosition = position;
                 state.mRotation = rotation;
                 state.mPreviousPose = state.mSimulatedPose = BodyPose{ position, rotation };
@@ -265,7 +330,7 @@ namespace mikoto::physics {
         SynchronizeBodyProperties( entity, position, rotation, trigger, shapeChanged );
     }
 
-    auto PhysicsWorld::SynchronizeBodyProperties( entt::entity entity, const core::float3 &position,
+    auto PhysicsWorld::SynchronizeBodyProperties( entt::entity entity, const core::double3 &position,
         const core::quat &rotation, bool trigger, bool shapeChanged ) -> void {
         auto &state{ mEntityBodies.at( entity ) };
         auto *body{ GetJoltBody( state.mBodyID ) };
@@ -296,11 +361,11 @@ namespace mikoto::physics {
             propertiesEdited = true;
         }
 
-        const bool poseEdited = glm::length2( position - state.mPosition ) > 0.00000001f ||
+        const bool poseEdited = glm::length2( position - state.mPosition ) > kPoseEpsilonSquared ||
                                 glm::abs( glm::dot( rotation, state.mRotation ) ) < 0.999999f;
 
         if ( motion == JPH::EMotionType::Static || poseEdited || motionChanged ) {
-            bodyInterface->SetPositionAndRotationWhenChanged( body->GetID(), GetFloat3F( position ), GetQuatF( rotation ), activation );
+            bodyInterface->SetPositionAndRotationWhenChanged( body->GetID(), ToJolt( position ), GetQuatF( rotation ), activation );
 
             // A moved body restarts from its new pose instead of blending from the old one.
             state.mPreviousPose = state.mSimulatedPose = BodyPose{ position, rotation };
@@ -376,12 +441,13 @@ namespace mikoto::physics {
 
         if ( it != mEntityBodies.end() ) {
             if ( auto *body = GetJoltBody( it->second.mBodyID ) ) {
-                mSimulationInfo->mBodyInterface->RemoveBody( body->GetID() );
-                mSimulationInfo->mBodyInterface->DestroyBody( body->GetID() );
+                ReleaseBody( body->GetID() );
             }
 
             mEntityBodies.erase( it );
         }
+
+        mTerrainTiles.erase( entity );
 
         auto &registry = mScene->GetRegistry();
 
@@ -600,17 +666,8 @@ namespace mikoto::physics {
         return found == mEntityBodies.end() ? nullptr : GetJoltBody( found->second.mBodyID );
     }
 
-    auto PhysicsWorld::SetEntityWorldPose( entt::entity entity, const core::float3 &position, const core::quat &rotation, const core::float3 &scale ) -> void {
-        auto &registry{ mScene->GetRegistry() };
-        auto pose{ glm::translate( core::float4x4{ 1 }, position ) * glm::mat4_cast( rotation ) * glm::scale( core::float4x4{ 1 }, scale ) };
-
-        if ( const auto *relation{ registry.try_get<scene::RelationComponent>( entity ) }; relation && relation->HasParent() ) {
-            if ( auto *parent{ mScene->FindByID( *relation->GetParent() ) } ) {
-                pose = glm::inverse( parent->GetComponent<scene::TransformComponent>().GetWorldTransform() ) * pose;
-            }
-        }
-
-        registry.get<scene::TransformComponent>( entity ).SetTransform( pose );
+    auto PhysicsWorld::SetEntityWorldPose( entt::entity entity, const core::double3 &position, const core::quat &rotation, const core::float3 &scale ) -> void {
+        mScene->SetActorWorldPose( entity, position, rotation, scale );
     }
 
     auto PhysicsWorld::ApplyBuoyancy( core::f32 dt ) -> void {
@@ -637,8 +694,10 @@ namespace mikoto::physics {
 
             const auto &transform{ water->GetComponent<scene::TransformComponent>().GetWorldTransform() };
             const auto inverse{ glm::inverse( transform ) };
+            // Jolt's bounds are absolute; the water's matrix is relative to the world's origin.
             const auto bounds{ body->GetWorldSpaceBounds() };
-            const auto center{ core::float3{ inverse * core::float4{ GetFloat3F( bounds.GetCenter() ), 1 } } };
+            const auto boundsCenter{ ToRelative( JPH::RVec3{ bounds.GetCenter() } ) };
+            const auto center{ core::float3{ inverse * core::float4{ boundsCenter, 1 } } };
             const auto extent{ glm::abs( core::float3{ inverse[0] } ) * bounds.GetExtent().GetX() +
                                glm::abs( core::float3{ inverse[1] } ) * bounds.GetExtent().GetY() +
                                glm::abs( core::float3{ inverse[2] } ) * bounds.GetExtent().GetZ() };
@@ -658,7 +717,7 @@ namespace mikoto::physics {
 
                 if ( surface->HasComponent<scene::WaterSimulationComponent>() ) {
                     const auto sample{ scene::SampleWaterSurface( surface->GetComponent<scene::WaterSimulationComponent>(), world,
-                        GetFloat3F( bounds.GetCenter() ) ) };
+                        boundsCenter ) };
 
                     if ( sample ) {
                         point = sample->mPoint;
@@ -670,7 +729,7 @@ namespace mikoto::physics {
             const auto flow{ core::float3{ transform * core::float4{ volume.GetFlowVelocity(), 0 } } };
 
             // WaterShapeTest: Jolt computes submerged volume, drag and the resulting impulse.
-            body->ApplyBuoyancyImpulse( GetFloat3F( point ), GetFloat3F( normal ), buoyancy.GetBuoyancyFactor() * volume.GetDensity() / 1000.0f,
+            body->ApplyBuoyancyImpulse( FromRelative( point ), GetFloat3F( normal ), buoyancy.GetBuoyancyFactor() * volume.GetDensity() / 1000.0f,
                 buoyancy.GetLinearDrag(), buoyancy.GetAngularDrag(), GetFloat3F( flow ), mSimulationInfo->mPhysicsSystem.GetGravity(), dt );
         }
     }

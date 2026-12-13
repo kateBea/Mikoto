@@ -26,6 +26,8 @@ namespace mikoto::editor {
 
     static constexpr core::f32 kInterfaceColumnWeight{ 0.28f };
     static constexpr core::f32 kGraphColumnWeight{ 1.0f - kInterfaceColumnWeight };
+    static constexpr core::f32 kCodeColumnWeight{ 0.4f };
+    static constexpr core::cstr kUntitledFunctionName{ "MaterialFunction" };
     static constexpr core::cstr kDiscardPopup{ "Discard function changes" };
     static constexpr core::cstr kFileFilterName{ "Material function" };
 
@@ -81,9 +83,29 @@ namespace mikoto::editor {
 
             ImGui::TableSetColumnIndex( 1 );
 
-            if ( mGraph.Render( mFunction ) ) {
-                mUnsaved = true;
-                Check();
+            // The generated code opens beside the canvas, as in the material editor.
+            if ( mGraph.IsCodeVisible() && ImGui::BeginTable( "Graph and code", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp ) ) {
+                ImGui::TableSetupColumn( "Graph", ImGuiTableColumnFlags_WidthStretch, 1.0f - kCodeColumnWeight );
+                ImGui::TableSetupColumn( "Code", ImGuiTableColumnFlags_WidthStretch, kCodeColumnWeight );
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 0 );
+
+                if ( ImGui::BeginChild( "Graph canvas", {}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar ) ) {
+                    DrawGraph();
+                }
+
+                ImGui::EndChild();
+                ImGui::TableSetColumnIndex( 1 );
+
+                if ( ImGui::BeginChild( "Generated code", {}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar ) ) {
+                    mGraph.DrawCode( mFunction, mPath.IsEmpty() ? eastl::string_view{ kUntitledFunctionName } : mPath.GetStem() );
+                }
+
+                ImGui::EndChild();
+                ImGui::EndTable();
+            }
+            else {
+                DrawGraph();
             }
 
             ImGui::EndTable();
@@ -221,7 +243,15 @@ namespace mikoto::editor {
         }
     }
 
+    auto MaterialFunctionPanel::DrawGraph() -> void {
+        if ( mGraph.Render( mFunction ) ) {
+            mUnsaved = true;
+            Check();
+        }
+    }
+
     auto MaterialFunctionPanel::Check() -> void {
         mMessage = mFunction.Apply() ? eastl::string{} : FormatDiagnostics( mFunction );
+        mGraph.InvalidateCode();
     }
 }// namespace mikoto::editor

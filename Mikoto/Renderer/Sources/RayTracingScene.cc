@@ -48,6 +48,7 @@
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/Grass/Grass.hh>
+#include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Video/Video.hh>
@@ -68,6 +69,16 @@ namespace mikoto::renderer {
     // Near ( LOD 0 ) blade slots traced per terrain: 7 vertices and 5 triangles each. Slots no
     // blade fills this frame are inactive; blades past the budget are not traced.
     static constexpr u32 kRayGrassBladeBudget{ 65536 };
+
+    // Strands traced per groom. A larger groom traces a subset spread over it ( GetHairStrandStride ),
+    // each strand as much wider as it stands for more ( RayTracingHairSurface_Comp ).
+    static constexpr u32 kRayHairStrandBudget{ 16384 };
+
+    // DOTS: two crossed strips per traced strand.
+    static constexpr u32 kRayHairStripsPerStrand{ 2 };
+
+    // Hair traced outside path tracing ( hybrid reflections ) is a rough surface of its colour.
+    static constexpr f32 kRayHairHybridRoughness{ 0.5f };
 
     using CachedMeshGeometry = WorldRayTracingData::CachedMeshGeometry;
 
@@ -483,8 +494,10 @@ namespace mikoto::renderer {
 
             MeshInstance item{};
             const auto *node{ mesh.GetMesh() };
-            const auto *deformed{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
-            item.mMesh = deformed && deformed->mMesh ? MeshRenderDataHandle{ deformed->mMesh } : node->GetRenderData();
+            // Simulated surfaces ( soft bodies, cloth ) only exist in the raster deformation cache.
+            const auto *surface{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
+            const bool simulated{ surface && surface->mRevision != 0 };
+            item.mMesh = node->GetRenderData();
 
             if ( !item.mMesh || item.mMesh->GetIndices().empty() ) {
                 continue;
@@ -553,7 +566,7 @@ namespace mikoto::renderer {
             const auto &height{ physical->GetHeightMapping() };
             const bool displaced{ height.mMode == material::HeightMappingMode::eDisplacement && physical->IsTextureUsed( material::MapType::eHeight ) };
 
-            item.mDeformed = ( gpuCandidate ? skinned : !item.mPalette.empty() ) || item.mFoliage || displaced;
+            item.mDeformed = ( gpuCandidate ? skinned || simulated : !item.mPalette.empty() ) || item.mFoliage || displaced;
             item.mGpuDeformed = item.mDeformed && gpuCandidate;
 
             // Local shape identity excludes shading and rigid motion for static meshes.
@@ -659,6 +672,26 @@ namespace mikoto::renderer {
         return *traced.mMaterial;
     }
 
+    auto RayTracingModule::GetTracedHairMaterial( u32 entity, const scene::GroomComponent &groom ) -> material::SurfaceMaterial & {
+        u64 revision{ kRevisionHashSeed };
+        Hash( revision, groom.GetRevision() );
+
+        auto &traced{ mTracedHairMaterials[entity] };
+
+        if ( !traced.mMaterial || traced.mInputs != revision ) {
+            // The single-pass colour's square root approximates the fibres' multiple scattering.
+            const auto optics{ ComputeHairOptics( groom.GetAppearance() ) };
+            traced.mMaterial = material::SurfaceMaterialHandle::New( "RayTracedHair" );
+            traced.mMaterial->SetIsDoubleSided( true );
+            traced.mMaterial->SetBaseColorFactor( float4{ glm::sqrt( optics.mColor ), 1.0f } );
+            traced.mMaterial->SetMetallicFactor( 0.0f );
+            traced.mMaterial->SetRoughnessFactor( kRayHairHybridRoughness );
+            traced.mInputs = revision;
+        }
+
+        return *traced.mMaterial;
+    }
+
     auto RayTracingModule::CollectSurfaces( const scene::World &scene, SceneInputs &inputs ) -> void {
         if ( !mMeshesVisible ) {
             return;
@@ -672,6 +705,8 @@ namespace mikoto::renderer {
         mTracedWaterMaterials.clear();
         auto previousGrass{ eastl::move( mTracedGrassMaterials ) };
         mTracedGrassMaterials.clear();
+        auto previousHair{ eastl::move( mTracedHairMaterials ) };
+        mTracedHairMaterials.clear();
 
         const auto add{ [&]( const SurfaceInstance &surface ) {
             // Contents ( sculpting, waves ) are rewritten by RayTracing_Surfaces, not the packed scene.
@@ -791,6 +826,66 @@ namespace mikoto::renderer {
             }
         }
 
+        // Each groom's strands as DOTS, rewritten every frame from the world's simulated strands
+        // ( HairWorld ) in world space. Bounds are the rest box in the entity's pose, widened by
+        // the groom's size, which bounds where simulation can carry a strand.
+        if ( mHair && mHasHair ) {
+            for ( const auto [entity, tag, transform, component]:
+                registry.view<scene::TagComponent, scene::TransformComponent, scene::GroomComponent>().each() ) {
+                if ( !tag.IsActive() ) {
+                    continue;
+                }
+
+                const auto groom{ component.GetGroom( registry.try_get<scene::MeshComponent>( entity ) ) };
+
+                if ( !groom || !groom->IsValid() || groom->mPointsPerStrand < 2 ) {
+                    continue;
+                }
+
+                const u32 id{ entt::to_integral( entity ) };
+
+                if ( auto found{ previousHair.find( id ) }; found != previousHair.end() ) {
+                    mTracedHairMaterials[id] = eastl::move( found->second );
+                }
+
+                const auto world{ transform.GetWorldTransform() };
+                const f32 scale{ glm::max( glm::length( float3{ world[0] } ), glm::max( glm::length( float3{ world[1] } ), glm::length( float3{ world[2] } ) ) ) };
+                const f32 reach{ glm::length( groom->mMaximum - groom->mMinimum ) * scale };
+                float3 minimum{ std::numeric_limits<f32>::max() };
+                float3 maximum{ std::numeric_limits<f32>::lowest() };
+
+                for ( u32 corner{}; corner < 8; ++corner ) {
+                    const float3 local{ corner & 1 ? groom->mMaximum.x : groom->mMinimum.x, corner & 2 ? groom->mMaximum.y : groom->mMinimum.y,
+                        corner & 4 ? groom->mMaximum.z : groom->mMinimum.z };
+                    const float3 point{ world * float4{ local, 1.0f } };
+                    minimum = glm::min( minimum, point );
+                    maximum = glm::max( maximum, point );
+                }
+
+                auto material{ PackMaterial( GetTracedHairMaterial( id, component ), inputs ) };
+
+                if ( mConfiguration.mPathTracingEnabled ) {
+                    const auto optics{ ComputeHairOptics( component.GetAppearance() ) };
+                    material.mOpticalProperties.x = kHairMaterialModel;
+                    material.mOptical = optics.mTrace;
+                    material.mAbsorption = float4{ optics.mAbsorption, 0.0f };
+                }
+
+                const u32 traced{ glm::min( groom->GetStrandCount(), kRayHairStrandBudget ) };
+
+                add( SurfaceInstance{
+                    .mMaterial = material,
+                    .mTransform = float4x4{ 1.0f },
+                    .mMinimum = minimum - reach,
+                    .mMaximum = maximum + reach,
+                    .mEntity = id,
+                    .mColumns = 2 * ( groom->mPointsPerStrand - 1 ) + 1,
+                    .mRows = kRayHairStripsPerStrand * traced,
+                    .mKind = RaySurfaceKind::eHair,
+                } );
+            }
+        }
+
         if ( !mTerrain || !mTerrainMaterial || !mHasTerrainVertices ) {
             return;
         }
@@ -892,13 +987,15 @@ namespace mikoto::renderer {
             const u32 rows{ surface.mRows };
             const u32 vertices{ columns * rows };
             u64 gridKey{ kRevisionHashSeed };
-            Hash( gridKey, surface.mKind == RaySurfaceKind::eGrass );
+            // Grass and hair share the strip topology.
+            const bool strips{ surface.mKind == RaySurfaceKind::eGrass || surface.mKind == RaySurfaceKind::eHair };
+            Hash( gridKey, strips );
             Hash( gridKey, columns );
             Hash( gridKey, rows );
 
             auto grid{ grids.find( gridKey ) };
 
-            if ( grid == grids.end() && surface.mKind == RaySurfaceKind::eGrass ) {
+            if ( grid == grids.end() && strips ) {
                 grid = grids.emplace( gridKey, AppendBladeStrips( next, columns, rows ) ).first;
             }
 

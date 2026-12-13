@@ -61,6 +61,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
+#include <Application/AlembicImport.hh>
 #include <Application/AnimationAssignment.hh>
 #include <Application/EditorState.hh>
 
@@ -2624,6 +2625,243 @@ namespace mikoto::editor {
         }
     }
 
+    // World partition ( phase 30c ): whether this hierarchy streams with its cell.
+    auto InspectorPanel::DrawStreamingComponentTab( scene::Actor &actor ) -> void {
+        static constexpr core::cstr kPolicies[]{ "inspector_streaming_automatic", "inspector_streaming_spatial", "inspector_streaming_always_loaded" };
+        static_assert( eastl::size( kPolicies ) == static_cast<core::usize>( scene::StreamingPolicy::eCount ) );
+
+        auto &streaming{ actor.GetComponent<scene::StreamingComponent>() };
+        const auto selected{ static_cast<core::usize>( streaming.GetPolicy() ) };
+
+        ImGui::SetNextItemWidth( -1 );
+
+        if ( ImGui::BeginCombo( "##StreamingPolicy", MKT_LOC( kPolicies[selected] ).c_str() ) ) {
+            for ( core::usize index{}; index < eastl::size( kPolicies ); ++index ) {
+                if ( ImGui::Selectable( MKT_LOC( kPolicies[index] ).c_str(), index == selected ) ) {
+                    streaming.SetPolicy( static_cast<scene::StreamingPolicy>( index ) );
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        const auto &world{ *mState->mActiveScene };
+        const bool root{ !actor.GetComponent<scene::RelationComponent>().HasParent() };
+
+        if ( !root ) {
+            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_streaming_child" ).c_str() );
+            return;
+        }
+
+        if ( scene::WorldPartition::IsSpatiallyLoaded( world, actor ) ) {
+            const auto &settings{ world.GetPartitionSettings() };
+            const auto cell{ scene::CellCoordinates::Of( actor.GetComponent<scene::TransformComponent>().GetWorldPosition(), settings.mCellSize ) };
+            ImGui::TextUnformatted( string::Format( fmt::runtime( MKT_LOC( "inspector_streaming_cell" ).c_str() ), cell.mX, cell.mZ ).c_str() );
+        }
+        else {
+            ImGui::TextUnformatted( MKT_LOC( "inspector_streaming_global" ).c_str() );
+        }
+
+        if ( !world.GetPartitionSettings().mEnabled ) {
+            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_streaming_disabled" ).c_str() );
+        }
+    }
+
+    // Hair and fur ( phase 35 ): the groom's source, procedural shape, fibre optics, guide
+    // simulation and strand LOD.
+    auto InspectorPanel::DrawGroomComponentTab( scene::Actor &actor ) -> void {
+        static constexpr core::u32 kMaximumStrands{ 262144 };
+        static constexpr core::u32 kMaximumClumps{ 4096 };
+        static constexpr core::u32 kMaximumIterations{ 16 };
+        static constexpr core::f32 kMaximumMelanin{ 8.0f };
+
+        auto &groom{ actor.GetComponent<scene::GroomComponent>() };
+
+        // Source.
+        int source{ core::as<int>( groom.GetSource() ) };
+        ImGui::SetNextItemWidth( -FLT_MIN );
+
+        if ( ImGui::Combo( "##GroomSource", &source, MKT_LOC( "groom_source_options" ).c_str() ) ) {
+            groom.SetSource( static_cast<scene::GroomSource>( source ) );
+        }
+
+        if ( groom.GetSource() == scene::GroomSource::eHairCap ) {
+            auto radius{ groom.GetCapRadius() };
+
+            if ( DrawFloatProperty( MKT_LOC( "groom_cap_radius" ).c_str(), &radius, { 0.01f, 1.0f } ) ) {
+                groom.SetCapRadius( glm::max( radius, 0.001f ) );
+            }
+        }
+        else if ( groom.GetSource() == scene::GroomSource::eFur ) {
+            if ( !actor.HasComponent<scene::MeshComponent>() ) {
+                ImGui::TextDisabled( "%s", MKT_LOC( "groom_fur_needs_mesh" ).c_str() );
+            }
+        }
+        else {
+            eastl::string path{ groom.GetFile().GetC_Str() };
+            ImGui::SetNextItemWidth( -FLT_MIN );
+            ImGui::InputText( "##GroomFile", path.data(), path.size() + 1, ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_AutoSelectAll );
+
+            if ( ImGui::BeginDragDropTarget() ) {
+                if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_GROOM" ) } ) {
+                    groom.SetFile( filesystem::Path{ static_cast<const char *>( payload->Data ) } );
+                }
+
+                ImGui::EndDragDropTarget();
+            }
+
+            const ImVec2 half{ ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f, 0 };
+
+            if ( ImGui::Button( MKT_LOC( "groom_choose_file" ).c_str(), half ) ) {
+                if ( const auto selected{ filesystem::OpenFileDialog( { { "Mikoto groom", "mkgroom" } } ) }; !selected.IsEmpty() ) {
+                    groom.SetFile( selected );
+                }
+            }
+
+            ImGui::SameLine();
+            ImGui::BeginDisabled( !IsAlembicSupported() );
+
+            if ( ImGui::Button( MKT_LOC( "groom_import_alembic" ).c_str(), half ) ) {
+                if ( const auto selected{ filesystem::OpenFileDialog( { { "Alembic", "abc" } } ) }; !selected.IsEmpty() ) {
+                    try {
+                        const auto result{ ImportAlembicGroom( selected ) };
+                        groom.SetFile( result.mGroom );
+
+                        for ( const auto &message: result.mMessages ) {
+                            MKT_CORE_LOGGER_INFO( "Alembic: {}", message.c_str() );
+                        }
+                    } catch ( const std::exception &error ) {
+                        MKT_CORE_LOGGER_ERROR( "Cannot import Alembic archive '{}': {}", selected.GetC_Str(), error.what() );
+                    }
+                }
+            }
+
+            ImGui::EndDisabled();
+
+            // Grooms authored on a character sit where they were made; fitting puts one on a
+            // plain head instead ( the sphere through its roots becomes the cap radius sphere ).
+            bool fitted{ groom.IsFittedToHead() };
+
+            if ( imgui::CheckBox( MKT_LOC( "groom_fit_to_head" ).c_str(), fitted ) ) {
+                groom.SetFittedToHead( fitted );
+            }
+
+            ImGui::SetItemTooltip( "%s", MKT_LOC( "groom_fit_to_head_tooltip" ).c_str() );
+
+            if ( groom.IsFittedToHead() ) {
+                auto radius{ groom.GetCapRadius() };
+
+                if ( DrawFloatProperty( MKT_LOC( "groom_cap_radius" ).c_str(), &radius, { 0.01f, 1.0f } ) ) {
+                    groom.SetCapRadius( glm::max( radius, 0.001f ) );
+                }
+            }
+        }
+
+        // Statistics of the built strands.
+        const auto *mesh{ actor.HasComponent<scene::MeshComponent>() ? &actor.GetComponent<scene::MeshComponent>() : nullptr };
+
+        if ( const auto built{ groom.GetGroom( mesh ) } ) {
+            const auto bytes{ core::as<core::f64>( built->mPoints.size() * 3 * sizeof( core::float4 ) ) / ( 1024.0 * 1024.0 ) };
+            ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "groom_statistics" ).c_str() ),
+                built->GetStrandCount(), built->GetGuideCount(), built->mPointsPerStrand, bytes ).c_str() );
+        }
+        else {
+            ImGui::TextDisabled( "%s", MKT_LOC( "groom_not_built" ).c_str() );
+        }
+
+        // Procedural shape.
+        if ( groom.GetSource() != scene::GroomSource::eFile && ImGui::CollapsingHeader( MKT_LOC( "groom_shape" ).c_str() ) ) {
+            auto shape{ groom.GetShape() };
+            bool changed{};
+            int strands{ core::as<int>( shape.mStrandCount ) };
+            int points{ core::as<int>( shape.mPointsPerStrand ) };
+            int clumps{ core::as<int>( shape.mClumpCount ) };
+            int seed{ core::as<int>( shape.mSeed ) };
+
+            changed |= ImGui::SliderInt( MKT_LOC( "groom_strands" ).c_str(), &strands, 1, core::as<int>( kMaximumStrands ), "%d", ImGuiSliderFlags_Logarithmic );
+            changed |= ImGui::SliderInt( MKT_LOC( "groom_points" ).c_str(), &points, core::as<int>( asset::kGroomMinimumPoints ), core::as<int>( asset::kGroomMaximumPoints ) );
+            changed |= ImGui::SliderInt( MKT_LOC( "groom_clumps" ).c_str(), &clumps, 1, core::as<int>( kMaximumClumps ), "%d", ImGuiSliderFlags_Logarithmic );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_length" ).c_str(), &shape.mLength, { 0.001f, 2.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_length_variation" ).c_str(), &shape.mLengthVariation, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_root_radius" ).c_str(), &shape.mRootRadius, { 0.00001f, 0.01f }, "%.5f" );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_tip_radius" ).c_str(), &shape.mTipRadius, { 0.00001f, 0.01f }, "%.5f" );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_clumping" ).c_str(), &shape.mClumping, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_curl_radius" ).c_str(), &shape.mCurlRadius, { 0.0f, 0.05f }, "%.4f" );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_curl_turns" ).c_str(), &shape.mCurlTurns, { 0.0f, 20.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_droop" ).c_str(), &shape.mDroop, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_frizz" ).c_str(), &shape.mFrizz, { 0.0f, 0.5f } );
+            changed |= ImGui::InputInt( MKT_LOC( "groom_seed" ).c_str(), &seed );
+
+            if ( changed ) {
+                shape.mStrandCount = core::as<core::u32>( glm::clamp( strands, 1, core::as<int>( kMaximumStrands ) ) );
+                shape.mPointsPerStrand = core::as<core::u32>( glm::clamp( points, core::as<int>( asset::kGroomMinimumPoints ), core::as<int>( asset::kGroomMaximumPoints ) ) );
+                shape.mClumpCount = core::as<core::u32>( glm::clamp( clumps, 1, core::as<int>( kMaximumClumps ) ) );
+                shape.mSeed = core::as<core::u32>( glm::max( seed, 0 ) );
+                groom.SetShape( shape );
+            }
+        }
+
+        // Fibre optics.
+        if ( ImGui::CollapsingHeader( MKT_LOC( "groom_appearance" ).c_str() ) ) {
+            auto appearance{ groom.GetAppearance() };
+            bool changed{};
+
+            changed |= imgui::CheckBox( MKT_LOC( "groom_use_color" ).c_str(), appearance.mUseColor );
+
+            if ( appearance.mUseColor ) {
+                changed |= ImGui::ColorEdit3( MKT_LOC( "groom_color" ).c_str(), &appearance.mColor.x );
+            }
+            else {
+                changed |= DrawFloatProperty( MKT_LOC( "groom_eumelanin" ).c_str(), &appearance.mEumelanin, { 0.0f, kMaximumMelanin } );
+                changed |= DrawFloatProperty( MKT_LOC( "groom_pheomelanin" ).c_str(), &appearance.mPheomelanin, { 0.0f, kMaximumMelanin } );
+            }
+
+            changed |= DrawFloatProperty( MKT_LOC( "groom_longitudinal_roughness" ).c_str(), &appearance.mLongitudinalRoughness, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_azimuthal_roughness" ).c_str(), &appearance.mAzimuthalRoughness, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_cuticle_tilt" ).c_str(), &appearance.mCuticleTilt, { 0.0f, 10.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_ior" ).c_str(), &appearance.mIndexOfRefraction, { 1.0f, 2.0f } );
+
+            if ( changed ) {
+                groom.SetAppearance( appearance );
+            }
+        }
+
+        // Guide simulation.
+        if ( ImGui::CollapsingHeader( MKT_LOC( "groom_simulation" ).c_str() ) ) {
+            auto simulation{ groom.GetSimulation() };
+            bool changed{};
+            int iterations{ core::as<int>( simulation.mIterations ) };
+
+            changed |= imgui::CheckBox( MKT_LOC( "groom_simulate" ).c_str(), simulation.mEnabled );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_damping" ).c_str(), &simulation.mDamping, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_local_stiffness" ).c_str(), &simulation.mLocalStiffness, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_global_stiffness" ).c_str(), &simulation.mGlobalStiffness, { 0.0f, 1.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_gravity" ).c_str(), &simulation.mGravity, { 0.0f, 2.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_wind" ).c_str(), &simulation.mWind, { 0.0f, 4.0f } );
+            changed |= ImGui::SliderInt( MKT_LOC( "groom_iterations" ).c_str(), &iterations, 1, core::as<int>( kMaximumIterations ) );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_collision_radius" ).c_str(), &simulation.mCollisionRadius, { 0.0f, 1.0f } );
+
+            if ( changed ) {
+                simulation.mIterations = core::as<core::u32>( glm::clamp( iterations, 1, core::as<int>( kMaximumIterations ) ) );
+                groom.SetSimulation( simulation );
+            }
+        }
+
+        // Strand level of detail.
+        if ( ImGui::CollapsingHeader( MKT_LOC( "groom_lod" ).c_str() ) ) {
+            auto lod{ groom.GetLod() };
+            bool changed{};
+
+            changed |= imgui::CheckBox( MKT_LOC( "groom_lod_enabled" ).c_str(), lod.mEnabled );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_strand_pixels" ).c_str(), &lod.mStrandPixels, { 0.1f, 8.0f } );
+            changed |= DrawFloatProperty( MKT_LOC( "groom_minimum_fraction" ).c_str(), &lod.mMinimumFraction, { 0.0f, 1.0f } );
+
+            if ( changed ) {
+                groom.SetLod( lod );
+            }
+        }
+    }
+
     auto InspectorPanel::DrawTransformComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         scene::TransformComponent &transformComponent{ entity.GetComponent<scene::TransformComponent>() };
@@ -2740,7 +2978,7 @@ namespace mikoto::editor {
             const core::float3 before{ editedTransform.GetTransform() * core::float4{ pivot, 1.0f } };
             editedTransform.SetRotation( newRotation );
             const core::float3 after{ editedTransform.GetTransform() * core::float4{ pivot, 1.0f } };
-            editedTransform.SetTranslation( editedTransform.GetTranslation() + before - after );
+            editedTransform.SetTranslation( editedTransform.GetTranslation() + core::double3{ before - after } );
         }
 
         mRotating = rotationEdited;
@@ -5987,6 +6225,8 @@ namespace mikoto::editor {
         RegisterComponent<scene::MeshComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_mesh" ).c_str() ), ICON_MD_VIEW_IN_AR ), &InspectorPanel::DrawRenderComponentTab, "Rendering" );
 
         RegisterComponent<scene::PrefabInstanceComponent>( "Prefab instance", &InspectorPanel::DrawPrefabComponentTab, "Core" );
+        RegisterComponent<scene::StreamingComponent>( MKT_LOC( "inspector_streaming" ).c_str(), &InspectorPanel::DrawStreamingComponentTab, "Core" );
+        RegisterComponent<scene::GroomComponent>( MKT_LOC( "inspector_groom" ).c_str(), &InspectorPanel::DrawGroomComponentTab, "Rendering" );
 
         // Physics
         scene::ForEachExtendedPhysicsComponent( [&]<typename T>( const char *name ) {

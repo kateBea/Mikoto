@@ -48,6 +48,7 @@
 #include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/Grass/Grass.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
@@ -315,6 +316,16 @@ namespace mikoto::renderer {
         mGrassBlades = grass ? grass->mGrassBlades : FGBufferHandle{};
         mGrassArguments = grass ? grass->mGrassArguments : FGBufferHandle{};
 
+        mHairSurfacePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "RayTracing_HairSurfacePipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "RayTracingHairSurface_Comp.slang", FGStageType::eCompute ) );
+
+        // Strands come from the world's hair, imported by HairModule::RegisterHairPreparation.
+        const auto *hair{ graph.TryGetData<HairModuleInfo>() };
+        mHasHair = hair != nullptr;
+        mHairPositions = hair ? hair->Get( HairStorage::ePositions ) : FGBufferHandle{};
+
         const auto *water{ graph.TryGetData<WaterSimulationModuleInfo>() };
         mHasWater = water != nullptr;
         mWaterSurfaces = water ? water->mSurfaces : FGBufferHandle{};
@@ -334,6 +345,10 @@ namespace mikoto::renderer {
             for ( const auto handle: { grass->mGrassDescriptions, grass->mGrassBlades, grass->mGrassArguments } ) {
                 task.Reads( FGPipelineStage::eComputeShader, handle );
             }
+        }
+
+        if ( hair ) {
+            task.Reads( FGPipelineStage::eComputeShader, mHairPositions );
         }
 
         // The surface records point at the coast field and interactors too ( Water_Helpers ).
@@ -357,6 +372,7 @@ namespace mikoto::renderer {
                     .mGrassDescriptions = mHasGrass ? context.GetAddress( mGrassDescriptions ) : u64{},
                     .mGrassBlades = mHasGrass ? context.GetAddress( mGrassBlades ) : u64{},
                     .mGrassArguments = mHasGrass ? context.GetAddress( mGrassArguments ) : u64{},
+                    .mHairPositions = mHasHair ? context.GetAddress( mHairPositions ) : u64{},
                 };
 
                 if ( WriteSurfaces( context, sources ) ) {
@@ -418,6 +434,32 @@ namespace mikoto::renderer {
         return kNoSurfaceRecord;
     }
 
+    // The world's record of the groom an entity owns, if its strands still have the packed shape:
+    // 2 ( P - 1 ) + 1 strip vertices and two strips per traced strand.
+    static auto FindHairRecord( const HairModule &module, const WorldRayTracingData::SurfaceShape &shape ) -> u32 {
+        const auto *world{ module.GetWorld() };
+
+        if ( !world ) {
+            return kNoSurfaceRecord;
+        }
+
+        const auto &grooms{ world->GetGrooms() };
+
+        for ( u32 record{}; record < grooms.size(); ++record ) {
+            const auto &groom{ grooms[record] };
+
+            if ( entt::to_integral( groom.mEntity ) != shape.mEntity ) {
+                continue;
+            }
+
+            const bool sameStrips{ groom.mPointsPerStrand >= 2 && 2 * ( groom.mPointsPerStrand - 1 ) + 1 == shape.mColumns &&
+                                   shape.mRows % 2 == 0 && shape.mRows / 2 <= groom.mStrandCount };
+            return sameStrips ? record : kNoSurfaceRecord;
+        }
+
+        return kNoSurfaceRecord;
+    }
+
     auto RayTracingModule::WriteSurfaces( ComputeContext &context, const SurfaceSources &sources ) -> bool {
         auto &packed{ mSharedRay->mPackedScene };
         auto &shapes{ packed.mSurfaceShapes };
@@ -449,6 +491,20 @@ namespace mikoto::renderer {
             u32 mRecord{};
             u32 mBladeVertices{};
             u32 mBladeBudget{};
+        };
+
+        // Matches RayTracingHairSurface_Comp.slang.
+        struct HairParameters {
+            u64 mPositions{};
+            u64 mDeformed{};
+            u32 mRegion{};
+            u32 mFirstPoint{};
+            u32 mStrandCount{};
+            u32 mPointsPerStrand{};
+            u32 mColumns{};
+            u32 mRows{};
+            u32 mStride{};
+            f32 mWidthScale{};
         };
 
         // Matches RayTracingWaterSurface_Comp.slang.
@@ -521,6 +577,20 @@ namespace mikoto::renderer {
                     animated = true;
                     break;
                 }
+                case RaySurfaceKind::eHair: {
+                    record = mHair && sources.mHairPositions ? FindHairRecord( *mHair, shape ) : kNoSurfaceRecord;
+
+                    if ( record == kNoSurfaceRecord ) {
+                        continue;
+                    }
+
+                    // Moving strands are rewritten every frame; settled ones when their layout changes.
+                    const auto &groom{ mHair->GetWorld()->GetGrooms()[record] };
+                    Hash( inputs, groom.mFirstPoint );
+                    Hash( inputs, groom.mStrandCount );
+                    animated = groom.mMoving;
+                    break;
+                }
             }
 
             const bool changed{ reset || animated || inputs != shape.mInputs };
@@ -540,6 +610,23 @@ namespace mikoto::renderer {
                     .mColumns = shape.mColumns,
                     .mRows = shape.mRows,
                     .mFlags = flags,
+                } );
+            }
+            else if ( shape.mKind == RaySurfaceKind::eHair ) {
+                const auto &groom{ mHair->GetWorld()->GetGrooms()[record] };
+                const u32 traced{ shape.mRows / 2 };
+                bind( mHairSurfacePipeline );
+                context.SetParameters( HairParameters{
+                    .mPositions = sources.mHairPositions,
+                    .mDeformed = deformed,
+                    .mRegion = shape.mRegion,
+                    .mFirstPoint = groom.mFirstPoint,
+                    .mStrandCount = groom.mStrandCount,
+                    .mPointsPerStrand = groom.mPointsPerStrand,
+                    .mColumns = shape.mColumns,
+                    .mRows = shape.mRows,
+                    .mStride = GetHairStrandStride( groom.mStrandCount, traced ),
+                    .mWidthScale = as<f32>( groom.mStrandCount ) / as<f32>( traced ),
                 } );
             }
             else if ( shape.mKind == RaySurfaceKind::eGrass ) {
@@ -1248,6 +1335,10 @@ namespace mikoto::renderer {
 
     auto RayTracingModule::SetGrass( const GrassModule *grass ) -> void {
         mGrass = grass;
+    }
+
+    auto RayTracingModule::SetHair( const HairModule *hair ) -> void {
+        mHair = hair;
     }
 
     auto RayTracingModule::SetWater( const WaterSimulationModule *water ) -> void {

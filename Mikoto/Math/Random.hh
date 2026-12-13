@@ -32,6 +32,9 @@ namespace mikoto::math::random {
     public:
         explicit Guid();
 
+        /** A known identity, restored by a streamed cell so references to it survive a reload. */
+        explicit Guid( core::u32 id );
+
         MKT_NODISCARD operator core::u32 () const;
 
         // TODO: Better Guid System

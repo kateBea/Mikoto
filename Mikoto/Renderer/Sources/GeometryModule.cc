@@ -724,6 +724,7 @@ namespace mikoto::renderer {
         info.mSubsurfaceBuffer = import( "GeometrySubsurfaceKernels", &GeometryWorld::mSubsurfaceStorage );
         info.mPaletteBuffer = import( "GeometryPalettes", &GeometryWorld::mPaletteStorage );
         info.mDeformationBuffer = import( "GeometryDeformationCache", &GeometryWorld::mDeformationStorage );
+        info.mSimulationBuffer = import( "GeometrySimulation", &GeometryWorld::mSimulationStorage );
         info.mWindBuffer = import( "GeometryWind", &GeometryWorld::mWindStorage );
         info.mWindListBuffer = import( "GeometryWindInstances", &GeometryWorld::mWindListStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
@@ -772,8 +773,9 @@ namespace mikoto::renderer {
         // write one resource ( UseGeometryScene would declare reads of the wind and cache ).
         auto task{ FGTask::Compute( "GeometryDeform" ) };
 
-        for ( const auto buffer: { info.mSceneBuffer, info.mAttributeBuffer, info.mMeshBuffer, info.mInstanceBuffer,
-                  info.mTransformBuffer, info.mMaterialBuffer, info.mMaterialDeformBuffer, info.mPaletteBuffer, info.mWindListBuffer } ) {
+        for ( const auto buffer: { info.mSceneBuffer, info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mInstanceBuffer,
+                  info.mTransformBuffer, info.mMaterialBuffer, info.mMaterialDeformBuffer, info.mPaletteBuffer, info.mSimulationBuffer,
+                  info.mWindListBuffer } ) {
             task.Reads( FGPipelineStage::eComputeShader, buffer );
         }
 

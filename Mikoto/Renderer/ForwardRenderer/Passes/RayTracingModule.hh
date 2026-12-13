@@ -65,6 +65,7 @@ namespace mikoto::renderer {
     class TerrainGenerationModule;
     class WaterSimulationModule;
     class GrassModule;
+    class HairModule;
     class WorldRenderState;
 
     /** Current world tracing geometry. Previous rendered poses and camera-dependent
@@ -222,6 +223,8 @@ namespace mikoto::renderer {
         auto SetWater( const WaterSimulationModule *water ) -> void;
         // Near grass blades are traced from the blades this module generates each frame.
         auto SetGrass( const GrassModule *grass ) -> void;
+        // Strand hair is traced from the world's simulated strands ( HairWorld ).
+        auto SetHair( const HairModule *hair ) -> void;
         auto SetAmbientOcclusionDebug( bool enabled ) -> void;
         auto SetBackground( SceneBackgroundType type, core::f32 blur ) -> void;
         auto SetEnvironmentFaces( const eastl::array<rhi::TextureHandle, 6> &textures ) -> void;
@@ -416,6 +419,7 @@ namespace mikoto::renderer {
             core::u64 mGrassDescriptions{};
             core::u64 mGrassBlades{};
             core::u64 mGrassArguments{};
+            core::u64 mHairPositions{};
         };
 
         /** Writes the surfaces whose source changed ( water: every frame ) into the deformed buffer.
@@ -425,6 +429,10 @@ namespace mikoto::renderer {
         /** The material a terrain's grass is traced with: double-sided, the grass roughness; the
          * blades' colours arrive as the surface colour ( RayTracingGrassSurface_Comp ). */
         MKT_NODISCARD auto GetTracedGrassMaterial( core::u32 entity, const scene::LandscapeComponent &landscape ) -> material::SurfaceMaterial &;
+
+        /** The material a groom is traced with: the Chiang hair BSDF in path tracing ( its optics
+         * set on the packed record ), a rough double-sided surface of the hair's colour otherwise. */
+        MKT_NODISCARD auto GetTracedHairMaterial( core::u32 entity, const scene::GroomComponent &groom ) -> material::SurfaceMaterial &;
 
         /** The material water is traced with: its own material as a dielectric whose interior
          * scatters like the water's appearance ( WaterAppearanceSettings::mScattering ). */
@@ -501,6 +509,10 @@ namespace mikoto::renderer {
         FGBufferHandle mGrassArguments{};
         bool mHasGrass{};
         const GrassModule *mGrass{};
+        FGPipelineHandle mHairSurfacePipeline{};
+        FGBufferHandle mHairPositions{};
+        bool mHasHair{};
+        const HairModule *mHair{};
 
         struct TracedWaterMaterial {
             core::u64 mInputs{};// source material and water component revisions
@@ -509,6 +521,7 @@ namespace mikoto::renderer {
 
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedWaterMaterials{};
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedGrassMaterials{};// keyed by terrain entity
+        eastl::hash_map<core::u32, TracedWaterMaterial> mTracedHairMaterials{}; // keyed by groom entity
         const GeometryModule *mGeometry{};
         const TerrainGenerationModule *mTerrain{};
         material::SurfaceMaterialHandle mTerrainMaterial{};

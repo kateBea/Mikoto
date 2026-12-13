@@ -94,7 +94,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
     // Classify whether this pixel has a valid single-surface denoising contract. Refraction,
     // subsurface paths, lens blur and primary media require different guide information.
     bool areSurfaceGuidesSupported = nrd.mEnabled != 0 && hasPrimarySurface && s.mModel != MATERIAL_DIELECTRIC && s.mModel != MATERIAL_SUBSURFACE &&
-                     s.mModel != MATERIAL_UNLIT && !s.mIsEmissionOnly && s.mTransmission == 0 &&
+                     s.mModel != MATERIAL_UNLIT && s.mModel != MATERIAL_HAIR && !s.mIsEmissionOnly && s.mTransmission == 0 &&
                      ( !isFullPathTracingEnabled || ( !doesPrimaryRayCrossMedium && GetViewEffects().mLensRight.w == 0 ) );
     // Unsupported pixels keep their depth out of NRD's denoising range.
     if ( hasPrimarySurface ) {

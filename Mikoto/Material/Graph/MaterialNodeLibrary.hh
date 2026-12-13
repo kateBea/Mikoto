@@ -129,6 +129,23 @@ namespace mikoto::material::graph {
     inline constexpr eastl::string_view kStaticSwitchNode{ "Parameter.StaticSwitch" };
     inline constexpr eastl::string_view kRerouteNode{ "Utility.Reroute" };
 
+    // Texture.Sample2D ( NodeSettings::mOption ): read the texture as linear data, without sRGB decode.
+    inline constexpr core::u32 kSampleLinearBit{ 1u << 0 };
+
+    // MaterialX noise nodes ( Procedural.PerlinNoise, FractalNoise, CellNoise, WorleyNoise ):
+    // NodeSettings::mOption holds these fields.
+    inline constexpr core::u32 kNoisePlanarBit{ 1u << 0 };    // read Position.xy, as MaterialX's 2D ( texcoord ) nodes
+    inline constexpr core::u32 kNoiseSolidCellsBit{ 1u << 1 };// Worley: each cell's random value instead of distances
+    inline constexpr core::u32 kNoiseOctavesShift{ 8 };       // Fractal: octaves, 0 reads as the default
+    inline constexpr core::u32 kNoiseOctavesMask{ 0xFF };
+    inline constexpr core::u32 kNoiseDefaultOctaves{ 3 };     // MaterialX's fractal3d default
+    inline constexpr core::u32 kNoiseMaxOctaves{ 16 };
+
+    MKT_NODISCARD constexpr auto GetNoiseOctaves( core::u32 option ) -> core::u32 {
+        const auto octaves{ ( option >> kNoiseOctavesShift ) & kNoiseOctavesMask };
+        return octaves == 0 ? kNoiseDefaultOctaves : ( octaves < kNoiseMaxOctaves ? octaves : kNoiseMaxOctaves );
+    }
+
     /** Every node type, defined in data: the editor's Add menu and search, validation and
      * the compiler all read it.
      */

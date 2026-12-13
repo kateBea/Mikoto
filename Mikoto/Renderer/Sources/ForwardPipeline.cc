@@ -140,6 +140,13 @@ namespace mikoto::renderer {
         context.mState.mGrassModule.RegisterGrassPreparation( context.mGraph );
     }
 
+    // The world's strand hair, for the raster strands, the traced hair surfaces and hair
+    // shadows on other surfaces. Only imports: it precedes the camera, which hands the
+    // grooms to every surface pass.
+    static auto RegisterHairPreparation( PipelineContext &context ) -> void {
+        context.mState.mHairModule.RegisterHairPreparation( context.mGraph );
+    }
+
     static auto RegisterShadows( PipelineContext &context ) -> void {
         context.mState.mShadowMapping.RegisterUploadPass( context.mGraph );
         context.mState.mShadowMapping.RegisterShadowMaps( context.mGraph );
@@ -294,6 +301,7 @@ namespace mikoto::renderer {
     static auto RegisterTerrainColor( PipelineContext &context ) -> void {
         context.mState.mTerrainGenerationModule.RegisterTerrainRendering( context.mGraph );
         context.mState.mGrassModule.RegisterGrass( context.mGraph );
+        context.mState.mHairModule.RegisterHair( context.mGraph );
     }
 
     static auto RegisterWireframe( PipelineContext &context ) -> void {
@@ -491,6 +499,7 @@ namespace mikoto::renderer {
         RegisterTerrainGeneration,
         RegisterCloudModel,
         RegisterGraphTests,
+        RegisterHairPreparation,
         RegisterCamera,
         RegisterSceneGeometry,
         RegisterDepthPrepass,
@@ -552,6 +561,7 @@ namespace mikoto::renderer {
         RegisterVolumeUpload,
         RegisterProceduralNoise,
         RegisterWind,
+        RegisterHairPreparation,
         RegisterCamera,
         RegisterSceneGeometry,
         RegisterDepthPrepass,

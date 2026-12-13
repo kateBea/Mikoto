@@ -67,6 +67,7 @@ namespace mikoto::renderer {
         u64 mCurves{};
         u64 mCollisionFrame{};
         u64 mCollisionDepth{};
+        float4 mOriginShift{};// xyz: how far the world's origin moved since the last frame.
         u32 mCapacity{};
         u32 mCollision{};// The collision depth is current.
         u32 mEmitterCount{};
@@ -279,6 +280,10 @@ namespace mikoto::renderer {
             return;
         }
 
+        const auto &origin{ mWorld->GetOrigin() };
+        mOriginShift = float3{ origin - mOrigin };
+        mOrigin = origin;
+
         mEmitters.resize( mSlots.size() );
 
         for ( const auto [entity, simulator, tag]: mWorld->GetRegistry().view<scene::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
@@ -447,7 +452,9 @@ namespace mikoto::renderer {
             .ReadsWrites( info.Get( eLiveCounts ) )
             .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<ParticleGpuWorldInfo>() };
-                const bool collision{ mCollisionUsed && mCollisionView && mCollisionFrame + kCollisionStaleFrames >= mPreparedFrame };
+                // The depth copy is last frame's: after an origin shift it is in the old space.
+                const bool shifted{ mOriginShift != float3{ 0.0f } };
+                const bool collision{ mCollisionUsed && mCollisionView && mCollisionFrame + kCollisionStaleFrames >= mPreparedFrame && !shifted };
 
                 context.Bind( data.mSimulatePipeline );
                 context.SetParameters( SimulateParameters{
@@ -461,6 +468,7 @@ namespace mikoto::renderer {
                     .mCurves = context.GetAddress( data.Get( eCurves ) ),
                     .mCollisionFrame = context.GetAddress( data.Get( eCollisionFrame ) ),
                     .mCollisionDepth = context.GetAddress( data.Get( eCollisionDepth ) ),
+                    .mOriginShift = float4{ mOriginShift, 0.0f },
                     .mCapacity = kGpuParticlePoolCapacity,
                     .mCollision = collision ? 1u : 0u,
                     .mEmitterCount = as<u32>( mEmitters.size() ),

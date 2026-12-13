@@ -38,6 +38,11 @@ struct CameraInfo {
     uint mAtmosphereTransmittance;
     uint mAtmosphereSampler;
     uint64_t mClouds;
+
+    // The world's grooms, for hair shadows on other surfaces ( Hair_Types.slang ).
+    uint64_t mHairGrooms;
+    uint64_t mHairDensity;
+    uint mHairGroomCount;
 };
 
 // Depth prepass and shaded passes must agree down to the last depth bit.

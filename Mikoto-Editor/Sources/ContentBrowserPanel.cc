@@ -53,6 +53,8 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/MaterialFunctionFile.hh>
+#include <Application/MaterialXExport.hh>
+#include <Application/AlembicImport.hh>
 #include <Application/MaterialXImport.hh>
 #include <Application/ParameterCollectionFile.hh>
 #include <Application/EditorState.hh>
@@ -104,6 +106,66 @@ namespace mikoto::editor {
             }
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_ERROR( "Cannot import MaterialX document '{}': {}", path.GetC_Str(), error.what() );
+        }
+    }
+
+    static auto HasExtension( const filesystem::Path &path, eastl::string_view expected ) -> bool {
+        auto extension{ path.GetNormalizedExtension() };
+        eastl::transform( extension.begin(), extension.end(), extension.begin(), []( char character ) {
+            return static_cast<char>( character >= 'A' && character <= 'Z' ? character - 'A' + 'a' : character );
+        } );
+
+        return extension == expected;
+    }
+
+    // Alembic archives import on double-click as cooked grooms ( phase 35a ); grooms drag onto a
+    // GroomComponent's file.
+    static auto IsAlembicArchive( const filesystem::Path &path ) -> bool {
+        return HasExtension( path, "abc" );
+    }
+
+    static auto IsGroomFile( const filesystem::Path &path ) -> bool {
+        return HasExtension( path, "mkgroom" );
+    }
+
+    static auto ImportAlembicArchive( const filesystem::Path &path ) -> void {
+        try {
+            const auto result{ ImportAlembicGroom( path ) };
+            MKT_CORE_LOGGER_INFO( "Alembic: imported {} strands into '{}'.", result.mStrands, result.mGroom.GetC_Str() );
+
+            for ( const auto &message: result.mMessages ) {
+                MKT_CORE_LOGGER_INFO( "Alembic: {}", message.c_str() );
+            }
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot import Alembic archive '{}': {}", path.GetC_Str(), error.what() );
+        }
+    }
+
+    static auto IsMaterialFile( const filesystem::Path &path ) -> bool {
+        return path.GetNormalizedExtension() == "mktmtl";
+    }
+
+    // Writes "<material>.mtlx" beside a surface material and logs what MaterialX cannot express.
+    static auto ExportMaterialXDocument( const filesystem::Path &path ) -> void {
+        try {
+            const auto result{ ExportMaterialX( path ) };
+            MKT_CORE_LOGGER_INFO( "MaterialX: exported '{}'.", result.mFile.GetC_Str() );
+
+            for ( const auto &message: result.mMessages ) {
+                MKT_CORE_LOGGER_INFO( "MaterialX: {}", message.c_str() );
+            }
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot export '{}' to MaterialX: {}", path.GetC_Str(), error.what() );
+        }
+    }
+
+    // Round-trips every .mtlx in the folder and writes the report there.
+    static auto ValidateMaterialXDocuments( const filesystem::Path &folder ) -> void {
+        try {
+            const auto report{ ValidateMaterialXFolder( folder ) };
+            MKT_CORE_LOGGER_INFO( "MaterialX: validation report written to '{}'.", report.GetC_Str() );
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot validate the MaterialX documents in '{}': {}", folder.GetC_Str(), error.what() );
         }
     }
 
@@ -265,6 +327,56 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         mDirectoryListings.clear();
         mDirectoryRefreshElapsed = 0.0f;
+    }
+
+    auto ContentBrowserPanel::GetImportedMaterials( const filesystem::Path& document ) -> eastl::vector<filesystem::Path> {
+        const auto source{ document.GetPathTyped<std::filesystem::path>() };
+        const auto prefix{ source.stem().string() + "_" };
+        eastl::vector<filesystem::Path> materials{};
+
+        for ( const auto& entry: GetDirectoryListing( filesystem::Path{ source.parent_path() } ).mEntries ) {
+            const auto name{ entry.mPath.GetPathTyped<std::filesystem::path>().filename().string() };
+
+            if ( !entry.mIsDirectory && IsMaterialFile( entry.mPath ) && name.starts_with( prefix ) ) {
+                materials.push_back( entry.mPath );
+            }
+        }
+
+        return materials;
+    }
+
+    auto ContentBrowserPanel::ReimportChangedMaterialX() -> void {
+        eastl::vector<filesystem::Path> changed{};
+
+        for ( const auto& entry: GetDirectoryListing( mCurrentDirectory ).mEntries ) {
+            if ( entry.mIsDirectory || !IsMaterialXDocument( entry.mPath ) ) {
+                continue;
+            }
+
+            // Only documents imported before, and edited since their newest material was written.
+            std::error_code error{};
+            const auto written{ std::filesystem::last_write_time( entry.mPath.GetPathTyped<std::filesystem::path>(), error ) };
+            const auto materials{ GetImportedMaterials( entry.mPath ) };
+            bool stale{ !error && !materials.empty() };
+
+            for ( const auto& material: materials ) {
+                const auto imported{ std::filesystem::last_write_time( material.GetPathTyped<std::filesystem::path>(), error ) };
+                stale &= !error && imported < written;
+            }
+
+            if ( stale ) {
+                changed.push_back( entry.mPath );
+            }
+        }
+
+        for ( const auto& document: changed ) {
+            MKT_CORE_LOGGER_INFO( "MaterialX: '{}' changed; importing it again.", document.GetC_Str() );
+            ImportMaterialXDocument( document );
+        }
+
+        if ( !changed.empty() ) {
+            mDirectoryListings.clear();
+        }
     }
 
     auto ContentBrowserPanel::NavigateTo( const filesystem::Path& path, bool recordHistory ) -> void {
@@ -807,6 +919,8 @@ namespace mikoto::editor {
             if ( !mCurrentDirectory.IsDirectory() ) {
                 NavigateTo( mProjectBasePath );
             }
+
+            ReimportChangedMaterialX();
         }
 
         DrawHeader();
@@ -961,6 +1075,22 @@ namespace mikoto::editor {
         renderer::rhi::TextureHandle thumbnail{};
         bool animationSource{};
 
+        // A MaterialX document shows its first imported material.
+        if ( IsMaterialXDocument( entry.mPath ) ) {
+            if ( const auto imported{ GetImportedMaterials( entry.mPath ) }; !imported.empty() ) {
+                if ( mThumbnailCache->Contains( imported.front() ) ) {
+                    thumbnail = mThumbnailCache->GetThumbnail( imported.front() ).mThumbnail;
+                }
+                else {
+                    mThumbnailCache->CreateThumbnailAsync( imported.front() );
+                }
+
+                if ( thumbnail ) {
+                    iconTexture = thumbnail;
+                }
+            }
+        }
+
         // Use the file icon until a generated preview is available.
         if ( image || model || audio || material || entry.mType == filesystem::FileType::eMp4 ||
              entry.mType == filesystem::FileType::eMikoto_Particle || entry.mType == filesystem::FileType::eMikoto_Animation ) {
@@ -1078,6 +1208,9 @@ namespace mikoto::editor {
             else if ( IsMaterialXDocument( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 ImportMaterialXDocument( entry.mPath );
             }
+            else if ( IsAlembicArchive( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                ImportAlembicArchive( entry.mPath );
+            }
             else if ( entry.mType == filesystem::FileType::eMikoto_MaterialFunction && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mMaterialFunction.Request( entry.mPath );
             }
@@ -1122,9 +1255,10 @@ namespace mikoto::editor {
         const bool scene{ entry.mType == filesystem::FileType::eMikoto_Scene };
         const bool project{ entry.mType == filesystem::FileType::eMikoto_Project };
         const bool video{ entry.mType == filesystem::FileType::eMp4 };
+        const bool groom{ IsGroomFile( entry.mPath ) };
         const bool animation{ animationSource || entry.mType == filesystem::FileType::eMikoto_Animation };
 
-        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
@@ -1136,7 +1270,8 @@ namespace mikoto::editor {
                 material ? "CONTENT_BROWSER_TEXT_MATERIAL" :
                 prefab ? "CONTENT_BROWSER_TEXT_PREFAB" :
                 scene ? "CONTENT_BROWSER_TEXT_SCENE" :
-                video ? "CONTENT_BROWSER_VIDEO" : "CONTENT_BROWSER_TEXT_PROJECT"
+                video ? "CONTENT_BROWSER_VIDEO" :
+                groom ? "CONTENT_BROWSER_GROOM" : "CONTENT_BROWSER_TEXT_PROJECT"
             };
             ImGui::SetDragDropPayload( payloadType, path.data(), path.size() + 1 );
 
@@ -1388,8 +1523,18 @@ namespace mikoto::editor {
                 filesystem::OpenInExplorer( mCurrentDirectory );
             }
 
+            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_validate_materialx", "Validate MaterialX documents" ).c_str() ) ) {
+                ValidateMaterialXDocuments( mCurrentDirectory );
+            }
+
             if ( !mSelectedItem.IsEmpty() ) {
                 ImGui::Separator();
+
+                if ( mSelectedItem.IsFile() && IsMaterialFile( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_export_materialx", "Export to MaterialX" ).c_str() ) ) {
+                        ExportMaterialXDocument( mSelectedItem );
+                    }
+                }
 
                 // Explicit import is available before background thumbnails have
                 // identified animation-only files, and also supports clips in models.

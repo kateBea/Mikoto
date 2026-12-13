@@ -23,6 +23,10 @@ namespace mikoto::math {
         : mId{ math::random::GetRandomUInt32() } {
     }
 
+    random::Guid::Guid( const core::u32 id )
+        : mId{ id } {
+    }
+
     random::Guid::operator core::u32() const {
         return mId;
     }

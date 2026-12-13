@@ -27,6 +27,19 @@
 
 namespace mikoto::scene {
 
+    /** World partition ( phase 30c ): splits the world into cells when it starts playing,
+     * then loads the cells near the streaming sources and unloads the far ones every update.
+     * It runs first, so scripts, animation and physics see this frame's cells. The editor's
+     * scene is never split: Play runs on a copy, and Simulate does not stream.
+     */
+    class WorldPartitionSystem final : public WorldSystem {
+    public:
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Update( WorldFrame &frame ) -> void override;
+        auto OnClear( World &world ) -> void override;
+        auto OnStateChanged( World &world, WorldState previous, WorldState next ) -> void override;
+    };
+
     /** The animation phase: keyframed properties first, then the world's skeletal animators.
      * It runs after scripts and before world matrices and physics, so ragdolls are driven
      * from this frame's pose. Keyframe previews in Idle use the same evaluator as Play;

@@ -169,6 +169,7 @@ namespace mikoto::renderer {
 
         // TODO: Remove this and rearchitect video rendering in world
         core::u64 mVideoRevision{};
+        core::u64 mOriginRevision{};// The world origin this view's histories were built in.
 
         // Material scan for the subsurface requirement.
         core::u64 mRequirementFrame{};

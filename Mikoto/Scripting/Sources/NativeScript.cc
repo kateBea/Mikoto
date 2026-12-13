@@ -43,7 +43,8 @@ namespace mikoto::scripting {
         }
 
         const auto& transform{ entity->GetComponent<scene::TransformComponent>() };
-        const auto& vector{ field == native::TransformField::ePosition ? transform.GetTranslation() :
+        // The native ABI carries floats: positions narrow from the transform's double.
+        const core::float3 vector{ field == native::TransformField::ePosition ? core::float3{ transform.GetTranslation() } :
             field == native::TransformField::eRotation ? transform.GetRotation() : transform.GetScale() };
         *value = { vector.x, vector.y, vector.z };
     }

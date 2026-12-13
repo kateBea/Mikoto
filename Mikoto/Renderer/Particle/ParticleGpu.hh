@@ -248,6 +248,11 @@ namespace mikoto::renderer {
         core::u32 mLiveBound{};
         bool mCollisionUsed{};
 
+        // Live particles are positioned relative to the world's origin: when it moves, the
+        // simulate pass moves them back by the shift before stepping ( phase 30b ).
+        core::double3 mOrigin{};
+        core::float3 mOriginShift{};
+
         // The pool's dead list is filled by the first frame pass after creation or a reset.
         bool mInitialized{};
 

@@ -167,6 +167,7 @@ namespace mikoto::renderer {
         eTerrain,
         eWater,
         eGrass,// mColumns vertices per blade strip, mRows blade slots
+        eHair, // DOTS ( RTXCR ): two crossed strips per traced strand, mColumns = 2 ( P - 1 ) + 1 vertices each, mRows strips
     };
 
     // InstanceRecord::mSurface of a surface instance: its kind in the high byte, and the index of

@@ -95,6 +95,7 @@ namespace mikoto::editor {
             ComponentMenuItem<scene::WaterSimulationComponent>( *entity, filter, "Water simulation", "water_simulation" );
             ComponentMenuItem<scene::TextureRenderComponent>( *entity, filter, "Texture Render", "component_menu_texture_render" );
             ComponentMenuItem<scene::ParticleSimulatorComponent>( *entity, filter, "Particle effect", "particle_effect_asset" );
+            ComponentMenuItem<scene::GroomComponent>( *entity, filter, "Hair and fur", "component_menu_groom" );
 
             if ( !filter.IsActive() ) {
                 ImGui::EndMenu();

@@ -18,6 +18,7 @@
 // The scene components, one header per domain; include the one you need.
 #include <Scene/Components/CoreComponents.hh>
 #include <Scene/Components/RenderingComponents.hh>
+#include <Scene/Components/GroomComponent.hh>
 #include <Scene/Components/AudioComponents.hh>
 #include <Scene/Components/PhysicsComponents.hh>
 #include <Scene/Components/EnvironmentComponents.hh>

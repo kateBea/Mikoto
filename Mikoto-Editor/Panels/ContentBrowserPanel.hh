@@ -131,6 +131,12 @@ namespace mikoto::editor {
         auto DrawFolderEntry( const filesystem::Path& path, core::f32 size ) -> void;
         auto GetDirectoryListing( const filesystem::Path& path ) -> const DirectoryListing&;
 
+        /** The materials imported from a MaterialX document: "<document>_*.mktmtl" beside it. */
+        MKT_NODISCARD auto GetImportedMaterials( const filesystem::Path& document ) -> eastl::vector<filesystem::Path>;
+
+        /** Imports again every MaterialX document of the current folder that changed after its materials. */
+        auto ReimportChangedMaterialX() -> void;
+
         auto DrawCurrentDirItems() -> void;
         auto DrawBlankSpaceRightClickMenu() -> void;
 

@@ -31,6 +31,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Material/Graph/MaterialCodegen.hh>
+#include <Material/Graph/MaterialCompiler.hh>
 #include <Material/Graph/MaterialParameterCollection.hh>
 
 #include <Application/MaterialGraphEditor.hh>
@@ -347,8 +348,15 @@ namespace mikoto::editor {
         }
     }
 
+    // The Add button under each side of an interface, as the inspector's Add component button:
+    // full width, a little taller than a frame, opening a menu of pin types.
+    static constexpr core::f32 kAddButtonExtraHeight{ 8.0f };
+    static constexpr core::f32 kAddPopupBorder{ 1.0f };
+    static constexpr ImVec2 kAddPopupSpacing{ 11.0f, 11.0f };
+    static constexpr ImVec2 kAddPopupPadding{ 12.0f, 12.0f };
+
     // One side of an interface; returns true when a pin changed.
-    static auto EditPins( core::cstr label, eastl::vector<InterfacePin> &pins, bool defaults ) -> bool {
+    static auto EditPins( core::cstr label, core::cstr addLabel, eastl::vector<InterfacePin> &pins, bool defaults ) -> bool {
         constexpr core::f32 kTypeWidth{ 90.0f };
         bool changed{};
         eastl::optional<core::usize> removed{};
@@ -423,7 +431,29 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        if ( ImGui::SmallButton( "Add" ) ) {
+        eastl::optional<ValueType> added{};
+
+        {
+            imgui::ImGuiScopedStyleVar popupBorder{ ImGuiStyleVar_PopupBorderSize, kAddPopupBorder };
+            imgui::ImGuiScopedStyleVar itemSpacing{ ImGuiStyleVar_ItemSpacing, kAddPopupSpacing };
+            imgui::ImGuiScopedStyleVar windowPadding{ ImGuiStyleVar_WindowPadding, kAddPopupPadding };
+
+            if ( ImGui::Button( addLabel, ImVec2{ ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() + kAddButtonExtraHeight } ) ) {
+                ImGui::OpenPopup( "AddPinPopup" );
+            }
+
+            if ( ImGui::BeginPopup( "AddPinPopup" ) ) {
+                for ( const auto type: kInterfaceTypes ) {
+                    if ( ImGui::MenuItem( GetTypeName( type ).data() ) ) {
+                        added = type;
+                    }
+                }
+
+                ImGui::EndPopup();
+            }
+        }
+
+        if ( added ) {
             // Unique default names keep links unambiguous.
             eastl::string name{};
 
@@ -436,7 +466,7 @@ namespace mikoto::editor {
                 }
             }
 
-            pins.push_back( { .mName = eastl::move( name ), .mType = ValueType::eFloat, .mDefault = DefaultValue( ValueType::eFloat ) } );
+            pins.push_back( { .mName = eastl::move( name ), .mType = *added, .mDefault = DefaultValue( *added ) } );
             changed = true;
         }
 
@@ -470,8 +500,8 @@ namespace mikoto::editor {
         ImGui::SetItemTooltip( "Calls use the caller's domain; this only picks which nodes the editor accepts." );
 
         auto pins{ document.GetInterface() };
-        bool pinsChanged{ EditPins( "Inputs", pins.mInputs, true ) };
-        pinsChanged |= EditPins( "Outputs", pins.mOutputs, false );
+        bool pinsChanged{ EditPins( "Inputs", "Add input", pins.mInputs, true ) };
+        pinsChanged |= EditPins( "Outputs", "Add output", pins.mOutputs, false );
 
         if ( pinsChanged ) {
             document.SetInterface( eastl::move( pins ) );
@@ -696,21 +726,40 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto MaterialGraphEditor::DrawCode( const MaterialGraphState &graph ) -> void {
+    auto MaterialGraphEditor::DrawCode( const MaterialGraphState &graph, eastl::string_view functionName ) -> void {
         const auto *languageName{ kShadingLanguageNames[static_cast<core::usize>( mShadingLanguage )] };
         const bool supported{ mShadingLanguage == ShadingLanguage::eSlang };
-        const auto &program{ graph.GetProgram() };
-        const bool ready{ supported && !program.mInstructions.empty() };
+        const auto &document{ graph.GetDocument() };
+        const bool function{ document.IsFunction() };
+        const bool stale{ function ? mFunctionCodeStale : graph.GetRevision() != mCodeRevision };
 
-        if ( ready && ( graph.GetRevision() != mCodeRevision || mCodeLanguage != mShadingLanguage ) ) {
+        if ( supported && ( stale || mCodeLanguage != mShadingLanguage ) ) {
+            eastl::string text{};
+
+            if ( function ) {
+                // A function has no program of its own ( materials inline it ): its body is
+                // compiled on its own here, with its inputs as parameters.
+                const auto compiled{ CompileFunction( document, { .mFunctions = MaterialGraphState::ResolveFunction } ) };
+                mCodeReady = compiled.Succeeded() && !compiled.mIR.mOutputs.empty();
+                text = mCodeReady ? GenerateFunctionSlang( functionName, document.GetInterface(), compiled.mIR ) : eastl::string{};
+                mFunctionCodeStale = false;
+            }
+            else {
+                const auto &program{ graph.GetProgram() };
+                mCodeReady = !program.mInstructions.empty();
+                text = mCodeReady ? GenerateMaterialSlang( program ) : eastl::string{};
+                mCodeRevision = graph.GetRevision();
+            }
+
             // Slang shares HLSL's syntax closely enough for its highlighting.
             mCodeView.SetLanguage( imgui::TextLanguage::eHlsl );
             mCodeView.SetReadOnly( true );
             mCodeView.SetShowWhitespaces( false );
-            mCodeView.SetText( GenerateMaterialSlang( program ) );
-            mCodeRevision = graph.GetRevision();
+            mCodeView.SetText( text );
             mCodeLanguage = mShadingLanguage;
         }
+
+        const bool ready{ supported && mCodeReady };
 
         ImGui::TextDisabled( "Generated %s (read only)", languageName );
         ImGui::SameLine();
@@ -728,7 +777,8 @@ namespace mikoto::editor {
         }
 
         if ( !ready ) {
-            ImGui::TextWrapped( "Generated code appears once the graph compiles." );
+            ImGui::TextWrapped( function ? "Generated code appears once the function compiles and its Group Output has a linked pin."
+                                         : "Generated code appears once the graph compiles." );
             return;
         }
 
@@ -948,6 +998,42 @@ namespace mikoto::editor {
         }
         else if ( type == "Procedural.ColorRamp" ) {
             changed |= EditColorRamp( settings.mRamp );
+        }
+        else if ( type == "Texture.Sample2D" ) {
+            // Data textures ( roughness, masks, linear colour ) skip the sRGB decode.
+            bool linear{ ( settings.mOption & kSampleLinearBit ) != 0 };
+
+            if ( imgui::CheckBox( "Linear data", linear ) ) {
+                settings.mOption = linear ? settings.mOption | kSampleLinearBit : settings.mOption & ~kSampleLinearBit;
+                changed = true;
+            }
+        }
+        else if ( type == "Procedural.PerlinNoise" || type == "Procedural.FractalNoise" || type == "Procedural.CellNoise" || type == "Procedural.WorleyNoise" ) {
+            // MaterialX's 2D nodes read texture coordinates: Position.xy here.
+            bool planar{ ( settings.mOption & kNoisePlanarBit ) != 0 };
+
+            if ( imgui::CheckBox( "2D ( Position.xy )", planar ) ) {
+                settings.mOption = planar ? settings.mOption | kNoisePlanarBit : settings.mOption & ~kNoisePlanarBit;
+                changed = true;
+            }
+
+            if ( type == "Procedural.FractalNoise" ) {
+                int octaves{ core::as<int>( GetNoiseOctaves( settings.mOption ) ) };
+
+                if ( ImGui::SliderInt( "Octaves", &octaves, 1, core::as<int>( kNoiseMaxOctaves ) ) ) {
+                    settings.mOption = ( settings.mOption & ~( kNoiseOctavesMask << kNoiseOctavesShift ) ) | ( core::as<core::u32>( octaves ) << kNoiseOctavesShift );
+                    changed = true;
+                }
+            }
+
+            if ( type == "Procedural.WorleyNoise" ) {
+                bool solid{ ( settings.mOption & kNoiseSolidCellsBit ) != 0 };
+
+                if ( imgui::CheckBox( "Solid cells", solid ) ) {
+                    settings.mOption = solid ? settings.mOption | kNoiseSolidCellsBit : settings.mOption & ~kNoiseSolidCellsBit;
+                    changed = true;
+                }
+            }
         }
         else if ( type == kStaticSwitchNode ) {
             changed |= EditString( "Name", settings.mName );

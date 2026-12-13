@@ -25,6 +25,7 @@
 #include <Renderer/Gui/CanvasInput.hh>
 
 #include <Scene/SceneManager.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
 
@@ -47,6 +48,8 @@ namespace mikoto::runtime {
             MKT_THROW_RUNTIME_ERROR( "The project has no startup scene. Save a scene in the editor first." );
         }
 
+        // Streamed hierarchies come from cooked cell files when the scene has a current cook.
+        scene::World::SetCookedCellsEnabled( true );
         mScene = scene::SceneManager::Get()->Load( mProject->GetScenePath() );
 
         if ( !mScene ) {
@@ -141,6 +144,10 @@ namespace mikoto::runtime {
 
             mCanvasKeysDown[i] = keyDown;
         }
+
+        // Camera-relative rendering ( phase 30b ): keep the origin near last frame's camera; the
+        // update republishes every transform relative to it before the camera is read again.
+        ( void )mScene->FollowOrigin( mScene->GetOrigin() + core::double3{ mCamera.GetPosition() } );
 
         mScene->Update( timeStep );
         UpdateCamera();

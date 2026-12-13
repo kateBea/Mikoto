@@ -1,0 +1,95 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_EDITOR_PARTICLE_GRAPH_EDITOR_HH
+#define MIKOTO_EDITOR_PARTICLE_GRAPH_EDITOR_HH
+
+#include <EASTL/optional.h>
+#include <EASTL/vector.h>
+
+#include <ImGui/GraphEditor.hh>
+
+#include <Renderer/Particle/ParticleEmitter.hh>
+
+#include <Application/ParticleProperties.hh>
+
+namespace mikoto::editor {
+
+    /** The emitter as a node graph: the emitter, one head per stage with its modules chained
+     * below it in execution order, and the sprite renderer. The graph is a view of the stacks,
+     * so modules added anywhere ( the graph, the stack list, the inspector ) appear in it.
+     *
+     * - Add: drag a pin into empty space ( modules that fit there ), or right-click ( every module ).
+     * - Move: connect a module's input to another node's output; the module runs after that node.
+     * - Remove: select modules and press Delete. The fixed nodes and the links stay.
+     */
+    class ParticleGraphEditor final {
+    public:
+        /** A new emitter: lay it out again and frame it. */
+        auto Reset() -> void;
+
+        /** Add module, auto layout, frame all. @return True when the description changed. */
+        auto DrawToolbar( renderer::ParticleEmitterDescription &description ) -> bool;
+
+        /** Draws and edits the canvas.
+         * @param revision Changes whenever the description is replaced ( the emitter's address ):
+         * node positions are then taken from the description again.
+         * @return True when the description changed.
+         */
+        auto Render( renderer::ParticleEmitterDescription &description, const void *revision ) -> bool;
+
+        /** The node the user selected since the last call, once. */
+        MKT_NODISCARD auto TakeSelection() -> eastl::optional<ParticleItem>;
+
+    private:
+        // A node of the chain, in execution order.
+        struct Node {
+            ParticleItem mItem{};
+            core::u64 mKey{};
+        };
+
+        // Where a new or moved module goes: the stage, and its index in the stack.
+        struct Slot {
+            renderer::ParticleStage mStage{};
+            core::u32 mIndex{};
+        };
+
+        auto Collect( const renderer::ParticleEmitterDescription &description ) -> void;
+        auto DrawNode( renderer::ParticleEmitterDescription &description, const Node &node, core::usize order ) -> bool;
+        auto EditLinks( renderer::ParticleEmitterDescription &description ) -> bool;
+        auto DrawModuleSearch( renderer::ParticleEmitterDescription &description ) -> bool;
+        auto CommitPositions( renderer::ParticleEmitterDescription &description ) -> bool;
+
+        MKT_NODISCARD auto FindNode( core::u64 key ) const -> const Node *;
+        MKT_NODISCARD auto SlotAfter( const ParticleItem &item, const renderer::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
+        MKT_NODISCARD auto SlotBefore( const ParticleItem &item, const renderer::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
+
+        imgui::NodeEditorContext mContext{};
+        imgui::GraphNodeSearch mSearch{};
+
+        eastl::vector<Node> mNodes{};
+        const void *mRevision{};
+        eastl::optional<core::u64> mReselect{};// The node to select once it is laid out again.
+        core::u64 mSelected{ kNoSelection };
+        eastl::optional<ParticleItem> mSelection{};
+        core::i32 mFitFrame{};
+        bool mSearchPlaced{};// Whether a module from the search goes where the search was opened.
+        bool mFit{ true };
+
+        static constexpr core::u64 kNoSelection{ ~core::u64{} };
+    };
+
+}// namespace mikoto::editor
+
+#endif// MIKOTO_EDITOR_PARTICLE_GRAPH_EDITOR_HH

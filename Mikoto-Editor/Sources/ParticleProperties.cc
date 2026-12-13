@@ -329,7 +329,7 @@ namespace mikoto::editor {
     }
 
     // One stack: module headers with enable, reorder and remove, their parameters, and an add menu.
-    static auto DrawParticleStack( renderer::ParticleStage stage, eastl::vector<renderer::ParticleModule> &stack ) -> bool {
+    static auto DrawParticleStack( renderer::ParticleStage stage, eastl::vector<renderer::ParticleModule> &stack, const ParticleItem *focus ) -> bool {
         enum class Action {
             eNone,
             eMoveUp,
@@ -355,7 +355,17 @@ namespace mikoto::editor {
             const auto buttons{ 3.0f * ( ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x ) };
             const auto headerStart{ ImGui::GetCursorPosX() };
             const auto rowEnd{ headerStart + ImGui::GetContentRegionAvail().x };
+            const bool focused{ focus && focus->mKind == ParticleItem::Kind::eModule && focus->mModule == index };
+
+            if ( focused ) {
+                ImGui::SetNextItemOpen( true );
+            }
+
             const bool open{ ImGui::TreeNodeEx( "##Module", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth, "%s", GetModuleLabel( descriptor ).c_str() ) };
+
+            if ( focused ) {
+                ImGui::SetScrollHereY( 0.0f );
+            }
 
             ImGui::SameLine( eastl::max( headerStart, rowEnd - buttons ) );
             const ImVec2 size{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
@@ -496,8 +506,24 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawParticleEmitterDescription( renderer::ParticleEmitterDescription &description ) -> bool {
+    // Opens the section header of the focused item; the caller scrolls to it.
+    static auto FocusHeader( const ParticleItem *focus, ParticleItem::Kind kind ) -> bool {
+        const bool focused{ focus && focus->mKind == kind };
+
+        if ( focused ) {
+            ImGui::SetNextItemOpen( true );
+        }
+
+        return focused;
+    }
+
+    auto DrawParticleEmitterDescription( renderer::ParticleEmitterDescription &description, const ParticleItem *focus ) -> bool {
+        using Kind = ParticleItem::Kind;
         bool changed{};
+
+        if ( FocusHeader( focus, Kind::eEmitter ) ) {
+            ImGui::SetScrollHereY( 0.0f );
+        }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_emitter_properties", "EmitterProperties" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
              BeginParticleSettingsRows( "##EmitterProperties" ) ) {
@@ -512,6 +538,10 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
+        if ( FocusHeader( focus, Kind::eRenderer ) ) {
+            ImGui::SetScrollHereY( 0.0f );
+        }
+
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_sprite_renderer", "SpriteRenderer" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
              BeginParticleSettingsRows( "##SpriteRenderer" ) ) {
             changed |= DrawParticleSprite( description.mSprite );
@@ -523,9 +553,20 @@ namespace mikoto::editor {
             const auto key{ string::Format( "particle_stage_{}", renderer::GetParticleStageKey( stage ) ) };
             const auto header{ string::Format( "{}###{}", MKT_LOC( key ).c_str(), key.c_str() ) };
 
+            // A module's stage opens with it.
+            const bool inStage{ focus && ( focus->mKind == Kind::eStage || focus->mKind == Kind::eModule ) && focus->mStage == stage };
+
+            if ( inStage ) {
+                ImGui::SetNextItemOpen( true );
+            }
+
+            if ( inStage && focus->mKind == Kind::eStage ) {
+                ImGui::SetScrollHereY( 0.0f );
+            }
+
             if ( ImGui::CollapsingHeader( header.c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 ImGui::PushID( key.c_str() );
-                changed |= DrawParticleStack( stage, description.GetStack( stage ) );
+                changed |= DrawParticleStack( stage, description.GetStack( stage ), inStage ? focus : nullptr );
                 ImGui::PopID();
             }
         }

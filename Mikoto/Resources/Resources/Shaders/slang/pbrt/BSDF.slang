@@ -30,11 +30,28 @@
 #pragma once
 
 #include "Materials.slang"
+#include "Hair.slang"
 
 // HenyeyGreensteinPhaseFunction and SampleHenyeyGreenstein come from base/PathTracing_Media.slang.
 
 // Grazing samples: the cosine a weight is divided by when converted back into f.
 static const float kMinReportedCosine = 1e-8;
+
+// Hair scatters all around the fibre, through it as well as off it, so its directions are not
+// tested against the strip's sides. Its frame: x along the fibre, z the shading normal.
+HairBSDF MakeSurfaceHairBSDF( Surface surface, SampledWavelengths lambda ) {
+    return MakeHairBSDF( surface.mHair.x, surface.mIOR, lambda.Unbounded( surface.mAbsorption ), surface.mHair.y, surface.mHair.z, surface.mHair.w );
+}
+
+float3 ToHairLocal( Surface surface, float3 direction ) {
+    float3 y = cross( surface.mNormal, surface.mTangent );
+    return float3( dot( direction, surface.mTangent ), dot( direction, y ), dot( direction, surface.mNormal ) );
+}
+
+float3 ToHairWorld( Surface surface, float3 local ) {
+    float3 y = cross( surface.mNormal, surface.mTangent );
+    return surface.mTangent * local.x + y * local.y + surface.mNormal * local.z;
+}
 
 bool IsGeometrySideConsistent( Surface surface, float3 view, float3 light ) {
     if ( dot( surface.mNormal, view ) <= 0.0 || dot( surface.mGeometricNormal, view ) <= 0.0 ) {
@@ -52,6 +69,19 @@ SampledSpectrum EvaluateBSDF( Surface surface, float3 view, float3 light, Sample
     if ( surface.mModel == MATERIAL_MEDIUM ) {
         pdf = HenyeyGreensteinPhaseFunction( dot( view, light ), surface.mAnisotropy );
         return SampledSpectrum( pdf );
+    }
+
+    // Hair's lobes are all glossy: they belong to the specular signal.
+    if ( surface.mModel == MATERIAL_HAIR ) {
+        if ( ( lobes & SPECULAR ) == 0 ) {
+            return SampledSpectrum( 0.0 );
+        }
+
+        HairBSDF hair = MakeSurfaceHairBSDF( surface, lambda );
+        float3 wo = ToHairLocal( surface, view );
+        float3 wi = ToHairLocal( surface, light );
+        pdf = hair.Pdf( wo, wi, lambda );
+        return hair.F( wo, wi );
     }
 
     if ( !IsGeometrySideConsistent( surface, view, light ) ) {
@@ -75,14 +105,35 @@ BSDFSample SampleBSDF( Surface surface, float3 view, inout PathSampler random, S
         return result;
     }
 
-    if ( dot( surface.mNormal, view ) <= 0.0 || dot( surface.mGeometricNormal, view ) <= 0.0 ) {
-        return result;
-    }
-
     // A fixed number of dimensions per scattering event keeps the sampler's dimensions aligned.
     float select = random.Get1D();
     float uc = random.Get1D();
     float2 u = random.Get2D();
+
+    // Hair: f and pdf of the sampled direction, as PBRT's HairBxDF::Sample_f returns them.
+    if ( surface.mModel == MATERIAL_HAIR ) {
+        if ( ( lobes & SPECULAR ) == 0 ) {
+            return result;
+        }
+
+        HairBSDF hair = MakeSurfaceHairBSDF( surface, lambda );
+        float3 wo = ToHairLocal( surface, view );
+        float3 wi = hair.Sample( wo, select, u, lambda );
+        float pdf = hair.Pdf( wo, wi, lambda );
+
+        if ( pdf <= 0.0 ) {
+            return result;
+        }
+
+        result.mDirection = ToHairWorld( surface, wi );
+        result.mPDF = pdf;
+        result.mValue = hair.F( wo, wi );
+        return result;
+    }
+
+    if ( dot( surface.mNormal, view ) <= 0.0 || dot( surface.mGeometricNormal, view ) <= 0.0 ) {
+        return result;
+    }
 
     MaterialBSDF bsdf = MakeMaterialBSDF( surface, lambda );
     MaterialSample sample = bsdf.Sample( ToLocal( view, surface.mNormal ), select, uc, u, lobes );
@@ -132,7 +183,7 @@ float SpecularProbability( Surface surface, float3 view, uint lobes ) {
         return 0.0;
     }
 
-    if ( ( lobes & DIFFUSE ) == 0 ) {
+    if ( ( lobes & DIFFUSE ) == 0 || surface.mModel == MATERIAL_HAIR ) {
         return 1.0;
     }
 

@@ -53,16 +53,22 @@ namespace mikoto::renderer {
         };
     }
 
+    // Relative to the world's origin: subtracted in Jolt's precision, then narrowed.
+    MKT_NODISCARD static auto ToRelative( JPH::RVec3Arg position, const core::double3 &origin ) -> core::float4 {
+        return {
+            static_cast<float>( static_cast<core::f64>( position.GetX() ) - origin.x ),
+            static_cast<float>( static_cast<core::f64>( position.GetY() ) - origin.y ),
+            static_cast<float>( static_cast<core::f64>( position.GetZ() ) - origin.z ),
+            0.0f };
+    }
+
     MKT_NODISCARD static auto ToDebugVertex(
         JPH::RVec3Arg position,
-        JPH::ColorArg color ) -> DebugVertex {
+        JPH::ColorArg color,
+        const core::double3 &origin ) -> DebugVertex {
         MKT_BEGIN_PROFILER();
         return {
-            .mPosition = {
-                static_cast<float>( position.GetX() ),
-                static_cast<float>( position.GetY() ),
-                static_cast<float>( position.GetZ() ),
-                {} },
+            .mPosition = ToRelative( position, origin ),
             .mColor = ToDebugColor( color )
         };
     }
@@ -271,6 +277,10 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
+    auto PhysicsDebugRendererSimple::SetOrigin( const core::double3 &origin ) -> void {
+        mOrigin = origin;
+    }
+
     auto PhysicsDebugRendererSimple::BeginFrame() -> void {
         MKT_BEGIN_PROFILER();
         mLines.clear();
@@ -290,8 +300,8 @@ namespace mikoto::renderer {
             return;
         }
 
-        mLines.push_back( { .mFrom = ToDebugVertex( inFrom, inColor ),
-            .mTo = ToDebugVertex( inTo, inColor ) } );
+        mLines.push_back( { .mFrom = ToDebugVertex( inFrom, inColor, mOrigin ),
+            .mTo = ToDebugVertex( inTo, inColor, mOrigin ) } );
     }
 
     auto PhysicsDebugRendererSimple::DrawTriangle(
@@ -310,9 +320,9 @@ namespace mikoto::renderer {
             return;
         }
 
-        mTriangles.push_back( { .mV1 = ToDebugVertex( inV1, inColor ),
-            .mV2 = ToDebugVertex( inV2, inColor ),
-            .mV3 = ToDebugVertex( inV3, inColor ) } );
+        mTriangles.push_back( { .mV1 = ToDebugVertex( inV1, inColor, mOrigin ),
+            .mV2 = ToDebugVertex( inV2, inColor, mOrigin ),
+            .mV3 = ToDebugVertex( inV3, inColor, mOrigin ) } );
     }
 
     auto PhysicsDebugRendererSimple::DrawText3D(
@@ -320,11 +330,7 @@ namespace mikoto::renderer {
         const std::string_view& inString,
         JPH::ColorArg inColor, float inHeight ) -> void {
         MKT_BEGIN_PROFILER();
-        mTexts.push_back( { .mPosition = {
-                                static_cast<float>( inPosition.GetX() ),
-                                static_cast<float>( inPosition.GetY() ),
-                                static_cast<float>( inPosition.GetZ() ),
-                                0.0f },
+        mTexts.push_back( { .mPosition = ToRelative( inPosition, mOrigin ),
                                     .mColor = ToDebugColor( inColor ),
                                     .mHeight = inHeight,
                                     .mText = { inString.data(), inString.size() } } );

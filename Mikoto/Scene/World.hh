@@ -15,6 +15,7 @@
 #ifndef MIKOTO_SCENE_WORLD_HH
 #define MIKOTO_SCENE_WORLD_HH
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -49,6 +50,7 @@
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
+#include <Scene/WorldPartition.hh>
 #include <Scene/WorldSystem.hh>
 
 namespace mikoto::physics {
@@ -92,6 +94,10 @@ namespace mikoto::scene {
         eastl::string mInitialContents{};
 
         // PostProcess material
+
+        // Requested identity: streamed cells restore the GUIDs their actors had, so references
+        // to them survive an unload and reload. Zero, or a GUID in use, gets a new one.
+        core::u64 mGuid{};
 
         auto SetRoot( Actor *root ) -> ActorCreateInfo &;
         auto SetName( eastl::string_view name ) -> ActorCreateInfo &;
@@ -185,6 +191,34 @@ namespace mikoto::scene {
         auto SetActorGroup( core::u64 entityID, core::u64 groupID ) -> void;
         auto SetLocalTransform( core::u64 entityID, const core::float4x4 &local, bool transformChildren = true ) -> void;
 
+        /** Places an actor at an absolute world pose ( physics write-back ): the local pose is
+         * solved against the parent's cached world pose, in double precision.
+         */
+        auto SetActorWorldPose( entt::entity entity, const core::double3 &position, const core::quat &rotation, const core::float3 &scale = core::float3{ 1.0f } ) -> void;
+
+        /** The point every float world matrix is relative to ( TransformComponent::GetWorldTransform ).
+         * Moving it republishes every world matrix at the next transform update, moves CPU
+         * particles with it and bumps the origin revision, which renderers watch.
+         */
+        auto SetOrigin( const core::double3 &origin ) -> void;
+        MKT_NODISCARD auto GetOrigin() const -> const core::double3 &;
+
+        // Camera-relative rendering ( phase 30b ): the origin stays within this distance of
+        // the camera, on a grid of this size. A power-of-two grid keeps textures and spectra
+        // that tile at a power-of-two size continuous across a shift.
+        static constexpr core::f64 kOriginGrid{ 1024.0 };
+        static constexpr core::f64 kOriginRecenterDistance{ 2048.0 };
+
+        /** Moves the origin to the grid point nearest @p focus ( an absolute position, usually
+         * the active camera's ) once the focus is farther than kOriginRecenterDistance from it.
+         * @return New origin minus old: zero when the origin stayed. Float positions kept
+         * relative to the origin outside the world ( an editor camera ) move by minus this.
+         */
+        auto FollowOrigin( const core::double3 &focus ) -> core::double3;
+
+        /** Increments on every origin move. */
+        MKT_NODISCARD auto GetOriginRevision() const -> core::u64;
+
         MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
         MKT_NODISCARD auto GetEnvironmentLightingSource() const -> EnvironmentLightingSource;
@@ -211,6 +245,34 @@ namespace mikoto::scene {
          * @return Independent archive with internal references and an unparented root.
          */
         MKT_NODISCARD auto CaptureHierarchy( const Actor &root ) const -> ActorArchive;
+
+        /** The hierarchies under @p roots as one document, identities kept: a streamed cell.
+         * Materials the cell uses are retained by the archive.
+         */
+        MKT_NODISCARD auto CaptureCell( eastl::span<const core::u64> roots ) const -> ActorArchive;
+
+        /** Instantiates a captured cell with its actors' identities restored. Throws, leaving
+         * the world unchanged, when the cell cannot load.
+         * @return The GUIDs of the cell's root actors.
+         */
+        auto LoadCell( const ActorArchive &cell ) -> eastl::vector<core::u64>;
+
+        /** Grid and streaming distances, saved with the scene. */
+        auto SetPartitionSettings( const WorldPartitionSettings &settings ) -> void;
+        MKT_NODISCARD auto GetPartitionSettings() const -> const WorldPartitionSettings &;
+
+        /** The cells of this world while it plays with partitioning enabled. */
+        MKT_NODISCARD auto GetPartition() -> WorldPartition &;
+        MKT_NODISCARD auto GetPartition() const -> const WorldPartition &;
+
+        /** Process-wide: scenes loaded from now on leave their streamed hierarchies in cooked cell
+         * files when the scene has a current cook ( WorldPartition::Cook ). The runtime enables it;
+         * the editor always loads whole scenes.
+         */
+        static auto SetCookedCellsEnabled( bool enabled ) -> void;
+
+        /** The cooked cells this world was loaded with, read by WorldPartition::Build. */
+        MKT_NODISCARD auto GetCookedCells() const -> const eastl::optional<CookedCells> &;
 
         /**
          * Appends archived actors with fresh IDs, then reconnects their internal references.
@@ -325,13 +387,23 @@ namespace mikoto::scene {
     private:
         MKT_NODISCARD static auto UpdateWorldTransforms(
             eastl::span<const core::usize> parents,
-            eastl::span<const core::float4x4> localTransforms,
-            eastl::span<core::float4x4> worldTransforms,
+            eastl::span<const TransformPose> localPoses,
+            eastl::span<TransformPose> worldPoses,
             eastl::span<core::u8> dirty ) -> core::usize;
 
+        // How a document enters the world: as the whole scene, as a prefab instance ( new
+        // identities, one root ), or as a streamed cell ( restored identities, references to
+        // loaded actors outside the cell kept ).
+        enum class ActorDocumentMode : core::u8 {
+            eReplace,
+            ePrefab,
+            eCell,
+        };
+
         auto LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
-            const eastl::vector<material::MaterialHandle> *materials, bool append,
-            Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {} ) -> Actor *;
+            const eastl::vector<material::MaterialHandle> *materials, ActorDocumentMode mode,
+            Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
+            eastl::vector<core::u64> *createdRoots = nullptr ) -> Actor *;
 
         bool mLoadingActorArchive{};
 
@@ -436,10 +508,17 @@ namespace mikoto::scene {
         eastl::vector<core::u8> mTransformDirty{};
         eastl::vector<core::usize> mTransformParents{};
         eastl::vector<entt::entity> mTransformEntities{};
-        eastl::vector<core::float4x4> mLocalTransforms{};
-        eastl::vector<core::float4x4> mWorldTransforms{};
+        eastl::vector<TransformPose> mLocalPoses{};
+        eastl::vector<TransformPose> mWorldPoses{};
 
+        core::double3 mOrigin{};
+        core::u64 mOriginRevision{};
         bool mTransformOrderDirty{ true };
+
+        WorldPartitionSettings mPartitionSettings{};
+        WorldPartition mPartition{};
+        eastl::optional<CookedCells> mCookedCells{};
+        static inline std::atomic<bool> sCookedCellsEnabled{};
         mutable eastl::shared_ptr<renderer::SceneGeometryCache> mGeometryCache{};
         mutable core::Ref<renderer::WorldRenderState> mRenderState{};
 

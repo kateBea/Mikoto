@@ -99,6 +99,13 @@ namespace mikoto::scene {
 
         virtual auto Update( WorldFrame &frame ) -> void = 0;
 
+        /** Joins work Update left running ( physics steps on Jolt's job system ). Called for
+         * every system after the simulation phase, before the world publishes its revision.
+         */
+        virtual auto Complete( WorldFrame &frame ) -> void {
+            ( void )frame;
+        }
+
         /** Called before the world destroys every entity (Clear, reload, destruction). */
         virtual auto OnClear( World &world ) -> void {
             ( void )world;

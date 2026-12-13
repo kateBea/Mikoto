@@ -139,6 +139,8 @@ namespace mikoto::editor {
 
     auto ParticleSimulationPanel::SelectEmitter( core::usize index ) -> void {
         mSelectedEmitter = index;
+        mGraph.Reset();
+        mFocus.reset();
         mDescription = index < mEmitters.size() ? mEmitters[index]->GetDescription() : ParticleEmitterDescription::MakeDefault();
     }
 
@@ -484,6 +486,7 @@ namespace mikoto::editor {
         }
 
         DrawEmitterMaterial();
+        DrawDescription();
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_statistics", "Statistics" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             DrawStatistics();
@@ -603,14 +606,33 @@ namespace mikoto::editor {
         ImGui::TextDisabled( "%s", MKT_LOC( "particle_statistics_note" ).c_str() );
     }
 
-    auto ParticleSimulationPanel::DrawStacks() -> void {
+    // The emitter's properties and stacks, under the preview. A node selected in the graph opens here.
+    auto ParticleSimulationPanel::DrawDescription() -> void {
         ImGui::SeparatorText( MKT_LOC( "particle_simulation_emitter_stack" ).c_str() );
-        ImGui::TextWrapped( MKT_LOC( "particle_simulation_changes_restart_the_preview_apply_explicitly_to_update_a_scene" ).c_str() );
+        ImGui::TextDisabled( "%s", MKT_LOC( "particle_simulation_changes_restart_the_preview_apply_explicitly_to_update_a_scene" ).c_str() );
 
         auto description{ mDescription };
+        const auto focus{ eastl::move( mFocus ) };
+        mFocus.reset();
 
-        if ( DrawParticleEmitterDescription( description ) ) {
+        if ( DrawParticleEmitterDescription( description, focus ? &*focus : nullptr ) ) {
             ReplaceEmitter( eastl::move( description ) );
+        }
+    }
+
+    // The same emitter as a node graph: edits there and in the stacks are one description.
+    auto ParticleSimulationPanel::DrawGraph() -> void {
+        auto description{ mDescription };
+        bool changed{ mGraph.DrawToolbar( description ) };
+        changed |= mGraph.Render( description, mEmitters[mSelectedEmitter].GetPtr() );
+
+        if ( changed ) {
+            description.Sanitize();
+            ReplaceEmitter( eastl::move( description ) );
+        }
+
+        if ( auto selection{ mGraph.TakeSelection() } ) {
+            mFocus = selection;
         }
     }
 
@@ -681,7 +703,7 @@ namespace mikoto::editor {
 
                 if ( ImGui::BeginTable( "Particle workspace stacked", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp ) ) {
                     ImGui::TableSetupColumn( MKT_LOC( "particle_simulation_preview_and_details" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 0.30f );
-                    ImGui::TableSetupColumn( MKT_LOC( "particle_simulation_emitter_stack" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 0.70f );
+                    ImGui::TableSetupColumn( MKT_LOC( "particle_simulation_particle_graph" ).c_str(), ImGuiTableColumnFlags_WidthStretch, 0.70f );
                     ImGui::TableNextRow();
                     ImGui::TableSetColumnIndex( 0 );
 
@@ -724,9 +746,9 @@ namespace mikoto::editor {
                     ImGui::EndChild();
                     ImGui::TableSetColumnIndex( 1 );
 
-                    if ( ImGui::BeginChild( "Emitter stacks", {}, ImGuiChildFlags_Borders ) && !mEmitters.empty() ) {
+                    if ( ImGui::BeginChild( "Emitter graph", {}, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar ) && !mEmitters.empty() ) {
                         try {
-                            DrawStacks();
+                            DrawGraph();
                         } catch ( const std::exception &error ) {
                             mError = error.what();
                         }

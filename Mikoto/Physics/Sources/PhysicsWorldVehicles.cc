@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/Sources/PhysicsWorldInternal.hh>
+#include <Physics/PhysicsWorldInternal.hh>
 
 namespace mikoto::physics {
 
@@ -178,7 +178,7 @@ namespace mikoto::physics {
                     pose = JPH::RMat44{ JPH::Vec4{ right, 0 }, JPH::Vec4{ up, 0 }, JPH::Vec4{ forward, 0 }, pose.GetTranslation() };
                 }
 
-                transform.SetTransform( glm::inverse( parent->GetComponent<scene::TransformComponent>().GetWorldTransform() ) * GetFloat4x4F( pose ) * wheel.mVisualCorrection );
+                transform.SetTransform( glm::inverse( parent->GetComponent<scene::TransformComponent>().GetWorldTransform() ) * ToRelativeMatrix( pose ) * wheel.mVisualCorrection );
             }
         }
 

@@ -36,6 +36,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/ForwardRenderer/Passes/IndirectLightingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
@@ -1324,6 +1325,12 @@ namespace mikoto::renderer {
                 task.Reads( volumes->mData );
             }
 
+            // Hair shadows on surfaces.
+            if ( const auto *hair{ graph.TryGetData<HairModuleInfo>() } ) {
+                task.Reads( hair->Get( HairStorage::eGrooms ) )
+                    .Reads( hair->Get( HairStorage::eDensity ) );
+            }
+
             if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() }; fog && transparent ) {
                 task.Reads( fog->mFrame )
                     .Reads( fog->mRadiance )
@@ -1701,6 +1708,12 @@ namespace mikoto::renderer {
 
             if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
                 task.Reads( volumes->mData );
+            }
+
+            // Hair shadows on surfaces.
+            if ( const auto *hair{ graph.TryGetData<HairModuleInfo>() } ) {
+                task.Reads( hair->Get( HairStorage::eGrooms ) )
+                    .Reads( hair->Get( HairStorage::eDensity ) );
             }
 
             for ( const auto &map: shadowMapData.mMaps ) {

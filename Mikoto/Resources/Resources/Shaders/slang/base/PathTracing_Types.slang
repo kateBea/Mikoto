@@ -68,6 +68,11 @@ struct Surface {
     bool mIsFrontFace;
     bool mIsThinWalled;
     bool mIsSubsurfaceExit;
+
+    // Hair ( MATERIAL_HAIR ): the fibre's direction, and h across its width, beta_m, beta_n and the
+    // cuticle tilt. mNormal is then the viewer's side of the fibre's normal plane.
+    float3 mTangent;
+    float4 mHair;
 };
 
 struct BSDFSample {

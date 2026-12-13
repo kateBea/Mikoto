@@ -78,6 +78,15 @@ namespace mikoto::renderer {
         eastl::array<eastl::vector<ParticleModule>, kParticleStageCount> mStacks{};
         material::ParticleMaterialHandle mMaterial{};
 
+        // Editor layout of the graph's fixed nodes: the emitter, one head per stage, the sprite
+        // renderer ( the module nodes carry their own ).
+        static constexpr core::u32 kGraphEmitterNode{ 0 };
+        static constexpr core::u32 kGraphFirstStageNode{ 1 };
+        static constexpr core::u32 kGraphRendererNode{ kGraphFirstStageNode + kParticleStageCount };
+        static constexpr core::u32 kGraphFixedNodes{ kGraphRendererNode + 1 };
+
+        eastl::array<ParticleGraphPosition, kGraphFixedNodes> mGraph{};
+
         /** The emitter a new effect starts with ( the version 1 default recipe ). */
         MKT_NODISCARD static auto MakeDefault() -> ParticleEmitterDescription;
 
@@ -162,6 +171,11 @@ namespace mikoto::renderer {
         auto SetEmitter( ParticleEmitterHandle emitter ) -> void;
         auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
         auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed ) -> void;
+
+        /** The world's origin moved by @p shift: CPU particles and the emitter's last place
+         * stay where they were in absolute terms ( phase 30b ).
+         */
+        auto ShiftOrigin( const core::float3 &shift ) -> void;
 
         MKT_NODISCARD auto IsEmitting() const -> bool;
         MKT_NODISCARD auto GetID() const -> core::u64;

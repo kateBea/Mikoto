@@ -90,6 +90,12 @@ namespace mikoto::material::graph {
         eNoise,// position, scale
         eVoronoi,// position, scale
 
+        // MaterialX's noise library ( mImmediate: PackMaterialXNoise ), exact in every backend
+        eMaterialXNoise,// position: Perlin
+        eMaterialXFractal,// position, lacunarity, diminish: Perlin octaves
+        eMaterialXCellNoise,// position
+        eMaterialXWorley,// position, jitter
+
         // Closures
         ePrincipled,// base color, metallic, roughness, normal ( more in mExtra )
         eEmission,// color, strength
@@ -127,6 +133,24 @@ namespace mikoto::material::graph {
         eWorld,
         eView,
     };
+
+    // eSample2D / eSampleCube immediate: the texture holds data ( roughness, masks, linear colour ),
+    // so it is read without the sRGB decode colour textures get.
+    inline constexpr core::u32 kSampleLinearData{ 1u };
+
+    // Immediates of the MaterialX noise operations; MaterialGraph_Helpers.slang mirrors them.
+    inline constexpr core::u32 kMaterialXNoiseDimensionMask{ 0xF };// 2 reads Position.xy ( the texcoord nodes ), 3 Position
+    inline constexpr core::u32 kMaterialXNoiseWidthShift{ 4 };      // result components, 1 to 3
+    inline constexpr core::u32 kMaterialXNoiseWidthMask{ 0xF };
+    inline constexpr core::u32 kMaterialXNoiseSolidBit{ 1u << 8 }; // Worley: the nearest cell's random value, not distances
+    inline constexpr core::u32 kMaterialXNoiseOctavesShift{ 12 };  // fractal octaves
+    inline constexpr core::u32 kMaterialXNoiseOctavesMask{ 0x3F };
+    inline constexpr core::u32 kMaterialXNoiseMaxWidth{ 3 };
+
+    MKT_NODISCARD constexpr auto PackMaterialXNoise( core::u32 dimensions, core::u32 width, bool solid, core::u32 octaves ) -> core::u32 {
+        return ( dimensions & kMaterialXNoiseDimensionMask ) | ( ( width & kMaterialXNoiseWidthMask ) << kMaterialXNoiseWidthShift ) |
+               ( solid ? kMaterialXNoiseSolidBit : 0u ) | ( ( octaves & kMaterialXNoiseOctavesMask ) << kMaterialXNoiseOctavesShift );
+    }
 
     struct IRInstruction {
         IROp mOp{ IROp::eConstant };

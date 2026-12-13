@@ -42,8 +42,8 @@
 namespace mikoto::renderer {
 
     // Passes that draw meshes; armature-only mode hides them and restores each one's state after.
-    static constexpr eastl::array<core::cstr, 4> kSurfacePasses{
-        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "ParticleSimulation_Graphics"
+    static constexpr eastl::array<core::cstr, kArmatureHiddenPassCount> kSurfacePasses{
+        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "Hair_Render", "Hair_Composite", "Hair_Depth", "ParticleSimulation_Graphics"
     };
 
     static constexpr core::cstr kWireframePass{ "WireframePass" };
@@ -225,6 +225,7 @@ namespace mikoto::renderer {
             state->mRayTracingPass->SetTerrain( &state->mTerrainGenerationModule );
             state->mRayTracingPass->SetWater( &state->mWaterSimulation );
             state->mRayTracingPass->SetGrass( &state->mGrassModule );
+            state->mRayTracingPass->SetHair( &state->mHairModule );
         }
 
         if ( state->mPathTracing ) {
@@ -232,6 +233,7 @@ namespace mikoto::renderer {
             state->mPathTracing->GetRayTracingModule().SetTerrain( &state->mTerrainGenerationModule );
             state->mPathTracing->GetRayTracingModule().SetWater( &state->mWaterSimulation );
             state->mPathTracing->GetRayTracingModule().SetGrass( &state->mGrassModule );
+            state->mPathTracing->GetRayTracingModule().SetHair( &state->mHairModule );
         }
 
         const auto finalImage{ mSettings.mView.mFinalImage };
@@ -484,6 +486,24 @@ namespace mikoto::renderer {
 
         const auto *scene{ inputs.mWorld };
 
+        // Camera-relative rendering ( phase 30b ): when the world's origin moves, everything
+        // drawn moves at once. Histories that reproject world positions start over, and the
+        // world's caches of world-space data are rebuilt. Motion vectors stay correct: the
+        // previous frame's camera and objects were both in the old origin's space.
+        if ( scene && scene->GetOriginRevision() != mOriginRevision ) {
+            mOriginRevision = scene->GetOriginRevision();
+            scene->GetRenderState()->SynchronizeOrigin( mOriginRevision );
+            mState->mIndirectIlluminationModule.ResetHistory();
+            mState->mCloudsModule.ResetHistory();
+            mState->mVolumeModule.ResetHistory();
+            ResetPathAccumulation();
+
+            if ( mState->mRayTracingPass ) {
+                mState->mRayTracingPass->ResetAccumulation();
+                mState->mRayTracingPass->ResetReconstructionHistory();
+            }
+        }
+
         // Video frames change what the path tracer accumulates.
         if ( const auto revision{ mState->mVideoModule.PrepareFrame( inputs.mCamera ? scene : nullptr ) }; revision != mVideoRevision ) {
             ResetPathAccumulation();
@@ -518,6 +538,7 @@ namespace mikoto::renderer {
 
         // The world's own graph prepares first: this view imports the storages it sizes.
         mState->mParticleSimulation.PrepareWorldGraph();
+        mState->mHairModule.PrepareWorldGraph();
         mState->mGeometryManagement.PrepareWorldGraph( RenderSystem::Get().GetFrameIndex() );
         mState->mParticleSimulation.PrepareFrame( *mState->mFrameGraph );
 
@@ -561,6 +582,7 @@ namespace mikoto::renderer {
         state.mTerrainGenerationModule.SetScene( scene );
         state.mGrassModule.SetScene( scene );
         state.mGrassModule.SetTerrain( &state.mTerrainGenerationModule );
+        state.mHairModule.SetScene( scene );
         state.mTextRendering.SetScene( scene );
         state.mParticleSimulation.SetScene( scene );
         state.mDisplayEffectsModule.SetScene( scene );
@@ -587,6 +609,7 @@ namespace mikoto::renderer {
         state.mWaterSimulation.SetCamera( camera );
         state.mTerrainGenerationModule.SetCamera( camera );
         state.mGrassModule.SetCamera( camera );
+        state.mHairModule.SetCamera( camera );
         state.mIndirectIlluminationModule.SetCamera( camera );
     }
 

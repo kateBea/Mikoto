@@ -319,6 +319,12 @@ float GetScatteringCosine( Surface surface, float3 direction ) {
     return surface.mModel == MATERIAL_MEDIUM ? 1.0 : abs( dot( surface.mNormal, direction ) );
 }
 
+// The normal light sampling and MIS weigh lights by: none where light arrives from every side
+// ( media, and hair, which scatters through its fibres ).
+float3 GetLightContextNormal( Surface surface ) {
+    return surface.mModel == MATERIAL_MEDIUM || surface.mModel == MATERIAL_HAIR ? float3( 0.0 ) : surface.mNormal;
+}
+
 // Connection rays cross only null interfaces. Refractive glass is a true specular
 // boundary and blocks this straight connection, just as in a unidirectional path tracer.
 // Follow a shadow segment through transparent null boundaries and active media. Opaque/non-null

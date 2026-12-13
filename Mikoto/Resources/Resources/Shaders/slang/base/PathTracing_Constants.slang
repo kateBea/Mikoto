@@ -46,6 +46,7 @@ static const uint MATERIAL_SUBSURFACE = 5u;
 static const uint MATERIAL_DIELECTRIC = 6u;
 static const uint MATERIAL_CONDUCTOR = 7u;
 static const uint MATERIAL_UNLIT = 8u;
+static const uint MATERIAL_HAIR = 9u;   // Chiang fibre BSDF on traced strands ( pbrt/Hair.slang, kHairMaterialModel )
 static const uint MATERIAL_MEDIUM = 0xfffffffeu; // An interaction inside a volume, not a material model.
 
 // ZSobol sequence length per pixel ( a power of two, the default accumulation cap ): samples past

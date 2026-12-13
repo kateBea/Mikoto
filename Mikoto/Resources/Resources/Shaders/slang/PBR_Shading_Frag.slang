@@ -31,6 +31,7 @@
 #include "base/ClusteringLights_Helpers.slang"
 #include "base/Fog_Helpers.slang"
 #include "base/HeightMapping_Helpers.slang"
+#include "base/Hair_Types.slang"
 #include "base/Lighting_Helpers.slang"
 #include "base/Material_Helpers.slang"
 #include "base/Math_Helpers.slang"
@@ -1160,11 +1161,16 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
             if ( any( contribution != float3( 0.0 ) ) ) {
                 float shadow = stylized ? 1.0 : LightShadow( light, input.mFragmentWorldPos, receiverNormal, -input.mFragmentViewPos.z, input.mScreenPos.xyz );
                 float3 mediumTransmittance = 1.0;
+                bool directional = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL;
+                float3 delta = directional ? -light.mDirection.xyz : light.mPosition.xyz - input.mFragmentWorldPos;
+                float reach = directional ? kHairUnbounded : length( delta );
                 if ( VolumeCount( camera.mVolumes ) != 0 ) {
-                    bool directional = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL;
-                    float3 delta = directional ? -light.mDirection.xyz : light.mPosition.xyz - input.mFragmentWorldPos;
-                    mediumTransmittance = VolumeTransmittance( camera.mVolumes, input.mFragmentWorldPos,
-                        normalize( delta ), directional ? 1e30 : length( delta ) );
+                    mediumTransmittance = VolumeTransmittance( camera.mVolumes, input.mFragmentWorldPos, normalize( delta ), reach );
+                }
+                // Hair over this surface ( a scalp, a furred body ) shadows it like a medium.
+                if ( camera.mHairGroomCount != 0 ) {
+                    mediumTransmittance *= HairSurfaceTransmittance( camera.mHairGrooms, camera.mHairDensity, camera.mHairGroomCount,
+                        input.mFragmentWorldPos, normalize( delta ), reach );
                 }
                 lightContribution += contribution * shadow * mediumTransmittance;
             }
@@ -1265,7 +1271,14 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         }
     }
 
-    float3 color = lightContribution + iblLighting * ambientOcclusion;
+    // Hair over this surface hides most of the sky above it.
+    float3 hairOcclusion = 1.0;
+    if ( camera.mHairGroomCount != 0 && ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u ) {
+        hairOcclusion = HairSurfaceTransmittance( camera.mHairGrooms, camera.mHairDensity, camera.mHairGroomCount,
+            input.mFragmentWorldPos, n, kHairUnbounded );
+    }
+
+    float3 color = lightContribution + iblLighting * ambientOcclusion * hairOcclusion;
     if ( shadingModel == SURFACE_DIELECTRIC && transmission > 0 ) {
         // Environment transmission is a thin-volume approximation for ordinary
         // glass meshes. Water's separate shader additionally samples scene color.

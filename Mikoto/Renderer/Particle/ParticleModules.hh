@@ -215,12 +215,27 @@ namespace mikoto::renderer {
         auto operator==( const ParticleParameter &other ) const -> bool = default;
     };
 
+    /** Where the editor's emitter graph draws a node. The runtime ignores it; the editor lays out unplaced nodes. */
+    struct ParticleGraphPosition {
+        core::float2 mPosition{};
+        bool mPlaced{};
+
+        /** [ x, y ], or null when unplaced. */
+        auto Serialize( YAML::Emitter &out ) const -> void;
+        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleGraphPosition;
+
+        auto operator==( const ParticleGraphPosition &other ) const -> bool = default;
+    };
+
     struct ParticleModule {
         static constexpr core::u32 kMaxParameters{ 6 };
 
         ParticleModuleType mType{};
         bool mEnabled{ true };
         eastl::fixed_vector<ParticleParameter, kMaxParameters, false> mParameters{};
+
+        // Carried by the module, so the node keeps its place when the stack is reordered.
+        ParticleGraphPosition mGraph{};
 
         /** A module of @p type with every parameter at its default. */
         MKT_NODISCARD static auto Create( ParticleModuleType type ) -> ParticleModule;

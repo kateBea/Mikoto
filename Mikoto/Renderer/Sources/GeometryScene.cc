@@ -16,13 +16,15 @@
 // and material slots, deformation jobs and the camera/light draw tables.
 //
 // The steady state is event driven. A frame without edits costs one revision compare
-// per live material and one visit per dynamic instance (skinned, CPU-deformed, video,
+// per live material and one visit per dynamic instance (skinned, simulated, video,
 // capture); static instances are never touched. Foliage wind is sampled on the GPU.
 
+#include <cstring>
 #include <utility>
 
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <EASTL/span.h>
 
 #include <glm/glm.hpp>
 
@@ -46,6 +48,10 @@
 
 namespace mikoto::renderer {
     using namespace core;
+
+    static constexpr u32 kTriangleCorners{ 3 };
+    static constexpr u32 kWordsPerFloat4{ 4 };         // u32 words per simulated position
+    static constexpr usize kSimulationSlackFactor{ 2 };// repack once released regions outweigh live ones
 
     // Independent implementation of the discrete near/far Gaussian model described at:
     // https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
@@ -192,6 +198,7 @@ namespace mikoto::renderer {
         mSubsurfaceStorage->mDescription = GetRecordDescription( "GeometrySubsurfaceKernels" );
         mPaletteStorage->mDescription = GetRecordDescription( "GeometryPalettes" );
         mDeformationStorage->mDescription = GetRecordDescription( "GeometryDeformationCache" );
+        mSimulationStorage->mDescription = GetRecordDescription( "GeometrySimulation" );
         mWindStorage->mDescription = GetRecordDescription( "GeometryWind" );
         mWindListStorage->mDescription = GetRecordDescription( "GeometryWindInstances" );
         mCameraDrawStorage->mDescription = GetRecordDescription( "GeometryCameraDraws" );
@@ -225,6 +232,12 @@ namespace mikoto::renderer {
         mFreePalettes.clear();
         mJobs.clear();
         mJobSlots.clear();
+        mSimulations.clear();
+        mFreeSimulations.clear();
+        mSimulationData.clear();
+        mDirtySimulations.clear();
+        mSimulationLiveWords = 0;
+        mSimulationUploadAll = true;
         mWindInstances.clear();
         mCameraDraws = {};
         mLightDraws = {};
@@ -328,6 +341,7 @@ namespace mikoto::renderer {
         const bool moved{ mArena.Prepare( context, info ) };
         mDrawTablesDirty |= moved || mMembershipDirty;
 
+        CompactSimulations();
         ScheduleJobs( rebuilt );
 
         if ( mDrawTablesDirty ) {
@@ -367,6 +381,8 @@ namespace mikoto::renderer {
                 job.mDeformedRevision = ~job.mInputRevision;
             }
         }
+
+        mSimulationUploadAll |= ensure( info.mSimulationBuffer, mSimulationData.size() * sizeof( u32 ) );
 
         ensure( info.mWindBuffer, mWindInstances.size() * sizeof( float4 ) );
         mWindListDirty |= ensure( info.mWindListBuffer, mWindInstances.size() * sizeof( u32 ) );
@@ -459,6 +475,7 @@ namespace mikoto::renderer {
             mEntitySlots[index] = kGeometryInvalidIndex;
         }
 
+        ReleaseSimulation( slot );
         instance = {};
         mRecords[slot] = {};
         mDirtyRecords.push_back( slot );
@@ -482,8 +499,8 @@ namespace mikoto::renderer {
         }
 
         const auto *node{ meshComponent.GetMesh() };
-        const auto *deformed{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
-        const auto &renderData{ deformed && deformed->mMesh ? deformed->mMesh : node->GetRenderData() };
+        const auto *surface{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
+        const auto &renderData{ node->GetRenderData() };
 
         if ( !renderData ) {
             MKT_THROW_RUNTIME_ERROR( "Mesh is missing packed render attributes. Create it through MeshFactory." );
@@ -502,10 +519,18 @@ namespace mikoto::renderer {
             mMembershipDirty = true;
         }
 
-        // CPU-deformed streams (cloth, soft bodies) keep their range and refresh in place.
-        if ( deformed ) {
-            mArena.Refresh( mesh );
+        // Simulated surfaces ( cloth, soft bodies ) draw the shared rest mesh through the
+        // deformation cache; only their positions are uploaded.
+        u32 simulation{ kGeometryInvalidIndex };
+
+        if ( surface && surface->mRevision != 0 && !renderData->IsSkinned() ) {
+            simulation = ResolveSimulation( slot, *surface );
         }
+        else {
+            ReleaseSimulation( slot );
+        }
+
+        const bool simulated{ simulation != kGeometryInvalidIndex };
 
         // Skinning palette.
         u32 palette{ kGeometryInvalidIndex };
@@ -518,22 +543,27 @@ namespace mikoto::renderer {
         auto &derived{ mSharedCache->Resolve( entity ) };
         const bool posed{ palette != kGeometryInvalidIndex };
 
+        const auto meshRevision{ simulated ? surface->mRevision : renderData->GetRevision() };
+
         if ( derived.mRevision == 0 || derived.mWorldRevision != transform.GetWorldRevision() || derived.mMesh != renderData ||
-             derived.mMeshRevision != renderData->GetRevision() || derived.mNode != node || derived.mPosed != posed ) {
+             derived.mMeshRevision != meshRevision || derived.mNode != node || derived.mPosed != posed || derived.mSimulated != simulated ) {
             ++derived.mRevision;
             derived.mWorldRevision = transform.GetWorldRevision();
             derived.mMesh = renderData;
-            derived.mMeshRevision = renderData->GetRevision();
+            derived.mMeshRevision = meshRevision;
             derived.mModel = meshComponent.GetModel();
             derived.mNode = node;
             derived.mPosed = posed;
+            derived.mSimulated = simulated;
 
+            // Simulated bounds come with the published pose, so culling follows the surface.
             const float4x4 bindPose{ posed ? float4x4{ 1.0f } : node->GetSkinBinding().mBindPoseTransform };
+            const auto center{ simulated ? surface->mBoundsCenter : renderData->GetSortCenter() };
             derived.mTransform = transform.GetWorldTransform() * bindPose;
             derived.mMirrored = glm::determinant( glm::mat3{ derived.mTransform } ) < 0.0f;
-            derived.mCenter = float3{ derived.mTransform * float4{ renderData->GetSortCenter(), 1.0f } };
+            derived.mCenter = float3{ derived.mTransform * float4{ center, 1.0f } };
 
-            const auto extent{ renderData->GetBoundsExtent() };
+            const auto extent{ simulated ? surface->mBoundsExtent : renderData->GetBoundsExtent() };
             derived.mExtent = glm::abs( float3{ derived.mTransform[0] } ) * extent.x + glm::abs( float3{ derived.mTransform[1] } ) * extent.y +
                               glm::abs( float3{ derived.mTransform[2] } ) * extent.z;
         }
@@ -562,8 +592,8 @@ namespace mikoto::renderer {
         // Deformation: the cache holds posed (and/or displaced) positions and normals.
         u32 job{ kGeometryInvalidIndex };
 
-        if ( posed || material.mDisplacement ) {
-            job = ResolveJob( mesh, palette, material.mDisplacement ? materialSlot : kGeometryInvalidIndex );
+        if ( posed || material.mDisplacement || simulated ) {
+            job = ResolveJob( mesh, palette, material.mDisplacement ? materialSlot : kGeometryInvalidIndex, simulation );
         }
 
         if ( instance.mPalette != palette || instance.mJob != job ) {
@@ -578,7 +608,7 @@ namespace mikoto::renderer {
         instance.mObjectID = tag.GetGuid();
 
         // Only these change without a geometry notification.
-        const bool dynamic{ deformed || posed || video || capture };
+        const bool dynamic{ surface || posed || video || capture };
 
         if ( dynamic != instance.mDynamic ) {
             instance.mDynamic = dynamic;
@@ -841,9 +871,8 @@ namespace mikoto::renderer {
         return state.mValid ? slot : kGeometryInvalidIndex;
     }
 
-    auto GeometryWorld::ResolveJob( u32 mesh, u32 palette, u32 material ) -> u32 {
-        // One job per distinct ( mesh, pose, displacement ): instances sharing all three share output.
-        const u64 key{ ( u64{ mesh } << 40 ) ^ ( u64{ palette + 1 } << 20 ) ^ u64{ material + 1 } };
+    auto GeometryWorld::ResolveJob( u32 mesh, u32 palette, u32 material, u32 simulation ) -> u32 {
+        const JobKey key{ .mMesh = mesh, .mPalette = palette, .mMaterial = material, .mSimulation = simulation };
         auto [found, inserted]{ mJobSlots.try_emplace( key, as<u32>( mJobs.size() ) ) };
 
         if ( inserted ) {
@@ -851,6 +880,7 @@ namespace mikoto::renderer {
                 .mMesh = mesh,
                 .mPalette = palette,
                 .mMaterial = material,
+                .mSimulation = simulation,
                 .mVertexCount = mArena.GetRecord( mesh ).mVertexCount,
                 .mOffset = kGeometryInvalidIndex,
             } );
@@ -858,6 +888,132 @@ namespace mikoto::renderer {
 
         mJobs[found->second].mLastSeen = mPreparationRevision;
         return found->second;
+    }
+
+    // Vertex -> triangle adjacency in compressed rows: entries offsets[ v ] .. offsets[ v + 1 ]
+    // of triangles name every triangle using v, one entry per corner.
+    static auto BuildAdjacency( eastl::span<const u32> indices, u32 vertexCount, u32 *offsets, u32 *triangles ) -> void {
+        for ( const auto index: indices ) {
+            ++offsets[index + 1];
+        }
+
+        for ( u32 vertex{}; vertex < vertexCount; ++vertex ) {
+            offsets[vertex + 1] += offsets[vertex];
+        }
+
+        eastl::vector<u32> cursor( offsets, offsets + vertexCount );
+
+        for ( usize corner{}; corner < indices.size(); ++corner ) {
+            triangles[cursor[indices[corner]]++] = as<u32>( corner / kTriangleCorners );
+        }
+    }
+
+    auto GeometryWorld::ResolveSimulation( u32 slot, const scene::DeformedMeshComponent &surface ) -> u32 {
+        auto &instance{ mInstances[slot] };
+        const auto *source{ mArena.GetSource( instance.mMesh ) };
+        const auto vertexCount{ source->GetVertexCount() };
+
+        // A pose of another topology ( the mesh changed this frame ) shows the rest mesh until
+        // physics publishes again.
+        if ( surface.mPositions.size() != vertexCount ) {
+            ReleaseSimulation( slot );
+            return kGeometryInvalidIndex;
+        }
+
+        if ( instance.mSimulation != kGeometryInvalidIndex && mSimulations[instance.mSimulation].mMesh != instance.mMesh ) {
+            ReleaseSimulation( slot );
+        }
+
+        if ( instance.mSimulation == kGeometryInvalidIndex ) {
+            const auto allIndices{ source->GetIndices() };
+            const eastl::span<const u32> indices{ allIndices.data(), allIndices.size() - allIndices.size() % kTriangleCorners };
+            const u32 positionWords{ vertexCount * kWordsPerFloat4 };
+            const u32 adjacencyWords{ vertexCount + 1 + as<u32>( indices.size() ) };
+            const u32 words{ ( positionWords + adjacencyWords + kWordsPerFloat4 - 1 ) / kWordsPerFloat4 * kWordsPerFloat4 };
+
+            u32 index{};
+
+            if ( !mFreeSimulations.empty() ) {
+                index = mFreeSimulations.back();
+                mFreeSimulations.pop_back();
+            }
+            else {
+                index = as<u32>( mSimulations.size() );
+                mSimulations.emplace_back();
+            }
+
+            const auto offset{ as<u32>( mSimulationData.size() ) };
+            mSimulationData.resize( mSimulationData.size() + words, 0u );
+
+            auto *adjacency{ mSimulationData.data() + offset + positionWords };
+            BuildAdjacency( indices, vertexCount, adjacency, adjacency + vertexCount + 1 );
+
+            mSimulations[index] = SimulationSlot{
+                .mEntity = instance.mEntity,
+                .mMesh = instance.mMesh,
+                .mVertexCount = vertexCount,
+                .mOffset = offset,
+                .mWords = words,
+            };
+            mSimulationLiveWords += words;
+            mSimulationUploadAll = true;
+            mMembershipDirty = true;
+            instance.mSimulation = index;
+        }
+
+        auto &simulation{ mSimulations[instance.mSimulation] };
+
+        if ( simulation.mRevision != surface.mRevision ) {
+            std::memcpy( mSimulationData.data() + simulation.mOffset, surface.mPositions.data(), surface.mPositions.size() * sizeof( float4 ) );
+            simulation.mRevision = surface.mRevision;
+            mDirtySimulations.push_back( instance.mSimulation );
+
+            for ( auto &job: mJobs ) {
+                if ( job.mSimulation == instance.mSimulation ) {
+                    job.mInputRevision = ~job.mDeformedRevision;
+                }
+            }
+        }
+
+        return instance.mSimulation;
+    }
+
+    auto GeometryWorld::ReleaseSimulation( u32 slot ) -> void {
+        auto &instance{ mInstances[slot] };
+
+        if ( instance.mSimulation == kGeometryInvalidIndex ) {
+            return;
+        }
+
+        mSimulationLiveWords -= mSimulations[instance.mSimulation].mWords;
+        mSimulations[instance.mSimulation] = {};
+        mFreeSimulations.push_back( instance.mSimulation );
+        instance.mSimulation = kGeometryInvalidIndex;
+        mMembershipDirty = true;
+    }
+
+    auto GeometryWorld::CompactSimulations() -> void {
+        // Released regions leave holes; repack once they outweigh the live data. Cached
+        // deformation outputs do not depend on where their inputs live, so no job re-runs.
+        if ( mSimulationData.size() <= usize{ mSimulationLiveWords } * kSimulationSlackFactor ) {
+            return;
+        }
+
+        eastl::vector<u32> packed{};
+        packed.reserve( mSimulationLiveWords );
+
+        for ( auto &simulation: mSimulations ) {
+            if ( simulation.mOffset == kGeometryInvalidIndex ) {
+                continue;
+            }
+
+            const auto first{ mSimulationData.begin() + simulation.mOffset };
+            simulation.mOffset = as<u32>( packed.size() );
+            packed.insert( packed.end(), first, first + simulation.mWords );
+        }
+
+        mSimulationData = eastl::move( packed );
+        mSimulationUploadAll = true;
     }
 
     auto GeometryWorld::ScheduleJobs( bool retire ) -> void {
@@ -900,7 +1056,7 @@ namespace mikoto::renderer {
                 }
 
                 if ( !mWarnedDeformationCapacity ) {
-                    MKT_CORE_LOGGER_WARN( "Deformation cache capacity reached; remaining meshes use vertex skinning." );
+                    MKT_CORE_LOGGER_WARN( "Deformation cache capacity reached; remaining meshes use vertex skinning or their rest pose." );
                     mWarnedDeformationCapacity = true;
                 }
 
@@ -912,7 +1068,7 @@ namespace mikoto::renderer {
             mDeformationFloat4s += as<u32>( size );
 
             remap[index] = as<u32>( kept.size() );
-            mJobSlots.emplace( ( u64{ job.mMesh } << 40 ) ^ ( u64{ job.mPalette + 1 } << 20 ) ^ u64{ job.mMaterial + 1 }, as<u32>( kept.size() ) );
+            mJobSlots.emplace( JobKey{ .mMesh = job.mMesh, .mPalette = job.mPalette, .mMaterial = job.mMaterial, .mSimulation = job.mSimulation }, as<u32>( kept.size() ) );
             kept.push_back( job );
         }
 
@@ -1239,6 +1395,7 @@ namespace mikoto::renderer {
         info.mSubsurfaceBuffer = import( "GeometrySubsurfaceKernels", &GeometryWorld::mSubsurfaceStorage );
         info.mPaletteBuffer = import( "GeometryPalettes", &GeometryWorld::mPaletteStorage );
         info.mDeformationBuffer = import( "GeometryDeformationCache", &GeometryWorld::mDeformationStorage );
+        info.mSimulationBuffer = import( "GeometrySimulation", &GeometryWorld::mSimulationStorage );
         info.mWindBuffer = import( "GeometryWind", &GeometryWorld::mWindStorage );
         info.mWindListBuffer = import( "GeometryWindInstances", &GeometryWorld::mWindListStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
@@ -1247,8 +1404,8 @@ namespace mikoto::renderer {
         auto task{ FGTask::Transfer( "WorldGeometryUpload" ) };
 
         for ( const auto buffer: { info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mShadowLodBuffer, info.mInstanceBuffer,
-                  info.mTransformBuffer, info.mMaterialDeformBuffer, info.mSubsurfaceBuffer, info.mPaletteBuffer, info.mWindListBuffer,
-                  info.mCameraDrawBuffer, info.mLightDrawBuffer } ) {
+                  info.mTransformBuffer, info.mMaterialDeformBuffer, info.mSubsurfaceBuffer, info.mPaletteBuffer, info.mSimulationBuffer,
+                  info.mWindListBuffer, info.mCameraDrawBuffer, info.mLightDrawBuffer } ) {
             task.CopyDestination( buffer );
         }
 
@@ -1308,6 +1465,30 @@ namespace mikoto::renderer {
         UploadRuns( context, info.mSubsurfaceBuffer, mDirtySubsurface, mSubsurfaceKernels );
         UploadRuns( context, info.mPaletteBuffer, mDirtyPalettes, mPaletteData );
 
+        // Simulated surfaces: everything after a layout change, otherwise the new poses only.
+        if ( mSimulationUploadAll ) {
+            if ( !mSimulationData.empty() ) {
+                context.Upload( info.mSimulationBuffer, 0, mSimulationData.data(), mSimulationData.size() * sizeof( u32 ) );
+            }
+
+            mSimulationUploadAll = false;
+            mDirtySimulations.clear();
+        }
+
+        eastl::sort( mDirtySimulations.begin(), mDirtySimulations.end() );
+        mDirtySimulations.erase( eastl::unique( mDirtySimulations.begin(), mDirtySimulations.end() ), mDirtySimulations.end() );
+
+        for ( const auto index: mDirtySimulations ) {
+            const auto &simulation{ mSimulations[index] };
+
+            if ( simulation.mOffset != kGeometryInvalidIndex ) {
+                context.Upload( info.mSimulationBuffer, usize{ simulation.mOffset } * sizeof( u32 ), mSimulationData.data() + simulation.mOffset,
+                    usize{ simulation.mVertexCount } * sizeof( float4 ) );
+            }
+        }
+
+        mDirtySimulations.clear();
+
         if ( mDrawTablesDirty ) {
             for ( const auto [table, buffer]: { eastl::make_pair( &mCameraDraws, info.mCameraDrawBuffer ), eastl::make_pair( &mLightDraws, info.mLightDrawBuffer ) } ) {
                 if ( !table->mDraws.empty() ) {
@@ -1338,6 +1519,7 @@ namespace mikoto::renderer {
         // Mirrored by GeometryDeform_Comp.slang.
         struct Parameters {
             u64 mScene{};
+            u64 mSimulation{};// region address, 0 = none
             u32 mMesh{};
             u32 mPalette{};  // slot + 1, 0 = none
             u32 mMaterial{}; // slot + 1, 0 = no displacement
@@ -1348,6 +1530,7 @@ namespace mikoto::renderer {
 
         constexpr u32 groupSize{ 128 };
         const auto scene{ context.GetAddress( info.mSceneBuffer ) };
+        const auto simulations{ context.GetAddress( info.mSimulationBuffer ) };
         const auto sampler{ context.GetSampler( info.mMaterialSampler ) };
 
         context.Bind( pipeline );
@@ -1357,8 +1540,24 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            u64 simulation{};
+
+            if ( job.mSimulation != kGeometryInvalidIndex ) {
+                const auto &source{ mSimulations[job.mSimulation] };
+
+                // A released or reused region belongs to another surface: the job retires with
+                // the next membership walk, nothing reads its output until then.
+                if ( source.mOffset == kGeometryInvalidIndex || source.mMesh != job.mMesh ) {
+                    job.mDeformedRevision = job.mInputRevision;
+                    continue;
+                }
+
+                simulation = simulations + u64{ source.mOffset } * sizeof( u32 );
+            }
+
             context.SetParameters( Parameters{
                 .mScene = scene,
+                .mSimulation = simulation,
                 .mMesh = job.mMesh,
                 .mPalette = job.mPalette == kGeometryInvalidIndex ? 0u : job.mPalette + 1,
                 .mMaterial = job.mMaterial == kGeometryInvalidIndex ? 0u : job.mMaterial + 1,

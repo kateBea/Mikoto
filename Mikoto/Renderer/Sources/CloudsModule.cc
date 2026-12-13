@@ -101,6 +101,10 @@ namespace mikoto::renderer {
         return mSettings;
     }
 
+    auto CloudsModule::ResetHistory() -> void {
+        mHistoryValid = false;
+    }
+
     auto CloudsModule::Prepare( const scene::World *scene, const scene::Camera *camera,
         const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
         MKT_BEGIN_PROFILER();

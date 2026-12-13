@@ -33,6 +33,7 @@
 namespace mikoto::scene {
 
     // Registry names; the owning module's prefix keeps them unique.
+    static constexpr eastl::string_view kPartitionSystemName{ "Scene.Partition" };
     static constexpr eastl::string_view kAnimationSystemName{ "Scene.Animation" };
     static constexpr eastl::string_view kWindSystemName{ "Scene.Wind" };
     static constexpr eastl::string_view kParticleSystemName{ "Scene.Particles" };
@@ -42,6 +43,39 @@ namespace mikoto::scene {
 
     // Captures resolved without a heap allocation in the common case.
     static constexpr core::usize kInlineCaptureViews{ 4 };
+
+    // =================================================
+    // WorldPartitionSystem
+    // =================================================
+
+    auto WorldPartitionSystem::GetPhase() const -> WorldPhase {
+        return WorldPhase::eScripts;
+    }
+
+    auto WorldPartitionSystem::Update( WorldFrame &frame ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto &partition{ frame.mWorld.GetPartition() };
+
+        if ( frame.mState == WorldState::ePlaying && partition.IsBuilt() ) {
+            partition.Update( frame.mWorld, WorldPartition::GetSources( frame.mWorld ) );
+        }
+    }
+
+    auto WorldPartitionSystem::OnClear( World &world ) -> void {
+        world.GetPartition().Clear();
+    }
+
+    auto WorldPartitionSystem::OnStateChanged( World &world, WorldState previous, WorldState next ) -> void {
+        auto &partition{ world.GetPartition() };
+
+        if ( next == WorldState::ePlaying && previous != WorldState::ePlaying && world.GetPartitionSettings().mEnabled ) {
+            partition.Build( world, WorldPartition::GetSources( world ) );
+        }
+        else if ( next == WorldState::eIdle ) {
+            partition.Clear();
+        }
+    }
 
     // =================================================
     // AnimationWorldSystem
@@ -145,7 +179,8 @@ namespace mikoto::scene {
             return;
         }
 
-        // Transforms were published before this phase, so emitters spawn at this frame's poses.
+        // Script and animation transforms were published before this phase. Simulated bodies
+        // still show last update's pose: their step is running alongside this phase ( 31e ).
         for ( auto [entity, simulator, transform, tag]:
             frame.mWorld.GetRegistry().view<ParticleSimulatorComponent, TransformComponent, TagComponent>().each() ) {
             if ( tag.IsActive() ) {
@@ -366,6 +401,7 @@ namespace mikoto::scene {
     // =================================================
 
     auto RegisterSceneSystems() -> void {
+        WorldSystemRegistry::Register( kPartitionSystemName, [] { return eastl::make_unique<WorldPartitionSystem>(); } );
         WorldSystemRegistry::Register( kAnimationSystemName, [] { return eastl::make_unique<AnimationWorldSystem>(); } );
         WorldSystemRegistry::Register( kWindSystemName, [] { return eastl::make_unique<WindSystem>(); } );
         WorldSystemRegistry::Register( kParticleSystemName, [] { return eastl::make_unique<ParticleSystem>(); } );
@@ -375,7 +411,7 @@ namespace mikoto::scene {
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
     }

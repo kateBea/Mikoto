@@ -1,0 +1,46 @@
+# Hair and fur showcase ( phase 35 ), path traced.
+{
+  "Version": 1,
+  "Project": "Hair_and_Fur_PathTraced",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Hair_and_Fur_PathTraced.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": true,
+    "PathSamplesPerFrame": 2,
+    "PathMaxBounces": 12,
+    "PathMaxSamples": 4096,
+    "BloomEnabled": true,
+    "BloomThreshold": 1,
+    "BloomIntensity": 0.08,
+    "SsaoEnabled": false,
+    "RayTracedAmbientOcclusion": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -3,
+      3.2,
+      9
+    ],
+    "Direction": [
+      0,
+      -0.22,
+      -0.975
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 200,
+    "MovementSpeed": 6,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

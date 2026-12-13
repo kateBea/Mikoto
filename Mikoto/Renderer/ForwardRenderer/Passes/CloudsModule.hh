@@ -94,6 +94,9 @@ namespace mikoto::renderer {
         auto RegisterModelPasses( FrameGraph &graph ) -> void;
         auto RegisterLightingPasses( FrameGraph &graph ) -> void;
         auto RegisterViewPasses( FrameGraph &graph ) -> void;
+        /** Drops the reprojection history: the next frame starts over ( an origin shift ). */
+        auto ResetHistory() -> void;
+
         auto Prepare( const scene::World *scene, const scene::Camera *camera,
             const AtmosphereData *atmosphere, bool aerialPerspective ) -> void;
 

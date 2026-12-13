@@ -555,7 +555,10 @@ namespace mikoto::renderer {
                     return;
                 }
 
-                const auto &cameraPosition{ mCamera->GetPosition() };
+                // Jolt works in absolute positions; the camera is relative to the world's origin.
+                const auto &origin{ mScene->GetOrigin() };
+                const auto cameraPosition{ origin + core::double3{ mCamera->GetPosition() } };
+                renderer->SetOrigin( origin );
                 renderer->SetCameraPos( JPH::RVec3{ cameraPosition.x, cameraPosition.y, cameraPosition.z } );
                 world->DrawPhysics( renderer, mPhysicsSettings );
                 const auto &lines{ renderer->GetLines() };

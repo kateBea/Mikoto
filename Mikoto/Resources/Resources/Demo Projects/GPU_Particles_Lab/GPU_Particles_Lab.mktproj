@@ -1,0 +1,49 @@
+# GPU particles ( phase 33 ): module stacks, GPU and CPU simulation side by side, depth-buffer collision, curves
+{
+  "Version": 1,
+  "Project": "GPU_Particles_Lab",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/GPU_Particles_Lab.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true,
+    "Transparency": {
+      "Method": 1,
+      "CellSize": 8,
+      "Slices": 128,
+      "MaxDistance": 200,
+      "Colored": true
+    }
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      4,
+      12
+    ],
+    "Direction": [
+      0,
+      -0.25,
+      -0.97
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 400,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

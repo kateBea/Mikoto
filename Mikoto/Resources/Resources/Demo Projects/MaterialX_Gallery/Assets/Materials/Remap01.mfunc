@@ -1,0 +1,113 @@
+{
+  "Version": 2,
+  "Domain": "Surface",
+  "Function": true,
+  "Nodes": [
+    {
+      "ID": 1,
+      "Type": "Function.GroupInput",
+      "Position": [
+        -400,
+        0
+      ]
+    },
+    {
+      "ID": 2,
+      "Type": "Math.Multiply",
+      "Position": [
+        -150,
+        0
+      ],
+      "Defaults": {
+        "B": {
+          "Type": "Float",
+          "Data": [
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "ID": 3,
+      "Type": "Math.Add",
+      "Position": [
+        100,
+        0
+      ],
+      "Defaults": {
+        "B": {
+          "Type": "Float",
+          "Data": [
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "ID": 4,
+      "Type": "Function.GroupOutput",
+      "Position": [
+        350,
+        0
+      ]
+    }
+  ],
+  "Links": [
+    {
+      "From": [
+        1,
+        "Value"
+      ],
+      "To": [
+        2,
+        "A"
+      ]
+    },
+    {
+      "From": [
+        2,
+        "Result"
+      ],
+      "To": [
+        3,
+        "A"
+      ]
+    },
+    {
+      "From": [
+        3,
+        "Result"
+      ],
+      "To": [
+        4,
+        "Result"
+      ]
+    }
+  ],
+  "Interface": {
+    "Inputs": [
+      {
+        "Name": "Value",
+        "Type": "Float",
+        "Default": {
+          "Type": "Float",
+          "Data": [
+            0.0
+          ]
+        }
+      }
+    ],
+    "Outputs": [
+      {
+        "Name": "Result",
+        "Type": "Float",
+        "Default": {
+          "Type": "Float",
+          "Data": [
+            0.0
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -144,7 +144,17 @@ namespace mikoto::renderer {
         // Read-only shader storage access (GENERAL), still a dependency reader.
         eReadStorage,
         eWrite,
+        // A write that may overlap the other concurrent writes of the same resource next to it,
+        // in any order and without a barrier between them: atomic accumulation ( adds, ors ) or
+        // writes to disjoint parts. Like a read group, the run shares one barrier from what came
+        // before, and whatever comes after waits for every writer of the run.
+        eWriteConcurrent,
     };
+
+    /** Whether an access writes: plain or concurrent. */
+    MKT_NODISCARD constexpr auto IsWriteAccess( FGResourceAccess access ) -> bool {
+        return access == FGResourceAccess::eWrite || access == FGResourceAccess::eWriteConcurrent;
+    }
 
     enum class FGExecutionPolicy {
         ePerFrame,
@@ -163,17 +173,42 @@ namespace mikoto::renderer {
         eDenoiser,
     };
 
+    /** What a pass records. Each kind may only declare the stages its commands touch
+     * ( IsStageAllowed ), following Daxa's task types:
+     * https://github.com/Ipotrick/Daxa/blob/master/include/daxa/utils/task_graph_types.hpp */
     enum class FGPassType {
-        eGraphics,
-        eCompute,
-        eTransfer,
-        eVideo,
-        eGeneric,// For passes that not really need any kind of GPU work
+        eGraphics,  // draws
+        eCompute,   // dispatches, external compute and denoisers
+        eRayTracing,// ray dispatches and acceleration-structure builds
+        eTransfer,  // uploads, copies and resolves
+        eVideo,     // decode work on the video queue
+        eGeneric,   // records nothing; declares uses of any stage, e.g. layout transitions
+    };
+
+    /** Kinds a compute queue can run: dispatches, ray dispatches and copies. */
+    MKT_NODISCARD constexpr auto IsComputeQueuePass( FGPassType type ) -> bool {
+        return type == FGPassType::eCompute || type == FGPassType::eRayTracing || type == FGPassType::eTransfer;
+    }
+
+    /** The kind of work a pass records on its queue. Changing kind on one queue is a subchannel
+     * switch: the GPU waits for the queue to go idle first ( NVIDIA, "Advanced API Performance:
+     * Async Compute and Overlap" ), so the frame order keeps each kind together where it can. */
+    enum class FGWorkload : core::u8 {
+        eNone,    // nothing recorded, or no GPU work ( generic passes )
+        eGraphics,// draws
+        eCompute, // dispatches and ray dispatches
+        eCopy,    // copies and uploads
+        eCount
     };
 
     struct ResourceVersion {
         eastl::string mWriterPass{};                 // Each Read() links to the current version's writer -> automatic dependency edge.
         eastl::vector<eastl::string> mReaderPasses{};// Each Write() to a resource creates a new version.
+
+        // A version written by a run of concurrent writers instead of one writer: the writers,
+        // and the passes the run starts after, which every writer of the run depends on.
+        eastl::vector<eastl::string> mConcurrentWriters{};
+        eastl::vector<eastl::string> mRunPredecessors{};
 
         MKT_NODISCARD auto HasWriter() const -> bool;
     };
@@ -394,10 +429,13 @@ namespace mikoto::renderer {
         rhi::TextureLayoutFlags mLayout{ rhi::TextureLayoutBits::Unknown };
         bool mIsValid{};
 
+        // The scope is a run of concurrent writes ( FGResourceAccess::eWriteConcurrent ).
+        bool mConcurrentWrite{};
+
         // Graph-owned history survives command buffers; it advances only when
         // the corresponding barrier is recorded, never during pass registration.
         MKT_NODISCARD auto Next( rhi::TextureLayoutFlags layout,
-            rhi::PipelineStageFlags stages, rhi::BarrierAccessFlags accesses ) const -> FGBarrierHistory;
+            rhi::PipelineStageFlags stages, rhi::BarrierAccessFlags accesses, bool concurrentWrite = false ) const -> FGBarrierHistory;
     };
 
     /** Retained local-shape BLAS metadata, independent of any camera. A built structure
@@ -458,6 +496,12 @@ namespace mikoto::renderer {
 
     /** The usage a texture must be created with for one declared access. */
     MKT_NODISCARD auto GetTextureUsage( FGPipelineStage stage, FGResourceAccess access ) -> rhi::TextureUsageFlags;
+
+    /** Whether a pass of this kind may declare a use at the stage. */
+    MKT_NODISCARD auto IsStageAllowed( FGPassType type, FGPipelineStage stage ) -> bool;
+
+    MKT_NODISCARD auto GetPassTypeName( FGPassType type ) -> core::cstr;
+    MKT_NODISCARD auto GetPipelineStageName( FGPipelineStage stage ) -> core::cstr;
 
 }// namespace mikoto::renderer
 

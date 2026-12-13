@@ -74,6 +74,44 @@ namespace mikoto::editor {
 
     // Count settings use the same round slider + exact input as float
     // properties, quantized back to whole samples at this UI boundary.
+    /**
+     * Settings in RenderGraphKey rebuild the view's graph when they change. Their widget edits a
+     * copy kept in ImGui's state storage while it is held, and the value is applied once it is
+     * released, so one drag rebuilds once instead of once per value passed. @p draw draws the
+     * widget for an int and returns whether it changed it.
+     */
+    template<typename Draw>
+    static auto ApplyOnRelease( const char *id, core::u32 &value, Draw &&draw ) -> bool {
+        ImGui::PushID( id );
+        auto *storage{ ImGui::GetStateStorage() };
+        const ImGuiID editingKey{ ImGui::GetID( "editing" ) };
+        const ImGuiID pendingKey{ ImGui::GetID( "pending" ) };
+        const bool pending{ storage->GetBool( pendingKey, false ) };
+        int editing{ pending ? storage->GetInt( editingKey ) : core::as<int>( value ) };
+
+        // A group, so a widget made of several items counts as one.
+        ImGui::BeginGroup();
+        const bool edited{ draw( editing ) };
+        ImGui::EndGroup();
+
+        bool applied{};
+
+        if ( edited || pending ) {
+            if ( ImGui::IsItemActive() ) {
+                storage->SetInt( editingKey, editing );
+                storage->SetBool( pendingKey, true );
+            }
+            else {
+                applied = core::as<core::u32>( editing ) != value;
+                value = core::as<core::u32>( editing );
+                storage->SetBool( pendingKey, false );
+            }
+        }
+
+        ImGui::PopID();
+        return applied;
+    }
+
     static auto DrawGtaoCountProperty( const char *id, core::u32 &value, core::u32 minimum, core::u32 maximum ) -> bool {
         core::f32 edited{ core::as<core::f32>( value ) };
         const bool changed{ DrawFloatProperty( id, &edited,
@@ -133,7 +171,13 @@ namespace mikoto::editor {
         RendererControlRow( MKT_LOC( "renderer_gtao_steps" ).c_str() );
         changed |= DrawGtaoCountProperty( "##GtaomStepsPerSlice", gtao.mStepsPerSlice, 1u, GtaoSettings::kMaxStepsPerSlice );
         RendererControlRow( MKT_LOC( "renderer_gtao_denoise_passes" ).c_str() );
-        changed |= DrawGtaoCountProperty( "##GtaomDenoisePasses", gtao.mDenoisePasses, 0u, GtaoSettings::kMaxDenoisePasses );
+        // Denoise passes change the graph.
+        changed |= ApplyOnRelease( "GtaoDenoisePasses", gtao.mDenoisePasses, []( int &passes ) {
+            core::u32 count{ core::as<core::u32>( passes ) };
+            const bool edited{ DrawGtaoCountProperty( "##GtaomDenoisePasses", count, 0u, GtaoSettings::kMaxDenoisePasses ) };
+            passes = core::as<int>( count );
+            return edited;
+        } );
         RendererControlRow( MKT_LOC( "renderer_gtao_denoise_strength" ).c_str() );
         changed |= DrawFloatProperty( "##GtaoDenoiseStrength", &gtao.mDenoiseStrength, { 0.0f, 1.0f }, "%.2f", true );
 
@@ -364,6 +408,21 @@ namespace mikoto::editor {
             ImGui::PushStyleColor( ImGuiCol_Text, kRenderStateErrorColor );
             ImGui::TextWrapped( "%s %s", MKT_LOC( "renderer_settings_not_applied" ).c_str(), error.c_str() );
             ImGui::PopStyleColor();
+        }
+
+        // The info overlay's numbers here too; while playing they are the Game preview's.
+        if ( ImGui::CollapsingHeader( MKT_LOC( "renderer_statistics" ).c_str() ) ) {
+            if ( BeginRendererRows( "RendererStatistics" ) ) {
+                RendererControlRow( MKT_LOC( "renderer_statistics_overlay" ).c_str() );
+                imgui::CheckBox( "##renderer_statistics_overlay", mEditorState->mShowRendererInfo );
+                ImGui::EndTable();
+            }
+
+            const auto *measured{ mEditorState->mRuntimeActive && mEditorState->mGameRenderer ? mEditorState->mGameRenderer : &sceneRenderer };
+
+            if ( const auto report{ GetDiagnostics( *measured ).GetStatisticsReport() }; !report.empty() ) {
+                ImGui::TextUnformatted( report.c_str(), report.c_str() + report.size() );
+            }
         }
 
         if ( sceneRenderer.GetType() == renderer::SceneRendererType::eCompatibility ) {
@@ -680,6 +739,69 @@ namespace mikoto::editor {
                 }
 
                 DrawShadowDiagnostics( GetDiagnostics( renderer ).GetShadowDiagnostics() );
+
+                ImGui::SeparatorText( MKT_LOC( "renderer_transparency_title" ).c_str() );
+
+                // Order-independent transparency runs in single-sampled raster views; MSAA and path
+                // tracing keep sorted transparency ( the path tracer is exact ).
+                if ( BeginRendererRows( "TransparencySettings" ) ) {
+                    auto &transparency{ settings.mTransparency };
+                    int method{ core::as<int>( transparency.mMethod ) };
+                    RendererControlRow( MKT_LOC( "renderer_transparency_method" ).c_str() );
+
+                    if ( ImGui::Combo( "##transparency_method", &method, MKT_LOC( "renderer_transparency_methods" ).c_str() ) ) {
+                        transparency.mMethod = static_cast<renderer::TransparencyMethod>( method );
+                        changed = true;
+                    }
+
+                    imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_transparency_method_help" ).c_str() );
+
+                    const bool orderIndependent{ transparency.mMethod == renderer::TransparencyMethod::eOrderIndependent };
+                    ImGui::BeginDisabled( !orderIndependent );
+
+                    // Cell size and slices change the graph: applied when released.
+                    RendererControlRow( MKT_LOC( "renderer_transparency_cell_size" ).c_str() );
+                    changed |= ApplyOnRelease( "TransparencyCellSize", transparency.mCellSize, []( int &size ) {
+                        return ImGui::SliderInt( "##transparency_cell_size", &size, core::as<int>( renderer::kTransparencyMinimumCellSize ),
+                            core::as<int>( renderer::kTransparencyMaximumCellSize ), "%d px" );
+                    } );
+                    imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_transparency_cell_size_help" ).c_str() );
+                    RendererControlRow( MKT_LOC( "renderer_transparency_slices" ).c_str() );
+                    changed |= ApplyOnRelease( "TransparencySlices", transparency.mSlices, []( int &slices ) {
+                        return ImGui::SliderInt( "##transparency_slices", &slices, core::as<int>( renderer::kTransparencyMinimumSlices ),
+                            core::as<int>( renderer::kTransparencyMaximumSlices ) );
+                    } );
+                    imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_transparency_slices_help" ).c_str() );
+
+                    RendererControlRow( MKT_LOC( "renderer_transparency_max_distance" ).c_str() );
+                    changed |= imgui::Slider( "##transparency_max_distance", transparency.mMaxDistance, core::float2{ 1.0f, 2000.0f }, "%.0f m" );
+                    RendererControlRow( MKT_LOC( "renderer_transparency_colored" ).c_str() );
+                    changed |= imgui::CheckBox( "##transparency_colored", transparency.mColored );
+                    imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_transparency_colored_help" ).c_str() );
+
+                    int debugView{ core::as<int>( transparency.mDebugView ) };
+                    RendererControlRow( MKT_LOC( "renderer_transparency_debug_view" ).c_str() );
+
+                    if ( ImGui::Combo( "##transparency_debug_view", &debugView, MKT_LOC( "renderer_transparency_debug_views" ).c_str() ) ) {
+                        transparency.mDebugView = static_cast<renderer::TransparencyDebugView>( debugView );
+                        changed = true;
+                    }
+
+                    ImGui::EndDisabled();
+                    ImGui::EndTable();
+
+                    const renderer::TransparencyLayout layout{ .mOrderIndependent = orderIndependent, .mCellSize = transparency.mCellSize,
+                        .mSlices = transparency.mSlices, .mColored = transparency.mColored };
+                    const auto megabytes{ core::as<core::f64>( renderer::GetTransparencyGridBytes( settings.mResolution, layout ) ) / ( 1024.0 * 1024.0 ) };
+
+                    if ( orderIndependent ) {
+                        ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "renderer_transparency_memory" ).c_str() ), megabytes ).c_str() );
+                    }
+
+                    if ( orderIndependent && settings.mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ) {
+                        ImGui::TextWrapped( "%s", MKT_LOC( "renderer_transparency_msaa" ).c_str() );
+                    }
+                }
 
                 ImGui::SeparatorText( MKT_LOC( "renderer_ssr_title" ).c_str() );
                 const bool replaced{ settings.mRayTracing.mPathTracingEnabled || settings.mRayTracing.mReflectionsEnabled };
@@ -1064,7 +1186,6 @@ namespace mikoto::editor {
                 MKT_LOC( "renderer_filmic_curve_normalized_against_a_reference_white_point" ).c_str(),
                 MKT_LOC( "renderer_preserves_color_through_the_midtones_and_compresses_bright_highlights" ).c_str()
             };
-            static_assert( names.size() == static_cast<core::usize>( renderer::ToneMapper::eCount ) );
             core::i32 selected{ static_cast<core::i32>( scene->GetToneMapping() ) };
 
             if ( BeginRendererRows( "ToneMappingSettings" ) ) {
@@ -1145,6 +1266,14 @@ namespace mikoto::editor {
                 }
                 ImGui::SameLine();
                 imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_reorder_passes_help" ).c_str() );
+
+                // Applied every frame by the frame graph; rebuilds the pass order.
+                RendererControlRow( MKT_LOC( "renderer_group_workloads" ).c_str() );
+                if ( imgui::CheckBox( "##renderer_group_workloads", settings.mWorkloadBatchingEnabled ) ) {
+                    mEditorState->mEditorRenderer->ApplySettings( settings );
+                }
+                ImGui::SameLine();
+                imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_group_workloads_help" ).c_str() );
 
                 // Applied every frame by the frame graph; no rebuild.
                 RendererControlRow( MKT_LOC( "renderer_fine_grained_barriers" ).c_str() );

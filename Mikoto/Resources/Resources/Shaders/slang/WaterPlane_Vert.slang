@@ -35,12 +35,18 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
     // Neighbouring rest positions measure the actual nonuniform mesh footprint.
     // The projected and finite paths share this criterion instead of a fixed
     // distance fade, which previously erased geometric waves beyond 800 metres.
+    //
+    // Shore attenuation uses the smallest wave weight over the vertex and its four neighbours:
+    // a coarse triangle that straddles the shoreline would otherwise keep full waves at its deep
+    // corners and none at its shallow ones, and stretch into a wall standing on the beach.
     float meshFootprint = 0;
+    float waveWeight = WaterWaveWeight( surface, rest.xz );
     for ( uint axis = 0; axis < 2; ++axis ) {
         float2 offset = axis == 0 ? float2( 1, 0 ) : float2( 0, 1 );
         float3 before = GetWaterGridRest( surface, camera, max( grid - offset, 0 ) / max( gridSize, 1 ) );
         float3 after = GetWaterGridRest( surface, camera, min( grid + offset, gridSize ) / max( gridSize, 1 ) );
         meshFootprint = max( meshFootprint, max( length( rest - before ), length( after - rest ) ) );
+        waveWeight = min( waveWeight, min( WaterWaveWeight( surface, before.xz ), WaterWaveWeight( surface, after.xz ) ) );
     }
     float3 position;
     float3 tangentX;
@@ -59,7 +65,7 @@ WaterVaryings main( uint vertexID : SV_VertexID ) {
             fade = 0;
         }
     }
-    position = rest + ( position - rest ) * WaterWaveWeight( surface, rest.xz ) * fade;
+    position = rest + ( position - rest ) * waveWeight * fade;
 
     position.y += WaterInteractionHeight( surface, rest.xz ) * fade;
 

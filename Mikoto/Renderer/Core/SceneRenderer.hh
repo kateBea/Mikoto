@@ -26,6 +26,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/Path.hh>
+
 #include <Renderer/Clouds/Clouds.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
@@ -42,6 +44,7 @@
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
 #include <Renderer/Postprocess/AmbientOcclusion.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
@@ -117,6 +120,7 @@ namespace mikoto::renderer {
         RayTracingConfiguration mRayTracing{};
         DenoiserSettings mDenoiser{};
         ScreenSpaceReflectionSettings mScreenSpaceReflections{};
+        TransparencySettings mTransparency{};
         CloudsSettings mClouds{};
         InfiniteGridSettings mInfiniteGrid{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
@@ -158,6 +162,10 @@ namespace mikoto::renderer {
         // Moves every pass to the earliest place its dependencies allow, so independent passes
         // share barrier groups ( FrameGraph::OrderPassesByLevel ). Applied per frame; no rebuild.
         bool mPassReorderingEnabled{ true };
+
+        // With reordering, groups passes by workload and moves lone ones to a level of their
+        // kind ( FrameGraph::SetWorkloadBatchingEnabled ). Applied per frame; rebuilds the order.
+        bool mWorkloadBatchingEnabled{ true };
 
         // For testing: one barrier per declared use of every pass, nothing merged, grouped or
         // skipped ( FrameGraph::SetFineGrainedBarriersEnabled ). Applied per frame; no rebuild.
@@ -250,6 +258,9 @@ namespace mikoto::renderer {
         /** Size the path tracer renders at, which DLSS can make smaller than the output. */
         MKT_NODISCARD virtual auto GetTraceDimensions() const -> core::uint2 = 0;
 
+        /** The renderer info overlay's text for the last frame; empty where the renderer has none. */
+        MKT_NODISCARD virtual auto GetStatisticsReport() const -> eastl::string { return {}; }
+
         virtual ~ISceneDiagnostics() = default;
     };
 
@@ -274,6 +285,19 @@ namespace mikoto::renderer {
      * ( scene::CameraLook ); everything else comes from SceneRenderSettings. Picking,
      * diagnostics and graph inspection are optional capabilities, null when unsupported.
      */
+    class ISceneCapture {
+    public:
+        /**
+         * Saves the next rendered frame, as presented and without the info overlay, to a PNG file.
+         *
+         * @param file Destination path, written once the frame has finished on the GPU.
+         * @return False while an earlier capture is still in flight.
+         */
+        MKT_NODISCARD virtual auto RequestCapture( const filesystem::Path &file ) -> bool = 0;
+
+        virtual ~ISceneCapture() = default;
+    };
+
     class ISceneRenderer : public IRenderer {
     public:
         /**
@@ -335,6 +359,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD virtual auto GetPicking() -> IScenePicking * { return nullptr; }
         MKT_NODISCARD virtual auto GetDiagnostics() const -> const ISceneDiagnostics * { return nullptr; }
         MKT_NODISCARD virtual auto GetGraphInspection() const -> const IGraphInspection * { return nullptr; }
+        MKT_NODISCARD virtual auto GetCapture() -> ISceneCapture * { return nullptr; }
     };
 }// namespace mikoto::renderer
 

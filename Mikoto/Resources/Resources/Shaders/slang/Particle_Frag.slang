@@ -16,11 +16,23 @@
 // soft procedural disc for untextured emitters, the material graph and emissive bloom. The
 // output is straight alpha: the alpha pipeline blends SRC_ALPHA / ONE_MINUS_SRC_ALPHA and the
 // additive one SRC_ALPHA / ONE.
+//
+// With order-independent transparency ( TransparencyModule, phase 36 ) alpha billboards take
+// the grid's stages instead of sorting: occupancy and splat put their coverage into the grid,
+// and the accumulate stage adds their colour weighted by coverage times the grid's
+// transmittance in front of them ( base/Transparency_Helpers ). Additive billboards draw after
+// the resolve, dimmed by the same transmittance, so glass and smoke in front of them hide them.
 
 #pragma once
 
 #include "base/Particle.slang"
 #include "base/MaterialGraph_Helpers.slang"
+#include "base/Camera_Helpers.slang"
+#include "base/Transparency_Helpers.slang"
+
+// Particle stages beyond the grid's ( kTransparencyStage* ).
+static const uint kParticleStageAccumulate = 3;
+static const uint kParticleStageAdditive = 4;
 
 struct DrawParams {
     Pointer mRecords;
@@ -30,6 +42,7 @@ struct DrawParams {
     uint64_t mAppearance;
     uint mSampler;
     uint mListStride;
+    uint mStage;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -51,11 +64,13 @@ struct FSInput {
 };
 
 struct ParticleOutput {
-    float4 mColor : SV_Target0;
+    float4 mColor : SV_Target0;     // accumulate stage: sum of w C, sum of w
     float4 mEmission : SV_Target1;
+    float4 mExtinction : SV_Target2;// accumulate stage only: sum of -ln( 1 - alpha )
 };
 
 [shader( "fragment" )]
+[earlydepthstencil]
 ParticleOutput main( FSInput input ) {
     float4 color = input.mColor;
     float2 uv = input.mLocal * float2( 0.5f, -0.5f ) + 0.5f;
@@ -91,8 +106,45 @@ ParticleOutput main( FSInput input ) {
 
     // Feed the HDR bloom chain. The same emission also brightens the visible core, so
     // whole-image bloom sees the same radiance; alpha is the billboard and fade mask.
-    ParticleOutput output;
+    ParticleOutput output = ( ParticleOutput )0;
     output.mColor = float4( min( color.rgb * max( 1, input.mBloomIntensity ), 60000 ), color.a );
     output.mEmission = float4( min( color.rgb * max( input.mBloomIntensity, 0 ), 60000 ), color.a );
+
+    if ( parameters.mStage == kTransparencyStageShade ) {
+        return output;
+    }
+
+    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
+    TransparencyFrame frame = LoadTransparencyFrame( camera.mTransparency );
+    float depth = -mul( camera.mViewMatrix, float4( input.mWorldPosition, 1.0 ) ).z;
+
+    if ( parameters.mStage == kTransparencyStageOccupancy ) {
+        TransparencyMarkOccupied( frame, depth );
+        return output;
+    }
+
+    float3 extinction = TransparencyExtinction( color.a, frame.mChannels > 1 ? color.rgb : float3( 0.0 ) );
+
+    if ( parameters.mStage == kTransparencyStageSplat ) {
+        TransparencySplat( frame, input.mPosition.xy, depth, extinction );
+        return output;
+    }
+
+    if ( TransparencyHidden( frame, input.mPosition.xy, depth ) ) {
+        discard;
+    }
+
+    // Additive light behind transparency is dimmed by it; the pipeline still adds it.
+    if ( parameters.mStage == kParticleStageAdditive ) {
+        output.mColor.rgb *= TransparencyTransmittance( frame, input.mPosition.xy, depth );
+        output.mEmission.rgb *= TransparencyTransmittance( frame, input.mPosition.xy, depth );
+        return output;
+    }
+
+    float weight = TransparencyWeight( frame, input.mPosition.xy, depth, color.a );
+    TransparencyAccumulation accumulation = TransparencyAccumulate( output.mColor.rgb, weight, extinction );
+    output.mColor = accumulation.mColor;
+    output.mEmission = float4( output.mEmission.rgb * weight, 0.0 );
+    output.mExtinction = accumulation.mExtinction;
     return output;
 }

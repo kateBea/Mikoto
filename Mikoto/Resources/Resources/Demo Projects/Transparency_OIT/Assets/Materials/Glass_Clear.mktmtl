@@ -1,0 +1,17 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Glass_Clear",
+  "Material": {
+    "BaseColorFactor": [
+      0.85,
+      0.92,
+      0.97,
+      0.16
+    ],
+    "RoughnessFactor": 0.05,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 2,
+    "DoubleSided": 1
+  }
+}

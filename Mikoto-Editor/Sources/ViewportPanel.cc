@@ -397,10 +397,10 @@ namespace mikoto::editor {
         ImGui::SetCursorPos( mStartCursorPos );
 
         EditRendererSettings( *mEditorState->mEditorRenderer, [this]( renderer::SceneRenderSettings &settings ) {
-            settings.mView.mInfoOverlay = mEnablePerformanceOverlay;
+            settings.mView.mInfoOverlay = mEditorState->mShowRendererInfo;
         } );
 
-        if ( mEnablePerformanceOverlay && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
+        if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
             DrawPerformanceOverlay( false );
         }
 
@@ -591,7 +591,7 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::SetEnablePerformanceOverlay( bool enable ) -> void {
-        mEnablePerformanceOverlay = enable;
+        mEditorState->mShowRendererInfo = enable;
     }
 
     auto ViewportPanel::GetWidth() const -> float {
@@ -661,6 +661,7 @@ namespace mikoto::editor {
                 ImGui::Text( "Buffer barriers: %llu", commands.mBarriers.mBufferCount );
                 ImGui::Text( "Memory barriers: %llu", commands.mBarriers.mMemoryCount );
                 ImGui::Text( "Barrier submissions (batches): %llu", commands.mBarriers.mCallCount );
+                ImGui::Text( "Graphics queue workload switches: %u", statistics.mWorkloadSwitchCount );
             }
         }
 
@@ -2905,7 +2906,7 @@ namespace mikoto::editor {
                 ViewSettingsProperty( MKT_LOC( "viewport_show_bounding_boxes" ).c_str() );
                 imgui::CheckBox( "##ShowBounds", view.mShowBounds );
                 ViewSettingsProperty( MKT_LOC( "viewport_renderer_info" ).c_str() );
-                imgui::CheckBox( "##RendererInfo", mEnablePerformanceOverlay );
+                imgui::CheckBox( "##RendererInfo", mEditorState->mShowRendererInfo );
                 ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
                 DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
 

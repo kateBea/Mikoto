@@ -122,6 +122,9 @@ namespace mikoto::renderer {
         auto SetInfoOverlayEnabled( bool enabled ) -> void;
         auto RegisterInfoOverlayPass( FrameGraph& graph ) -> void;
 
+        /** The info overlay's text for @p graph's last frame, also shown in the editor's Renderer panel. */
+        MKT_NODISCARD auto FormatInfoOverlay( FrameGraph& graph ) const -> eastl::string;
+
     private:
         struct ArmatureModel {
             asset::ModelHandle mModel{};
@@ -137,6 +140,7 @@ namespace mikoto::renderer {
 
     private:
         static constexpr core::usize kMaxInfoOverlayQuads{ 4096 };
+        static constexpr core::cstr kInfoOverlayFont{ "Resources/Fonts/Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro/Fira_Sans/FiraSans-Light.ttf" };
 
         bool mOverdrawDebugViewEnabled{};
         bool mMeshletDebugViewEnabled{};

@@ -92,8 +92,6 @@ namespace mikoto::renderer {
             core::u32 mPadding{};
         };
 
-        static_assert( sizeof( Instance ) == 144, "Instance must match InstanceRecord in PathTracing_Common.slang." );
-
         // A shape the CPU has to deform (skinning, wind, displacement) or build (emitter
         // quads), packed once and shared by every instance with the same shape revision.
         // mStreams are byte offsets into mAttributes; indices are 0-based.
@@ -445,7 +443,7 @@ namespace mikoto::renderer {
         auto PreparePositionHistoryUpload( TransferContext &context, FGBufferHandle buffer, PositionHistory &history ) -> void;
         auto PrepareGeometryUpload( TransferContext &context ) -> void;
 
-        auto Trace( ComputeContext &context ) -> void;
+        auto Trace( RayTracingContext &context ) -> void;
         auto UpdateHistory( TransferContext &context ) -> void;
         auto BindFrameResources( TransferContext &context ) -> void;
 

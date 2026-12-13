@@ -57,6 +57,9 @@ namespace mikoto::renderer {
         core::u64 mHairGrooms{};
         core::u64 mHairDensity{};
         core::u32 mHairGroomCount{};
+
+        // Order-independent transparency's frame record ( TransparencyModule ); 0 without.
+        core::u64 mTransparency{};
     };
 
     struct CameraModuleInfo {

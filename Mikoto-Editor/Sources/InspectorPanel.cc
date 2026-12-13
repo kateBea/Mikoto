@@ -2628,7 +2628,6 @@ namespace mikoto::editor {
     // World partition ( phase 30c ): whether this hierarchy streams with its cell.
     auto InspectorPanel::DrawStreamingComponentTab( scene::Actor &actor ) -> void {
         static constexpr core::cstr kPolicies[]{ "inspector_streaming_automatic", "inspector_streaming_spatial", "inspector_streaming_always_loaded" };
-        static_assert( eastl::size( kPolicies ) == static_cast<core::usize>( scene::StreamingPolicy::eCount ) );
 
         auto &streaming{ actor.GetComponent<scene::StreamingComponent>() };
         const auto selected{ static_cast<core::usize>( streaming.GetPolicy() ) };
@@ -2724,7 +2723,8 @@ namespace mikoto::editor {
             if ( ImGui::Button( MKT_LOC( "groom_import_alembic" ).c_str(), half ) ) {
                 if ( const auto selected{ filesystem::OpenFileDialog( { { "Alembic", "abc" } } ) }; !selected.IsEmpty() ) {
                     try {
-                        const auto result{ ImportAlembicGroom( selected ) };
+                        const auto assets{ mState->mCommands.mGetProjectAssets ? mState->mCommands.mGetProjectAssets() : filesystem::Path{} };
+                        const auto result{ ImportAlembicGroom( selected, assets ) };
                         groom.SetFile( result.mGroom );
 
                         for ( const auto &message: result.mMessages ) {

@@ -227,6 +227,19 @@ namespace mikoto::editor {
                 mContext.mWorkspace->SaveProject();
             }
 
+            // The World Selector shows <project>.preview.png beside the project file.
+            auto *capture{ mContext.mEditorState->mEditorRenderer ? mContext.mEditorState->mEditorRenderer->GetCapture() : nullptr };
+
+            if ( EditorMenuItem( MKT_LOC( "editor_layer_save_project_preview" ).c_str(), nullptr, false,
+                     capture && mContext.mProject && mContext.mEditorState->mHasProject && !mContext.mEditorState->mSandboxMode ) ) {
+                auto preview{ mContext.mProject->GetLocation().GetPathTyped<std::filesystem::path>() };
+                preview.replace_extension( ".preview.png" );
+
+                if ( !capture->RequestCapture( filesystem::Path{ preview } ) ) {
+                    MKT_CORE_LOGGER_INFO( "A viewport capture is already in progress." );
+                }
+            }
+
             ImGui::Separator();
 
             // Screen mode

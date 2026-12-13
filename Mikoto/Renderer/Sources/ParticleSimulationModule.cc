@@ -28,6 +28,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ParticleSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
@@ -43,6 +44,10 @@ namespace mikoto::renderer {
     // Draw arguments: alpha draw, additive draw ( DrawIndirectCommand each ), record count.
     static constexpr u32 kAlphaDraw{ 0 };
     static constexpr u32 kAdditiveDraw{ 1 };
+
+    // Particle_Frag stages beyond the transparency grid's ( kTransparencyStage* ).
+    static constexpr u32 kParticleStageAccumulate{ 3 };
+    static constexpr u32 kParticleStageAdditive{ 4 };
     static constexpr u32 kArgumentWords{ 12 };
     static constexpr u32 kRecordCountWord{ 8 };
 
@@ -99,6 +104,7 @@ namespace mikoto::renderer {
         u64 mAppearance{};
         u32 mSampler{};
         u32 mListStride{};
+        u32 mStage{};// kTransparencyStage* or kParticleStage*
     };
 
     static auto GetGroupCount( u32 count, u32 groupSize ) -> u32 {
@@ -554,31 +560,119 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    auto ParticleSimulationModule::RegisterRenderPass( FrameGraph &graph ) -> void {
+    auto ParticleSimulationModule::RegisterPreparation( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
+
+        if ( info.mPrepared ) {
+            return;
+        }
+
+        info.mPrepared = true;
         RegisterGatherPasses( graph );
         RegisterSortPasses( graph );
         RegisterCollisionPasses( graph );
 
-        auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-
-        info.mSampler = graph.Create( FGSamplerDescription{}
+        graph.GetOrCreate<ParticleSimulationInfo>().mSampler = graph.Create( FGSamplerDescription{}
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
+    }
 
-        const auto pipeline{ []( core::cstr name ) {
-            return FGPipelineDescription{}
-                .SetName( name )
-                .SetPipelineType( rhi::PipelineType::eGraphics )
-                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-                .SetCullMode( rhi::CullMode::eNone )
-                .SetDepthTest( true )
-                .SetDepthWrite( false )
-                .SetDepthFormat( rhi::Format::eD32 )
-                .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-                .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-                .PushShader( "Particle_Vert.slang", FGStageType::eVertex )
-                .PushShader( "Particle_Frag.slang", FGStageType::ePixel );
-        } };
+    // Billboards' pipelines: what every pass shares.
+    static auto GetBillboardPipeline( cstr name ) -> FGPipelineDescription {
+        return FGPipelineDescription{}
+            .SetName( name )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( false )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .PushShader( "Particle_Vert.slang", FGStageType::eVertex )
+            .PushShader( "Particle_Frag.slang", FGStageType::ePixel );
+    }
+
+    // Declares what the billboard shaders read.
+    static auto UseBillboards( FGTask &task, const ParticleSimulationInfo &info, FGBufferHandle camera ) -> void {
+        task.IndirectArguments( info.mArguments )
+            .Reads( FGPipelineStage::eVertexShader, info.mRecords )
+            .Reads( FGPipelineStage::eVertexShader, info.mSprites )
+            .Reads( FGPipelineStage::eVertexShader, info.mAlphaKeys )
+            .Reads( FGPipelineStage::eVertexShader, info.mAdditive )
+            .Reads( info.mAppearanceBuffer )
+            .Reads( FGPipelineStage::eVertexShader, camera )
+            .Reads( camera );
+    }
+
+    auto ParticleSimulationModule::DrawBillboards( RasterContext &context, const Blackboard &blackboard, FGPipelineHandle pipeline,
+        bool alpha, u32 stage ) const -> void {
+        const auto &data{ blackboard.Get<ParticleSimulationInfo>() };
+
+        context.Bind( pipeline );
+        context.SetParameters( DrawParameters{
+            .mRecords = context.GetAddress( data.mRecords ),
+            .mSprites = context.GetAddress( data.mSprites ),
+            .mList = context.GetAddress( alpha ? data.mAlphaKeys : data.mAdditive ),
+            .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+            .mAppearance = context.GetAddress( data.mAppearanceBuffer ),
+            .mSampler = context.GetSampler( data.mSampler ),
+            .mListStride = alpha ? static_cast<u32>( sizeof( uint2 ) ) : static_cast<u32>( sizeof( u32 ) ),
+            .mStage = stage,
+        } );
+        context.DrawIndirect( DrawIndirectState{}
+            .SetBuffer( data.mArguments )
+            .SetDrawCount( 1 )
+            .SetFirstDraw( alpha ? kAlphaDraw : kAdditiveDraw ) );
+    }
+
+    auto ParticleSimulationModule::RegisterTransparency( FrameGraph &graph, u32 stage ) -> void {
+        RegisterPreparation( graph );
+
+        auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
+        const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
+        const bool occupancy{ stage == kTransparencyStageOccupancy };
+
+        if ( !info.mGridPipeline.mHandle ) {
+            info.mGridPipeline = graph.Create( GetBillboardPipeline( "ParticleSimulation_Grid" ).SetBlendEnable( false ) );
+        }
+
+        const auto &data{ graph.GetData<ParticleSimulationInfo>() };
+        auto task{ FGTask::Raster( occupancy ? "ParticleSimulation_Occupancy" : "ParticleSimulation_Splat" ) };
+        UseBillboards( task, data, graph.GetData<CameraModuleInfo>().mCameraData );
+        task.Reads( transparency.mFrame )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead );
+
+        if ( occupancy ) {
+            // Atomic ors and adds: the clients' passes overlap without barriers between them.
+            task.WritesConcurrent( FGPipelineStage::ePixelShader, transparency.mOccupancy );
+        }
+        else {
+            task.Reads( transparency.mWarp )
+                .WritesConcurrent( FGPipelineStage::ePixelShader, transparency.mExtinction );
+        }
+
+        graph.AddTask( task.Executes( [this, stage]( RasterContext &context, Blackboard &blackboard ) {
+            if ( mRenderData.empty() && mGpuThreads == 0 ) {
+                return;
+            }
+
+            const auto [width, height]{ InferDimensions( mResolution ) };
+            context.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
+                .AddDepthTarget( blackboard.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+            context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
+
+            // Only alpha billboards block light; additive ones add it.
+            DrawBillboards( context, blackboard, blackboard.Get<ParticleSimulationInfo>().mGridPipeline, true, stage );
+            context.EndRender();
+        } ) );
+    }
+
+    auto ParticleSimulationModule::RegisterRenderPass( FrameGraph &graph ) -> void {
+        RegisterPreparation( graph );
+
+        auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
+        const auto *transparency{ graph.TryGetData<TransparencyModuleInfo>() };
+        const bool orderIndependent{ transparency && transparency->mOrderIndependent };
 
         // Additive light: SRC_ALPHA / ONE, so order does not matter.
         const rhi::BlendState additive{
@@ -590,17 +684,101 @@ namespace mikoto::renderer {
             .mAlphaOperation = rhi::BlendOperation::eAdd,
         };
 
-        info.mAlphaPipeline = graph.Create( pipeline( "ParticleSimulation_Billboards" ).SetBlendEnable( true ) );
-        info.mAdditivePipeline = graph.Create( pipeline( "ParticleSimulation_AdditiveBillboards" ).SetAlphaBlendState( additive ) );
+        const auto scenePipeline{ []( cstr name ) {
+            return GetBillboardPipeline( name )
+                .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+                .AddColorFormat( rhi::Format::eRGBA16_FLOAT );
+        } };
 
-        graph.AddTask( FGTask::Raster( "ParticleSimulation_Graphics" )
-            .IndirectArguments( info.mArguments )
-            .Reads( FGPipelineStage::eVertexShader, info.mRecords )
-            .Reads( FGPipelineStage::eVertexShader, info.mSprites )
-            .Reads( FGPipelineStage::eVertexShader, info.mAlphaKeys )
-            .Reads( FGPipelineStage::eVertexShader, info.mAdditive )
-            .Reads( info.mAppearanceBuffer )
-            .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+        info.mAlphaPipeline = graph.Create( scenePipeline( "ParticleSimulation_Billboards" ).SetBlendEnable( true ) );
+        info.mAdditivePipeline = graph.Create( scenePipeline( "ParticleSimulation_AdditiveBillboards" ).SetAlphaBlendState( additive ) );
+
+        const auto &data{ graph.GetData<ParticleSimulationInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+        const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
+        const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
+        const auto emissive{ graph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget };
+
+        if ( !orderIndependent ) {
+            auto task{ FGTask::Raster( "ParticleSimulation_Graphics" ) };
+            UseBillboards( task, data, camera );
+
+            graph.AddTask( task.DepthAttachment( depth, FGResourceAccess::eRead )
+                .ColorAttachment( color )
+                .ColorAttachment( emissive )
+                .Executes( [this]( RasterContext &context, Blackboard &blackboard ) {
+                    if ( mRenderData.empty() && mGpuThreads == 0 ) {
+                        return;
+                    }
+
+                    BeginScenePass( context, blackboard );
+
+                    // Alpha back to front from the sorted keys ( distance, record ), then additive in any order.
+                    const auto &pipelines{ blackboard.Get<ParticleSimulationInfo>() };
+                    DrawBillboards( context, blackboard, pipelines.mAlphaPipeline, true, kTransparencyStageShade );
+                    DrawBillboards( context, blackboard, pipelines.mAdditivePipeline, false, kTransparencyStageShade );
+                    context.EndRender();
+                } ) );
+            return;
+        }
+
+        // Order-independent: alpha billboards add weighted colour, emission and extinction.
+        const rhi::BlendState accumulate{
+            .mSrcColorFactor = rhi::BlendFactor::eOne,
+            .mDstColorFactor = rhi::BlendFactor::eOne,
+            .mSrcAlphaFactor = rhi::BlendFactor::eOne,
+            .mDstAlphaFactor = rhi::BlendFactor::eOne,
+        };
+
+        info.mTransparencyPipeline = graph.Create( GetBillboardPipeline( "ParticleSimulation_TransparentBillboards" )
+            .SetAlphaBlendState( accumulate )
+            .AddColorFormat( kTransparencyAccumulationFormat )
+            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( transparency->mExtinctionFormat ) );
+
+        auto task{ FGTask::Raster( "ParticleSimulation_Transparency" ) };
+        UseBillboards( task, data, camera );
+
+        graph.AddTask( task.Reads( transparency->mFrame )
+            .Reads( transparency->mWarp )
+            .Reads( transparency->mTransmittance )
+            .Reads( transparency->mOpaque )
+            .DepthAttachment( depth, FGResourceAccess::eRead )
+            .ColorAttachment( transparency->mAccumulation )
+            .ColorAttachment( emissive )
+            .ColorAttachment( transparency->mExtinctionTarget )
+            .Executes( [this]( RasterContext &context, Blackboard &blackboard ) {
+                if ( mRenderData.empty() && mGpuThreads == 0 ) {
+                    return;
+                }
+
+                const auto &targets{ blackboard.Get<TransparencyModuleInfo>() };
+                const auto [width, height]{ InferDimensions( mResolution ) };
+
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
+                    .AddDepthTarget( blackboard.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad )
+                    .AddRenderTarget( targets.mAccumulation, rhi::Color{}, rhi::LoadOp::eLoad )
+                    .AddRenderTarget( blackboard.Get<PrepassModuleInfo>().mGBufferEmissiveTarget, rhi::Color{}, rhi::LoadOp::eLoad )
+                    .AddRenderTarget( targets.mExtinctionTarget, rhi::Color{}, rhi::LoadOp::eLoad ) );
+                context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
+
+                DrawBillboards( context, blackboard, blackboard.Get<ParticleSimulationInfo>().mTransparencyPipeline, true, kParticleStageAccumulate );
+                context.EndRender();
+            } ) );
+    }
+
+    auto ParticleSimulationModule::RegisterAdditivePass( FrameGraph &graph ) -> void {
+        const auto &data{ graph.GetData<ParticleSimulationInfo>() };
+        const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
+
+        auto task{ FGTask::Raster( "ParticleSimulation_Graphics" ) };
+        UseBillboards( task, data, graph.GetData<CameraModuleInfo>().mCameraData );
+
+        graph.AddTask( task.Reads( transparency.mFrame )
+            .Reads( transparency.mWarp )
+            .Reads( transparency.mTransmittance )
+            .Reads( transparency.mOpaque )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage )
             .ColorAttachment( graph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget )
@@ -609,48 +787,22 @@ namespace mikoto::renderer {
                     return;
                 }
 
-                const auto &data{ blackboard.Get<ParticleSimulationInfo>() };
-                const auto [width, height]{ InferDimensions( mResolution ) };
-
-                context.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
-                    .AddDepthTarget( blackboard.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad )
-                    .AddRenderTarget( blackboard.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad )
-                    .AddRenderTarget( blackboard.Get<PrepassModuleInfo>().mGBufferEmissiveTarget, rhi::Color{}, rhi::LoadOp::eLoad ) );
-
-                context.SetViewport( rhi::ViewportState{}
-                    .AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
-
-                // Alpha back to front from the sorted keys ( distance, record ), then additive in any order.
-                const struct {
-                    FGPipelineHandle mPipeline;
-                    FGBufferHandle mList;
-                    u32 mStride;
-                    u32 mDraw;
-                } draws[]{
-                    { data.mAlphaPipeline, data.mAlphaKeys, sizeof( uint2 ), kAlphaDraw },
-                    { data.mAdditivePipeline, data.mAdditive, sizeof( u32 ), kAdditiveDraw },
-                };
-
-                for ( const auto &draw: draws ) {
-                    context.Bind( draw.mPipeline );
-                    context.SetParameters( DrawParameters{
-                        .mRecords = context.GetAddress( data.mRecords ),
-                        .mSprites = context.GetAddress( data.mSprites ),
-                        .mList = context.GetAddress( draw.mList ),
-                        .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
-                        .mAppearance = context.GetAddress( data.mAppearanceBuffer ),
-                        .mSampler = context.GetSampler( data.mSampler ),
-                        .mListStride = draw.mStride,
-                    } );
-                    context.DrawIndirect( DrawIndirectState{}
-                        .SetBuffer( data.mArguments )
-                        .SetDrawCount( 1 )
-                        .SetFirstDraw( draw.mDraw ) );
-                }
-
+                // After the resolve, dimmed by the transparency in front ( Particle_Frag ).
+                BeginScenePass( context, blackboard );
+                DrawBillboards( context, blackboard, blackboard.Get<ParticleSimulationInfo>().mAdditivePipeline, false, kParticleStageAdditive );
                 context.EndRender();
             } ) );
+    }
+
+    auto ParticleSimulationModule::BeginScenePass( RasterContext &context, const Blackboard &blackboard ) const -> void {
+        const auto [width, height]{ InferDimensions( mResolution ) };
+
+        context.BeginRender( RenderBeginDescription{}
+            .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
+            .AddDepthTarget( blackboard.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad )
+            .AddRenderTarget( blackboard.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad )
+            .AddRenderTarget( blackboard.Get<PrepassModuleInfo>().mGBufferEmissiveTarget, rhi::Color{}, rhi::LoadOp::eLoad ) );
+        context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
     }
 
 }// namespace mikoto::renderer

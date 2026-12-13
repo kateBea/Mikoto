@@ -1,0 +1,2321 @@
+# MaterialX in the material graph ( phase 34 ): Perlin, fractal, cell and Worley noise, a material function and
+# material instances. Black walls explain each station.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "MaterialX Gallery",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          -15
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          36,
+          0.1,
+          50
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Intensity": 3.0,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Animation_Playground/Assets/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Intro / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Intro / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -20.3,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "MATERIALX IN THE MATERIAL GRAPH",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Intro / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -20.3,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Phase 34. .mtlx documents import into Mikoto's material graph\n( double-click one in the Content Browser ) and export back.\nMaterialX's noise library is ported node for node, so these\nmaterials match other MaterialX renderers, in raster, in the\npath tracer and in the compatibility renderer.\n\nEvery material here is a graph: double-click it in\nAssets/Materials to open the editor and its generated code.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Perlin / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Perlin / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.299999999999999,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  ·  PERLIN NOISE",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Perlin / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.299999999999999,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Left: 3D Perlin through a sharp colour ramp, as marble veins.\nRight: the same node in 2D mode ( reads Position.xy, like\nMaterialX's texcoord noise ): it streaks along z.\n\nPerlin lies around zero, so both pass through Remap01, a\nmaterial function ( Remap01.mfunc ) called from the graph.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Perlin 3D / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.2,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Perlin 3D / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.2,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Perlin 2D / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.8,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Perlin 2D / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.8,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Fractal / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Fractal / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.299999999999999,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  ·  FRACTAL NOISE",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Fractal / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.299999999999999,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Six octaves of Perlin, each at twice the frequency ( lacunarity\n2 ) and half the amplitude ( diminish 0.5 ), ramped to rock.\n\nOctaves are a node setting; lacunarity and diminish are pins\nyou can drive from other nodes.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Fractal / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Fractal / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Cells / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Cells / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.3000000000000003,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  ·  CELL NOISE",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Cells / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.3000000000000003,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "One random value per unit cell, no interpolation: a stepped\ncolour ramp turns it into a mosaic of four tiles.\n\nCell noise already lies in [ 0, 1 ), so it skips the remap.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Cells / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Cells / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Worley / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Worley / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.6999999999999997,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  ·  WORLEY NOISE",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "Worley / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.6999999999999997,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Left: the distance to the nearest feature point ( F1 ) drives\nboth the base colour and an emission ramp: glowing cracks.\nRight: solid cells, each cell's random value instead of the\ndistance ( a node setting ).\n\nThe Distances output also carries F2 and F3.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Worley lava / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.8,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "Worley lava / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.8,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Worley solid / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.2,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "Worley solid / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.2,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Instances / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Instances / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.700000000000001,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "5  ·  PARAMETERS AND INSTANCES",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Instances / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.700000000000001,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Noise_Master exposes Tint A, Tint B, Scale and Roughness as\nparameters. The four spheres are instances: each file stores\nonly its parent and the values it overrides, like MaterialX\nvariants ( which import as instances ).\n\nEdit Noise_Master and every instance follows; edit an\ninstance's values in the inspector without touching the graph.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Instance Instance_Ocean / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.6,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "Instance Instance_Ocean / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.6,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Instance Instance_Moss / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.2,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "Instance Instance_Moss / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.2,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "Instance Instance_Rust / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.8,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "Instance Instance_Rust / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.8,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Instance Instance_Ember / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.4,
+          0.4,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Instance Instance_Ember / sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.4,
+          1.35,
+          -1.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "Screen controls",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "MATERIALX GALLERY   |   WASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset   |   double-click a material to open its graph",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": false,
+        "Size": 18,
+        "WorldSize": 1,
+        "ScreenSize": 18,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1,
+          1
+        ],
+        "OutlineWidth": 0.02,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18,
+          3.15,
+          8
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "ID": 44,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18,
+          0.15,
+          2
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 45,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "ID": 46,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 45
+              }
+            },
+            {
+              "ID": 47,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 45
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 45,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
+        "ClassName": "MaterialXGalleryPlayer",
+        "Properties": "{}"
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Black_Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plinth.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Perlin_Marble.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Perlin_Planar.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Fractal_Rock.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cell_Mosaic.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Worley_Lava.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Worley_Solid.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Instance_Ocean.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Instance_Moss.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Instance_Rust.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Instance_Ember.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

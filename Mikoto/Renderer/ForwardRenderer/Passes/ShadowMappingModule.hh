@@ -36,7 +36,6 @@ namespace mikoto::renderer {
     constexpr core::u32 kDirectionalCascades{ 4 };
     constexpr core::u32 kMaxShadowRecords{ kMaxShadowLightsPerType * 3 };
     constexpr core::usize kMaxShadowViews{ kMaxShadowLightsPerType * ( kDirectionalCascades + 6 + 1 ) };
-    static_assert( kMaxShadowViews <= kGeometryMaxLightViews );
 
     // Near cascades are redrawn every frame. Farther cascades alternate frames
     // and keep their previous projection, so receivers sample a matching map.

@@ -1056,6 +1056,14 @@ namespace mikoto::editor {
             ImGui::SameLine();
             const bool refresh{ ImGui::SmallButton( "Refresh" ) };
 
+            if ( mOpenFunction && !settings.mName.empty() ) {
+                ImGui::SameLine();
+
+                if ( ImGui::SmallButton( "Open" ) ) {
+                    mOpenFunction( filesystem::Path{ settings.mName.c_str() } );
+                }
+            }
+
             // The call takes its pins from the function's interface.
             if ( edited || refresh || path != settings.mName ) {
                 const auto *function{ MaterialGraphState::ResolveFunction( path ) };

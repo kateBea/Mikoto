@@ -14,6 +14,7 @@
 #ifndef MIKOTO_EDITOR_MATERIAL_GRAPH_EDITOR_HH
 #define MIKOTO_EDITOR_MATERIAL_GRAPH_EDITOR_HH
 
+#include <EASTL/functional.h>
 #include <EASTL/string.h>
 #include <EASTL/unordered_map.h>
 
@@ -73,7 +74,13 @@ namespace mikoto::editor {
          */
         auto DrawInterface( material::graph::MaterialGraphState &graph ) -> bool;
 
+        /** What Function Call nodes' "Open" button does with the function's path ( opens it in the
+         * Material Function panel ); the button is hidden while unset. */
+        auto SetFunctionOpener( eastl::function<void( const filesystem::Path & )> opener ) -> void { mOpenFunction = eastl::move( opener ); }
+
     private:
+        eastl::function<void( const filesystem::Path & )> mOpenFunction{};
+
         struct PinAddress {
             material::graph::NodeID mNode{ material::graph::kInvalidNodeID };
             core::u32 mIndex{};

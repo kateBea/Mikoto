@@ -37,6 +37,7 @@ struct HairRasterParameters {
     float mEnvironmentIntensity;
     uint4 mEnvironment;// irradiance cube, sampler, enabled
     uint mTransmittance;// the accumulated -ln( 1 - alpha ) target, read by the depth pass
+    uint mStage;        // kTransparencyStage*: shade, or the transparency grid's occupancy and splat
 };
 MKT_DECLARE_PUSH_CONSTANT( HairRasterParameters, parameters );
 

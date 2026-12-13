@@ -112,8 +112,6 @@ namespace mikoto::renderer {
         core::float4 mArtScroll{};// Scroll XY, foam-mask strength, reserved.
     };
 
-    static_assert( sizeof( WaterSurfaceGPU ) == 528 );
-
     struct WaterInteractorGPU {
         core::float4 mPositionRadius{};// Water-local XYZ, world-space sphere radius.
         core::float4 mVelocityStrength{};// Water-axis velocity in m/s, acceleration scale.

@@ -29,6 +29,7 @@
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
 #include <Scene/Component.hh>
@@ -41,14 +42,6 @@ namespace mikoto::renderer {
 
     // Strands thinner than this many pixels are widened to it; their coverage becomes opacity.
     static constexpr f32 kMinimumStrandPixels{ 1.0f };
-
-    // Order-independent targets ( Hair_Frag ): 32-bit floats, since near fragments weigh up to
-    // 3000 times their colour and half floats would overflow under bright light.
-    static constexpr rhi::Format kAccumulationFormat{ rhi::Format::eRGBA32_FLOAT };
-    static constexpr rhi::Format kTransmittanceFormat{ rhi::Format::eR32_FLOAT };
-
-    // A full-screen triangle ( FullQuad_Vert ).
-    static constexpr u32 kFullScreenVertices{ 3 };
 
     // Matches HairRasterParameters in base/HairRaster_Helpers.slang.
     struct HairRasterParameters {
@@ -68,6 +61,7 @@ namespace mikoto::renderer {
         f32 mEnvironmentIntensity{};
         uint4 mEnvironment{ ~0u, ~0u, 0u, 0u };// irradiance cube, sampler, enabled
         u32 mTransmittance{};                  // read by the depth pass
+        u32 mStage{};                          // kTransparencyStage*
     };
 
     // True when the box lies entirely outside one clip plane.
@@ -227,25 +221,85 @@ namespace mikoto::renderer {
         }
     }
 
-    auto HairModule::RegisterHair( FrameGraph &graph ) -> void {
+    // The strands' pipelines: what every pass shares.
+    static auto GetStrandPipeline( cstr name ) -> FGPipelineDescription {
+        return FGPipelineDescription{}
+            .SetName( name )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .PushShader( "Hair_Vert.slang", FGStageType::eVertex );
+    }
+
+    // Declares what Hair_Vert reads.
+    static auto UseStrands( FGTask &task, const HairModuleInfo &data, FGBufferHandle camera ) -> void {
+        for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), camera } ) {
+            task.Reads( FGPipelineStage::eVertexShader, buffer );
+        }
+    }
+
+    auto HairModule::RegisterTransparency( FrameGraph &graph, u32 stage ) -> void {
         auto &info{ graph.GetOrCreate<HairModuleInfo>() };
+        const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
+        const bool occupancy{ stage == kTransparencyStageOccupancy };
+
+        if ( !info.mGridPipeline.mHandle ) {
+            info.mGridPipeline = graph.Create( GetStrandPipeline( "Hair_Grid" )
+                .SetDepthWrite( false )
+                .SetBlendEnable( false )
+                .PushShader( "Hair_Frag.slang", FGStageType::ePixel ) );
+        }
+
+        const auto &data{ graph.GetData<HairModuleInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+
+        auto task{ FGTask::Raster( occupancy ? "Hair_Occupancy" : "Hair_Splat" ) };
+        UseStrands( task, data, camera );
+        task.Reads( camera )
+            .Reads( transparency.mFrame )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead );
+
+        if ( occupancy ) {
+            // Atomic ors and adds: the clients' passes overlap without barriers between them.
+            task.WritesConcurrent( FGPipelineStage::ePixelShader, transparency.mOccupancy );
+        }
+        else {
+            task.Reads( transparency.mWarp )
+                .WritesConcurrent( FGPipelineStage::ePixelShader, transparency.mExtinction );
+        }
+
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
 
-        info.mAccumulation = graph.Create( FGTextureDescription{}
-            .SetName( "Hair_Accumulation" )
-            .SetWidth( width )
-            .SetHeight( height )
-            .SetFormat( kAccumulationFormat )
-            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
-        info.mTransmittance = graph.Create( FGTextureDescription{}
-            .SetName( "Hair_Transmittance" )
-            .SetWidth( width )
-            .SetHeight( height )
-            .SetFormat( kTransmittanceFormat )
-            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
+        graph.AddTask( task.Executes( [this, stage, width, height]( RasterContext &ctx, Blackboard &b ) {
+            // The occupancy pass comes first in the frame: it picks the draws for every pass.
+            if ( stage == kTransparencyStageOccupancy ) {
+                SelectDraws();
+            }
 
-        // Both targets only ever add ( Hair_Frag ). Every stage's entry point is main: SPIR-V
-        // builds keep that name whatever the source calls it.
+            if ( mDraws.empty() || !mScene ) {
+                return;
+            }
+
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
+                .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
+            ctx.Bind( b.Get<HairModuleInfo>().mGridPipeline );
+
+            auto parameters{ GetStrandParameters( ctx, b ) };
+            parameters.mStage = stage;
+            DrawStrands( ctx, parameters );
+            ctx.EndRender();
+        } ) );
+    }
+
+    auto HairModule::RegisterHair( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<HairModuleInfo>() };
+        const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
+
+        // Both targets only ever add ( Hair_Frag ).
         const rhi::BlendState additive{
             .mEnabled = true,
             .mSrcColorFactor = rhi::BlendFactor::eOne,
@@ -256,185 +310,139 @@ namespace mikoto::renderer {
             .mAlphaOperation = rhi::BlendOperation::eAdd,
         };
 
-        const auto strands{ [] {
-            return FGPipelineDescription{}
-                .SetPipelineType( rhi::PipelineType::eGraphics )
-                .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-                .SetCullMode( rhi::CullMode::eNone )
-                .SetDepthTest( true )
-                .SetDepthFormat( rhi::Format::eD32 )
-                .PushShader( "Hair_Vert.slang", FGStageType::eVertex );
-        } };
-
-        info.mRenderPipeline = graph.Create( strands()
-            .SetName( "Hair_Accumulate" )
+        info.mRenderPipeline = graph.Create( GetStrandPipeline( "Hair_Accumulate" )
             .SetDepthWrite( false )
             .SetBlendEnable( true )
             .SetAlphaBlendState( additive )
-            .AddColorFormat( kAccumulationFormat )
-            .AddColorFormat( kTransmittanceFormat )
+            .AddColorFormat( kTransparencyAccumulationFormat )
+            .AddColorFormat( transparency.mExtinctionFormat )
             .PushShader( "Hair_Frag.slang", FGStageType::ePixel ) );
 
-        info.mDepthPipeline = graph.Create( strands()
-            .SetName( "Hair_Depth" )
+        const auto &data{ graph.GetData<HairModuleInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+        const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+
+        auto task{ FGTask::Raster( "Hair_Render" ) };
+        UseStrands( task, data, camera );
+
+        task.Reads( data.Get( HairStorage::eGrooms ) )
+            .Reads( data.Get( HairStorage::eDensity ) )
+            .Reads( camera )
+            .Reads( transparency.mFrame )
+            .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
+            .Reads( lighting.mIrradianceCubeRT );
+
+        if ( transparency.mOrderIndependent ) {
+            task.Reads( transparency.mWarp )
+                .Reads( transparency.mTransmittance )
+                .Reads( transparency.mOpaque );
+        }
+
+        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+        task.Reads( shadows.mRecordsBuffer );
+
+        for ( const auto map: shadows.mMaps ) {
+            task.Reads( map );
+        }
+
+        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+            task.Reads( clouds->mFrame )
+                .Reads( clouds->mModels );
+
+            for ( const auto &volume: clouds->mVolumes ) {
+                task.Reads( volume.mLighting );
+            }
+        }
+
+        task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .ColorAttachment( transparency.mAccumulation )
+            .ColorAttachment( transparency.mExtinctionTarget );
+
+        const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+        const bool grid{ transparency.mOrderIndependent };
+
+        graph.AddTask( task.Executes( [this, width, height, grid]( RasterContext &ctx, Blackboard &b ) {
+            MKT_BEGIN_PROFILER();
+
+            // With the grid, its occupancy pass already picked this frame's draws.
+            if ( !grid ) {
+                SelectDraws();
+            }
+
+            if ( mDraws.empty() || !mScene ) {
+                return;
+            }
+
+            const auto &hair{ b.Get<HairModuleInfo>() };
+            const auto &targets{ b.Get<TransparencyModuleInfo>() };
+            const auto &prepass{ b.Get<PrepassModuleInfo>() };
+            const auto &shading{ b.Get<GeomShadingModuleInfo>() };
+            const auto &shadowMaps{ b.Get<ShadowMapInfo>() };
+
+            // The targets were cleared by TransparencyModule::RegisterClear; other clients add to them.
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
+                .AddRenderTarget( targets.mAccumulation, rhi::Color{ 0.0f }, rhi::LoadOp::eLoad )
+                .AddRenderTarget( targets.mExtinctionTarget, rhi::Color{ 0.0f }, rhi::LoadOp::eLoad )
+                .AddDepthTarget( prepass.mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
+            ctx.Bind( hair.mRenderPipeline );
+
+            // Image-based ambient light, as the terrain decides it.
+            const auto source{ mScene->GetEnvironmentLightingSource() };
+            const bool atmosphere{ source == scene::EnvironmentLightingSource::eAtmosphere };
+            const bool environment{ atmosphere || ( source == scene::EnvironmentLightingSource::eEnvironmentMap && mScene->GetEnvironmentMaterial() ) };
+
+            auto parameters{ GetStrandParameters( ctx, b ) };
+            parameters.mLights = ctx.GetAddress( prepass.mLightsBuffer );
+            parameters.mShadows = ctx.GetAddress( shadowMaps.mRecordsBuffer );
+            parameters.mLightCount = prepass.mActiveLightCount;
+            parameters.mShadowRecords = shadowMaps.mRecordCount;
+            parameters.mEnvironmentIntensity = environment ? mScene->GetEnvironmentIntensity() : 0.0f;
+            parameters.mEnvironment = environment ? uint4{ ctx.GetSRV( shading.mIrradianceCubeRT ), ctx.GetSampler( shading.mSkyboxCubeSampler ), 1u, 0u }
+                                                  : uint4{ ~0u, ~0u, 0u, 0u };
+            parameters.mStage = kTransparencyStageShade;
+
+            DrawStrands( ctx, parameters );
+            ctx.EndRender();
+        } ) );
+    }
+
+    auto HairModule::RegisterHairDepth( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<HairModuleInfo>() };
+        const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
+
+        info.mDepthPipeline = graph.Create( GetStrandPipeline( "Hair_Depth" )
             .SetDepthWrite( true )
             .SetBlendEnable( false )
             .PushShader( "HairDepth_Frag.slang", FGStageType::ePixel ) );
 
-        // Default blending: the scene keeps 1 - alpha of its colour.
-        info.mCompositePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Hair_Composite" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( true )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "HairComposite_Frag.slang", FGStageType::ePixel ) );
-
         const auto &data{ graph.GetData<HairModuleInfo>() };
-        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
-        const auto depthTarget{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
-        const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+        auto task{ FGTask::Raster( "Hair_Depth" ) };
+        UseStrands( task, data, graph.GetData<CameraModuleInfo>().mCameraData );
 
-        // 1. Accumulate every strand fragment, tested against the scene's depth.
-        {
-            auto task{ FGTask::Raster( "Hair_Render" ) };
+        // Where the hair ends up mostly opaque, its nearest fragment writes depth.
+        task.Reads( transparency.mExtinctionTarget )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget );
 
-            for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), camera } ) {
-                task.Reads( FGPipelineStage::eVertexShader, buffer );
+        const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+
+        graph.AddTask( task.Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
+            if ( mDraws.empty() || !mScene ) {
+                return;
             }
 
-            task.Reads( data.Get( HairStorage::eGrooms ) )
-                .Reads( data.Get( HairStorage::eDensity ) )
-                .Reads( camera )
-                .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
-                .Reads( lighting.mIrradianceCubeRT );
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
+                .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
+            ctx.Bind( b.Get<HairModuleInfo>().mDepthPipeline );
 
-            const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-            task.Reads( shadows.mRecordsBuffer );
-
-            for ( const auto map: shadows.mMaps ) {
-                task.Reads( map );
-            }
-
-            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                task.Reads( clouds->mFrame )
-                    .Reads( clouds->mModels );
-
-                for ( const auto &volume: clouds->mVolumes ) {
-                    task.Reads( volume.mLighting );
-                }
-            }
-
-            task.DepthAttachment( depthTarget )
-                .ColorAttachment( data.mAccumulation )
-                .ColorAttachment( data.mTransmittance );
-
-            graph.AddTask( task.Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
-                MKT_BEGIN_PROFILER();
-
-                SelectDraws();
-
-                if ( mDraws.empty() || !mScene ) {
-                    return;
-                }
-
-                const auto &hair{ b.Get<HairModuleInfo>() };
-                const auto &prepass{ b.Get<PrepassModuleInfo>() };
-                const auto &shading{ b.Get<GeomShadingModuleInfo>() };
-                const auto &shadowMaps{ b.Get<ShadowMapInfo>() };
-
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
-                    .AddRenderTarget( hair.mAccumulation, rhi::Color{ 0.0f }, rhi::LoadOp::eClear )
-                    .AddRenderTarget( hair.mTransmittance, rhi::Color{ 0.0f }, rhi::LoadOp::eClear )
-                    .AddDepthTarget( prepass.mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
-                ctx.Bind( hair.mRenderPipeline );
-
-                // Image-based ambient light, as the terrain decides it.
-                const auto source{ mScene->GetEnvironmentLightingSource() };
-                const bool atmosphere{ source == scene::EnvironmentLightingSource::eAtmosphere };
-                const bool environment{ atmosphere || ( source == scene::EnvironmentLightingSource::eEnvironmentMap && mScene->GetEnvironmentMaterial() ) };
-
-                auto parameters{ GetStrandParameters( ctx, b ) };
-                parameters.mLights = ctx.GetAddress( prepass.mLightsBuffer );
-                parameters.mShadows = ctx.GetAddress( shadowMaps.mRecordsBuffer );
-                parameters.mLightCount = prepass.mActiveLightCount;
-                parameters.mShadowRecords = shadowMaps.mRecordCount;
-                parameters.mEnvironmentIntensity = environment ? mScene->GetEnvironmentIntensity() : 0.0f;
-                parameters.mEnvironment = environment ? uint4{ ctx.GetSRV( shading.mIrradianceCubeRT ), ctx.GetSampler( shading.mSkyboxCubeSampler ), 1u, 0u }
-                                                      : uint4{ ~0u, ~0u, 0u, 0u };
-
-                DrawStrands( ctx, parameters );
-                ctx.EndRender();
-            } ) );
-        }
-
-        // 2. Lay the accumulated hair over the scene.
-        graph.AddTask( FGTask::Raster( "Hair_Composite" )
-            .Reads( data.mAccumulation )
-            .Reads( data.mTransmittance )
-            .ColorAttachment( lighting.mColorImage )
-            .Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
-                if ( mDraws.empty() || !mScene ) {
-                    return;
-                }
-
-                const auto &hair{ b.Get<HairModuleInfo>() };
-
-                // Matches Parameters in HairComposite_Frag.slang.
-                struct CompositeParameters {
-                    u32 mAccumulation{};
-                    u32 mTransmittance{};
-                } parameters{
-                    .mAccumulation = ctx.GetSRV( hair.mAccumulation ),
-                    .mTransmittance = ctx.GetSRV( hair.mTransmittance ),
-                };
-
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
-                    .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad ) );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
-                ctx.Bind( hair.mCompositePipeline );
-                ctx.SetParameters( parameters );
-                ctx.Draw( kFullScreenVertices );
-                ctx.EndRender();
-            } ) );
-
-        // 3. Where the hair is mostly opaque, its nearest fragment writes depth.
-        {
-            auto task{ FGTask::Raster( "Hair_Depth" ) };
-
-            for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), camera } ) {
-                task.Reads( FGPipelineStage::eVertexShader, buffer );
-            }
-
-            task.Reads( data.mTransmittance )
-                .DepthAttachment( depthTarget );
-
-            graph.AddTask( task.Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
-                if ( mDraws.empty() || !mScene ) {
-                    return;
-                }
-
-                const auto &hair{ b.Get<HairModuleInfo>() };
-
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
-                    .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
-                ctx.Bind( hair.mDepthPipeline );
-
-                auto parameters{ GetStrandParameters( ctx, b ) };
-                parameters.mTransmittance = ctx.GetSRV( hair.mTransmittance );
-                DrawStrands( ctx, parameters );
-                ctx.EndRender();
-            } ) );
-        }
+            auto parameters{ GetStrandParameters( ctx, b ) };
+            parameters.mTransmittance = ctx.GetSRV( b.Get<TransparencyModuleInfo>().mExtinctionTarget );
+            DrawStrands( ctx, parameters );
+            ctx.EndRender();
+        } ) );
     }
 
 }// namespace mikoto::renderer

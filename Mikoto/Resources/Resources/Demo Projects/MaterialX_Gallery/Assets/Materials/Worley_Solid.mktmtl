@@ -1,0 +1,165 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Worley_Solid",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.35,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Version": 2,
+      "Domain": "Surface",
+      "Function": false,
+      "Nodes": [
+        {
+          "ID": 1,
+          "Type": "Input.WorldPosition",
+          "Position": [
+            -1100,
+            0
+          ]
+        },
+        {
+          "ID": 2,
+          "Type": "Math.Multiply",
+          "Position": [
+            -900,
+            0
+          ],
+          "Defaults": {
+            "B": {
+              "Type": "Float",
+              "Data": [
+                4.0
+              ]
+            }
+          }
+        },
+        {
+          "ID": 3,
+          "Type": "Procedural.WorleyNoise",
+          "Position": [
+            -650,
+            0
+          ],
+          "Settings": {
+            "Option": 2
+          }
+        },
+        {
+          "ID": 4,
+          "Type": "Procedural.ColorRamp",
+          "Position": [
+            -150,
+            0
+          ],
+          "Settings": {
+            "Ramp": [
+              [
+                0.0,
+                0.2,
+                0.25,
+                0.3,
+                1.0
+              ],
+              [
+                1.0,
+                0.85,
+                0.9,
+                0.95,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "ID": 5,
+          "Type": "Shader.Principled",
+          "Position": [
+            150,
+            0
+          ],
+          "Defaults": {
+            "Metallic": {
+              "Type": "Float",
+              "Data": [
+                0.0
+              ]
+            },
+            "Roughness": {
+              "Type": "Float",
+              "Data": [
+                0.35
+              ]
+            }
+          }
+        },
+        {
+          "ID": 6,
+          "Type": "Output.Surface",
+          "Position": [
+            450,
+            0
+          ]
+        }
+      ],
+      "Links": [
+        {
+          "From": [
+            1,
+            "World Position"
+          ],
+          "To": [
+            2,
+            "A"
+          ]
+        },
+        {
+          "From": [
+            2,
+            "Result"
+          ],
+          "To": [
+            3,
+            "Position"
+          ]
+        },
+        {
+          "From": [
+            3,
+            "Distance"
+          ],
+          "To": [
+            4,
+            "Factor"
+          ]
+        },
+        {
+          "From": [
+            4,
+            "Color"
+          ],
+          "To": [
+            5,
+            "Base Color"
+          ]
+        },
+        {
+          "From": [
+            5,
+            "BSDF"
+          ],
+          "To": [
+            6,
+            "Surface"
+          ]
+        }
+      ]
+    }
+  }
+}

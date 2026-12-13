@@ -32,7 +32,8 @@ namespace mikoto::renderer {
     /** Synchronization scope of one declared use: its layout, stages and accesses. */
     MKT_NODISCARD auto GetUseScope( FGResourceType type, const FGResourceTrack &usage ) -> FGBarrierHistory;
 
-    /** Whether two uses of one resource can stand behind the same barrier: both only read, in the same layout. */
+    /** Whether two uses of one resource can stand behind the same barrier: both only read, or both
+     * write concurrently ( FGResourceAccess::eWriteConcurrent ), in the same layout. */
     MKT_NODISCARD auto AreSharedReads( const FGBarrierHistory &first, const FGBarrierHistory &second ) -> bool;
 
     /** Visits the uses a pass's barriers come from, as ( handle, use ): a frame declaration replaces the static one. */

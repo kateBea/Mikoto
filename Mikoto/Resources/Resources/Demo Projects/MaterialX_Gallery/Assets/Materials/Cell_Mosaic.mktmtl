@@ -1,0 +1,204 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Cell_Mosaic",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.3,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Version": 2,
+      "Domain": "Surface",
+      "Function": false,
+      "Nodes": [
+        {
+          "ID": 1,
+          "Type": "Input.WorldPosition",
+          "Position": [
+            -1100,
+            0
+          ]
+        },
+        {
+          "ID": 2,
+          "Type": "Math.Multiply",
+          "Position": [
+            -900,
+            0
+          ],
+          "Defaults": {
+            "B": {
+              "Type": "Float",
+              "Data": [
+                6.0
+              ]
+            }
+          }
+        },
+        {
+          "ID": 3,
+          "Type": "Procedural.CellNoise",
+          "Position": [
+            -650,
+            0
+          ]
+        },
+        {
+          "ID": 4,
+          "Type": "Procedural.ColorRamp",
+          "Position": [
+            -150,
+            0
+          ],
+          "Settings": {
+            "Ramp": [
+              [
+                0.0,
+                0.8,
+                0.2,
+                0.15,
+                1.0
+              ],
+              [
+                0.25,
+                0.8,
+                0.2,
+                0.15,
+                1.0
+              ],
+              [
+                0.26,
+                0.15,
+                0.4,
+                0.8,
+                1.0
+              ],
+              [
+                0.5,
+                0.15,
+                0.4,
+                0.8,
+                1.0
+              ],
+              [
+                0.51,
+                0.95,
+                0.75,
+                0.2,
+                1.0
+              ],
+              [
+                0.75,
+                0.95,
+                0.75,
+                0.2,
+                1.0
+              ],
+              [
+                0.76,
+                0.2,
+                0.7,
+                0.4,
+                1.0
+              ],
+              [
+                1.0,
+                0.2,
+                0.7,
+                0.4,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "ID": 5,
+          "Type": "Shader.Principled",
+          "Position": [
+            150,
+            0
+          ],
+          "Defaults": {
+            "Metallic": {
+              "Type": "Float",
+              "Data": [
+                0.0
+              ]
+            },
+            "Roughness": {
+              "Type": "Float",
+              "Data": [
+                0.3
+              ]
+            }
+          }
+        },
+        {
+          "ID": 6,
+          "Type": "Output.Surface",
+          "Position": [
+            450,
+            0
+          ]
+        }
+      ],
+      "Links": [
+        {
+          "From": [
+            1,
+            "World Position"
+          ],
+          "To": [
+            2,
+            "A"
+          ]
+        },
+        {
+          "From": [
+            2,
+            "Result"
+          ],
+          "To": [
+            3,
+            "Position"
+          ]
+        },
+        {
+          "From": [
+            3,
+            "Value"
+          ],
+          "To": [
+            4,
+            "Factor"
+          ]
+        },
+        {
+          "From": [
+            4,
+            "Color"
+          ],
+          "To": [
+            5,
+            "Base Color"
+          ]
+        },
+        {
+          "From": [
+            5,
+            "BSDF"
+          ],
+          "To": [
+            6,
+            "Surface"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -43,6 +43,9 @@ struct CameraInfo {
     uint64_t mHairGrooms;
     uint64_t mHairDensity;
     uint mHairGroomCount;
+
+    // Order-independent transparency's frame record ( Transparency_Helpers.slang ); 0 without.
+    uint64_t mTransparency;
 };
 
 // Depth prepass and shaded passes must agree down to the last depth bit.

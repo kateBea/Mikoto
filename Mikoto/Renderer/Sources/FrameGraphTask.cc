@@ -38,12 +38,20 @@ namespace mikoto::renderer {
         return FGTask{ name, FGPassType::eCompute, FGPipelineStage::eComputeShader };
     }
 
+    auto FGTask::RayTracing( eastl::string_view name ) -> FGTask {
+        return FGTask{ name, FGPassType::eRayTracing, FGPipelineStage::eRayTracingShader };
+    }
+
     auto FGTask::Transfer( eastl::string_view name ) -> FGTask {
         return FGTask{ name, FGPassType::eTransfer, FGPipelineStage::eCopy };
     }
 
     auto FGTask::Video( eastl::string_view name ) -> FGTask {
         return FGTask{ name, FGPassType::eVideo, FGPipelineStage::eVideoDecodeOutput };
+    }
+
+    auto FGTask::General( eastl::string_view name ) -> FGTask {
+        return FGTask{ name, FGPassType::eGeneric, FGPipelineStage::eUnknown };
     }
 
     auto FGTask::Use( FGResourceHandle handle, FGResourceType type, FGPipelineStage stage, FGResourceAccess access ) -> FGTask & {
@@ -107,6 +115,14 @@ namespace mikoto::renderer {
 
     auto FGTask::Writes( FGPipelineStage stage, FGBufferHandle buffer ) -> FGTask & {
         return Use( buffer.mHandle, FGResourceType::eBuffer, stage, FGResourceAccess::eWrite );
+    }
+
+    auto FGTask::WritesConcurrent( FGPipelineStage stage, FGTextureHandle texture ) -> FGTask & {
+        return Use( texture.mHandle, FGResourceType::eTexture, stage, FGResourceAccess::eWriteConcurrent );
+    }
+
+    auto FGTask::WritesConcurrent( FGPipelineStage stage, FGBufferHandle buffer ) -> FGTask & {
+        return Use( buffer.mHandle, FGResourceType::eBuffer, stage, FGResourceAccess::eWriteConcurrent );
     }
 
     auto FGTask::ReadsWrites( FGTextureHandle texture ) -> FGTask & {

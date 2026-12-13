@@ -33,7 +33,7 @@ namespace mikoto::renderer {
 
     auto GetTextureUsage( const FGPipelineStage stage, const FGResourceAccess access ) -> renderer::rhi::TextureUsageFlags {
         using Usage = renderer::rhi::TextureUsageFlagsBits;
-        const bool write{ access == FGResourceAccess::eWrite };
+        const bool write{ IsWriteAccess( access ) };
 
         switch ( stage ) {
             case FGPipelineStage::eTaskShader:
@@ -71,15 +71,15 @@ namespace mikoto::renderer {
             case FGPipelineStage::eComputeShader:
             case FGPipelineStage::eRayTracingShader:
             case FGPipelineStage::ePixelShader:
-                return access == FGResourceAccess::eWrite || access == FGResourceAccess::eReadStorage ? renderer::rhi::TextureLayoutBits::UnorderedAccess : renderer::rhi::TextureLayoutBits::ShaderResource;
+                return IsWriteAccess( access ) || access == FGResourceAccess::eReadStorage ? renderer::rhi::TextureLayoutBits::UnorderedAccess : renderer::rhi::TextureLayoutBits::ShaderResource;
             case FGPipelineStage::eRenderTarget:
                 return renderer::rhi::TextureLayoutBits::RenderTarget;
             case FGPipelineStage::eDepthTarget:
-                return access == FGResourceAccess::eWrite ? rhi::TextureLayoutBits::DepthStencil : rhi::TextureLayoutBits::DepthStencilReadOnly;
+                return IsWriteAccess( access ) ? rhi::TextureLayoutBits::DepthStencil : rhi::TextureLayoutBits::DepthStencilReadOnly;
             case FGPipelineStage::eCopy:
-                return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::CopyDest : renderer::rhi::TextureLayoutBits::CopySource;
+                return IsWriteAccess( access ) ? renderer::rhi::TextureLayoutBits::CopyDest : renderer::rhi::TextureLayoutBits::CopySource;
             case FGPipelineStage::eResolve:
-                return access == FGResourceAccess::eWrite ? renderer::rhi::TextureLayoutBits::ResolveDest : renderer::rhi::TextureLayoutBits::ResolveSource;
+                return IsWriteAccess( access ) ? renderer::rhi::TextureLayoutBits::ResolveDest : renderer::rhi::TextureLayoutBits::ResolveSource;
             case FGPipelineStage::ePresent:
                 return renderer::rhi::TextureLayoutBits::Present;
             case FGPipelineStage::eVideoDecodeOutput:
@@ -94,14 +94,22 @@ namespace mikoto::renderer {
     auto FGBarrierHistory::Next(
         rhi::TextureLayoutFlags layout,
         renderer::rhi::PipelineStageFlags stages,
-        renderer::rhi::BarrierAccessFlags accesses ) const -> FGBarrierHistory {
+        renderer::rhi::BarrierAccessFlags accesses, bool concurrentWrite ) const -> FGBarrierHistory {
         MKT_BEGIN_PROFILER();
         FGBarrierHistory next{
             .mStages = stages,
             .mAccess = accesses,
             .mLayout = layout,
-            .mIsValid = true
+            .mIsValid = true,
+            .mConcurrentWrite = concurrentWrite,
         };
+
+        // A run of concurrent writes keeps every writer's scope, as reads do.
+        if ( mIsValid && mLayout == layout && mConcurrentWrite && concurrentWrite ) {
+            next.mStages |= mStages;
+            next.mAccess |= mAccess;
+            return next;
+        }
 
         if ( mIsValid && mLayout == layout &&
              !( mAccess & renderer::rhi::BarrierAccessFlagsBits::Writes ) && !( accesses & renderer::rhi::BarrierAccessFlagsBits::Writes ) ) {
@@ -419,5 +427,167 @@ namespace mikoto::renderer {
     auto FGDenoiserDescription::SetOutputSize( core::uint2 value ) -> FGDenoiserDescription & {
         mOutputSize = value;
         return *this;
+    }
+
+    // Per-kind stage sets, after Daxa's validate_attachment_stages:
+    // https://github.com/Ipotrick/Daxa/blob/master/src/utils/impl_task_graph.cpp
+    // Acceleration-structure reads are allowed wherever shaders run, for inline ray queries.
+    auto IsStageAllowed( FGPassType type, FGPipelineStage stage ) -> bool {
+        using Stage = FGPipelineStage;
+
+        switch ( type ) {
+            case FGPassType::eGraphics:
+                switch ( stage ) {
+                    case Stage::eConstantBuffer:
+                    case Stage::eVertexBuffer:
+                    case Stage::eIndexBuffer:
+                    case Stage::eIndirectArgument:
+                    case Stage::eVertexShader:
+                    case Stage::eTaskShader:
+                    case Stage::eMeshShader:
+                    case Stage::ePixelShader:
+                    case Stage::eHullShader:
+                    case Stage::eDomainShader:
+                    case Stage::eGeometryShader:
+                    case Stage::eRenderTarget:
+                    case Stage::eDepthTarget:
+                    case Stage::eResolve:
+                    case Stage::eAccelStructRead:
+                        return true;
+                    default:
+                        return false;
+                }
+
+            // Vendor denoisers and upscalers record their own copies inside the dispatch work.
+            case FGPassType::eCompute:
+                switch ( stage ) {
+                    case Stage::eConstantBuffer:
+                    case Stage::eIndirectArgument:
+                    case Stage::eComputeShader:
+                    case Stage::eCopy:
+                    case Stage::eAccelStructRead:
+                        return true;
+                    default:
+                        return false;
+                }
+
+            case FGPassType::eRayTracing:
+                switch ( stage ) {
+                    case Stage::eConstantBuffer:
+                    case Stage::eIndirectArgument:
+                    case Stage::eRayTracingShader:
+                    case Stage::eAccelStructRead:
+                    case Stage::eAccelStructWrite:
+                    case Stage::eAccelStructBuildInput:
+                    case Stage::eAccelStructBuildBlas:
+                        return true;
+                    default:
+                        return false;
+                }
+
+            // Uploads may write descriptors of a structure built earlier, so they can order after its build.
+            case FGPassType::eTransfer:
+                switch ( stage ) {
+                    case Stage::eCopy:
+                    case Stage::eResolve:
+                    case Stage::eAccelStructRead:
+                        return true;
+                    default:
+                        return false;
+                }
+
+            case FGPassType::eVideo:
+                switch ( stage ) {
+                    case Stage::eVideoDecodeSource:
+                    case Stage::eVideoDecodeOutput:
+                    case Stage::eVideoDecodeReference:
+                        return true;
+                    default:
+                        return false;
+                }
+
+            case FGPassType::eGeneric:
+                return true;
+        }
+
+        return false;
+    }
+
+    auto GetPassTypeName( FGPassType type ) -> core::cstr {
+        switch ( type ) {
+            case FGPassType::eGraphics:
+                return "Raster";
+            case FGPassType::eCompute:
+                return "Compute";
+            case FGPassType::eRayTracing:
+                return "RayTracing";
+            case FGPassType::eTransfer:
+                return "Transfer";
+            case FGPassType::eVideo:
+                return "Video";
+            case FGPassType::eGeneric:
+                return "General";
+        }
+
+        return "Unknown";
+    }
+
+    auto GetPipelineStageName( FGPipelineStage stage ) -> core::cstr {
+        switch ( stage ) {
+            case FGPipelineStage::eUnknown:
+                return "Unknown";
+            case FGPipelineStage::eConstantBuffer:
+                return "ConstantBuffer";
+            case FGPipelineStage::eVertexBuffer:
+                return "VertexBuffer";
+            case FGPipelineStage::eIndexBuffer:
+                return "IndexBuffer";
+            case FGPipelineStage::eIndirectArgument:
+                return "IndirectArgument";
+            case FGPipelineStage::eVertexShader:
+                return "VertexShader";
+            case FGPipelineStage::eTaskShader:
+                return "TaskShader";
+            case FGPipelineStage::eMeshShader:
+                return "MeshShader";
+            case FGPipelineStage::ePixelShader:
+                return "PixelShader";
+            case FGPipelineStage::eHullShader:
+                return "HullShader";
+            case FGPipelineStage::eDomainShader:
+                return "DomainShader";
+            case FGPipelineStage::eGeometryShader:
+                return "GeometryShader";
+            case FGPipelineStage::eComputeShader:
+                return "ComputeShader";
+            case FGPipelineStage::eRayTracingShader:
+                return "RayTracingShader";
+            case FGPipelineStage::eRenderTarget:
+                return "RenderTarget";
+            case FGPipelineStage::eDepthTarget:
+                return "DepthTarget";
+            case FGPipelineStage::eCopy:
+                return "Copy";
+            case FGPipelineStage::eResolve:
+                return "Resolve";
+            case FGPipelineStage::ePresent:
+                return "Present";
+            case FGPipelineStage::eVideoDecodeSource:
+                return "VideoDecodeSource";
+            case FGPipelineStage::eVideoDecodeOutput:
+                return "VideoDecodeOutput";
+            case FGPipelineStage::eVideoDecodeReference:
+                return "VideoDecodeReference";
+            case FGPipelineStage::eAccelStructRead:
+                return "AccelStructRead";
+            case FGPipelineStage::eAccelStructWrite:
+                return "AccelStructWrite";
+            case FGPipelineStage::eAccelStructBuildInput:
+                return "AccelStructBuildInput";
+            case FGPipelineStage::eAccelStructBuildBlas:
+                return "AccelStructBuildBlas";
+        }
+
+        return "Unknown";
     }
 }// namespace mikoto::renderer

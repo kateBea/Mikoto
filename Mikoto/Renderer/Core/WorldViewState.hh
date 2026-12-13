@@ -26,6 +26,7 @@
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
+#include <Renderer/ForwardRenderer/Passes/CaptureModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
@@ -53,6 +54,7 @@
 #include <Renderer/ForwardRenderer/Passes/TerrainGenerationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VideoModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
@@ -65,7 +67,7 @@ namespace mikoto::renderer {
     class WorldRenderState;
 
     // Mesh-drawing passes the armature-only view hides ( ForwardRenderer kSurfacePasses ).
-    inline constexpr core::usize kArmatureHiddenPassCount{ 7 };
+    inline constexpr core::usize kArmatureHiddenPassCount{ 9 };
 
     /**
      * Everything the shape of a view's frame graph depends on: graph settings and what the
@@ -109,6 +111,9 @@ namespace mikoto::renderer {
         core::u32 mCloudVolumes{};
         core::u32 mWaterRefractionPlanes{};
 
+        // Order-independent transparency: on only without MSAA, in raster views.
+        TransparencyLayout mTransparency{};
+
         // Compiled materials changed the shaders.
         core::u64 mShaderRevision{};
 
@@ -140,6 +145,7 @@ namespace mikoto::renderer {
         TerrainGenerationModule mTerrainGenerationModule{ mTargetResolution };
         GrassModule mGrassModule{ mTargetResolution };
         HairModule mHairModule{ mTargetResolution };
+        TransparencyModule mTransparencyModule{ mTargetResolution };
         MousePickingModule mMousePickingModule{ mTargetResolution };
         OutlineModule mOutlineModule{ mTargetResolution };
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
@@ -175,6 +181,7 @@ namespace mikoto::renderer {
 
         HelperModule mHelperModule{};
         PresentationModule mPresentationModule{ mTargetResolution };
+        CaptureModule mCaptureModule{ mTargetResolution };
 
         // Ray tracing: each exists only in the mode that uses it.
         eastl::unique_ptr<PathTracingModule> mPathTracing{};

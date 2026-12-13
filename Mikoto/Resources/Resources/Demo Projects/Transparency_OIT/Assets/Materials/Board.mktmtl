@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Board",
+  "Material": {
+    "BaseColorFactor": [
+      0.9,
+      0.9,
+      0.88,
+      1
+    ],
+    "RoughnessFactor": 0.8,
+    "MetallicFactor": 0.0
+  }
+}

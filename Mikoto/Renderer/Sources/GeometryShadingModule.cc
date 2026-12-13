@@ -44,6 +44,7 @@
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 #include <Scene/Camera.hh>
@@ -964,7 +965,9 @@ namespace mikoto::renderer {
 
     auto GeometryShadingModule::RegisterTransparentPass( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
-        RegisterShading( graph, true );
+        const auto *transparency{ graph.TryGetData<TransparencyModuleInfo>() };
+        const bool orderIndependent{ transparency && transparency->mOrderIndependent && mMultisampling == renderer::rhi::Multisampling::eMsaaX1 };
+        RegisterShadingPass( graph, ShadingPass{ .mTransparent = true, .mOrderIndependent = orderIndependent } );
     }
 
     auto GeometryShadingModule::RegisterSubsurfaceLighting( FrameGraph &graph ) -> void {
@@ -1161,6 +1164,7 @@ namespace mikoto::renderer {
     auto GeometryShadingModule::RegisterShadingPass( FrameGraph &graph, const ShadingPass &pass ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         const bool transparent{ pass.mTransparent };
+        const bool orderIndependent{ pass.mOrderIndependent };
         const bool subsurface{ pass.mSubsurface };
         const bool contour{ pass.mContour };
         const auto layer{ pass.mRefraction };
@@ -1187,6 +1191,7 @@ namespace mikoto::renderer {
 
         const eastl::string pipelineName{ refraction ? string::Format( "WaterRefraction_PBR_{}", pass.mRefractionIndex ) : contour ? "Stylized_Contours_Pipeline"
                                                                                                     : subsurface ? "Subsurface_Lighting_Pipeline"
+                                                                                                    : orderIndependent ? "PBR_TransparencyOit_Pipeline"
                                                                                                     : transparent ? "PBR_Transparency_Pipeline"
                                                                                                                   : "PBR_Shading_Pipeline" };
         auto pipelineBuilder{ FGPipelineDescription{}
@@ -1199,14 +1204,27 @@ namespace mikoto::renderer {
                 // result is applied to MSAA geometry before the scene resolve.
             .SetMultisampling( refraction || subsurface ? renderer::rhi::Multisampling::eMsaaX1 : mMultisampling )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
-            .AddColorFormat( subsurface ? renderer::rhi::Format::eRGBA32_FLOAT : renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( subsurface || orderIndependent ? renderer::rhi::Format::eRGBA32_FLOAT : renderer::rhi::Format::eRGBA16_FLOAT )
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthWrite( refraction || ( !subsurface && !contour && !transparent && mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ) )
             .SetDepthTest( true )
             .PushShader( contour ? "StylizedContour_Frag.slang" : subsurface       ? "SubsurfaceLighting_Frag.slang"
                                                                   : captureReflections ? "PBR_Reflections_Frag.slang"
+                                                                  : orderIndependent   ? "PBR_TransparencyOit_Frag.slang"
                                                                                        : "PBR_Shading_Frag.slang",
                     FGStageType::ePixel ) };
+
+        // Order-independent transparency adds weighted colour and extinction ( any draw order ).
+        if ( orderIndependent ) {
+            const renderer::rhi::BlendState additive{
+                .mSrcColorFactor = renderer::rhi::BlendFactor::eOne,
+                .mDstColorFactor = renderer::rhi::BlendFactor::eOne,
+                .mSrcAlphaFactor = renderer::rhi::BlendFactor::eOne,
+                .mDstAlphaFactor = renderer::rhi::BlendFactor::eOne,
+            };
+            pipelineBuilder.SetAlphaBlendState( additive )
+                .AddColorFormat( graph.GetData<TransparencyModuleInfo>().mExtinctionFormat );
+        }
 
         if ( subsurface ) {
             pipelineBuilder.AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
@@ -1240,7 +1258,7 @@ namespace mikoto::renderer {
             const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
             const auto &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
 
-            auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : subsurface ? "Subsurface_Lighting" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
+            auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : subsurface ? "Subsurface_Lighting" : orderIndependent ? "PBR_TransparencyOit" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
 
             // Fragment shading reads camera position and clustering data as
             // well as the vertex transform; synchronize both consumers.
@@ -1284,7 +1302,18 @@ namespace mikoto::renderer {
                     .Reads( layer.mFrame );
             }
 
-            task.ColorAttachment( refraction ? layer.mColor : subsurface ? graph.GetData<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage );
+            if ( orderIndependent ) {
+                const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
+                task.ColorAttachment( transparency.mAccumulation )
+                    .ColorAttachment( transparency.mExtinctionTarget )
+                    .Reads( transparency.mFrame )
+                    .Reads( transparency.mWarp )
+                    .Reads( transparency.mTransmittance )
+                    .Reads( transparency.mOpaque );
+            }
+            else {
+                task.ColorAttachment( refraction ? layer.mColor : subsurface ? graph.GetData<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage );
+            }
 
             if ( subsurface ) {
                 const auto &sss{ graph.GetData<SubsurfaceScatteringInfo>() };
@@ -1361,7 +1390,7 @@ namespace mikoto::renderer {
                 task.Reads( shadowMapData.mVisibilityDepth );
             }
 
-            graph.AddTask( task.Executes( [this, pipelines, transparent, subsurface, contour, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
+            graph.AddTask( task.Executes( [this, pipelines, transparent, orderIndependent, subsurface, contour, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
                 const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
 
                 if ( contour && !scene.mHasStylizedContours ) {
@@ -1502,9 +1531,18 @@ namespace mikoto::renderer {
                 auto graphicsState{ RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
                     .AddDepthTarget( refraction ? layer.mDepth : subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
-                        refraction ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad )
-                    .AddRenderTarget( refraction ? layer.mColor : subsurface ? blackboard.Get<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage,
-                            refraction || subsurface ? renderer::rhi::Color{ 0, 0, 0, 0 } : mClearColor, colorLoadOp ) };
+                        refraction ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad ) };
+
+                if ( orderIndependent ) {
+                    // Cleared by TransparencyModule::RegisterClear; hair and particles add to them too.
+                    const auto &transparency{ blackboard.Get<TransparencyModuleInfo>() };
+                    graphicsState.AddRenderTarget( transparency.mAccumulation, renderer::rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad )
+                        .AddRenderTarget( transparency.mExtinctionTarget, renderer::rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
+                }
+                else {
+                    graphicsState.AddRenderTarget( refraction ? layer.mColor : subsurface ? blackboard.Get<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage,
+                        refraction || subsurface ? renderer::rhi::Color{ 0, 0, 0, 0 } : mClearColor, colorLoadOp );
+                }
 
                 if ( subsurface ) {
                     const auto &sss{ blackboard.Get<SubsurfaceScatteringInfo>() };

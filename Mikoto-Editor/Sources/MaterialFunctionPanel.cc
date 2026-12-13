@@ -36,6 +36,13 @@ namespace mikoto::editor {
           mState{ info.mState } {
         mPanelIsVisible = false;
         mFunction.SetDocument( MaterialDocument::CreateFunction() );
+
+        // A call inside a function opens the called function here, behind the discard prompt.
+        mGraph.SetFunctionOpener( [state = mState]( const filesystem::Path &path ) {
+            if ( state ) {
+                state->mOpen.mMaterialFunction.Request( path );
+            }
+        } );
         Check();
     }
 

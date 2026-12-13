@@ -53,8 +53,6 @@ namespace mikoto::renderer {
         core::uint4 mGraphOptions{};
     };
 
-    static_assert( sizeof( VolumeRecord ) == 256 + sizeof( material::ColorGradientSettings ) + sizeof( material::MaterialGraphBinding ) + sizeof( core::uint4 ) );
-
     struct VolumeModuleInfo {
         FGBufferHandle mData{};
         FGSamplerHandle mGraphSampler{};

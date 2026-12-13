@@ -1,0 +1,17 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Glass_Smoke",
+  "Material": {
+    "BaseColorFactor": [
+      0.04,
+      0.045,
+      0.05,
+      0.55
+    ],
+    "RoughnessFactor": 0.05,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 2,
+    "DoubleSided": 1
+  }
+}

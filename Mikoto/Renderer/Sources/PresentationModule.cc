@@ -62,17 +62,17 @@ namespace mikoto::renderer {
         {
             const auto& presentData{ graph.GetData<PresentationPassData>() };
 
-            auto task{ FGTask::Raster( "ResourceTransition" ) };
+            // A general task: it records nothing, it only declares every consumer's stage.
+            auto task{ FGTask::General( "ResourceTransition" ) };
 
-            task.Reads( presentData.mColorImage )
+            task.Reads( FGPipelineStage::ePixelShader, presentData.mColorImage )
                 .Reads( FGPipelineStage::eComputeShader, presentData.mColorImage );
 
             if ( rayTracingConsumers ) {
                 task.Reads( FGPipelineStage::eRayTracingShader, presentData.mColorImage );
             }
 
-            graph.AddTask( task.Executes( []( RasterContext&, core::Blackboard& ) {
-                // Nothing
+            graph.AddTask( task.Executes( []( GeneralContext&, core::Blackboard& ) {
             } ) );
         }
     }

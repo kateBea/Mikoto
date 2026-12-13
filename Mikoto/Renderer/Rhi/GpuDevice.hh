@@ -94,6 +94,7 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateDenoiser( const DenoiserDescription &description ) -> DenoiserHandle;
 
+
         /**
          * Queries recommended input dimensions for the requested output dimensions.
          *
@@ -117,6 +118,7 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes;
 
+
         /**
          * Creates a hardware video decoder from parsed stream configuration.
          *
@@ -131,6 +133,7 @@ namespace mikoto::renderer::rhi {
          * @note Unsupported stream parameters and backend initialization failures throw exceptions.
          */
         MKT_NODISCARD virtual auto CreateVideoDecoder( const VideoDecoderDescription& description ) -> VideoDecoderHandle;
+
 
         /**
          * Initializes the selected backend device and its queues.

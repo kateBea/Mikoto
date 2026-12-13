@@ -13,9 +13,12 @@
 // limitations under the License.
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
+#include <EASTL/fixed_vector.h>
 #include <EASTL/heap.h>
 #include <EASTL/numeric_limits.h>
 #include <EASTL/sort.h>
+#include <EASTL/span.h>
 
 #include <Core/String.hh>
 
@@ -71,6 +74,12 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( "A graph resource use needs a pipeline stage and access." );
         }
 
+        // A stage the pass's commands never reach would place barriers for work it cannot record.
+        if ( !IsStageAllowed( mGraphNode->mType, stage ) ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' ( {} ) declares a {} use; that stage belongs to another kind of pass.",
+                mGraphNode->mName.c_str(), GetPassTypeName( mGraphNode->mType ), GetPipelineStageName( stage ) ).c_str() );
+        }
+
         if ( type == FGResourceType::eTexture ) {
             if ( mFrameResources && mNodeControl->mFrameImports.contains( handle ) ) {
                 mNodeControl->mUsedFrameImports.insert( handle );
@@ -87,6 +96,14 @@ namespace mikoto::renderer {
         const auto resource{ mNodeControl->mResources.find( handle ) };
         if ( handle == 0 || resource == mNodeControl->mResources.end() || resource->second.mVersions.empty() ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' uses an unregistered resource (handle {}).", mGraphNode->mName.c_str(), handle ).c_str() );
+        }
+
+        // Only shader storage writes may overlap without a barrier: attachments, copies and
+        // resolves are fixed-function writes that the API orders only through barriers.
+        const bool isShaderStage{ stage >= FGPipelineStage::eVertexShader && stage <= FGPipelineStage::eRayTracingShader };
+
+        if ( access == FGResourceAccess::eWriteConcurrent && !isShaderStage ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Frame graph pass '{}' declares a concurrent write outside a shader stage.", mGraphNode->mName.c_str() ).c_str() );
         }
 
         auto &usages{ mFrameResources ? mGraphNode->mFrameResourceUsages : mGraphNode->mResourceUsages };
@@ -110,7 +127,10 @@ namespace mikoto::renderer {
         }
 
         if ( !mFrameResources ) {
-            if ( access == FGResourceAccess::eWrite ) {
+            if ( access == FGResourceAccess::eWriteConcurrent ) {
+                TrackConcurrentWrite( handle );
+            }
+            else if ( access == FGResourceAccess::eWrite ) {
                 TrackWrite( handle );
             }
             else {
@@ -132,6 +152,11 @@ namespace mikoto::renderer {
         // Let writer finish first before we start reading to it (READ-AFTER-WRITE)
         if ( resourceLatestVersion.HasWriter() ) {
             mGraphNode->mDependsOn.emplace( resourceLatestVersion.mWriterPass );
+        }
+
+        // A read after a run of concurrent writes waits for every writer of the run.
+        for ( const auto &writer: resourceLatestVersion.mConcurrentWriters ) {
+            mGraphNode->mDependsOn.emplace( writer );
         }
 
         // Register myself as reader for this resource
@@ -157,14 +182,56 @@ namespace mikoto::renderer {
             mGraphNode->mDependsOn.emplace( reader );
         }
 
+        for ( const auto &writer: resourceLatestVersion.mConcurrentWriters ) {
+            mGraphNode->mDependsOn.emplace( writer );
+        }
+
         // Make this pass as the last writer for this resource
-        if ( resourceLatestVersion.HasWriter() ) {
+        if ( resourceLatestVersion.HasWriter() || !resourceLatestVersion.mConcurrentWriters.empty() ) {
             mNodeControl->mResources[handle].mVersions.push_back( {} );
             mNodeControl->mResources[handle].mVersions.back().mWriterPass = mGraphNode->mName;
         }
         else {
             resourceLatestVersion.mWriterPass = mGraphNode->mName;
         }
+
+        // record for barrier insertion
+        mGraphNode->mWriteResources.push_back( handle );
+    }
+
+    /**
+     * A concurrent write joins the open run when nothing has read the resource since the run
+     * started: it depends on the run's predecessors only, never on the other writers of the run.
+     * Otherwise it starts a run after everything before it ( the writer or the previous run, and
+     * the readers ), as a plain write would.
+     */
+    auto FGNodeBuilder::TrackConcurrentWrite( FGResourceHandle handle ) -> void {
+        MKT_ASSERT( handle != 0, "Invalid resource handle" );
+        auto &versions{ mNodeControl->mResources[handle].mVersions };
+        auto &latest{ versions.back() };
+        const bool joinsRun{ !latest.mConcurrentWriters.empty() && latest.mReaderPasses.empty() };
+
+        if ( !joinsRun ) {
+            ResourceVersion run{};
+
+            if ( latest.HasWriter() ) {
+                run.mRunPredecessors.push_back( latest.mWriterPass );
+            }
+
+            run.mRunPredecessors.insert( run.mRunPredecessors.end(), latest.mConcurrentWriters.begin(), latest.mConcurrentWriters.end() );
+            run.mRunPredecessors.insert( run.mRunPredecessors.end(), latest.mReaderPasses.begin(), latest.mReaderPasses.end() );
+            versions.push_back( eastl::move( run ) );
+        }
+
+        auto &current{ versions.back() };
+
+        for ( const auto &predecessor: current.mRunPredecessors ) {
+            if ( predecessor != mGraphNode->mName ) {
+                mGraphNode->mDependsOn.emplace( predecessor );
+            }
+        }
+
+        current.mConcurrentWriters.push_back( mGraphNode->mName );
 
         // record for barrier insertion
         mGraphNode->mWriteResources.push_back( handle );
@@ -364,6 +431,11 @@ namespace mikoto::renderer {
         struct ResourceUsers {
             eastl::string mWriter{};
             eastl::vector<eastl::string> mReaders{};
+
+            // The open run of concurrent writers and what the run started after
+            // ( see FGNodeBuilder::TrackConcurrentWrite ).
+            eastl::vector<eastl::string> mConcurrent{};
+            eastl::vector<eastl::string> mRunPredecessors{};
         };
         ankerl::unordered_dense::map<FGResourceHandle, ResourceUsers> resources{};
         ankerl::unordered_dense::map<eastl::string, ankerl::unordered_dense::set<eastl::string>> dependencies{};
@@ -374,16 +446,49 @@ namespace mikoto::renderer {
             const auto track{ [&]( const auto &usages ) {
                 for ( const auto &[handle, usage]: usages ) {
                     auto &users{ resources[handle] };
+                    const auto requireAll{ [&]( const eastl::vector<eastl::string> &passes ) {
+                        for ( const auto &pass: passes ) {
+                            if ( pass != name ) {
+                                required.insert( pass );
+                            }
+                        }
+                    } };
+
+                    if ( usage.mAccess == FGResourceAccess::eWriteConcurrent ) {
+                        if ( users.mConcurrent.empty() || !users.mReaders.empty() ) {
+                            // Start a run after everything before it.
+                            users.mRunPredecessors = users.mReaders;
+                            users.mRunPredecessors.insert( users.mRunPredecessors.end(), users.mConcurrent.begin(), users.mConcurrent.end() );
+
+                            if ( !users.mWriter.empty() ) {
+                                users.mRunPredecessors.push_back( users.mWriter );
+                            }
+
+                            users.mConcurrent.clear();
+                            users.mReaders.clear();
+                            users.mWriter.clear();
+                        }
+
+                        requireAll( users.mRunPredecessors );
+
+                        if ( eastl::find( users.mConcurrent.begin(), users.mConcurrent.end(), name ) == users.mConcurrent.end() ) {
+                            users.mConcurrent.push_back( name );
+                        }
+
+                        continue;
+                    }
+
                     if ( !users.mWriter.empty() && users.mWriter != name ) {
                         required.insert( users.mWriter );
                     }
+
+                    requireAll( users.mConcurrent );
+
                     if ( usage.mAccess == FGResourceAccess::eWrite ) {
-                        for ( const auto &reader: users.mReaders ) {
-                            if ( reader != name ) {
-                                required.insert( reader );
-                            }
-                        }
+                        requireAll( users.mReaders );
                         users.mReaders.clear();
+                        users.mConcurrent.clear();
+                        users.mRunPredecessors.clear();
                         users.mWriter = name;
                     }
                     else if ( eastl::find( users.mReaders.begin(), users.mReaders.end(), name ) == users.mReaders.end() ) {
@@ -449,6 +554,212 @@ namespace mikoto::renderer {
         }
     }
 
+    /** The kind of queue work a pass records: changing it on one queue is a subchannel switch. */
+    static auto GetPassWorkload( FGPassType type ) -> FGWorkload {
+        switch ( type ) {
+            case FGPassType::eGraphics:
+                return FGWorkload::eGraphics;
+            // Ray dispatches and structure builds run on the compute pipe, like dispatches.
+            case FGPassType::eCompute:
+            case FGPassType::eRayTracing:
+                return FGWorkload::eCompute;
+            case FGPassType::eTransfer:
+                return FGWorkload::eCopy;
+            default:
+                return FGWorkload::eNone;
+        }
+    }
+
+    using LevelEntry = eastl::pair<core::i32, core::u32>;
+
+    /**
+     * The final order of ( level, pass ) entries sorted by level. With grouping, each level's
+     * passes are grouped by workload, starting with the workload the previous level ended on,
+     * then the others in a fixed order; within a group they keep their order.
+     */
+    static auto SequenceLevels( eastl::span<const LevelEntry> order, eastl::span<const FGWorkload> workloads, bool group ) -> eastl::vector<LevelEntry> {
+        static constexpr eastl::array kWorkloads{ FGWorkload::eGraphics, FGWorkload::eCompute, FGWorkload::eCopy, FGWorkload::eNone };
+
+        eastl::vector<LevelEntry> sequenced{};
+        sequenced.reserve( order.size() );
+
+        if ( !group ) {
+            sequenced.assign( order.begin(), order.end() );
+            return sequenced;
+        }
+
+        FGWorkload previous{ FGWorkload::eNone };
+
+        for ( core::usize begin{}; begin < order.size(); ) {
+            auto end{ begin };
+
+            while ( end < order.size() && order[end].first == order[begin].first ) {
+                ++end;
+            }
+
+            eastl::fixed_vector<FGWorkload, kWorkloads.size()> sequence{ previous };
+
+            for ( const auto workload: kWorkloads ) {
+                if ( workload != previous ) {
+                    sequence.push_back( workload );
+                }
+            }
+
+            for ( const auto workload: sequence ) {
+                for ( auto position{ begin }; position < end; ++position ) {
+                    if ( workloads[order[position].second] == workload ) {
+                        sequenced.push_back( order[position] );
+                        previous = workload == FGWorkload::eNone ? previous : workload;
+                    }
+                }
+            }
+
+            begin = end;
+        }
+
+        return sequenced;
+    }
+
+    /** Workload changes along the grouped order the levels give ( generic passes change nothing ). */
+    static auto CountWorkloadSwitches( eastl::span<const core::i32> levels, eastl::span<const FGWorkload> workloads ) -> core::u32 {
+        eastl::vector<LevelEntry> order{};
+        order.reserve( levels.size() );
+
+        for ( core::u32 index{}; index < levels.size(); ++index ) {
+            order.emplace_back( levels[index], index );
+        }
+
+        eastl::sort( order.begin(), order.end() );
+
+        core::u32 switches{};
+        FGWorkload previous{ FGWorkload::eNone };
+
+        for ( const auto &entry: SequenceLevels( order, workloads, true ) ) {
+            const auto workload{ workloads[entry.second] };
+
+            if ( workload == FGWorkload::eNone ) {
+                continue;
+            }
+
+            switches += previous != FGWorkload::eNone && workload != previous ? 1u : 0u;
+            previous = workload;
+        }
+
+        return switches;
+    }
+
+    /**
+     * Homogeneous levels ( phase 37f ).
+     *
+     * Grouping by workload inside a level still leaves a switch wherever a level holds a lone
+     * pass of another kind, say one copy among draws. Such a pass often has slack: any level
+     * after its last producer and before its first consumer is as valid as its own. It moves to
+     * a level in that range that already holds its kind, when that lowers the switch count of
+     * the whole order. Moves stay inside the existing levels, so the level count never grows.
+     *
+     * Passes that keep their place, generic passes and passes touching transients stay: moving
+     * the last would stretch a transient's lifetime and undo the aliasing placement above. The
+     * barrier count is not modelled here; the frame graph statistics compare it with the
+     * "Group workloads" setting on and off.
+     */
+    static auto MoveForHomogeneousLevels(
+        eastl::span<core::i32> levels,
+        eastl::span<const FGWorkload> workloads,
+        eastl::span<const eastl::vector<core::u32>> predecessors,
+        eastl::span<const eastl::vector<core::u32>> successors,
+        const eastl::vector<bool> &keepsPlace,
+        const eastl::vector<bool> &usesTransient ) -> void {
+        static constexpr core::u32 kMaxRounds{ 4 };
+        static constexpr auto kWorkloadCount{ static_cast<core::usize>( FGWorkload::eCount ) };
+
+        const auto passCount{ core::as<core::u32>( levels.size() ) };
+
+        if ( passCount == 0 ) {
+            return;
+        }
+
+        const auto highest{ *eastl::max_element( levels.begin(), levels.end() ) };
+
+        // Passes that keep their place bound every pass registered around them.
+        eastl::vector<core::i32> floors( passCount );
+        eastl::vector<core::i32> ceilings( passCount );
+        core::i32 bound{};
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            floors[index] = bound;
+            bound = keepsPlace[index] ? levels[index] + 1 : bound;
+        }
+
+        bound = highest;
+
+        for ( auto index{ passCount }; index-- > 0; ) {
+            ceilings[index] = bound;
+            bound = keepsPlace[index] ? levels[index] - 1 : bound;
+        }
+
+        // How many passes of each workload every level holds.
+        eastl::vector<eastl::array<core::u32, kWorkloadCount>> kinds( core::as<core::usize>( highest ) + 1 );
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            ++kinds[levels[index]][static_cast<core::usize>( workloads[index] )];
+        }
+
+        auto switches{ CountWorkloadSwitches( levels, workloads ) };
+
+        for ( core::u32 round{}; round < kMaxRounds; ++round ) {
+            bool moved{};
+
+            for ( core::u32 index{}; index < passCount; ++index ) {
+                const auto workload{ static_cast<core::usize>( workloads[index] ) };
+                const auto current{ levels[index] };
+
+                // Only a lone pass of its kind removes a group from its level by leaving.
+                if ( keepsPlace[index] || usesTransient[index] || workloads[index] == FGWorkload::eNone || kinds[current][workload] != 1 ) {
+                    continue;
+                }
+
+                core::i32 lowest{ floors[index] };
+                core::i32 latest{ ceilings[index] };
+
+                for ( const auto producer: predecessors[index] ) {
+                    lowest = eastl::max( lowest, levels[producer] + 1 );
+                }
+
+                for ( const auto consumer: successors[index] ) {
+                    latest = eastl::min( latest, levels[consumer] - 1 );
+                }
+
+                core::i32 best{ current };
+
+                for ( auto level{ lowest }; level <= latest; ++level ) {
+                    if ( level == current || kinds[level][workload] == 0 ) {
+                        continue;
+                    }
+
+                    levels[index] = level;
+
+                    if ( const auto candidate{ CountWorkloadSwitches( levels, workloads ) }; candidate < switches ) {
+                        switches = candidate;
+                        best = level;
+                    }
+
+                    levels[index] = current;
+                }
+
+                if ( best != current ) {
+                    --kinds[current][workload];
+                    ++kinds[best][workload];
+                    levels[index] = best;
+                    moved = true;
+                }
+            }
+
+            if ( !moved ) {
+                break;
+            }
+        }
+    }
+
     /**
      * Pass reordering.
      *
@@ -482,7 +793,8 @@ namespace mikoto::renderer {
      * in place they form the same windows as without reordering, and the graphics passes between
      * them still move to their levels.
      *
-     * Passes of one level keep the order they had.
+     * Within a level, passes are grouped by workload ( SequenceLevels ), and lone passes of
+     * another kind move to a level that already holds their kind ( MoveForHomogeneousLevels ).
      */
     auto FrameGraph::OrderPassesByLevel() -> void {
         MKT_BEGIN_PROFILER();
@@ -493,6 +805,15 @@ namespace mikoto::renderer {
         struct Users {
             core::i32 mWriter{ kNoPass };
             eastl::vector<core::u32> mReaders{};
+
+            // The open run of concurrent writers and what the run started after.
+            eastl::vector<core::u32> mConcurrent{};
+            eastl::vector<core::u32> mRunPredecessors{};
+
+            // A concurrent writer joins the run while nothing has read since it started.
+            MKT_NODISCARD auto JoinsRun() const -> bool {
+                return !mConcurrent.empty() && mReaders.empty();
+            }
         };
 
         const auto passCount{ core::as<core::u32>( mFramePassOrder.size() ) };
@@ -505,6 +826,8 @@ namespace mikoto::renderer {
         eastl::vector<eastl::vector<core::u32>> successors( passCount );
         eastl::vector<bool> keepsPlace( passCount );
         eastl::vector<bool> writesTransient( passCount );
+        eastl::vector<bool> usesTransient( passCount );
+        eastl::vector<eastl::vector<core::u32>> predecessors( passCount );
 
         const auto isTransient{ [this]( FGResourceHandle handle ) {
             if ( const auto storage{ mNodeControl->mTextureStorage.find( handle ) }; storage != mNodeControl->mTextureStorage.end() ) {
@@ -526,6 +849,7 @@ namespace mikoto::renderer {
             const auto follow{ [&]( core::u32 producer ) {
                 level = eastl::max( level, levels[producer] + 1 );
                 successors[producer].push_back( index );
+                predecessors[index].push_back( producer );
             } };
 
             for ( const auto &dependency: pass.mDependsOn ) {
@@ -536,35 +860,50 @@ namespace mikoto::renderer {
 
             const auto forEachUse{ [&]( const auto &visit ) {
                 ForEachPassUse( pass, [&]( FGResourceHandle handle, const FGResourceTrack &usage ) {
-                    visit( resources[GetAccessHistory( handle )], usage.mAccess == FGResourceAccess::eWrite, handle );
+                    visit( resources[GetAccessHistory( handle )], usage.mAccess, handle );
                 } );
 
                 for ( const auto handle: pass.mUndeclaredUses ) {
-                    visit( resources[GetAccessHistory( handle )], false, handle );
+                    visit( resources[GetAccessHistory( handle )], FGResourceAccess::eRead, handle );
                 }
             } };
 
-            forEachUse( [&]( const Users &users, bool isWrite, FGResourceHandle handle ) {
-                if ( users.mWriter != kNoPass ) {
-                    follow( core::as<core::u32>( users.mWriter ) );
+            const auto followAll{ [&]( const eastl::vector<core::u32> &producers ) {
+                for ( const auto producer: producers ) {
+                    if ( producer != index ) {
+                        follow( producer );
+                    }
                 }
+            } };
 
-                if ( isWrite ) {
-                    for ( const auto reader: users.mReaders ) {
-                        if ( reader != index ) {
-                            follow( reader );
-                        }
+            forEachUse( [&]( const Users &users, FGResourceAccess access, FGResourceHandle handle ) {
+                const bool isWrite{ IsWriteAccess( access ) };
+
+                if ( access == FGResourceAccess::eWriteConcurrent && users.JoinsRun() ) {
+                    // Only what the run started after; never the other writers of the run.
+                    followAll( users.mRunPredecessors );
+                }
+                else {
+                    if ( users.mWriter != kNoPass ) {
+                        follow( core::as<core::u32>( users.mWriter ) );
                     }
 
-                    writesTransient[index] = writesTransient[index] || isTransient( handle );
+                    followAll( users.mConcurrent );
+
+                    if ( isWrite ) {
+                        followAll( users.mReaders );
+                    }
                 }
 
+                const bool transient{ isTransient( handle ) };
+
+                writesTransient[index] = writesTransient[index] || ( isWrite && transient );
+                usesTransient[index] = usesTransient[index] || transient;
                 writes |= isWrite;
             } );
 
             // The same queue preference GetPlanPasses starts from; the planner still decides.
-            const bool mayRunAsync{ pass.mQueue == rhi::QueueType::eCompute &&
-                                    ( pass.mType == FGPassType::eCompute || pass.mType == FGPassType::eTransfer ) };
+            const bool mayRunAsync{ pass.mQueue == rhi::QueueType::eCompute && IsComputeQueuePass( pass.mType ) };
 
             if ( pass.mType == FGPassType::eGeneric || !writes || ( keepAsyncPlaces && mayRunAsync ) ) {
                 level = eastl::max( level, highest + 1 );
@@ -572,10 +911,30 @@ namespace mikoto::renderer {
                 keepsPlace[index] = true;
             }
 
-            forEachUse( [index]( Users &users, bool isWrite, FGResourceHandle ) {
-                if ( isWrite ) {
+            forEachUse( [index]( Users &users, FGResourceAccess access, FGResourceHandle ) {
+                if ( access == FGResourceAccess::eWriteConcurrent ) {
+                    if ( !users.JoinsRun() ) {
+                        users.mRunPredecessors = users.mReaders;
+                        users.mRunPredecessors.insert( users.mRunPredecessors.end(), users.mConcurrent.begin(), users.mConcurrent.end() );
+
+                        if ( users.mWriter != kNoPass ) {
+                            users.mRunPredecessors.push_back( core::as<core::u32>( users.mWriter ) );
+                        }
+
+                        users.mWriter = kNoPass;
+                        users.mReaders.clear();
+                        users.mConcurrent.clear();
+                    }
+
+                    if ( users.mConcurrent.empty() || users.mConcurrent.back() != index ) {
+                        users.mConcurrent.push_back( index );
+                    }
+                }
+                else if ( access == FGResourceAccess::eWrite ) {
                     users.mWriter = core::as<core::i32>( index );
                     users.mReaders.clear();
+                    users.mConcurrent.clear();
+                    users.mRunPredecessors.clear();
                 }
                 else if ( users.mReaders.empty() || users.mReaders.back() != index ) {
                     users.mReaders.push_back( index );
@@ -615,7 +974,18 @@ namespace mikoto::renderer {
             levels[index] = eastl::max( levels[index], latest - 1 );
         }
 
-        // ( level, place in the current order ): sorting it gives the new order.
+        // Read before any name moves into the new order.
+        eastl::vector<FGWorkload> workloads( passCount );
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            workloads[index] = GetPassWorkload( mNodeControl->mNodes.at( mFramePassOrder[index] ).mType );
+        }
+
+        if ( mWorkloadBatchingEnabled ) {
+            MoveForHomogeneousLevels( levels, workloads, predecessors, successors, keepsPlace, usesTransient );
+        }
+
+        // ( level, place in the current order ): sorting it gives the levels in order.
         eastl::vector<eastl::pair<core::i32, core::u32>> order{};
         order.reserve( passCount );
 
@@ -625,11 +995,15 @@ namespace mikoto::renderer {
 
         eastl::sort( order.begin(), order.end() );
 
+        // Passes of one level depend on none of each other, so their order is free. Each change
+        // between draws, dispatches and copies on one queue is a subchannel switch that drains
+        // the queue, so a level's passes are grouped by workload, starting with the workload the
+        // previous level ended on. Within a group they keep their order.
         eastl::vector<eastl::string> ordered{};
         ordered.reserve( passCount );
 
-        for ( const auto &[level, index]: order ) {
-            ordered.push_back( eastl::move( mFramePassOrder[index] ) );
+        for ( const auto &entry: SequenceLevels( order, workloads, mWorkloadBatchingEnabled ) ) {
+            ordered.push_back( eastl::move( mFramePassOrder[entry.second] ) );
         }
 
         mFramePassOrder = eastl::move( ordered );
@@ -718,7 +1092,7 @@ namespace mikoto::renderer {
                 for ( const auto &[handle, usage]: usages ) {
                     uses[index].push_back( handle );
 
-                    if ( usage.mAccess == FGResourceAccess::eWrite ) {
+                    if ( IsWriteAccess( usage.mAccess ) ) {
                         writes[index].push_back( handle );
                     }
                 }

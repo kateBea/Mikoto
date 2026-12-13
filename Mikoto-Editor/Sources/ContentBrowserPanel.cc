@@ -128,9 +128,9 @@ namespace mikoto::editor {
         return HasExtension( path, "mkgroom" );
     }
 
-    static auto ImportAlembicArchive( const filesystem::Path &path ) -> void {
+    static auto ImportAlembicArchive( const filesystem::Path &path, const filesystem::Path &projectAssets ) -> void {
         try {
-            const auto result{ ImportAlembicGroom( path ) };
+            const auto result{ ImportAlembicGroom( path, projectAssets ) };
             MKT_CORE_LOGGER_INFO( "Alembic: imported {} strands into '{}'.", result.mStrands, result.mGroom.GetC_Str() );
 
             for ( const auto &message: result.mMessages ) {
@@ -1209,7 +1209,7 @@ namespace mikoto::editor {
                 ImportMaterialXDocument( entry.mPath );
             }
             else if ( IsAlembicArchive( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                ImportAlembicArchive( entry.mPath );
+                ImportAlembicArchive( entry.mPath, mEditorState->mCommands.mGetProjectAssets ? mEditorState->mCommands.mGetProjectAssets() : filesystem::Path{} );
             }
             else if ( entry.mType == filesystem::FileType::eMikoto_MaterialFunction && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mMaterialFunction.Request( entry.mPath );

@@ -95,8 +95,20 @@ namespace mikoto::renderer {
         FGBufferHandle mJobs{};     // mesh path, per class: GeometryJobHeader ( task arguments ), then jobs
     };
 
+    /** The camera's culling counts of a finished frame, read back a frame or two late. */
+    struct GeometryCullCounts {
+        core::u32 mCandidates{};// live instances tested
+        core::u32 mInside{};    // inside the view frustum
+        core::u32 mOccluded{};  // inside, hidden by the Hi-Z
+        core::u32 mVisible{};   // drawn
+        bool mValid{};
+    };
+
     struct GeometryViewInfo {
         eastl::array<GeometryDrawList, kGeometryStreamCount> mStreams{};
+        FGBufferHandle mStatistics{};        // kGeometryCullStatisticCount u32, reset every frame
+        FGBufferHandle mStatisticsReadback{};// a copy of them the CPU reads
+        GeometryCullCounts mCullCounts{};    // written by the readback
         FGBufferHandle mCullView{};  // GeometryCullView
         FGBufferHandle mBlendOrder{};// camera draw index per blend rank
         FGBufferHandle mHistory{};   // u32 visibility bit per instance slot ( occlusion )
@@ -321,6 +333,8 @@ namespace mikoto::renderer {
         auto RegisterCull( FrameGraph &graph, eastl::string_view name, GeometryStream stream, bool finalCull ) -> void;
         auto RegisterFinalize( FrameGraph &graph, GeometryStream stream ) -> void;
         auto RegisterHiZ( FrameGraph &graph, core::uint2 size ) -> void;
+        /** Copies the camera's culling counters out after its last cull and reads them back. */
+        auto RegisterCullStatistics( FrameGraph &graph ) -> void;
 
         auto ResolveMaterials( TransferContext &context, const GeometrySceneInfo &info ) -> void;
         auto PrepareView( TransferContext &context, core::Blackboard &blackboard ) -> void;

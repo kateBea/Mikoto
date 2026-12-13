@@ -56,6 +56,7 @@ namespace mikoto::renderer {
     static auto IsComputeQueueStage( FGPipelineStage stage ) -> bool {
         switch ( stage ) {
             case FGPipelineStage::eComputeShader:
+            case FGPipelineStage::eRayTracingShader:
             case FGPipelineStage::eConstantBuffer:
             case FGPipelineStage::eIndirectArgument:
             case FGPipelineStage::eCopy:
@@ -220,9 +221,8 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            // Compute queues run dispatches and copies of textures and buffers.
-            bool computeEligible{ asyncCompute && pass.mQueue == rhi::QueueType::eCompute &&
-                                  ( pass.mType == FGPassType::eCompute || pass.mType == FGPassType::eTransfer ) };
+            // Compute queues run dispatches, ray dispatches and copies of textures and buffers.
+            bool computeEligible{ asyncCompute && pass.mQueue == rhi::QueueType::eCompute && IsComputeQueuePass( pass.mType ) };
 
             const auto track{ [&]( FGResourceHandle handle, const FGResourceTrack *usage ) {
                 if ( usage ) {
@@ -447,8 +447,12 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
 
         mRecordedThisFrame = true;
+        mWorkloadSwitchCount = 0;
 
         const auto graphicsCount{ mSchedule.mGraphicsBatchCount };
+
+        // The graphics queue runs its batches back to back: the last kind of work carries over.
+        FGWorkload previous{ FGWorkload::eNone };
 
         for ( core::u32 batchIndex{}; batchIndex < graphicsCount; ++batchIndex ) {
             auto &batch{ mSchedule.mBatches[batchIndex] };
@@ -482,7 +486,13 @@ namespace mikoto::renderer {
                 }
 
                 const auto owner{ mSchedule.mBatchOfPass[index] };
-                RecordPass( index, mSchedule.mBatches[owner], owner == core::as<core::i32>( batchIndex ) );
+                const bool onGraphics{ owner == core::as<core::i32>( batchIndex ) };
+                const auto workload{ RecordPass( index, mSchedule.mBatches[owner], onGraphics ) };
+
+                if ( onGraphics && workload != FGWorkload::eNone ) {
+                    mWorkloadSwitchCount += previous != FGWorkload::eNone && workload != previous ? 1u : 0u;
+                    previous = workload;
+                }
             }
 
             // Batches starting here take their resources once their producers have recorded.
@@ -502,7 +512,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FrameGraph::RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> void {
+    auto FrameGraph::RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> FGWorkload {
         auto &pass{ *mFramePasses[index] };
         rhi::CommandListHandle list{ batch.mCommands };
         auto &commands{ *list };
@@ -580,6 +590,20 @@ namespace mikoto::renderer {
         if ( pass.mExecutionPolicy == FGExecutionPolicy::eOnce || pass.mExecutionPolicy == FGExecutionPolicy::eOnWake ) {
             pass.mIsAlive = false;
         }
+
+        // What the pass recorded decides its kind of work; a pass mixing draws and dispatches
+        // counts as drawing.
+        const auto &recorded{ statistics.mCommands };
+
+        if ( recorded.mDrawCallCount + recorded.mIndirectDrawCallCount > 0 ) {
+            return FGWorkload::eGraphics;
+        }
+
+        if ( recorded.mDispatchCallCount + recorded.mRayDispatchCallCount > 0 ) {
+            return FGWorkload::eCompute;
+        }
+
+        return pass.mType == FGPassType::eTransfer ? FGWorkload::eCopy : FGWorkload::eNone;
     }
 
     auto FrameGraph::BindResources( rhi::ICommandList &commands ) -> void {
@@ -773,6 +797,16 @@ namespace mikoto::renderer {
 
     auto FrameGraph::IsPassReorderingEnabled() const -> bool {
         return mPassReorderingEnabled;
+    }
+
+    auto FrameGraph::SetWorkloadBatchingEnabled( bool enabled ) -> void {
+        // The frame order is rebuilt by the next Execute().
+        mFrameOrderDirty |= mWorkloadBatchingEnabled != enabled;
+        mWorkloadBatchingEnabled = enabled;
+    }
+
+    auto FrameGraph::IsWorkloadBatchingEnabled() const -> bool {
+        return mWorkloadBatchingEnabled;
     }
 
     auto FrameGraph::SetFineGrainedBarriersEnabled( bool enabled ) -> void {

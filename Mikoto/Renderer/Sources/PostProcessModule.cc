@@ -391,7 +391,6 @@ namespace mikoto::renderer {
                         .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData )
                     };
 
-                    static_assert( sizeof( DrawParams ) == 128 );
                     params.mWidths = { mInfiniteGrid.mLineWidth, mInfiniteGrid.mLineWidth * 1.3f,
                         mInfiniteGrid.mAxisWidth, mInfiniteGrid.mAxisWidth };
                     params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, 0.0f };

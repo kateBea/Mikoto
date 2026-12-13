@@ -499,146 +499,6 @@ namespace mikoto::renderer {
         mRecording.GetCommands().Dispatch( groupsX, groupsY, groupsZ );
     }
 
-    auto ComputeContext::BindShaderTable( FGShaderTableHandle table ) -> void {
-        rhi::ShaderTableHandle native{ mRecording.GetResources().Get( table.mHandle ).mResource };
-        mRecording.GetCommands().BindShaderTable( native.GetPtr() );
-    }
-
-    auto ComputeContext::DispatchRays( core::u32 width, core::u32 height ) -> void {
-        mRecording.PrepareWork();
-        mRecording.GetCommands().DispatchRays( { .mWidth = width, .mHeight = height } );
-    }
-
-    // A bottom level reads its vertices and indices through device addresses, so a range past
-    // its buffers is not caught by the driver: the GPU faults and the device is lost. Refuse it
-    // here; the caller reports the error and skips tracing.
-    static auto CheckAccelerationGeometry( const FGAccelerationGeometry &geometry, core::usize slot,
-        const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) -> void {
-        constexpr core::usize kIndexBytes{ sizeof( core::u32 ) };
-
-        if ( !vertices || !indices ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Acceleration geometry {} (source {}) has no {} buffer.",
-                slot, geometry.mSource, vertices ? "index" : "vertex" ).c_str() );
-        }
-
-        const core::usize vertexEnd{ core::usize{ geometry.mVertexOffset } + core::usize{ geometry.mVertexCount } * geometry.mVertexStride };
-        const core::usize indexEnd{ ( core::usize{ geometry.mFirstIndex } + geometry.mIndexCount ) * kIndexBytes };
-
-        if ( vertexEnd > vertices->GetSizeBytes() || indexEnd > indices->GetSizeBytes() ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Acceleration geometry {} (source {}, revision {}) reads past its buffers: "
-                "vertices end at byte {} of {}, indices at byte {} of {}.",
-                slot, geometry.mSource, geometry.mRevision, vertexEnd, vertices->GetSizeBytes(), indexEnd, indices->GetSizeBytes() ).c_str() );
-        }
-    }
-
-    auto ComputeContext::BuildAccelerationStructures(
-        FGAccelerationStructureHandle handle,
-        eastl::span<const FGAccelerationSource> sources,
-        eastl::span<const FGAccelerationGeometry> geometries ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        auto &commands{ mRecording.GetCommands() };
-        auto &resources{ mRecording.GetResources() };
-        auto *device{ commands.GetOwningDevice() };
-
-        // Resolve each source once; geometries only name the pair they read.
-        eastl::vector<eastl::pair<rhi::BufferHandle, rhi::BufferHandle>> buffers{};
-        buffers.reserve( sources.size() );
-
-        for ( const auto &source: sources ) {
-            buffers.emplace_back( rhi::BufferHandle{ resources.Get( source.mVertices.mHandle ).mResource },
-                rhi::BufferHandle{ resources.Get( source.mIndices.mHandle ).mResource } );
-        }
-
-        auto &resource{ resources.Get( handle.mHandle ) };
-
-        // Graph-created structures keep their cache in storage of their own.
-        if ( !resource.mSharedAcceleration ) {
-            resource.mSharedAcceleration = eastl::make_shared<FGSharedAccelerationStorage>();
-        }
-
-        auto &cached{ resource.mSharedAcceleration->mBottomLevels };
-        cached.resize( geometries.size() );
-
-        rhi::AccelStructureCreateDescription top{
-            .mType = rhi::AccelStructureType::eTopLevel
-        };
-
-        top.mInstances.reserve( geometries.size() );
-
-        // Instances of the same local shape (equal nonzero revision and index count)
-        // share one BLAS: N copies of a rock are one build and one allocation, placed
-        // N times by the TLAS. Seed the table with last build's structures so a shape
-        // keeps its BLAS while its instances are added, removed or reordered.
-        eastl::hash_map<core::u64, const FGCachedBottomLevel *> shared{};
-        const auto previous{ cached };
-
-        for ( const auto &entry: previous ) {
-            if ( entry.mRevision && entry.mStructure ) {
-                shared.emplace( entry.mRevision, &entry );
-            }
-        }
-
-        // Rebuild changed local shapes; instance transforms belong to the TLAS.
-        // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html
-        for ( core::usize slot{}; slot < geometries.size(); ++slot ) {
-            const auto &geometry{ geometries[slot] };
-            auto &entry{ cached[slot] };
-            const auto match{ geometry.mRevision ? shared.find( geometry.mRevision ) : shared.end() };
-
-            if ( entry.CanReuse( geometry ) ) {
-                shared[geometry.mRevision] = &entry;
-            }
-            else if ( match != shared.end() && match->second->CanReuse( geometry ) ) {
-                // Same local shape as another instance: reuse its built structure.
-                entry = *match->second;
-            }
-            else {
-                MKT_ASSERT( geometry.mSource < buffers.size(), "Acceleration geometry names a missing source" );
-
-                const auto &[vertexBuffer, indexBuffer]{ buffers[geometry.mSource] };
-                CheckAccelerationGeometry( geometry, slot, vertexBuffer, indexBuffer );
-                const rhi::AccelStructureCreateDescription bottom{
-                    .mType = rhi::AccelStructureType::eBottomLevel,
-                    .mVertices = vertexBuffer,
-                    .mIndices = indexBuffer,
-                    .mVertexCount = geometry.mVertexCount,
-                    .mVertexStride = geometry.mVertexStride,
-                    .mIndexCount = geometry.mIndexCount,
-                    .mVertexOffset = geometry.mVertexOffset,
-                    .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 )
-                };
-
-                auto structure{ device->CreateAccelStructure( bottom ) };
-                commands.Build( structure.GetPtr() );
-
-                entry = FGCachedBottomLevel{
-                    .mRevision = geometry.mRevision,
-                    .mIndexCount = geometry.mIndexCount,
-                    .mVertexCount = geometry.mVertexCount,
-                    .mVertexStride = geometry.mVertexStride,
-                    .mStructure = eastl::move( structure )
-                };
-
-                if ( geometry.mRevision ) {
-                    shared[geometry.mRevision] = &entry;
-                }
-            }
-
-            top.mInstances.push_back( rhi::RayTracingInstance{
-                .mBottomLevel = entry.mStructure,
-                .mTransform = geometry.mTransform,
-                .mInstanceID = geometry.mInstanceID,
-                .mMask = geometry.mMask } );
-        }
-
-        auto structure{ device->CreateAccelStructure( top ) };
-        commands.Build( structure.GetPtr() );
-
-        // Publishing the result keeps descriptor allocation lazy until its first shader use.
-        resources.SetResource( handle.mHandle, structure );
-    }
-
     auto ComputeContext::DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void {
         MKT_ASSERT( dispatch.mDevice && dispatch.mPipeline, "External compute requires a device and pipeline." );
 
@@ -753,6 +613,150 @@ namespace mikoto::renderer {
 
     auto ComputeContext::GetDenoiserError( FGDenoiserHandle denoiser ) -> eastl::string {
         return GetNativeDenoiser( mRecording, denoiser )->GetError();
+    }
+
+    // =================================================
+    // RayTracingContext
+    // =================================================
+
+    auto RayTracingContext::BindShaderTable( FGShaderTableHandle table ) -> void {
+        rhi::ShaderTableHandle native{ mRecording.GetResources().Get( table.mHandle ).mResource };
+        mRecording.GetCommands().BindShaderTable( native.GetPtr() );
+    }
+
+    auto RayTracingContext::DispatchRays( core::u32 width, core::u32 height ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().DispatchRays( { .mWidth = width, .mHeight = height } );
+    }
+
+    // A bottom level reads its vertices and indices through device addresses, so a range past
+    // its buffers is not caught by the driver: the GPU faults and the device is lost. Refuse it
+    // here; the caller reports the error and skips tracing.
+    static auto CheckAccelerationGeometry( const FGAccelerationGeometry &geometry, core::usize slot,
+        const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) -> void {
+        constexpr core::usize kIndexBytes{ sizeof( core::u32 ) };
+
+        if ( !vertices || !indices ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Acceleration geometry {} (source {}) has no {} buffer.",
+                slot, geometry.mSource, vertices ? "index" : "vertex" ).c_str() );
+        }
+
+        const core::usize vertexEnd{ core::usize{ geometry.mVertexOffset } + core::usize{ geometry.mVertexCount } * geometry.mVertexStride };
+        const core::usize indexEnd{ ( core::usize{ geometry.mFirstIndex } + geometry.mIndexCount ) * kIndexBytes };
+
+        if ( vertexEnd > vertices->GetSizeBytes() || indexEnd > indices->GetSizeBytes() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Acceleration geometry {} (source {}, revision {}) reads past its buffers: "
+                "vertices end at byte {} of {}, indices at byte {} of {}.",
+                slot, geometry.mSource, geometry.mRevision, vertexEnd, vertices->GetSizeBytes(), indexEnd, indices->GetSizeBytes() ).c_str() );
+        }
+    }
+
+    auto RayTracingContext::BuildAccelerationStructures(
+        FGAccelerationStructureHandle handle,
+        eastl::span<const FGAccelerationSource> sources,
+        eastl::span<const FGAccelerationGeometry> geometries ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto &commands{ mRecording.GetCommands() };
+        auto &resources{ mRecording.GetResources() };
+        auto *device{ commands.GetOwningDevice() };
+
+        // Resolve each source once; geometries only name the pair they read.
+        eastl::vector<eastl::pair<rhi::BufferHandle, rhi::BufferHandle>> buffers{};
+        buffers.reserve( sources.size() );
+
+        for ( const auto &source: sources ) {
+            buffers.emplace_back( rhi::BufferHandle{ resources.Get( source.mVertices.mHandle ).mResource },
+                rhi::BufferHandle{ resources.Get( source.mIndices.mHandle ).mResource } );
+        }
+
+        auto &resource{ resources.Get( handle.mHandle ) };
+
+        // Graph-created structures keep their cache in storage of their own.
+        if ( !resource.mSharedAcceleration ) {
+            resource.mSharedAcceleration = eastl::make_shared<FGSharedAccelerationStorage>();
+        }
+
+        auto &cached{ resource.mSharedAcceleration->mBottomLevels };
+        cached.resize( geometries.size() );
+
+        rhi::AccelStructureCreateDescription top{
+            .mType = rhi::AccelStructureType::eTopLevel
+        };
+
+        top.mInstances.reserve( geometries.size() );
+
+        // Instances of the same local shape (equal nonzero revision and index count)
+        // share one BLAS: N copies of a rock are one build and one allocation, placed
+        // N times by the TLAS. Seed the table with last build's structures so a shape
+        // keeps its BLAS while its instances are added, removed or reordered.
+        eastl::hash_map<core::u64, const FGCachedBottomLevel *> shared{};
+        const auto previous{ cached };
+
+        for ( const auto &entry: previous ) {
+            if ( entry.mRevision && entry.mStructure ) {
+                shared.emplace( entry.mRevision, &entry );
+            }
+        }
+
+        // Rebuild changed local shapes; instance transforms belong to the TLAS.
+        // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html
+        for ( core::usize slot{}; slot < geometries.size(); ++slot ) {
+            const auto &geometry{ geometries[slot] };
+            auto &entry{ cached[slot] };
+            const auto match{ geometry.mRevision ? shared.find( geometry.mRevision ) : shared.end() };
+
+            if ( entry.CanReuse( geometry ) ) {
+                shared[geometry.mRevision] = &entry;
+            }
+            else if ( match != shared.end() && match->second->CanReuse( geometry ) ) {
+                // Same local shape as another instance: reuse its built structure.
+                entry = *match->second;
+            }
+            else {
+                MKT_ASSERT( geometry.mSource < buffers.size(), "Acceleration geometry names a missing source" );
+
+                const auto &[vertexBuffer, indexBuffer]{ buffers[geometry.mSource] };
+                CheckAccelerationGeometry( geometry, slot, vertexBuffer, indexBuffer );
+                const rhi::AccelStructureCreateDescription bottom{
+                    .mType = rhi::AccelStructureType::eBottomLevel,
+                    .mVertices = vertexBuffer,
+                    .mIndices = indexBuffer,
+                    .mVertexCount = geometry.mVertexCount,
+                    .mVertexStride = geometry.mVertexStride,
+                    .mIndexCount = geometry.mIndexCount,
+                    .mVertexOffset = geometry.mVertexOffset,
+                    .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 )
+                };
+
+                auto structure{ device->CreateAccelStructure( bottom ) };
+                commands.Build( structure.GetPtr() );
+
+                entry = FGCachedBottomLevel{
+                    .mRevision = geometry.mRevision,
+                    .mIndexCount = geometry.mIndexCount,
+                    .mVertexCount = geometry.mVertexCount,
+                    .mVertexStride = geometry.mVertexStride,
+                    .mStructure = eastl::move( structure )
+                };
+
+                if ( geometry.mRevision ) {
+                    shared[geometry.mRevision] = &entry;
+                }
+            }
+
+            top.mInstances.push_back( rhi::RayTracingInstance{
+                .mBottomLevel = entry.mStructure,
+                .mTransform = geometry.mTransform,
+                .mInstanceID = geometry.mInstanceID,
+                .mMask = geometry.mMask } );
+        }
+
+        auto structure{ device->CreateAccelStructure( top ) };
+        commands.Build( structure.GetPtr() );
+
+        // Publishing the result keeps descriptor allocation lazy until its first shader use.
+        resources.SetResource( handle.mHandle, structure );
     }
 
     // =================================================

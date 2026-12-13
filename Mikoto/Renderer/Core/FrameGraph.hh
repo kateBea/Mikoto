@@ -79,14 +79,17 @@ namespace mikoto::renderer {
     // https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/#the-problem-gpu-execution-and-barriers
 
     class ComputeContext;
+    class GeneralContext;
     class PassContext;
     class RasterContext;
+    class RayTracingContext;
     class ShaderContext;
     class TransferContext;
     class VideoContext;
 
     struct FrameGraphStatistics {
         eastl::string_view mGraphicsDeviceName{};
+        rhi::GraphicsAPI mGraphicsApi{ rhi::GraphicsAPI::eInvalid };
 
         rhi::CommandListStatistics mCommands{};
 
@@ -95,6 +98,22 @@ namespace mikoto::renderer {
         core::u32 mPipelineCount{};
         core::u32 mImageCount{};
         core::u32 mBufferCount{};
+
+        // Changes between draws, dispatches and copies on the graphics queue in the last frame.
+        // Each one is a subchannel switch: the GPU drains the queue before the new kind of work.
+        core::u32 mWorkloadSwitchCount{};
+
+        // Scheduling of the last frame.
+        core::u32 mCulledPassCount{};
+        core::u32 mGraphicsBatchCount{};
+        core::u32 mAsyncComputePassCount{};
+        core::u32 mAsyncComputeWindowCount{};
+
+        // Device memory in bytes: allocated by the engine, and the adapter's total and free.
+        core::usize mGpuMemoryAllocated{};
+        core::usize mGpuMemoryTotal{};
+        core::usize mGpuMemoryAvailable{};
+        rhi::ProcessGpuMemory mProcessGpuMemory{};
     };
 
     struct FGNodeStatistics {
@@ -212,6 +231,7 @@ namespace mikoto::renderer {
         auto UseResource( FGResourceHandle handle, FGPipelineStage stage, FGResourceAccess access, FGResourceType type ) -> void;
         auto TrackRead( FGResourceHandle handle ) -> void;
         auto TrackWrite( FGResourceHandle handle ) -> void;
+        auto TrackConcurrentWrite( FGResourceHandle handle ) -> void;
 
     private:
         FrameGraphPass *mGraphNode{};
@@ -295,6 +315,12 @@ namespace mikoto::renderer {
          */
         auto SetPassReorderingEnabled( bool enabled ) -> void;
 
+        /** With reordering, groups each level's passes by workload ( draws, dispatches, copies ) and
+         * moves lone passes of another kind to a level that holds their kind, so the graphics queue
+         * switches between kinds less often. On by default; rebuilds the frame order.
+         */
+        auto SetWorkloadBatchingEnabled( bool enabled ) -> void;
+
         /** For testing: every pass records its own barrier for every use it declares. Nothing is
          * merged, grouped or skipped as already covered, whatever the switches above say.
          * Off by default; takes effect from the next Execute().
@@ -339,6 +365,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsReadBarrierMergingEnabled() const -> bool;
         MKT_NODISCARD auto IsBarrierGroupingEnabled() const -> bool;
         MKT_NODISCARD auto IsPassReorderingEnabled() const -> bool;
+        MKT_NODISCARD auto IsWorkloadBatchingEnabled() const -> bool;
         MKT_NODISCARD auto IsFineGrainedBarriersEnabled() const -> bool;
 
         /** Whether passes address resources through the bindless table (Vulkan, D3D12).
@@ -516,7 +543,8 @@ namespace mikoto::renderer {
         // Recording (FrameGraphExecution.cc): graphics records the frame order; other
         // batches take their resources at their start and return them at their end.
         auto RecordBatches() -> void;
-        auto RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> void;
+        /** Records one pass; returns the kind of work it recorded ( FGWorkload ). */
+        auto RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> FGWorkload;
         auto EnterBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
         auto LeaveBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
         auto BindResources( rhi::ICommandList &commands ) -> void;
@@ -581,6 +609,7 @@ namespace mikoto::renderer {
 
         // Statistics
         core::u32 mExecutedPassCount{};
+        core::u32 mWorkloadSwitchCount{};
         bool mRecordedThisFrame{};
 
         eastl::unique_ptr<GpuQueryProfiler> mGpuProfiler{};
@@ -605,6 +634,7 @@ namespace mikoto::renderer {
         FGSchedule mPlannedSchedule{};
         bool mHasPlan{};
         bool mPassReorderingEnabled{ true };
+        bool mWorkloadBatchingEnabled{ true };
 
         // Dead-pass culling state.
         bool mPassCullingEnabled{};

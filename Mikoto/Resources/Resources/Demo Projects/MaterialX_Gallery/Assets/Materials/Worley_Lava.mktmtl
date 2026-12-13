@@ -1,0 +1,222 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Worley_Lava",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.7,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Version": 2,
+      "Domain": "Surface",
+      "Function": false,
+      "Nodes": [
+        {
+          "ID": 1,
+          "Type": "Input.WorldPosition",
+          "Position": [
+            -1100,
+            0
+          ]
+        },
+        {
+          "ID": 2,
+          "Type": "Math.Multiply",
+          "Position": [
+            -900,
+            0
+          ],
+          "Defaults": {
+            "B": {
+              "Type": "Float",
+              "Data": [
+                3.0
+              ]
+            }
+          }
+        },
+        {
+          "ID": 3,
+          "Type": "Procedural.WorleyNoise",
+          "Position": [
+            -650,
+            0
+          ]
+        },
+        {
+          "ID": 4,
+          "Type": "Procedural.ColorRamp",
+          "Position": [
+            -150,
+            0
+          ],
+          "Settings": {
+            "Ramp": [
+              [
+                0.0,
+                0.9,
+                0.3,
+                0.02,
+                1.0
+              ],
+              [
+                0.25,
+                0.25,
+                0.04,
+                0.01,
+                1.0
+              ],
+              [
+                1.0,
+                0.04,
+                0.03,
+                0.03,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "ID": 5,
+          "Type": "Shader.Principled",
+          "Position": [
+            150,
+            0
+          ],
+          "Defaults": {
+            "Metallic": {
+              "Type": "Float",
+              "Data": [
+                0.0
+              ]
+            },
+            "Roughness": {
+              "Type": "Float",
+              "Data": [
+                0.7
+              ]
+            }
+          }
+        },
+        {
+          "ID": 6,
+          "Type": "Output.Surface",
+          "Position": [
+            450,
+            0
+          ]
+        },
+        {
+          "ID": 7,
+          "Type": "Procedural.ColorRamp",
+          "Position": [
+            -150,
+            250
+          ],
+          "Settings": {
+            "Ramp": [
+              [
+                0.0,
+                4.0,
+                1.2,
+                0.1,
+                1.0
+              ],
+              [
+                0.2,
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        }
+      ],
+      "Links": [
+        {
+          "From": [
+            1,
+            "World Position"
+          ],
+          "To": [
+            2,
+            "A"
+          ]
+        },
+        {
+          "From": [
+            2,
+            "Result"
+          ],
+          "To": [
+            3,
+            "Position"
+          ]
+        },
+        {
+          "From": [
+            3,
+            "Distance"
+          ],
+          "To": [
+            4,
+            "Factor"
+          ]
+        },
+        {
+          "From": [
+            4,
+            "Color"
+          ],
+          "To": [
+            5,
+            "Base Color"
+          ]
+        },
+        {
+          "From": [
+            3,
+            "Distance"
+          ],
+          "To": [
+            7,
+            "Factor"
+          ]
+        },
+        {
+          "From": [
+            7,
+            "Color"
+          ],
+          "To": [
+            5,
+            "Emission"
+          ]
+        },
+        {
+          "From": [
+            5,
+            "BSDF"
+          ],
+          "To": [
+            6,
+            "Surface"
+          ]
+        }
+      ]
+    }
+  }
+}

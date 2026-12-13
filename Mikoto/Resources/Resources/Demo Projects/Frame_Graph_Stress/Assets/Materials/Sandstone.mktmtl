@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Sandstone",
+  "Material": {
+    "BaseColorFactor": [
+      0.76,
+      0.66,
+      0.48,
+      1
+    ],
+    "RoughnessFactor": 0.75,
+    "MetallicFactor": 0.0
+  }
+}

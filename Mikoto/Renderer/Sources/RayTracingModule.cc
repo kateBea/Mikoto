@@ -141,10 +141,11 @@ namespace mikoto::renderer {
                 }
             } ) );
         }
+        // A copy read only orders preparation after the previous uses; it reads nothing on the GPU.
         graph.SetFrameResourceSetup( "RayTracing_PrepareGeometry",
             [this]( FGNodeBuilder &builder, core::Blackboard & ) {
                 for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
-                    builder.UseResource( handle, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+                    builder.UseResource( handle, FGPipelineStage::eCopy, FGResourceAccess::eRead );
                 }
             } );
     }
@@ -171,8 +172,7 @@ namespace mikoto::renderer {
             [this]( FGNodeBuilder &builder, core::Blackboard & ) {
                 for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
                     const bool upload{ mCanTraceFrame && mGeometryUploadPending };
-                    builder.UseResource( handle, upload ? FGPipelineStage::eCopy : FGPipelineStage::eComputeShader,
-                        upload ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
+                    builder.UseResource( handle, FGPipelineStage::eCopy, upload ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
                 }
             } );
     }
@@ -686,14 +686,14 @@ namespace mikoto::renderer {
             } );
 
         // Bottom levels read packed shapes and the raster arenas, after both are uploaded.
-        graph.AddTask( FGTask::Compute( "RayTracing_BuildAccelerationStructures" )
+        graph.AddTask( FGTask::RayTracing( "RayTracing_BuildAccelerationStructures" )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mAttributeBuffer )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mIndexBuffer )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mArenaAttributeBuffer )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mArenaIndexBuffer )
             .Reads( FGPipelineStage::eAccelStructBuildInput, mDeformedBuffer )
             .Builds( mSceneAccelerationStructure )
-            .Executes( [this]( ComputeContext &context, core::Blackboard & ) {
+            .Executes( [this]( RayTracingContext &context, core::Blackboard & ) {
                 if ( !mCanTraceFrame || !mAccelerationBuildPending || mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision ) {
                     return;
                 }
@@ -750,22 +750,23 @@ namespace mikoto::renderer {
         {
             auto task{ FGTask::Transfer( "RayTracing_PrepareFrame" ) };
 
+            // Only their addresses go into the frame constants here: copy reads keep them
+            // allocated and ordered, and the tracing passes declare the shader reads.
             if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
-                task.Reads( FGPipelineStage::eRayTracingShader, volumes->mData );
+                task.CopySource( volumes->mData );
             }
 
             // Terrain hits evaluate the layers from these records and paint weights.
             if ( const auto *terrain{ graph.TryGetData<TerrainGenerationInfo>() } ) {
-                task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )
-                    .Reads( FGPipelineStage::eRayTracingShader, terrain->mPaintWeights );
+                task.CopySource( terrain->mSurfaces )
+                    .CopySource( terrain->mPaintWeights );
             }
 
             // Frame preparation requests the TLAS descriptor after the build pass runs.
             task.Reads( FGPipelineStage::eAccelStructRead, mSceneAccelerationStructure );
 
-            // Only their addresses go into the frame constants here.
-            task.Reads( FGPipelineStage::eRayTracingShader, mEnvironmentDistributionBuffer )
-                .Reads( FGPipelineStage::eRayTracingShader, mRgbToSpectrumTable );
+            task.CopySource( mEnvironmentDistributionBuffer )
+                .CopySource( mRgbToSpectrumTable );
 
             if ( mDenoiserDataBuffer.mHandle ) {
                 task.CopyDestination( mDenoiserDataBuffer )
@@ -852,7 +853,7 @@ namespace mikoto::renderer {
         RegisterEnvironmentPass( graph, atmosphere );
 
         {
-            auto task{ FGTask::Compute( "RayTracing_Lighting" ) };
+            auto task{ FGTask::RayTracing( "RayTracing_Lighting" ) };
 
             if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
                 task.Reads( FGPipelineStage::eRayTracingShader, volumes->mData );
@@ -906,7 +907,7 @@ namespace mikoto::renderer {
                 }
             }
 
-            graph.AddTask( task.Executes( [this]( ComputeContext &context, core::Blackboard &b ) {
+            graph.AddTask( task.Executes( [this]( RayTracingContext &context, core::Blackboard &b ) {
                 auto &info{ b.Get<RayTracingInfo>() };
                 info.mShadowsEnabled = mConfiguration.mShadowsEnabled;
                 info.mReflectionsEnabled = mConfiguration.mReflectionsEnabled;
@@ -952,7 +953,7 @@ namespace mikoto::renderer {
         };
 
         for ( const auto &stage: kStages ) {
-            auto task{ FGTask::Compute( stage.mName ) };
+            auto task{ FGTask::RayTracing( stage.mName ) };
 
             // The camera-media probe traces the scene like the lighting pass.
             for ( const auto handle: { mAttributeBuffer, mIndexBuffer, mArenaAttributeBuffer, mArenaIndexBuffer, mDeformedBuffer,
@@ -981,7 +982,7 @@ namespace mikoto::renderer {
 
             task.Writes( FGPipelineStage::eRayTracingShader, mEnvironmentDistributionBuffer );
 
-            graph.AddTask( task.Executes( [this, stage]( ComputeContext &context, core::Blackboard & ) {
+            graph.AddTask( task.Executes( [this, stage]( RayTracingContext &context, core::Blackboard & ) {
                 if ( !mCanTraceFrame ) {
                     return;
                 }
@@ -1146,7 +1147,7 @@ namespace mikoto::renderer {
         ++mTraceFrameIndex;
     }
 
-    auto RayTracingModule::Trace( ComputeContext &context ) -> void {
+    auto RayTracingModule::Trace( RayTracingContext &context ) -> void {
         // Frame preparation has already resolved the TLAS index written to the shader constants.
         ( void )context.GetSRV( mSceneAccelerationStructure );
 

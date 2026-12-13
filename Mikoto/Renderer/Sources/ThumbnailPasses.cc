@@ -517,12 +517,13 @@ namespace mikoto::renderer {
     auto ThumbnailPasses::RegisterSampledOutput( FrameGraph& graph ) -> void {
         // The ImGui consumer is outside this graph. Leave its image in sampled
         // layout after readback; the next execution starts with the graph barrier.
-        graph.AddTask( FGTask::Raster( "Preview.SampledOutput" )
+        // A general task: it records nothing, it only declares the transition.
+        graph.AddTask( FGTask::General( "Preview.SampledOutput" )
             // Observe the readback buffer's producer so the sampled-output
             // transition follows the copy, through resource dependencies.
             .CopySource( mReadbackBuffer )
-            .Reads( mOutput )
-            .Executes( []( RasterContext&, core::Blackboard& ) {
+            .Reads( FGPipelineStage::ePixelShader, mOutput )
+            .Executes( []( GeneralContext&, core::Blackboard& ) {
             } ) );
     }
 

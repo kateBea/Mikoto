@@ -1391,7 +1391,9 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     return true;
 }
 
-#if !defined( MKT_PBR_VISIBILITY )
+// The visibility-buffer compute pass and the order-independent transparent pass bring their own
+// entry points around ShadePbrSurface.
+#if !defined( MKT_PBR_VISIBILITY ) && !defined( MKT_PBR_ORDER_INDEPENDENT )
 [shader( "fragment" )]
 FSOutput main( FSInput input ) {
     // Hardware derivatives of the raw interpolants, taken before any branch.

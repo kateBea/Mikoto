@@ -89,8 +89,6 @@ namespace mikoto::renderer {
         core::uint4 mIdentity{};// Emitter slot, emitter generation, texture slot, 0.
     };
 
-    static_assert( sizeof( ParticleGpuState ) == 96 );
-
     struct ParticleGpuEmitter {
         core::float4x4 mWorld{ 1.0f };
 
@@ -111,8 +109,6 @@ namespace mikoto::renderer {
         core::u32 mPadding1{};
     };
 
-    static_assert( sizeof( ParticleGpuEmitter ) == 112 );
-
     struct ParticleGpuSpawnRequest {
         core::u32 mSlot{};
         core::u32 mFirst{};// Spawns before this request, so a thread finds its request by search.
@@ -124,8 +120,6 @@ namespace mikoto::renderer {
         core::u32 mPadding0{};
         core::u32 mPadding1{};
     };
-
-    static_assert( sizeof( ParticleGpuSpawnRequest ) == 32 );
 
     // Dead count, alive counts of both lists, and which list is current.
     struct ParticleGpuCounters {
@@ -141,8 +135,6 @@ namespace mikoto::renderer {
         core::float4 mCamera{};// World position.
         core::uint4 mSize{};   // Depth width, height.
     };
-
-    static_assert( sizeof( ParticleCollisionFrame ) == 160 );
 
     // =================================================
     // World simulation

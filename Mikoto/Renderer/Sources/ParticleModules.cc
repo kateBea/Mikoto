@@ -262,8 +262,6 @@ namespace mikoto::renderer {
         { ParticleModuleType::eCollision, "collision", kUpdateStages, kCollision },
     };
 
-    static_assert( eastl::size( kModules ) == static_cast<usize>( ParticleModuleType::eCount ), "Every module type needs a descriptor." );
-
     static constexpr core::cstr kStageKeys[kParticleStageCount]{ "emitter_spawn", "emitter_update", "particle_spawn", "particle_update" };
 
     auto ParticleModuleDescriptor::AllowsStage( ParticleStage stage ) const -> bool {

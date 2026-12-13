@@ -354,6 +354,15 @@ namespace mikoto::project {
         out << YAML::Key << "Intensity" << YAML::Value << settings.mScreenSpaceReflections.mIntensity;
         out << YAML::EndMap;
 
+        // Debug views are a diagnostic of one session, not a project setting.
+        out << YAML::Key << "Transparency" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Method" << YAML::Value << static_cast<unsigned>( settings.mTransparency.mMethod );
+        out << YAML::Key << "CellSize" << YAML::Value << settings.mTransparency.mCellSize;
+        out << YAML::Key << "Slices" << YAML::Value << settings.mTransparency.mSlices;
+        out << YAML::Key << "MaxDistance" << YAML::Value << settings.mTransparency.mMaxDistance;
+        out << YAML::Key << "Colored" << YAML::Value << settings.mTransparency.mColored;
+        out << YAML::EndMap;
+
         out << YAML::Key << "InfiniteGrid" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "CellSize" << YAML::Value << settings.mInfiniteGrid.mCellSize;
         out << YAML::Key << "Opacity" << YAML::Value << settings.mInfiniteGrid.mOpacity;
@@ -477,6 +486,17 @@ namespace mikoto::project {
             values.mHistoryWeight = reflections["HistoryWeight"].as<float>( values.mHistoryWeight );
             values.mSamplingBias = reflections["SamplingBias"].as<float>( values.mSamplingBias );
             values.mIntensity = reflections["Intensity"].as<float>( values.mIntensity );
+        }
+
+        // Optional for existing projects; sorted transparency until chosen.
+        if ( const auto transparency{ node["Transparency"] }; transparency && transparency.IsMap() ) {
+            auto &values{ settings.mTransparency };
+            const auto method{ transparency["Method"].as<unsigned>( static_cast<unsigned>( values.mMethod ) ) };
+            values.mMethod = method < static_cast<unsigned>( renderer::TransparencyMethod::eCount ) ? static_cast<renderer::TransparencyMethod>( method ) : values.mMethod;
+            values.mCellSize = transparency["CellSize"].as<unsigned>( values.mCellSize );
+            values.mSlices = transparency["Slices"].as<unsigned>( values.mSlices );
+            values.mMaxDistance = transparency["MaxDistance"].as<float>( values.mMaxDistance );
+            values.mColored = transparency["Colored"].as<bool>( values.mColored );
         }
 
         if ( const auto grid{ node["InfiniteGrid"] }; grid && grid.IsMap() ) {
@@ -972,6 +992,8 @@ namespace mikoto::project {
                 value.mChromaticAberration.mIntensity, value.mChromaticAberration.mDirection,
                 value.mVisualizeCascades, value.mSelectionOutlineWidth, value.mSelectionOutlineColor,
                 value.mVisualizeFrustum, value.mScreenSpaceReflections, value.mClouds, value.mInfiniteGrid,
+                value.mTransparency.mMethod, value.mTransparency.mCellSize, value.mTransparency.mSlices,
+                value.mTransparency.mMaxDistance, value.mTransparency.mColored,
                 value.mDenoiser.mDlssInputResolution, value.mDenoiser.mDlssPreset, value.mDenoiser.mDlssClearGlass,
                 value.mDenoiser.mEnabled, value.mDenoiser.mBackend, value.mDenoiser.mOidnQuality, value.mDenoiser.mType, value.mDenoiser.mHistoryFrames,
                 value.mDenoiser.mFastHistoryFrames, value.mDenoiser.mAtrousIterations,

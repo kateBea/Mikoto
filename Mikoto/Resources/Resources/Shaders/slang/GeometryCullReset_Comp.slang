@@ -24,6 +24,7 @@ struct ResetParameters {
     uint64_t mDraws;    // GeometryDrawRecord
     uint64_t mCommands; // view v starts at v * mCommandStride; the working area comes first
     uint64_t mCounts;   // mCountStride u32 per view, cleared
+    uint64_t mStatistics;// camera culling counters, cleared once per frame; 0 = none
     uint mDrawCount;
     uint mCommandStride;
     uint mInstanceStride;
@@ -36,6 +37,12 @@ MKT_DECLARE_PUSH_CONSTANT( ResetParameters, parameters );
 void main( uint3 thread : SV_DispatchThreadID ) {
     uint drawIndex = thread.x;
     uint view = thread.y;
+
+    if ( drawIndex == 0 && view == 0 && parameters.mStatistics != 0 ) {
+        for ( uint index = 0; index < kGeometryCullStatisticCount; ++index ) {
+            ( ( RWBufferReference<uint> )parameters.mStatistics )[index] = 0;
+        }
+    }
 
     if ( drawIndex == 0 && parameters.mCounts != 0 ) {
         for ( uint index = 0; index < parameters.mCountStride; ++index ) {

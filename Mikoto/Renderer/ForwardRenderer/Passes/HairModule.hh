@@ -40,12 +40,11 @@ namespace mikoto::renderer {
         eastl::array<FGBufferHandle, kHairStorageCount> mBuffers{};
         const HairModule *mModule{};
 
-        // Order-independent strands: accumulation, composite, then depth ( HairModule ).
-        FGTextureHandle mAccumulation{};
-        FGTextureHandle mTransmittance{};
+        // Strands accumulate into the view's transparency targets ( TransparencyModule ), then
+        // write depth; with the order-independent grid they also take its occupancy and splat.
         FGPipelineHandle mRenderPipeline{};
-        FGPipelineHandle mCompositePipeline{};
         FGPipelineHandle mDepthPipeline{};
+        FGPipelineHandle mGridPipeline{};
 
         MKT_NODISCARD auto Get( HairStorage storage ) const -> FGBufferHandle {
             return mBuffers[static_cast<core::u32>( storage )];
@@ -65,11 +64,13 @@ namespace mikoto::renderer {
      * whole groom, each 1 / f wider, which keeps the projected coverage. Strands thinner than a
      * pixel are drawn a pixel wide with their true coverage as opacity.
      *
-     * Transparency without sorting ( McGuire and Bavoil 2013, weighted blended OIT ): every
-     * strand fragment adds its weighted colour and -ln( 1 - coverage ) to two targets
-     * ( Hair_Render ), a full-screen pass lays the weighted average over the scene with the
-     * product of the coverages as opacity ( Hair_Composite ), and where the hair ends up mostly
-     * opaque its nearest fragment writes depth for later passes ( Hair_Depth ).
+     * Transparency without sorting: every strand fragment adds its weighted colour and
+     * -ln( 1 - coverage ) to the view's transparency targets ( Hair_Render ), which the
+     * TransparencyModule resolves over the scene, and where the hair ends up mostly opaque its
+     * nearest fragment writes depth for later passes ( Hair_Depth ). The weight is McGuire and
+     * Bavoil's depth function ( 2013, weighted blended OIT ) with sorted scene transparency, and
+     * coverage times the grid's transmittance with the order-independent grid ( phase 36 ),
+     * whose occupancy and splat passes the strands then join ( Hair_Occupancy, Hair_Splat ).
      */
     class HairModule {
     public:
@@ -84,8 +85,14 @@ namespace mikoto::renderer {
         /** Imports the hair storages; both the raster and the path-traced pipelines. */
         auto RegisterHairPreparation( FrameGraph &graph ) -> void;
 
-        /** The raster strands, after the opaque scene. */
+        /** The strands in the order-independent grid: stage kTransparencyStageOccupancy or Splat. */
+        auto RegisterTransparency( FrameGraph &graph, core::u32 stage ) -> void;
+
+        /** The raster strands into the transparency targets, after the opaque scene. */
         auto RegisterHair( FrameGraph &graph ) -> void;
+
+        /** Hair depth, after the strands accumulated. */
+        auto RegisterHairDepth( FrameGraph &graph ) -> void;
 
         /** The world's hair, or null while the scene has none. */
         MKT_NODISCARD auto GetWorld() const -> const HairWorld *;

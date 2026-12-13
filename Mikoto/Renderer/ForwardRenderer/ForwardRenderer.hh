@@ -48,7 +48,7 @@ namespace mikoto::renderer {
      * The graph is registered from one pipeline description ( ForwardPipeline.cc ):
      * raster and path tracing are two ordered lists of the same steps.
      */
-    class ForwardRenderer final : public ISceneRenderer, public IScenePicking, public ISceneDiagnostics, public IGraphInspection {
+    class ForwardRenderer final : public ISceneRenderer, public IScenePicking, public ISceneDiagnostics, public IGraphInspection, public ISceneCapture {
     public:
         explicit ForwardRenderer( const SceneRendererCreateInfo &createInfo );
 
@@ -73,6 +73,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetPicking() -> IScenePicking * override { return this; }
         MKT_NODISCARD auto GetDiagnostics() const -> const ISceneDiagnostics * override { return this; }
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
+        MKT_NODISCARD auto GetCapture() -> ISceneCapture * override { return this; }
+
+        // ISceneCapture
+        MKT_NODISCARD auto RequestCapture( const filesystem::Path &file ) -> bool override;
 
         // IScenePicking
         auto CancelPick() -> void override;
@@ -91,6 +95,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetRayTracingError() const -> const eastl::string & override;
         MKT_NODISCARD auto GetRenderStateError() const -> const eastl::string & override;
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
+        MKT_NODISCARD auto GetStatisticsReport() const -> eastl::string override;
 
         // IGraphInspection
         MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler * override;
@@ -155,6 +160,9 @@ namespace mikoto::renderer {
     private:
         rhi::IGpuDevice *mDevice{};
         SceneRenderSettings mSettings{};
+
+        // A requested capture, armed on the next rendered frame.
+        filesystem::Path mCaptureFile{};
 
         ViewInputs mInputs{};
         SceneEnvironment mEnvironment{};

@@ -46,6 +46,13 @@ static const uint kGeometryClassCount = 3;
 
 static const uint kGeometryInvalidIndex = 0xFFFFFFFFu;
 static const uint kGeometryCullGroupSize = 64;
+
+// Camera culling counters ( u32 each, GeometryCullCounts on the C++ side ).
+static const uint kGeometryCullStatisticCandidates = 0;// live instances tested
+static const uint kGeometryCullStatisticInside = 1;    // inside the view frustum
+static const uint kGeometryCullStatisticOccluded = 2;  // inside, hidden by the Hi-Z
+static const uint kGeometryCullStatisticVisible = 3;   // drawn
+static const uint kGeometryCullStatisticCount = 4;
 static const uint kGeometryHiZMaxLevels = 16;
 static const uint kGeometryTaskMeshlets = 32;
 static const uint kGeometryMaxDispatchGroups = 65535;

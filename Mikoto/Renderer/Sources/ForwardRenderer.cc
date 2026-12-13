@@ -43,7 +43,8 @@ namespace mikoto::renderer {
 
     // Passes that draw meshes; armature-only mode hides them and restores each one's state after.
     static constexpr eastl::array<core::cstr, kArmatureHiddenPassCount> kSurfacePasses{
-        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "Hair_Render", "Hair_Composite", "Hair_Depth", "ParticleSimulation_Graphics"
+        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "Hair_Render", "Hair_Splat", "Hair_Depth", "ParticleSimulation_Graphics",
+        "ParticleSimulation_Transparency", "ParticleSimulation_Splat"
     };
 
     static constexpr core::cstr kWireframePass{ "WireframePass" };
@@ -158,6 +159,13 @@ namespace mikoto::renderer {
             .mFog = requirements.mFog,
             .mCloudVolumes = requirements.mCloudVolumes,
             .mWaterRefractionPlanes = requirements.mWaterRefractionPlanes,
+            .mTransparency = {
+                .mOrderIndependent = settings.mTransparency.mMethod == TransparencyMethod::eOrderIndependent &&
+                    settings.mMultisampling == rhi::Multisampling::eMsaaX1 && !rayTracing.mPathTracingEnabled,
+                .mCellSize = settings.mTransparency.mCellSize,
+                .mSlices = settings.mTransparency.mSlices,
+                .mColored = settings.mTransparency.mColored,
+            },
             .mShaderRevision = RenderSystem::Get().GetShaderRevision(),
         };
 
@@ -205,6 +213,7 @@ namespace mikoto::renderer {
             state->mRayTracingPass->SetDenoiserSettings( denoiser );
         }
 
+        state->mTransparencyModule.SetLayout( key.mTransparency );
         state->mShadowMapping.SetShadowMapsQuality( key.mShadowQuality );
         state->mShadowMapping.SetCascadedShadowsEnabled( key.mCascadedShadows );
         state->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
@@ -610,6 +619,7 @@ namespace mikoto::renderer {
         state.mTerrainGenerationModule.SetCamera( camera );
         state.mGrassModule.SetCamera( camera );
         state.mHairModule.SetCamera( camera );
+        state.mTransparencyModule.SetCamera( camera );
         state.mIndirectIlluminationModule.SetCamera( camera );
     }
 
@@ -706,7 +716,8 @@ namespace mikoto::renderer {
 
         // Editor overlays.
         state.mOutlineModule.SetEnabled( view.mEditorOverlays && mInputs.mWorld != nullptr );
-        state.mDebugPasses.SetInfoOverlayEnabled( view.mInfoOverlay && view.mEditorOverlays );
+        // Editor viewports and the Game preview; never captures or thumbnails.
+        state.mDebugPasses.SetInfoOverlayEnabled( view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview ) );
         state.mDebugOverlayModule.GetPhysicsSettings() = view.mPhysicsDebug;
         state.mDebugOverlayModule.GetSceneVolumeSettings() = view.mSceneVolumes;
 
@@ -870,8 +881,14 @@ namespace mikoto::renderer {
         state.mFrameGraph->SetReadBarrierMergingEnabled( mSettings.mReadBarrierMergingEnabled );
         state.mFrameGraph->SetBarrierGroupingEnabled( mSettings.mBarrierGroupingEnabled );
         state.mFrameGraph->SetPassReorderingEnabled( mSettings.mPassReorderingEnabled );
+        state.mFrameGraph->SetWorkloadBatchingEnabled( mSettings.mWorkloadBatchingEnabled );
         state.mFrameGraph->SetFineGrainedBarriersEnabled( mSettings.mFineGrainedBarriersEnabled );
         state.mGeometryManagement.ExecuteWorldGraph( RenderSystem::Get().GetFrameIndex() );
+
+        if ( !mCaptureFile.IsEmpty() && state.mCaptureModule.Arm( *state.mFrameGraph, mCaptureFile ) ) {
+            mCaptureFile = {};
+        }
+
         state.mFrameGraph->Execute();
 
         if ( !state.mKey.mPathTracing ) {
@@ -928,6 +945,7 @@ namespace mikoto::renderer {
 
         state.mShadowMapping.SetScene( scene );
         state.mIndirectIlluminationModule.SetSettings( mSettings.mScreenSpaceReflections );
+        state.mTransparencyModule.SetSettings( mSettings.mTransparency );
         state.mIndirectIlluminationModule.Prepare( scene, camera, state.mRayTracingPass && mSettings.mRayTracing.mReflectionsEnabled );
 
         const bool atmosphereChanged{ state.mAtmosModule.Prepare( scene, *state.mFrameGraph ) };
@@ -1138,6 +1156,25 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetTraceDimensions() const -> core::uint2 {
         return mState->mTraceDimensions;
+    }
+
+    auto ForwardRenderer::GetStatisticsReport() const -> eastl::string {
+        if ( !mState || !mState->mFrameGraph ) {
+            return {};
+        }
+
+        return mState->mDebugPasses.FormatInfoOverlay( *mState->mFrameGraph );
+    }
+
+    // ISceneCapture.
+
+    auto ForwardRenderer::RequestCapture( const filesystem::Path &file ) -> bool {
+        if ( !mCaptureFile.IsEmpty() ) {
+            return false;
+        }
+
+        mCaptureFile = file;
+        return true;
     }
 
     // IGraphInspection.

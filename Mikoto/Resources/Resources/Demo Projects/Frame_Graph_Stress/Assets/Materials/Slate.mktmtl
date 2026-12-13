@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Slate",
+  "Material": {
+    "BaseColorFactor": [
+      0.18,
+      0.2,
+      0.24,
+      1
+    ],
+    "RoughnessFactor": 0.6,
+    "MetallicFactor": 0.0
+  }
+}

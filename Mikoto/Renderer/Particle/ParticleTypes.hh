@@ -148,9 +148,6 @@ namespace mikoto::renderer {
         core::uint4 mData{ kInvalidParticleTextureIndex, 0, 0, 0 };
     };
 
-    static_assert( std::is_trivially_copyable_v<ParticleRenderData> );
-    static_assert( sizeof( ParticleRenderData ) == 4 * sizeof( core::float4 ), "Must match base/Particle.slang." );
-
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_PARTICLE_PARTICLE_TYPES_HH

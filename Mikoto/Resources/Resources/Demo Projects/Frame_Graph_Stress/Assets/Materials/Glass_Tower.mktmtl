@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Glass_Tower",
+  "Material": {
+    "BaseColorFactor": [
+      0.2,
+      0.3,
+      0.38,
+      1
+    ],
+    "RoughnessFactor": 0.08,
+    "MetallicFactor": 0.7
+  }
+}

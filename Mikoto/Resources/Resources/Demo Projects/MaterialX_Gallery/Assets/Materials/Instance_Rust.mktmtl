@@ -1,0 +1,54 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Instance_Rust",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.7,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Parent": "Noise_Master.mktmtl",
+      "ParameterValues": [
+        {
+          "Name": "Tint A",
+          "Type": "Color",
+          "Value": [
+            0.25,
+            0.08,
+            0.03,
+            1
+          ]
+        },
+        {
+          "Name": "Tint B",
+          "Type": "Color",
+          "Value": [
+            0.75,
+            0.4,
+            0.15,
+            1
+          ]
+        },
+        {
+          "Name": "Scale",
+          "Type": "Float",
+          "Value": [
+            8.0
+          ]
+        },
+        {
+          "Name": "Roughness",
+          "Type": "Float",
+          "Value": [
+            0.7
+          ]
+        }
+      ]
+    }
+  }
+}

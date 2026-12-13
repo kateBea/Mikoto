@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Crate",
+  "Material": {
+    "BaseColorFactor": [
+      0.55,
+      0.38,
+      0.2,
+      1
+    ],
+    "RoughnessFactor": 0.7,
+    "MetallicFactor": 0.0
+  }
+}

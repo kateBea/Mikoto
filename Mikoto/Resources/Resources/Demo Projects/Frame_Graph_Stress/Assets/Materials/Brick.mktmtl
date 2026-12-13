@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Brick",
+  "Material": {
+    "BaseColorFactor": [
+      0.55,
+      0.22,
+      0.15,
+      1
+    ],
+    "RoughnessFactor": 0.8,
+    "MetallicFactor": 0.0
+  }
+}

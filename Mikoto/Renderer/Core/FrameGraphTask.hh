@@ -22,8 +22,10 @@
 //      .Executes( []( ComputeContext &ctx ) { ... } ) );
 //
 // The callback's first parameter picks its context (CommandContext.hh) and must match
-// the task kind: RasterContext, ComputeContext, TransferContext or VideoContext. A
-// second core::Blackboard & parameter is optional.
+// the task kind: RasterContext, ComputeContext, RayTracingContext, TransferContext,
+// VideoContext or GeneralContext. A second core::Blackboard & parameter is optional.
+// Each kind accepts only the stages its commands reach ( IsStageAllowed ), and stage-less
+// accesses default to the kind's main stage.
 //
 // Declarations are static: they are recorded when the task is added. Per-frame
 // refinement (imports, resources that change every frame) goes through
@@ -88,9 +90,18 @@ namespace mikoto::renderer {
         MKT_NODISCARD static auto Raster( eastl::string_view name ) -> FGTask;
 
         MKT_NODISCARD static auto Compute( eastl::string_view name ) -> FGTask;
+
+        /** Ray dispatches and acceleration-structure builds; stage-less accesses default to
+         * the ray-tracing shader stages. */
+        MKT_NODISCARD static auto RayTracing( eastl::string_view name ) -> FGTask;
+
         MKT_NODISCARD static auto Transfer( eastl::string_view name ) -> FGTask;
 
         MKT_NODISCARD static auto Video( eastl::string_view name ) -> FGTask;
+
+        /** Records nothing and may declare any stage, e.g. a layout transition for consumers
+         * outside the graph. Every use names its stage. */
+        MKT_NODISCARD static auto General( eastl::string_view name ) -> FGTask;
 
         /** Shader-read (sampled) access. */
         auto Reads( FGTextureHandle texture ) -> FGTask &;
@@ -112,6 +123,13 @@ namespace mikoto::renderer {
         auto Writes( FGBufferHandle buffer ) -> FGTask &;
         auto Writes( FGPipelineStage stage, FGTextureHandle texture ) -> FGTask &;
         auto Writes( FGPipelineStage stage, FGBufferHandle buffer ) -> FGTask &;
+
+        /** A write that may overlap neighbouring concurrent writes in any order: atomic
+         * accumulation or disjoint regions ( FGResourceAccess::eWriteConcurrent ). Consecutive
+         * concurrent writers depend only on what came before the run and share one barrier;
+         * later readers and writers wait for the whole run. */
+        auto WritesConcurrent( FGPipelineStage stage, FGTextureHandle texture ) -> FGTask &;
+        auto WritesConcurrent( FGPipelineStage stage, FGBufferHandle buffer ) -> FGTask &;
 
         /** Read-modify-write; the graph treats it as a write that keeps earlier contents. */
         auto ReadsWrites( FGTextureHandle texture ) -> FGTask &;

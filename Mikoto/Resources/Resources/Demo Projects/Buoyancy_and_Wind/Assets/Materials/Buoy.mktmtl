@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Buoy",
+  "Material": {
+    "BaseColorFactor": [
+      0.95,
+      0.3,
+      0.1,
+      1
+    ],
+    "RoughnessFactor": 0.4,
+    "MetallicFactor": 0.0
+  }
+}

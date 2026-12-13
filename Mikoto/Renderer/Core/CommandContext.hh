@@ -14,8 +14,8 @@
 
 // =================================================
 // Command contexts, one per task kind. The kind of an FGTask decides which context
-// its execute callback receives, so a draw in a compute task or a dispatch in a
-// transfer task does not compile:
+// its execute callback receives, so a draw in a compute task, a ray dispatch outside a
+// ray-tracing task or a dispatch in a transfer task does not compile:
 //
 //  graph.AddTask( FGTask::Compute( "Blur" )
 //      .Reads( source )
@@ -273,7 +273,17 @@ namespace mikoto::renderer {
         auto BindExternalTexture( core::u32 slot, const rhi::TextureHandle &texture ) -> void;
     };
 
-    /** Dispatches, ray tracing, acceleration-structure builds and denoisers. */
+    /** Nothing to record: a general task only declares uses, e.g. to move an exported image
+     * into the layout of consumers outside the graph. Lookups stay available. */
+    class GeneralContext final : public PassContext {
+    public:
+        static constexpr FGPassType kPassType{ FGPassType::eGeneric };
+
+        using PassContext::PassContext;
+    };
+
+    /** Dispatches, external compute and denoisers. Ray dispatches and structure builds
+     * belong to RayTracingContext. */
     class ComputeContext final : public ShaderContext {
     public:
         static constexpr FGPassType kPassType{ FGPassType::eCompute };
@@ -281,6 +291,22 @@ namespace mikoto::renderer {
         using ShaderContext::ShaderContext;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void;
+
+        auto DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void;
+
+        // Denoiser state and images must be declared by the pass. These operations
+        // record through the RHI and never submit work or expose native commands.
+        MKT_NODISCARD auto InitializeDenoiser( FGDenoiserHandle denoiser ) -> bool;
+        MKT_NODISCARD auto DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult;
+        MKT_NODISCARD auto GetDenoiserError( FGDenoiserHandle denoiser ) -> eastl::string;
+    };
+
+    /** Ray dispatches and acceleration-structure builds ( Daxa's RAY_TRACING tasks ). */
+    class RayTracingContext final : public ShaderContext {
+    public:
+        static constexpr FGPassType kPassType{ FGPassType::eRayTracing };
+
+        using ShaderContext::ShaderContext;
 
         auto BindShaderTable( FGShaderTableHandle table ) -> void;
         auto DispatchRays( core::u32 width, core::u32 height ) -> void;
@@ -295,14 +321,6 @@ namespace mikoto::renderer {
             FGAccelerationStructureHandle handle,
             eastl::span<const FGAccelerationSource> sources,
             eastl::span<const FGAccelerationGeometry> geometries ) -> void;
-
-        auto DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void;
-
-        // Denoiser state and images must be declared by the pass. These operations
-        // record through the RHI and never submit work or expose native commands.
-        MKT_NODISCARD auto InitializeDenoiser( FGDenoiserHandle denoiser ) -> bool;
-        MKT_NODISCARD auto DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult;
-        MKT_NODISCARD auto GetDenoiserError( FGDenoiserHandle denoiser ) -> eastl::string;
     };
 
     /** Draws. Until raster attachments are declared on the task, the task begins and ends

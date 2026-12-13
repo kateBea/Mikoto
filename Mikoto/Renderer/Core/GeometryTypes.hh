@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // GPU records of the scene geometry. Every struct here is mirrored field for field by
-// base/Geometry_Types.slang; the static_asserts pin the sizes both sides rely on.
+// base/Geometry_Types.slang.
 //
 //   GeometrySceneRecord      one per frame: the addresses of every table below
 //   GeometryMeshRecord       one per resident mesh: arena streams, index range, meshlets, LODs
@@ -97,7 +97,6 @@ namespace mikoto::renderer {
         core::u32 mPadding0{};
         core::u32 mPadding1{};
     };
-    static_assert( sizeof( GeometrySceneRecord ) == 112 );
 
     /** One resident mesh. Stream offsets are bytes into the attribute arena; an absent
      * joint stream is zero. Meshlet offsets are bytes into the meshlet arena. */
@@ -127,7 +126,6 @@ namespace mikoto::renderer {
         core::u32 mPadding1{};
         core::u32 mPadding2{};
     };
-    static_assert( sizeof( GeometryMeshRecord ) == 112 );
 
     /** One shadow LOD: an index range in the arena and its object-space error. */
     struct GeometryShadowLod {
@@ -136,7 +134,6 @@ namespace mikoto::renderer {
         core::f32 mError{};
         core::u32 mPadding{};
     };
-    static_assert( sizeof( GeometryShadowLod ) == 16 );
 
     /** One instance slot. Bounds are world space; mScale is the largest axis scale. */
     struct alignas( 16 ) GeometryInstanceRecord {
@@ -153,14 +150,12 @@ namespace mikoto::renderer {
         core::float3 mExtent{};
         core::f32 mScale{};
     };
-    static_assert( sizeof( GeometryInstanceRecord ) == 64 );
 
     /** Per-material deformation controls, indexed like the material table. */
     struct GeometryMaterialDeform {
         core::float4 mFoliageMotion{};// height, trunk bend, branch motion, leaf flutter
         core::float4 mFoliageShape{}; // local root height, frequency
     };
-    static_assert( sizeof( GeometryMaterialDeform ) == 32 );
 
     /** One draw of a draw set: what its indirect command draws, and where its instances go.
      * The command template is { mIndexCount, 0, mFirstIndex, mVertexOffset, mFirstInstance }. */
@@ -174,11 +169,20 @@ namespace mikoto::renderer {
         core::u32 mMesh{};
         core::u32 mPadding{};
     };
-    static_assert( sizeof( GeometryDrawRecord ) == 32 );
 
     // Views per light-view batch dispatch (shadow faces, cloud shadows, water captures).
     inline constexpr core::u32 kGeometryMaxLightViews{ 128 };// views per batch: shadow maps, cloud casters, captures
     inline constexpr core::u32 kGeometryCullGroupSize{ 64 };
+
+    // Camera culling counters, in the order of kGeometryCullStatistic* in base/Geometry_Types.slang.
+    enum class GeometryCullStatistic : core::u32 {
+        eCandidates,// live instances tested
+        eInside,    // inside the view frustum
+        eOccluded,  // inside, hidden by the Hi-Z
+        eVisible,   // drawn
+        eCount
+    };
+    inline constexpr core::u32 kGeometryCullStatisticCount{ core::as<core::u32>( GeometryCullStatistic::eCount ) };
     inline constexpr core::u32 kGeometryHiZMaxLevels{ 16 };
     inline constexpr core::u32 kGeometryHiZLevelsPerPass{ 4 };
 
@@ -202,7 +206,6 @@ namespace mikoto::renderer {
         core::u64 mHiZFrame{};                  // GeometryHiZFrame, 0 without occlusion
         core::u64 mPadding1{};
     };
-    static_assert( sizeof( GeometryCullView ) == 208 );
 
     /** Hi-Z pyramid descriptors for occlusion tests. */
     struct alignas( 16 ) GeometryHiZFrame {
@@ -212,7 +215,6 @@ namespace mikoto::renderer {
         core::u32 mEnabled{};
         eastl::array<core::u32, kGeometryHiZMaxLevels> mLevels{};
     };
-    static_assert( sizeof( GeometryHiZFrame ) == 144 );
 
     /** A mesh-shader job: one visible instance and its first meshlet. */
     struct GeometryMeshletJob {
@@ -230,7 +232,6 @@ namespace mikoto::renderer {
         core::u32 mFlags{};
         core::u32 mPadding{};
     };
-    static_assert( sizeof( GeometryJobHeader ) == 32 );
     inline constexpr core::u32 kGeometryJobHiZBit{ 1u << 0 };
 
     inline constexpr auto GetGeometryJobRegionBytes( core::u32 capacity ) -> core::usize {

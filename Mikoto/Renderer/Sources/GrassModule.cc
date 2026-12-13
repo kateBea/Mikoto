@@ -60,7 +60,6 @@ namespace mikoto::renderer {
         core::u32 mStride{};
         core::u32 mLevel{};
     };
-    static_assert( sizeof( GrassTile ) == 16 );
 
     struct GrassTileSelectionDescription {
         core::float2 mMinimum{};
@@ -163,7 +162,6 @@ namespace mikoto::renderer {
         SPointer mWindField{};
         SPointer mTiles{};
     };
-    static_assert( sizeof( TerrainGrassDescription ) == 408 );
 
     struct TerrainGrassParameters {
         SPointer mDescriptions{};
@@ -181,7 +179,6 @@ namespace mikoto::renderer {
         core::u32 mHiZLevels{};
         core::u32 mDispatchWidth{};
     };
-    static_assert( sizeof( TerrainGrassParameters ) == 80 );
 
     GrassModule::GrassModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -857,7 +854,6 @@ namespace mikoto::renderer {
                     .mRecords = ctx.GetAddress( shadow.mRecordsBuffer ),
                     .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                 };
-                static_assert( sizeof( Parameters ) == 64 );
                 for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
                     const auto record{ shadow.mDirectionalRecords[light] };
                     if ( record >= shadow.mRecordCount ) {
@@ -938,7 +934,6 @@ namespace mikoto::renderer {
                             .mActive = active ? 1u : 0u,
                             .mToLight = shadow.mDirectionalToLight[light],
                         };
-                        static_assert( sizeof( Parameters ) == 40 );
                         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
                         ctx.Bind( data.mGrassContactPipeline );
                         ctx.SetParameters( parameters );

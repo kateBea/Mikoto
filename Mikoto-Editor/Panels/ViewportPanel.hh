@@ -183,7 +183,6 @@ namespace mikoto::editor {
         ImVec2 mStartCursorPos{ 0.0f, 0.0f };
         ImVec2 mStartWindowSize{ 0.0f, 0.0f };
 
-        bool mEnablePerformanceOverlay{ false };
         bool mEnableUtilityOverlay{ true };
         bool mShowFrameTime{};
         ImVec2 mTransformToolbarOffset{};

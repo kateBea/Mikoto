@@ -21,6 +21,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 #include <Scene/Camera.hh>
@@ -85,6 +86,10 @@ namespace mikoto::renderer {
                     .CopySource( hair->Get( HairStorage::eDensity ) );
             }
 
+            if ( const auto *transparency{ graph.TryGetData<TransparencyModuleInfo>() } ) {
+                task.CopySource( transparency->mFrame );
+            }
+
             graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
                 const auto &data{ b.Get<CameraModuleInfo>() };
 
@@ -111,6 +116,9 @@ namespace mikoto::renderer {
                 mCameraData.mHairGroomCount = hairWorld ? static_cast<core::u32>( hairWorld->GetGrooms().size() ) : 0;
                 mCameraData.mHairGrooms = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eGrooms ) ) : 0;
                 mCameraData.mHairDensity = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eDensity ) ) : 0;
+
+                const auto *transparency{ b.TryGet<TransparencyModuleInfo>() };
+                mCameraData.mTransparency = transparency ? ctx.GetAddress( transparency->mFrame ) : 0;
                 mCameraData.mAtmosphere = 0;
                 if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
                     // Surface passes consume these bindings after the LUT bake.

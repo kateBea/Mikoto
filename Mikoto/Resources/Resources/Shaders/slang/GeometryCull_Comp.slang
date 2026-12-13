@@ -24,6 +24,9 @@
 //   seed      frustum and visible last frame
 //   final     frustum and not occluded by this frame's seed Hi-Z; also writes the recovery
 //             stream ( final minus seed ) and this frame's visibility history
+//
+// The camera's last cull ( final, or camera without occlusion ) also counts what it tested,
+// what lay inside the frustum, what the Hi-Z hid and what is drawn, for the statistics.
 // Light views: the instance's light draw; static instances pick a shadow LOD.
 // Extra camera views: the instance's camera draw, vertex path only.
 // https://github.com/nvpro-samples/vk_lod_clusters/blob/main/docs/raster_twopass_culling.md
@@ -53,6 +56,7 @@ struct CullParameters {
     uint64_t mJobCounts;    // u32 per class
     uint64_t mRecoveryJobs;
     uint64_t mRecoveryJobCounts;
+    uint64_t mStatistics;   // camera culling counters ( kGeometryCullStatistic* ), 0 = not counted
     uint mSlotCount;
     uint mMode;
     uint mCommandStride;    // commands per view
@@ -162,6 +166,12 @@ uint SelectShadowLod( GeometrySceneRecord scene, GeometryMeshRecord mesh, float4
     return selected;
 }
 
+void CountStatistic( uint statistic ) {
+    if ( parameters.mStatistics != 0 ) {
+        InterlockedAddBufferUint( parameters.mStatistics, statistic * sizeof( uint ), 1u );
+    }
+}
+
 // Appends the slot to its draw in a command array, or to the meshlet jobs of its class.
 // The final stream keeps the vertex-path list of every class as well: contours, wireframe,
 // picking and the other vertex-only consumers draw it while the main passes use the jobs.
@@ -256,7 +266,11 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     }
 
     if ( parameters.mMode == kCullModeCamera ) {
+        CountStatistic( kGeometryCullStatisticCandidates );
+
         if ( inside ) {
+            CountStatistic( kGeometryCullStatisticInside );
+            CountStatistic( kGeometryCullStatisticVisible );
             Emit( commands, parameters.mInstances, parameters.mJobs, parameters.mJobCounts, record.mCameraDraw, draw, slot, mesh, true );
         }
 
@@ -279,6 +293,13 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     GeometryHiZFrame hiZ = LoadBufferValue<GeometryHiZFrame>( view.mHiZFrame, 0 );
     bool visible = inside && !IsOccluded( record, hiZ );
     history[slot] = visible ? 1u : 0u;
+
+    CountStatistic( kGeometryCullStatisticCandidates );
+
+    if ( inside ) {
+        CountStatistic( kGeometryCullStatisticInside );
+        CountStatistic( visible ? kGeometryCullStatisticVisible : kGeometryCullStatisticOccluded );
+    }
 
     if ( !visible ) {
         return;

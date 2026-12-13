@@ -1,0 +1,54 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Instance_Ocean",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.15,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Parent": "Noise_Master.mktmtl",
+      "ParameterValues": [
+        {
+          "Name": "Tint A",
+          "Type": "Color",
+          "Value": [
+            0.02,
+            0.1,
+            0.25,
+            1
+          ]
+        },
+        {
+          "Name": "Tint B",
+          "Type": "Color",
+          "Value": [
+            0.3,
+            0.75,
+            0.85,
+            1
+          ]
+        },
+        {
+          "Name": "Scale",
+          "Type": "Float",
+          "Value": [
+            2.0
+          ]
+        },
+        {
+          "Name": "Roughness",
+          "Type": "Float",
+          "Value": [
+            0.15
+          ]
+        }
+      ]
+    }
+  }
+}

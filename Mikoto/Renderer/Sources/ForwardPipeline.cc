@@ -147,6 +147,40 @@ namespace mikoto::renderer {
         context.mState.mHairModule.RegisterHairPreparation( context.mGraph );
     }
 
+    // Order-independent transparency's targets, grid and frame record ( TransparencyModule ). Only
+    // resources and the record's upload: it precedes the camera, which hands the record to every
+    // surface pass.
+    static auto RegisterTransparencyResources( PipelineContext &context ) -> void {
+        context.mState.mTransparencyModule.RegisterResources( context.mGraph );
+    }
+
+    // Before any transparent client shades: the accumulation targets are cleared, and with the
+    // order-independent grid every client marks its depth slices ( occupancy ), the slices are
+    // packed onto the budget ( warp ), every client adds its extinction ( splat ) and the grid is
+    // integrated toward the camera. Meshes need the scene's depth, hair its simulated strands and
+    // particles their sorted lists, so this follows opaque shading and particle simulation.
+    static auto RegisterTransparencyGrid( PipelineContext &context ) -> void {
+        auto &state{ context.mState };
+        auto &transparency{ state.mTransparencyModule };
+        transparency.RegisterClear( context.mGraph );
+
+        if ( !transparency.IsOrderIndependent() ) {
+            return;
+        }
+
+        for ( const auto stage: { kTransparencyStageOccupancy, kTransparencyStageSplat } ) {
+            transparency.RegisterMeshes( context.mGraph, stage );
+            state.mParticleSimulation.RegisterTransparency( context.mGraph, stage );
+            state.mHairModule.RegisterTransparency( context.mGraph, stage );
+
+            if ( stage == kTransparencyStageOccupancy ) {
+                transparency.RegisterWarp( context.mGraph );
+            }
+        }
+
+        transparency.RegisterIntegrate( context.mGraph );
+    }
+
     static auto RegisterShadows( PipelineContext &context ) -> void {
         context.mState.mShadowMapping.RegisterUploadPass( context.mGraph );
         context.mState.mShadowMapping.RegisterShadowMaps( context.mGraph );
@@ -301,7 +335,16 @@ namespace mikoto::renderer {
     static auto RegisterTerrainColor( PipelineContext &context ) -> void {
         context.mState.mTerrainGenerationModule.RegisterTerrainRendering( context.mGraph );
         context.mState.mGrassModule.RegisterGrass( context.mGraph );
+
+        // Hair accumulates into the transparency targets. Sorted, it is their only client and is
+        // resolved here; order-independent, the resolve waits for meshes and particles.
         context.mState.mHairModule.RegisterHair( context.mGraph );
+
+        if ( !context.mState.mTransparencyModule.IsOrderIndependent() ) {
+            context.mState.mTransparencyModule.RegisterResolve( context.mGraph );
+        }
+
+        context.mState.mHairModule.RegisterHairDepth( context.mGraph );
     }
 
     static auto RegisterWireframe( PipelineContext &context ) -> void {
@@ -374,8 +417,16 @@ namespace mikoto::renderer {
         }
     }
 
+    // Order-independent: the alpha billboards are the last client, then the resolve lays every
+    // client over the scene, and additive billboards add their light dimmed by the grid.
     static auto RegisterParticleRender( PipelineContext &context ) -> void {
-        context.mState.mParticleSimulation.RegisterRenderPass( context.mGraph );
+        auto &state{ context.mState };
+        state.mParticleSimulation.RegisterRenderPass( context.mGraph );
+
+        if ( state.mTransparencyModule.IsOrderIndependent() && context.mGraph.Exists<TransparencyModuleInfo>() ) {
+            state.mTransparencyModule.RegisterResolve( context.mGraph );
+            state.mParticleSimulation.RegisterAdditivePass( context.mGraph );
+        }
     }
 
     static auto RegisterDepthOfField( PipelineContext &context ) -> void {
@@ -481,6 +532,11 @@ namespace mikoto::renderer {
         context.mState.mVideoModule.RegisterMaterialConsumers( context.mGraph );
     }
 
+    // After presentation and before the info overlay: captures show the scene without statistics.
+    static auto RegisterCapture( PipelineContext &context ) -> void {
+        context.mState.mCaptureModule.RegisterCapture( context.mGraph );
+    }
+
     static auto RegisterInfoOverlay( PipelineContext &context ) -> void {
         context.mState.mDebugPasses.RegisterInfoOverlayPass( context.mGraph );
     }
@@ -500,6 +556,7 @@ namespace mikoto::renderer {
         RegisterCloudModel,
         RegisterGraphTests,
         RegisterHairPreparation,
+        RegisterTransparencyResources,
         RegisterCamera,
         RegisterSceneGeometry,
         RegisterDepthPrepass,
@@ -526,6 +583,7 @@ namespace mikoto::renderer {
         RegisterMultisampledTransparency,
         RegisterOutline,
         RegisterResolve,
+        RegisterTransparencyGrid,
         RegisterTerrainColor,
         RegisterWireframe,
         RegisterAtmosphereComposite,
@@ -549,6 +607,7 @@ namespace mikoto::renderer {
         RegisterDebugOverlays,
         RegisterGui,
         RegisterVideoMaterials,
+        RegisterCapture,
         RegisterInfoOverlay,
         RegisterPresentationTransition,
     };
@@ -597,13 +656,14 @@ namespace mikoto::renderer {
         RegisterGui,
         RegisterDebugOverlays,
         RegisterVideoMaterials,
+        RegisterCapture,
         RegisterInfoOverlay,
         RegisterPresentationTransition,
     };
 
     static auto IsAsyncComputeCandidate( const FrameGraphPass &pass ) -> bool {
         // Copies run on the compute queue too, so a history copy need not pin its chain to graphics.
-        if ( pass.mType != FGPassType::eCompute && pass.mType != FGPassType::eTransfer ) {
+        if ( !IsComputeQueuePass( pass.mType ) ) {
             return false;
         }
 

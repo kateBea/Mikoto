@@ -37,12 +37,16 @@ namespace mikoto::editor {
     /** False when the editor was built without Alembic. */
     MKT_NODISCARD auto IsAlembicSupported() -> bool;
 
+    /** The project folder imported grooms are written to, under the project's Assets. */
+    inline constexpr core::cstr kGroomFilesFolder{ "Groom Files" };
+
     /** Reads every curves object of an Alembic archive at its first sample, in world space, and
-     * writes them as "<stem>.mkgroom" beside it. Curves marked as guides ( "groom_guide", the UE5
-     * groom convention ) are left out; guides are picked from the roots instead. Widths are
+     * writes them as "<stem>.mkgroom" in "<projectAssets>/Groom Files" ( created when missing ), or
+     * beside the archive when there is no project. Curves marked as guides ( "groom_guide", the
+     * UE5 groom convention ) are left out; guides are picked from the roots instead. Widths are
      * diameters; archives larger than a few units are taken as centimetres. Throws on failure.
      */
-    MKT_NODISCARD auto ImportAlembicGroom( const filesystem::Path &path ) -> AlembicImportResult;
+    MKT_NODISCARD auto ImportAlembicGroom( const filesystem::Path &path, const filesystem::Path &projectAssets ) -> AlembicImportResult;
 
 }// namespace mikoto::editor
 

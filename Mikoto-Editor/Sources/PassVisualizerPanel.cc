@@ -64,6 +64,9 @@ namespace mikoto::editor {
                     case FGPassType::eCompute:
                         node.mType = MKT_LOC( "pass_visualizer_compute" ).c_str();
                         break;
+                    case FGPassType::eRayTracing:
+                        node.mType = MKT_LOC( "pass_visualizer_ray_tracing" ).c_str();
+                        break;
                     case FGPassType::eTransfer:
                         node.mType = MKT_LOC( "pass_visualizer_transfer" ).c_str();
                         break;

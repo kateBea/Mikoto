@@ -260,7 +260,7 @@ namespace mikoto::editor {
     }
 #endif
 
-    auto ImportAlembicGroom( const filesystem::Path &path ) -> AlembicImportResult {
+    auto ImportAlembicGroom( const filesystem::Path &path, const filesystem::Path &projectAssets ) -> AlembicImportResult {
         const auto set{ ReadArchive( path ) };
 
         if ( set.mCounts.empty() ) {
@@ -357,7 +357,10 @@ namespace mikoto::editor {
         }
 
         const auto source{ path.GetPathTyped<std::filesystem::path>() };
-        const filesystem::Path output{ source.parent_path() / ( source.stem().string() + ".mkgroom" ) };
+        const auto directory{ projectAssets.IsEmpty() ? source.parent_path() : projectAssets.GetPathTyped<std::filesystem::path>() / kGroomFilesFolder };
+        std::filesystem::create_directories( directory );
+
+        const filesystem::Path output{ directory / ( source.stem().string() + ".mkgroom" ) };
         asset::WriteGroom( groom, output );
 
         result.mGroom = output;

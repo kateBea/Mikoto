@@ -1,0 +1,230 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Perlin_Marble",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.2,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Version": 2,
+      "Domain": "Surface",
+      "Function": false,
+      "Nodes": [
+        {
+          "ID": 1,
+          "Type": "Input.WorldPosition",
+          "Position": [
+            -1100,
+            0
+          ]
+        },
+        {
+          "ID": 2,
+          "Type": "Math.Multiply",
+          "Position": [
+            -900,
+            0
+          ],
+          "Defaults": {
+            "B": {
+              "Type": "Float",
+              "Data": [
+                3.0
+              ]
+            }
+          }
+        },
+        {
+          "ID": 3,
+          "Type": "Procedural.PerlinNoise",
+          "Position": [
+            -650,
+            0
+          ]
+        },
+        {
+          "ID": 4,
+          "Type": "Function.Call",
+          "Position": [
+            -400,
+            0
+          ],
+          "Settings": {
+            "Name": "Remap01.mfunc"
+          },
+          "Interface": {
+            "Inputs": [
+              {
+                "Name": "Value",
+                "Type": "Float",
+                "Default": {
+                  "Type": "Float",
+                  "Data": [
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "Outputs": [
+              {
+                "Name": "Result",
+                "Type": "Float",
+                "Default": {
+                  "Type": "Float",
+                  "Data": [
+                    0.0
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "ID": 5,
+          "Type": "Procedural.ColorRamp",
+          "Position": [
+            -150,
+            0
+          ],
+          "Settings": {
+            "Ramp": [
+              [
+                0.0,
+                0.92,
+                0.92,
+                0.9,
+                1.0
+              ],
+              [
+                0.45,
+                0.85,
+                0.84,
+                0.82,
+                1.0
+              ],
+              [
+                0.5,
+                0.25,
+                0.26,
+                0.3,
+                1.0
+              ],
+              [
+                0.55,
+                0.85,
+                0.84,
+                0.82,
+                1.0
+              ],
+              [
+                1.0,
+                0.95,
+                0.95,
+                0.93,
+                1.0
+              ]
+            ]
+          }
+        },
+        {
+          "ID": 6,
+          "Type": "Shader.Principled",
+          "Position": [
+            150,
+            0
+          ],
+          "Defaults": {
+            "Metallic": {
+              "Type": "Float",
+              "Data": [
+                0.0
+              ]
+            },
+            "Roughness": {
+              "Type": "Float",
+              "Data": [
+                0.2
+              ]
+            }
+          }
+        },
+        {
+          "ID": 7,
+          "Type": "Output.Surface",
+          "Position": [
+            450,
+            0
+          ]
+        }
+      ],
+      "Links": [
+        {
+          "From": [
+            3,
+            "Value"
+          ],
+          "To": [
+            4,
+            "Value"
+          ]
+        },
+        {
+          "From": [
+            1,
+            "World Position"
+          ],
+          "To": [
+            2,
+            "A"
+          ]
+        },
+        {
+          "From": [
+            2,
+            "Result"
+          ],
+          "To": [
+            3,
+            "Position"
+          ]
+        },
+        {
+          "From": [
+            4,
+            "Result"
+          ],
+          "To": [
+            5,
+            "Factor"
+          ]
+        },
+        {
+          "From": [
+            5,
+            "Color"
+          ],
+          "To": [
+            6,
+            "Base Color"
+          ]
+        },
+        {
+          "From": [
+            6,
+            "BSDF"
+          ],
+          "To": [
+            7,
+            "Surface"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -99,12 +99,12 @@
 
 namespace mikoto::editor {
 
-    // The game view shares the editor's quality settings but none of its view options
-    // or diagnostics.
-    static auto GetGameViewSettings( renderer::SceneRenderSettings settings ) -> renderer::SceneRenderSettings {
+    // The game view shares the editor's quality settings but none of its view options or
+    // diagnostics, except the renderer info overlay, which follows the editor's toggle.
+    static auto GetGameViewSettings( renderer::SceneRenderSettings settings, bool infoOverlay ) -> renderer::SceneRenderSettings {
         settings.mVisualizeFrustum = false;
         settings.mVisualizeCascades = false;
-        settings.mView = { .mOutputForPreview = true };
+        settings.mView = { .mInfoOverlay = infoOverlay, .mOutputForPreview = true };
         return settings;
     }
     using namespace mikoto::core;
@@ -173,8 +173,10 @@ namespace mikoto::editor {
             return;
         }
 
+        const auto settings{ GetGameViewSettings( mContext.mEditorRenderer->GetSettings(), mContext.mEditorState->mShowRendererInfo ) };
+
         if ( !mContext.mGameRenderer->IsRenderAvailable() ) {
-            mContext.mGameRenderer->ApplySettings( GetGameViewSettings( mContext.mEditorRenderer->GetSettings() ) );
+            mContext.mGameRenderer->ApplySettings( settings );
             mContext.mGameRenderer->Initialize();
 
             if ( !mContext.mGameRenderer->IsRenderAvailable() ) {
@@ -182,7 +184,7 @@ namespace mikoto::editor {
             }
         }
 
-        mContext.mGameRenderer->ApplySettings( GetGameViewSettings( mContext.mEditorRenderer->GetSettings() ) );
+        mContext.mGameRenderer->ApplySettings( settings );
         mContext.mGameRenderer->PrepareView( { .mWorld = mContext.mEditorState->mActiveScene, .mCamera = &mGameCamera } );
         mContext.mGameRenderer->Render();
     }

@@ -184,6 +184,7 @@ namespace mikoto::renderer {
     private:
         struct ShadingPass {
             bool mTransparent{};
+            bool mOrderIndependent{};// transparent, into the transparency targets ( TransparencyModule )
             bool mSubsurface{};
             bool mContour{};
             WaterRefractionLayer mRefraction{};

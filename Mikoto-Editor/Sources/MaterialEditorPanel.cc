@@ -82,6 +82,12 @@ namespace mikoto::editor {
         mPanelIsVisible = false;
         mPreview.mInfiniteGrid = true;
 
+        mGraph.SetFunctionOpener( [state = mEditorState]( const filesystem::Path &path ) {
+            if ( state ) {
+                state->mOpen.mMaterialFunction.Request( path );
+            }
+        } );
+
         // Keep this viewport's output independent of browser thumbnail jobs.
         mRenderer = renderer::ThumbnailRenderer::Create( renderer::ThumbnailRendererCreateInfo{}
                 .SetName( "Material Editor Preview" )

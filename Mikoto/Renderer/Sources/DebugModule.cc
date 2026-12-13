@@ -43,6 +43,7 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Rhi/Utility.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
@@ -770,7 +771,7 @@ namespace mikoto::renderer {
             graph.AddTask( FGTask::Raster( "SimpleTexture" )
                 .ColorAttachment( data.mColorTarget )
                 .DepthAttachment( data.mDepthTarget )
-                .Reads( FGPipelineStage::eComputeShader, data.mImportedTexture )
+                .Reads( FGPipelineStage::ePixelShader, data.mImportedTexture )
                 .Executes( []( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
                     const auto &data{ blackboard.Get<TexturePassData>() };
                     struct DrawParams {
@@ -839,6 +840,86 @@ namespace mikoto::renderer {
         mInfoOverlayEnabled = enabled;
     }
 
+    /**
+     * The overlay text: one localized block per section, joined by a rule of dashes.
+     * Sections: system, timing, frame graph scheduling, object culling, commands, barriers, memory.
+     */
+    auto DebugModule::FormatInfoOverlay( FrameGraph& graph ) const -> eastl::string {
+        static constexpr core::f64 kBytesPerMebibyte{ 1024.0 * 1024.0 };
+        static constexpr core::f64 kMillisecondsPerSecond{ 1000.0 };
+        static constexpr eastl::string_view kSectionRule{ "\n------------------------\n" };
+        static constexpr eastl::string_view kUnavailable{ "-" };
+
+        const auto mebibytes{ []( core::f64 bytes ) {
+            return bytes / kBytesPerMebibyte;
+        } };
+
+        const auto statistics{ graph.GetStatistics() };
+        const auto& commands{ statistics.mCommands };
+        const auto& transients{ graph.GetTransientStatistics() };
+        const auto& system{ *core::SystemStats::GetPtr() };
+        const auto& time{ *core::TimeService::GetPtr() };
+
+        const auto frameTime{ time.GetTimeStep( core::TimeUnit::eMilliseconds ) };
+        const auto fps{ frameTime > 0.0 ? kMillisecondsPerSecond / frameTime : 0.0 };
+        const auto budget{ time.GetFrameBudget() };
+        const auto [width, height]{ InferDimensions( mResolution ) };
+
+        // The whole-graph timestamps of the last finished frame, when the device supports them.
+        const auto& gpuFrame{ graph.GetGpuProfiler().GetSnapshot() };
+        const auto gpuTime{ gpuFrame.mHasTiming ? string::Format( "{:.2f} ms", gpuFrame.mFrameMilliseconds ) : eastl::string{ kUnavailable } };
+
+        // The OS's count for this process when it has one, the engine's allocations otherwise.
+        const auto gpuUsed{ statistics.mProcessGpuMemory.mAvailable ? statistics.mProcessGpuMemory.mLocalBytes : statistics.mGpuMemoryAllocated };
+
+        const auto section{ [&]( core::cstr key, auto&&... arguments ) {
+            return string::Format( fmt::runtime( MKT_LOC( key ).c_str() ), eastl::forward<decltype( arguments )>( arguments )... );
+        } };
+
+        // GPU culling counts of a finished frame ( zero until the first readback ).
+        const auto cull{ graph.GetBlackboard().Contains<GeometryViewInfo>() ? graph.GetBlackboard().Get<GeometryViewInfo>().mCullCounts : GeometryCullCounts{} };
+
+        const eastl::string sections[]{
+            section( "renderer_info_overlay_system",
+                statistics.mGraphicsDeviceName, rhi::GetGraphicsApiName( statistics.mGraphicsApi ), system.GetCpuName(), width, height ),
+            section( "renderer_info_overlay_timing",
+                fps, frameTime, gpuTime, budget, kMillisecondsPerSecond / budget ),
+            section( "renderer_info_overlay_graph",
+                statistics.mExecutedPassCount, statistics.mPassCount, statistics.mCulledPassCount,
+                statistics.mGraphicsBatchCount, statistics.mAsyncComputePassCount, statistics.mAsyncComputeWindowCount,
+                statistics.mWorkloadSwitchCount ),
+            section( "renderer_info_overlay_culling",
+                cull.mVisible, cull.mCandidates, cull.mCandidates - cull.mInside, cull.mOccluded ),
+            section( "renderer_info_overlay_commands",
+                statistics.mPipelineCount, commands.mPipelineBindCount,
+                commands.mDrawCallCount, commands.mIndirectDrawCallCount,
+                commands.mDispatchCallCount, commands.mRayDispatchCallCount ),
+            section( "renderer_info_overlay_barriers",
+                commands.mBarriers.mImageCount, commands.mBarriers.mBufferCount,
+                commands.mBarriers.mMemoryCount, commands.mBarriers.mCallCount ),
+            section( "renderer_info_overlay_memory",
+                statistics.mImageCount, statistics.mBufferCount,
+                mebibytes( core::as<core::f64>( transients.mCommittedBytes ) ), mebibytes( core::as<core::f64>( transients.mRequestedBytes ) ),
+                transients.mTextureCount, transients.mBlockCount,
+                mebibytes( core::as<core::f64>( gpuUsed ) ),
+                mebibytes( core::as<core::f64>( statistics.mGpuMemoryAvailable ) ), mebibytes( core::as<core::f64>( statistics.mGpuMemoryTotal ) ),
+                mebibytes( system.GetProcessRamUsage() ),
+                mebibytes( system.GetFreeRam() ), mebibytes( system.GetTotalRam() ) ),
+        };
+
+        eastl::string contents{};
+
+        for ( const auto& text: sections ) {
+            if ( !contents.empty() ) {
+                contents.append( kSectionRule.data(), kSectionRule.size() );
+            }
+
+            contents += text;
+        }
+
+        return contents;
+    }
+
     auto DebugModule::GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -849,33 +930,15 @@ namespace mikoto::renderer {
         }
 
         if ( mInfoFont.IsEmpty() ) {
-            mInfoFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>(
-                filesystem::Path{ "Resources/Fonts/Fira_Sans,Rajdhani/Rajdhani/Rajdhani-Medium.ttf" } ).GetResource();
+            mInfoFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ kInfoOverlayFont } ).GetResource();
         }
 
         if ( mInfoFont.IsEmpty() ) {
             return;
         }
 
-        const auto statistics{ graph.GetStatistics() };
-        const auto& commandsStatistics{ statistics.mCommands };
-
-        const auto frameTime{ core::TimeService::GetPtr()->GetTimeStep( core::TimeUnit::eMilliseconds ) };
-        const auto fps{ frameTime > 0.0 ? 1000.0 / frameTime : 0.0 };
-
-        const auto cpu{ core::SystemStats::GetPtr()->GetCpuName() };
-        const auto budget{ core::TimeService::GetPtr()->GetFrameBudget() };
-
         // Capture scene work before this overlay's upload and draw add their own commands.
-        const auto contents{ string::Format(
-            fmt::runtime( MKT_LOC( "renderer_info_overlay" ).c_str() ),
-            statistics.mGraphicsDeviceName, cpu, fps, frameTime, budget, 1000.0 / budget,
-            statistics.mExecutedPassCount, statistics.mPassCount,
-            statistics.mPipelineCount, commandsStatistics.mPipelineBindCount,
-            commandsStatistics.mDrawCallCount, commandsStatistics.mIndirectDrawCallCount,
-            commandsStatistics.mDispatchCallCount, commandsStatistics.mRayDispatchCallCount,
-            commandsStatistics.mBarriers.mImageCount, commandsStatistics.mBarriers.mBufferCount,
-            commandsStatistics.mBarriers.mMemoryCount, commandsStatistics.mBarriers.mCallCount ) };
+        const auto contents{ FormatInfoOverlay( graph ) };
 
         eastl::vector<core::u32> codepoints{};
         text::ForEachUtf8CodePoint( contents, [&]( core::u32 point ) {

@@ -1,0 +1,54 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Instance_Moss",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.85,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Parent": "Noise_Master.mktmtl",
+      "ParameterValues": [
+        {
+          "Name": "Tint A",
+          "Type": "Color",
+          "Value": [
+            0.08,
+            0.15,
+            0.04,
+            1
+          ]
+        },
+        {
+          "Name": "Tint B",
+          "Type": "Color",
+          "Value": [
+            0.45,
+            0.55,
+            0.2,
+            1
+          ]
+        },
+        {
+          "Name": "Scale",
+          "Type": "Float",
+          "Value": [
+            5.0
+          ]
+        },
+        {
+          "Name": "Roughness",
+          "Type": "Float",
+          "Value": [
+            0.85
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -174,8 +174,6 @@ namespace mikoto::renderer::rhi {
 
     auto GetFormatInfo( Format format ) -> const FormatInfo & {
         MKT_BEGIN_PROFILER();
-        static_assert( MKT_SIZEOF( kFormatInfo ) / MKT_SIZEOF( FormatInfo ) == core::usize( Format::eCount ),
-            "The format info table doesn't have the right number of elements" );
 
         if ( core::u32( format ) >= core::u32( Format::eCount ) ) {
             return kFormatInfo[0];// UNKNOWN

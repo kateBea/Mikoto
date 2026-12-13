@@ -106,7 +106,7 @@ namespace mikoto::renderer {
             return BAccessFlags::None;
         }
 
-        const bool writes{ access == FGResourceAccess::eWrite };
+        const bool writes{ IsWriteAccess( access ) };
 
         switch ( stage ) {
             case FGPipelineStage::eConstantBuffer:
@@ -179,7 +179,7 @@ namespace mikoto::renderer {
      * @returns True when the barrier can be skipped without changing history.
      */
     MKT_NODISCARD static auto IsBarrierRedundant( FGResourceType type, bool beforeKnown,
-        const BarrierScope &before, const BarrierScope &after ) -> bool {
+        const BarrierScope &before, const BarrierScope &after, bool concurrentWrites ) -> bool {
         using BAccessFlags = renderer::rhi::BarrierAccessFlagsBits;
         using BStageFlags = renderer::rhi::PipelineStageFlagsBits;
 
@@ -191,7 +191,9 @@ namespace mikoto::renderer {
             return false;
         }
 
-        if ( ( before.mAccess & BAccessFlags::Writes ) || ( after.mAccess & BAccessFlags::Writes ) ) {
+        // Within a run of concurrent writes, the barrier before the run already covers a writer
+        // whose stages and accesses it named; the writers need no ordering among themselves.
+        if ( !concurrentWrites && ( ( before.mAccess & BAccessFlags::Writes ) || ( after.mAccess & BAccessFlags::Writes ) ) ) {
             return false;
         }
 
@@ -210,6 +212,7 @@ namespace mikoto::renderer {
             .mAccess = rhi::BarrierAccessFlagsBits::None,
             .mLayout = type == FGResourceType::eTexture ? GetTextureLayout( usage.mStages.front(), usage.mAccess ) : rhi::TextureLayoutBits::Unknown,
             .mIsValid = true,
+            .mConcurrentWrite = usage.mAccess == FGResourceAccess::eWriteConcurrent,
         };
 
         for ( const auto stage: usage.mStages ) {
@@ -222,8 +225,9 @@ namespace mikoto::renderer {
 
     auto AreSharedReads( const FGBarrierHistory &first, const FGBarrierHistory &second ) -> bool {
         const bool writes{ static_cast<bool>( ( first.mAccess | second.mAccess ) & rhi::BarrierAccessFlagsBits::Writes ) };
+        const bool concurrent{ first.mConcurrentWrite && second.mConcurrentWrite };
 
-        return !writes && first.mLayout == second.mLayout;
+        return ( !writes || concurrent ) && first.mLayout == second.mLayout;
     }
 
     auto RecordPassBarriers( rhi::ICommandList &commands, eastl::span<const FGPassBarrier> barriers, bool skipCoveredReads ) -> void {
@@ -302,7 +306,9 @@ namespace mikoto::renderer {
                 .mAccess = accessAfter,
             };
 
-            if ( skipCoveredReads && IsBarrierRedundant( resource.mType, history.mIsValid || recorded.has_value(), before, after ) ) {
+            const bool concurrentWrites{ history.mConcurrentWrite && required.mConcurrentWrite };
+
+            if ( skipCoveredReads && IsBarrierRedundant( resource.mType, history.mIsValid || recorded.has_value(), before, after, concurrentWrites ) ) {
                 // An earlier barrier already made the last write visible to these
                 // stages and accesses, in this layout. Re-emitting it only stalls.
                 continue;
@@ -353,7 +359,7 @@ namespace mikoto::renderer {
             // Keep all outstanding reader scopes until a write or layout change.
             // A barrier is still emitted between reads: it carries availability
             // from the preceding writer to consumers at a different shader stage.
-            const auto nextHistory{ history.Next( layoutAfter, stageAfter, accessAfter ) };
+            const auto nextHistory{ history.Next( layoutAfter, stageAfter, accessAfter, required.mConcurrentWrite ) };
             pendingStates.push_back( PendingState{ .mResource = &resource, .mHistory = nextHistory } );
         }
 

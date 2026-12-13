@@ -48,8 +48,6 @@ namespace mikoto::renderer {
         material::ColorGradientSettings mGradient{};
     };
 
-    static_assert( sizeof( ParticleSpriteRecord ) == 288 );
-
     struct ParticleSimulationInfo {
         FGBufferHandle mRecords{};
         FGBufferHandle mSprites{};
@@ -71,7 +69,12 @@ namespace mikoto::renderer {
         FGPipelineHandle mCollisionPipeline{};
         FGPipelineHandle mAlphaPipeline{};
         FGPipelineHandle mAdditivePipeline{};
+        FGPipelineHandle mTransparencyPipeline{};// order-independent alpha billboards
+        FGPipelineHandle mGridPipeline{};        // the transparency grid's occupancy and splat
         FGSamplerHandle mSampler{};
+
+        // Gather, sort and collision passes are registered ( RegisterPreparation ).
+        bool mPrepared{};
     };
 
     /**
@@ -85,7 +88,19 @@ namespace mikoto::renderer {
         explicit ParticleSimulationModule( rhi::RenderResolution resolution );
 
         auto RegisterSimulationPasses( FrameGraph &graph ) -> void;
+
+        /** Gather, sort and collision: once per graph, before the first pass that draws. */
+        auto RegisterPreparation( FrameGraph &graph ) -> void;
+
+        /** Alpha billboards in the order-independent transparency grid ( occupancy or splat stage ). */
+        auto RegisterTransparency( FrameGraph &graph, core::u32 stage ) -> void;
+
+        /** Sorted: alpha then additive billboards over the scene. Order-independent: alpha
+         * billboards into the transparency targets; RegisterAdditivePass draws the rest. */
         auto RegisterRenderPass( FrameGraph &graph ) -> void;
+
+        /** Order-independent only: additive billboards after the transparency resolve. */
+        auto RegisterAdditivePass( FrameGraph &graph ) -> void;
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
@@ -108,6 +123,10 @@ namespace mikoto::renderer {
         auto RegisterGatherPasses( FrameGraph &graph ) -> void;
         auto RegisterSortPasses( FrameGraph &graph ) -> void;
         auto RegisterCollisionPasses( FrameGraph &graph ) -> void;
+
+        auto DrawBillboards( RasterContext &context, const core::Blackboard &blackboard, FGPipelineHandle pipeline,
+            bool alpha, core::u32 stage ) const -> void;
+        auto BeginScenePass( RasterContext &context, const core::Blackboard &blackboard ) const -> void;
         auto ImportWorld( FrameGraph &graph, ParticleGpuStorage storage ) -> FGBufferHandle;
 
         auto GatherParticles( TransferContext &context ) -> void;

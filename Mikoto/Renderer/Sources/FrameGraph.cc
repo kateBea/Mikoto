@@ -358,6 +358,16 @@ namespace mikoto::renderer {
             MKT_THROW_INVALID_ARGUMENT( "Graph passes run on the graphics, compute or transfer queue." );
         }
 
+        // What each queue can record, as Daxa checks its tasks' queues.
+        const auto type{ pass->second.mType };
+        const bool computeFits{ queue != rhi::QueueType::eCompute || IsComputeQueuePass( type ) };
+        const bool transferFits{ queue != rhi::QueueType::eTransfer || type == FGPassType::eTransfer };
+
+        if ( !computeFits || !transferFits ) {
+            MKT_THROW_INVALID_ARGUMENT( string::Format( "Pass '{}' ( {} ) cannot run on the {} queue.",
+                name.c_str(), GetPassTypeName( type ), queue == rhi::QueueType::eCompute ? "compute" : "transfer" ) );
+        }
+
         pass->second.mQueue = queue;
     }
 
@@ -534,6 +544,16 @@ namespace mikoto::renderer {
         statistics.mGraphicsDeviceName = mDevice->GetDeviceName();
         statistics.mPassCount = core::as<core::u32>( mNodeControl->mNodes.size() );
         statistics.mExecutedPassCount = mExecutedPassCount;
+        statistics.mWorkloadSwitchCount = mWorkloadSwitchCount;
+        statistics.mGraphicsApi = mDevice->GetGraphicsApi();
+        statistics.mCulledPassCount = mCulledPassCount;
+        statistics.mGraphicsBatchCount = mSchedule.GetBatchCount( rhi::QueueType::eGraphics );
+        statistics.mAsyncComputePassCount = mSchedule.GetPassCount( rhi::QueueType::eCompute );
+        statistics.mAsyncComputeWindowCount = mSchedule.GetBatchCount( rhi::QueueType::eCompute );
+        statistics.mGpuMemoryAllocated = mDevice->GetMemoryUsage();
+        statistics.mGpuMemoryTotal = mDevice->GetMemoryTotal();
+        statistics.mGpuMemoryAvailable = mDevice->GetMemoryAvailable();
+        statistics.mProcessGpuMemory = mDevice->GetProcessMemoryUsage();
 
         if ( mRecordedThisFrame ) {
             for ( const auto &batch: mSchedule.mBatches ) {

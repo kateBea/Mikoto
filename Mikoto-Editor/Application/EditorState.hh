@@ -244,6 +244,10 @@ namespace mikoto::editor {
         bool mScenePreviewRequested{};
         bool mGamePreviewRequested{};
 
+        // The renderer info overlay, in the Scene viewport and the Game preview ( Viewport view
+        // settings, Renderer panel > Renderer statistics ).
+        bool mShowRendererInfo{};
+
         // Maximized viewports stay within the editor chrome and keep their docked windows intact.
         ScreenPresentTarget mScreenPresentTarget{ ScreenPresentTarget::ePanels };
         ViewportInfo mMaximizedViewport{};

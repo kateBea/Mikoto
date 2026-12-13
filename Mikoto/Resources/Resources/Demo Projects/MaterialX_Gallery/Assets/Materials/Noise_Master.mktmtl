@@ -1,0 +1,290 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Noise_Master",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.45,
+    "MetallicFactor": 0.0,
+    "Graph": {
+      "Version": 2,
+      "Domain": "Surface",
+      "Function": false,
+      "Nodes": [
+        {
+          "ID": 1,
+          "Type": "Input.WorldPosition",
+          "Position": [
+            -1100,
+            0
+          ]
+        },
+        {
+          "ID": 2,
+          "Type": "Parameter.Scalar",
+          "Position": [
+            -1100,
+            200
+          ],
+          "Settings": {
+            "Name": "Scale",
+            "Group": "Noise",
+            "Value": {
+              "Type": "Float",
+              "Data": [
+                2.0
+              ]
+            }
+          }
+        },
+        {
+          "ID": 3,
+          "Type": "Parameter.Color",
+          "Position": [
+            -400,
+            250
+          ],
+          "Settings": {
+            "Name": "Tint A",
+            "Group": "Colour",
+            "Value": {
+              "Type": "Color",
+              "Data": [
+                0.1,
+                0.12,
+                0.2,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "ID": 4,
+          "Type": "Parameter.Color",
+          "Position": [
+            -400,
+            400
+          ],
+          "Settings": {
+            "Name": "Tint B",
+            "Group": "Colour",
+            "Value": {
+              "Type": "Color",
+              "Data": [
+                0.9,
+                0.8,
+                0.6,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "ID": 5,
+          "Type": "Parameter.Scalar",
+          "Position": [
+            -150,
+            450
+          ],
+          "Settings": {
+            "Name": "Roughness",
+            "Group": "Surface",
+            "Value": {
+              "Type": "Float",
+              "Data": [
+                0.45
+              ]
+            }
+          }
+        },
+        {
+          "ID": 6,
+          "Type": "Math.Multiply",
+          "Position": [
+            -900,
+            0
+          ]
+        },
+        {
+          "ID": 7,
+          "Type": "Procedural.FractalNoise",
+          "Position": [
+            -650,
+            0
+          ],
+          "Settings": {
+            "Option": 1280
+          }
+        },
+        {
+          "ID": 8,
+          "Type": "Function.Call",
+          "Position": [
+            -400,
+            0
+          ],
+          "Settings": {
+            "Name": "Remap01.mfunc"
+          },
+          "Interface": {
+            "Inputs": [
+              {
+                "Name": "Value",
+                "Type": "Float",
+                "Default": {
+                  "Type": "Float",
+                  "Data": [
+                    0.0
+                  ]
+                }
+              }
+            ],
+            "Outputs": [
+              {
+                "Name": "Result",
+                "Type": "Float",
+                "Default": {
+                  "Type": "Float",
+                  "Data": [
+                    0.0
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "ID": 9,
+          "Type": "Math.Lerp",
+          "Position": [
+            -150,
+            150
+          ]
+        },
+        {
+          "ID": 10,
+          "Type": "Shader.Principled",
+          "Position": [
+            150,
+            0
+          ]
+        },
+        {
+          "ID": 11,
+          "Type": "Output.Surface",
+          "Position": [
+            450,
+            0
+          ]
+        }
+      ],
+      "Links": [
+        {
+          "From": [
+            1,
+            "World Position"
+          ],
+          "To": [
+            6,
+            "A"
+          ]
+        },
+        {
+          "From": [
+            2,
+            "Value"
+          ],
+          "To": [
+            6,
+            "B"
+          ]
+        },
+        {
+          "From": [
+            6,
+            "Result"
+          ],
+          "To": [
+            7,
+            "Position"
+          ]
+        },
+        {
+          "From": [
+            7,
+            "Value"
+          ],
+          "To": [
+            8,
+            "Value"
+          ]
+        },
+        {
+          "From": [
+            3,
+            "Color"
+          ],
+          "To": [
+            9,
+            "A"
+          ]
+        },
+        {
+          "From": [
+            4,
+            "Color"
+          ],
+          "To": [
+            9,
+            "B"
+          ]
+        },
+        {
+          "From": [
+            8,
+            "Result"
+          ],
+          "To": [
+            9,
+            "Alpha"
+          ]
+        },
+        {
+          "From": [
+            9,
+            "Result"
+          ],
+          "To": [
+            10,
+            "Base Color"
+          ]
+        },
+        {
+          "From": [
+            5,
+            "Value"
+          ],
+          "To": [
+            10,
+            "Roughness"
+          ]
+        },
+        {
+          "From": [
+            10,
+            "BSDF"
+          ],
+          "To": [
+            11,
+            "Surface"
+          ]
+        }
+      ]
+    }
+  }
+}

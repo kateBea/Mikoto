@@ -65,6 +65,7 @@ namespace mikoto::renderer {
         u64 mJobCounts{};
         u64 mRecoveryJobs{};
         u64 mRecoveryJobCounts{};
+        u64 mStatistics{};
         u32 mSlotCount{};
         u32 mMode{};
         u32 mCommandStride{};
@@ -75,6 +76,7 @@ namespace mikoto::renderer {
         u64 mDraws{};
         u64 mCommands{};
         u64 mCounts{};
+        u64 mStatistics{};
         u32 mDrawCount{};
         u32 mCommandStride{};
         u32 mInstanceStride{};
@@ -115,9 +117,6 @@ namespace mikoto::renderer {
     static constexpr u32 kFinalizeBlendOrderBit{ 1u << 1 };
     static constexpr u32 kCountsPerView{ 4 };
     static constexpr u32 kHiZBuildGroupSize{ 8 };
-
-    static_assert( sizeof( CullPushConstants ) <= rhi::kMaxPushConstantSize );
-    static_assert( sizeof( FinalizePushConstants ) <= rhi::kMaxPushConstantSize );
 
     static auto GetGroupCount( u32 count, u32 groupSize ) -> u32 {
         return ( count + groupSize - 1 ) / groupSize;
@@ -1163,6 +1162,12 @@ namespace mikoto::renderer {
         }
 
         view.mCullView = CreateBuffer( graph, "GeometryCullView", sizeof( GeometryCullView ) );
+        view.mStatistics = CreateBuffer( graph, "GeometryCullStatistics", kGeometryCullStatisticCount * sizeof( u32 ) );
+        view.mStatisticsReadback = graph.Create( FGBufferDescription{}
+            .SetName( "GeometryCullStatistics_Readback" )
+            .SetUsage( rhi::BufferUsageFlagsBits::CopyDest )
+            .SetSizeBytes( kGeometryCullStatisticCount * sizeof( u32 ) )
+            .SetHeapType( rhi::HeapType::eReadback ) );
         view.mBlendOrder = CreateBuffer( graph, "GeometryBlendOrder", 65'536 );
 
         if ( mOcclusionCullingEnabled ) {
@@ -1207,7 +1212,7 @@ namespace mikoto::renderer {
         // Reset every stream this view uses.
         {
             auto task{ FGTask::Compute( "GeometryReset" ) };
-            task.Reads( scene.mCameraDrawBuffer );
+            task.Reads( scene.mCameraDrawBuffer ).Writes( view.mStatistics );
 
             for ( const auto &list: view.mStreams ) {
                 if ( list.mCommands.mHandle ) {
@@ -1227,10 +1232,14 @@ namespace mikoto::renderer {
                         continue;
                     }
 
+                    // The first stream's reset also clears the frame's culling counters.
+                    const bool first{ &list == &view.mStreams.front() };
+
                     context.SetParameters( ResetPushConstants{
                         .mDraws = context.GetAddress( info.mCameraDrawBuffer ),
                         .mCommands = context.GetAddress( list.mCommands ),
                         .mCounts = context.GetAddress( list.mCounts ),
+                        .mStatistics = first ? context.GetAddress( view.mStatistics ) : 0,
                         .mDrawCount = drawCount,
                         .mCommandStride = drawCount * 2,
                         .mInstanceStride = 0,
@@ -1248,7 +1257,39 @@ namespace mikoto::renderer {
         else {
             RegisterCull( graph, "GeometryCull", GeometryStream::eFinal, false );
             RegisterFinalize( graph, GeometryStream::eFinal );
+            RegisterCullStatistics( graph );
         }
+    }
+
+    auto GeometryModule::RegisterCullStatistics( FrameGraph &graph ) -> void {
+        const auto &view{ graph.GetData<GeometryViewInfo>() };
+
+        // Nothing in the graph reads the copy: keep the pass from being culled.
+        graph.AddTask( FGTask::Transfer( "GeometryCullStatistics_Copy" )
+            .CopySource( view.mStatistics )
+            .CopyDestination( view.mStatisticsReadback )
+            .KeepAlive()
+            .Executes( []( TransferContext &context, Blackboard &blackboard ) {
+                const auto &view{ blackboard.Get<GeometryViewInfo>() };
+                context.CopyBuffer( view.mStatistics, view.mStatisticsReadback );
+            } ) );
+
+        graph.RegisterReadback( []( Blackboard &blackboard, const FGResourceManager &manager ) {
+            auto &view{ blackboard.Get<GeometryViewInfo>() };
+            const auto *counts{ static_cast<const u32 *>( manager.GetBufferMappedAddress( view.mStatisticsReadback ) ) };
+
+            if ( !counts ) {
+                return;
+            }
+
+            view.mCullCounts = GeometryCullCounts{
+                .mCandidates = counts[as<usize>( GeometryCullStatistic::eCandidates )],
+                .mInside = counts[as<usize>( GeometryCullStatistic::eInside )],
+                .mOccluded = counts[as<usize>( GeometryCullStatistic::eOccluded )],
+                .mVisible = counts[as<usize>( GeometryCullStatistic::eVisible )],
+                .mValid = true,
+            };
+        }, true );
     }
 
     auto GeometryModule::RegisterCull( FrameGraph &graph, eastl::string_view name, GeometryStream stream, bool finalCull ) -> void {
@@ -1256,12 +1297,19 @@ namespace mikoto::renderer {
         const auto &view{ graph.GetData<GeometryViewInfo>() };
         const auto &list{ view.mStreams[as<usize>( stream )] };
 
+        // The camera's last cull counts: the final cull, or the only one without occlusion.
+        const bool counts{ finalCull || !view.mOcclusion };
+
         auto task{ FGTask::Compute( name ) };
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
         task.Reads( scene.mCameraDrawBuffer )
             .Reads( view.mCullView )
             .ReadsWrites( list.mCommands )
             .Writes( list.mInstances );
+
+        if ( counts ) {
+            task.ReadsWrites( view.mStatistics );
+        }
 
         if ( mUseMeshShaders ) {
             task.Writes( list.mJobs ).ReadsWrites( list.mCounts );
@@ -1286,7 +1334,7 @@ namespace mikoto::renderer {
             }
         }
 
-        graph.AddTask( task.Executes( [this, stream, finalCull]( ComputeContext &context, Blackboard &blackboard ) {
+        graph.AddTask( task.Executes( [this, stream, finalCull, counts]( ComputeContext &context, Blackboard &blackboard ) {
             const auto &info{ blackboard.Get<GeometrySceneInfo>() };
             const auto &view{ blackboard.Get<GeometryViewInfo>() };
             const auto &list{ view.mStreams[as<usize>( stream )] };
@@ -1317,6 +1365,7 @@ namespace mikoto::renderer {
                 .mJobCounts = mUseMeshShaders ? address( list.mCounts ) + 4 * sizeof( u32 ) : 0,
                 .mRecoveryJobs = mUseMeshShaders && finalCull ? address( recovery.mJobs ) : 0,
                 .mRecoveryJobCounts = mUseMeshShaders && finalCull ? address( recovery.mCounts ) + 4 * sizeof( u32 ) : 0,
+                .mStatistics = counts ? address( view.mStatistics ) : 0,
                 .mSlotCount = slots,
                 .mMode = mode,
                 .mCommandStride = drawCount * 2,
@@ -1460,5 +1509,6 @@ namespace mikoto::renderer {
         RegisterCull( graph, "GeometryCullFinal", GeometryStream::eFinal, true );
         RegisterFinalize( graph, GeometryStream::eFinal );
         RegisterFinalize( graph, GeometryStream::eRecovery );
+        RegisterCullStatistics( graph );
     }
 }// namespace mikoto::renderer

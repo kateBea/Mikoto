@@ -41,6 +41,7 @@
 
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/RendererTools.hh>
+#include <Application/SceneUndo.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -86,6 +87,7 @@
 #include <Panels/LayoutsPanel.hh>
 #include <Panels/LightingPanel.hh>
 #include <Panels/WorldPartitionPanel.hh>
+#include <Panels/HistoryPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/ProjectPanel.hh>
 #include <Panels/RendererPanel.hh>
@@ -270,6 +272,13 @@ namespace mikoto::editor {
         }
 
         mContext.mPlaySession->UpdatePlayRequests();
+
+        // Play changes are discarded on Stop, so they are not recorded and undo waits for Stop.
+        // Requested undo and redo apply here, between frames and before the world updates.
+        auto &undo{ mContext.mEditorState->mUndo };
+        undo.SetEnabled( !mContext.mEditorState->mRuntimeActive );
+        undo.ApplyRequests( *mContext.mEditorState );
+
         UpdateCameraState( timeStep );
 
         if ( !mContext.mEditorState->mRuntimeActive ) {
@@ -282,6 +291,7 @@ namespace mikoto::editor {
         // Share the existing project/camera/renderer save state between the
         // status bar and document tab without changing the tab's identity.
         mContext.mEditorState->mHasUnsavedChanges = mContext.mEditorState->mActiveScene->IsCompressionEnabled() != mContext.mEditorState->mSavedSceneCompression;
+        mContext.mEditorState->mHasUnsavedChanges |= undo.IsUnsaved( { .mKind = UndoDocumentKind::eScene } );
         if ( mContext.mProject ) {
             mContext.mProject->SetSceneRendererSettings( mContext.mEditorRenderer->GetSettings() );
             mContext.mEditorState->mHasUnsavedChanges |= mContext.mProject->HasUnsavedChanges();
@@ -326,8 +336,7 @@ namespace mikoto::editor {
 
     auto EditorLayer::UpdateEditorServices() -> void {
         MKT_BEGIN_PROFILER();
-        mContext.mEditorState->mAnimationAssignments.Update( mContext.mEditorState->mActiveScene,
-            mContext.mEditorState->mRuntimeActive, mContext.mEditorState->mHasUnsavedChanges );
+        mContext.mEditorState->mAnimationAssignments.Update( *mContext.mEditorState, mContext.mEditorState->mHasUnsavedChanges );
         mContext.mPanelRegistry.Get<PreferencesPanel>()->ApplyPending();
 
         for ( const auto &[name, visible]: mPendingPanelVisibility ) {
@@ -886,6 +895,11 @@ namespace mikoto::editor {
             .mGroup = "Scene",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<HistoryPanel>( HistoryPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "Other",
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<PassVisualizerPanel>( PassVisualizerDescription{
             .mState = mContext.mEditorState.get(),
             .mGroup = "Rendering",
@@ -952,10 +966,24 @@ namespace mikoto::editor {
             "editor_layer_save_scene_as" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_D, platform::ModKey::eControl, [this]() {
-            MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + D (Duplicate Entity)" );
-            ( void )mContext.mEditorState->mActiveScene->DuplicateActor( mContext.mEditorState->mSelectedEntity );
+            ( void )DuplicateActors( *mContext.mEditorState, mContext.mEditorState->mSelectedEntityIDs );
         },
             "shortcut_duplicate_selection" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_Z, platform::ModKey::eControl, [this]() {
+            mContext.mEditorState->mUndo.RequestUndo();
+        },
+            "shortcut_undo" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_Z, platform::ModKey::eControl | platform::ModKey::eShift, [this]() {
+            mContext.mEditorState->mUndo.RequestRedo();
+        },
+            "shortcut_redo" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_Y, platform::ModKey::eControl, [this]() {
+            mContext.mEditorState->mUndo.RequestRedo();
+        },
+            "shortcut_redo_alternate" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_P, platform::ModKey::eControl, [this]() {
             MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + P (Create project)" );
@@ -1042,16 +1070,9 @@ namespace mikoto::editor {
             "shortcut_gizmo_universal" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_Delete, platform::ModKey::eNone, [this]() {
-            MKT_CORE_LOGGER_DEBUG( "You pressed Delete (Delete current entity)" );
-
-            if ( mContext.mEditorState->mSelectedEntity ) {
-                // Store the ID because we will lose
-                // the entity after SelectEntity( nullptr ) call
-                core::u32 entityID{ mContext.mEditorState->mSelectedEntity->GetComponent<scene::TagComponent>().GetGuid() };
-
-                mContext.mEditorState->SelectEntity( nullptr );
-                mContext.mEditorState->mActiveScene->RemoveActor( entityID );
-            }
+            // A copy: deleting clears the selection.
+            const auto selection{ mContext.mEditorState->mSelectedEntityIDs };
+            DeleteActors( *mContext.mEditorState, selection );
         },
             "shortcut_delete_selection" );
 

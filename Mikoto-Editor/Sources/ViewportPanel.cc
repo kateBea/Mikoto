@@ -298,7 +298,7 @@ namespace mikoto::editor {
                     info.mName = path.GetPathTyped<std::filesystem::path>().filename().string().c_str();
                     info.mModelAsset = reference;
 
-                    mEditorState->mActiveScene->PushActor( info );
+                    ( void )PushActor( *mEditorState, eastl::move( info ) );
                 }
 
                 engine::RuntimeConsole::Get()->Debug( "You dropped a model from the content browser" );
@@ -311,7 +311,13 @@ namespace mikoto::editor {
                 try {
                     asset::Prefab prefab{};
                     prefab.Deserialize( filesystem::Path{ core::as<core::cstr>( prefabPayload->Data ) } );
-                    mEditorState->SelectEntity( prefab.Instantiate( *mEditorState->mActiveScene ) );
+                    auto *instance{ prefab.Instantiate( *mEditorState->mActiveScene ) };
+
+                    if ( instance ) {
+                        RecordCreatedActor( *mEditorState, *instance );
+                    }
+
+                    mEditorState->SelectEntity( instance );
                 } catch ( const std::exception &error ) {
                     engine::RuntimeConsole::Get()->Error( error.what() );
                 }
@@ -462,7 +468,7 @@ namespace mikoto::editor {
                 ImGui::CloseCurrentPopup();
             }
             else if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "viewport_create_empty_object", "Create empty object" ).c_str() ) ) {
-                mEditorState->mActiveScene->PushActor( scene::ActorCreateInfo{
+                ( void )PushActor( *mEditorState, scene::ActorCreateInfo{
                     .mName = MKT_LOC( "viewport_empty_object" ).c_str(),
                     .mEntityType = scene::ActorType::eEmpty } );
             }
@@ -490,10 +496,50 @@ namespace mikoto::editor {
         }
     }
 
+    /**
+     * Lights the scene with @p material: the actor with the skybox ( created when missing )
+     * takes it, and the lighting source becomes the environment map. One undo step.
+     */
+    static auto SetSceneEnvironment( EditorState &state, const material::MaterialHandle &material ) -> void {
+        if ( !state.mActiveScene ) {
+            return;
+        }
+
+        auto &scene{ *state.mActiveScene };
+        const auto label{ MKT_LOC( "undo_set_environment" ) };
+        const ScopedUndoTransaction transaction{ state.mUndo, state, label };
+
+        scene::Actor *environment{};
+
+        for ( const auto &entry: scene.GetActors() ) {
+            if ( entry.second->HasComponent<scene::SkyboxMaterialComponent>() ) {
+                environment = entry.second.get();
+                break;
+            }
+        }
+
+        if ( environment ) {
+            const core::u64 id{ environment->GetComponent<scene::TagComponent>().GetGuid() };
+            const ScopedActorEdit edit{ state, label, eastl::span<const core::u64>{ &id, 1 } };
+            environment->GetComponent<scene::SkyboxMaterialComponent>().SetMaterial( material );
+        }
+        else {
+            environment = scene.CreateActor( scene::ActorCreateInfo{ .mName = "Environment" } );
+            environment->AddComponent<scene::SkyboxMaterialComponent>().SetMaterial( material );
+
+            const core::u64 id{ environment->GetComponent<scene::TagComponent>().GetGuid() };
+            RecordCreatedActors( state, label, eastl::span<const core::u64>{ &id, 1 } );
+        }
+
+        EditSceneSettings( state, label, []( scene::World &world ) {
+            world.SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eEnvironmentMap );
+        } );
+    }
+
     auto ViewportPanel::AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Actor *root ) -> void {
         MKT_BEGIN_PROFILER();
 
-        mEditorState->mActiveScene->PushActor( {
+        ( void )PushActor( *mEditorState, {
             .mRoot = root,
             .mName = eastl::string{ model.GetPath().GetStem() },
             .mModelAsset = model,
@@ -522,13 +568,13 @@ namespace mikoto::editor {
             }
 
             if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "viewport_add_component", "Add component" ).c_str() ) ) {
-                DrawAddComponentMenu( entity );
+                DrawAddComponentMenu( *mEditorState, entity );
                 ImGui::EndMenu();
             }
 
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "viewport_remove_object", "Remove object" ).c_str() ) ) {
-                mEditorState->mActiveScene->RemoveActor( entity->GetComponent<scene::TagComponent>().GetGuid() );
-                mEditorState->SelectEntity( nullptr );
+                const core::u64 id{ entity->GetComponent<scene::TagComponent>().GetGuid() };
+                DeleteActors( *mEditorState, eastl::span<const core::u64>{ &id, 1 } );
             }
 
             else if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "viewport_create_empty_child", "Create empty child" ).c_str() ) ) {
@@ -538,7 +584,7 @@ namespace mikoto::editor {
                     .mEntityType = scene::ActorType::eEmpty,
                 };
 
-                mEditorState->mActiveScene->PushActor( createInfo );
+                ( void )PushActor( *mEditorState, eastl::move( createInfo ) );
             }
 
             // DrawPrefabMenu( entity );
@@ -991,7 +1037,7 @@ namespace mikoto::editor {
         auto &tool{ mEditorState->mTerrainTool };
         if ( const auto *entity{ tool.mScene ? tool.mScene->FindByID( tool.mEntity ) : nullptr };
             entity && entity->HasComponent<scene::LandscapeComponent>() ) {
-            tool.EndStroke( entity->GetComponent<scene::LandscapeComponent>() );
+            tool.EndStroke( *mEditorState, entity->GetComponent<scene::LandscapeComponent>() );
         }
         if ( mTerrainBrushInputID && ImGui::GetActiveID() == mTerrainBrushInputID ) {
             ImGui::ClearActiveID();
@@ -1019,17 +1065,9 @@ namespace mikoto::editor {
             SetCursorTool( CursorTool::eSelect );
             return;
         }
-        if ( ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput ) {
-            if ( ImGui::IsKeyPressed( ImGuiKey_Z ) ) {
-                ReleaseTerrainStroke();
-                tool.Undo( landscape );
-                return;
-            }
-            if ( ImGui::IsKeyPressed( ImGuiKey_Y ) ) {
-                ReleaseTerrainStroke();
-                tool.Redo( landscape );
-                return;
-            }
+        // Ctrl+Z and Ctrl+Shift+Z reach strokes through the editor's undo history.
+        if ( ImGui::GetIO().KeyCtrl && ( ImGui::IsKeyPressed( ImGuiKey_Z ) || ImGui::IsKeyPressed( ImGuiKey_Y ) ) ) {
+            ReleaseTerrainStroke();
         }
         mTerrainBrushInputID = ImGui::GetID( "##TerrainBrushInput" );
         const bool ownsInput{ ImGui::GetActiveID() == mTerrainBrushInputID };
@@ -1522,26 +1560,7 @@ namespace mikoto::editor {
                 else if ( mTextureUsage == 1 ) {
                     auto material{ core::Ref<material::SkyboxMaterial>::New( "Dropped environment" ) };
                     material->SetEquirectangular( mTextureRequest );
-                    scene::Actor *environment{};
-                    for ( const auto &entry: scene->GetActors() ) {
-                        const auto &entity{ entry.second };
-
-                        if ( entity->HasComponent<scene::SkyboxMaterialComponent>() ) {
-                            environment = entity.get();
-                            break;
-                        }
-                    }
-
-                    if ( !environment ) {
-                        environment = scene->CreateActor( scene::ActorCreateInfo{ .mName = "Environment" } );
-                    }
-
-                    if ( !environment->HasComponent<scene::SkyboxMaterialComponent>() ) {
-                        environment->AddComponent<scene::SkyboxMaterialComponent>();
-                    }
-
-                    environment->GetComponent<scene::SkyboxMaterialComponent>().SetMaterial( material );
-                    scene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eEnvironmentMap );
+                    SetSceneEnvironment( *mEditorState, material );
                     ImGui::CloseCurrentPopup();
                 }
                 else if ( target && target->HasComponent<scene::MaterialComponent>() ) {
@@ -1549,7 +1568,15 @@ namespace mikoto::editor {
                     auto *surface{ dynamic_cast<material::SurfaceMaterial *>( component.GetMaterial().GetPtr() ) };
 
                     if ( surface ) {
+                        const core::u64 targetID{ target->GetComponent<scene::TagComponent>().GetGuid() };
+                        const auto label{ MKT_LOC( "undo_apply_texture" ) };
+                        const ScopedUndoTransaction transaction{ mEditorState->mUndo, *mEditorState, label };
+                        const ScopedActorEdit edit{ *mEditorState, label, eastl::span<const core::u64>{ &targetID, 1 } };
                         auto material{ mTextureUnique ? material::SurfaceMaterialHandle::New( *surface ) : core::Ref<material::SurfaceMaterial>{ surface } };
+
+                        // A shared material changes in place, outside the actor: record the material itself.
+                        const auto materialBefore{ mTextureUnique ? eastl::string{} : material->CaptureSnapshot() };
+
                         constexpr material::MapType types[]{ material::MapType::eBaseColor, material::MapType::eNormal,
                             material::MapType::eMetallicRoughness, material::MapType::eAmbientOcclusion, material::MapType::eEmissive, material::MapType::eHeight };
                         material->SetTexture( types[mTextureMap], mTextureRequest );
@@ -1557,6 +1584,20 @@ namespace mikoto::editor {
                         component.SetMaterial( material );
                         if ( mTextureUnique ) {
                             component.SetIsInternal( false );
+                        }
+                        else if ( auto materialAfter{ material->CaptureSnapshot() }; materialAfter != materialBefore ) {
+                            const auto memory{ materialBefore.size() + materialAfter.size() };
+
+                            mEditorState->mUndo.Push( *mEditorState, label,
+                                eastl::make_unique<UndoSnapshotCommand<eastl::string>>(
+                                    UndoDocument{ .mKind = UndoDocumentKind::eAsset, .mName = material->GetName() },
+                                    materialBefore, eastl::move( materialAfter ),
+                                    [material]( EditorState &, const eastl::string &snapshot ) {
+                                        // A captured handle is const; a copy reaches the shared material itself.
+                                        auto target{ material };
+                                        target->RestoreSnapshot( snapshot );
+                                    },
+                                    memory ) );
                         }
                         ImGui::CloseCurrentPopup();
                     }
@@ -1703,6 +1744,9 @@ namespace mikoto::editor {
             ImGui::BeginDisabled( !scene || scene != mMaterialDropScene || ( !skybox && !( surface && mesh ) ) );
             if ( ImGui::Button( "Apply", size ) ) {
                 if ( surface ) {
+                    const core::u64 targetID{ target->GetComponent<scene::TagComponent>().GetGuid() };
+                    const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_apply_material" ), eastl::span<const core::u64>{ &targetID, 1 } };
+
                     if ( !target->HasComponent<scene::MaterialComponent>() ) {
                         target->AddComponent<scene::MaterialComponent>();
                     }
@@ -1711,23 +1755,7 @@ namespace mikoto::editor {
                     component.SetIsInternal( false );
                 }
                 else {
-                    scene::Actor *environment{};
-                    for ( const auto &entry: scene->GetActors() ) {
-                        const auto &entity{ entry.second };
-
-                        if ( entity->HasComponent<scene::SkyboxMaterialComponent>() ) {
-                            environment = entity.get();
-                            break;
-                        }
-                    }
-
-                    if ( !environment ) {
-                        environment = scene->CreateActor( "Environment" );
-                        environment->AddComponent<scene::SkyboxMaterialComponent>();
-                    }
-
-                    environment->GetComponent<scene::SkyboxMaterialComponent>().SetMaterial( resource );
-                    scene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eEnvironmentMap );
+                    SetSceneEnvironment( *mEditorState, resource );
                 }
 
                 ImGui::CloseCurrentPopup();
@@ -2186,6 +2214,7 @@ namespace mikoto::editor {
         scene::Actor *currentSelection{ mEditorState->mSelectedEntity };
 
         if ( currentSelection == nullptr || !currentSelection->IsValid() || currentSelection->HasComponent<scene::GroupComponent>() || !currentSelection->GetComponent<scene::TagComponent>().IsActive() ) {
+            CommitGizmoUndo();
             mDraggingGizmo = false;
             mGizmoMeshBounds.clear();
             return;
@@ -2424,6 +2453,7 @@ namespace mikoto::editor {
         if ( ImGuizmo::IsUsing() && !mDraggingGizmo ) {
             mGizmoDragCenter = localCenter;
             mGizmoDragRevision = mEditorState->GetRevision();
+            BeginGizmoUndo( currentSelection->GetComponent<scene::TagComponent>().GetGuid(), screenText != nullptr );
         }
 
         // Include the final changed frame on mouse release, but never rewrite a
@@ -2448,8 +2478,81 @@ namespace mikoto::editor {
         }
 
         mDraggingGizmo = ImGuizmo::IsUsing();
+
+        if ( !mDraggingGizmo ) {
+            CommitGizmoUndo();
+        }
     }
 
+    auto ViewportPanel::BeginGizmoUndo( core::u64 id, bool screenText ) -> void {
+        // A drag that moves on to another actor without a release still records the first.
+        CommitGizmoUndo();
+
+        auto *world{ mEditorState->mActiveScene };
+
+        if ( !world || !mEditorState->mUndo.IsRecording() ) {
+            return;
+        }
+
+        mGizmoUndoActor = id;
+
+        if ( screenText ) {
+            mGizmoUndoText = CaptureActors( *world, eastl::span<const core::u64>{ &id, 1 } );
+        }
+        else {
+            mGizmoUndoPoses = CaptureLocalTransforms( *world, id );
+        }
+    }
+
+    auto ViewportPanel::CommitGizmoUndo() -> void {
+        const auto id{ mGizmoUndoActor };
+        auto poses{ eastl::move( mGizmoUndoPoses ) };
+        auto text{ eastl::move( mGizmoUndoText ) };
+
+        mGizmoUndoActor = 0;
+        mGizmoUndoPoses.clear();
+        mGizmoUndoText.reset();
+
+        auto *world{ mEditorState->mActiveScene };
+        const auto *actor{ world && id != 0 ? world->FindByID( id ) : nullptr };
+
+        if ( !actor ) {
+            return;
+        }
+
+        const core::cstr key{
+            mGizmoType == imgui::GizmoType::eTranslation ? "undo_move" :
+            mGizmoType == imgui::GizmoType::eRotation    ? "undo_rotate" :
+            mGizmoType == imgui::GizmoType::eScale       ? "undo_scale" : "undo_transform"
+        };
+
+        eastl::string label{ MKT_LOC( key ) };
+        label += " ";
+        label += actor->GetComponent<scene::TagComponent>().GetTag();
+
+        if ( text ) {
+            if ( auto after{ CaptureActors( *world, eastl::span<const core::u64>{ &id, 1 } ) }; !( after == *text ) ) {
+                mEditorState->mUndo.Push( *mEditorState, label, eastl::make_unique<ActorSnapshotCommand>( eastl::move( *text ), eastl::move( after ) ) );
+            }
+
+            return;
+        }
+
+        eastl::vector<TransformCommand::Record> records{};
+
+        // Only poses that changed; an actor added during the drag has no start pose.
+        for ( const auto &[poseID, after]: CaptureLocalTransforms( *world, id ) ) {
+            const auto before{ eastl::find_if( poses.begin(), poses.end(), [poseID]( const auto &pose ) { return pose.first == poseID; } ) };
+
+            if ( before != poses.end() && before->second != after ) {
+                records.push_back( { .mID = poseID, .mBefore = before->second, .mAfter = after } );
+            }
+        }
+
+        if ( !records.empty() ) {
+            mEditorState->mUndo.Push( *mEditorState, label, eastl::make_unique<TransformCommand>( eastl::move( records ) ) );
+        }
+    }
 
     auto ViewportPanel::DrawOrientationAxis() -> void {
         MKT_BEGIN_PROFILER();
@@ -3151,7 +3254,7 @@ namespace mikoto::editor {
                     positions.push_back( float3( world * float4( p, 1 ) ) );
                 }
 
-                for ( core::usize i = 0; i + 2 < indices.size(); i += 3 ) {
+                for ( core::usize i{}; i + 2 < indices.size(); i += 3 ) {
                     if ( indices[i] >= positions.size() || indices[i + 1] >= positions.size() || indices[i + 2] >= positions.size() ) {
                         continue;
                     }

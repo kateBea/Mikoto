@@ -31,6 +31,7 @@
 #include <Scene/WorldPartition.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/SceneUndo.hh>
 
 #include <Panels/WorldPartitionPanel.hh>
 
@@ -102,7 +103,9 @@ namespace mikoto::editor {
         ImGui::EndDisabled();
 
         if ( changed ) {
-            world.SetPartitionSettings( settings );
+            EditSceneSettings( *mEditorState, MKT_LOC( "undo_world_partition" ), [&settings]( scene::World &partitioned ) {
+                partitioned.SetPartitionSettings( settings );
+            } );
         }
 
         ImGui::TextDisabled( "%s", MKT_LOC( "world_partition_editor_note" ).c_str() );

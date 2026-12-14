@@ -130,6 +130,8 @@ namespace mikoto::text {
         auto SetLanguage( ISOLanguage language ) -> void;
         auto SetLanguage( const eastl::string &language ) -> void;
 
+        auto ParseLocalizationEntries(const filesystem::Path &file) -> void;
+
         MKT_NODISCARD auto GetDefaultLanguage() const -> ISOLanguage;
         MKT_NODISCARD auto GetCurrentLanguage() const -> ISOLanguage;
 
@@ -139,9 +141,8 @@ namespace mikoto::text {
         MKT_NODISCARD auto HasKey( const eastl::string &key, ISOLanguage language ) const -> bool;
         MKT_NODISCARD auto Translate( const eastl::string &key ) const -> const eastl::string &;
 
-        auto ParseLocalizationEntries(const filesystem::Path &file) -> void;
-
     private:
+        // [Internal usage]
         auto LoadAllLanguages() -> void;
         auto LoadDefaultLanguageFile( const filesystem::Path &path ) -> void;
 

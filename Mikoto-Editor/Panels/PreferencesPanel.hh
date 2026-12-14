@@ -27,6 +27,8 @@
 #include <Platform/Utility.hh>
 #include <Platform/ActionManager.hh>
 
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::platform {
@@ -58,6 +60,10 @@ namespace mikoto::editor {
     private:
         auto Load() -> void;
         auto Save() -> void;
+
+        // The preferences as TOML text: what Save writes, Load reads and undo restores.
+        MKT_NODISCARD auto CaptureText() const -> eastl::string;
+        auto ApplyText( eastl::string_view text ) -> bool;
         auto DrawShortcuts() const -> void;
         auto DrawPlatformSettings() -> void;
         auto DrawFontSelector( core::usize &index, const char *labelKey ) -> bool;
@@ -101,6 +107,7 @@ namespace mikoto::editor {
 
         bool mPending{ true };
         bool mDirty{};
+        UndoGestureTracker<eastl::string> mUndoGesture{};
 
         core::i32 mCategory{};
         core::i32 mPlatformPreview{};

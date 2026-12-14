@@ -35,6 +35,10 @@
 #include <Scene/Camera.hh>
 #include <Scene/SceneManager.hh>
 
+namespace mikoto::scene {
+    class SceneCamera;
+}
+
 namespace mikoto::project {
 
     struct ProjectCreateDescription {
@@ -66,6 +70,14 @@ namespace mikoto::project {
         auto SetScenePath( const filesystem::Path &file ) -> void;
 
         auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
+
+        /**
+         * The editor camera's settings and the renderer settings, written as the project file
+         * writes them, as text. For editor undo: snapshots compare as text and ApplyEditorSettings
+         * restores one. The camera's pose and orbit distance follow navigation and are left out.
+         */
+        MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings, const scene::World *scene ) -> eastl::string;
+        static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings, const scene::World *scene ) -> void;
 
         auto SetMainCamera( const scene::Camera *camera, scene::World *scene = nullptr ) -> void;
         auto RestoreMainCamera( scene::Camera &camera, const scene::World *scene = nullptr ) const -> void;

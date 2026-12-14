@@ -17,11 +17,14 @@
 
 #include <EASTL/vector.h>
 
+#include <Application/UndoHistory.hh>
+
 #include <Renderer/Core/TerrainErosion.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::editor {
+    struct EditorState;
 
     enum class TerrainEditMode {
         eGenerate,
@@ -57,13 +60,29 @@ namespace mikoto::editor {
         TerrainEditSnapshot mAfter{};
     };
 
-    /** Shared authoring state; each completed mouse stroke is one undo operation. */
+    /** One sculpt or paint stroke: the landscape's maps before and after, shared, not copied. */
+    class TerrainStrokeCommand final : public IUndoCommand {
+    public:
+        TerrainStrokeCommand( core::u64 entity, TerrainStroke stroke );
+
+        auto Undo( EditorState &state ) -> void override;
+        auto Redo( EditorState &state ) -> void override;
+
+        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
+        MKT_NODISCARD auto GetMemorySize() const -> core::usize override;
+
+    private:
+        core::u64 mEntity{};
+        TerrainStroke mStroke{};
+    };
+
+    /** Shared authoring state; each completed mouse stroke is one step of the editor's undo history. */
     struct TerrainToolState {
         auto SetTarget( scene::World *scene, core::u64 entity ) -> void;
         auto BeginStroke( const scene::LandscapeComponent &landscape, core::f32 height ) -> void;
-        auto EndStroke( const scene::LandscapeComponent &landscape ) -> void;
-        auto Undo( scene::LandscapeComponent &landscape ) -> void;
-        auto Redo( scene::LandscapeComponent &landscape ) -> void;
+
+        /** @brief Ends the stroke in progress and records it in @p state's undo history. */
+        auto EndStroke( EditorState &state, const scene::LandscapeComponent &landscape ) -> void;
 
         TerrainBrushSettings mBrush{};
         bool mEnabled{};
@@ -73,8 +92,6 @@ namespace mikoto::editor {
         scene::WorldHandle mScene{};
         core::u64 mEntity{};
         TerrainEditSnapshot mBefore{};
-        eastl::vector<TerrainStroke> mHistory{};
-        core::usize mHistoryIndex{};
     };
 
     /** Edits owned maps in metres. Shift lowers height or erases the selected layer. */

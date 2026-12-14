@@ -933,6 +933,9 @@ namespace mikoto::editor {
             mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
             mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_RootAndChildWindows );
 
+            const auto capture = [this]() -> eastl::optional<UndoState> { return CaptureUndoState(); };
+            mUndoGesture.Begin( mEditorState->mUndo, capture );
+
             imgui::NodeEditorScope scope{ mContext };
             core::u64 animatorID{};
             auto* animator{ GetSelectedAnimator( animatorID ) };
@@ -969,8 +972,58 @@ namespace mikoto::editor {
             DrawInspector( controller, document, animator );
 
             ImGui::EndChild();
+
+            mUndoGesture.End( mEditorState->mUndo, capture, [this]( UndoState before, UndoState after ) {
+                const auto memory{ before.mJson.size() + after.mJson.size() };
+
+                mEditorState->mUndo.Push( *mEditorState, MKT_LOC( "undo_edit_animator_graph" ),
+                    eastl::make_unique<UndoSnapshotCommand<UndoState>>( UndoDocument{ .mKind = UndoDocumentKind::eScene },
+                        eastl::move( before ), eastl::move( after ),
+                        [this]( EditorState&, const UndoState& state ) { ApplyUndoState( state ); }, memory ) );
+            } );
         }
 
         ImGui::End();
+    }
+
+    auto AnimationGraphPanel::CaptureUndoState() const -> eastl::optional<UndoState> {
+        core::u64 animatorID{};
+        const auto* animator{ GetSelectedAnimator( animatorID ) };
+
+        if ( !animator || !mEditorState->mSelectedEntity ) {
+            return eastl::nullopt;
+        }
+
+        const auto json{ animator->GetController().EncodeController().dump() };
+        return UndoState{
+            .mActor = mEditorState->mSelectedEntity->GetComponent<scene::TagComponent>().GetGuid(),
+            .mJson = eastl::string{ json.data(), json.size() },
+        };
+    }
+
+    auto AnimationGraphPanel::ApplyUndoState( const UndoState& state ) -> void {
+        auto* scene{ mEditorState->mActiveScene };
+        auto* actor{ scene ? scene->FindByID( state.mActor ) : nullptr };
+
+        if ( !actor || !actor->HasComponent<scene::AnimatorComponent>() ) {
+            MKT_THROW_RUNTIME_ERROR( "The animated actor no longer exists." );
+        }
+
+        const auto animatorID{ actor->GetComponent<scene::AnimatorComponent>().GetAnimatorID() };
+        auto* animator{ scene->GetAnimation().Find( animatorID ) };
+
+        if ( !animator ) {
+            MKT_THROW_RUNTIME_ERROR( "The actor has no animator." );
+        }
+
+        eastl::string error{};
+
+        if ( !animator->GetController().DecodeController( nlohmann::json::parse( state.mJson.c_str() ), error ) ) {
+            MKT_THROW_RUNTIME_ERROR( error.c_str() );
+        }
+
+        Changed( mDocuments[animatorID], animator );
+        mRestorePositions = true;
+        mPanelIsVisible = true;
     }
 }// namespace mikoto::editor

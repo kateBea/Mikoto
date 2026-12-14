@@ -26,6 +26,8 @@
 
 #include <ImGui/GraphEditor.hh>
 
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 
@@ -59,6 +61,20 @@ namespace mikoto::editor {
         auto Save( animation::AnimationController& controller, DocumentView& document, bool saveAs ) -> void;
         auto Open( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
         auto Changed( DocumentView& document, animation::Animator* animator ) -> void;
+
+        // The selected actor's controller as JSON. It lives in the scene, so a step is a scene
+        // step and finds its animator again through the actor ( phase 43g ).
+        struct UndoState {
+            core::u64 mActor{};
+            eastl::string mJson{};
+
+            MKT_NODISCARD friend auto operator==( const UndoState&, const UndoState& ) -> bool = default;
+        };
+
+        MKT_NODISCARD auto CaptureUndoState() const -> eastl::optional<UndoState>;
+        auto ApplyUndoState( const UndoState& state ) -> void;
+
+        UndoGestureTracker<UndoState> mUndoGesture{};
 
     private:
         EditorState* mEditorState{};

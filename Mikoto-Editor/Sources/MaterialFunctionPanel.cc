@@ -19,6 +19,11 @@
 
 #include <Application/MaterialFunctionFile.hh>
 #include <Application/EditorState.hh>
+
+#include <Core/Exception.hh>
+#include <Text/LocalizationService.hh>
+
+#include <yaml-cpp/yaml.h>
 #include <Panels/MaterialFunctionPanel.hh>
 
 namespace mikoto::editor {
@@ -63,6 +68,9 @@ namespace mikoto::editor {
 
         mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
+
+        const auto capture = [this]() -> eastl::optional<UndoState> { return CaptureUndoState(); };
+        mUndoGesture.Begin( mState->mUndo, capture );
 
         DrawToolbar();
         DrawDiscardPrompt();
@@ -118,7 +126,35 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
+        mUndoGesture.End( mState->mUndo, capture, [this]( UndoState before, UndoState after ) {
+            const UndoDocument document{ .mKind = UndoDocumentKind::eAsset, .mName = after.mPath.IsEmpty() ? eastl::string{ "Material function" } : eastl::string{ after.mPath.GetPath() } };
+            const auto memory{ before.mText.size() + after.mText.size() };
+
+            mState->mUndo.Push( *mState, MKT_LOC( "undo_edit_material_function" ),
+                eastl::make_unique<UndoSnapshotCommand<UndoState>>( document, eastl::move( before ), eastl::move( after ),
+                    [this]( EditorState &, const UndoState &state ) { ApplyUndoState( state ); }, memory ) );
+        } );
+
         ImGui::End();
+    }
+
+    auto MaterialFunctionPanel::CaptureUndoState() const -> UndoState {
+        const auto text{ YAML::Dump( mFunction.Serialize() ) };
+        return { .mPath = mPath, .mText = eastl::string{ text.data(), text.size() } };
+    }
+
+    auto MaterialFunctionPanel::ApplyUndoState( const UndoState &state ) -> void {
+        // The panel holds one function: another file's unsaved changes are never discarded.
+        if ( state.mPath.GetPath() != mPath.GetPath() && mUnsaved ) {
+            MKT_THROW_RUNTIME_ERROR( "The Material Function editor has unsaved changes to another file." );
+        }
+
+        mFunction.Deserialize( YAML::Load( state.mText.c_str() ) );
+        mGraph.Reset();
+        mPath = state.mPath;
+        mUnsaved = true;
+        mPanelIsVisible = true;
+        Check();
     }
 
     auto MaterialFunctionPanel::DrawToolbar() -> void {

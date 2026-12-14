@@ -223,6 +223,10 @@ namespace mikoto::editor {
 
         mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
+
+        const auto capture = [this]() -> eastl::optional<UndoState> { return CaptureUndoState(); };
+        mUndoGesture.Begin( mEditorState->mUndo, capture );
+
         const bool particlePreview{ dynamic_cast<const material::ParticleMaterial *>( mMaterialResource.GetPtr() ) != nullptr };
         const bool flatPreview{ dynamic_cast<const material::TextMaterial *>( mMaterialResource.GetPtr() ) ||
                                 dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) ||
@@ -356,7 +360,77 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
+        mUndoGesture.End( mEditorState->mUndo, capture, [this]( UndoState before, UndoState after ) {
+            const auto source{ material::GetMaterialSourcePath( *after.mMaterial ) };
+            const UndoDocument document{ .mKind = UndoDocumentKind::eAsset,
+                .mName = source.IsEmpty() ? after.mMaterial->GetName() : eastl::string{ source.GetPath() } };
+            const auto memory{ before.mText.size() + after.mText.size() };
+
+            eastl::string label{ MKT_LOC( "undo_edit_material" ) };
+            label += " ";
+            label += after.mMaterial->GetName();
+
+            mEditorState->mUndo.Push( *mEditorState, label,
+                eastl::make_unique<UndoSnapshotCommand<UndoState>>( document, eastl::move( before ), eastl::move( after ),
+                    [this]( EditorState &, const UndoState &state ) { ApplyUndoState( state ); }, memory ) );
+        } );
+
         ImGui::End();
+    }
+
+    auto MaterialEditorPanel::CaptureUndoState() const -> eastl::optional<UndoState> {
+        if ( !mMaterialResource ) {
+            return eastl::nullopt;
+        }
+
+        // Surface materials hold properties beside the graph; other domains are their graph.
+        if ( const auto *surface{ dynamic_cast<const material::SurfaceMaterial *>( mMaterialResource.GetPtr() ) } ) {
+            return UndoState{ .mMaterial = mMaterialResource, .mText = surface->CaptureSnapshot() };
+        }
+
+        const auto *graph{ static_cast<const material::IMaterial &>( *mMaterialResource ).GetGraph() };
+
+        if ( !graph ) {
+            return eastl::nullopt;
+        }
+
+        const auto text{ YAML::Dump( graph->Serialize() ) };
+        return UndoState{ .mMaterial = mMaterialResource, .mText = eastl::string{ text.data(), text.size() } };
+    }
+
+    auto MaterialEditorPanel::ApplyUndoState( const UndoState &state ) -> void {
+        // The step keeps the material alive; restoring changes the shared object itself.
+        auto material{ state.mMaterial };
+
+        if ( !material ) {
+            return;
+        }
+
+        if ( auto *surface{ dynamic_cast<material::SurfaceMaterial *>( material.GetPtr() ) } ) {
+            surface->RestoreSnapshot( state.mText );
+        }
+        else if ( auto *graph{ material->GetGraph() } ) {
+            graph->Deserialize( YAML::Load( state.mText.c_str() ) );
+        }
+
+        // The restored graph was valid or not when it was captured; either way it is the state.
+        try {
+            material->ApplyGraph();
+        } catch ( const std::exception & ) {
+        }
+
+        // Undo can reach a material the editor has moved on from: open it again to show the change.
+        if ( material.GetPtr() != mMaterialResource.GetPtr() ) {
+            mEditorState->mEditMaterial = core::Ref<asset::Material>::New( material );
+            SetAsset( material );
+        }
+        else {
+            mGraph.Reset();
+        }
+
+        mPreviewDirty = true;
+        mUnsaved = true;
+        mPanelIsVisible = true;
     }
 
     auto MaterialEditorPanel::DrawGraph() -> void {

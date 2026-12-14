@@ -23,6 +23,8 @@
 #include <Application/MaterialWorldPreview.hh>
 #include <Application/PreviewEnvironment.hh>
 
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 #include <Renderer/Core/ThumbnailRenderer.hh>
@@ -86,6 +88,22 @@ namespace mikoto::editor {
         renderer::rhi::TextureHandle mPreviewTexture{};
         // Resource view of EditorState::mEditMaterial, also used to detect asset switches.
         material::MaterialHandle mMaterialResource{};
+
+        // A material as text, kept with the material itself: materials are shared objects in
+        // memory, so undo restores the object in place even after the editor moved on ( 43g ).
+        struct UndoState {
+            material::MaterialHandle mMaterial{};
+            eastl::string mText{};
+
+            MKT_NODISCARD friend auto operator==( const UndoState &left, const UndoState &right ) -> bool {
+                return left.mMaterial.GetPtr() == right.mMaterial.GetPtr() && left.mText == right.mText;
+            }
+        };
+
+        MKT_NODISCARD auto CaptureUndoState() const -> eastl::optional<UndoState>;
+        auto ApplyUndoState( const UndoState &state ) -> void;
+
+        UndoGestureTracker<UndoState> mUndoGesture{};
 
         // Retain domain-specific edits while switching within the open document.
         eastl::array<material::MaterialHandle, 7> mDomainMaterials{};

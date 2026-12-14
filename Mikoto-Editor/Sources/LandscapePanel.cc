@@ -208,7 +208,7 @@ namespace mikoto::editor {
                 ImGui::PopID();
                 if ( pressed ) {
                     if ( !selected ) {
-                        tool.EndStroke( landscape );
+                        tool.EndStroke( *mEditorState, landscape );
                         tool.mBrush.mSculptTool = entry.mTool;
                     }
                     // Re-selecting a tool also resumes brushing after Escape.
@@ -290,15 +290,18 @@ namespace mikoto::editor {
             ImGui::TextWrapped( "%s", MKT_LOC( "terrain_erosion_budget_help" ).c_str() );
         }
         ImGui::TextWrapped( "%s", MKT_LOC( "terrain_brush_help" ).c_str() );
-        ImGui::BeginDisabled( tool.mHistoryIndex == 0 );
-        if ( ImGui::Button( MKT_LOC( "terrain_undo_stroke" ).c_str() ) ) {
-            tool.Undo( landscape );
+        // Strokes are steps of the editor's one undo history ( Ctrl+Z, Ctrl+Shift+Z ).
+        auto &undo{ mEditorState->mUndo };
+        ImGui::BeginDisabled( !undo.CanUndo() );
+        if ( ImGui::Button( MKT_LOC( "editor_layer_undo" ).c_str() ) ) {
+            tool.EndStroke( *mEditorState, landscape );
+            undo.RequestUndo();
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::BeginDisabled( tool.mHistoryIndex >= tool.mHistory.size() );
-        if ( ImGui::Button( MKT_LOC( "terrain_redo_stroke" ).c_str() ) ) {
-            tool.Redo( landscape );
+        ImGui::BeginDisabled( !undo.CanRedo() );
+        if ( ImGui::Button( MKT_LOC( "editor_layer_redo" ).c_str() ) ) {
+            undo.RequestRedo();
         }
         ImGui::EndDisabled();
         const auto heights{ landscape.GetHeightmap() };
@@ -573,6 +576,7 @@ namespace mikoto::editor {
                 if ( auto *terrain{ scene->CreateActor( scene::ActorCreateInfo{
                          .mName = "Terrain",
                          .mEntityType = scene::ActorType::eTerrain } ) } ) {
+                    RecordCreatedActor( *mEditorState, *terrain );
                     mEditorState->SelectEntity( terrain );
                 }
             }
@@ -609,7 +613,7 @@ namespace mikoto::editor {
                 }
                 if ( ImGui::Button( modes[index], { -1.0f, ImGui::GetFrameHeight() * 1.3f } ) ) {
                     if ( !selected ) {
-                        tool.EndStroke( landscape );
+                        tool.EndStroke( *mEditorState, landscape );
                         tool.mBrush.mMode = core::as<TerrainEditMode>( index );
                         mSelectGeneratedNoise = tool.mBrush.mMode == TerrainEditMode::eGenerate;
                     }
@@ -627,6 +631,18 @@ namespace mikoto::editor {
             return;
         }
 
+
+        // Manage mode edits the landscape actor: one undo step per finished edit ( phase 43 ).
+        // Sculpt and paint strokes are recorded by the terrain tool instead.
+        const auto captureLandscape = [this]() -> eastl::optional<ActorSnapshot> {
+            if ( !mEditorState->mActiveScene || mEditedEntity == 0 ) {
+                return eastl::nullopt;
+            }
+
+            return CaptureActors( *mEditorState->mActiveScene, eastl::span<const core::u64>{ &mEditedEntity, 1 } );
+        };
+
+        mUndoGesture.Begin( mEditorState->mUndo, captureLandscape );
 
         if ( !ImGui::BeginTable( "##LandscapeLayout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV ) ) {
             ImGui::End();
@@ -1014,6 +1030,11 @@ namespace mikoto::editor {
 
         ImGui::TextWrapped( "%s", MKT_LOC( "terrain_manage_help" ).c_str() );
         ImGui::EndTable();
+
+        mUndoGesture.End( mEditorState->mUndo, captureLandscape, [this]( ActorSnapshot before, ActorSnapshot after ) {
+            mEditorState->mUndo.Push( *mEditorState, MKT_LOC( "undo_edit_landscape" ), eastl::make_unique<ActorSnapshotCommand>( eastl::move( before ), eastl::move( after ) ) );
+        } );
+
         ImGui::End();
     }
 }// namespace mikoto::editor

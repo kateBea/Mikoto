@@ -139,6 +139,22 @@ namespace mikoto::editor {
             return;
         }
 
+        std::ostringstream text;
+        text << result.table();
+        const auto contents{ text.str() };
+
+        if ( !ApplyText( eastl::string_view{ contents.data(), contents.size() } ) ) {
+            mStatus = MKT_LOC( "preferences_invalid_file" ).c_str();
+        }
+    }
+
+    auto PreferencesPanel::ApplyText( eastl::string_view text ) -> bool {
+        const auto result{ toml::parse( std::string_view{ text.data(), text.size() } ) };
+
+        if ( result.failed() ) {
+            return false;
+        }
+
         const auto &table{ result.table() };
         mTheme = glm::clamp( table["appearance"]["theme"].value_or( 0 ), 0, 7 );
 
@@ -242,43 +258,51 @@ namespace mikoto::editor {
                 as<i32>( OrientationAnchor::eBottomLeft ), as<i32>( OrientationAnchor::eTopRight ) ) );
 
         mState->mExternalEditor = filesystem::Path{ table["scripting"]["editor"].value_or( std::string{} ) };
+        return true;
+    }
+
+    auto PreferencesPanel::CaptureText() const -> eastl::string {
+        toml::table toolbarButtons{};
+
+        for ( const auto &button: kToolbarButtonPreferences ) {
+            toolbarButtons.insert( button.mKey, mState->mToolbarSettings.*( button.mVisible ) );
+        }
+
+        const auto color{ mState->mHeaderGradientColor };
+        const toml::table table{
+            { "version", 3 },
+            { "appearance", toml::table{
+                                { "theme", mTheme },
+                                { "font_family", mFontChoices[mFontIndex].mFamily.c_str() },
+                                { "text_scale", mTextScale },
+                                { "console_use_editor_font", mConsoleUseEditorFont },
+                                { "console_font_family", mFontChoices[mConsoleFontIndex].mFamily.c_str() },
+                                { "console_text_scale", mConsoleTextScale },
+                                { "tooltip_delay", mTooltipDelay },
+                                { "compact", mCompact },
+                                { "show_status_date_time", mState->mShowStatusDateTime },
+                                { "header_gradient_color", toml::array{ color.r, color.g, color.b, color.a } },
+                                { "toolbar_buttons", std::move( toolbarButtons ) } } },
+            { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } }
+        };
+
+        std::ostringstream text;
+        text << table;
+        return eastl::string{ text.str().c_str() };
     }
 
     auto PreferencesPanel::Save() -> void {
         try {
-            toml::table toolbarButtons{};
-
-            for ( const auto &button: kToolbarButtonPreferences ) {
-                toolbarButtons.insert( button.mKey, mState->mToolbarSettings.*( button.mVisible ) );
-            }
-
-            const auto color{ mState->mHeaderGradientColor };
-            toml::table table{
-                { "version", 3 },
-                { "appearance", toml::table{
-                                    { "theme", mTheme },
-                                    { "font_family", mFontChoices[mFontIndex].mFamily.c_str() },
-                                    { "text_scale", mTextScale },
-                                    { "console_use_editor_font", mConsoleUseEditorFont },
-                                    { "console_font_family", mFontChoices[mConsoleFontIndex].mFamily.c_str() },
-                                    { "console_text_scale", mConsoleTextScale },
-                                    { "tooltip_delay", mTooltipDelay },
-                                    { "compact", mCompact },
-                                    { "show_status_date_time", mState->mShowStatusDateTime },
-                                    { "header_gradient_color", toml::array{ color.r, color.g, color.b, color.a } },
-                                    { "toolbar_buttons", std::move( toolbarButtons ) } } },
-                { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } }
-            };
-            std::ostringstream text;
-            text << table;
+            const auto text{ CaptureText() };
             filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( mPath ) };
 
             if ( file.IsEmpty() ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot open preferences file for writing." );
             }
 
-            file->Write( text.str().c_str() );
+            file->Write( text.c_str() );
             mDirty = false;
+            mState->mUndo.MarkSaved( { .mKind = UndoDocumentKind::ePreferences } );
             mStatus = MKT_LOC( "preferences_saved" ).c_str();
         } catch ( const std::exception &error ) {
             mStatus = error.what();
@@ -552,7 +576,14 @@ namespace mikoto::editor {
 
         ImGui::SetNextWindowSize( { 760.0f, 520.0f }, ImGuiCond_FirstUseEver );
 
+        // One undo step per finished edit ( phase 43j ); the fonts load before the first capture.
+        const auto capture = [this]() -> eastl::optional<eastl::string> {
+            return mFontChoices.empty() ? eastl::nullopt : eastl::optional<eastl::string>{ CaptureText() };
+        };
+
         if ( imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible ) ) {
+            mUndoGesture.Begin( mState->mUndo, capture );
+
             ImGui::SetNextItemWidth( -1.0f );
             const eastl::string searchText{ MKT_LOC( "preferences_search_filter" ) };
             const eastl::string formattedText{ string::Format( "{} {}...", ICON_MD_SEARCH, searchText.c_str() ) };
@@ -761,6 +792,20 @@ namespace mikoto::editor {
             ImGui::SameLine();
             ImGui::TextDisabled( "%s", mDirty ? MKT_LOC( "preferences_unsaved_changes" ).c_str() : "" );
             ImGui::TextWrapped( "%s", mStatus.empty() ? mPath.GetC_Str() : mStatus.c_str() );
+
+            mUndoGesture.End( mState->mUndo, capture, [this]( eastl::string before, eastl::string after ) {
+                const auto memory{ before.size() + after.size() };
+
+                mState->mUndo.Push( *mState, MKT_LOC( "undo_edit_preferences" ),
+                    eastl::make_unique<UndoSnapshotCommand<eastl::string>>( UndoDocument{ .mKind = UndoDocumentKind::ePreferences },
+                        eastl::move( before ), eastl::move( after ),
+                        [this]( EditorState &, const eastl::string &text ) {
+                            ( void )ApplyText( text );
+                            mPending = mDirty = true;
+                            mPanelIsVisible = true;
+                        },
+                        memory ) );
+            } );
         }
 
         ImGui::End();

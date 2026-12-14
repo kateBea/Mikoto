@@ -21,6 +21,9 @@
 
 #include <ImGui/Sequencer.hh>
 
+#include <Application/SceneUndo.hh>
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
@@ -50,6 +53,7 @@ namespace mikoto::editor {
         core::u64 mBoundEntity{};
 
         imgui::Sequencer mSequencer{};
+        UndoGestureTracker<ActorSnapshot> mUndoGesture{};
     };
 
 }// namespace mikoto::editor

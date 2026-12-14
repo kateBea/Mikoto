@@ -33,6 +33,10 @@
 
 #include <ankerl/unordered_dense.h>
 
+#if defined( MIKOTO_ENABLE_TRACY )
+#include <tracy/tracy/TracyVulkan.hpp>
+#endif
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Platform.hh>
@@ -62,13 +66,6 @@
 #include <Renderer/Rhi/Vulkan/VulkanQueryPool.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDeviceFault.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
-
-#if defined( MIKOTO_ENABLE_TRACY )
-namespace tracy {
-    class VkCtx;
-}
-#endif
-
 
 namespace mikoto::renderer::vulkan {
 

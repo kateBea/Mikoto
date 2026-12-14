@@ -98,7 +98,25 @@ namespace mikoto::editor {
             mBoundEntity = selected;
         }
 
+        // The shown actor is captured when an edit may start and again when it ends ( phase 43g ).
+        const auto capture = [this]() -> eastl::optional<ActorSnapshot> {
+            const auto* actor{ mEditorState->mActiveScene ? mEditorState->mActiveScene->FindByID( mBoundEntity ) : nullptr };
+
+            if ( !actor ) {
+                return eastl::nullopt;
+            }
+
+            // A playing preview moves the actor; its poses are not edits.
+            if ( actor->HasComponent<scene::KeyframeAnimationComponent>() &&
+                 actor->GetComponent<scene::KeyframeAnimationComponent>().IsPreviewing() ) {
+                return eastl::nullopt;
+            }
+
+            return CaptureActors( *mEditorState->mActiveScene, eastl::span<const core::u64>{ &mBoundEntity, 1 } );
+        };
+
         if ( imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible, ImGuiWindowFlags_NoCollapse ) ) {
+            mUndoGesture.Begin( mEditorState->mUndo, capture );
             auto* entity{ scene ? scene->FindByID( selected ) : nullptr };
 
             if ( !entity ) {
@@ -129,6 +147,11 @@ namespace mikoto::editor {
 
                 ImGui::EndDisabled();
             }
+
+            mUndoGesture.End( mEditorState->mUndo, capture, [this]( ActorSnapshot before, ActorSnapshot after ) {
+                mEditorState->mUndo.Push( *mEditorState, MKT_LOC( "undo_edit_animation" ),
+                    eastl::make_unique<ActorSnapshotCommand>( eastl::move( before ), eastl::move( after ) ) );
+            } );
         }
 
         ImGui::End();

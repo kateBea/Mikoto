@@ -60,6 +60,7 @@ device_feature_draw_indirect_count = true
 
 device_feature_mesh_shaders = true # Optional mesh stages; indexed rendering remains available.
 device_feature_task_shaders = true # Shadow task pre-culling when supported; mesh-only fallback otherwise.
+device_feature_mesh_shader_queries = true # Task and mesh invocation counts in the GPU Stats panel; skipped when unsupported.
 
 # Use mesh stages for ordinary raster meshes, depth and shadows when supported.
 mesh_shader_geometry = true

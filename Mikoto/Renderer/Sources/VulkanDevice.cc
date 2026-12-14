@@ -321,7 +321,7 @@ namespace mikoto::renderer::vulkan {
     };
 
     // Readable names of the optional features a context can request ( renderer.device_feature_* ).
-    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 16> kFeatureNames{ {
+    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 17> kFeatureNames{ {
         { GpuFeatureSupportFlagsBits::AnisotropicFiltering, "anisotropic filtering" },
         { GpuFeatureSupportFlagsBits::HardwareWireframe, "hardware wireframe" },
         { GpuFeatureSupportFlagsBits::WindowPresentation, "window presentation" },
@@ -338,7 +338,11 @@ namespace mikoto::renderer::vulkan {
         { GpuFeatureSupportFlagsBits::DeviceFaultReporting, "device fault reporting" },
         { GpuFeatureSupportFlagsBits::TaskShaders, "task shaders" },
         { GpuFeatureSupportFlagsBits::ShaderExecutionReordering, "shader execution reordering" },
+        { GpuFeatureSupportFlagsBits::MeshShaderQueries, "mesh shader queries" },
     } };
+
+    // Requests a device may lack: they are enabled where supported and skipped otherwise.
+    static constexpr GpuFeatureSupportFlags kOptionalFeatures{ GpuFeatureSupportFlagsBits::MeshShaderQueries };
 
     /** The names of the features in @p requested that @p supported lacks, comma separated. */
     static auto DescribeMissingFeatures( GpuFeatureSupportFlags requested, GpuFeatureSupportFlags supported ) -> eastl::string {
@@ -1060,7 +1064,29 @@ namespace mikoto::renderer::vulkan {
             result.mSupported = true;
             result.mStatisticsMask = statisticBit( renderer::rhi::PipelineStatistic::eComputeInvocations );
 
-            if ( queue == renderer::rhi::QueueType::eGraphics ) {
+            // A statistics query spans the whole frame. Mesh-shader draws inside an active query
+            // forbid the input-assembly, vertex, geometry, clipping and tessellation counters
+            // ( VUID-vkCmdDrawMeshTasksIndirectEXT-pipelineStatistics-07076 ), so with mesh
+            // shading on, the graphics queue counts fragment invocations, plus task and mesh
+            // invocations when meshShaderQueries is enabled. The RHI indices of those two match
+            // VK_QUERY_PIPELINE_STATISTIC_TASK/MESH_SHADER_INVOCATIONS_BIT_EXT ( bits 11 and 12 ).
+            const auto enabled = [this]( GpuFeatureSupportFlags feature ) -> bool {
+                return IsFeatureRequested( feature ) && IsFeatureSupported( feature );
+            };
+            const bool meshShading{ enabled( GpuFeatureSupportFlagsBits::MeshShaders ) };
+
+            if ( queue == renderer::rhi::QueueType::eGraphics && meshShading ) {
+                result.mStatisticsMask |= statisticBit( renderer::rhi::PipelineStatistic::ePixelInvocations );
+
+                if ( enabled( GpuFeatureSupportFlagsBits::MeshShaderQueries ) ) {
+                    result.mStatisticsMask |= statisticBit( renderer::rhi::PipelineStatistic::eMeshInvocations );
+
+                    if ( enabled( GpuFeatureSupportFlagsBits::TaskShaders ) ) {
+                        result.mStatisticsMask |= statisticBit( renderer::rhi::PipelineStatistic::eTaskInvocations );
+                    }
+                }
+            }
+            else if ( queue == renderer::rhi::QueueType::eGraphics ) {
                 result.mStatisticsMask |= statisticBit( renderer::rhi::PipelineStatistic::eInputVertices ) |
                                           statisticBit( renderer::rhi::PipelineStatistic::eInputPrimitives ) |
                                           statisticBit( renderer::rhi::PipelineStatistic::eVertexInvocations ) |
@@ -1314,6 +1340,10 @@ namespace mikoto::renderer::vulkan {
             meshFeatures.meshShader = VK_TRUE;
             meshFeatures.taskShader = IsFeatureRequested( GpuFeatureSupportFlagsBits::TaskShaders ) &&
                 IsFeatureSupported( GpuFeatureSupportFlagsBits::TaskShaders ) ? VK_TRUE : VK_FALSE;
+
+            // Task and mesh invocation counters for the GPU statistics, when the device has them.
+            meshFeatures.meshShaderQueries = IsFeatureRequested( GpuFeatureSupportFlagsBits::MeshShaderQueries ) &&
+                IsFeatureSupported( GpuFeatureSupportFlagsBits::MeshShaderQueries ) ? VK_TRUE : VK_FALSE;
             meshFeatures.pNext = mEnabled13Features.pNext;
             mEnabled13Features.pNext = MKT_ADDRESSOF( meshFeatures );
         }
@@ -1711,15 +1741,17 @@ namespace mikoto::renderer::vulkan {
         }
 
         // Device supports all features requested; name the ones it lacks, since a skipped
-        // device otherwise only surfaces as "No suitable physical device".
+        // device otherwise only surfaces as "No suitable physical device". Optional requests
+        // are enabled only where supported and never rule a device out.
         const auto supported{ device.GetSupportedFeatures() };
-        if ( ( supported & mRequestedFeatures ) != mRequestedFeatures ) {
+        const auto required{ mRequestedFeatures & ~kOptionalFeatures };
+        if ( ( supported & required ) != required ) {
             MKT_CORE_LOGGER_INFO( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.",
-                device.mProperties.deviceName, DescribeMissingFeatures( mRequestedFeatures, supported ).c_str() );
+                device.mProperties.deviceName, DescribeMissingFeatures( required, supported ).c_str() );
 
             // For renderdoc tests
             MKT_FILE_LOGGER_ERROR( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.",
-                device.mProperties.deviceName, DescribeMissingFeatures( mRequestedFeatures, supported ).c_str() );
+                device.mProperties.deviceName, DescribeMissingFeatures( required, supported ).c_str() );
 
             return false;
         }

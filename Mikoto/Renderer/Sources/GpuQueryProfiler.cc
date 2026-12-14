@@ -58,7 +58,7 @@ namespace mikoto::renderer {
             const renderer::rhi::QueryType type{ mDevice->GetQueryCapabilities( renderer::rhi::QueryType::eMeshShader, renderer::rhi::QueueType::eGraphics ).mSupported ? renderer::rhi::QueryType::eMeshShader : renderer::rhi::QueryType::ePipelineStatistics };
 
             if ( mDevice->GetQueryCapabilities( type, renderer::rhi::QueueType::eGraphics ).mSupported ) {
-                slot.mStatistics = mDevice->CreateQueryPool( { .mType = type, .mCount = 1 } );
+                slot.mStatistics = mDevice->CreateQueryPool( { .mType = type, .mCount = kMaxStatisticsRanges } );
             }
         }
     }
@@ -105,7 +105,7 @@ namespace mikoto::renderer {
                 }
             }
 
-            if ( slot.mStatisticsActive && !slot.mStatistics->TryGetResult( 0, *slot.mFence, slot.mCompletion, snapshot.mStatistics ) ) {
+            if ( slot.mStatisticsActive && !ReadStatistics( slot, snapshot.mStatistics ) ) {
                 continue;
             }
 
@@ -117,7 +117,28 @@ namespace mikoto::renderer {
         }
     }
 
-    auto GpuQueryProfiler::BeginFrame( renderer::rhi::ICommandList& commands, renderer::rhi::FenceHandle completion, bool pipelineStatistics ) -> void {
+    auto GpuQueryProfiler::ReadStatistics( Slot& slot, renderer::rhi::QueryResult& result ) const -> bool {
+        result = {};
+
+        for ( core::u32 range{}; range < slot.mStatisticsRanges; ++range ) {
+            renderer::rhi::QueryResult part{};
+
+            if ( !slot.mStatistics->TryGetResult( range, *slot.mFence, slot.mCompletion, part ) ) {
+                return false;
+            }
+
+            // Every range comes from the same pool, so all report the same counters.
+            result.mValidMask = part.mValidMask;
+
+            for ( core::usize counter{}; counter < result.mValues.size(); ++counter ) {
+                result.mValues[counter] += part.mValues[counter];
+            }
+        }
+
+        return true;
+    }
+
+    auto GpuQueryProfiler::BeginFrame( renderer::rhi::ICommandList& commands, renderer::rhi::FenceHandle completion ) -> void {
         mRecording = nullptr;
 
         try {
@@ -149,7 +170,9 @@ namespace mikoto::renderer {
                 slot.mPassNames.clear();
                 slot.mPassActive = false;
                 slot.mCaptureDetails = mEnabled;
-                slot.mStatisticsActive = mEnabled && pipelineStatistics && slot.mStatistics;
+                slot.mStatisticsActive = mEnabled && slot.mStatistics;
+                slot.mStatisticsOpen = false;
+                slot.mStatisticsRanges = 0;
 
                 // Pools are reused only after their submission fence has completed.
                 // The ordinary runtime path writes just the two frame endpoints.
@@ -158,9 +181,9 @@ namespace mikoto::renderer {
                     commands.WriteTimestamp( slot.mTimestamps.GetPtr(), 0 );
                 }
 
+                // Resets every range here, ahead of all the frame's command lists in submission order.
                 if ( slot.mStatisticsActive ) {
                     commands.Reset( slot.mStatistics.GetPtr() );
-                    commands.BeginQuery( slot.mStatistics.GetPtr(), 0 );
                 }
 
                 mError.clear();
@@ -174,6 +197,31 @@ namespace mikoto::renderer {
             mEnabled = false;
             mFrameTimingEnabled = false;
         }
+    }
+
+    auto GpuQueryProfiler::BeginStatistics( renderer::rhi::ICommandList& commands ) -> void {
+        if ( !mRecording || !mRecording->mStatisticsActive || mRecording->mStatisticsOpen ) {
+            return;
+        }
+
+        // A frame split into more lists than the pool holds reports no statistics.
+        if ( mRecording->mStatisticsRanges == kMaxStatisticsRanges ) {
+            mRecording->mStatisticsActive = false;
+            return;
+        }
+
+        commands.BeginQuery( mRecording->mStatistics.GetPtr(), mRecording->mStatisticsRanges );
+        mRecording->mStatisticsOpen = true;
+    }
+
+    auto GpuQueryProfiler::EndStatistics( renderer::rhi::ICommandList& commands ) -> void {
+        if ( !mRecording || !mRecording->mStatisticsOpen ) {
+            return;
+        }
+
+        commands.EndQuery( mRecording->mStatistics.GetPtr(), mRecording->mStatisticsRanges );
+        mRecording->mStatisticsOpen = false;
+        ++mRecording->mStatisticsRanges;
     }
 
     auto GpuQueryProfiler::BeginPass( renderer::rhi::ICommandList& commands, eastl::string_view name ) -> void {
@@ -209,10 +257,13 @@ namespace mikoto::renderer {
         }
 
         EndPass( commands );
+        EndStatistics( commands );
 
-        if ( mRecording->mStatisticsActive ) {
-            commands.EndQuery( mRecording->mStatistics.GetPtr(), 0 );
-            commands.Resolve( mRecording->mStatistics.GetPtr(), 0, 1 );
+        if ( mRecording->mStatisticsActive && mRecording->mStatisticsRanges ) {
+            commands.Resolve( mRecording->mStatistics.GetPtr(), 0, mRecording->mStatisticsRanges );
+        }
+        else {
+            mRecording->mStatisticsActive = false;
         }
 
         if ( mRecording->mTimestamps ) {

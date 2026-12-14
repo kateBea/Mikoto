@@ -40,6 +40,7 @@
 #include <Animation/AnimationWorld.hh>
 
 #include <Application/ProjectCreationDialog.hh>
+#include <Application/SceneUndo.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -292,7 +293,7 @@ namespace mikoto::editor {
                     assets->ReloadModel( reference );
                 }
 
-                mContext.mEditorState->mActiveScene->PushActor( { .mName = eastl::string{ path.GetStem() }, .mModelAsset = reference } );
+                ( void )PushActor( *mContext.mEditorState, { .mName = eastl::string{ path.GetStem() }, .mModelAsset = reference } );
             }
             else if ( asset::IsFileAudio( path ) ) {
                 asset::AssetRegistryService::Get()->Load<asset::AudioClip>( asset::AssetRef<asset::AudioClip>{ path } );

@@ -5967,6 +5967,34 @@ namespace mikoto::scene {
         mEntityCommands.push_back( { .mType = ActorCommand::Type::eDestroy, .mEntityID = uniqueID } );
     }
 
+    auto World::RemoveActorNow( core::u64 uniqueID ) -> bool {
+        MKT_BEGIN_PROFILER();
+        return DestroyActorSingle( uniqueID );
+    }
+
+    auto World::ApplyQueuedRemovals() -> void {
+        MKT_BEGIN_PROFILER();
+        CollectEntityCommands();
+        ProcessDestroyCommands();
+    }
+
+    auto World::CancelQueuedActor( core::u64 uniqueID ) -> bool {
+        MKT_BEGIN_PROFILER();
+
+        const auto queued = [uniqueID]( const ActorCommand &command ) -> bool {
+            return command.mType == ActorCommand::Type::eCreate &&
+                   ( command.mCreateInfo.mGuid == uniqueID || command.mModelRootID == uniqueID );
+        };
+
+        const std::lock_guard lock{ mCommandQueueMutex };
+        const auto count{ mEntityCommands.size() + mPendingEntityCommands.size() };
+
+        eastl::erase_if( mEntityCommands, queued );
+        eastl::erase_if( mPendingEntityCommands, queued );
+
+        return count != mEntityCommands.size() + mPendingEntityCommands.size();
+    }
+
     auto World::FindByHandle( entt::entity handle ) -> Actor * {
         MKT_BEGIN_PROFILER();
         // Resolve through the registry's sparse set and GUID hash table instead

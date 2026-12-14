@@ -31,6 +31,7 @@
 #include <Application/AssetImportDialog.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
+#include <Application/UndoHistory.hh>
 #include <Application/WorkspaceOperation.hh>
 
 #include <Assets/AssetAudioClip.hh>
@@ -209,6 +210,9 @@ namespace mikoto::editor {
         core::float4 mHeaderGradientColor{ kDefaultHeaderGradientColor };
 
         TerrainToolState mTerrainTool{};
+
+        // The one undo history of the editor ( phase 43 ): scene, assets, settings and files.
+        UndoHistory mUndo{};
 
         bool mHasProject{};
         bool mHasUnsavedChanges{};

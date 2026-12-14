@@ -21,6 +21,8 @@
 #include <EASTL/array.h>
 #include <EASTL/iterator.h>
 #include <EASTL/memory.h>
+#include <EASTL/optional.h>
+#include <EASTL/span.h>
 #include <EASTL/sort.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -48,6 +50,7 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/EditorState.hh>
+#include <Application/SceneUndo.hh>
 
 #include <Memory/Allocator.hh>
 
@@ -309,7 +312,7 @@ namespace mikoto::editor {
         }
 
         if ( !entityCreateInfo.mName.empty() ) {
-            mEditorState->mActiveScene->PushActor( entityCreateInfo );
+            ( void )PushActor( *mEditorState, entityCreateInfo );
         }
     }
 
@@ -394,7 +397,9 @@ namespace mikoto::editor {
             mFocusRename = false;
         }
         else if ( submitted || ImGui::IsItemDeactivated() ) {
-            if ( mRenameBuffer[0] != '\0' ) {
+            if ( mRenameBuffer[0] != '\0' && tag.GetTag() != mRenameBuffer.data() ) {
+                const core::u64 id{ tag.GetGuid() };
+                const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_rename" ), eastl::span<const core::u64>{ &id, 1 } };
                 tag.SetTag( mRenameBuffer.data() );
             }
 
@@ -730,6 +735,8 @@ namespace mikoto::editor {
         ImGui::PushStyleColor( ImGuiCol_ButtonActive, ImVec4{ 0, 0, 0, 0 } );
 
         if ( imgui::widget::IconButton( "Visibility", tagComponent.IsActive() ? ICON_MD_VISIBILITY : ICON_MD_VISIBILITY_OFF, visibilitySize ) ) {
+            const core::u64 id{ tagComponent.GetGuid() };
+            const ScopedActorEdit edit{ *mEditorState, MKT_LOC( tagComponent.IsActive() ? "undo_hide" : "undo_show" ), eastl::span<const core::u64>{ &id, 1 } };
             tagComponent.SetActive( !tagComponent.IsActive() );
         }
 
@@ -786,6 +793,9 @@ namespace mikoto::editor {
                         asset::Prefab prefab{ entity->GetComponent<TagComponent>().GetTag() };
                         prefab.Capture( *mEditorState->mActiveScene, *entity );
                         prefab.Serialize( path );
+
+                        const core::u64 id{ entity->GetComponent<TagComponent>().GetGuid() };
+                        const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_link_prefab" ), eastl::span<const core::u64>{ &id, 1 } };
                         entity->GetOrEmplace<PrefabInstanceComponent>().SetSourcePath( prefab.GetSavePath( path ).ToAbsolute() );
                         entity->GetComponent<PrefabInstanceComponent>().SetPrefabName( prefab.GetName() );
                         mEditorState->mActiveScene->NotifyHierarchyChanged( false );
@@ -796,6 +806,8 @@ namespace mikoto::editor {
             }
 
             if ( entity->HasComponent<PrefabInstanceComponent>() && ImGui::MenuItem( "Unpack prefab instance" ) ) {
+                const core::u64 id{ entity->GetComponent<TagComponent>().GetGuid() };
+                const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_unpack_prefab" ), eastl::span<const core::u64>{ &id, 1 } };
                 entity->RemoveComponent<PrefabInstanceComponent>();
                 mEditorState->mActiveScene->NotifyHierarchyChanged( false );
             }
@@ -805,13 +817,13 @@ namespace mikoto::editor {
             }
 
             if ( !entity->HasComponent<scene::GroupComponent>() && ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_add_component", "Add component" ).c_str() ) ) {
-                DrawAddComponentMenu( entity );
+                DrawAddComponentMenu( *mEditorState, entity );
                 ImGui::EndMenu();
             }
 
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_remove_object", "Remove object" ).c_str() ) ) {
-                mEditorState->mActiveScene->RemoveActor( entity->GetComponent<scene::TagComponent>().GetGuid() );
-                mEditorState->SelectEntity( nullptr );
+                const core::u64 id{ entity->GetComponent<scene::TagComponent>().GetGuid() };
+                DeleteActors( *mEditorState, eastl::span<const core::u64>{ &id, 1 } );
                 ImGui::EndPopup();
                 return;
             }
@@ -823,7 +835,7 @@ namespace mikoto::editor {
                     .mEntityType = scene::ActorType::eEmpty,
                 };
 
-                mEditorState->mActiveScene->PushActor( createInfo );
+                ( void )PushActor( *mEditorState, createInfo );
             }
 
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_create_group" ).c_str() ) ) {
@@ -834,6 +846,8 @@ namespace mikoto::editor {
 
             if ( mEditorState->mActiveScene->GetActorGroup( entityID ) &&
                  ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_remove_from_group" ).c_str() ) ) {
+                const core::u64 id{ entityID };
+                const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_remove_from_group" ), eastl::span<const core::u64>{ &id, 1 } };
                 mEditorState->mActiveScene->SetActorGroup( entityID, 0 );
             }
 
@@ -1006,7 +1020,7 @@ namespace mikoto::editor {
                 .mName = MKT_LOC( "hierarchy_canvas" ).c_str(),
                 .mEntityType = scene::ActorType::eCanvas
             };
-            mEditorState->mActiveScene->PushActor( entityCreateInfo );
+            ( void )PushActor( *mEditorState, entityCreateInfo );
         }
     }
 
@@ -1027,7 +1041,7 @@ namespace mikoto::editor {
                 .mInitialContents = "Example",
             };
 
-            mEditorState->mActiveScene->PushActor( entityCreateInfo );
+            ( void )PushActor( *mEditorState, entityCreateInfo );
         }
 
         if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_text_3d", "Text 3D" ).c_str() ) ) {
@@ -1041,7 +1055,7 @@ namespace mikoto::editor {
                 .mInitialContents = "Example",
             };
 
-            mEditorState->mActiveScene->PushActor( entityCreateInfo );
+            ( void )PushActor( *mEditorState, entityCreateInfo );
         }
     }
 
@@ -1065,13 +1079,13 @@ namespace mikoto::editor {
                 .mEntityType = scene::ActorType::eMesh,
             };
 
-            mEditorState->mActiveScene->PushActor( entityCreateInfo );
+            ( void )PushActor( *mEditorState, entityCreateInfo );
         } );
     }
 
     auto HierarchyPanel::AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Actor *root ) -> void {
         MKT_BEGIN_PROFILER();
-        mEditorState->mActiveScene->PushActor( {
+        ( void )PushActor( *mEditorState, {
             .mRoot = root,
             .mName = eastl::string{ model.GetPath().GetStem() },
             .mModelAsset = model,
@@ -1115,14 +1129,27 @@ namespace mikoto::editor {
                 .mEntityType = scene::ActorType::eMesh,
             };
 
-            mEditorState->mActiveScene->PushActor( entityCreateInfo );
+            ( void )PushActor( *mEditorState, entityCreateInfo );
         } );
     }
 
     auto HierarchyPanel::CreateGroup( scene::Actor *container ) -> void {
+        const auto label{ MKT_LOC( "undo_create_group" ) };
+        const ScopedUndoTransaction transaction{ mEditorState->mUndo, *mEditorState, label };
+        const core::u64 containerID{ container ? container->GetComponent<scene::TagComponent>().GetGuid() : 0 };
+
+        // The container's membership changes with the new group.
+        eastl::optional<ScopedActorEdit> containerEdit{};
+
+        if ( containerID != 0 ) {
+            containerEdit.emplace( *mEditorState, label, eastl::span<const core::u64>{ &containerID, 1 } );
+        }
+
         auto *group{ mEditorState->mActiveScene->CreateGroup( MKT_LOC( "hierarchy_group" ), container ) };
+        containerEdit.reset();
 
         if ( group ) {
+            RecordCreatedActor( *mEditorState, *group );
             mEditorState->SelectEntity( group );
 
             if ( container ) {
@@ -1148,6 +1175,7 @@ namespace mikoto::editor {
                      .mName = MKT_LOC( label ).c_str(),
                      .mEntityType = scene::ActorType::eSound } ) } ) {
                 entity->AddComponent<Component>();
+                RecordCreatedActor( *mEditorState, *entity );
                 mEditorState->SelectEntity( entity );
 
                 if ( parent ) {
@@ -1168,6 +1196,7 @@ namespace mikoto::editor {
                      .mRoot = parent,
                      .mName = MKT_LOC( "hierarchy_terrain" ).c_str(),
                      .mEntityType = scene::ActorType::eTerrain } ) } ) {
+                RecordCreatedActor( *mEditorState, *terrain );
                 mEditorState->SelectEntity( terrain );
                 mRowsDirty = true;
             }
@@ -1186,6 +1215,7 @@ namespace mikoto::editor {
 
         if ( entity ) {
             entity->AddComponent<scene::VideoComponent>();
+            RecordCreatedActor( *mEditorState, *entity );
             mEditorState->SelectEntity( entity );
 
             if ( parent ) {
@@ -1220,7 +1250,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_empty_object", "Create empty" ).c_str() ) ) {
-            mEditorState->mActiveScene->PushActor( MKT_LOC( "hierarchy_empty_name" ).c_str() );
+            ( void )PushActor( *mEditorState, scene::ActorCreateInfo{ .mName = MKT_LOC( "hierarchy_empty_name" ).c_str() } );
         }
 
         DrawAudioMenu();
@@ -1232,7 +1262,7 @@ namespace mikoto::editor {
             }
 
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_simulation_water", "Water" ).c_str() ) ) {
-                mEditorState->mActiveScene->PushActor( scene::ActorCreateInfo{
+                ( void )PushActor( *mEditorState, scene::ActorCreateInfo{
                     .mName = MKT_LOC( "hierarchy_simulation_water" ).c_str(),
                     .mEntityType = scene::ActorType::eWater } );
             }
@@ -1245,6 +1275,7 @@ namespace mikoto::editor {
                      .mName = MKT_LOC( "hierarchy_camera" ).c_str(),
                      .mEntityType = scene::ActorType::eCamera } ) } ) {
                 camera->AddComponent<scene::CameraComponent>();
+                RecordCreatedActor( *mEditorState, *camera );
                 mEditorState->SelectEntity( camera );
                 mRowsDirty = true;
             }
@@ -1835,7 +1866,11 @@ namespace mikoto::editor {
                 auto *scene{ mEditorState->mActiveScene };
 
                 const bool ungrouping{ !mReparentTarget && scene->GetActorGroup( mReparentEntity ) != 0 };
-                scene->MoveActorInHierarchy( mReparentEntity, mReparentTarget );
+                {
+                    const core::u64 id{ mReparentEntity };
+                    const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_reparent" ), eastl::span<const core::u64>{ &id, 1 } };
+                    scene->MoveActorInHierarchy( mReparentEntity, mReparentTarget );
+                }
                 const bool moved{ scene->FindByID( mReparentEntity ) &&
                     ( ungrouping ? scene->GetActorGroup( mReparentEntity ) == 0 :
                                    scene->GetHierarchyParent( mReparentEntity ) == mReparentTarget ) };

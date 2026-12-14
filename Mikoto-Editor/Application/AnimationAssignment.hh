@@ -57,7 +57,7 @@ namespace mikoto::editor {
     class AnimationAssignments final {
     public:
         auto Queue( scene::World &world, core::u64 actorID, const filesystem::Path &path ) -> void;
-        auto Update( scene::World *activeWorld, bool runtimeActive, bool &dirty ) -> void;
+        auto Update( EditorState &state, bool &dirty ) -> void;
         auto SetMessage( eastl::string_view message ) -> void;
 
         /** Read the latest assignment status.

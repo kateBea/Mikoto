@@ -22,6 +22,9 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/EditorState.hh>
+#include <Application/SceneUndo.hh>
+
+#include <Text/LocalizationService.hh>
 
 namespace mikoto::editor {
 
@@ -98,7 +101,10 @@ namespace mikoto::editor {
         SetMessage( "Loading animation for the dropped actor..." );
     }
 
-    auto AnimationAssignments::Update( scene::World *activeWorld, bool runtimeActive, bool &dirty ) -> void {
+    auto AnimationAssignments::Update( EditorState &state, bool &dirty ) -> void {
+        const auto *activeWorld{ state.mActiveScene };
+        const bool runtimeActive{ state.mRuntimeActive };
+
         for ( auto entry{ mPending.begin() }; entry != mPending.end(); ) {
             // Never capture an Actor/Animator in a worker. World switches, actor
             // deletion and rebinding must not apply a delayed load to another rig.
@@ -115,8 +121,14 @@ namespace mikoto::editor {
             }
             const auto clip{ entry->mRequest.GetIfReady() };
             if ( clip ) {
-                animator->SetAnimation( clip, asset::AssetRef<asset::Animation>{ entry->mPath } );
-                const bool accepted{ animator->GetAnimationAsset() == clip };
+                bool accepted{};
+                {
+                    // The drop is recorded here, when the queued clip is finally assigned.
+                    const ScopedActorEdit edit{ state, MKT_LOC( "undo_assign_animation" ), eastl::span<const core::u64>{ &entry->mActorID, 1 } };
+                    animator->SetAnimation( clip, asset::AssetRef<asset::Animation>{ entry->mPath } );
+                    accepted = animator->GetAnimationAsset() == clip;
+                }
+
                 if ( accepted ) {
                     dirty = true;
                 }

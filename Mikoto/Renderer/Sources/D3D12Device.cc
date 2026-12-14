@@ -3759,6 +3759,11 @@ namespace mikoto::renderer::d3d12 {
             mRequestedFeatures &= ~rhi::GpuFeatureSupportFlagsBits::TaskShaders;
         }
 
+        if ( !IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries ) ) {
+            // Mesh statistics only feed the GPU Stats panel, so their absence is not an error.
+            mRequestedFeatures &= ~rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries;
+        }
+
         if ( !IsFeatureSupported( mRequestedFeatures ) ) {
             MKT_THROW_RUNTIME_ERROR( "The selected D3D12 device does not support all requested GPU features." );
         }
@@ -3842,6 +3847,13 @@ namespace mikoto::renderer::d3d12 {
              meshOptions.MeshShaderTier >= D3D12_MESH_SHADER_TIER_1 ) {
             mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::MeshShaders;
             mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::TaskShaders;
+
+            // https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html#pipeline-statistics
+            D3D12_FEATURE_DATA_D3D12_OPTIONS9 statisticsOptions{};
+            if ( SUCCEEDED( mDevice->CheckFeatureSupport( D3D12_FEATURE_D3D12_OPTIONS9, &statisticsOptions, sizeof( statisticsOptions ) ) ) &&
+                 statisticsOptions.MeshShaderPipelineStatsSupported ) {
+                mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries;
+            }
         }
 
         if ( SUCCEEDED( mDevice.As( &mVideoDevice ) ) && SupportsH264Decode( *mVideoDevice.Get() ) ) {
@@ -4434,14 +4446,12 @@ namespace mikoto::renderer::d3d12 {
             result.mSupported = true;
             result.mPreciseOcclusion = type == renderer::rhi::QueryType::eOcclusion;
         }
-        else if ( type == renderer::rhi::QueryType::eMeshShader && queue == renderer::rhi::QueueType::eGraphics ) {
-            D3D12_FEATURE_DATA_D3D12_OPTIONS9 options{};
-
-            if ( SUCCEEDED( mDevice->CheckFeatureSupport( D3D12_FEATURE_D3D12_OPTIONS9, &options, sizeof( options ) ) ) &&
-                 options.MeshShaderPipelineStatsSupported ) {
-                result.mSupported = true;
-                result.mStatisticsMask = ( core::u64{ 1 } << 14 ) - 1;
-            }
+        else if ( type == renderer::rhi::QueryType::eMeshShader && queue == renderer::rhi::QueueType::eGraphics &&
+                  IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries ) &&
+                  IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries ) ) {
+            // PIPELINE_STATISTICS1 adds task, mesh and mesh-primitive counters to the eleven classic ones.
+            result.mSupported = true;
+            result.mStatisticsMask = ( core::u64{ 1 } << static_cast<core::u32>( renderer::rhi::PipelineStatistic::eCount ) ) - 1;
         }
 
         if ( result.mSupported ) {

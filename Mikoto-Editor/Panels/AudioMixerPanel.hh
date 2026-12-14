@@ -15,6 +15,9 @@
 #ifndef MIKOTO_PANELS_AUDIO_MIXER_PANEL_HH
 #define MIKOTO_PANELS_AUDIO_MIXER_PANEL_HH
 
+#include <Application/SceneUndo.hh>
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
@@ -33,6 +36,9 @@ namespace mikoto::editor {
         auto OnRender( core::f32 timeStep ) -> void override;
     private:
         EditorState* mState{};
+
+        // One undo step per finished edit of the scene's sources ( phase 43 ).
+        UndoGestureTracker<ActorSnapshot> mUndoGesture{};
     };
 }// namespace mikoto::editor
 

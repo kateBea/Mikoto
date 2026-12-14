@@ -495,6 +495,10 @@ namespace mikoto::renderer::rhi {
         // Shader execution reordering in ray generation: VK_EXT_ray_tracing_invocation_reorder on
         // Vulkan, Shader Model 6.9 hit objects ( DXR 1.2 ) on D3D12.
         static constexpr GpuFeatureSupportFlags ShaderExecutionReordering{ BIT_SET(15) };
+
+        // Task and mesh shader invocation counters in pipeline-statistics queries: the
+        // meshShaderQueries feature of VK_EXT_mesh_shader. Used only with MeshShaders.
+        static constexpr GpuFeatureSupportFlags MeshShaderQueries{ BIT_SET(16) };
     };
 
     enum class GpuDeviceType : core::i32 {

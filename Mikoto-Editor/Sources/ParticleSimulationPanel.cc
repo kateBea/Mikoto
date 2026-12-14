@@ -651,6 +651,9 @@ namespace mikoto::editor {
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
         mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
 
+        const auto capture = [this]() -> eastl::optional<UndoState> { return UndoState{ .mPath = mPath, .mEmitters = mEmitters }; };
+        mUndoGesture.Begin( mEditorState->mUndo, capture );
+
         try {
             if ( !mRenderer && mError.empty() ) {
                 const auto &prefab{ mEditorState->mPrefabs.at( PrefabModelType::eCube ) };
@@ -770,6 +773,29 @@ namespace mikoto::editor {
             }
         }
 
+        mUndoGesture.End( mEditorState->mUndo, capture, [this]( UndoState before, UndoState after ) {
+            const UndoDocument document{ .mKind = UndoDocumentKind::eAsset, .mName = after.mPath.IsEmpty() ? eastl::string{ "Particle effect" } : eastl::string{ after.mPath.GetPath() } };
+            const auto memory{ ( before.mEmitters.size() + after.mEmitters.size() ) * sizeof( ParticleEmitterDescription ) };
+
+            mEditorState->mUndo.Push( *mEditorState, MKT_LOC( "undo_edit_particle_effect" ),
+                eastl::make_unique<UndoSnapshotCommand<UndoState>>( document, eastl::move( before ), eastl::move( after ),
+                    [this]( EditorState &, const UndoState &state ) { ApplyUndoState( state ); }, memory ) );
+        } );
+
         ImGui::End();
+    }
+
+    auto ParticleSimulationPanel::ApplyUndoState( const UndoState &state ) -> void {
+        // The panel holds one effect: another file's unsaved changes are never discarded.
+        if ( state.mPath.GetPath() != mPath.GetPath() && mUnsaved ) {
+            MKT_THROW_RUNTIME_ERROR( "The Particle editor has unsaved changes to another effect." );
+        }
+
+        mEmitters = state.mEmitters;
+        mPath = state.mPath;
+        SelectEmitter( mEmitters.empty() ? 0 : eastl::min( mSelectedEmitter, mEmitters.size() - 1 ) );
+        RefreshPreview();
+        mUnsaved = true;
+        mPanelIsVisible = true;
     }
 }// namespace mikoto::editor

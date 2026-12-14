@@ -23,6 +23,8 @@
 #include <ImGui/TextEditor.hh>
 #include <ImGui/GraphEditor.hh>
 
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
@@ -44,6 +46,19 @@ namespace mikoto::editor {
         auto DrawWorkspace() -> void;
         auto DrawCodePreview() -> void;
         auto Open( const filesystem::Path& requested = {} ) -> void;
+
+        // The graph as text with its file: one undo step per finished edit ( phase 43g ).
+        struct UndoState {
+            filesystem::Path mPath{};
+            eastl::string mText{};
+
+            MKT_NODISCARD friend auto operator==( const UndoState& left, const UndoState& right ) -> bool {
+                return left.mPath.GetPath() == right.mPath.GetPath() && left.mText == right.mText;
+            }
+        };
+
+        MKT_NODISCARD auto CaptureUndoState() const -> UndoState;
+        auto ApplyUndoState( const UndoState& state ) -> void;
         auto Save( bool saveAs = false ) -> void;
         auto Compile() -> void;
         auto ApplyToSelected() -> void;
@@ -69,6 +84,7 @@ namespace mikoto::editor {
         bool mFit{ true };
 
         bool mDirty{};
+        UndoGestureTracker<UndoState> mUndoGesture{};
     };
 }// namespace mikoto::editor
 

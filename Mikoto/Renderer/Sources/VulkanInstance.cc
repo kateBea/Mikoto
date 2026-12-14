@@ -376,6 +376,10 @@ namespace mikoto::renderer::vulkan {
             if ( mMeshFeatures.taskShader ) {
                 supported |= GpuFeatureSupportFlagsBits::TaskShaders;
             }
+
+            if ( mMeshFeatures.meshShaderQueries ) {
+                supported |= GpuFeatureSupportFlagsBits::MeshShaderQueries;
+            }
         }
 
         if ( IsExtensionAvailable( VK_EXT_DEVICE_FAULT_EXTENSION_NAME ) && mFaultFeatures.deviceFault ) {

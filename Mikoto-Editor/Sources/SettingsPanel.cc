@@ -35,6 +35,7 @@
 #include <Application/MaterialProperties.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/SettingsUndo.hh>
 
 namespace mikoto::editor {
     using namespace core;
@@ -332,7 +333,11 @@ namespace mikoto::editor {
         const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 10.0f } };
         const imgui::ImGuiScopedStyleVar cellPadding{ ImGuiStyleVar_CellPadding, ImVec2{ 0.0f, 5.0f } };
 
+        const auto capture = [this]() -> eastl::optional<eastl::string> { return CaptureProjectSettings( *mEditorState ); };
+
         if ( imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible, ImGuiWindowFlags_NoCollapse ) ) {
+            mUndoGesture.Begin( mEditorState->mUndo, capture );
+
             if ( !mEditorState || !mEditorState->mEditorCamera ) {
                 ImGui::TextDisabled( "%s", MKT_LOC( "settings_editor_camera_is_unavailable" ).c_str() );
             }
@@ -369,6 +374,10 @@ namespace mikoto::editor {
                 mikoto::imgui::widget::ItemTooltip( MKT_LOC( "settings_reset_navigation_and_lens_values_while_keeping_your_current_viewpoint" ).c_str() );
                 ImGui::Indent( buttonIndent );
             }
+
+            mUndoGesture.End( mEditorState->mUndo, capture, [this]( eastl::string before, eastl::string after ) {
+                RecordProjectSettings( *mEditorState, eastl::move( before ), eastl::move( after ) );
+            } );
         }
 
         ImGui::End();

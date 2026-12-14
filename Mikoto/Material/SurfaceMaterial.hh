@@ -338,6 +338,10 @@ namespace mikoto::material {
         auto Deserialize( filesystem::FileHandle file ) -> void override;
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
+        /** The properties and graph as text, for editor undo; RestoreSnapshot applies it in place. */
+        MKT_NODISCARD auto CaptureSnapshot() const -> eastl::string;
+        auto RestoreSnapshot( eastl::string_view snapshot ) -> void;
+
         auto SetSpecular( const SpecularSettings &settings ) -> void;
         auto SetIridescence( const IridescenceSettings &settings ) -> void;
         auto SetSheen( const SheenSettings &settings ) -> void;

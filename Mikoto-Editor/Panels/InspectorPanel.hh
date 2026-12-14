@@ -18,6 +18,9 @@
 #include <EASTL/fixed_vector.h>
 #include <EASTL/vector.h>
 
+#include <Application/SceneUndo.hh>
+#include <Application/UndoGestureTracker.hh>
+
 #include <Assets/AssetTexture.hh>
 
 #include <Filesystem/Path.hh>
@@ -107,6 +110,10 @@ namespace mikoto::editor {
 
     private:
         EditorState *mState{};
+
+        // One undo step per finished edit ( phase 43b ), pinned to the actor it started on.
+        UndoGestureTracker<ActorSnapshot> mUndoGesture{};
+        core::u64 mUndoActor{};
 
         struct MeshTexturePreview {
             filesystem::Path mPath{};

@@ -25,6 +25,9 @@
 
 #include <Application/ParameterCollectionFile.hh>
 #include <Application/EditorState.hh>
+
+#include <Core/Exception.hh>
+#include <Text/LocalizationService.hh>
 #include <Panels/ParameterCollectionPanel.hh>
 
 namespace mikoto::editor {
@@ -70,6 +73,9 @@ namespace mikoto::editor {
         mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
 
+        const auto capture = [this]() -> eastl::optional<UndoState> { return UndoState{ .mPath = mPath, .mCollection = mCollection }; };
+        mUndoGesture.Begin( mState->mUndo, capture );
+
         DrawToolbar();
         DrawDiscardPrompt();
         ImGui::Separator();
@@ -80,7 +86,28 @@ namespace mikoto::editor {
             ImGui::TextWrapped( "%s", mMessage.c_str() );
         }
 
+        mUndoGesture.End( mState->mUndo, capture, [this]( UndoState before, UndoState after ) {
+            const UndoDocument document{ .mKind = UndoDocumentKind::eAsset, .mName = after.mPath.IsEmpty() ? eastl::string{ "Parameter collection" } : eastl::string{ after.mPath.GetPath() } };
+            const auto memory{ YAML::Dump( before.mCollection.Write() ).size() + YAML::Dump( after.mCollection.Write() ).size() };
+
+            mState->mUndo.Push( *mState, MKT_LOC( "undo_edit_parameters" ),
+                eastl::make_unique<UndoSnapshotCommand<UndoState>>( document, eastl::move( before ), eastl::move( after ),
+                    [this]( EditorState &, const UndoState &state ) { ApplyUndoState( state ); }, memory ) );
+        } );
+
         ImGui::End();
+    }
+
+    auto ParameterCollectionPanel::ApplyUndoState( const UndoState &state ) -> void {
+        // The panel holds one collection: another file's unsaved changes are never discarded.
+        if ( state.mPath.GetPath() != mPath.GetPath() && mUnsaved ) {
+            MKT_THROW_RUNTIME_ERROR( "The Parameter Collection has unsaved changes to another file." );
+        }
+
+        mCollection = state.mCollection;
+        mPath = state.mPath;
+        mUnsaved = true;
+        mPanelIsVisible = true;
     }
 
     auto ParameterCollectionPanel::DrawToolbar() -> void {

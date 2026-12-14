@@ -193,6 +193,9 @@ namespace mikoto::editor {
         if ( imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible ) ) {
             mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
             mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
+
+            const auto capture = [this]() -> eastl::optional<UndoState> { return CaptureUndoState(); };
+            mUndoGesture.Begin( mState->mUndo, capture );
             if ( ImGui::Button( "New" ) ) {
                 ImGui::OpenPopup( "New actor graph" );
             }
@@ -282,8 +285,41 @@ namespace mikoto::editor {
                 ImGui::TextColored( { 1.0f, 0.4f, 0.35f, 1.0f }, "Node %llu: %s", diagnostic.mNode, diagnostic.mMessage.c_str() );
             }
             DrawWorkspace();
+
+            mUndoGesture.End( mState->mUndo, capture, [this]( UndoState before, UndoState after ) {
+                const UndoDocument document{ .mKind = UndoDocumentKind::eAsset, .mName = after.mPath.IsEmpty() ? eastl::string{ "Script graph" } : eastl::string{ after.mPath.GetPath() } };
+                const auto memory{ before.mText.size() + after.mText.size() };
+
+                mState->mUndo.Push( *mState, MKT_LOC( "undo_edit_script_graph" ),
+                    eastl::make_unique<UndoSnapshotCommand<UndoState>>( document, eastl::move( before ), eastl::move( after ),
+                        [this]( EditorState&, const UndoState& state ) { ApplyUndoState( state ); }, memory ) );
+            } );
         }
         ImGui::End();
+    }
+
+    auto ScriptGraphPanel::CaptureUndoState() const -> UndoState {
+        const auto text{ YAML::Dump( mGraph.Serialize() ) };
+        return { .mPath = mPath, .mText = eastl::string{ text.data(), text.size() } };
+    }
+
+    auto ScriptGraphPanel::ApplyUndoState( const UndoState& state ) -> void {
+        // The panel holds one graph: another file's unsaved changes are never discarded.
+        if ( state.mPath.GetPath() != mPath.GetPath() && mDirty ) {
+            MKT_THROW_RUNTIME_ERROR( "The Script Graph has unsaved changes to another file." );
+        }
+
+        if ( !mGraph.Deserialize( YAML::Load( state.mText.c_str() ), mMessage ) ) {
+            MKT_THROW_RUNTIME_ERROR( mMessage.c_str() );
+        }
+
+        mPath = state.mPath;
+        mNodeSearch.Reset();
+        mRestore = true;
+        mDirty = true;
+        mResult = {};
+        mCodePreviewDirty = true;
+        mPanelIsVisible = true;
     }
 
     auto ScriptGraphPanel::DrawWorkspace() -> void {

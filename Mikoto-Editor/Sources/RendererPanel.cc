@@ -34,6 +34,8 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/SettingsUndo.hh>
+#include <Application/SceneUndo.hh>
 
 #include <Memory/Allocator.hh>
 
@@ -392,6 +394,11 @@ namespace mikoto::editor {
             ImGui::End();
             return;
         }
+
+        // The editor renderer's settings are saved with the project ( phase 43j ). Tone mapping
+        // belongs to the scene and records its own step, which ends this gesture unrecorded.
+        const auto capture = [this]() -> eastl::optional<eastl::string> { return CaptureProjectSettings( *mEditorState ); };
+        mUndoGesture.Begin( mEditorState->mUndo, capture );
 
         auto &sceneRenderer{ *mEditorState->mEditorRenderer };
 
@@ -1232,7 +1239,9 @@ namespace mikoto::editor {
                     const auto type{ static_cast<renderer::ToneMapper>( selected ) };
                     // The scene owns the choice: it survives save, load and the Play snapshot,
                     // and every renderer of the scene reads it.
-                    scene->SetToneMapping( type );
+                    EditSceneSettings( *mEditorState, MKT_LOC( "undo_tone_mapping" ), [type]( scene::World &world ) {
+                        world.SetToneMapping( type );
+                    } );
                 }
 
                 ImGui::EndTable();
@@ -1365,6 +1374,10 @@ namespace mikoto::editor {
             }
 
             ImGui::TextWrapped( "%s", MKT_LOC( "renderer_bloom_uses_emissive_materials_with_enable_bloom_checked_intensity_sets" ).c_str() );
+        } );
+
+        mUndoGesture.End( mEditorState->mUndo, capture, [this]( eastl::string before, eastl::string after ) {
+            RecordProjectSettings( *mEditorState, eastl::move( before ), eastl::move( after ) );
         } );
 
         ImGui::End();

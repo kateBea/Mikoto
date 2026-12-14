@@ -17,6 +17,9 @@
 
 #include <EASTL/vector.h>
 
+#include <Application/SceneUndo.hh>
+#include <Application/UndoGestureTracker.hh>
+
 #include <FileSystem/Path.hh>
 
 #include <Panels/Panel.hh>
@@ -50,6 +53,7 @@ namespace mikoto::editor {
 
         const scene::World *mEditedScene{};
         core::u64 mEditedEntity{};
+        UndoGestureTracker<ActorSnapshot> mUndoGesture{};
 
         filesystem::Path mImportPath{};
         eastl::string mEditError{};

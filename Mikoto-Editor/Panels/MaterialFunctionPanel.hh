@@ -23,6 +23,8 @@
 
 #include <Application/MaterialGraphEditor.hh>
 
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
@@ -51,6 +53,19 @@ namespace mikoto::editor {
         auto Save( bool choosePath ) -> void;
         auto Check() -> void;
 
+        // The function as text with its file: one undo step per finished edit ( phase 43g ).
+        struct UndoState {
+            filesystem::Path mPath{};
+            eastl::string mText{};
+
+            MKT_NODISCARD friend auto operator==( const UndoState &left, const UndoState &right ) -> bool {
+                return left.mPath.GetPath() == right.mPath.GetPath() && left.mText == right.mText;
+            }
+        };
+
+        MKT_NODISCARD auto CaptureUndoState() const -> UndoState;
+        auto ApplyUndoState( const UndoState &state ) -> void;
+
         EditorState *mState{};
         material::graph::MaterialGraphState mFunction{ material::graph::MaterialDomain::eSurface };
         MaterialGraphEditor mGraph{};
@@ -61,6 +76,7 @@ namespace mikoto::editor {
         bool mPendingOpen{};
 
         bool mUnsaved{};
+        UndoGestureTracker<UndoState> mUndoGesture{};
         eastl::string mMessage{};
     };
 }// namespace mikoto::editor

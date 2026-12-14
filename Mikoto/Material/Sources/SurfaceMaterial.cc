@@ -1445,6 +1445,15 @@ namespace mikoto::material {
         return node;
     }
 
+    auto SurfaceMaterial::CaptureSnapshot() const -> eastl::string {
+        const auto text{ YAML::Dump( SerializeProperties() ) };
+        return { text.data(), text.size() };
+    }
+
+    auto SurfaceMaterial::RestoreSnapshot( eastl::string_view snapshot ) -> void {
+        RestoreProperties( YAML::Load( std::string{ snapshot.data(), snapshot.size() } ) );
+    }
+
     auto SurfaceMaterial::RestoreProperties( const YAML::Node &node ) -> void {
         SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
 

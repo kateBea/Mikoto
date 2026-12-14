@@ -21,6 +21,8 @@
 
 #include <Material/Graph/MaterialParameterCollection.hh>
 
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
@@ -49,6 +51,18 @@ namespace mikoto::editor {
         auto Open( const filesystem::Path &path ) -> void;
         auto Save( bool choosePath ) -> void;
 
+        // The collection with its file: one undo step per finished edit ( phase 43g ).
+        struct UndoState {
+            filesystem::Path mPath{};
+            material::graph::ParameterCollection mCollection{};
+
+            MKT_NODISCARD friend auto operator==( const UndoState &left, const UndoState &right ) -> bool {
+                return left.mPath.GetPath() == right.mPath.GetPath() && left.mCollection == right.mCollection;
+            }
+        };
+
+        auto ApplyUndoState( const UndoState &state ) -> void;
+
         EditorState *mState{};
         material::graph::ParameterCollection mCollection{};
         filesystem::Path mPath{};
@@ -59,6 +73,8 @@ namespace mikoto::editor {
 
         bool mUnsaved{};
         eastl::string mMessage{};
+
+        UndoGestureTracker<UndoState> mUndoGesture{};
     };
 }// namespace mikoto::editor
 

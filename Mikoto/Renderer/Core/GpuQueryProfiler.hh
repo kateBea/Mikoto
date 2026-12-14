@@ -57,10 +57,14 @@ namespace mikoto::renderer {
 
         auto EndPass( rhi::ICommandList& commands ) -> void;
         auto EndFrame( rhi::ICommandList& commands ) -> void;
-        // pipelineStatistics: false when the frame spans several command lists
-        // (async compute splits), since a query cannot span command buffers.
-        auto BeginFrame( rhi::ICommandList& commands, rhi::FenceHandle completion, bool pipelineStatistics = true ) -> void;
+        auto BeginFrame( rhi::ICommandList& commands, rhi::FenceHandle completion ) -> void;
         auto BeginPass( rhi::ICommandList& commands, eastl::string_view name ) -> void;
+
+        /** Opens and closes the statistics range of one graphics command list of the frame. A query
+         * cannot span command lists, so a frame split by async compute measures one range per list
+         * and the snapshot holds their sum. Call after BeginFrame and before EndFrame. */
+        auto BeginStatistics( rhi::ICommandList& commands ) -> void;
+        auto EndStatistics( rhi::ICommandList& commands ) -> void;
 
         auto Submitted( core::u64 value ) -> void;
 
@@ -73,18 +77,27 @@ namespace mikoto::renderer {
             rhi::QueryPoolHandle mStatistics{};
             eastl::vector<eastl::string> mPassNames{};
 
+            core::u32 mStatisticsRanges{};
+
             bool mPending{};
             bool mPassActive{};
             bool mCaptureDetails{};
             bool mStatisticsActive{};
+            bool mStatisticsOpen{};
         };
 
     private:
         auto Collect() -> void;
         auto InitializeSlot( Slot& slot ) -> void;
 
+        /** Sums the slot's statistics ranges into @p result; false while any is still pending. */
+        MKT_NODISCARD auto ReadStatistics( Slot& slot, rhi::QueryResult& result ) const -> bool;
+
     private:
         static constexpr core::u32 kMaxPasses{ 1023 };
+
+        // Graphics command lists a frame may span and still report statistics.
+        static constexpr core::u32 kMaxStatisticsRanges{ 8 };
 
         Slot* mRecording{};
         rhi::IGpuDevice* mDevice{};

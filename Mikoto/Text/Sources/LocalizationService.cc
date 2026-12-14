@@ -71,27 +71,22 @@ namespace mikoto::text {
     }
 
     auto LocalizationService::SetLanguage( const eastl::string &language ) -> void {
-        MKT_BEGIN_PROFILER();
         SetLanguage( InferIso( language ) );
     }
 
     auto LocalizationService::GetCurrentLanguage() const -> ISOLanguage {
-        MKT_BEGIN_PROFILER();
         return mCurrentLanguage;
     }
 
     auto LocalizationService::IsCurrentLanguage( const ISOLanguage language ) const -> bool {
-        MKT_BEGIN_PROFILER();
         return mCurrentLanguage == language;
     }
 
     auto LocalizationService::IsDefaultLanguage( const ISOLanguage language ) const -> bool {
-        MKT_BEGIN_PROFILER();
         return m_DefaultLanguage == language;
     }
 
     auto LocalizationService::GetDefaultLanguage() const -> ISOLanguage {
-        MKT_BEGIN_PROFILER();
         return m_DefaultLanguage;
     }
 

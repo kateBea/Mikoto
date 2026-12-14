@@ -25,6 +25,10 @@
 #include <Application/ParticleGraphEditor.hh>
 #include <Application/PreviewEnvironment.hh>
 
+#include <EASTL/algorithm.h>
+
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 
@@ -64,6 +68,21 @@ namespace mikoto::editor {
         auto RefreshPreview() -> void;
         auto SaveAsset( bool saveAs ) -> void;
 
+        // Emitters are immutable and every edit makes a new one, so an effect's state is the
+        // list of emitter handles: undo keeps them alive, no copies ( phase 43g ).
+        struct UndoState {
+            filesystem::Path mPath{};
+            eastl::vector<renderer::ParticleEmitterHandle> mEmitters{};
+
+            MKT_NODISCARD friend auto operator==( const UndoState &left, const UndoState &right ) -> bool {
+                return left.mPath.GetPath() == right.mPath.GetPath() && left.mEmitters.size() == right.mEmitters.size() &&
+                       eastl::equal( left.mEmitters.begin(), left.mEmitters.end(), right.mEmitters.begin(),
+                           []( const auto &first, const auto &second ) { return first.GetPtr() == second.GetPtr(); } );
+            }
+        };
+
+        auto ApplyUndoState( const UndoState &state ) -> void;
+
         EditorState* mEditorState{};
 
         eastl::unique_ptr<scene::World> mScene{};
@@ -102,6 +121,7 @@ namespace mikoto::editor {
         bool mShowGrid{ true };
         bool mStep{};
         bool mUnsaved{};
+        UndoGestureTracker<UndoState> mUndoGesture{};
     };
 }// namespace mikoto::editor
 #endif

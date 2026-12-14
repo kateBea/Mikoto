@@ -85,6 +85,7 @@ namespace mikoto::renderer {
             { "device_feature_shader_execution_reordering", GpuFeatureSupportFlagsBits::ShaderExecutionReordering },
             { "device_feature_mesh_shaders", GpuFeatureSupportFlagsBits::MeshShaders },
             { "device_feature_task_shaders", GpuFeatureSupportFlagsBits::TaskShaders },
+            { "device_feature_mesh_shader_queries", GpuFeatureSupportFlagsBits::MeshShaderQueries },
             { "device_feature_draw_indirect_count", GpuFeatureSupportFlagsBits::DrawIndirectCount },
             { "device_feature_device_fault_reporting", GpuFeatureSupportFlagsBits::DeviceFaultReporting },
             { "device_feature_texture_compression", GpuFeatureSupportFlagsBits::BCTextureCompression },

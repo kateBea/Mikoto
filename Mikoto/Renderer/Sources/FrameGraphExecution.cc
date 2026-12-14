@@ -466,12 +466,14 @@ namespace mikoto::renderer {
 #if defined( MIKOTO_ENABLE_TRACY )
                 commands.CollectGpuProfile();
 #endif
-                // Pipeline-statistics queries cannot span command lists.
-                mGpuProfiler->BeginFrame( commands, mFence, graphicsCount == 1 );
+                mGpuProfiler->BeginFrame( commands, mFence );
 
                 // Every access history restarts before anything records, on any queue.
                 ResetTransientHistories();
             }
+
+            // Pipeline-statistics queries cannot span command lists: one range per graphics list.
+            mGpuProfiler->BeginStatistics( commands );
 
             BindResources( commands );
 
@@ -503,6 +505,8 @@ namespace mikoto::renderer {
                     EnterBatch( next, commands );
                 }
             }
+
+            mGpuProfiler->EndStatistics( commands );
 
             if ( isLast ) {
                 mGpuProfiler->EndFrame( commands );

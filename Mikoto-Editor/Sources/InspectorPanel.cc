@@ -993,7 +993,7 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DrawComponentButton( scene::Actor *entity ) -> void {
+    static auto DrawComponentButton( EditorState &state, scene::Actor *entity ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         if ( entity == nullptr ) {
@@ -1011,7 +1011,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::BeginPopup( "AddComponentButtonPopup" ) ) {
-            DrawAddComponentMenu( entity );
+            DrawAddComponentMenu( state, entity );
             ImGui::EndPopup();
         }
     }
@@ -6407,6 +6407,38 @@ namespace mikoto::editor {
         mPanelIsHovered = ImGui::IsWindowHovered();
         mPanelIsFocused = ImGui::IsWindowFocused();
 
+        // A playing keyframe preview moves the actor; its poses are not edits.
+        const auto previewing = []( const scene::Actor &actor ) -> bool {
+            return actor.HasComponent<scene::KeyframeAnimationComponent>() &&
+                   actor.GetComponent<scene::KeyframeAnimationComponent>().IsPreviewing();
+        };
+
+        // The selected actor is captured when an edit may start and again when it ends.
+        const auto captureSelected = [this, previewing]() -> eastl::optional<ActorSnapshot> {
+            if ( !mState->mActiveScene || !mState->mSelectedEntity || previewing( *mState->mSelectedEntity ) ) {
+                return eastl::nullopt;
+            }
+
+            mUndoActor = mState->mSelectedEntity->GetComponent<scene::TagComponent>().GetGuid();
+            return CaptureActors( *mState->mActiveScene, eastl::span<const core::u64>{ &mUndoActor, 1 } );
+        };
+
+        const auto captureEdited = [this, previewing]() -> eastl::optional<ActorSnapshot> {
+            const auto *actor{ mState->mActiveScene && mUndoActor != 0 ? mState->mActiveScene->FindByID( mUndoActor ) : nullptr };
+
+            if ( actor && previewing( *actor ) ) {
+                return eastl::nullopt;
+            }
+
+            if ( !mState->mActiveScene || mUndoActor == 0 ) {
+                return eastl::nullopt;
+            }
+
+            return CaptureActors( *mState->mActiveScene, eastl::span<const core::u64>{ &mUndoActor, 1 } );
+        };
+
+        mUndoGesture.Begin( mState->mUndo, captureSelected );
+
         if ( scene::Actor *selectedEntity{ mState->mSelectedEntity };
             selectedEntity &&
             !IsPresent<GroupComponent>( selectedEntity ) ) {
@@ -6469,7 +6501,7 @@ namespace mikoto::editor {
 
             DrawComponents( selectedEntity );
             ImGui::Spacing();
-            DrawComponentButton( selectedEntity );
+            DrawComponentButton( *mState, selectedEntity );
 
             // Submit after the component widgets so their smaller drop targets
             // take priority. This rectangle adds no layout or scroll extent.
@@ -6500,6 +6532,17 @@ namespace mikoto::editor {
         if ( !mMeshInfoDrawn || !mPanelIsVisible ) {
             mMeshTexturePreviews.clear();
         }
+
+        mUndoGesture.End( mState->mUndo, captureEdited, [this]( ActorSnapshot before, ActorSnapshot after ) {
+            eastl::string label{ MKT_LOC( "undo_edit" ) };
+
+            if ( const auto *actor{ mState->mActiveScene ? mState->mActiveScene->FindByID( mUndoActor ) : nullptr } ) {
+                label += " ";
+                label += actor->GetComponent<scene::TagComponent>().GetTag();
+            }
+
+            mState->mUndo.Push( *mState, label, eastl::make_unique<ActorSnapshotCommand>( eastl::move( before ), eastl::move( after ) ) );
+        } );
 
         ImGui::End();
     }

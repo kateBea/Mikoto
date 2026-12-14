@@ -596,6 +596,30 @@ namespace mikoto::project {
           mCurrentScene{ desc.mCurrentScene } {
     }
 
+    auto Project::CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings, const scene::World *scene ) -> eastl::string {
+        // Navigation moves these every frame; undo must never move the view.
+        auto cameraNode{ SerializeCameraSettings( camera, scene ) };
+        cameraNode.remove( "Position" );
+        cameraNode.remove( "Direction" );
+        cameraNode.remove( "OrbitDistance" );
+
+        YAML::Emitter out{};
+        out << YAML::BeginMap;
+        out << YAML::Key << "EditorCamera" << YAML::Value << cameraNode;
+        WriteRendererSettings( out, settings );
+        out << YAML::EndMap;
+
+        return eastl::string{ out.c_str() };
+    }
+
+    auto Project::ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings, const scene::World *scene ) -> void {
+        const auto document{ YAML::Load( std::string{ text.data(), text.size() } ) };
+
+        // Missing keys keep the camera's current values, so its pose stays where it is.
+        DeserializeCameraSettings( camera, document["EditorCamera"], scene );
+        settings = ReadRendererSettings( document["Renderer"] );
+    }
+
     auto Project::SetLocation( const filesystem::Path &file ) -> void {
         MKT_BEGIN_PROFILER();
         const auto location{ file.ToAbsolute() };

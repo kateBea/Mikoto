@@ -394,6 +394,10 @@ namespace mikoto::editor {
             if ( mContext.mWorkspaceOperation.IsBusy() ) {
                 status = string::Format( "{} {}", ICON_MD_HOURGLASS_EMPTY, mContext.mWorkspaceOperation.GetTitle() );
             }
+            // Undo can change a document in a window the user isn't looking at: name the step.
+            else if ( const auto notice{ mContext.mEditorState->mUndo.GetNotice() }; !notice.empty() ) {
+                status = string::Format( "{} {}", ICON_MD_HISTORY, eastl::string{ notice }.c_str() );
+            }
             else if ( mContext.mEditorState->mSandboxMode ) {
                 status = MKT_LOC( "editor_status_sandbox" );
             }

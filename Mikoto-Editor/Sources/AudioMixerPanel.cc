@@ -74,6 +74,23 @@ namespace mikoto::editor {
             return;
         }
 
+        // The mixed sources are captured when an edit may start and again when it ends.
+        const auto captureSources = [this]() -> eastl::optional<ActorSnapshot> {
+            if ( !mState->mActiveScene ) {
+                return eastl::nullopt;
+            }
+
+            eastl::vector<core::u64> ids{};
+
+            for ( auto &&[entity, source, tag]: mState->mActiveScene->GetRegistry().view<scene::AudioSourceComponent, scene::TagComponent>().each() ) {
+                ids.push_back( tag.GetGuid() );
+            }
+
+            return CaptureActors( *mState->mActiveScene, ids );
+        };
+
+        mUndoGesture.Begin( mState->mUndo, captureSources );
+
         core::u32 count{};
         constexpr ImGuiTableFlags flags{ ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
                                          ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollX | ImGuiTableFlags_SizingFixedFit };
@@ -159,6 +176,11 @@ namespace mikoto::editor {
         }
 
         ImGui::TextDisabled( "%s", MKT_LOC( "audio_mixer_changes_during_play_affect_the_runtime_scene_copy" ).c_str() );
+
+        mUndoGesture.End( mState->mUndo, captureSources, [this]( ActorSnapshot before, ActorSnapshot after ) {
+            mState->mUndo.Push( *mState, MKT_LOC( "undo_audio_mix" ), eastl::make_unique<ActorSnapshotCommand>( eastl::move( before ), eastl::move( after ) ) );
+        } );
+
         ImGui::End();
     }
 }// namespace mikoto::editor

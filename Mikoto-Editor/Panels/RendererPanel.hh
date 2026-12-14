@@ -20,6 +20,10 @@
 
 #include <ImGui/GraphEditor.hh>
 
+#include <EASTL/string.h>
+
+#include <Application/UndoGestureTracker.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
@@ -56,6 +60,9 @@ namespace mikoto::editor {
 
     private:
         EditorState* mEditorState{};
+
+        // One undo step per finished edit of the project's editor settings ( phase 43j ).
+        UndoGestureTracker<eastl::string> mUndoGesture{};
         imgui::GraphEditor mGraphEditor{ "Pass Graph" };
         PresentTargetType mPresentTargetType{ PresentTargetType::eFinalImage };
 

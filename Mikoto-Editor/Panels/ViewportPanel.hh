@@ -20,7 +20,11 @@
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/array.h>
+#include <EASTL/optional.h>
+#include <EASTL/utility.h>
 #include <EASTL/vector.h>
+
+#include <Application/SceneUndo.hh>
 
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetMaterial.hh>
@@ -158,6 +162,10 @@ namespace mikoto::editor {
 
         auto DrawManipulationGizmos() -> void;
 
+        // One undo step per gizmo drag ( phase 43a ): the pose at the start, recorded on release.
+        auto BeginGizmoUndo( core::u64 id, bool screenText ) -> void;
+        auto CommitGizmoUndo() -> void;
+
         MKT_NODISCARD auto IsDisplayTextureValid() const -> bool;
 
     private:
@@ -203,6 +211,12 @@ namespace mikoto::editor {
         bool mDraggingGizmo{};
         core::float3 mGizmoDragCenter{};
         core::RevisionTracked::Revision mGizmoDragRevision{};
+
+        // The drag being recorded: the actor, its local pose and its children's at the start.
+        // Screen-space text moves its text placement instead, so it is captured whole.
+        core::u64 mGizmoUndoActor{};
+        eastl::vector<eastl::pair<core::u64, core::float4x4>> mGizmoUndoPoses{};
+        eastl::optional<ActorSnapshot> mGizmoUndoText{};
 
         ankerl::unordered_dense::map<core::u64, CachedMeshBounds> mGizmoMeshBounds{};
         const scene::World *mGizmoBoundsScene{};

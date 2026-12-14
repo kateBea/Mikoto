@@ -16,7 +16,10 @@
 
 #include <EASTL/shared_ptr.h>
 
+#include <Application/EditorState.hh>
 #include <Application/TerrainTools.hh>
+
+#include <Text/LocalizationService.hh>
 
 namespace mikoto::editor {
 
@@ -32,8 +35,6 @@ namespace mikoto::editor {
             mEntity = entity;
             mStrokeActive = false;
             mBefore = {};
-            mHistory.clear();
-            mHistoryIndex = 0;
         }
     }
 
@@ -44,40 +45,66 @@ namespace mikoto::editor {
         mStrokeActive = true;
     }
 
-    auto TerrainToolState::EndStroke( const scene::LandscapeComponent &landscape ) -> void {
+    auto TerrainToolState::EndStroke( EditorState &state, const scene::LandscapeComponent &landscape ) -> void {
         if ( !mStrokeActive ) {
             return;
         }
+
         mStrokeActive = false;
         const auto after{ CaptureTerrain( landscape ) };
-        if ( after.mHeightmap == mBefore.mHeightmap && after.mPaintMap == mBefore.mPaintMap ) {
-            mBefore = {};
+        auto before{ eastl::move( mBefore ) };
+        mBefore = {};
+
+        // Brushes replace the shared maps, so an unchanged pointer means an unchanged map.
+        if ( after.mHeightmap == before.mHeightmap && after.mPaintMap == before.mPaintMap ) {
             return;
         }
-        mHistory.resize( mHistoryIndex );
-        if ( mHistory.size() == 8 ) {
-            mHistory.erase( mHistory.begin() );
-        }
-        mHistory.push_back( { mBefore, after } );
-        mHistoryIndex = mHistory.size();
-        mBefore = {};
+
+        const auto label{ MKT_LOC( mBrush.mMode == TerrainEditMode::ePaint ? "undo_terrain_paint" : "undo_terrain_sculpt" ) };
+        state.mUndo.Push( state, label, eastl::make_unique<TerrainStrokeCommand>( mEntity, TerrainStroke{ eastl::move( before ), after } ) );
     }
 
-    auto TerrainToolState::Undo( scene::LandscapeComponent &landscape ) -> void {
-        EndStroke( landscape );
-        if ( mHistoryIndex ) {
-            const auto &snapshot{ mHistory[--mHistoryIndex].mBefore };
-            landscape.SetSculptedHeightmap( snapshot.mHeightmap );
-            landscape.SetPaintMap( snapshot.mPaintMap );
-        }
+    TerrainStrokeCommand::TerrainStrokeCommand( u64 entity, TerrainStroke stroke )
+        : mEntity{ entity }, mStroke{ eastl::move( stroke ) } {
     }
 
-    auto TerrainToolState::Redo( scene::LandscapeComponent &landscape ) -> void {
-        if ( !mStrokeActive && mHistoryIndex < mHistory.size() ) {
-            const auto &snapshot{ mHistory[mHistoryIndex++].mAfter };
-            landscape.SetSculptedHeightmap( snapshot.mHeightmap );
-            landscape.SetPaintMap( snapshot.mPaintMap );
+    static auto ApplyTerrainSnapshot( EditorState &state, u64 entity, const TerrainEditSnapshot &snapshot ) -> void {
+        auto *actor{ state.mActiveScene ? state.mActiveScene->FindByID( entity ) : nullptr };
+
+        if ( !actor || !actor->HasComponent<scene::LandscapeComponent>() ) {
+            return;
         }
+
+        auto &landscape{ actor->GetComponent<scene::LandscapeComponent>() };
+        landscape.SetSculptedHeightmap( snapshot.mHeightmap );
+        landscape.SetPaintMap( snapshot.mPaintMap );
+    }
+
+    auto TerrainStrokeCommand::Undo( EditorState &state ) -> void {
+        ApplyTerrainSnapshot( state, mEntity, mStroke.mBefore );
+    }
+
+    auto TerrainStrokeCommand::Redo( EditorState &state ) -> void {
+        ApplyTerrainSnapshot( state, mEntity, mStroke.mAfter );
+    }
+
+    auto TerrainStrokeCommand::GetMemorySize() const -> usize {
+        // Each side keeps its maps alive; heights are 32-bit floats, paint weights four of them.
+        const auto size = []( const TerrainEditSnapshot &snapshot ) -> usize {
+            usize bytes{};
+
+            if ( snapshot.mHeightmap ) {
+                bytes += usize{ snapshot.mHeightmap->mWidth } * snapshot.mHeightmap->mHeight * sizeof( f32 );
+            }
+
+            if ( snapshot.mPaintMap ) {
+                bytes += snapshot.mPaintMap->mWeights.size() * sizeof( float4 );
+            }
+
+            return bytes;
+        };
+
+        return sizeof( *this ) + size( mStroke.mBefore ) + size( mStroke.mAfter );
     }
 
     static auto ApplyTerrainErosionBrush( eastl::vector<f32> &heights, u32 width, u32 height,

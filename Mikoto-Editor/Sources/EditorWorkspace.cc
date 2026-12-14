@@ -196,6 +196,7 @@ namespace mikoto::editor {
         mContext.mProject->SetMainCamera( mContext.mEditorCamera.get(), mContext.mEditorState->mActiveScene );
         mContext.mProject->SetSceneRendererSettings( mContext.mEditorState->mEditorRenderer->GetSettings() );
         mContext.mProject->Serialize( mContext.mProject->GetLocation() );
+        mContext.mEditorState->mUndo.MarkSaved( { .mKind = UndoDocumentKind::eProjectSettings } );
     }
 
     auto EditorWorkspace::ApplySceneLook( scene::World &scene ) -> void {
@@ -242,6 +243,9 @@ namespace mikoto::editor {
         }
         scene::World *previous{ mContext.mEditorState->mActiveScene };
         mContext.mEditorState->SelectEntity( nullptr );
+
+        // The steps name the outgoing scene's actors; asset steps go too, keeping one order.
+        mContext.mEditorState->mUndo.Clear();
 
         if ( previous ) {
             previous->SetState( scene::WorldState::eIdle );
@@ -572,6 +576,7 @@ namespace mikoto::editor {
                 { mContext.mProject ? MKT_LOC( "editor_layer_saving_project_and_renderer_settings" ).c_str() : MKT_LOC( "editor_layer_finishing_scene_save" ).c_str(), [this, target]() {
                     mContext.mEditorState->mActiveScenePath = target;
                     mContext.mEditorState->mSavedSceneCompression = mContext.mEditorState->mActiveScene->IsCompressionEnabled();
+                    mContext.mEditorState->mUndo.MarkSaved( { .mKind = UndoDocumentKind::eScene } );
 
                     if ( mContext.mProject ) {
                         mContext.mProject->SetScenePath( target );

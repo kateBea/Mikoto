@@ -52,6 +52,8 @@
 #include <Panels/ContentBrowserPanel.hh>
 
 #include <Application/AnimationAssignment.hh>
+#include <Application/FileUndo.hh>
+#include <Application/SceneUndo.hh>
 #include <Application/MaterialFunctionFile.hh>
 #include <Application/MaterialXExport.hh>
 #include <Application/AlembicImport.hh>
@@ -1268,7 +1270,13 @@ namespace mikoto::editor {
                     try {
                         asset::Prefab prefab{};
                         prefab.Deserialize( entry.mPath );
-                        mEditorState->SelectEntity( prefab.Instantiate( *mEditorState->mActiveScene ) );
+                        auto *instance{ prefab.Instantiate( *mEditorState->mActiveScene ) };
+
+                        if ( instance ) {
+                            RecordCreatedActor( *mEditorState, *instance );
+                        }
+
+                        mEditorState->SelectEntity( instance );
                     } catch ( const std::exception &error ) {
                         MKT_CORE_LOGGER_ERROR( "Cannot instantiate prefab '{}': {}", entry.mPath.GetC_Str(), error.what() );
                     }
@@ -1626,8 +1634,25 @@ namespace mikoto::editor {
         const bool remove{ mFileOperation == FileOperation::eRemove };
         const auto source{ mOperationTarget.GetPathTyped<std::filesystem::path>() };
 
+        // Every operation is one undo step ( phase 43k ): an item moved between two paths.
+        const auto assets{ mProjectBasePath.GetPathTyped<std::filesystem::path>() };
+        const auto refresh = [this]() {
+            mSelectedItem = filesystem::Path{};
+            RefreshDirectories();
+        };
+        const auto label = []( core::cstr key, const std::filesystem::path &item ) -> eastl::string {
+            eastl::string text{ MKT_LOC( key ) };
+            text += " ";
+            const auto name{ filesystem::Path{ item }.GetFilename() };
+            text.append( name.data(), name.size() );
+            return text;
+        };
+
+        // Removing moves the item to the trash instead of deleting it, so undo brings it back.
         if ( remove ) {
-            std::filesystem::remove( source );
+            const auto trash{ MakeTrashPath( assets, source ) };
+            MoveItem( source, trash );
+            mEditorState->mUndo.Push( *mEditorState, label( "undo_remove_file", source ), eastl::make_unique<MoveFileCommand>( source, trash, refresh ) );
             mSelectedItem = filesystem::Path{};
         }
         else {
@@ -1746,6 +1771,13 @@ namespace mikoto::editor {
             }
             else {
                 std::filesystem::rename( source, target );
+                mEditorState->mUndo.Push( *mEditorState, label( "undo_rename_file", target ), eastl::make_unique<MoveFileCommand>( source, target, refresh ) );
+            }
+
+            // A creation is a move out of the trash: its undo moves the new item into the trash.
+            if ( create ) {
+                mEditorState->mUndo.Push( *mEditorState, label( "undo_create_file", target ),
+                    eastl::make_unique<MoveFileCommand>( MakeTrashPath( assets, target ), target, refresh ) );
             }
 
             if ( create ) {

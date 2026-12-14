@@ -74,6 +74,7 @@
 #include <Panels/AboutPanel.hh>
 #include <Panels/AudioMixerPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
+#include <Panels/HistoryPanel.hh>
 #include <Panels/GPUStatsPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/RendererPanel.hh>
@@ -104,6 +105,7 @@
 #endif
 #include <Application/RenderOutputViews.hh>
 #include <Application/RendererTools.hh>
+#include <Application/SceneUndo.hh>
 #include <Layers/EditorLayer.hh>
 
 #include <Panels/AnimationGraphPanel.hh>
@@ -289,12 +291,32 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
 
         if ( EditorBeginMenu( MKT_LOC( "editor_layer_menu_edit" ).c_str(), mContext.mEditorState->HasWorkspace() ) ) {
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_undo", "Undo" ).c_str(), "Ctrl+Z" ) ) {
-                // TODO
+            auto &undo{ mContext.mEditorState->mUndo };
+
+            // "Undo Move Cube": the label names the step the item reverts.
+            const auto stepLabel = []( core::cstr key, eastl::string_view step ) -> eastl::string {
+                eastl::string label{ MKT_LOC( key ) };
+
+                if ( !step.empty() ) {
+                    label += " ";
+                    label.append( step.data(), step.size() );
+                }
+
+                label += "###";
+                label += key;
+                return label;
+            };
+
+            if ( EditorMenuItem( stepLabel( "editor_layer_undo", undo.GetUndoLabel() ).c_str(), "Ctrl+Z", false, undo.CanUndo() ) ) {
+                undo.RequestUndo();
             }
 
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_redo", "Redo" ).c_str(), "Ctrl+Y" ) ) {
-                // TODO
+            if ( EditorMenuItem( stepLabel( "editor_layer_redo", undo.GetRedoLabel() ).c_str(), "Ctrl+Shift+Z", false, undo.CanRedo() ) ) {
+                undo.RequestRedo();
+            }
+
+            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_history", "History" ).c_str() ) ) {
+                mContext.mPanelRegistry.Get<HistoryPanel>()->SetVisible( true );
             }
 
             ImGui::Separator();
@@ -311,12 +333,15 @@ namespace mikoto::editor {
                 // TODO
             }
 
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_duplicate", "Duplicate" ).c_str(), "Ctrl+D" ) ) {
-                // TODO
+            const bool hasSelection{ !mContext.mEditorState->mSelectedEntityIDs.empty() && !mContext.mEditorState->mRuntimeActive };
+
+            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_duplicate", "Duplicate" ).c_str(), "Ctrl+D", false, hasSelection ) ) {
+                ( void )DuplicateActors( *mContext.mEditorState, mContext.mEditorState->mSelectedEntityIDs );
             }
 
-            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_delete", "Delete" ).c_str(), MKT_LOC( "editor_layer_delete" ).c_str() ) ) {
-                // TODO
+            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_delete", "Delete" ).c_str(), MKT_LOC( "editor_layer_delete" ).c_str(), false, hasSelection ) ) {
+                const auto selection{ mContext.mEditorState->mSelectedEntityIDs };
+                DeleteActors( *mContext.mEditorState, selection );
             }
 
             ImGui::Separator();

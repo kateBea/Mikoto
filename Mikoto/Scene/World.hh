@@ -185,6 +185,25 @@ namespace mikoto::scene {
 
         auto RemoveActor( core::u64 uniqueID ) -> void;
 
+        /** Removes an actor and its transform children now, instead of at the next update as
+         * RemoveActor does. For editor undo between frames, so the same GUIDs can be restored
+         * at once ( LoadCell ). Queued work for the removed actors is dropped at the next update.
+         * @return false when no actor has @p uniqueID.
+         */
+        auto RemoveActorNow( core::u64 uniqueID ) -> bool;
+
+        /** Runs the removals RemoveActor queued, now. Editor undo calls it between frames
+         * before restoring actors, so a queued removal cannot hit a restored GUID later.
+         */
+        auto ApplyQueuedRemovals() -> void;
+
+        /** Cancels a queued PushActor that requested @p uniqueID ( ActorCreateInfo::mGuid ),
+         * with the meshes its model would still publish. For editor undo of a creation that
+         * has not happened yet ( a model still streaming ).
+         * @return true when queued work was cancelled.
+         */
+        auto CancelQueuedActor( core::u64 uniqueID ) -> bool;
+
         auto NotifyHierarchyChanged( bool structureChanged ) -> void;
 
         auto Clear() -> void;

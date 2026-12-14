@@ -20,7 +20,10 @@ namespace mikoto::scene {
 }
 
 namespace mikoto::editor {
-    auto DrawAddComponentMenu( scene::Actor* entity ) -> void;
+    struct EditorState;
+
+    /** @brief The "Add component" menu; each addition is one undo step. */
+    auto DrawAddComponentMenu( EditorState& state, scene::Actor* entity ) -> void;
 }
 
 #endif// MIKOTO_PANELS_COMPONENT_MENU_HH

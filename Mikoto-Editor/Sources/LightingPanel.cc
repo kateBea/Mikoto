@@ -41,6 +41,7 @@
 #include <Panels/LightingPanel.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/SceneUndo.hh>
 
 namespace mikoto::editor {
 
@@ -123,7 +124,9 @@ namespace mikoto::editor {
         core::i32 source{ static_cast<core::i32>( scene.GetEnvironmentLightingSource() ) };
 
         if ( ImGui::Combo( imgui::widget::LocalizedLabel( "lighting_lighting_source", "Lighting source" ).c_str(), &source, choices, 3 ) ) {
-            scene.SetEnvironmentLightingSource( static_cast<scene::EnvironmentLightingSource>( source ) );
+            EditSceneSettings( *mEditorState, MKT_LOC( "undo_lighting_source" ), [source]( scene::World &world ) {
+                world.SetEnvironmentLightingSource( static_cast<scene::EnvironmentLightingSource>( source ) );
+            } );
         }
 
         ImGui::TextWrapped( MKT_LOC( "lighting_environment_map_and_atmosphere_provide_ambient_lighting_and_reflections_scene" ).c_str() );
@@ -247,7 +250,9 @@ namespace mikoto::editor {
         }
 
         if ( changed ) {
-            scene.SetAtmosphereSettings( settings );
+            EditSceneSettings( *mEditorState, MKT_LOC( "undo_atmosphere" ), [&settings]( scene::World &world ) {
+                world.SetAtmosphereSettings( settings );
+            } );
         }
     }
 }// namespace mikoto::editor

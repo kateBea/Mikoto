@@ -17,12 +17,13 @@ Compute passes perform per-instance frustum and Hi-Z occlusion culling, compact 
 deformed vertices across shadow, depth and shading passes. Render passes declare their buffer and texture accesses, from which the frame graph derives execution dependencies and GPU barriers. Post-processing includes
 bloom, depth of field, tone mapping and various other display effects.
 
-![Mikoto editor](Resources/Screenshots/img33.png)
+![Mikoto editor](Resources/Screenshots/img35.png)
 
 <details>
 <summary>More screenshots</summary>
 
 ![Mikoto example](Resources/Screenshots/img34.png)
+![Mikoto example](Resources/Screenshots/img33.png)
 ![Mikoto example](Resources/Screenshots/img32.png)
 ![Mikoto example](Resources/Screenshots/img31.png)
 ![Mikoto example](Resources/Screenshots/img30.png)

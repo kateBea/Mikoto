@@ -339,6 +339,7 @@ auto InitEditor() -> bool {
         }
 
         MKT_FILE_LOGGER_ERROR( "StackTrace\n{}", mikoto::logging::stacktrace::ToString() );
+        MKT_FILE_LOGGER_ERROR( "Exception message\n{}", e.what() );
 
         return false;
     }

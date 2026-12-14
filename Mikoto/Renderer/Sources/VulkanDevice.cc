@@ -320,6 +320,39 @@ namespace mikoto::renderer::vulkan {
         eastl::vector<std::unique_ptr<PoolStorage>> mDescriptorPools{};
     };
 
+    // Readable names of the optional features a context can request ( renderer.device_feature_* ).
+    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 16> kFeatureNames{ {
+        { GpuFeatureSupportFlagsBits::AnisotropicFiltering, "anisotropic filtering" },
+        { GpuFeatureSupportFlagsBits::HardwareWireframe, "hardware wireframe" },
+        { GpuFeatureSupportFlagsBits::WindowPresentation, "window presentation" },
+        { GpuFeatureSupportFlagsBits::RayTracingPipelines, "ray-tracing pipelines" },
+        { GpuFeatureSupportFlagsBits::MeshShaders, "mesh shaders" },
+        { GpuFeatureSupportFlagsBits::BCTextureCompression, "BC texture compression" },
+        { GpuFeatureSupportFlagsBits::BindlessDescriptorTables, "bindless descriptor tables" },
+        { GpuFeatureSupportFlagsBits::VideoEncoding, "video encoding" },
+        { GpuFeatureSupportFlagsBits::VideoDecoding, "video decoding" },
+        { GpuFeatureSupportFlagsBits::TextureRegionReadback, "texture region readback" },
+        { GpuFeatureSupportFlagsBits::OrderedUniformBufferWrites, "ordered uniform buffer writes" },
+        { GpuFeatureSupportFlagsBits::DrawIndirectCount, "draw indirect count" },
+        { GpuFeatureSupportFlagsBits::RayQueries, "ray queries" },
+        { GpuFeatureSupportFlagsBits::DeviceFaultReporting, "device fault reporting" },
+        { GpuFeatureSupportFlagsBits::TaskShaders, "task shaders" },
+        { GpuFeatureSupportFlagsBits::ShaderExecutionReordering, "shader execution reordering" },
+    } };
+
+    /** The names of the features in @p requested that @p supported lacks, comma separated. */
+    static auto DescribeMissingFeatures( GpuFeatureSupportFlags requested, GpuFeatureSupportFlags supported ) -> eastl::string {
+        eastl::string missing{};
+
+        for ( const auto &[feature, name]: kFeatureNames ) {
+            if ( ( requested & feature ) == feature && ( supported & feature ) != feature ) {
+                missing += missing.empty() ? name : string::Format( ", {}", name );
+            }
+        }
+
+        return missing;
+    }
+
     Device::Device( const renderer::rhi::GpuDeviceCreateInfo &createInfo )
         : mApi{ createInfo.mApi }, mDeviceType{ createInfo.mDeviceType }, mRequestedFeatures{ createInfo.mFeatureSupportFlags } {
     }
@@ -1484,22 +1517,6 @@ namespace mikoto::renderer::vulkan {
         mEnabled13Features.pNext = nullptr;
         MKT_VK_CHECK( result );
 
-#if defined( MIKOTO_DEBUG )
-        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::MeshShaders ) &&
-             !IsFeatureSupported( GpuFeatureSupportFlagsBits::MeshShaders ) ) {
-            MKT_CORE_LOGGER_WARN( "Mesh shader support was requested but is not available on this device." );
-        }
-
-        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-             !IsFeatureSupported( GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) {
-            MKT_CORE_LOGGER_WARN( "Ray-tracing pipeline support was requested but is not available on this device." );
-        }
-
-        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::RayQueries ) &&
-             !IsFeatureSupported( GpuFeatureSupportFlagsBits::RayQueries ) ) {
-            MKT_CORE_LOGGER_WARN( "Ray-query support was requested but is not available on this device." );
-        }
-#endif
         /**
           * [...] all device-related function calls, such as vkCmdDraw, will go through Vulkan loader dispatch code.
           * This allows you to transparently support multiple VkDevice objects in the same application, but comes at
@@ -1693,9 +1710,17 @@ namespace mikoto::renderer::vulkan {
             return false;
         }
 
-        // Device supports all features requested
+        // Device supports all features requested; name the ones it lacks, since a skipped
+        // device otherwise only surfaces as "No suitable physical device".
         const auto supported{ device.GetSupportedFeatures() };
         if ( ( supported & mRequestedFeatures ) != mRequestedFeatures ) {
+            MKT_CORE_LOGGER_INFO( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.",
+                device.mProperties.deviceName, DescribeMissingFeatures( mRequestedFeatures, supported ).c_str() );
+
+            // For renderdoc tests
+            MKT_FILE_LOGGER_ERROR( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.",
+                device.mProperties.deviceName, DescribeMissingFeatures( mRequestedFeatures, supported ).c_str() );
+
             return false;
         }
 

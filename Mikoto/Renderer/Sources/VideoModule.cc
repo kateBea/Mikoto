@@ -89,10 +89,12 @@ namespace mikoto::renderer {
         if ( !RenderSystem::Get()->GetGpuDevice()->GetQueue( QueueType::eVideoDecode ) ) {
             return;
         }
+
         mSampler = graph.Create( FGSamplerDescription{}
             .SetName( "Video plane sampler" )
             .SetFilter( SamplerFilter::eLinear )
             .SetWrap( SamplerWrapMode::eClampToEdge ) );
+
         mPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Video_Presentation" )
             .SetPipelineType( PipelineType::eCompute )
@@ -125,6 +127,7 @@ namespace mikoto::renderer {
             FGPipelineStage mStage{};
             FGResourceAccess mAccess{};
         };
+
         ankerl::unordered_dense::map<FGResourceHandle, ImageUse> images{};
         const auto declareImage{ [&]( const VideoSurfaceHandle &surface, FGPipelineStage stage, bool write ) {
             const auto image{ builder.ImportTexture( surface->GetImage() ) };

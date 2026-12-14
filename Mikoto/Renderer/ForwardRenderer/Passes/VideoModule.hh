@@ -19,7 +19,6 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Video/Video.hh>
-
 #include <Renderer/Core/FrameGraph.hh>
 
 #include <Scene/World.hh>
@@ -46,16 +45,17 @@ namespace mikoto::renderer {
             bool mNeedsConversion{};
         };
 
-        auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
-        auto PreparePresentationResources( FGNodeBuilder &builder ) -> void;
+    private:
         auto Present( ComputeContext &context ) -> void;
         auto RecordDecodeWork( VideoContext &context ) -> void;
+        auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
+        auto PreparePresentationResources( FGNodeBuilder &builder ) -> void;
 
     private:
-        eastl::vector<FrameSnapshot> mFrames{};
-
-        FGPipelineHandle mPipeline{};
         FGSamplerHandle mSampler{};
+        FGPipelineHandle mPipeline{};
+        
+        eastl::vector<FrameSnapshot> mFrames{};
     };
 }
 

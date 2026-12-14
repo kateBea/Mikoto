@@ -263,7 +263,7 @@ namespace mikoto::physics::jolt {
         }
     }
 
-    auto JoltVehicleSimulation::ReadWheelTransform( const PhysicsVehicleID vehicle, const core::u32 wheel, const bool followSpin, PhysicsTransform &result ) const -> bool {
+    auto JoltVehicleSimulation::ReadWheelLocalTransform( const PhysicsVehicleID vehicle, const core::u32 wheel, const bool followSpin, core::float4x4 &result ) const -> bool {
         const auto found{ mVehicles.find( vehicle.mValue ) };
         const auto *chassis{ found == mVehicles.end() ? nullptr : mWorld.GetBody( JoltPhysicsWorld::ToActorID( found->second.mChassis ) ) };
 
@@ -314,11 +314,12 @@ namespace mikoto::physics::jolt {
             pose = JPH::RMat44{ JPH::Vec4{ right, 0 }, JPH::Vec4{ up, 0 }, JPH::Vec4{ forward, 0 }, pose.GetTranslation() };
         }
 
-        // The basis as Jolt built it, which need not be a pure rotation.
-        result.mPosition = ToDouble3( pose.GetTranslation() );
+        // Into the chassis's frame at this same step: absolute positions cancel, so float suffices.
+        // The basis stays as Jolt built it, which need not be a pure rotation.
+        const auto local{ ( chassis->GetWorldTransform().InversedRotationTranslation() * pose ).ToMat44() };
 
-        for ( core::i32 column{}; column < 3; ++column ) {
-            result.mBasis[column] = ToFloat3( pose.GetColumn3( column ) );
+        for ( core::i32 column{}; column < 4; ++column ) {
+            result[column] = core::float4{ ToFloat3( local.GetColumn3( column ) ), column == 3 ? 1.0f : 0.0f };
         }
 
         return true;

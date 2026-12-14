@@ -40,6 +40,13 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryMaxInstances{ 700'000 };
     inline constexpr core::u32 kGeometryMaxMeshes{ 100'000 };
     inline constexpr core::u32 kGeometryMaxMaterials{ 700'000 };
+
+    // A light view's draw entry holds the instance slot in its low bits and, for a static caster,
+    // the shadow LOD the cull chose in the top bits; its shadow vertex shader offsets the
+    // simplified caster by that LOD's error. kGeometryMaxInstances fits below the shift, and
+    // MeshRenderData's shadow LOD count fits the remaining bits.
+    inline constexpr core::u32 kGeometryDrawLodShift{ 29 };
+    inline constexpr core::u32 kGeometryDrawSlotMask{ ( 1u << kGeometryDrawLodShift ) - 1 };
     inline constexpr core::u32 kGeometryInvalidIndex{ ~core::u32{} };
 
     // Arena budgets. 48-byte mesh starts keep every float4 stream 16-byte aligned and

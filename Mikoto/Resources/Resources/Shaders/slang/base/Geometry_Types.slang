@@ -66,6 +66,11 @@ static const uint kGeometryCullOcclusionBit = 1u << 4;
 static const uint kGeometryCullHistoryBit = 1u << 5;
 static const uint kGeometryCullOpaqueOnlyBit = 1u << 6;
 
+// A light view's draw entry: the instance slot below kGeometryDrawLodShift, the static caster's
+// shadow LOD above it ( GeometryTypes.hh ).
+static const uint kGeometryDrawLodShift = 29;
+static const uint kGeometryDrawSlotMask = ( 1u << kGeometryDrawLodShift ) - 1;
+
 static const uint kGeometryVisibilityMeshletBit = 1u << 31;
 static const uint kGeometryVisibilityTriangleBits = 7;
 static const uint kGeometryVisibilityTriangleMask = ( 1u << kGeometryVisibilityTriangleBits ) - 1u;

@@ -36,6 +36,15 @@ struct ShadowOpaqueDirectionalOutput {
     nointerpolation uint mFaceFlags : TEXCOORD0;
 };
 
+// A static caster drawn at a simplified shadow LOD may stand up to that LOD's error off the
+// surface it replaces, above it as often as below. A few millimetres of depth bias cannot cover
+// centimetres of error, so a coarse road would shadow itself. Moved that far away from the light,
+// the caster can no longer cover the full-detail receiver it stands for; the cost is at most the
+// same distance of light at the contact, and SelectShadowLod keeps the error under half a texel.
+float GetShadowLodStandOff( ShadowDrawParams draw, uint instance, GeometryInstance mesh ) {
+    return GetGeometryShadowLodError( LoadGeometryScene( draw.mScene ), mesh, GetGeometryDrawShadowLod( draw.mInstances, instance ) );
+}
+
 // clip = ViewProjection_face * foliage( M p ). Directional depth is already the rasterizer's
 // projected z, so this exports no world position, radial-depth metadata or material/coverage
 // attributes.
@@ -50,6 +59,13 @@ ShadowOpaqueDirectionalOutput GetOpaqueDirectionalShadowOutput( float4 position,
     ShadowOpaqueDirectionalOutput output;
     output.mPosition = mul( viewProjection, world );
     output.mFaceFlags = mesh.mFaceFlags;
+
+    // Orthographic cascade: z = row_2 . p + c with w = 1, so depth grows by |row_2| per metre
+    // away from the light. Never clamped per vertex: a vertex clamped to the far plane bends
+    // the depth its whole triangle interpolates ( a 3 km ground of two triangles turned into
+    // a caster over the scene ); the rasterizer clips what passes the far plane.
+    float standOff = GetShadowLodStandOff( draw, instance, mesh );
+    output.mPosition.z += standOff * length( viewProjection[2].xyz );
 
     return output;
 }
@@ -66,6 +82,15 @@ ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, Shadow
 
     float4x4 viewProjection = LoadBufferValue<float4x4>( draw.mRecords, draw.mRecord * sizeof( ShadowRecord ) + draw.mFace * sizeof( float4x4 ) );
     ShadowMetadata light = LoadBufferValue<ShadowMetadata>( draw.mRecords, draw.mRecord * sizeof( ShadowRecord ) + ShadowMetadataOffset );
+
+    // Radial depth: away from the light is along the ray from it.
+    float standOff = GetShadowLodStandOff( draw, instance, mesh );
+    float3 fromLight = world.xyz - light.mPositionRange.xyz;
+    float lightDistance = length( fromLight );
+
+    if ( standOff > 0.0 && lightDistance > 0.0 ) {
+        world.xyz += fromLight * ( standOff / lightDistance );
+    }
 
     ShadowOpaqueOutput output;
     output.mPosition = mul( viewProjection, world );

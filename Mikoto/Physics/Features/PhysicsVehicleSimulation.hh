@@ -41,10 +41,12 @@ namespace mikoto::physics {
         /** Throttle, steering and brakes from @p settings; any input wakes the chassis. */
         virtual auto SetVehicleInput( PhysicsVehicleID vehicle, const scene::VehicleComponent &settings ) -> void = 0;
 
-        /** A wheel's absolute transform, axle along local X; without spin when @p followSpin is
-         * false. @return False for a wheel the vehicle does not have.
+        /** A wheel's transform relative to the chassis actor ( its origin, not its centre of mass )
+         * at the same step, axle along local X; without spin when @p followSpin is false. Relative,
+         * so a wheel shown under its chassis shares the chassis's interpolation between steps.
+         * @return False for a wheel the vehicle does not have.
          */
-        MKT_NODISCARD virtual auto ReadWheelTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, PhysicsTransform &transform ) const -> bool = 0;
+        MKT_NODISCARD virtual auto ReadWheelLocalTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, core::float4x4 &transform ) const -> bool = 0;
     };
 }// namespace mikoto::physics
 

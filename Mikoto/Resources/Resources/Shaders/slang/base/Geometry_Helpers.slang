@@ -131,7 +131,35 @@ GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot ) {
 
 // The instance slot a draw's instance reads: its place in the stream's instance list.
 uint GetGeometryDrawSlot( uint64_t instances, uint drawInstance ) {
-    return LoadBufferValue<uint>( instances, drawInstance * sizeof( uint ) );
+    return LoadBufferValue<uint>( instances, drawInstance * sizeof( uint ) ) & kGeometryDrawSlotMask;
+}
+
+// The shadow LOD a light view's cull chose for the draw's instance; 0 is the full mesh.
+uint GetGeometryDrawShadowLod( uint64_t instances, uint drawInstance ) {
+    return LoadBufferValue<uint>( instances, drawInstance * sizeof( uint ) ) >> kGeometryDrawLodShift;
+}
+
+// How far a caster drawn at shadow LOD @p lod may stand off the full-detail surface, in world
+// units. meshoptimizer's absolute error is the largest distance of the simplified surface from
+// the original, in mesh units; the instance's largest axis scale bounds it in the world:
+//
+//   e_world = e_mesh * max( |M x|, |M y|, |M z| )
+//
+// https://github.com/zeux/meshoptimizer#simplification
+float GetGeometryShadowLodError( GeometrySceneRecord scene, GeometryInstance instance, uint lod ) {
+    if ( lod == 0 ) {
+        return 0.0;
+    }
+
+    GeometryMeshRecord mesh = LoadGeometryMeshRecord( scene, instance.mMesh );
+    GeometryShadowLod record = LoadBufferValue<GeometryShadowLod>( scene.mShadowLods, ( mesh.mShadowLodOffset + lod ) * sizeof( GeometryShadowLod ) );
+
+    // mul( mTransform, p ): the columns are the mesh axes in the world.
+    float4x4 m = instance.mTransform;
+    float scale = max( length( float3( m[0][0], m[1][0], m[2][0] ) ),
+        max( length( float3( m[0][1], m[1][1], m[2][1] ) ), length( float3( m[0][2], m[1][2], m[2][2] ) ) ) );
+
+    return record.mError * scale;
 }
 
 GeometryInstance LoadDrawInstance( uint64_t scene, uint64_t instances, uint drawInstance ) {

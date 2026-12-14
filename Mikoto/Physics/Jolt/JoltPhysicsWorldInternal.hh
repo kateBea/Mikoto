@@ -243,7 +243,7 @@ namespace mikoto::physics::jolt {
         MKT_NODISCARD auto CreateVehicle( PhysicsActorID chassis, const scene::VehicleComponent &settings, eastl::string &error ) -> PhysicsVehicleID override;
         auto DestroyVehicle( PhysicsVehicleID vehicle ) -> void override;
         auto SetVehicleInput( PhysicsVehicleID vehicle, const scene::VehicleComponent &settings ) -> void override;
-        MKT_NODISCARD auto ReadWheelTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, PhysicsTransform &transform ) const -> bool override;
+        MKT_NODISCARD auto ReadWheelLocalTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, core::float4x4 &transform ) const -> bool override;
 
     private:
         struct VehicleRecord {

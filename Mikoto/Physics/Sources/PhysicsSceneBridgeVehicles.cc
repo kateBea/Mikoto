@@ -109,24 +109,19 @@ namespace mikoto::physics {
                 continue;
             }
 
-            auto *parent{ mScene.FindByID( *relation.GetParent() ) };
+            const auto *parent{ mScene.FindByID( *relation.GetParent() ) };
             const auto found{ parent ? mVehicles.find( parent->Get() ) : mVehicles.end() };
-            PhysicsTransform pose{};
+            core::float4x4 local{};
 
-            if ( found == mVehicles.end() || !mVehicleSimulation->ReadWheelTransform( found->second.mVehicle, wheel.mIndex, wheel.mFollowSpin, pose ) ) {
+            if ( found == mVehicles.end() || !mVehicleSimulation->ReadWheelLocalTransform( found->second.mVehicle, wheel.mIndex, wheel.mFollowSpin, local ) ) {
                 continue;
             }
 
-            // Absolute in physics; relative to the world's origin in the scene.
-            core::float4x4 matrix{ 1.0f };
-
-            for ( core::i32 column{}; column < 3; ++column ) {
-                matrix[column] = core::float4{ pose.mBasis[column], 0.0f };
-            }
-
-            matrix[3] = core::float4{ ToRelative( pose.mPosition ), 1.0f };
-
-            transform.SetTransform( glm::inverse( parent->GetComponent<scene::TransformComponent>().GetWorldTransform() ) * matrix * wheel.mVisualCorrection );
+            // The parent is the chassis, whose scene pose is its actor's ( unit scale, checked in
+            // SynchronizeVehicles ). Relative to the chassis at the same step, the wheel follows
+            // the chassis's interpolated pose in Present instead of the previous displayed one,
+            // which lagged a full step behind ( 28 cm at 60 km/h and 60 Hz ).
+            transform.SetTransform( local * wheel.mVisualCorrection );
         }
 
         // The wheels moved: update the hierarchy.

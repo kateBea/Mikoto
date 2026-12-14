@@ -243,14 +243,17 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         }
 
         uint drawIndex = record.mLightDraw;
+        uint lod = 0;
 
         if ( isStatic && ( view.mFlags & kGeometryCullShadowLodBit ) != 0 ) {
             float4x4 localToClip = mul( view.mViewProjection, LoadGeometryTransform( scene, slot ) );
-            drawIndex += SelectShadowLod( scene, mesh, localToClip, view );
+            lod = SelectShadowLod( scene, mesh, localToClip, view );
+            drawIndex += lod;
         }
 
+        // The entry carries the LOD, so the shadow vertex shader offsets the caster by its error.
         GeometryDrawRecord draw = LoadBufferValue<GeometryDrawRecord>( parameters.mDraws, drawIndex * sizeof( GeometryDrawRecord ) );
-        Emit( commands, parameters.mInstances, 0, 0, drawIndex, draw, slot, mesh, true );
+        Emit( commands, parameters.mInstances, 0, 0, drawIndex, draw, slot | ( lod << kGeometryDrawLodShift ), mesh, true );
         return;
     }
 

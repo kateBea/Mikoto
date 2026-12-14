@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!-- Variants. Node-graph interface inputs and inputs a variant overrides become parameters; each variant becomes an instance. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <nodegraph name="NG_Paint">
+    <input name="tint" type="color3" value="0.7, 0.1, 0.08" />
+    <input name="grain" type="float" value="6" />
+    <position name="p" type="vector3" />
+    <multiply name="sp" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" interfacename="grain" />
+    </multiply>
+    <noise3d name="n" type="float">
+      <input name="position" type="vector3" nodename="sp" />
+      <input name="amplitude" type="float" value="0.25" />
+      <input name="pivot" type="float" value="0.85" />
+    </noise3d>
+    <multiply name="base" type="color3">
+      <input name="in1" type="color3" interfacename="tint" />
+      <input name="in2" type="float" nodename="n" />
+    </multiply>
+    <output name="out" type="color3" nodename="base" />
+  </nodegraph>
+  <standard_surface name="SR_Paint" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Paint" output="out" />
+    <input name="specular_roughness" type="float" value="0.35" />
+    <input name="coat" type="float" value="0" />
+  </standard_surface>
+  <surfacematerial name="Paint" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Paint" />
+  </surfacematerial>
+  <variantset name="Finish">
+    <variant name="Cobalt">
+      <input name="tint" type="color3" value="0.05, 0.15, 0.6" />
+    </variant>
+    <variant name="Rough">
+      <input name="specular_roughness" type="float" value="0.9" />
+      <input name="grain" type="float" value="25" />
+    </variant>
+    <variant name="Lacquered">
+      <input name="tint" type="color3" value="0.08, 0.45, 0.12" />
+      <input name="coat" type="float" value="1" />
+    </variant>
+  </variantset>
+</materialx>

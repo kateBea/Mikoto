@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- Re-import: change base_color below in a text editor and save; the Content Browser imports the document again. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <standard_surface name="SR_Swatch" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.1, 0.6, 0.9" />
+    <input name="specular_roughness" type="float" value="0.3" />
+  </standard_surface>
+  <surfacematerial name="Swatch" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Swatch" />
+  </surfacematerial>
+</materialx>

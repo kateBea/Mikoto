@@ -1,0 +1,122 @@
+<?xml version="1.0"?>
+<!-- Images: colour spaces on textures, address modes, scalar data and normal maps. Textures are in textures/. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <nodegraph name="NG_Chart_sRGB">
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="srgb_texture" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_sRGB" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_sRGB" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_sRGB" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_sRGB" />
+  </surfacematerial>
+  <nodegraph name="NG_Chart_Raw">
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="raw" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_Raw" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_Raw" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_Raw" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Raw" />
+  </surfacematerial>
+  <nodegraph name="NG_Chart_G22">
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="g22_rec709" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_G22" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_G22" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_G22" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_G22" />
+  </surfacematerial>
+  <nodegraph name="NG_Chart_Adobe">
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="adobergb" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_Adobe" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_Adobe" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_Adobe" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Adobe" />
+  </surfacematerial>
+  <nodegraph name="NG_Rough">
+    <image name="img" type="float">
+      <input name="file" type="filename" value="textures/Roughness_Stripes.png" />
+    </image>
+    <output name="out" type="float" nodename="img" />
+  </nodegraph>
+  <nodegraph name="NG_Normal">
+    <image name="img" type="vector3">
+      <input name="file" type="filename" value="textures/Normal_Bumps.png" />
+    </image>
+    <normalmap name="nm" type="vector3">
+      <input name="in" type="vector3" nodename="img" />
+      <input name="scale" type="float" value="1.0" />
+    </normalmap>
+    <output name="out" type="vector3" nodename="nm" />
+  </nodegraph>
+  <nodegraph name="NG_Chart_Clamp">
+    <texcoord name="uv" type="vector2" />
+    <multiply name="tiled" type="vector2">
+      <input name="in1" type="vector2" nodename="uv" />
+      <input name="in2" type="float" value="3" />
+    </multiply>
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="srgb_texture" />
+      <input name="texcoord" type="vector2" nodename="tiled" />
+      <input name="uaddressmode" type="string" value="clamp" />
+      <input name="vaddressmode" type="string" value="clamp" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_Clamp" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_Clamp" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_Clamp" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Clamp" />
+  </surfacematerial>
+  <standard_surface name="SR_Rough_Stripes" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 0.71, 0.29" />
+    <input name="metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" nodegraph="NG_Rough" output="out" />
+  </standard_surface>
+  <surfacematerial name="Rough_Stripes" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Rough_Stripes" />
+  </surfacematerial>
+  <standard_surface name="SR_Normal_Bumps" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.6, 0.6, 0.6" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="normal" type="vector3" nodegraph="NG_Normal" output="out" />
+  </standard_surface>
+  <surfacematerial name="Normal_Bumps" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Normal_Bumps" />
+  </surfacematerial>
+  <nodegraph name="NG_Chart_Unknown">
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="camera_log" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_Unknown" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_Unknown" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_Unknown" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Unknown" />
+  </surfacematerial>
+</materialx>

@@ -42,18 +42,25 @@ if(MSVC)
     set_property(SOURCE Sources/InspectorPanel.cc APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
 
-# Editor branding requires only an ICO for the executable and a PNG for the UI.
-set(MIKOTO_EDITOR_ICON_ICO "${CMAKE_CURRENT_SOURCE_DIR}/Resources/MikotoEditor.ico" CACHE FILEPATH "Editor executable icon")
-set(MIKOTO_EDITOR_ICON_PNG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/MikotoEditor.png" CACHE FILEPATH "Editor window and title-bar icon")
-foreach(icon IN ITEMS MIKOTO_EDITOR_ICON_ICO MIKOTO_EDITOR_ICON_PNG)
-    if(NOT EXISTS "${${icon}}")
-        message(FATAL_ERROR "${icon} does not exist: ${${icon}}")
+# Editor branding lives in Resources/Branding and is deployed to Resources/Editor/Branding.
+# The executable embeds the folder's Mikoto.ico through the folder's Editor.rc.in at build
+# time ( Windows only reads an executable's icon from its resources ); the window and
+# title-bar icon is picked at startup by [visual] logo in the editor's own configuration,
+# Resources/app-config.toml.
+set(MIKOTO_EDITOR_BRANDING "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Branding")
+set(MIKOTO_EDITOR_ICON_ICO "${MIKOTO_EDITOR_BRANDING}/Mikoto.ico")
+set(MIKOTO_EDITOR_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/app-config.toml")
+
+foreach(branding IN ITEMS MIKOTO_EDITOR_ICON_ICO MIKOTO_EDITOR_BRANDING MIKOTO_EDITOR_CONFIG)
+    if(NOT EXISTS "${${branding}}")
+        message(FATAL_ERROR "${branding} does not exist: ${${branding}}")
     endif()
 endforeach()
+get_filename_component(MIKOTO_EDITOR_BRANDING_NAME "${MIKOTO_EDITOR_BRANDING}" NAME)
 
 if(WIN32)
     enable_language(RC)
-    configure_file(Resources/Editor.rc.in "${CMAKE_CURRENT_BINARY_DIR}/Editor.rc" @ONLY)
+    configure_file("${MIKOTO_EDITOR_BRANDING}/Editor.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/Editor.rc" @ONLY)
 
     # Recompile the embedded icon when the ICO changes, even if the RC template does not.
     set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/Editor.rc" APPEND PROPERTY
@@ -125,10 +132,6 @@ if(Alembic_FOUND)
     target_link_libraries(${PROJECT_NAME} PRIVATE Alembic::Alembic)
     target_compile_definitions(${PROJECT_NAME} PRIVATE MIKOTO_EDITOR_ALEMBIC=1)
 endif()
-add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
-        "${MIKOTO_MATERIALX_LIBRARIES}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/MaterialX/libraries"
-    VERBATIM)
 
 if(MIKOTO_EDITOR_TRACY_VIEWER)
     include("${CMAKE_SOURCE_DIR}/CMake/TracyViewer.cmake")
@@ -150,8 +153,15 @@ add_custom_target(${PROJECT_NAME}Resources
     COMMAND "${CMAKE_COMMAND}" -E make_directory
         "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${MIKOTO_EDITOR_ICON_PNG}"
-        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/MikotoEditor.png"
+        "${MIKOTO_EDITOR_CONFIG}"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/app-config.toml"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${MIKOTO_EDITOR_BRANDING}"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/${MIKOTO_EDITOR_BRANDING_NAME}"
+    # The MaterialX data library ( see above ), on every build: a post-build step would only
+    # restore it when the executable relinks.
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
+        "${MIKOTO_MATERIALX_LIBRARIES}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/MaterialX/libraries"
     COMMENT "Synchronizing ${PROJECT_NAME} resources..."
     VERBATIM)
 mikoto_deploy_application(${PROJECT_NAME})

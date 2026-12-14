@@ -188,6 +188,7 @@ namespace mikoto::editor {
 
         mContext.mNewProjectDialog.Reset();
         mContext.mWorkspaceOperation.Reset();
+        mContext.mBackgroundTasks.Wait();
         mContext.mPlaySession->StopPlay();
 
         mContext.mPanelRegistry.Clear();
@@ -245,6 +246,7 @@ namespace mikoto::editor {
         scripting::ScriptingService::Get()->SetInputFocus( false, false );
 
         mContext.mWorkspaceOperation.Update();
+        mContext.mBackgroundTasks.Update();
 
         if ( mContext.mWorkspace->IsWorkspaceBusy() || !mContext.mEditorState->HasWorkspace() || ImGui::GetIO().AppFocusLost ) {
             SetCameraCapture( false );
@@ -863,6 +865,7 @@ namespace mikoto::editor {
         mContext.mPanelRegistry.Register<ContentBrowserPanel>( ContentBrowserPanelDescription{
             .mDevice = renderer::RenderSystem::Get()->GetGpuDevice(),
             .mState = mContext.mEditorState.get(),
+            .mBackgroundTasks = &mContext.mBackgroundTasks,
             .mProjectBasePath = ".",
             .mResourcesBasePath = "Resources",
             .mGroup = "Assets",

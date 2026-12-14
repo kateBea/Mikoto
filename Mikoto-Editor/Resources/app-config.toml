@@ -1,0 +1,8 @@
+# Editor configuration for Mikoto Editor ( the engine's own settings stay in Mikoto/Resources/app-config.toml ).
+# Deployed to Resources/Editor/app-config.toml beside the editor executable and loaded at startup.
+# Paths are relative to the editor's working directory ( normally its output folder ); the
+# Branding folder is deployed to Resources/Editor/Branding.
+
+[visual]
+# The editor's window and title-bar icon: an RGBA PNG, read at startup.
+logo = "Resources/Editor/Branding/Mikoto_Branding02/Mikoto Icon 256.png"

@@ -1552,6 +1552,14 @@ namespace mikoto::editor {
                     continue;
                 }
 
+                // Parameter values need the compiled parameter list, which only Apply() builds.
+                try {
+                    instance.ApplyGraph();
+                } catch ( const std::exception &error ) {
+                    result.mMessages.push_back( string::Format( "Variant '{}': the parent's graph does not compile: {}", variant->getName().c_str(), error.what() ) );
+                    continue;
+                }
+
                 for ( const auto &[name, value]: overrides ) {
                     if ( !instance.GetGraph()->SetParameterValue( name, value ) ) {
                         result.mMessages.push_back( string::Format( "Variant '{}': '{}' does not fit its parameter.", variant->getName().c_str(), name.c_str() ) );

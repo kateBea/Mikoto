@@ -1,0 +1,213 @@
+<?xml version="1.0"?>
+<!-- Colour spaces. First row: an orange authored in each space. Second row: the lin_rec709 orange it converts to. Third row: the same numbers with no conversion. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <standard_surface name="SR_In_SRGBTEXTURE" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.76738, 0.46136, 0.2478" colorspace="srgb_texture" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_SRGBTEXTURE" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_SRGBTEXTURE" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_SRGBTEXTURE" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_SRGBTEXTURE" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_SRGBTEXTURE" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_SRGBTEXTURE" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.76738, 0.46136, 0.2478" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_SRGBTEXTURE" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_SRGBTEXTURE" />
+  </surfacematerial>
+  <standard_surface name="SR_In_G22REC709" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.76205, 0.45866, 0.25623" colorspace="g22_rec709" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_G22REC709" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_G22REC709" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_G22REC709" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_G22REC709" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_G22REC709" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_G22REC709" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.76205, 0.45866, 0.25623" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_G22REC709" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_G22REC709" />
+  </surfacematerial>
+  <standard_surface name="SR_In_REC709DISPLAY" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7795, 0.48944, 0.28701" colorspace="rec709_display" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_REC709DISPLAY" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_REC709DISPLAY" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_REC709DISPLAY" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_REC709DISPLAY" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_REC709DISPLAY" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_REC709DISPLAY" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7795, 0.48944, 0.28701" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_REC709DISPLAY" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_REC709DISPLAY" />
+  </surfacematerial>
+  <standard_surface name="SR_In_ACESCG" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.40069, 0.20422, 0.074552" colorspace="acescg" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_ACESCG" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_ACESCG" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_ACESCG" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_ACESCG" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_ACESCG" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_ACESCG" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.40069, 0.20422, 0.074552" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_ACESCG" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_ACESCG" />
+  </surfacematerial>
+  <standard_surface name="SR_In_G22AP1" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.65987, 0.48575, 0.30724" colorspace="g22_ap1" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_G22AP1" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_G22AP1" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_G22AP1" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_G22AP1" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_G22AP1" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_G22AP1" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.65987, 0.48575, 0.30724" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_G22AP1" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_G22AP1" />
+  </surfacematerial>
+  <standard_surface name="SR_In_ADOBERGB" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.69172, 0.45853, 0.26822" colorspace="adobergb" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_ADOBERGB" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_ADOBERGB" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_ADOBERGB" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_ADOBERGB" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_ADOBERGB" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_ADOBERGB" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.69172, 0.45853, 0.26822" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_ADOBERGB" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_ADOBERGB" />
+  </surfacematerial>
+  <standard_surface name="SR_In_LINDISPLAYP3" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.48431, 0.19228, 0.067956" colorspace="lin_displayp3" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_LINDISPLAYP3" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_LINDISPLAYP3" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_LINDISPLAYP3" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_LINDISPLAYP3" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_LINDISPLAYP3" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_LINDISPLAYP3" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.48431, 0.19228, 0.067956" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_LINDISPLAYP3" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_LINDISPLAYP3" />
+  </surfacematerial>
+  <standard_surface name="SR_In_SRGBDISPLAYP3" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.72493, 0.47575, 0.2891" colorspace="srgb_displayp3" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_SRGBDISPLAYP3" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_SRGBDISPLAYP3" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_SRGBDISPLAYP3" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_SRGBDISPLAYP3" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_SRGBDISPLAYP3" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_SRGBDISPLAYP3" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.72493, 0.47575, 0.2891" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_SRGBDISPLAYP3" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_SRGBDISPLAYP3" />
+  </surfacematerial>
+  <nodegraph name="NG_Inherited" colorspace="srgb_texture">
+    <constant name="c" type="color3">
+      <input name="value" type="color3" value="0.76738, 0.46136, 0.2478" />
+    </constant>
+    <output name="out" type="color3" nodename="c" />
+  </nodegraph>
+  <standard_surface name="SR_In_Inherited" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Inherited" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_Inherited" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_Inherited" />
+  </surfacematerial>
+  <standard_surface name="SR_Expected_Inherited" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.18, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Expected_Inherited" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Expected_Inherited" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_Inherited" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.76738, 0.46136, 0.2478" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_Inherited" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_Inherited" />
+  </surfacematerial>
+  <standard_surface name="SR_In_Unknown" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.76738, 0.46136, 0.2478" colorspace="studio_log" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="In_Unknown" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_In_Unknown" />
+  </surfacematerial>
+  <standard_surface name="SR_Raw_Unknown" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.76738, 0.46136, 0.2478" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Raw_Unknown" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Raw_Unknown" />
+  </surfacematerial>
+</materialx>

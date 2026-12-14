@@ -28,6 +28,7 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/AssetImportDialog.hh>
+#include <Application/BackgroundTasks.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/WorkspaceOperation.hh>
@@ -98,6 +99,7 @@ namespace mikoto::editor {
         eastl::unique_ptr<platform::ActionManager> mActionManager{};
         project::ProjectHandle mProject{};
         WorkspaceOperation mWorkspaceOperation{};
+        BackgroundTasks mBackgroundTasks{};// non-modal work, shown in the status bar
         ImVec2 mWorkspacePosition{};
         ImVec2 mWorkspaceSize{};
         eastl::string mWorkflowError{};

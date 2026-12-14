@@ -12,10 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Util.h>
@@ -57,6 +60,9 @@ namespace mikoto::editor {
 
     // Mikoto's colours carry alpha; the texture's alpha is its fourth channel.
     static constexpr core::i32 kAlphaChannel{ 3 };
+
+    // Mikoto narrows a vector to a scalar by keeping its first component.
+    static constexpr core::i32 kFirstChannel{ 0 };
 
     static auto LoadLibrary() -> mx::DocumentPtr {
         if ( !std::filesystem::exists( std::filesystem::path{ kLibraryRoot } / kLibraryFolder ) ) {
@@ -142,14 +148,34 @@ namespace mikoto::editor {
         MKT_NODISCARD auto IsConstant() const -> bool { return !mNode && mInterface.empty(); }
     };
 
+    // A material function, written once per exported document as a MaterialX node definition
+    // ( its interface ) and the node graph implementing it ( its body ).
+    struct ExportedFunction {
+        std::string mCategory{};                                   // the node name its calls use
+        std::vector<std::pair<std::string, std::string>> mInputs{};// name, MaterialX type
+        std::vector<std::pair<std::string, std::string>> mOutputs{};
+        bool mWritten{};                                           // false while its body is exported
+    };
+
+    // What every exporter of one document shares.
+    struct ExportContext {
+        mx::DocumentPtr mLibrary{};                                      // its node names are taken
+        std::unordered_map<std::string, ExportedFunction> mFunctions{};// by function path
+    };
+
+    // A function named like a data-library node ( "add", "mix" ) gets this prefix.
+    static constexpr core::cstr kFunctionPrefix{ "mikoto_" };
+
     // =================================================
     // Graph export
     // =================================================
 
     class MaterialXExporter {
     public:
-        MaterialXExporter( const MaterialDocument &document, mx::NodeGraphPtr graph, std::filesystem::path directory, eastl::vector<eastl::string> &messages )
-            : mDocument{ document }, mGraph{ eastl::move( graph ) }, mDirectory{ eastl::move( directory ) }, mMessages{ messages } {
+        MaterialXExporter( const MaterialDocument &document, mx::NodeGraphPtr graph, std::filesystem::path directory, eastl::vector<eastl::string> &messages,
+            ExportContext &context, const MaterialInterface *function = nullptr )
+            : mDocument{ document }, mGraph{ eastl::move( graph ) }, mDirectory{ eastl::move( directory ) }, mMessages{ messages },
+              mContext{ context }, mFunction{ function } {
         }
 
         /** The value reaching @p pin of @p node: its linked source, or the pin's own value. */
@@ -170,6 +196,8 @@ namespace mikoto::editor {
         auto ExportTable( const GraphNode &node ) -> eastl::optional<Source>;
         auto ExportTexture( const GraphNode &node, eastl::string_view pin ) -> Source;
         auto ExportParameter( const GraphNode &node ) -> Source;
+        auto ExportCall( const GraphNode &node, eastl::string_view pin ) -> Source;
+        auto ExportFunction( const GraphNode &call ) -> const ExportedFunction *;
         auto Add( const std::string &category, const std::string &type ) -> mx::NodePtr;
         auto Report( const GraphNode &node, eastl::string_view what ) -> void;
 
@@ -180,6 +208,8 @@ namespace mikoto::editor {
         mx::NodeGraphPtr mGraph{};
         std::filesystem::path mDirectory{};
         eastl::vector<eastl::string> &mMessages;
+        ExportContext &mContext;
+        const MaterialInterface *mFunction{};// set while exporting a function's body
         std::unordered_map<std::string, Source> mExported{};
     };
 
@@ -269,6 +299,15 @@ namespace mikoto::editor {
             auto converted{ source };
             converted.mType = type;
             return converted;
+        }
+
+        // MaterialX's convert never narrows to a scalar ( there is no convert_color4_float ):
+        // extract the first component, as Mikoto's own link conversion does.
+        if ( GetWidth( type ) == 1 && GetWidth( source.mType ) > 1 ) {
+            const auto extract{ Add( "extract", type ) };
+            Bind( extract, "in", source.mType, source );
+            extract->addInput( "index", "integer" )->setValue( kFirstChannel );
+            return { .mNode = extract, .mType = type };
         }
 
         const auto convert{ Add( "convert", type ) };
@@ -449,6 +488,144 @@ namespace mikoto::editor {
         return image;
     }
 
+    auto MaterialXExporter::ExportCall( const GraphNode &node, eastl::string_view pin ) -> Source {
+        const auto *function{ ExportFunction( node ) };
+
+        if ( !function ) {
+            return {};
+        }
+
+        const auto output{ std::find_if( function->mOutputs.begin(), function->mOutputs.end(), [pin]( const auto &entry ) {
+            return entry.first == std::string_view{ pin.data(), pin.size() };
+        } ) };
+
+        if ( output == function->mOutputs.end() ) {
+            Report( node, "reads an output the function does not have" );
+            return {};
+        }
+
+        const bool single{ function->mOutputs.size() == 1 };
+
+        // One node per call, whichever of its outputs are read.
+        const auto key{ std::to_string( node.mID ) + ":call" };
+        auto found{ mExported.find( key ) };
+
+        if ( found == mExported.end() ) {
+            const auto call{ Add( function->mCategory, single ? function->mOutputs.front().second : mx::MULTI_OUTPUT_TYPE_STRING ) };
+
+            // Unlinked inputs left out take the definition's defaults.
+            for ( const auto &[name, type]: function->mInputs ) {
+                Bind( call, name, type, Read( node, name.c_str() ) );
+            }
+
+            found = mExported.emplace( key, Source{ .mNode = call } ).first;
+        }
+
+        return { .mNode = found->second.mNode, .mOutput = single ? std::string{} : output->first, .mType = output->second };
+    }
+
+    auto MaterialXExporter::ExportFunction( const GraphNode &call ) -> const ExportedFunction * {
+        const std::string path{ call.mSettings.mName.c_str() };
+
+        if ( const auto found{ mContext.mFunctions.find( path ) }; found != mContext.mFunctions.end() ) {
+            if ( !found->second.mWritten ) {
+                Report( call, "the material function calls itself; MaterialX node graphs cannot recurse" );
+                return nullptr;
+            }
+
+            return &found->second;
+        }
+
+        const auto *function{ MaterialGraphState::ResolveFunction( call.mSettings.mName ) };
+
+        if ( !function || !function->IsFunction() ) {
+            Report( call, "the material function cannot be loaded" );
+            return nullptr;
+        }
+
+        // Every pin needs a MaterialX type before anything is written; outputs cannot be files.
+        const auto &signature{ function->GetInterface() };
+        ExportedFunction exported{};
+
+        for ( const auto &pin: signature.mInputs ) {
+            exported.mInputs.emplace_back( pin.mName.c_str(), ToMaterialXType( pin.mType ) );
+        }
+
+        for ( const auto &pin: signature.mOutputs ) {
+            exported.mOutputs.emplace_back( pin.mName.c_str(), ToMaterialXType( pin.mType ) );
+        }
+
+        const auto typed{ [&]( const auto &pins, bool output ) {
+            return std::all_of( pins.begin(), pins.end(), [output]( const auto &entry ) {
+                return !entry.second.empty() && !( output && entry.second == "filename" );
+            } );
+        } };
+
+        if ( exported.mOutputs.empty() || !typed( exported.mInputs, false ) || !typed( exported.mOutputs, true ) ) {
+            Report( call, "the material function has a pin MaterialX cannot type" );
+            return nullptr;
+        }
+
+        // The function's file name, unless the data library already uses it.
+        exported.mCategory = mx::createValidName( std::filesystem::u8path( path ).stem().string() );
+
+        if ( !mContext.mLibrary->getMatchingNodeDefs( exported.mCategory ).empty() ) {
+            exported.mCategory = kFunctionPrefix + exported.mCategory;
+        }
+
+        // The interface: a node definition with the function's defaults.
+        const auto document{ mGraph->getDocument() };
+        const auto definition{ document->addNodeDef( "ND_" + exported.mCategory, mx::EMPTY_STRING, exported.mCategory ) };
+
+        for ( core::usize index{}; index < signature.mInputs.size(); ++index ) {
+            const auto &[name, type]{ exported.mInputs[index] };
+            const auto &fallback{ signature.mInputs[index].mDefault };
+            const auto input{ definition->addInput( name, type ) };
+
+            if ( type == "filename" ) {
+                input->setValueString( GetFileName( fallback ) );
+            }
+            else if ( fallback.mType != ValueType::eNone ) {
+                SetValue( input, fallback, type );
+            }
+        }
+
+        for ( const auto &[name, type]: exported.mOutputs ) {
+            definition->addOutput( name, type );
+        }
+
+        // Registered before the body, so a call back into it is caught instead of recursing.
+        auto &entry{ mContext.mFunctions.emplace( path, eastl::move( exported ) ).first->second };
+
+        // The body: the function's graph, its group inputs reading the definition's inputs.
+        const auto implementation{ document->addNodeGraph( "NG_" + entry.mCategory ) };
+        implementation->setNodeDef( definition );
+
+        MaterialXExporter body{ *function, implementation, mDirectory, mMessages, mContext, &signature };
+        const auto *outputNode{ function->FindOutputNode() };
+
+        for ( const auto &[name, type]: entry.mOutputs ) {
+            auto source{ outputNode ? body.Read( *outputNode, name.c_str() ) : Source{} };
+
+            // An output nothing drives is zero, as in Mikoto.
+            if ( source.mType.empty() ) {
+                source = { .mValue = Value::Float( 0.0f ), .mType = type };
+            }
+
+            source = body.AsNode( body.Convert( source, type ) );
+
+            const auto result{ implementation->addOutput( name, type ) };
+            result->setConnectedNode( source.mNode );
+
+            if ( !source.mOutput.empty() ) {
+                result->setOutputString( source.mOutput );
+            }
+        }
+
+        entry.mWritten = true;
+        return &entry;
+    }
+
     auto MaterialXExporter::ExportParameter( const GraphNode &node ) -> Source {
         const auto &settings{ node.mSettings };
         const auto name{ mx::createValidName( settings.mName.empty() ? "parameter_" + std::to_string( node.mID ) : std::string{ settings.mName.c_str() } ) };
@@ -457,6 +634,12 @@ namespace mikoto::editor {
         if ( type.empty() ) {
             Report( node, "this parameter type has no MaterialX input" );
             return {};
+        }
+
+        // A node definition's graph may only read the definition's own inputs.
+        if ( mFunction ) {
+            Report( node, "a parameter inside a material function exports as its value" );
+            return { .mValue = settings.mValue, .mType = type };
         }
 
         // A material parameter is a node-graph input: MaterialX's interface for overrides.
@@ -480,6 +663,21 @@ namespace mikoto::editor {
         }
 
         const auto &type{ node.mType };
+
+        if ( eastl::string_view{ type } == kFunctionCallNode ) {
+            return ExportCall( node, pin );
+        }
+
+        // Inside a function's body: the definition's input of the same name.
+        if ( eastl::string_view{ type } == kGroupInputNode && mFunction ) {
+            const auto input{ eastl::find_if( mFunction->mInputs.begin(), mFunction->mInputs.end(), [pin]( const InterfacePin &entry ) {
+                return entry.mName == pin;
+            } ) };
+
+            if ( input != mFunction->mInputs.end() ) {
+                return { .mInterface = std::string{ pin.data(), pin.size() }, .mType = ToMaterialXType( input->mType ) };
+            }
+        }
 
         if ( eastl::string_view{ type }.starts_with( "Constant." ) ) {
             return { .mValue = node.mSettings.mValue, .mType = ToMaterialXType( node.mSettings.mValue.mType ) };
@@ -785,7 +983,8 @@ namespace mikoto::editor {
         const auto shader{ document->addNode( "standard_surface", "SR_" + name, mx::SURFACE_SHADER_TYPE_STRING ) };
         document->addMaterialNode( "M_" + name, shader );
 
-        MaterialXExporter exporter{ graph, nodeGraph, destination.parent_path(), result.mMessages };
+        ExportContext context{ .mLibrary = library };
+        MaterialXExporter exporter{ graph, nodeGraph, destination.parent_path(), result.mMessages, context };
 
         const auto *output{ graph.FindOutputNode() };
         const auto *link{ output ? graph.FindLinkTo( output->mID, "Surface" ) : nullptr };
@@ -834,11 +1033,14 @@ namespace mikoto::editor {
     // Validation set
     // =================================================
 
-    auto ValidateMaterialXFolder( const filesystem::Path &folder ) -> filesystem::Path {
+    auto ValidateMaterialXFolder( const filesystem::Path &folder, BackgroundTaskProgress *progress ) -> filesystem::Path {
         const auto root{ folder.ToAbsolute().GetPathTyped<std::filesystem::path>() };
         const auto exports{ root / kValidationFolder };
         std::string report{};
-        core::usize documents{}, materials{}, failures{}, clean{};
+        core::usize materials{}, failures{}, clean{};
+
+        // The documents first, so progress knows the total.
+        std::vector<std::filesystem::path> documents{};
 
         for ( auto it{ std::filesystem::recursive_directory_iterator{ root } }; it != std::filesystem::recursive_directory_iterator{}; ++it ) {
             // The round-tripped documents are results, not inputs.
@@ -852,15 +1054,25 @@ namespace mikoto::editor {
                 return static_cast<char>( character >= 'A' && character <= 'Z' ? character - 'A' + 'a' : character );
             } );
 
-            if ( !it->is_regular_file() || extension != ".mtlx" ) {
-                continue;
+            if ( it->is_regular_file() && extension == ".mtlx" ) {
+                documents.push_back( it->path() );
+            }
+        }
+
+        if ( progress ) {
+            progress->SetTotal( documents.size() );
+        }
+
+        for ( const auto &document: documents ) {
+            const auto name{ document.lexically_relative( root ).generic_string() };
+            report += "# " + name + "\n";
+
+            if ( progress ) {
+                progress->Begin( name.c_str() );
             }
 
-            ++documents;
-            report += "# " + it->path().lexically_relative( root ).generic_string() + "\n";
-
             try {
-                const auto imported{ ImportMaterialX( filesystem::Path{ it->path() } ) };
+                const auto imported{ ImportMaterialX( filesystem::Path{ document } ) };
 
                 for ( const auto &message: imported.mMessages ) {
                     report += std::string{ "  import: " } + message.c_str() + "\n";
@@ -869,9 +1081,9 @@ namespace mikoto::editor {
                 for ( const auto &material: imported.mMaterials ) {
                     ++materials;
 
-                    const auto name{ material.GetPathTyped<std::filesystem::path>().stem().string() };
-                    const auto exported{ ExportMaterialX( material, filesystem::Path{ exports / ( name + ".mtlx" ) } ) };
-                    report += "  material: " + name + " -> " + exported.mFile.GetPathTyped<std::filesystem::path>().lexically_relative( root ).generic_string() + "\n";
+                    const auto stem{ material.GetPathTyped<std::filesystem::path>().stem().string() };
+                    const auto exported{ ExportMaterialX( material, filesystem::Path{ exports / ( stem + ".mtlx" ) } ) };
+                    report += "  material: " + stem + " -> " + exported.mFile.GetPathTyped<std::filesystem::path>().lexically_relative( root ).generic_string() + "\n";
 
                     for ( const auto &message: exported.mMessages ) {
                         report += std::string{ "  export: " } + message.c_str() + "\n";
@@ -883,11 +1095,15 @@ namespace mikoto::editor {
                 ++failures;
                 report += std::string{ "  failed: " } + error.what() + "\n";
             }
+
+            if ( progress ) {
+                progress->Advance();
+            }
         }
 
         const auto summary{ string::Format( "MaterialX validation: {} documents, {} materials, {} without messages, {} failed.\n"
                                             "Render each material in raster and path tracing to compare the visual half.\n\n",
-            documents, materials, clean, failures ) };
+            documents.size(), materials, clean, failures ) };
 
         const auto path{ root / kValidationReport };
         std::ofstream file{ path, std::ios::binary | std::ios::trunc };

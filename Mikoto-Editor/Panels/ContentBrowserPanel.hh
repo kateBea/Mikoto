@@ -15,9 +15,12 @@
 #ifndef MIKOTO_PANELS_CONTENT_BROWSER_PANEL_HH
 #define MIKOTO_PANELS_CONTENT_BROWSER_PANEL_HH
 
+#include <filesystem>
+
 #include <imgui.h>
 
 #include <EASTL/array.h>
+#include <EASTL/functional.h>
 #include <EASTL/vector.h>
 #include <EASTL/unique_ptr.h>
 
@@ -32,6 +35,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
+#include <Application/BackgroundTasks.hh>
 #include <Application/ThumbnailCache.hh>
 
 #include <Panels/Panel.hh>
@@ -62,6 +66,7 @@ namespace mikoto::editor {
     struct ContentBrowserPanelDescription {
         renderer::rhi::IGpuDevice* mDevice{ nullptr };
         EditorState* mState{ nullptr };
+        BackgroundTasks* mBackgroundTasks{ nullptr };
 
         filesystem::Path mProjectBasePath{};
         filesystem::Path mResourcesBasePath{};
@@ -137,11 +142,22 @@ namespace mikoto::editor {
         /** Imports again every MaterialX document of the current folder that changed after its materials. */
         auto ReimportChangedMaterialX() -> void;
 
+        /** Runs @p body on a worker as the MaterialX task, titled by localization key @p title; the folder refreshes afterwards. */
+        auto StartMaterialXTask( core::cstr title, eastl::function<void( BackgroundTaskProgress & )> body ) -> void;
+
+        // The background-task key every MaterialX import, export and validation shares.
+        static constexpr core::cstr kMaterialXTask{ "MaterialX" };
+
+        // Each changed document's write time when its re-import was started, so one that fails is
+        // not retried every second, only after it is saved again.
+        ankerl::unordered_dense::map<filesystem::Path, std::filesystem::file_time_type> mMaterialXReimports{};
+
         auto DrawCurrentDirItems() -> void;
         auto DrawBlankSpaceRightClickMenu() -> void;
 
     private:
         EditorState* mEditorState{ nullptr };
+        BackgroundTasks* mBackgroundTasks{ nullptr };
         renderer::rhi::IGpuDevice* mDevice{ nullptr };
 
         ImGuiTextFilter mSearchFilter{};

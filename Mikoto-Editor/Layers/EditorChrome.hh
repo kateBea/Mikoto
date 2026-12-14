@@ -57,6 +57,7 @@ namespace mikoto::editor {
         eastl::string mStatusClockText{};
         eastl::vector<asset::TextureCompressionProgress> mStatusCompressionProgress{};
         asset::AssetLoadingProgress mStatusLoadingProgress{};
+        eastl::vector<BackgroundTaskStatus> mStatusTasks{};
         // Poll worker snapshots at a bounded rate; rendering the footer never waits for jobs.
         core::f64 mStatusWorkRefresh{};
         eastl::string mTitleBarText{};

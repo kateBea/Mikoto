@@ -7,6 +7,8 @@
 [![CodeFactor](https://www.codefactor.io/repository/github/katebea/mikoto/badge)](https://www.codefactor.io/repository/github/katebea/mikoto)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
+![Mikoto branding](Mikoto-Editor/Resources/Branding/Mikoto_Branding02/Exports/Mikoto%20Horizontal%20Dark.png)
+
 Mikoto is open-source engine I have been working on since 2023. The project was started after I finished my first renderer following the [LearnOpenGL](https://learnopengl.com/) set of articles.
 
 It uses C++26 and serves as foundation for me to keep exploring graphics programming techniques and software architecture and development. It supports Vulkan and Direct3D 12 as part of the rendering backend

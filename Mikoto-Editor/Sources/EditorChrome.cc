@@ -121,8 +121,16 @@ namespace mikoto::editor {
     using namespace mikoto::renderer::rhi;
 
     auto EditorChrome::InitTitleBar() -> void {
+        // The logo comes from the editor configuration ( Resources/Editor/app-config.toml ).
+        const auto logo{ CVarRegistry::Get()->GetValue<eastl::string>( "visual.logo" ) };
+
+        if ( logo.empty() ) {
+            MKT_CORE_LOGGER_WARN( "No editor logo configured ( [visual] logo in Resources/Editor/app-config.toml )." );
+            return;
+        }
+
         try {
-            auto titleBarIconImage{ asset::ProcessImage2D( filesystem::Path{ "Resources/Editor/MikotoEditor.png" } ) };
+            auto titleBarIconImage{ asset::ProcessImage2D( filesystem::Path{ logo } ) };
 
             if ( titleBarIconImage ) {
                 if ( !mContext.mWindow->SetIcon(
@@ -146,7 +154,7 @@ namespace mikoto::editor {
                     .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
             }
         } catch ( const std::exception &error ) {
-            MKT_CORE_LOGGER_WARN( "Cannot load the editor title bar icon: {}", error.what() );
+            MKT_CORE_LOGGER_WARN( "Cannot load the editor logo '{}': {}", logo.c_str(), error.what() );
         }
     }
 
@@ -452,6 +460,7 @@ namespace mikoto::editor {
         if ( now >= mStatusWorkRefresh ) {
             mStatusLoadingProgress = assets ? assets->GetLoadingProgress() : asset::AssetLoadingProgress{};
             mStatusCompressionProgress = asset::GetTextureCompressionProgress();
+            mStatusTasks = mContext.mBackgroundTasks.GetStatus();
             mStatusWorkRefresh = now + 0.15;
         }
 
@@ -459,7 +468,8 @@ namespace mikoto::editor {
         const usize pending{ loading.mQueued.size() + loading.mLoading.size() };
         const bool compressing{ !mStatusCompressionProgress.empty() };
         const bool workspace{ mContext.mWorkspaceOperation.IsBusy() };
-        const bool busy{ pending != 0 || compressing || workspace };
+        const bool tasks{ !mStatusTasks.empty() };
+        const bool busy{ pending != 0 || compressing || workspace || tasks };
         constexpr const char *popupID{ "##BackgroundTasks" };
         const float scale{ ImGui::GetFontSize() / 17.0f };
 
@@ -495,6 +505,13 @@ namespace mikoto::editor {
                 label = MKT_LOC( "editor_status_loading" );
                 number = string::Format( "{}/{}", loading.mCompleted, loading.mTotal );
             }
+            else if ( tasks ) {
+                // The first task leads; the details list every running one.
+                const auto &task{ mStatusTasks.front() };
+                progress = task.mTotal ? as<f32>( task.mCompleted ) / as<f32>( task.mTotal ) : 0.0f;
+                label = mStatusTasks.size() > 1 ? string::Format( "{} (+{})", task.mTitle, mStatusTasks.size() - 1 ) : task.mTitle;
+                number = task.mTotal ? string::Format( "{}/{}", task.mCompleted, task.mTotal ) : eastl::string{ "1" };
+            }
             else if ( workspace ) {
                 label = MKT_LOC( "editor_status_working" );
                 number = "1";
@@ -524,7 +541,8 @@ namespace mikoto::editor {
 
             // Imports report completed requests, not progress inside a request.
             // Keep the first long load visibly active without inventing a percentage.
-            const bool indeterminate{ !compressing && ( !pending || loading.mCompleted == 0 ) };
+            const bool measured{ pending ? loading.mCompleted != 0 : ( tasks && mStatusTasks.front().mTotal != 0 ) };
+            const bool indeterminate{ !compressing && !measured };
             const float start{ indeterminate ? glm::fract( as<f32>( now * 0.6 ) ) * 0.7f : 0.0f };
             const float end{ indeterminate ? start + 0.3f : glm::clamp( progress, 0.0f, 1.0f ) };
 
@@ -585,11 +603,12 @@ namespace mikoto::editor {
         const bool pending{ !loading.mLoading.empty() || !loading.mQueued.empty() };
         const bool compressing{ !mStatusCompressionProgress.empty() };
         const bool workspace{ mContext.mWorkspaceOperation.IsBusy() };
+        const bool tasks{ !mStatusTasks.empty() };
 
         ImGui::PushTextWrapPos( 0.0f );
         ImGui::TextUnformatted( MKT_LOC( "editor_status_background_tasks" ).c_str() );
 
-        if ( !pending && !compressing && !workspace ) {
+        if ( !pending && !compressing && !workspace && !tasks ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "editor_status_no_background_tasks" ).c_str() );
         }
 
@@ -620,6 +639,18 @@ namespace mikoto::editor {
 
             drawAssets( loading.mLoading, MKT_LOC( "editor_status_loading" ).c_str() );
             drawAssets( loading.mQueued, MKT_LOC( "editor_status_queued" ).c_str() );
+        }
+
+        for ( const auto &task: mStatusTasks ) {
+            ImGui::SeparatorText( task.mTitle.c_str() );
+
+            if ( !task.mItem.empty() ) {
+                ImGui::TextWrapped( "%s", task.mItem.c_str() );
+            }
+
+            const float fraction{ task.mTotal ? as<f32>( task.mCompleted ) / as<f32>( task.mTotal ) : 0.0f };
+            const auto count{ string::Format( "{}/{}", task.mCompleted, task.mTotal ) };
+            ImGui::ProgressBar( fraction, { -1.0f, 0.0f }, count.c_str() );
         }
 
         if ( compressing ) {

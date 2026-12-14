@@ -1,0 +1,146 @@
+<?xml version="1.0"?>
+<!-- OpenPBR lobes. First row: lobes Mikoto supports. Second row: lobes it does not support yet, which render like their reference without the lobe. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <open_pbr_surface name="SR_Plain" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.6, 0.6, 0.6" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Plain" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plain" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Metal" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 0.71, 0.29" />
+    <input name="base_metalness" type="float" value="1.0" />
+    <input name="specular_roughness" type="float" value="0.2" />
+  </open_pbr_surface>
+  <surfacematerial name="Metal" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Metal" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Glass" type="surfaceshader">
+    <input name="transmission_weight" type="float" value="1.0" />
+    <input name="transmission_color" type="color3" value="0.6, 0.95, 0.7" />
+    <input name="specular_roughness" type="float" value="0.02" />
+  </open_pbr_surface>
+  <surfacematerial name="Glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Glass" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Subsurface" type="surfaceshader">
+    <input name="subsurface_weight" type="float" value="1.0" />
+    <input name="subsurface_color" type="color3" value="0.85, 0.5, 0.4" />
+    <input name="base_color" type="color3" value="0.85, 0.5, 0.4" />
+  </open_pbr_surface>
+  <surfacematerial name="Subsurface" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Subsurface" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Coat" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="specular_roughness" type="float" value="0.6" />
+    <input name="coat_weight" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.03" />
+  </open_pbr_surface>
+  <surfacematerial name="Coat" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Coat" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Fuzz" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.25, 0.02, 0.05" />
+    <input name="fuzz_weight" type="float" value="1.0" />
+    <input name="fuzz_color" type="color3" value="1, 0.6, 0.7" />
+    <input name="fuzz_roughness" type="float" value="0.4" />
+  </open_pbr_surface>
+  <surfacematerial name="Fuzz" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Fuzz" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Thin_Film" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.05, 0.05, 0.05" />
+    <input name="specular_roughness" type="float" value="0.1" />
+    <input name="thin_film_weight" type="float" value="1.0" />
+    <input name="thin_film_thickness" type="float" value="0.5" />
+    <input name="thin_film_ior" type="float" value="1.4" />
+  </open_pbr_surface>
+  <surfacematerial name="Thin_Film" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Thin_Film" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Emission" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.1, 0.1, 0.1" />
+    <input name="emission_luminance" type="float" value="1000.0" />
+    <input name="emission_color" type="color3" value="1, 0.45, 0.1" />
+  </open_pbr_surface>
+  <surfacematerial name="Emission" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Emission" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Diffuse_Roughness" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.6, 0.6, 0.6" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="base_diffuse_roughness" type="float" value="1.0" />
+  </open_pbr_surface>
+  <surfacematerial name="Diffuse_Roughness" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Diffuse_Roughness" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Anisotropy" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 0.71, 0.29" />
+    <input name="base_metalness" type="float" value="1.0" />
+    <input name="specular_roughness" type="float" value="0.35" />
+    <input name="specular_roughness_anisotropy" type="float" value="0.9" />
+  </open_pbr_surface>
+  <surfacematerial name="Anisotropy" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Anisotropy" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Coat_Color" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.9, 0.9, 0.9" />
+    <input name="specular_roughness" type="float" value="0.6" />
+    <input name="coat_weight" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.03" />
+    <input name="coat_color" type="color3" value="0.2, 0.4, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Coat_Color" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Coat_Color" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Coat_IOR" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="specular_roughness" type="float" value="0.6" />
+    <input name="coat_weight" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.03" />
+    <input name="coat_ior" type="float" value="2.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Coat_IOR" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Coat_IOR" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Volume" type="surfaceshader">
+    <input name="transmission_weight" type="float" value="1.0" />
+    <input name="transmission_color" type="color3" value="0.6, 0.95, 0.7" />
+    <input name="transmission_depth" type="float" value="0.1" />
+    <input name="transmission_scatter" type="color3" value="0.5, 0.5, 0.5" />
+    <input name="specular_roughness" type="float" value="0.02" />
+  </open_pbr_surface>
+  <surfacematerial name="Volume" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Volume" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Dispersion" type="surfaceshader">
+    <input name="transmission_weight" type="float" value="1.0" />
+    <input name="specular_roughness" type="float" value="0.0" />
+    <input name="transmission_dispersion_scale" type="float" value="1.0" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="15.0" />
+  </open_pbr_surface>
+  <surfacematerial name="Dispersion" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Dispersion" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_SSS_Radius" type="surfaceshader">
+    <input name="subsurface_weight" type="float" value="1.0" />
+    <input name="subsurface_color" type="color3" value="0.85, 0.5, 0.4" />
+    <input name="base_color" type="color3" value="0.85, 0.5, 0.4" />
+    <input name="subsurface_radius" type="float" value="1.0" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.2, 0.1" />
+  </open_pbr_surface>
+  <surfacematerial name="SSS_Radius" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_SSS_Radius" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Thin_Walled" type="surfaceshader">
+    <input name="subsurface_weight" type="float" value="1.0" />
+    <input name="subsurface_color" type="color3" value="0.85, 0.5, 0.4" />
+    <input name="base_color" type="color3" value="0.85, 0.5, 0.4" />
+    <input name="geometry_thin_walled" type="boolean" value="true" />
+  </open_pbr_surface>
+  <surfacematerial name="Thin_Walled" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Thin_Walled" />
+  </surfacematerial>
+</materialx>

@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<!-- Lobes driven by a node graph. Mikoto keeps coat, transmission, sheen and thin film as constant material properties, so a graph-driven one is logged and left at its default. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <nodegraph name="NG_Mask">
+    <position name="p" type="vector3" />
+    <multiply name="scaled" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" value="4" />
+    </multiply>
+    <noise3d name="n" type="float">
+      <input name="position" type="vector3" nodename="scaled" />
+      <input name="amplitude" type="float" value="0.5" />
+      <input name="pivot" type="float" value="0.5" />
+    </noise3d>
+    <multiply name="nm" type="float">
+      <input name="in1" type="float" nodename="n" />
+      <input name="in2" type="float" value="600" />
+    </multiply>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.7, 0.04, 0.03" />
+      <input name="fg" type="color3" value="0.95, 0.8, 0.2" />
+      <input name="mix" type="float" nodename="n" />
+    </mix>
+    <output name="mask" type="float" nodename="n" />
+    <output name="thickness" type="float" nodename="nm" />
+    <output name="color" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Coat_Constant" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="specular_roughness" type="float" value="0.6" />
+    <input name="metalness" type="float" value="0.0" />
+    <input name="coat" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.03" />
+  </standard_surface>
+  <surfacematerial name="Coat_Constant" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Coat_Constant" />
+  </surfacematerial>
+  <standard_surface name="SR_Coat_Graph" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="specular_roughness" type="float" value="0.6" />
+    <input name="metalness" type="float" value="0.0" />
+    <input name="coat" type="float" nodegraph="NG_Mask" output="mask" />
+    <input name="coat_roughness" type="float" value="0.03" />
+  </standard_surface>
+  <surfacematerial name="Coat_Graph" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Coat_Graph" />
+  </surfacematerial>
+  <standard_surface name="SR_Transmission_Graph" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="specular_roughness" type="float" value="0.05" />
+    <input name="metalness" type="float" value="0.0" />
+    <input name="transmission" type="float" nodegraph="NG_Mask" output="mask" />
+  </standard_surface>
+  <surfacematerial name="Transmission_Graph" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Transmission_Graph" />
+  </surfacematerial>
+  <standard_surface name="SR_Sheen_Graph" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.25, 0.02, 0.05" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="metalness" type="float" value="0.0" />
+    <input name="sheen" type="float" nodegraph="NG_Mask" output="mask" />
+    <input name="sheen_color" type="color3" value="1, 0.6, 0.7" />
+  </standard_surface>
+  <surfacematerial name="Sheen_Graph" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Sheen_Graph" />
+  </surfacematerial>
+  <standard_surface name="SR_Film_Graph" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.05, 0.05, 0.05" />
+    <input name="specular_roughness" type="float" value="0.1" />
+    <input name="metalness" type="float" value="0.0" />
+    <input name="thin_film_thickness" type="float" nodegraph="NG_Mask" output="thickness" />
+  </standard_surface>
+  <surfacematerial name="Film_Graph" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Film_Graph" />
+  </surfacematerial>
+  <standard_surface name="SR_Base_Graph" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Mask" output="color" />
+    <input name="specular_roughness" type="float" value="0.4" />
+  </standard_surface>
+  <surfacematerial name="Base_Graph" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Base_Graph" />
+  </surfacematerial>
+</materialx>

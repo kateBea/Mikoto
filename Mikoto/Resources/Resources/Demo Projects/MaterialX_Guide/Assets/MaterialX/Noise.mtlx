@@ -1,0 +1,199 @@
+<?xml version="1.0"?>
+<!-- MaterialX noise nodes. The importer maps them onto Mikoto's ports of MaterialX's own noise, so patterns match other MaterialX renderers. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <nodegraph name="NG_Noise2D">
+    <position name="p" type="vector3" />
+    <texcoord name="uv" type="vector2" />
+    <multiply name="suv" type="vector2">
+      <input name="in1" type="vector2" nodename="uv" />
+      <input name="in2" type="float" value="8" />
+    </multiply>
+    <noise2d name="f" type="float">
+      <input name="texcoord" type="vector2" nodename="suv" />
+      <input name="amplitude" type="float" value="0.5" />
+      <input name="pivot" type="float" value="0.5" />
+    </noise2d>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.08, 0.1, 0.2" />
+      <input name="fg" type="color3" value="0.9, 0.85, 0.7" />
+      <input name="mix" type="float" nodename="f" />
+    </mix>
+    <output name="out" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Noise2D" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Noise2D" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Noise2D" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Noise2D" />
+  </surfacematerial>
+  <nodegraph name="NG_Noise3D">
+    <position name="p" type="vector3" />
+    <texcoord name="uv" type="vector2" />
+    <multiply name="sp" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" value="4" />
+    </multiply>
+    <noise3d name="f" type="float">
+      <input name="position" type="vector3" nodename="sp" />
+      <input name="amplitude" type="float" value="0.5" />
+      <input name="pivot" type="float" value="0.5" />
+    </noise3d>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.08, 0.1, 0.2" />
+      <input name="fg" type="color3" value="0.9, 0.85, 0.7" />
+      <input name="mix" type="float" nodename="f" />
+    </mix>
+    <output name="out" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Noise3D" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Noise3D" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Noise3D" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Noise3D" />
+  </surfacematerial>
+  <nodegraph name="NG_Fractal">
+    <position name="p" type="vector3" />
+    <texcoord name="uv" type="vector2" />
+    <multiply name="sp" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" value="3" />
+    </multiply>
+    <fractal3d name="fr" type="float">
+      <input name="position" type="vector3" nodename="sp" />
+      <input name="octaves" type="integer" value="5" />
+    </fractal3d>
+    <multiply name="fh" type="float">
+      <input name="in1" type="float" nodename="fr" />
+      <input name="in2" type="float" value="0.5" />
+    </multiply>
+    <add name="f" type="float">
+      <input name="in1" type="float" nodename="fh" />
+      <input name="in2" type="float" value="0.5" />
+    </add>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.08, 0.1, 0.2" />
+      <input name="fg" type="color3" value="0.9, 0.85, 0.7" />
+      <input name="mix" type="float" nodename="f" />
+    </mix>
+    <output name="out" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Fractal" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Fractal" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Fractal" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Fractal" />
+  </surfacematerial>
+  <nodegraph name="NG_Cells">
+    <position name="p" type="vector3" />
+    <texcoord name="uv" type="vector2" />
+    <multiply name="sp" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" value="5" />
+    </multiply>
+    <cellnoise3d name="f" type="float">
+      <input name="position" type="vector3" nodename="sp" />
+    </cellnoise3d>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.6, 0.1, 0.05" />
+      <input name="fg" type="color3" value="0.1, 0.35, 0.7" />
+      <input name="mix" type="float" nodename="f" />
+    </mix>
+    <output name="out" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Cells" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Cells" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Cells" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cells" />
+  </surfacematerial>
+  <nodegraph name="NG_Worley">
+    <position name="p" type="vector3" />
+    <texcoord name="uv" type="vector2" />
+    <multiply name="sp" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" value="5" />
+    </multiply>
+    <worleynoise3d name="f" type="float">
+      <input name="position" type="vector3" nodename="sp" />
+      <input name="jitter" type="float" value="1" />
+    </worleynoise3d>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.08, 0.1, 0.2" />
+      <input name="fg" type="color3" value="0.9, 0.85, 0.7" />
+      <input name="mix" type="float" nodename="f" />
+    </mix>
+    <output name="out" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Worley" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Worley" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Worley" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Worley" />
+  </surfacematerial>
+  <nodegraph name="NG_Worley_Solid">
+    <position name="p" type="vector3" />
+    <texcoord name="uv" type="vector2" />
+    <multiply name="sp" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" value="5" />
+    </multiply>
+    <worleynoise3d name="f" type="float">
+      <input name="position" type="vector3" nodename="sp" />
+      <input name="style" type="integer" value="1" />
+    </worleynoise3d>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.1, 0.4, 0.15" />
+      <input name="fg" type="color3" value="0.9, 0.85, 0.3" />
+      <input name="mix" type="float" nodename="f" />
+    </mix>
+    <output name="out" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Worley_Solid" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Worley_Solid" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Worley_Solid" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Worley_Solid" />
+  </surfacematerial>
+  <nodegraph name="NG_Linked_Octaves">
+    <position name="p" type="vector3" />
+    <texcoord name="uv" type="vector2" />
+    <multiply name="sp" type="vector3">
+      <input name="in1" type="vector3" nodename="p" />
+      <input name="in2" type="float" value="3" />
+    </multiply>
+    <constant name="oct" type="integer">
+      <input name="value" type="integer" value="7" />
+    </constant>
+    <fractal3d name="fr" type="float">
+      <input name="position" type="vector3" nodename="sp" />
+      <input name="octaves" type="integer" nodename="oct" />
+    </fractal3d>
+    <multiply name="fh" type="float">
+      <input name="in1" type="float" nodename="fr" />
+      <input name="in2" type="float" value="0.5" />
+    </multiply>
+    <add name="f" type="float">
+      <input name="in1" type="float" nodename="fh" />
+      <input name="in2" type="float" value="0.5" />
+    </add>
+    <mix name="tint" type="color3">
+      <input name="bg" type="color3" value="0.08, 0.1, 0.2" />
+      <input name="fg" type="color3" value="0.9, 0.85, 0.7" />
+      <input name="mix" type="float" nodename="f" />
+    </mix>
+    <output name="out" type="color3" nodename="tint" />
+  </nodegraph>
+  <standard_surface name="SR_Linked_Octaves" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Linked_Octaves" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Linked_Octaves" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Linked_Octaves" />
+  </surfacematerial>
+</materialx>

@@ -1,0 +1,99 @@
+<?xml version="1.0"?>
+<!-- Node definitions. The document's own definition ( stripes ) becomes a material function; library definitions ( checkerboard, ramp4 ) are copied into the graph; a node with no node graph ( hsvtorgb ) reads zero; an unsupported surface shader keeps its defaults. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <nodedef name="ND_stripes_color3" node="stripes" nodegroup="pattern">
+    <input name="color_a" type="color3" value="1, 1, 1" />
+    <input name="color_b" type="color3" value="0, 0, 0" />
+    <input name="frequency" type="float" value="10" />
+    <output name="out" type="color3" />
+  </nodedef>
+  <nodegraph name="NG_stripes_color3" nodedef="ND_stripes_color3">
+    <position name="p" type="vector3" />
+    <separate3 name="split" type="multioutput">
+      <input name="in" type="vector3" nodename="p" />
+    </separate3>
+    <multiply name="scaled" type="float">
+      <input name="in1" type="float" nodename="split" output="outy" />
+      <input name="in2" type="float" interfacename="frequency" />
+    </multiply>
+    <sin name="wave" type="float">
+      <input name="in" type="float" nodename="scaled" />
+    </sin>
+    <smoothstep name="edge" type="float">
+      <input name="in" type="float" nodename="wave" />
+      <input name="low" type="float" value="-0.1" />
+      <input name="high" type="float" value="0.1" />
+    </smoothstep>
+    <mix name="blend" type="color3">
+      <input name="bg" type="color3" interfacename="color_a" />
+      <input name="fg" type="color3" interfacename="color_b" />
+      <input name="mix" type="float" nodename="edge" />
+    </mix>
+    <output name="out" type="color3" nodename="blend" />
+  </nodegraph>
+  <stripes name="stripes_red" type="color3">
+    <input name="color_a" type="color3" value="0.9, 0.9, 0.9" />
+    <input name="color_b" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="frequency" type="float" value="12" />
+  </stripes>
+  <stripes name="stripes_blue" type="color3">
+    <input name="color_a" type="color3" value="0.95, 0.75, 0.1" />
+    <input name="color_b" type="color3" value="0.05, 0.15, 0.6" />
+    <input name="frequency" type="float" value="30" />
+  </stripes>
+  <checkerboard name="checker" type="color3">
+    <input name="color1" type="color3" value="0.9, 0.9, 0.9" />
+    <input name="color2" type="color3" value="0.1, 0.1, 0.12" />
+    <input name="uvtiling" type="vector2" value="8, 4" />
+  </checkerboard>
+  <ramp4 name="corners" type="color3">
+    <input name="valuetl" type="color3" value="1, 0.1, 0.1" />
+    <input name="valuetr" type="color3" value="0.1, 1, 0.1" />
+    <input name="valuebl" type="color3" value="0.1, 0.1, 1" />
+    <input name="valuebr" type="color3" value="1, 1, 0.1" />
+  </ramp4>
+  <hsvtorgb name="hsv" type="color3">
+    <input name="in" type="color3" value="0.6, 0.8, 0.9" />
+  </hsvtorgb>
+  <standard_surface name="SR_Stripes_Red" type="surfaceshader">
+    <input name="base_color" type="color3" nodename="stripes_red" />
+    <input name="specular_roughness" type="float" value="0.4" />
+  </standard_surface>
+  <surfacematerial name="Stripes_Red" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Stripes_Red" />
+  </surfacematerial>
+  <standard_surface name="SR_Stripes_Blue" type="surfaceshader">
+    <input name="base_color" type="color3" nodename="stripes_blue" />
+    <input name="specular_roughness" type="float" value="0.4" />
+  </standard_surface>
+  <surfacematerial name="Stripes_Blue" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Stripes_Blue" />
+  </surfacematerial>
+  <standard_surface name="SR_Checker" type="surfaceshader">
+    <input name="base_color" type="color3" nodename="checker" />
+    <input name="specular_roughness" type="float" value="0.4" />
+  </standard_surface>
+  <surfacematerial name="Checker" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Checker" />
+  </surfacematerial>
+  <standard_surface name="SR_Corners" type="surfaceshader">
+    <input name="base_color" type="color3" nodename="corners" />
+    <input name="specular_roughness" type="float" value="0.4" />
+  </standard_surface>
+  <surfacematerial name="Corners" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Corners" />
+  </surfacematerial>
+  <standard_surface name="SR_HSV" type="surfaceshader">
+    <input name="base_color" type="color3" nodename="hsv" />
+    <input name="specular_roughness" type="float" value="0.4" />
+  </standard_surface>
+  <surfacematerial name="HSV" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_HSV" />
+  </surfacematerial>
+  <surface_unlit name="SR_Unlit" type="surfaceshader">
+    <input name="emission_color" type="color3" value="0.2, 0.9, 0.4" />
+  </surface_unlit>
+  <surfacematerial name="Unlit" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Unlit" />
+  </surfacematerial>
+</materialx>

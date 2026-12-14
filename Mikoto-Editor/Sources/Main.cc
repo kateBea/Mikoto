@@ -71,6 +71,10 @@ mikoto::platform::WindowsService* gWindowsService{ nullptr };
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
 
+// The editor's own settings ( branding ), deployed from Mikoto-Editor/Resources/app-config.toml.
+constexpr eastl::string_view kEditorConfigPath{ "Resources/Editor/app-config.toml" };
+mikoto::editor::BaseConfiguration gEditorConfiguration{};
+
 template<typename DebugClass, typename... Args>
 auto RegisterDebugLayer( const char *configName, Args &&...args ) -> void {
     if ( gConfiguration.Get<bool>( configName, false ) ) {
@@ -153,6 +157,12 @@ auto InitCVariables() -> void {
         "Vulkan validation: off, core ( API usage ) or gpu ( GPU-assisted and synchronization, slow ).",
         gConfiguration.Get<eastl::string>( "renderer.vulkan_validation", "" ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "visual.logo",
+        "Editor window and title-bar icon ( editor configuration, [visual] logo ).",
+        gEditorConfiguration.Get<eastl::string>( "visual.logo", "" ),
+        mikoto::core::CVarFlags::eReadOnly | mikoto::core::CVarFlags::eStartupOnly );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "language_iso",
@@ -389,6 +399,13 @@ auto RunEditor( const int argc, char** argv ) -> int {
     } catch ( const std::exception& error ) {
         MKT_CORE_LOGGER_ERROR( "{}", error.what() );
         return EXIT_FAILURE;
+    }
+
+    // Optional: without it the editor starts with no logo.
+    try {
+        gEditorConfiguration.Load( mikoto::filesystem::Path{ kEditorConfigPath } );
+    } catch ( const std::exception& error ) {
+        MKT_CORE_LOGGER_WARN( "Cannot load the editor configuration: {}", error.what() );
     }
 
     if ( !InitWindow() ) {

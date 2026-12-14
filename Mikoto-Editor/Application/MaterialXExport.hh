@@ -36,6 +36,8 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Application/BackgroundTasks.hh>
+
 namespace mikoto::editor {
 
     struct MaterialXExportResult {
@@ -52,9 +54,10 @@ namespace mikoto::editor {
     /**
      * Round-trips every .mtlx under @p folder ( import beside each document, export into
      * "materialx-validation/", validate ) and writes "materialx-validation.txt" in it.
+     * @param progress Optional: told the document count, then each document as it starts and ends.
      * @return The report's path.
      */
-    MKT_NODISCARD auto ValidateMaterialXFolder( const filesystem::Path &folder ) -> filesystem::Path;
+    MKT_NODISCARD auto ValidateMaterialXFolder( const filesystem::Path &folder, BackgroundTaskProgress *progress = nullptr ) -> filesystem::Path;
 
 }// namespace mikoto::editor
 

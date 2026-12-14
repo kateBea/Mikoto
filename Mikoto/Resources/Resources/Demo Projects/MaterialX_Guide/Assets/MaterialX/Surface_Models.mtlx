@@ -1,0 +1,147 @@
+<?xml version="1.0"?>
+<!-- Four MaterialX surface models with the same four looks. Each column renders the same in every row. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <standard_surface name="SR_SS_Plastic" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="specular_roughness" type="float" value="0.35" />
+    <input name="metalness" type="float" value="0.0" />
+  </standard_surface>
+  <surfacematerial name="SS_Plastic" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_SS_Plastic" />
+  </surfacematerial>
+  <standard_surface name="SR_SS_Gold" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 0.71, 0.29" />
+    <input name="specular_roughness" type="float" value="0.25" />
+    <input name="metalness" type="float" value="1.0" />
+  </standard_surface>
+  <surfacematerial name="SS_Gold" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_SS_Gold" />
+  </surfacematerial>
+  <standard_surface name="SR_SS_Glass" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="specular_roughness" type="float" value="0.02" />
+    <input name="metalness" type="float" value="0.0" />
+    <input name="transmission" type="float" value="1.0" />
+    <input name="specular_IOR" type="float" value="1.5" />
+  </standard_surface>
+  <surfacematerial name="SS_Glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_SS_Glass" />
+  </surfacematerial>
+  <standard_surface name="SR_SS_Paint" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.02, 0.07, 0.35" />
+    <input name="specular_roughness" type="float" value="0.45" />
+    <input name="metalness" type="float" value="0.0" />
+    <input name="coat" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.05" />
+  </standard_surface>
+  <surfacematerial name="SS_Paint" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_SS_Paint" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_OP_Plastic" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="specular_roughness" type="float" value="0.35" />
+    <input name="base_metalness" type="float" value="0.0" />
+  </open_pbr_surface>
+  <surfacematerial name="OP_Plastic" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_OP_Plastic" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_OP_Gold" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 0.71, 0.29" />
+    <input name="specular_roughness" type="float" value="0.25" />
+    <input name="base_metalness" type="float" value="1.0" />
+  </open_pbr_surface>
+  <surfacematerial name="OP_Gold" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_OP_Gold" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_OP_Glass" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="specular_roughness" type="float" value="0.02" />
+    <input name="base_metalness" type="float" value="0.0" />
+    <input name="transmission_weight" type="float" value="1.0" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="OP_Glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_OP_Glass" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_OP_Paint" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.02, 0.07, 0.35" />
+    <input name="specular_roughness" type="float" value="0.45" />
+    <input name="base_metalness" type="float" value="0.0" />
+    <input name="coat_weight" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.05" />
+  </open_pbr_surface>
+  <surfacematerial name="OP_Paint" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_OP_Paint" />
+  </surfacematerial>
+  <gltf_pbr name="SR_GL_Plastic" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="roughness" type="float" value="0.35" />
+    <input name="metallic" type="float" value="0.0" />
+  </gltf_pbr>
+  <surfacematerial name="GL_Plastic" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_GL_Plastic" />
+  </surfacematerial>
+  <gltf_pbr name="SR_GL_Gold" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 0.71, 0.29" />
+    <input name="roughness" type="float" value="0.25" />
+    <input name="metallic" type="float" value="1.0" />
+  </gltf_pbr>
+  <surfacematerial name="GL_Gold" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_GL_Gold" />
+  </surfacematerial>
+  <gltf_pbr name="SR_GL_Glass" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="roughness" type="float" value="0.02" />
+    <input name="metallic" type="float" value="0.0" />
+    <input name="transmission" type="float" value="1.0" />
+    <input name="ior" type="float" value="1.5" />
+  </gltf_pbr>
+  <surfacematerial name="GL_Glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_GL_Glass" />
+  </surfacematerial>
+  <gltf_pbr name="SR_GL_Paint" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.02, 0.07, 0.35" />
+    <input name="roughness" type="float" value="0.45" />
+    <input name="metallic" type="float" value="0.0" />
+    <input name="clearcoat" type="float" value="1.0" />
+    <input name="clearcoat_roughness" type="float" value="0.05" />
+  </gltf_pbr>
+  <surfacematerial name="GL_Paint" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_GL_Paint" />
+  </surfacematerial>
+  <UsdPreviewSurface name="SR_USD_Plastic" type="surfaceshader">
+    <input name="diffuseColor" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="roughness" type="float" value="0.35" />
+    <input name="metallic" type="float" value="0.0" />
+  </UsdPreviewSurface>
+  <surfacematerial name="USD_Plastic" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_USD_Plastic" />
+  </surfacematerial>
+  <UsdPreviewSurface name="SR_USD_Gold" type="surfaceshader">
+    <input name="diffuseColor" type="color3" value="1, 0.71, 0.29" />
+    <input name="roughness" type="float" value="0.25" />
+    <input name="metallic" type="float" value="1.0" />
+  </UsdPreviewSurface>
+  <surfacematerial name="USD_Gold" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_USD_Gold" />
+  </surfacematerial>
+  <UsdPreviewSurface name="SR_USD_Glass" type="surfaceshader">
+    <input name="diffuseColor" type="color3" value="1, 1, 1" />
+    <input name="roughness" type="float" value="0.02" />
+    <input name="metallic" type="float" value="0.0" />
+    <input name="opacity" type="float" value="0.25" />
+  </UsdPreviewSurface>
+  <surfacematerial name="USD_Glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_USD_Glass" />
+  </surfacematerial>
+  <UsdPreviewSurface name="SR_USD_Paint" type="surfaceshader">
+    <input name="diffuseColor" type="color3" value="0.02, 0.07, 0.35" />
+    <input name="roughness" type="float" value="0.45" />
+    <input name="metallic" type="float" value="0.0" />
+    <input name="clearcoat" type="float" value="1.0" />
+    <input name="clearcoatRoughness" type="float" value="0.05" />
+  </UsdPreviewSurface>
+  <surfacematerial name="USD_Paint" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_USD_Paint" />
+  </surfacematerial>
+</materialx>

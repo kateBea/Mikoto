@@ -160,9 +160,9 @@ namespace mikoto::editor {
     }
 
     // Round-trips every .mtlx in the folder and writes the report there.
-    static auto ValidateMaterialXDocuments( const filesystem::Path &folder ) -> void {
+    static auto ValidateMaterialXDocuments( const filesystem::Path &folder, BackgroundTaskProgress &progress ) -> void {
         try {
-            const auto report{ ValidateMaterialXFolder( folder ) };
+            const auto report{ ValidateMaterialXFolder( folder, &progress ) };
             MKT_CORE_LOGGER_INFO( "MaterialX: validation report written to '{}'.", report.GetC_Str() );
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_ERROR( "Cannot validate the MaterialX documents in '{}': {}", folder.GetC_Str(), error.what() );
@@ -267,6 +267,7 @@ namespace mikoto::editor {
         : Panel{ "Explorer", "Panel", desc.mGroup, desc.mIsToggleable },
           mDevice{ desc.mDevice },
           mEditorState{ desc.mState },
+          mBackgroundTasks{ desc.mBackgroundTasks },
           mProjectBasePath{ desc.mProjectBasePath.ToAbsolute() },
           mResourcesBasePath{ desc.mResourcesBasePath },
           mCurrentDirectory{ mProjectBasePath } {
@@ -345,7 +346,28 @@ namespace mikoto::editor {
         return materials;
     }
 
+    auto ContentBrowserPanel::StartMaterialXTask( core::cstr title, eastl::function<void( BackgroundTaskProgress & )> body ) -> void {
+        // One MaterialX task at a time: they write the same files beside the documents.
+        const bool started{ mBackgroundTasks->Start( kMaterialXTask, MKT_LOC( title ), [this, body = eastl::move( body )]( BackgroundTaskProgress &progress ) {
+            body( progress );
+
+            // Back on the main thread: list the files the task wrote.
+            return BackgroundTasks::Finisher{ [this]() {
+                mDirectoryListings.clear();
+            } };
+        } ) };
+
+        if ( !started ) {
+            MKT_CORE_LOGGER_WARN( "{}", MKT_LOC( "content_browser_materialx_busy" ).c_str() );
+        }
+    }
+
     auto ContentBrowserPanel::ReimportChangedMaterialX() -> void {
+        // A running task may be writing these documents' materials right now.
+        if ( mBackgroundTasks->IsRunning( kMaterialXTask ) ) {
+            return;
+        }
+
         eastl::vector<filesystem::Path> changed{};
 
         for ( const auto& entry: GetDirectoryListing( mCurrentDirectory ).mEntries ) {
@@ -364,19 +386,27 @@ namespace mikoto::editor {
                 stale &= !error && imported < written;
             }
 
-            if ( stale ) {
+            // Started once per save: a re-import that fails waits for the next edit.
+            if ( auto &attempted{ mMaterialXReimports[entry.mPath] }; stale && attempted != written ) {
+                attempted = written;
                 changed.push_back( entry.mPath );
             }
         }
 
-        for ( const auto& document: changed ) {
-            MKT_CORE_LOGGER_INFO( "MaterialX: '{}' changed; importing it again.", document.GetC_Str() );
-            ImportMaterialXDocument( document );
+        if ( changed.empty() ) {
+            return;
         }
 
-        if ( !changed.empty() ) {
-            mDirectoryListings.clear();
-        }
+        StartMaterialXTask( "content_browser_materialx_importing", [changed = eastl::move( changed )]( BackgroundTaskProgress &progress ) {
+            progress.SetTotal( changed.size() );
+
+            for ( const auto& document: changed ) {
+                progress.Begin( document.GetFilename() );
+                MKT_CORE_LOGGER_INFO( "MaterialX: '{}' changed; importing it again.", document.GetC_Str() );
+                ImportMaterialXDocument( document );
+                progress.Advance();
+            }
+        } );
     }
 
     auto ContentBrowserPanel::NavigateTo( const filesystem::Path& path, bool recordHistory ) -> void {
@@ -1206,7 +1236,12 @@ namespace mikoto::editor {
                 }
             }
             else if ( IsMaterialXDocument( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                ImportMaterialXDocument( entry.mPath );
+                StartMaterialXTask( "content_browser_materialx_importing", [document = entry.mPath]( BackgroundTaskProgress &progress ) {
+                    progress.SetTotal( 1 );
+                    progress.Begin( document.GetFilename() );
+                    ImportMaterialXDocument( document );
+                    progress.Advance();
+                } );
             }
             else if ( IsAlembicArchive( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 ImportAlembicArchive( entry.mPath, mEditorState->mCommands.mGetProjectAssets ? mEditorState->mCommands.mGetProjectAssets() : filesystem::Path{} );
@@ -1523,16 +1558,25 @@ namespace mikoto::editor {
                 filesystem::OpenInExplorer( mCurrentDirectory );
             }
 
-            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_validate_materialx", "Validate MaterialX documents" ).c_str() ) ) {
-                ValidateMaterialXDocuments( mCurrentDirectory );
+            const bool materialXIdle{ !mBackgroundTasks->IsRunning( kMaterialXTask ) };
+
+            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_validate_materialx", "Validate MaterialX documents" ).c_str(), nullptr, false, materialXIdle ) ) {
+                StartMaterialXTask( "content_browser_materialx_validating", [folder = mCurrentDirectory]( BackgroundTaskProgress &progress ) {
+                    ValidateMaterialXDocuments( folder, progress );
+                } );
             }
 
             if ( !mSelectedItem.IsEmpty() ) {
                 ImGui::Separator();
 
                 if ( mSelectedItem.IsFile() && IsMaterialFile( mSelectedItem ) ) {
-                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_export_materialx", "Export to MaterialX" ).c_str() ) ) {
-                        ExportMaterialXDocument( mSelectedItem );
+                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_export_materialx", "Export to MaterialX" ).c_str(), nullptr, false, materialXIdle ) ) {
+                        StartMaterialXTask( "content_browser_materialx_exporting", [material = mSelectedItem]( BackgroundTaskProgress &progress ) {
+                            progress.SetTotal( 1 );
+                            progress.Begin( material.GetFilename() );
+                            ExportMaterialXDocument( material );
+                            progress.Advance();
+                        } );
                     }
                 }
 

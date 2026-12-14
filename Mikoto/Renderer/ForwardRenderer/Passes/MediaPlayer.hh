@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_VIDEO_MODULE_HH
-#define MIKOTO_RENDERER_FORWARD_RENDERER_VIDEO_MODULE_HH
+#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_MEDIA_PLAYER_HH
+#define MIKOTO_RENDERER_FORWARD_RENDERER_MEDIA_PLAYER_HH
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Video/Video.hh>
+#include <Renderer/MediaPlayer/Video.hh>
 #include <Renderer/Core/FrameGraph.hh>
 
 #include <Scene/World.hh>
@@ -26,7 +26,7 @@
 namespace mikoto::renderer {
 
     // https://github.com/turanszkij/mini_video
-    class VideoModule final {
+    class MediaPlayer final {
     public:
         auto RegisterPasses( FrameGraph& graph ) -> void;
         auto RegisterMaterialConsumers( FrameGraph &graph ) -> void;

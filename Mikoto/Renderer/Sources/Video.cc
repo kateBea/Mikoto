@@ -21,12 +21,12 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Video/Video.hh>
+#include <Renderer/MediaPlayer/Video.hh>
 
 namespace mikoto::renderer {
 
     using namespace mikoto::core;
-    using namespace mikoto::video;
+    using namespace mikoto::mediaplayer;
     using namespace mikoto::renderer::rhi;
 
     static auto PictureNumber( i32 frame, i32 current, i32 maximum ) -> i32 {

@@ -1237,6 +1237,8 @@ namespace mikoto::renderer {
             mNodeControl->mTextureStorage.erase( handle );
             entry = mNodeControl->mFrameImports.erase( entry );
         }
+
+        mResourceManager->PruneRetiredImports();
     }
 
 }// namespace mikoto::renderer

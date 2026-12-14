@@ -44,7 +44,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
-#include <Renderer/Video/Video.hh>
+#include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Component.hh>
 

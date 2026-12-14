@@ -55,7 +55,7 @@
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
-#include <Renderer/ForwardRenderer/Passes/VideoModule.hh>
+#include <Renderer/ForwardRenderer/Passes/MediaPlayer.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
@@ -162,7 +162,7 @@ namespace mikoto::renderer {
         AtmosphereModule mAtmosModule{ mTargetResolution };
         VolumeModule mVolumeModule{ mTargetResolution };
         CloudsModule mCloudsModule{ mTargetResolution };
-        VideoModule mVideoModule{};
+        MediaPlayer mMediaPlayer{};
         GeometryShadingModule mGeometryShading{ mTargetResolution };
         SubsurfaceScatteringModule mSubsurfaceScattering{};
 

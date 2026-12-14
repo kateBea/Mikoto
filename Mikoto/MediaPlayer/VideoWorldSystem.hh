@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_VIDEO_VIDEO_WORLD_SYSTEM_HH
-#define MIKOTO_VIDEO_VIDEO_WORLD_SYSTEM_HH
+#ifndef MIKOTO_MEDIAPLAYER_VIDEO_WORLD_SYSTEM_HH
+#define MIKOTO_MEDIAPLAYER_VIDEO_WORLD_SYSTEM_HH
 
 #include <Core/Core.hh>
 
 #include <Scene/WorldSystem.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     /** Advances video players. Idle players show silent posters that inspector controls can
      * step; leaving a state silences them, so only the visible world plays audio.
@@ -35,6 +35,6 @@ namespace mikoto::video {
         static auto Register() -> void;
         static auto Unregister() -> void;
     };
-}// namespace mikoto::video
+}// namespace mikoto::mediaplayer
 
-#endif// MIKOTO_VIDEO_VIDEO_WORLD_SYSTEM_HH
+#endif// MIKOTO_MEDIAPLAYER_VIDEO_WORLD_SYSTEM_HH

@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_VIDEO_VIDEO_PREVIEW_HH
-#define MIKOTO_VIDEO_VIDEO_PREVIEW_HH
+#ifndef MIKOTO_MEDIAPLAYER_VIDEO_PREVIEW_HH
+#define MIKOTO_MEDIAPLAYER_VIDEO_PREVIEW_HH
 
 #include <Assets/Image.hh>
 #include <Filesystem/Path.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     /**
      * @brief Decodes a representative video frame into owned, top-down RGBA8 pixels.
@@ -30,6 +30,6 @@ namespace mikoto::video {
      */
     MKT_NODISCARD auto DecodeVideoPreview( const filesystem::Path& path ) -> asset::ImageHandle;
 
-}// namespace mikoto::video
+}// namespace mikoto::mediaplayer
 
-#endif// MIKOTO_VIDEO_VIDEO_PREVIEW_HH
+#endif// MIKOTO_MEDIAPLAYER_VIDEO_PREVIEW_HH

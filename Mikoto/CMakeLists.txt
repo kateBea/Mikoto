@@ -61,7 +61,7 @@ set(MIKOTO_DEPENDENCY_ORDER
         ImGui
         Scripting
         Networking
-        Video)
+        MediaPlayer)
 
 foreach(module IN LISTS MIKOTO_DEPENDENCY_ORDER)
     string(TOUPPER "${module}" module_upper)

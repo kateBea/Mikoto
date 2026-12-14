@@ -96,7 +96,7 @@
 
 #include <Threading/TaskService.hh>
 
-#include <Video/VideoService.hh>
+#include <MediaPlayer/VideoService.hh>
 
 namespace mikoto::editor {
 
@@ -4845,18 +4845,18 @@ namespace mikoto::editor {
 
         if ( ImGui::TreeNodeEx( MKT_LOC( "inspector_playback" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
-            const bool failed{ playback && playback->GetState() == video::PlaybackState::eFailed };
+            const bool failed{ playback && playback->GetState() == mediaplayer::PlaybackState::eFailed };
             const bool ready{ clip && !failed };
-            const bool paused{ playback && playback->GetState() == video::PlaybackState::ePaused };
+            const bool paused{ playback && playback->GetState() == mediaplayer::PlaybackState::ePaused };
 
-            ImGui::BeginDisabled( !ready || playback->GetState() == video::PlaybackState::ePlaying );
+            ImGui::BeginDisabled( !ready || playback->GetState() == mediaplayer::PlaybackState::ePlaying );
             if ( ImGui::Button( MKT_LOC( paused ? "inspector_resume" : "inspector_play" ).c_str() ) ) {
                 playback->Play();
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
 
-            ImGui::BeginDisabled( !ready || playback->GetState() != video::PlaybackState::ePlaying );
+            ImGui::BeginDisabled( !ready || playback->GetState() != mediaplayer::PlaybackState::ePlaying );
             if ( ImGui::Button( MKT_LOC( "inspector_pause" ).c_str() ) ) {
                 playback->Pause();
             }
@@ -4872,8 +4872,8 @@ namespace mikoto::editor {
             if ( ready ) {
                 const auto state{ playback->GetState() };
                 ImGui::SameLine();
-                ImGui::TextDisabled( "%s", MKT_LOC( state == video::PlaybackState::ePlaying ? "inspector_playing" : state == video::PlaybackState::ePaused ? "inspector_paused"
-                                                                                                                : state == video::PlaybackState::eEnded    ? "inspector_video_ended"
+                ImGui::TextDisabled( "%s", MKT_LOC( state == mediaplayer::PlaybackState::ePlaying ? "inspector_playing" : state == mediaplayer::PlaybackState::ePaused ? "inspector_paused"
+                                                                                                                : state == mediaplayer::PlaybackState::eEnded    ? "inspector_video_ended"
                                                                                                                                                            : "inspector_stopped" )
                                                .c_str() );
             }

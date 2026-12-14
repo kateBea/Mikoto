@@ -16,7 +16,7 @@
 
 #include <Core/Exception.hh>
 
-#include <Video/AacDecoder.hh>
+#include <MediaPlayer/AacDecoder.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 #include <mfapi.h>
@@ -24,7 +24,7 @@
 #include <wmcodecdsp.h>
 #endif
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
 

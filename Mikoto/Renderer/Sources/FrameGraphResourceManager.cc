@@ -91,6 +91,12 @@ namespace mikoto::renderer {
                               .mNeedsRebuild = resource == nullptr,
                           } ) };
 
+        // A resource imported before resumes from the access history it was retired with.
+        if ( const auto retired{ mRetiredImports.find( resource ) }; resource && retired != mRetiredImports.end() ) {
+            result->GetBarrierHistory() = retired->second.mHistory;
+            mRetiredImports.erase( retired );
+        }
+
         return *result;
     }
 
@@ -230,6 +236,11 @@ namespace mikoto::renderer {
 
         const auto imported{ mImportedResources.find( found->second->mResource.GetPtr() ) };
         if ( imported != mImportedResources.end() && imported->second == handle ) {
+            // The native resource outlives this record: keep where the GPU left it.
+            if ( const auto &history{ found->second->GetBarrierHistory() }; history.mIsValid ) {
+                mRetiredImports.insert_or_assign( imported->first, RetiredImport{ .mResource = found->second->mResource, .mHistory = history } );
+            }
+
             mImportedResources.erase( imported );
         }
 
@@ -238,6 +249,22 @@ namespace mikoto::renderer {
         mAccelerationImports.erase( handle );
         mResources.erase( found );
         return true;
+    }
+
+    auto FGResourceManager::PruneRetiredImports() -> void {
+        MKT_BEGIN_PROFILER();
+        std::lock_guard lock{ mResourceMutex };
+
+        // The kept history holds the only reference left: the owner released the resource.
+        for ( auto entry{ mRetiredImports.begin() }; entry != mRetiredImports.end(); ) {
+            if ( entry->second.mResource->GetRefCount() == 1 ) {
+                mReplacedResources.push_back( eastl::move( entry->second.mResource ) );
+                entry = mRetiredImports.erase( entry );
+                continue;
+            }
+
+            ++entry;
+        }
     }
 
     auto FGResourceManager::ReplaceBufferStorage( FGBufferHandle handle, core::usize bytes ) -> void {

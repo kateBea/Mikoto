@@ -517,7 +517,7 @@ namespace mikoto::renderer {
         }
 
         // Video frames change what the path tracer accumulates.
-        if ( const auto revision{ mState->mVideoModule.PrepareFrame( inputs.mCamera ? scene : nullptr ) }; revision != mVideoRevision ) {
+        if ( const auto revision{ mState->mMediaPlayer.PrepareFrame( inputs.mCamera ? scene : nullptr ) }; revision != mVideoRevision ) {
             ResetPathAccumulation();
             mVideoRevision = revision;
         }

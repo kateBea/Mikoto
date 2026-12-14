@@ -23,7 +23,7 @@
 #include <Renderer/Rhi/Buffer.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>
 
-#include <Video/H264Parser.hh>
+#include <MediaPlayer/H264Parser.hh>
 
 namespace mikoto::renderer::vulkan {
 
@@ -91,7 +91,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto CreateBitstream( eastl::span<const core::ubyte> bytes ) -> rhi::BufferHandle override;
         MKT_NODISCARD auto GetBitstreamLayout() const -> rhi::VideoBitstreamLayout override;
 
-        MKT_NODISCARD auto MatchesConfiguration( const video::H264Picture &picture ) const -> bool;
+        MKT_NODISCARD auto MatchesConfiguration( const mediaplayer::H264Picture &picture ) const -> bool;
 
         ~VideoDecoder() override;
 
@@ -100,7 +100,7 @@ namespace mikoto::renderer::vulkan {
         auto Destroy() -> void override;
 
     private:
-        core::Ref<video::H264Picture> mConfiguration{};
+        core::Ref<mediaplayer::H264Picture> mConfiguration{};
 
         VkVideoSessionKHR mSession{};
 

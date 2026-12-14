@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_VIDEO_AAC_DECODER_HH
-#define MIKOTO_VIDEO_AAC_DECODER_HH
+#ifndef MIKOTO_MEDIAPLAYER_AAC_DECODER_HH
+#define MIKOTO_MEDIAPLAYER_AAC_DECODER_HH
 
 #include <Core/Platform.hh>
 
-#include <Video/VideoAudioStream.hh>
+#include <MediaPlayer/VideoAudioStream.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 #include <Platform/Windows/Windows.hh>
@@ -26,7 +26,7 @@
 #include <wrl/client.h>
 #endif
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     class AacDecoder final : public core::INonCopyable {
     public:

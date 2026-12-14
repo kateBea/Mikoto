@@ -27,7 +27,7 @@
 
 #include <Platform/Window.hh>
 
-#include <Renderer/Video/Video.hh>
+#include <Renderer/MediaPlayer/Video.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderContext.hh>

@@ -42,7 +42,7 @@
 
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Text/Font.hh>
-#include <Renderer/Video/Video.hh>
+#include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/GeometryChanges.hh>
 #include <Scene/SceneCamera.hh>
@@ -220,21 +220,21 @@ namespace mikoto::scene {
 
         auto SetOutputMap( renderer::VideoOutputMap map ) -> void;
         auto SetClip( const asset::AssetRef<asset::VideoClip> &clip ) -> void;
-        auto SetPlaybackSettings( const video::PlaybackSettings &settings ) -> void;
+        auto SetPlaybackSettings( const mediaplayer::PlaybackSettings &settings ) -> void;
         auto UpdatePlayback( core::f64 timeStep, bool preview, bool active, core::float3 position ) -> void;
         auto ReleasePlayback() -> void;
 
         MKT_NODISCARD auto GetOutputMap() const -> renderer::VideoOutputMap;
         MKT_NODISCARD auto GetClip() const -> const asset::AssetRef<asset::VideoClip> &;
-        MKT_NODISCARD auto GetPlaybackSettings() const -> const video::PlaybackSettings &;
-        MKT_NODISCARD auto GetPlayback() const -> video::VideoPlaybackHandle;
+        MKT_NODISCARD auto GetPlaybackSettings() const -> const mediaplayer::PlaybackSettings &;
+        MKT_NODISCARD auto GetPlayback() const -> mediaplayer::VideoPlaybackHandle;
         MKT_NODISCARD auto GetRenderData() const -> renderer::VideoRenderDataHandle;
 
     private:
-        video::PlaybackSettings mPlaybackSettings{};
+        mediaplayer::PlaybackSettings mPlaybackSettings{};
         renderer::VideoOutputMap mOutputMap{ renderer::VideoOutputMap::eBaseColor };
         asset::AssetRef<asset::VideoClip> mClip{};
-        video::VideoPlaybackHandle mPlayback{};
+        mediaplayer::VideoPlaybackHandle mPlayback{};
         renderer::VideoRenderDataHandle mRenderData{};
     };
 

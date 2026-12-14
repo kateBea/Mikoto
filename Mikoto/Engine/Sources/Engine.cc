@@ -75,8 +75,8 @@
 
 #include <Threading/TaskService.hh>
 #include <Threading/ProfilerObserver.hh>
-#if MIKOTO_MODULE_VIDEO
-#include <Video/VideoService.hh>
+#if MIKOTO_MODULE_MEDIAPLAYER
+#include <MediaPlayer/VideoService.hh>
 #endif
 
 namespace mikoto::engine {
@@ -229,8 +229,8 @@ namespace mikoto::engine {
                     scripting::ScriptingServiceDescription{ .mScriptBasePath = "Assets/Scripts" } );
 #endif
 
-#if MIKOTO_MODULE_VIDEO
-                PushService<video::VideoService>( true );
+#if MIKOTO_MODULE_MEDIAPLAYER
+                PushService<mediaplayer::VideoService>( true );
 #endif
             }
 

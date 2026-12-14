@@ -75,6 +75,9 @@ device_feature_texture_compression = true
 device_feature_hardware_wireframe = true
 device_feature_presentation_support = true
 device_feature_video_encoding = false
+
+# Disable when debugging with RenderDoc
+# See: https://github.com/baldurk/renderdoc/issues/3427
 device_feature_video_decoding = true
 
 [application]

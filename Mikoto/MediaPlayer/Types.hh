@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_VIDEO_TYPES_HH
-#define MIKOTO_VIDEO_TYPES_HH
+#ifndef MIKOTO_MEDIAPLAYER_TYPES_HH
+#define MIKOTO_MEDIAPLAYER_TYPES_HH
 
 #include <EASTL/vector.h>
 #include <EASTL/optional.h>
@@ -22,7 +22,7 @@
 
 #include <Audio/AudioSettings.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     struct Timestamp {
         core::i64 mTicks{};

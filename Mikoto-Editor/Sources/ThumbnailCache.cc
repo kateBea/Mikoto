@@ -50,7 +50,7 @@
 
 #include <Renderer/Particle/ParticleEmitter.hh>
 
-#include <Video/VideoPreview.hh>
+#include <MediaPlayer/VideoPreview.hh>
 
 #include <Application/AnimationPreview.hh>
 #include <Application/ThumbnailCache.hh>
@@ -263,7 +263,7 @@ namespace mikoto::editor {
 
         if ( isVideo ) {
             // Decode once on the worker, then reuse the normal aspect-preserving image cache/upload path.
-            auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( video::DecodeVideoPreview( source ), 512, 512 ) };
+            auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( mediaplayer::DecodeVideoPreview( source ), 512, 512 ) };
             image = SavePreview( image, cached, compress );
             return { image, asset::ModelHandle{}, cached };
         }

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_VIDEO_H264_PARSER_HH
-#define MIKOTO_VIDEO_H264_PARSER_HH
+#ifndef MIKOTO_MEDIAPLAYER_H264_PARSER_HH
+#define MIKOTO_MEDIAPLAYER_H264_PARSER_HH
 
 #include <EASTL/span.h>
 #include <EASTL/array.h>
@@ -24,9 +24,9 @@
 #include <Core/Types.hh>
 #include <Core/Resource.hh>
 
-#include <Video/Types.hh>
+#include <MediaPlayer/Types.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     // Own every parameter referenced by a recorded decode, including multi-slice pictures.
     class H264Picture final : public core::ReferenceCounted<H264Picture> {

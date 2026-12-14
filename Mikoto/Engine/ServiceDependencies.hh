@@ -70,7 +70,7 @@ namespace mikoto::threading {
     class TaskService;
 }
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
     class VideoService;
 }
 
@@ -171,8 +171,8 @@ namespace mikoto::engine {
     struct ServiceDependencies<scene::SceneManager>
         : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService, physics::PhysicSystem,
                     scripting::ScriptingService
-#if MIKOTO_MODULE_VIDEO
-                    , video::VideoService
+#if MIKOTO_MODULE_MEDIAPLAYER
+                    , mediaplayer::VideoService
 #endif
                     >
         > {
@@ -193,9 +193,9 @@ namespace mikoto::engine {
     };
 #endif
 
-#if MIKOTO_MODULE_VIDEO
+#if MIKOTO_MODULE_MEDIAPLAYER
     template<>
-    struct ServiceDependencies<video::VideoService>
+    struct ServiceDependencies<mediaplayer::VideoService>
         : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService, threading::TaskService>
         > {
     };

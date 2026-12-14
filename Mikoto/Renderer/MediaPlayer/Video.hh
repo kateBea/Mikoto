@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_RENDERER_VIDEO_VIDEO_HH
-#define MIKOTO_RENDERER_VIDEO_VIDEO_HH
+#ifndef MIKOTO_RENDERER_MEDIAPLAYER_VIDEO_HH
+#define MIKOTO_RENDERER_MEDIAPLAYER_VIDEO_HH
 
 #include <Material/SurfaceMaterial.hh>
-#include <Video/VideoService.hh>
+#include <MediaPlayer/VideoService.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>
 
 namespace mikoto::renderer {
@@ -34,7 +34,7 @@ namespace mikoto::renderer {
 
     struct DecodedVideoFrame final : public core::ReferenceCounted<DecodedVideoFrame> {
         rhi::VideoSurfaceHandle mSurface{};
-        video::Timestamp mPresentationTime{};
+        mediaplayer::Timestamp mPresentationTime{};
         core::u64 mGeneration{};
         core::u32 mSlot{};
         bool mRecorded{};
@@ -48,7 +48,7 @@ namespace mikoto::renderer {
     // Rendering resources belong to a component instance and can serve several view graphs.
     class VideoRenderData final : public core::ReferenceCounted<VideoRenderData> {
     public:
-        explicit VideoRenderData( video::VideoPlaybackHandle playback );
+        explicit VideoRenderData( mediaplayer::VideoPlaybackHandle playback );
 
         auto Prepare() -> void;
         auto UploadBitstream() -> void;
@@ -59,7 +59,7 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetDecodeWork() const -> eastl::span<const VideoDecodeWork>;
         MKT_NODISCARD auto GetBitstream() const -> const core::Ref<VideoBitstream> &;
-        MKT_NODISCARD auto GetPlayback() const -> const video::VideoPlaybackHandle&;
+        MKT_NODISCARD auto GetPlayback() const -> const mediaplayer::VideoPlaybackHandle&;
         MKT_NODISCARD auto GetCurrentFrame() const -> core::Ref<DecodedVideoFrame>;
         MKT_NODISCARD auto GetOutputTexture() const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
@@ -73,9 +73,9 @@ namespace mikoto::renderer {
         };
 
         auto ResetDecoder() -> void;
-        auto PreparePicture( core::Ref<video::H264Picture> picture, core::Ref<DecodedVideoFrame> frame ) -> void;
+        auto PreparePicture( core::Ref<mediaplayer::H264Picture> picture, core::Ref<DecodedVideoFrame> frame ) -> void;
 
-        video::VideoPlaybackHandle mPlayback{};
+        mediaplayer::VideoPlaybackHandle mPlayback{};
         rhi::VideoDecoderHandle mDecoder{};
         core::Ref<VideoBitstream> mBitstream{};
         rhi::TextureHandle mOutput{};

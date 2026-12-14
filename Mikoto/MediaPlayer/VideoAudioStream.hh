@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_VIDEO_AUDIO_STREAM_HH
-#define MIKOTO_VIDEO_AUDIO_STREAM_HH
+#ifndef MIKOTO_MEDIAPLAYER_AUDIO_STREAM_HH
+#define MIKOTO_MEDIAPLAYER_AUDIO_STREAM_HH
 
 #include <atomic>
 
@@ -21,9 +21,9 @@
 
 #include <Audio/AudioSource.hh>
 
-#include <Video/Types.hh>
+#include <MediaPlayer/Types.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     struct PcmBlock {
         Timestamp mPresentationTime{};
@@ -72,6 +72,6 @@ namespace mikoto::video {
         bool mBufferInitialized{};
         bool mDataSourceInitialized{};
     };
-}// namespace mikoto::video
+}// namespace mikoto::mediaplayer
 
 #endif

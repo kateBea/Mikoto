@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Video/Types.hh>
+#include <MediaPlayer/Types.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     auto Timestamp::ToSeconds() const -> core::f64 {
         return static_cast<core::f64>( mTicks ) / mTimeScale;

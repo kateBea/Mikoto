@@ -63,7 +63,7 @@ namespace mikoto::renderer {
     // Steps. Each registers a group of passes that always appear together, in this order.
 
     static auto RegisterVideoDecode( PipelineContext &context ) -> void {
-        context.mState.mVideoModule.RegisterPasses( context.mGraph );
+        context.mState.mMediaPlayer.RegisterPasses( context.mGraph );
     }
 
     static auto RegisterVolumeUpload( PipelineContext &context ) -> void {
@@ -530,7 +530,7 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterVideoMaterials( PipelineContext &context ) -> void {
-        context.mState.mVideoModule.RegisterMaterialConsumers( context.mGraph );
+        context.mState.mMediaPlayer.RegisterMaterialConsumers( context.mGraph );
     }
 
     // After presentation and before the info overlay: captures show the scene without statistics.

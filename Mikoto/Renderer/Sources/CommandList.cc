@@ -20,7 +20,7 @@
 
 #include <Logging/Assert.hh>
 
-#include <Video/H264Parser.hh>
+#include <MediaPlayer/H264Parser.hh>
 
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>

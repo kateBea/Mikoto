@@ -21,10 +21,10 @@
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
-#include <Video/VideoService.hh>
-#include <Video/VideoWorldSystem.hh>
+#include <MediaPlayer/VideoService.hh>
+#include <MediaPlayer/VideoWorldSystem.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     static constexpr eastl::string_view kVideoSystemName{ "Video.Players" };
 
@@ -72,4 +72,4 @@ namespace mikoto::video {
             player.ReleasePlayback();
         }
     }
-}// namespace mikoto::video
+}// namespace mikoto::mediaplayer

@@ -22,7 +22,7 @@
 #include <Core/Platform.hh>
 #include <Core/String.hh>
 
-#include <Video/VideoPreview.hh>
+#include <MediaPlayer/VideoPreview.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 #include <Platform/Windows/Windows.hh>
@@ -33,7 +33,7 @@
 #include <wrl/client.h>
 #endif
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 
@@ -237,4 +237,4 @@ namespace mikoto::video {
 #endif
     }
 
-}// namespace mikoto::video
+}// namespace mikoto::mediaplayer

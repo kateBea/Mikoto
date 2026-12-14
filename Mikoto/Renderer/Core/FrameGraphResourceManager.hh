@@ -58,7 +58,13 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetBufferMappedAddress( FGBufferHandle handle ) const -> const void *;
 
+        /** Frees a resource record. An import's access history is kept while its native
+         * resource lives on, and restored when the same resource is imported again. */
         MKT_NODISCARD auto Free( FGResourceHandle name ) -> bool;
+
+        /** Drops kept histories whose native resource nothing else holds any more; the resource
+         * itself retires through GetReplacedResources, after the GPU is done with it. */
+        auto PruneRetiredImports() -> void;
         MKT_NODISCARD auto Allocate( FGResourceType type, core::Resource *resource = nullptr ) -> FGResource &;
 
         /** @brief Allocates larger storage in a preparation pass, returning whether it changed.
@@ -88,6 +94,16 @@ namespace mikoto::renderer {
         eastl::vector<core::Ref<core::Resource>> mReplacedResources{};
         ankerl::unordered_dense::map<FGResourceHandle, FGBufferImportSource> mBufferImports{};
         ankerl::unordered_dense::map<FGResourceHandle, FGAccelerationImportSource> mAccelerationImports{};
+
+        // Imports retired while their native resource lives on, with their last access history.
+        // A frame that skips a resource ( a video reference picture between decodes ) would
+        // otherwise re-import it as undefined, letting the driver discard its contents.
+        struct RetiredImport {
+            core::Ref<core::Resource> mResource{};// held, so the address cannot name a new resource
+            FGBarrierHistory mHistory{};
+        };
+
+        ankerl::unordered_dense::map<core::Resource *, RetiredImport> mRetiredImports{};
     };
     /** CPU resource preparation only; GPU writes remain declared graph passes. */
     class FGResourcePreparationContext final {

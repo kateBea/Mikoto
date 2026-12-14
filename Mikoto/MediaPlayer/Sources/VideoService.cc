@@ -26,16 +26,16 @@
 
 #include <Threading/TaskService.hh>
 
-#include <Video/AacDecoder.hh>
-#include <Video/VideoService.hh>
-#include <Video/VideoWorldSystem.hh>
+#include <MediaPlayer/AacDecoder.hh>
+#include <MediaPlayer/VideoService.hh>
+#include <MediaPlayer/VideoWorldSystem.hh>
 
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 #include <mfapi.h>
 #endif
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     // https://wickedengine.net/category/devblog/2023/05/07/vulkan-video-decoding/index.html
 
@@ -551,4 +551,4 @@ namespace mikoto::video {
             MKT_CORE_LOGGER_ERROR( "Video playback: {}", error.what() );
         }
     }
-}// namespace mikoto::video
+}// namespace mikoto::mediaplayer

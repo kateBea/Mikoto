@@ -89,7 +89,7 @@
 
 #include <Text/Utility.hh>
 
-#include <Video/VideoService.hh>
+#include <MediaPlayer/VideoService.hh>
 
 namespace YAML {
     using namespace mikoto::core;
@@ -3613,7 +3613,7 @@ namespace mikoto::scene {
                 if ( const auto video{ object["VideoComponent"] } ) {
                     auto &component{ record.mVideo.emplace() };
                     component.SetClip( asset::AssetRef<asset::VideoClip>{ filesystem::Path{ video["ClipPath"].as<std::string>( "" ).c_str() } } );
-                    video::PlaybackSettings settings{};
+                    mediaplayer::PlaybackSettings settings{};
                     settings.mPlayOnStart = video["PlayOnStart"].as<bool>( true );
                     settings.mLooping = video["Looping"].as<bool>( false );
                     settings.mAudioEnabled = video["AudioEnabled"].as<bool>( true );

@@ -16,9 +16,9 @@
 
 #include <Core/Exception.hh>
 
-#include <Video/H264Parser.hh>
+#include <MediaPlayer/H264Parser.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
 

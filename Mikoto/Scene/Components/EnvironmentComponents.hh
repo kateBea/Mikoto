@@ -41,7 +41,7 @@
 #include <Material/VolumeMaterial.hh>
 
 #include <Renderer/Core/TerrainGeneration.hh>
-#include <Renderer/Video/Video.hh>
+#include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Wind.hh>
 

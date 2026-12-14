@@ -20,9 +20,9 @@
 
 #include <Core/Exception.hh>
 
-#include <Video/VideoAudioStream.hh>
+#include <MediaPlayer/VideoAudioStream.hh>
 
-namespace mikoto::video {
+namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
 
@@ -215,4 +215,4 @@ namespace mikoto::video {
         return mConsumedFrames.load();
     }
 
-}// namespace mikoto::video
+}// namespace mikoto::mediaplayer

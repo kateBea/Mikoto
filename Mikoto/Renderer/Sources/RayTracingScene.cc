@@ -51,7 +51,7 @@
 #include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
-#include <Renderer/Video/Video.hh>
+#include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>

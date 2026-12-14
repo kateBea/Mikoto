@@ -21,7 +21,7 @@
 #include <Core/Types.hh>
 #include <Core/Resource.hh>
 
-#include <Video/H264Parser.hh>
+#include <MediaPlayer/H264Parser.hh>
 
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Buffer.hh>
@@ -40,7 +40,7 @@ namespace mikoto::renderer::rhi {
     using VideoSurfaceHandle = core::Ref<IVideoSurface>;
 
     struct VideoDecoderDescription {
-        core::Ref<video::H264Picture> mConfiguration{};
+        core::Ref<mediaplayer::H264Picture> mConfiguration{};
     };
 
     struct VideoBitstreamLayout {
@@ -78,7 +78,7 @@ namespace mikoto::renderer::rhi {
 
     struct VideoDecodeDescription {
         VideoDecoderHandle mDecoder{};
-        core::Ref<video::H264Picture> mPicture{};
+        core::Ref<mediaplayer::H264Picture> mPicture{};
         BufferHandle mBitstream{};
         BufferRange mBitstreamRange{};
         VideoSurfaceHandle mOutput{};

@@ -19,7 +19,7 @@
 
 #include <Assets/Asset.hh>
 
-#include <Video/Types.hh>
+#include <MediaPlayer/Types.hh>
 
 namespace mikoto::asset {
 
@@ -34,23 +34,23 @@ namespace mikoto::asset {
     public:
         explicit VideoClip( const VideoLoadDescription& description );
 
-        MKT_NODISCARD auto GetInfo() const -> const video::ClipInfo&;
+        MKT_NODISCARD auto GetInfo() const -> const mediaplayer::ClipInfo&;
         MKT_NODISCARD auto GetPath() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetSamples( video::TrackKind track ) const -> eastl::span<const video::SampleInfo>;
+        MKT_NODISCARD auto GetSamples( mediaplayer::TrackKind track ) const -> eastl::span<const mediaplayer::SampleInfo>;
 
         MKT_NODISCARD auto FindRandomAccessSample( core::f64 seconds ) const -> core::u64;
-        MKT_NODISCARD auto ReadSample( video::TrackKind track, core::u64 index, video::EncodedPacket &packet ) const -> bool;
+        MKT_NODISCARD auto ReadSample( mediaplayer::TrackKind track, core::u64 index, mediaplayer::EncodedPacket &packet ) const -> bool;
 
         MKT_NODISCARD auto CanEvict() const -> bool;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
 
     private:
-        video::ClipInfo mInfo{};
+        mediaplayer::ClipInfo mInfo{};
         filesystem::Path mPath{};
         eastl::string mSourceBytes{};
 
-        eastl::vector<video::SampleInfo> mVideoSamples{};
-        eastl::vector<video::SampleInfo> mAudioSamples{};
+        eastl::vector<mediaplayer::SampleInfo> mVideoSamples{};
+        eastl::vector<mediaplayer::SampleInfo> mAudioSamples{};
     };
 
     template<>

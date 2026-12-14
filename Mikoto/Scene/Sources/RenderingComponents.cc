@@ -1091,7 +1091,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto VideoComponent::SetPlaybackSettings( const video::PlaybackSettings &settings ) -> void {
+    auto VideoComponent::SetPlaybackSettings( const mediaplayer::PlaybackSettings &settings ) -> void {
         mPlaybackSettings = settings;
 
         if ( mPlayback ) {
@@ -1114,7 +1114,7 @@ namespace mikoto::scene {
             return;
         }
 
-        auto *service{ video::VideoService::GetPtr() };
+        auto *service{ mediaplayer::VideoService::GetPtr() };
 
         if ( !service || !service->IsInitialized() ) {
             return;
@@ -1131,7 +1131,7 @@ namespace mikoto::scene {
     }
 
     auto VideoComponent::ReleasePlayback() -> void {
-        if ( auto *service{ video::VideoService::GetPtr() }; service && mPlayback ) {
+        if ( auto *service{ mediaplayer::VideoService::GetPtr() }; service && mPlayback ) {
             service->UnregisterPlayback( mPlayback.GetPtr() );
         }
 
@@ -1143,7 +1143,7 @@ namespace mikoto::scene {
         return mClip;
     }
 
-    auto VideoComponent::GetPlaybackSettings() const -> const video::PlaybackSettings & {
+    auto VideoComponent::GetPlaybackSettings() const -> const mediaplayer::PlaybackSettings & {
         return mPlaybackSettings;
     }
 
@@ -1151,7 +1151,7 @@ namespace mikoto::scene {
         return mOutputMap;
     }
 
-    auto VideoComponent::GetPlayback() const -> video::VideoPlaybackHandle {
+    auto VideoComponent::GetPlayback() const -> mediaplayer::VideoPlaybackHandle {
         return mPlayback;
     }
 

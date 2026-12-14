@@ -22,15 +22,19 @@
 
 #include <Assets/AssetVideo.hh>
 
-#include <Video/H264Parser.hh>
+#include <MediaPlayer/H264Parser.hh>
 
 #define MINIMP4_IMPLEMENTATION
+// minimp4 reads 64-bit box sizes ( an mdat over 4 GB ) and co64 chunk offsets only with this
+// switch; left undefined it rejects such files as "64-bit boxes not supported". Long screen
+// recordings ( like NVIDIA ShadowPlay, OBS ) are usually that large.
+#define MP4D_64BIT_SUPPORTED 1
 #include <Vendor/minimp4/minimp4.h>
 
 namespace mikoto::asset {
 
     using namespace mikoto::core;
-    using namespace mikoto::video;
+    using namespace mikoto::mediaplayer;
 
     // Index once through minimp4; playback reads only our immutable sample table.
     // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiVideo.cpp

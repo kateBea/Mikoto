@@ -244,7 +244,7 @@ namespace mikoto::renderer::d3d12 {
         return { .mOffsetAlignment = 128, .mSizeAlignment = 128, .mStartCodeSize = 3 };
     }
 
-    auto VideoDecoder::MatchesConfiguration( const video::H264Picture& picture ) const -> bool {
+    auto VideoDecoder::MatchesConfiguration( const mediaplayer::H264Picture& picture ) const -> bool {
         return std::memcmp( &picture.GetSps(), &mConfiguration->GetSps(), sizeof( h264::SPS ) ) == 0 &&
             std::memcmp( &picture.GetPps(), &mConfiguration->GetPps(), sizeof( h264::PPS ) ) == 0;
     }

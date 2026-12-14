@@ -83,7 +83,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetDecoder() const -> ID3D12VideoDecoder*;
         MKT_NODISCARD auto GetHeap() const -> ID3D12VideoDecoderHeap*;
         MKT_NODISCARD auto GetColorSpace() const -> DXGI_COLOR_SPACE_TYPE;
-        MKT_NODISCARD auto MatchesConfiguration( const video::H264Picture& picture ) const -> bool;
+        MKT_NODISCARD auto MatchesConfiguration( const mediaplayer::H264Picture& picture ) const -> bool;
         MKT_NODISCARD auto CreateBitstream( eastl::span<const core::ubyte> bytes ) -> rhi::BufferHandle override;
         MKT_NODISCARD auto GetBitstreamLayout() const -> rhi::VideoBitstreamLayout override;
         MKT_NODISCARD auto NextFeedbackNumber() -> core::u32;
@@ -93,7 +93,7 @@ namespace mikoto::renderer::d3d12 {
         auto Initialize() -> void override;
         auto Destroy() -> void override;
 
-        core::Ref<video::H264Picture> mConfiguration{};
+        core::Ref<mediaplayer::H264Picture> mConfiguration{};
         Microsoft::WRL::ComPtr<ID3D12VideoDecoder> mDecoder{};
         Microsoft::WRL::ComPtr<ID3D12VideoDecoderHeap> mHeap{};
         DXGI_COLOR_SPACE_TYPE mColorSpace{ DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709 };

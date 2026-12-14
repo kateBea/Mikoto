@@ -17,7 +17,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
-#include <Renderer/ForwardRenderer/Passes/VideoModule.hh>
+#include <Renderer/ForwardRenderer/Passes/MediaPlayer.hh>
 
 namespace mikoto::renderer {
 
@@ -41,7 +41,7 @@ namespace mikoto::renderer {
     };
 
 
-    auto VideoModule::PrepareFrame( const scene::World *scene ) -> u64 {
+    auto MediaPlayer::PrepareFrame( const scene::World *scene ) -> u64 {
         mFrames.clear();
         if ( !scene ) {
             return 0;
@@ -68,7 +68,7 @@ namespace mikoto::renderer {
                 .mOutput = data->GetOutputTexture(),
             };
             const auto &bitstream{ data->GetBitstream() };
-            if ( bitstream && data->GetPlayback()->GetState() != video::PlaybackState::eFailed ) {
+            if ( bitstream && data->GetPlayback()->GetState() != mediaplayer::PlaybackState::eFailed ) {
                 for ( const auto &work: data->GetDecodeWork() ) {
                     if ( work.mFrame->mRecorded ) {
                         continue;
@@ -85,7 +85,7 @@ namespace mikoto::renderer {
         return revision;
     }
 
-    auto VideoModule::RegisterPasses( FrameGraph &graph ) -> void {
+    auto MediaPlayer::RegisterPasses( FrameGraph &graph ) -> void {
         if ( !RenderSystem::Get()->GetGpuDevice()->GetQueue( QueueType::eVideoDecode ) ) {
             return;
         }
@@ -121,7 +121,7 @@ namespace mikoto::renderer {
         } );
     }
 
-    auto VideoModule::PrepareDecodeResources( FGNodeBuilder &builder ) -> void {
+    auto MediaPlayer::PrepareDecodeResources( FGNodeBuilder &builder ) -> void {
         struct ImageUse {
             FGTextureHandle mImage{};
             FGPipelineStage mStage{};
@@ -166,7 +166,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto VideoModule::PreparePresentationResources( FGNodeBuilder &builder ) -> void {
+    auto MediaPlayer::PreparePresentationResources( FGNodeBuilder &builder ) -> void {
         for ( auto &snapshot: mFrames ) {
             snapshot.mNeedsConversion = snapshot.mNeedsConversion &&
                 !snapshot.mPlayback->HasPresented( snapshot.mFrame->mGeneration );
@@ -183,7 +183,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto VideoModule::RegisterMaterialConsumers( FrameGraph &graph ) -> void {
+    auto MediaPlayer::RegisterMaterialConsumers( FrameGraph &graph ) -> void {
         if ( !mPipeline.mHandle ) {
             return;
         }
@@ -230,7 +230,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto VideoModule::RecordDecodeWork( VideoContext &context ) -> void {
+    auto MediaPlayer::RecordDecodeWork( VideoContext &context ) -> void {
         for ( auto &snapshot: mFrames ) {
             for ( auto &work: snapshot.mDecodes ) {
                 context.DecodeVideo( work.mDescription );
@@ -240,7 +240,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto VideoModule::Present( ComputeContext& context ) -> void {
+    auto MediaPlayer::Present( ComputeContext& context ) -> void {
         for ( auto &snapshot: mFrames ) {
             const auto &frame{ snapshot.mFrame };
             auto &playback{ snapshot.mPlayback };

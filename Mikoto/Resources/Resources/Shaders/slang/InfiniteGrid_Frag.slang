@@ -57,14 +57,20 @@ FSOutput main( FSInput input ) {
     bool hit;
     float4 color;
     float horizonFade = 1;
+    // The plane and the Y axis sit at absolute zero, which is -worldOrigin in the camera's
+    // origin-relative space: intersect from the camera's absolute offset, then bring the hit back.
+    float3 worldOrigin = GetGridWorldOrigin( parameters );
+
     if ( verticalAxis ) {
         float separation;
-        hit = GridYAxisIntersection( origin, ray, world, separation );
+        hit = GridYAxisIntersection( origin + float3( worldOrigin.x, 0, worldOrigin.z ), ray, world, separation );
+        world.xz = -worldOrigin.xz;
         float coverage = AxisCoverage( separation, fwidth( separation ), parameters.mWidths.z );
         color = GridOver( float4( 0 ), parameters.mYAxisColor, coverage );
     }
     else {
-        hit = GridPlaneIntersection( origin, ray, world );
+        hit = GridPlaneIntersection( origin + float3( 0, worldOrigin.y, 0 ), ray, world );
+        world.y = -worldOrigin.y;
         // Evaluate derivatives before any neighboring lanes discard.
         float2 footprint = max( fwidth( world.xz ), float2( 1e-6 ) );
         color = InfiniteGridColor( world.xz, footprint, parameters );

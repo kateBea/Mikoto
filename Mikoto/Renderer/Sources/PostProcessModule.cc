@@ -379,7 +379,7 @@ namespace mikoto::renderer {
 
                     struct DrawParams {
                         core::u32 mCameraBufferID{};
-                        core::u32 mPadding[3]{};
+                        core::u32 mOriginBits[3]{};// The world origin as float bits ( GridDrawParams::mCamera.yzw ).
                         core::float4 mMinorColor{ 0.45f, 0.45f, 0.45f, 0.35f };
                         core::float4 mMajorColor{ 0.55f, 0.55f, 0.55f, 0.55f };
                         core::float4 mXAxisColor{ 0.9f, 0.12f, 0.10f, 1.0f };
@@ -396,6 +396,15 @@ namespace mikoto::renderer {
                     params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, 0.0f };
                     params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
                     params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
+
+                    // The grid is drawn in the world's origin-relative space ( phase 30b ). Its plane,
+                    // axes and lines belong to absolute coordinates, so the shader needs the origin.
+                    // A multiple of World::kOriginGrid, it is exact in float.
+                    const core::float3 origin{ mScene ? core::float3{ mScene->GetOrigin() } : core::float3{ 0.0f } };
+
+                    for ( core::i32 axis{}; axis < 3; ++axis ) {
+                        params.mOriginBits[axis] = std::bit_cast<core::u32>( origin[axis] );
+                    }
 
                     ctx.SetParameters( params );
 

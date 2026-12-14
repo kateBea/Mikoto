@@ -17,8 +17,11 @@
 
 #pragma once
 
+// The world origin's grid ( World::kOriginGrid ): the origin is always a multiple of it.
+static const float kGridWorldOriginStep = 1024.0;
+
 struct GridDrawParams {
-    uint4 mCamera;// x = buffer descriptor; explicit padding matches the CPU.
+    uint4 mCamera;// x = buffer descriptor; yzw = the world origin as float bits ( GetGridWorldOrigin ).
 
     float4 mMinorColor;
     float4 mMajorColor;
@@ -143,9 +146,29 @@ float GridLineCoverage( float coordinate, float footprint, float width ) {
 }
 
 // Coverage of the two line families of a grid with the given spacing.
-float GridCoverage( float2 position, float2 footprint, float spacing, float width ) {
-    return max( GridLineCoverage( position.x / spacing, footprint.x / spacing, width ),
-        GridLineCoverage( position.y / spacing, footprint.y / spacing, width ) );
+// The world origin the grid's positions are relative to ( camera-relative rendering, phase
+// 30b ). Exact in float: a multiple of kGridWorldOriginStep. Zero for previews.
+float3 GetGridWorldOrigin( GridDrawParams parameters ) {
+    return asfloat( parameters.mCamera.yzw );
+}
+
+// Where the origin falls within a period of `spacing`, in periods. frac( origin / spacing )
+// cancels at large origins, so the step count k = origin / 1024 ( an exact integer ) splits it:
+//
+//   origin / spacing = k * n + k * f,   n = floor( 1024 / spacing ),   f = frac( 1024 / spacing )
+//
+// k * n is a whole number of periods, so the phase is frac( k * f ). The rounding of f moves the
+// lattice by under 0.1 mm per origin step, so an origin shift moves no line visibly.
+float2 GridOriginPhase( float2 origin, float spacing ) {
+    float2 steps = origin / kGridWorldOriginStep;
+    return frac( steps * frac( kGridWorldOriginStep / spacing ) );
+}
+
+// Lines at absolute multiples of `spacing`; `position` is origin-relative.
+float GridCoverage( float2 position, float2 origin, float2 footprint, float spacing, float width ) {
+    float2 coordinate = position / spacing + GridOriginPhase( origin, spacing );
+    return max( GridLineCoverage( coordinate.x, footprint.x / spacing, width ),
+        GridLineCoverage( coordinate.y, footprint.y / spacing, width ) );
 }
 
 // Coverage of a single axis line at signed distance from it, as for grid lines.
@@ -174,16 +197,17 @@ float4 InfiniteGridColor( float2 world, float2 footprint, GridDrawParams paramet
     float spacing = cellSize * pow( 10.0, floor( lod ) );
     float blend = frac( lod );
 
-    float fine = GridCoverage( world, footprint, spacing, parameters.mWidths.x );
-    float medium = GridCoverage( world, footprint, spacing * 10.0, lerp( parameters.mWidths.y, parameters.mWidths.x, blend ) );
-    float coarse = GridCoverage( world, footprint, spacing * 100.0, parameters.mWidths.y );
+    float2 origin = GetGridWorldOrigin( parameters ).xz;
+    float fine = GridCoverage( world, origin, footprint, spacing, parameters.mWidths.x );
+    float medium = GridCoverage( world, origin, footprint, spacing * 10.0, lerp( parameters.mWidths.y, parameters.mWidths.x, blend ) );
+    float coarse = GridCoverage( world, origin, footprint, spacing * 100.0, parameters.mWidths.y );
 
     float4 color = GridOver( float4( 0 ), parameters.mMinorColor, fine * ( 1.0 - blend ) );
     color = GridOver( color, lerp( parameters.mMajorColor, parameters.mMinorColor, blend ), medium );
     color = GridOver( color, parameters.mMajorColor, coarse * blend );
 
-    // X runs along z=0, Z along x=0. Draw each once after the gray lattice.
-    color = GridOver( color, parameters.mXAxisColor, AxisCoverage( world.y, footprint.y, parameters.mWidths.z ) );
+    // X runs along absolute z=0, Z along absolute x=0. Draw each once after the gray lattice.
+    color = GridOver( color, parameters.mXAxisColor, AxisCoverage( world.y + origin.y, footprint.y, parameters.mWidths.z ) );
 
-    return GridOver( color, parameters.mZAxisColor, AxisCoverage( world.x, footprint.x, parameters.mWidths.w ) );
+    return GridOver( color, parameters.mZAxisColor, AxisCoverage( world.x + origin.x, footprint.x, parameters.mWidths.w ) );
 }

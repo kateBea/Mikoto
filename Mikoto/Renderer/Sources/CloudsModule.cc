@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -23,77 +22,79 @@
 
 #include <Material/VolumeMaterial.hh>
 
+#include <Renderer/Clouds/CloudShadowMap.hh>
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 namespace mikoto::renderer {
-    
+
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
-    struct CloudsParameters {
-        SPointer mFrame{};
-        SPointer mModels{};
-        SPointer mCamera{};
-        core::u32 mOutput{};
-        core::u32 mMetadata{};
-        core::u32 mInput{};
-        core::u32 mInputMetadata{};
-        core::u32 mHistory{};
-        core::u32 mHistoryMetadata{};
-        core::u32 mDepth{};
-        core::u32 mVolume{};
-    };
+    // FNV-1a ( Fowler, Noll and Vo ): change detection for records, transforms and grids.
+    static constexpr u64 kHashOffset{ 1469598103934665603ull };
+    static constexpr u64 kHashPrime{ 1099511628211ull };
 
-    // Every cloud dispatch reads the frame constants and the volume models.
-    static auto CloudParameters( ComputeContext &ctx, Blackboard &blackboard ) -> CloudsParameters {
-        const auto &clouds{ blackboard.Get<CloudsModuleInfo>() };
-        return {
-            .mFrame = ctx.GetAddress( clouds.mFrame ),
-            .mModels = ctx.GetAddress( clouds.mModels ),
-        };
+    static auto HashBytes( const void *source, usize count, u64 hash = kHashOffset ) -> u64 {
+        const auto *bytes{ static_cast<const ubyte *>( source ) };
+
+        for ( usize index{}; index < count; ++index ) {
+            hash = ( hash ^ bytes[index] ) * kHashPrime;
+        }
+
+        return hash;
     }
 
-    // The view passes ( trace, temporal, composite ) also read the camera.
-    static auto CloudViewParameters( ComputeContext &ctx, Blackboard &blackboard ) -> CloudsParameters {
-        auto parameters{ CloudParameters( ctx, blackboard ) };
-        parameters.mCamera = ctx.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
-
-        return parameters;
+    template<typename T>
+    static auto HashValue( const T &value, u64 hash = kHashOffset ) -> u64 {
+        return HashBytes( &value, sizeof( T ), hash );
     }
 
-    // The declarations matching CloudParameters and CloudViewParameters. The camera module
-    // registers after the cloud model passes, so only the view passes may name its buffer.
-    static auto ReadsCloudParameters( FGTask &task, FrameGraph &graph ) -> FGTask & {
-        const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-
-        return task.Reads( clouds.mFrame )
-            .Reads( clouds.mModels );
+    static auto CombineHash( u64 hash, u64 value ) -> u64 {
+        return ( hash ^ value ) * kHashPrime;
     }
 
-    static auto ReadsCloudViewParameters( FGTask &task, FrameGraph &graph ) -> FGTask & {
-        return ReadsCloudParameters( task, graph )
-            .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+    // Transforms closer to singular than this have no volume.
+    static constexpr f32 kMinimumDeterminant{ 1e-12f };
+
+    // The field is half as tall as it is wide and deep: clouds are flatter than they are wide.
+    static auto GetFieldSize( u32 resolution ) -> uint3 {
+        return uint3{ resolution, resolution / 2, resolution };
     }
+
+    // History survives a frame only if the frame was short, the camera moved less than 200 m and
+    // turned less than about 37 degrees.
+    static constexpr f32 kHistoryMaxElapsed{ 0.25f };
+    static constexpr f32 kHistoryMaxMovement{ 200.0f };
+    static constexpr f32 kHistoryCutCosine{ 0.8f };
+
+    // Without an atmosphere or a directional light, a default sun.
+    static constexpr float3 kDefaultSunDirection{ 0.4f, 0.8f, 0.2f };
+    static constexpr float4 kDefaultSunColor{ 6.0f, 5.7f, 5.3f, 1.0f };
+
+    // The legacy ambient sky colour ( CloudAmbientModel::eLegacy ).
+    static constexpr float3 kLegacySkyColor{ 0.40f, 0.55f, 0.85f };
+
+    // The march stops once every channel's transmittance is below this.
+    static constexpr f32 kTransmittanceCutoff{ 0.005f };
 
     CloudsModule::CloudsModule( RenderResolution resolution ) : mResolution{ resolution } {
     }
 
     auto CloudsModule::SetSettings( const CloudsSettings &settings ) -> void {
-        if ( mSettings != settings ) {
-            mHistoryValid = false;
-            mResetLighting = true;
+        if ( mSettings == settings ) {
+            return;
         }
+
         if ( mSettings.mDistanceFieldEnabled != settings.mDistanceFieldEnabled ) {
-            for ( auto &&dirty: mDistanceDirty ) {
-                dirty = true;
-            }
+            mDistanceDirty.assign( mDistanceDirty.size(), true );
         }
+
+        mHistoryValid = false;
+        mResetLighting = true;
+        mShadowReset = true;
         mSettings = settings;
     }
 
@@ -101,255 +102,328 @@ namespace mikoto::renderer {
         return mSettings;
     }
 
+    auto CloudsModule::SetGeometryManager( GeometryModule &geometry ) -> void {
+        mGeometry = &geometry;
+    }
+
     auto CloudsModule::ResetHistory() -> void {
         mHistoryValid = false;
     }
 
-    auto CloudsModule::Prepare( const scene::World *scene, const scene::Camera *camera,
-        const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto CloudsModule::GetCloudCount() const -> u32 {
+        return as<u32>( mClouds.size() );
+    }
 
-        const auto hashBytes{ []( const void *source, usize count ) -> u64 {
-            const auto *bytes{ static_cast<const ubyte *>( source ) };
-            u64 result{ 1469598103934665603ull };
-            for ( usize index{}; index < count; ++index ) {
-                result = ( result ^ bytes[index] ) * 1099511628211ull;
-            }
-            return result;
-        } };
+    auto CloudsModule::HasField( u32 index ) const -> bool {
+        return index < mClouds.size() && mClouds[index].mRecord.mModel != as<u32>( material::VolumeDensityModel::eCloudscape );
+    }
+
+    auto CloudsModule::Prepare( const scene::World *scene, const scene::Camera *camera, const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
+        MKT_BEGIN_PROFILER();
 
         mHistoryValid &= mScene == scene && mCamera == camera && scene && camera;
         mScene = scene;
         mCamera = camera;
-        mRecords.clear();
-        mMaterials.clear();
+
+        mClouds.clear();
         mLocalLights.clear();
         mInteractions.clear();
+        mHullPlanes.clear();
+        mPathPoints.clear();
         mBolts.clear();
-        mFrame.mLightingControl = {};
+
         if ( !scene || !camera || !mSettings.mEnabled ) {
-            mFrame.mControl.x = 0;
+            mFrame.mCloudCount = 0;
+            mFrame.mShadow.mEnabled = 0;
             mHistoryValid = false;
+
             return;
         }
 
-        const auto previousInverse{ mFrame.mInverseViewProjection };
-        const auto previousViewDirection{ mViewDirection };
-        const auto previousCamera{ mFrame.mCamera };
-        const auto previousTime{ mFrame.mClock.x };
         const auto previousSun{ mFrame.mSunDirection };
         const auto previousSunColor{ mFrame.mSunColor };
-        const float time{ as<float>( scene->GetTime().mSimulationTime ) };
-        const auto &registry{ scene->GetRegistry() };
+
+        GatherClouds();
+        GatherGrids();
+        PrepareFrame( atmosphere, aerialPerspective );
+
+        mResetLighting |= mFrame.mSunDirection != previousSun || mFrame.mSunColor != previousSunColor;
+        mFrame.mResetLighting = mResetLighting ? 1u : 0u;
+
+        PrepareHistory();
+        PrepareLocalLighting();
+        PrepareInteractions();
+        PrepareShadowMap();
+    }
+
+    // Every active cloud, in GUID order so records keep their slots between frames.
+    auto CloudsModule::GatherClouds() -> void {
+        const auto &registry{ mScene->GetRegistry() };
+
+        // Terrain revisions reset the light caches: the sun's terrain visibility changed.
+        u64 terrainHash{ kHashOffset };
+
+        for ( const auto [entity, terrain, tag, transform]: registry.view<scene::LandscapeComponent, scene::TagComponent, scene::TransformComponent>().each() ) {
+            if ( tag.IsActive() ) {
+                const auto revision{ terrain.GetRevision() };
+                const auto world{ transform.GetWorldTransform() };
+                terrainHash = CombineHash( terrainHash, HashValue( world, HashValue( revision ) ) );
+            }
+        }
+
+        mResetLighting |= terrainHash != mTerrainHash;
+        mTerrainHash = terrainHash;
+
         eastl::vector<entt::entity> entities{};
 
         for ( const auto entity: registry.view<scene::TagComponent, scene::TransformComponent, scene::CloudComponent>() ) {
-            const auto &tag{ registry.get<scene::TagComponent>( entity ) };
-            const auto &cloud{ registry.get<scene::CloudComponent>( entity ) };
-            if ( tag.IsActive() && cloud.GetMaterial() ) {
+            if ( registry.get<scene::TagComponent>( entity ).IsActive() && registry.get<scene::CloudComponent>( entity ).GetMaterial() ) {
                 entities.push_back( entity );
             }
         }
+
         eastl::sort( entities.begin(), entities.end(), [&]( auto a, auto b ) {
             return registry.get<scene::TagComponent>( a ).GetGuid() < registry.get<scene::TagComponent>( b ).GetGuid();
         } );
 
-        struct SourceGrid {
-            const eastl::vector<f32> *mValues{};
-            const eastl::vector<CloudVoxel> *mVoxels{};
-        };
-        eastl::vector<SourceGrid> grids{};
-        float3 minimum{ std::numeric_limits<float>::max() };
-        float3 maximum{ -std::numeric_limits<float>::max() };
-        u64 historyHash{ 1469598103934665603ull };
-        u64 gridDataHash{ 1469598103934665603ull };
-        u64 terrainHash{ 1469598103934665603ull };
-        u64 graphDensityHash{ 1469598103934665603ull };
-        for ( const auto [entity, terrain, tag, transform]: registry.view<scene::LandscapeComponent, scene::TagComponent, scene::TransformComponent>().each() ) {
-            if ( !tag.IsActive() ) {
-                continue;
-            }
-            const auto revision{ terrain.GetRevision() };
-            const auto world{ transform.GetWorldTransform() };
-            terrainHash = ( terrainHash ^ hashBytes( &revision, sizeof( revision ) ) ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
-        }
-        mResetLighting |= terrainHash != mTerrainHash;
-        historyHash ^= terrainHash;
-        mTerrainHash = terrainHash;
+        mGathered.mHistory = CombineHash( kHashOffset, terrainHash );
+        mGathered.mGraphDensity = kHashOffset;
+        mGathered.mGrid = kHashOffset;
+
+        float3 minimum{ std::numeric_limits<f32>::max() };
+        float3 maximum{ std::numeric_limits<f32>::lowest() };
 
         for ( const auto entity: entities ) {
-            if ( mRecords.size() >= mCapacity ) {
+            if ( mClouds.size() >= mCapacity ) {
                 break;
             }
-            const auto &cloud{ registry.get<scene::CloudComponent>( entity ) };
-            const auto &tag{ registry.get<scene::TagComponent>( entity ) };
-            const auto material{ cloud.GetMaterial() };
-            const auto &settings{ material->GetSettings() };
-            auto world{ registry.get<scene::TransformComponent>( entity ).GetWorldTransform() };
-            auto dimensions{ cloud.GetDimensions() };
-            if ( cloud.GetShape() == scene::CloudShape::eSkyLayer ) {
-                world = glm::translate( float4x4{ 1 }, float3{ world[3].x,
-                                                           cloud.GetBottomAltitude() + cloud.GetLayerThickness() * 0.5f, world[3].z } );
-                dimensions = { cloud.GetHorizonRadius() * 2, cloud.GetLayerThickness(), cloud.GetHorizonRadius() * 2 };
-            }
-            world *= glm::scale( float4x4{ 1 }, dimensions );
-            const auto determinant{ glm::determinant( world ) };
-            if ( glm::abs( determinant ) < 1e-12f ) {
-                continue;
-            }
 
-            // Authored transforms invalidate history. Continuous wind translation
-            // uses reprojection and never regenerates the local voxel field.
-            historyHash = ( historyHash ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
-            const auto direction{ glm::length( cloud.GetWindDirection() ) > 0 ? glm::normalize( cloud.GetWindDirection() ) : float2{ 0 } };
-            // The authored drift plus the world's prevailing wind at the volume, horizontal only:
-            // weather moves with the steady wind, not its gusts ( Nubis: weather offset by wind ).
-            const float3 prevailing{ mScene->GetWindField().SamplePrevailing( float3{ world[3] } ) };
-            const float3 velocity{ direction.x * cloud.GetWindSpeed() + prevailing.x, 0, direction.y * cloud.GetWindSpeed() + prevailing.z };
-            world[3] += float4{ velocity * time, 0 };
+            GatherCloud( entity );
+        }
 
-            CloudRecord record{};
-            const auto& graph{ material->GetGraph()->GetProgram() };
-            const auto graphRevision{ material->GetGraph()->GetRevision() };
-            historyHash = ( historyHash ^ graphRevision ) * 1099511628211ull;
-            if ( graph.IsConnected( material::MaterialGraphOutput::eDensity ) ||
-                 graph.IsConnected( material::MaterialGraphOutput::eOpacity ) ) {
-                graphDensityHash = ( graphDensityHash ^ graphRevision ) * 1099511628211ull;
-            }
-            // World-space expressions may change under wind translation: their radiance and
-            // optical-depth caches cannot simply advect.
-            using Input = material::graph::MaterialInput;
-            constexpr auto densityOutputs{ ( 1u << core::as<u32>( material::MaterialGraphOutput::eDensity ) ) |
-                                           ( 1u << core::as<u32>( material::MaterialGraphOutput::eOpacity ) ) };
-            const bool usesWorldPosition{ graph.ReadsInput( Input::eWorldPosition ) || graph.ReadsInput( Input::eHeight ) };
-            const bool densityUsesWorldPosition{ graph.ReadsInput( Input::eWorldPosition, densityOutputs ) || graph.ReadsInput( Input::eHeight, densityOutputs ) };
-            if ( usesWorldPosition ) {
-                historyHash = ( historyHash ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
-            }
-            if ( densityUsesWorldPosition ) {
-                graphDensityHash = ( graphDensityHash ^ hashBytes( &world, sizeof( world ) ) ) * 1099511628211ull;
-            }
-            record.mColorGradient = material->GetColorGradient();
-            record.mWorldToLocal = glm::inverse( world );
-            record.mLocalToWorld = world;
-            const float3 extent{ glm::length( float3{ world[0] } ), glm::length( float3{ world[1] } ), glm::length( float3{ world[2] } ) };
-            const auto metricInverse{ glm::scale( float4x4{ 1 }, extent ) * record.mWorldToLocal };
-            const float inverseScale{ glm::length( float3{ metricInverse[0] } ) +
-                                      glm::length( float3{ metricInverse[1] } ) + glm::length( float3{ metricInverse[2] } ) };
-            const float distanceScale{ glm::min( extent.x, glm::min( extent.y, extent.z ) ) / inverseScale };
-            // These volume invariants are reused at every ray-march sample.
-            const float3 fieldDimensions{ mSettings.mFieldResolution, mSettings.mFieldResolution / 2, mSettings.mFieldResolution };
-            const float3 metricExtent{ extent / glm::min( extent.x, glm::min( extent.y, extent.z ) ) };
-            record.mSamplingMetrics = float4{ extent, glm::length( metricExtent / fieldDimensions ) };
-            record.mExtinction = float4{ settings.mAbsorption + settings.mScattering, 0 };
-            record.mScatteringPhase = float4{ settings.mScattering, settings.mAnisotropy };
-            record.mDensityDetail = { settings.mDensity * cloud.GetDensityMultiplier(),
-                settings.mNoiseScale, settings.mErosionScale, settings.mErosion };
-            record.mFormation = { settings.mCloudFormationCount, settings.mCloudFormationScale, settings.mCloudFormationVariation, 0 };
-            record.mShape = { settings.mCoverage, settings.mCloudDetailType, distanceScale, settings.mCloudProfileDepth };
-            record.mWind = float4{ velocity, 0 };
-            record.mWeather = { settings.mWeatherScale, settings.mCoverageVariation,
-                settings.mCloudTypeVariation, settings.mCloudHeightVariation };
-            const auto localShear{ float3{ record.mWorldToLocal * float4{ direction.x, 0, direction.y, 0 } } };
-            // Shape coordinates are measured in metres, so remove the inverse
-            // scale before using wind to shear a non-uniformly sized volume.
-            const float2 metricShear{ localShear.x * glm::length( float3{ world[0] } ),
-                localShear.z * glm::length( float3{ world[2] } ) };
-            const auto shearLength{ glm::length( metricShear ) };
-            const auto shearAxis{ shearLength > 0 ? metricShear / shearLength : float2{ 1, 0 } };
-            record.mProfile = { as<f32>( settings.mCloudForm ), settings.mWindShear, shearAxis.x, shearAxis.y };
-            record.mFlags = { as<u32>( cloud.GetShape() ), as<u32>( settings.mDensityModel ),
-                settings.mCloudSeed != 0 ? settings.mCloudSeed : as<u32>( tag.GetGuid() ),
-                ( cloud.IsShadowCaster() ? 1u : 0u ) | ( cloud.IsShadowReceiver() ? 2u : 0u ) |
-                    ( material->GetCloudGrid().empty() ? 0u : 4u ) };
-            record.mGrid = uint4{ material->GetGridDimensions(), 0 };
-
-            const auto flash{ cloud.GetLightningState( scene->GetTime().mSimulationTime, registry.get<scene::TransformComponent>( entity ).GetWorldTransform() ) };
-            PrepareBolt( cloud.GetLightning(), flash );
-            record.mLightningPositionRadius = flash.mPositionRadius;
-            record.mLightningColorIntensity = flash.mColorIntensity;
-            // Flashes invalidate temporal radiance, but never rebuild density/SDF.
-            historyHash ^= hashBytes( &flash, sizeof( flash ) );
-
-            // Color changes invalidate radiance history, but not density/SDF
-            // generation or optical-depth caches: total extinction is unchanged.
-            historyHash ^= hashBytes( &record.mColorGradient, sizeof( record.mColorGradient ) );
-            auto modelKey{ record };
-            modelKey.mColorGradient = {};
-            modelKey.mWorldToLocal = float4x4{ 1 };
-            // Procedural density is authored at metric frequencies. Changing
-            // scale rebuilds the field; rigid placement and wind do not.
-            modelKey.mLocalToWorld = glm::scale( float4x4{ 1 }, float3{
-                                                                    glm::length( float3{ world[0] } ), glm::length( float3{ world[1] } ), glm::length( float3{ world[2] } ) } );
-            modelKey.mWind = {};
-            modelKey.mLightningPositionRadius = {};
-            modelKey.mLightningColorIntensity = {};
-            modelKey.mShape.z = 0;
-            u64 modelHash{ hashBytes( &modelKey, sizeof( modelKey ) ) };
-            const auto &grid{ material->GetDensityGrid() };
-            const auto &voxels{ material->GetCloudGrid() };
-            // Content hashes are computed once by material grid setters.
-            // Wind, camera motion and lightning never rescan megabytes of voxels.
-            modelHash ^= material->GetGridHash();
-            gridDataHash = ( gridDataHash ^ hashBytes( &record.mGrid, sizeof( record.mGrid ) ) ^
-                               material->GetGridHash() ^ ( voxels.empty() ? 0ull : 4ull ) ) *
-                           1099511628211ull;
-            const auto index{ mRecords.size() };
-            mModelDirty[index] = mModelDirty[index] || mFieldHashes[index] != modelHash;
-            mDistanceDirty[index] = mDistanceDirty[index] || mModelDirty[index];
-            mResetLighting |= mModelDirty[index];
-            mFieldHashes[index] = modelHash;
-            historyHash = ( historyHash ^ modelHash ) * 1099511628211ull;
-            historyHash ^= hashBytes( &velocity, sizeof( velocity ) );
-
+        for ( const auto &cloud: mClouds ) {
             for ( u32 corner{}; corner < 8; ++corner ) {
-                const float3 local{ ( corner & 1 ) ? .5f : -.5f, ( corner & 2 ) ? .5f : -.5f, ( corner & 4 ) ? .5f : -.5f };
-                const float3 point{ world * float4{ local, 1 } };
+                const float3 point{ cloud.mRecord.mLocalToWorld * GetCloudBoxCorner( corner ) };
                 minimum = glm::min( minimum, point );
                 maximum = glm::max( maximum, point );
             }
-            mRecords.push_back( record );
-            mMaterials.push_back( material );
-            grids.push_back( { &grid, &voxels } );
         }
 
-        mResetLighting |= graphDensityHash != mGraphDensityHash;
-        mGraphDensityHash = graphDensityHash;
-        const bool layoutChanged{ gridDataHash != mGridDataHash || mGridOffsets.size() != mRecords.size() };
+        mFrame.mBoundsMin = float4{ mClouds.empty() ? float3{ 0 } : minimum, 0 };
+        mFrame.mBoundsMax = float4{ mClouds.empty() ? float3{ 0 } : maximum, 0 };
+    }
+
+    auto CloudsModule::GatherCloud( entt::entity entity ) -> void {
+        const auto &registry{ mScene->GetRegistry() };
+        const auto &cloud{ registry.get<scene::CloudComponent>( entity ) };
+        const auto &tag{ registry.get<scene::TagComponent>( entity ) };
+        const auto &transform{ registry.get<scene::TransformComponent>( entity ) };
+        const auto material{ cloud.GetMaterial() };
+        const auto &settings{ material->GetSettings() };
+        const f32 time{ as<f32>( mScene->GetTime().mSimulationTime ) };
+
+        // A sky layer is a wide box at its altitude, centred under the entity.
+        auto world{ transform.GetWorldTransform() };
+        auto dimensions{ cloud.GetDimensions() };
+
+        if ( cloud.GetShape() == scene::CloudShape::eSkyLayer ) {
+            world = glm::translate( float4x4{ 1 }, float3{ world[3].x, cloud.GetBottomAltitude() + cloud.GetLayerThickness() * 0.5f, world[3].z } );
+            dimensions = float3{ cloud.GetHorizonRadius() * 2, cloud.GetLayerThickness(), cloud.GetHorizonRadius() * 2 };
+        }
+
+        world *= glm::scale( float4x4{ 1 }, dimensions );
+
+        if ( glm::abs( glm::determinant( world ) ) < kMinimumDeterminant ) {
+            return;
+        }
+
+        // Authored placement invalidates history; wind drift is reprojected and never rebakes.
+        mGathered.mHistory = CombineHash( mGathered.mHistory, HashValue( world ) );
+
+        // The path ( 38j ) in the box's local units, before wind: it drifts with the cloud.
+        const auto boxToLocal{ glm::inverse( world ) };
+        const auto &path{ cloud.GetPath() };
+        const u32 pathOffset{ as<u32>( mPathPoints.size() ) };
+        u64 pathHash{ HashValue( cloud.GetPathWidth() ) };
+
+        for ( const auto &point: path ) {
+            const float3 local{ boxToLocal * transform.GetWorldTransform() * float4{ point, 1 } };
+            mPathPoints.push_back( float4{ local, 0 } );
+            pathHash = HashValue( local, pathHash );
+        }
+
+        // The authored drift plus the world's prevailing wind at the cloud, horizontal only:
+        // weather moves with the steady wind, not with its gusts.
+        const float2 direction{ glm::length( cloud.GetWindDirection() ) > 0 ? glm::normalize( cloud.GetWindDirection() ) : float2{ 0 } };
+        const float3 prevailing{ mScene->GetWindField().SamplePrevailing( float3{ world[3] } ) };
+        const float3 velocity{ direction.x * cloud.GetWindSpeed() + prevailing.x, 0, direction.y * cloud.GetWindSpeed() + prevailing.z };
+        world[3] += float4{ velocity * time, 0 };
+
+        // Graph changes reset history; graphs that shape density also reset the light caches.
+        // Graphs that read world position cannot be advected with the wind either.
+        using Input = material::graph::MaterialInput;
+        const auto &graph{ material->GetGraph()->GetProgram() };
+        const auto graphRevision{ material->GetGraph()->GetRevision() };
+        constexpr u32 kDensityOutputs{ ( 1u << as<u32>( material::MaterialGraphOutput::eDensity ) ) | ( 1u << as<u32>( material::MaterialGraphOutput::eOpacity ) ) };
+        const bool shapesDensity{ graph.IsConnected( material::MaterialGraphOutput::eDensity ) || graph.IsConnected( material::MaterialGraphOutput::eOpacity ) };
+        const bool readsWorld{ graph.ReadsInput( Input::eWorldPosition ) || graph.ReadsInput( Input::eHeight ) };
+        const bool densityReadsWorld{ graph.ReadsInput( Input::eWorldPosition, kDensityOutputs ) || graph.ReadsInput( Input::eHeight, kDensityOutputs ) };
+
+        mGathered.mHistory = CombineHash( mGathered.mHistory, graphRevision );
+
+        if ( shapesDensity ) {
+            mGathered.mGraphDensity = CombineHash( mGathered.mGraphDensity, graphRevision );
+        }
+
+        if ( readsWorld ) {
+            mGathered.mHistory = CombineHash( mGathered.mHistory, HashValue( world ) );
+        }
+
+        if ( densityReadsWorld ) {
+            mGathered.mGraphDensity = CombineHash( mGathered.mGraphDensity, HashValue( world ) );
+        }
+
+        CloudSource source{ .mMaterial = material, .mGrid = { &material->GetDensityGrid(), &material->GetCloudGrid() }, .mLightning = cloud.GetLightning() };
+        auto &record{ source.mRecord };
+
+        record.mWorldToLocal = glm::inverse( world );
+        record.mLocalToWorld = world;
+
+        // Distances are measured in metric units, where the shortest box side is 1. The distance
+        // scale turns them into metres, conservatively for skewed transforms: the shortest side
+        // over the summed lengths of the inverse's metric columns.
+        const float3 extent{ glm::length( float3{ world[0] } ), glm::length( float3{ world[1] } ), glm::length( float3{ world[2] } ) };
+        const f32 shortest{ glm::min( extent.x, glm::min( extent.y, extent.z ) ) };
+        const auto metricInverse{ glm::scale( float4x4{ 1 }, extent ) * record.mWorldToLocal };
+        const f32 inverseScale{ glm::length( float3{ metricInverse[0] } ) + glm::length( float3{ metricInverse[1] } ) + glm::length( float3{ metricInverse[2] } ) };
+
+        // A trilinear distance read can be off by one cell diagonal: the guard.
+        const float3 fieldSize{ GetFieldSize( mSettings.mFieldResolution ) };
+        const float3 metricExtent{ extent / shortest };
+
+        record.mExtent = float4{ extent, glm::length( metricExtent / fieldSize ) };
+        record.mExtinction = float4{ settings.mAbsorption + settings.mScattering, 0 };
+        record.mScattering = float4{ settings.mScattering, settings.mAnisotropy };
+        record.mWind = float4{ velocity, settings.mDropletDiameter };
+
+        record.mDensity = settings.mDensity * cloud.GetDensityMultiplier();
+        record.mShapeFrequency = settings.mNoiseScale;
+        record.mErosionFrequency = settings.mErosionScale;
+        record.mErosion = settings.mErosion;
+
+        record.mCoverage = settings.mCoverage;
+        record.mDetailType = settings.mCloudDetailType;
+        record.mDistanceScale = shortest / inverseScale;
+        record.mProfileDepth = settings.mCloudProfileDepth;
+
+        record.mWeather = float4{ settings.mWeatherScale, settings.mCoverageVariation, settings.mCloudTypeVariation, settings.mCloudHeightVariation };
+        record.mFormation = float4{ as<f32>( settings.mCloudFormationCount ), settings.mCloudFormationScale, settings.mCloudFormationVariation, as<f32>( settings.mCloudForm ) };
+
+        // Shear runs along the wind in the cloud's metric frame: remove the inverse scale first,
+        // so a non-uniformly sized box shears in the wind's real direction.
+        const float3 localWind{ record.mWorldToLocal * float4{ direction.x, 0, direction.y, 0 } };
+        const float2 metricWind{ localWind.x * extent.x, localWind.z * extent.z };
+        record.mShearAxis = glm::length( metricWind ) > 0 ? glm::normalize( metricWind ) : float2{ 1, 0 };
+        record.mShear = settings.mWindShear;
+        record.mSeed = settings.mCloudSeed != 0 ? settings.mCloudSeed : as<u32>( tag.GetGuid() );
+
+        record.mShape = as<u32>( cloud.GetShape() );
+        record.mModel = as<u32>( settings.mDensityModel );
+        record.mFlags = ( cloud.IsShadowCaster() ? kCloudCastsShadows : 0u ) | ( cloud.IsShadowReceiver() ? kCloudReceivesShadows : 0u ) |
+                        ( material->GetCloudGrid().empty() ? 0u : kCloudAuthoredVoxels );
+        record.mGridSize = uint3{ material->GetGridDimensions() };
+        record.mColorGradient = material->GetColorGradient();
+        record.mPathOffset = pathOffset;
+        record.mPathCount = as<u32>( path.size() );
+        record.mPathWidth = cloud.GetPathWidth();
+
+        // Lightning: flashes change radiance only, never the field or the light caches' density.
+        source.mFlash = cloud.GetLightningState( mScene->GetTime().mSimulationTime, transform.GetWorldTransform() );
+        BuildCloudBolt( source.mLightning, source.mFlash, mBolts );
+        record.mLightningPositionRadius = source.mFlash.mPositionRadius;
+        record.mLightningColorIntensity = source.mFlash.mColorIntensity;
+        mGathered.mHistory ^= HashValue( source.mFlash );
+
+        // Colour changes reset history, but not the field or the light caches: extinction is unchanged.
+        mGathered.mHistory ^= HashValue( record.mColorGradient );
+
+        // The field depends on the record without its placement, wind, lightning and colour, but on
+        // the box's size: procedural density is authored at metric frequencies.
+        auto fieldKey{ record };
+        fieldKey.mColorGradient = {};
+        fieldKey.mWorldToLocal = float4x4{ 1 };
+        fieldKey.mLocalToWorld = glm::scale( float4x4{ 1 }, extent );
+        fieldKey.mWind = {};
+        fieldKey.mLightningPositionRadius = {};
+        fieldKey.mLightningColorIntensity = {};
+        fieldKey.mDistanceScale = 0;
+
+        // Grid content hashes are kept by the material's setters: wind, camera motion and
+        // lightning never rescan megabytes of voxels.
+        const u64 fieldHash{ HashValue( fieldKey ) ^ material->GetGridHash() ^ pathHash };
+        mGathered.mGrid = CombineHash( mGathered.mGrid, HashValue( record.mGridSize, material->GetGridHash() ) ^ ( material->GetCloudGrid().empty() ? 0ull : kCloudAuthoredVoxels ) );
+
+        const auto index{ mClouds.size() };
+        mFieldDirty[index] = mFieldDirty[index] || mFieldHashes[index] != fieldHash;
+        mDistanceDirty[index] = mDistanceDirty[index] || mFieldDirty[index];
+        mResetLighting |= mFieldDirty[index];
+        mFieldHashes[index] = fieldHash;
+
+        mGathered.mHistory = CombineHash( mGathered.mHistory, fieldHash );
+        mGathered.mHistory ^= HashValue( velocity );
+
+        mClouds.push_back( eastl::move( source ) );
+    }
+
+    // Authored grids follow the records in the model buffer. They are copied only when the
+    // grids or their layout change.
+    auto CloudsModule::GatherGrids() -> void {
+        mResetLighting |= mGathered.mGraphDensity != mHashes.mGraphDensity;
+
+        const bool layoutChanged{ mGathered.mGrid != mHashes.mGrid || mGridOffsets.size() != mClouds.size() };
+
         if ( layoutChanged || mModelData.empty() ) {
-            mSourceDataDirty = true;
-            mGridDataHash = gridDataHash;
-            mGridOffsets.assign( mRecords.size(), 0 );
-            mModelData.assign( 16 + mRecords.size() * sizeof( CloudRecord ), 0 );
-            for ( usize index{}; index < mRecords.size(); ++index ) {
-                const auto &values{ *grids[index].mValues };
-                const auto &voxels{ *grids[index].mVoxels };
-                const usize bytes{ voxels.empty() ? values.size() * sizeof( f32 ) : voxels.size() * sizeof( CloudVoxel ) };
+            mGridsDirty = true;
+            mGridOffsets.assign( mClouds.size(), 0 );
+            mModelData.assign( kCloudRecordsOffset + mClouds.size() * sizeof( CloudRecord ), 0 );
+
+            for ( usize index{}; index < mClouds.size(); ++index ) {
+                const auto &density{ *mClouds[index].mGrid.mDensity };
+                const auto &voxels{ *mClouds[index].mGrid.mVoxels };
+                const usize bytes{ voxels.empty() ? density.size() * sizeof( f32 ) : voxels.size() * sizeof( CloudVoxel ) };
+
                 if ( bytes == 0 ) {
                     continue;
                 }
+
                 const auto offset{ mModelData.size() };
                 mGridOffsets[index] = as<u32>( offset );
                 mModelData.resize( offset + bytes );
-                std::memcpy( mModelData.data() + offset, voxels.empty() ? static_cast<const void *>( values.data() ) : static_cast<const void *>( voxels.data() ), bytes );
+                std::memcpy( mModelData.data() + offset, voxels.empty() ? static_cast<const void *>( density.data() ) : static_cast<const void *>( voxels.data() ), bytes );
             }
         }
-        for ( usize index{}; index < mRecords.size(); ++index ) {
-            mRecords[index].mGrid.w = mGridOffsets[index];
-        }
 
-        mFrame.mPreviousInverseViewProjection = previousInverse;
+        for ( usize index{}; index < mClouds.size(); ++index ) {
+            mClouds[index].mRecord.mGridOffset = mGridOffsets[index];
+        }
+    }
+
+    auto CloudsModule::PrepareFrame( const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
+        const auto previousCamera{ mFrame.mCamera };
+        const auto previousTime{ mFrame.mTime };
+        const f32 time{ as<f32>( mScene->GetTime().mSimulationTime ) };
+
         mFrame.mPreviousViewProjection = mViewProjection;
-        mViewProjection = camera->GetProjection() * camera->GetViewMatrix();
+        mViewProjection = mCamera->GetProjection() * mCamera->GetViewMatrix();
         mFrame.mPreviousCamera = previousCamera;
-        mFrame.mInverseViewProjection = glm::inverse( mViewProjection );
-        mFrame.mCamera = float4{ camera->GetPosition(), camera->IsOrthographic() ? 1.0f : 0.0f };
-        mFrame.mBoundsMin = float4{ mRecords.empty() ? float3{ 0 } : minimum, 0 };
-        mFrame.mBoundsMax = float4{ mRecords.empty() ? float3{ 0 } : maximum, 0 };
-        mFrame.mSunDirection = atmosphere ? atmosphere->mSunDirection : float4{ glm::normalize( float3{ .4f, .8f, .2f } ), 0 };
-        mFrame.mSunColor = atmosphere ? atmosphere->mSunIlluminance : float4{ 6, 5.7f, 5.3f, 1 };
+        mFrame.mCamera = float4{ mCamera->GetPosition(), mCamera->IsOrthographic() ? 1.0f : 0.0f };
+
+        // The sun: the atmosphere's, else the first directional light, else a default.
+        mFrame.mSunDirection = atmosphere ? atmosphere->mSunDirection : float4{ glm::normalize( kDefaultSunDirection ), 0 };
+        mFrame.mSunColor = atmosphere ? atmosphere->mSunIlluminance : kDefaultSunColor;
+
         if ( !atmosphere ) {
-            for ( const auto [entity, tag, transform, light]: registry.view<scene::TagComponent, scene::TransformComponent, scene::LightComponent>().each() ) {
+            for ( const auto [entity, tag, transform, light]: mScene->GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::LightComponent>().each() ) {
                 if ( tag.IsActive() && light.GetActiveType() == LightType::eDirectional ) {
                     const auto &sun{ light.Get<DirectionalLight>() };
                     mFrame.mSunDirection = float4{ -sun.GetWorldDirection( transform.GetWorldTransform() ), 0 };
@@ -358,57 +432,109 @@ namespace mikoto::renderer {
                 }
             }
         }
-        mResetLighting |= mFrame.mSunDirection != previousSun || mFrame.mSunColor != previousSunColor;
-        mFrame.mAmbientColor = { .40f, .55f, .85f, mSettings.mAmbientIntensity };
-        mFrame.mMarch = { mSettings.mStepLength, mSettings.mMaxDistance, mSettings.mHistoryWeight, mSettings.mMultipleScattering };
-        const float elapsed{ glm::max( 0.0f, time - previousTime ) };
-        mFrame.mClock = { time, elapsed, mSettings.mDetailStrength, .005f };
-        mFrame.mDetail = { mSettings.mEdgeDarkening, mSettings.mInnerGlow, mSettings.mDetailMipBias, mSettings.mAnimatedJitterDistance };
-        mFrame.mControl = { as<u32>( mRecords.size() ), mFrame.mControl.y + 1, 0, as<u32>( mSettings.mDebugView ) };
-        mFrame.mResolution.w = mSettings.mSunSteps;
-        mFrame.mFiltering = { mSettings.mMaxSteps, mResetLighting ? 1u : 0u, atmosphere ? 1u : 0u, atmosphere && aerialPerspective ? 1u : 0u };
 
-        // Reject camera cuts as well as teleports; normal camera motion keeps
-        // the wind-aware reprojected history.
-        const auto &view{ camera->GetViewMatrix() };
+        mFrame.mAmbientColor = float4{ kLegacySkyColor, mSettings.mAmbientIntensity };
+
+        mFrame.mStepLength = mSettings.mStepLength;
+        mFrame.mMaxDistance = mSettings.mMaxDistance;
+        mFrame.mHistoryWeight = mSettings.mHistoryWeight;
+        mFrame.mMultipleScattering = mSettings.mMultipleScattering;
+
+        mFrame.mTime = time;
+        mFrame.mElapsed = glm::max( 0.0f, time - previousTime );
+        mFrame.mDetailStrength = mSettings.mDetailStrength;
+        mFrame.mTransmittanceCutoff = kTransmittanceCutoff;
+
+        mFrame.mEdgeDarkening = mSettings.mEdgeDarkening;
+        mFrame.mInnerGlow = mSettings.mInnerGlow;
+        mFrame.mDetailMipBias = mSettings.mDetailMipBias;
+        mFrame.mAnimatedJitterDistance = mSettings.mAnimatedJitterDistance;
+
+        mFrame.mCloudCount = GetCloudCount();
+        ++mFrame.mFrameIndex;
+        mFrame.mDebugView = as<u32>( mSettings.mDebugView );
+
+        mFrame.mFieldSize = GetFieldSize( mSettings.mFieldResolution );
+        mFrame.mSunSteps = mSettings.mSunSteps;
+        mFrame.mViewSteps = mSettings.mMaxSteps;
+        mFrame.mAtmosphereEnabled = atmosphere ? 1u : 0u;
+        mFrame.mAerialEnabled = atmosphere && aerialPerspective ? 1u : 0u;
+        mFrame.mCastSurfaceShadows = mSettings.mCastSurfaceShadows ? 1u : 0u;
+
+        mFrame.mPhaseModel = as<u32>( mSettings.mPhaseModel );
+        mFrame.mAmbientModel = atmosphere ? as<u32>( mSettings.mAmbientModel ) : as<u32>( CloudAmbientModel::eLegacy );
+        mFrame.mAerialModel = as<u32>( mSettings.mAerialModel );
+        mFrame.mJitterModel = as<u32>( mSettings.mJitterModel );
+        mFrame.mNearDetailFootprint = mSettings.mNearDetailFootprint;
+        mFrame.mSplitDistance = mSettings.mSplitDistance;
+    }
+
+    // Reject history on camera cuts and teleports as well as content changes; ordinary motion
+    // keeps the wind-aware reprojection.
+    auto CloudsModule::PrepareHistory() -> void {
+        const auto previousDirection{ mViewDirection };
+        const auto &view{ mCamera->GetViewMatrix() };
         mViewDirection = glm::normalize( float3{ -view[0].z, -view[1].z, -view[2].z } );
-        const bool cameraCut{ glm::dot( previousViewDirection, mViewDirection ) < .8f };
-        const float movement{ glm::length( float3{ mFrame.mCamera - previousCamera } ) };
-        mHistoryValid &= historyHash == mHistoryHash && elapsed < 0.25f && movement < 200.0f && !cameraCut;
-        mFrame.mControl.z = mHistoryValid && !mRecords.empty() ? 1u : 0u;
-        mHistoryHash = historyHash;
-        mHistoryValid = !mRecords.empty();
-        PrepareLocalLighting();
-        PrepareInteractions();
+
+        const bool cut{ glm::dot( previousDirection, mViewDirection ) < kHistoryCutCosine };
+        const f32 movement{ glm::length( float3{ mFrame.mCamera - mFrame.mPreviousCamera } ) };
+
+        mHistoryValid &= mGathered.mHistory == mHashes.mHistory && mFrame.mElapsed < kHistoryMaxElapsed && movement < kHistoryMaxMovement && !cut;
+        mFrame.mHistoryValid = mHistoryValid && !mClouds.empty() ? 1u : 0u;
+
+        mHashes = mGathered;
+        mHistoryValid = !mClouds.empty();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Resources and upload
+    // ---------------------------------------------------------------------------------------------
+
+    static auto GetTraceDivisor( CloudTraceResolution resolution ) -> u32 {
+        switch ( resolution ) {
+            case CloudTraceResolution::eFull: {
+                return 1;
+            }
+            case CloudTraceResolution::eHalf: {
+                return 2;
+            }
+            case CloudTraceResolution::eQuarter: {
+                return 4;
+            }
+        }
+
+        return 2;
     }
 
     auto CloudsModule::RegisterResources( FrameGraph &graph, u32 volumeCapacity ) -> void {
         mCapacity = glm::clamp( volumeCapacity, 1u, kMaxCloudVolumes );
-        mGridDataHash = 0;
-        mSourceDataDirty = true;
+        mHashes = {};
+        mGridsDirty = true;
         mFieldHashes.assign( mCapacity, 0 );
-        mModelDirty.assign( mCapacity, true );
+        mFieldDirty.assign( mCapacity, true );
         mDistanceDirty.assign( mCapacity, true );
         mNoiseDirty = true;
         mHistoryValid = false;
         mResetLighting = true;
+        mShadowReset = true;
 
         auto &info{ graph.GetOrCreate<CloudsModuleInfo>() };
-        info.mFrame = graph.Create( FGBufferDescription{}
-            .SetName( "Clouds_Frame" )
-            .SetSizeBytes( sizeof( CloudsFrameData ) )
-            .SetHeapType( HeapType::eDeviceLocal )
-            .SetUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopyDest ) );
-        info.mInteractions = graph.Create( FGBufferDescription{}
-            .SetName( "Clouds_Interactions" )
-            .SetSizeBytes( 64 * sizeof( CloudInteractionRecord ) )
-            .SetHeapType( HeapType::eDeviceLocal )
-            .SetUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopyDest ) );
-        info.mModels = graph.Create( FGBufferDescription{}
-            .SetName( "Clouds_Models" )
-            .SetSizeBytes( 16 + mCapacity * sizeof( CloudRecord ) )
-            .SetHeapType( HeapType::eDeviceLocal )
-            .SetUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopyDest ) );
+
+        const auto buffer{ [&]( cstr name, usize bytes ) {
+            return graph.Create( FGBufferDescription{}
+                .SetName( name )
+                .SetSizeBytes( bytes )
+                .SetHeapType( HeapType::eDeviceLocal )
+                .SetUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopyDest ) );
+        } };
+
+        info.mFrame = buffer( "Clouds_Frame", sizeof( CloudsFrameData ) );
+        info.mInteractions = buffer( "Clouds_Interactions", kMaxCloudInteractions * sizeof( CloudInteractionRecord ) );
+        info.mHullPlanes = buffer( "Clouds_HullPlanes", kMaxCloudInteractions * kMaxCloudHullPlanes * sizeof( float4 ) );
+        info.mModels = buffer( "Clouds_Models", kCloudRecordsOffset + mCapacity * sizeof( CloudRecord ) );
+        info.mAmbient = buffer( "Clouds_Ambient", sizeof( CloudAmbientLight ) );
+        info.mPaths = buffer( "Clouds_Paths", kMaxCloudVolumes * kMaxCloudPathPoints * sizeof( float4 ) );
+
         info.mClampSampler = graph.Create( FGSamplerDescription{}
             .SetName( "Clouds_ClampLinear" )
             .SetFilter( SamplerFilter::eLinear )
@@ -419,595 +545,260 @@ namespace mikoto::renderer {
             .SetFilter( SamplerFilter::eLinear )
             .SetWrap( SamplerWrapMode::eRepeat ) );
 
-        const auto fieldSize{ mSettings.mFieldResolution };
-        mFrame.mResolution = { fieldSize, fieldSize / 2, fieldSize, mSettings.mSunSteps };
-        const auto usage{ TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess };
-        const auto createVolume{ [&]( core::cstr name, u32 width, u32 height, u32 depth,
-                                     u32 mipCount = 1, TextureUsageFlags extraUsage = {} ) {
+        const auto storage{ TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess };
+        const auto volume{ [&]( const eastl::string &name, uint3 size, u32 mips = 1, TextureUsageFlags extra = {} ) {
             return graph.Create( FGTextureDescription{}
-                .SetName( name )
-                .SetWidth( width )
-                .SetHeight( height )
-                .SetDepth( depth )
+                .SetName( name.c_str() )
+                .SetWidth( size.x )
+                .SetHeight( size.y )
+                .SetDepth( size.z )
                 .SetDimensions( TextureDimension::eTexture3D )
-                .SetMipCount( mipCount )
+                .SetMipCount( mips )
                 .SetFormat( Format::eRGBA16_FLOAT )
-                .SetUsage( usage | extraUsage ) );
+                .SetUsage( storage | extra ) );
         } };
-        info.mNoise = createVolume( "Clouds_DetailNoise", kCloudDetailNoiseSide, kCloudDetailNoiseSide, kCloudDetailNoiseSide,
-            kCloudDetailNoiseMipCount, TextureUsageFlagsBits::CopyDest );
-        info.mBaseShapeNoise = createVolume( "Clouds_BaseShapeNoise", 128, 128, 128 );
+
+        info.mDetailNoise = volume( "Clouds_DetailNoise", uint3{ kCloudDetailNoiseSide }, kCloudDetailNoiseMipCount, TextureUsageFlagsBits::CopyDest );
+        info.mShapeNoise = volume( "Clouds_ShapeNoise", uint3{ kCloudShapeNoiseSide } );
+
+        // One scratch volume, the size of mip 1, builds every mip in turn; graph copies place it.
+        info.mNoiseMipScratch = volume( "Clouds_NoiseMipScratch", uint3{ kCloudDetailNoiseSide / 2 }, 1, TextureUsageFlagsBits::CopySource );
+
         info.mWeatherMap = graph.Create( FGTextureDescription{}
             .SetName( "Clouds_WeatherMap" )
-            .SetWidth( 512 )
-            .SetHeight( 512 )
+            .SetWidth( kCloudWeatherSide )
+            .SetHeight( kCloudWeatherSide )
             .SetFormat( Format::eRGBA16_FLOAT )
-            .SetUsage( usage ) );
-        // Reuse one scratch image while building the hardware mip chain. The
-        // typed copy API selects destination mips; no native barriers/views leak
-        // into this module. This work runs only when noise is regenerated.
-        constexpr auto scratchSide{ kCloudDetailNoiseSide / 2 };
-        info.mNoiseMipScratch = createVolume( "Clouds_NoiseMipScratch", scratchSide, scratchSide, scratchSide,
-            1, TextureUsageFlagsBits::CopySource );
-        const usize voxelCount{ usize( fieldSize ) * ( fieldSize / 2 ) * fieldSize };
-        const auto createDistanceBuffer{ [&]( core::cstr name, usize bytes ) {
+            .SetUsage( storage ) );
+
+        // Per cloud: the field, the light cache at half and the local-light cache at a quarter of
+        // its resolution. Distances are packed one byte per voxel for every cloud; two float2
+        // scratch grids, shared by all clouds, hold the transform's channels.
+        const auto fieldSize{ GetFieldSize( mSettings.mFieldResolution ) };
+        const usize voxelCount{ usize( fieldSize.x ) * fieldSize.y * fieldSize.z };
+
+        info.mVolumes.clear();
+
+        for ( u32 index{}; index < mCapacity; ++index ) {
+            const auto name{ string::Format( "Clouds_Volume{}", index ) };
+            info.mVolumes.push_back( {
+                .mField = volume( name + "_Field", fieldSize ),
+                .mLighting = volume( name + "_Lighting", fieldSize / 2u ),
+                .mLocalLighting = volume( name + "_LocalLighting", fieldSize / 4u ),
+            } );
+        }
+
+        const auto distanceBuffer{ [&]( cstr name, usize bytes ) {
             return graph.Create( FGBufferDescription{}
                 .SetName( name )
                 .SetSizeBytes( bytes )
                 .SetHeapType( HeapType::eDeviceLocal )
                 .SetUsage( BufferUsageFlagsBits::Structured ) );
         } };
-        info.mDistanceFields = createDistanceBuffer( "Clouds_PackedDistances", voxelCount * mCapacity );
-        info.mDistanceScratchA = createDistanceBuffer( "Clouds_DistanceScratchA", voxelCount * sizeof( float2 ) );
-        info.mDistanceScratchB = createDistanceBuffer( "Clouds_DistanceScratchB", voxelCount * sizeof( float2 ) );
-        for ( u32 index{}; index < mCapacity; ++index ) {
-            const auto name{ string::Format( "Clouds_Volume{}", index ) };
-            info.mVolumes.push_back( { createVolume( ( name + "_NVDF" ).c_str(), fieldSize, fieldSize / 2, fieldSize ),
-                createVolume( ( name + "_Lighting" ).c_str(), fieldSize / 2, fieldSize / 4, fieldSize / 2 ),
-                createVolume( ( name + "_LocalLighting" ).c_str(), fieldSize / 4, fieldSize / 8, fieldSize / 4 ) } );
-        }
 
+        info.mDistanceFields = distanceBuffer( "Clouds_PackedDistances", voxelCount * mCapacity );
+        info.mDistanceScratchA = distanceBuffer( "Clouds_DistanceScratchA", voxelCount * sizeof( float2 ) );
+        info.mDistanceScratchB = distanceBuffer( "Clouds_DistanceScratchB", voxelCount * sizeof( float2 ) );
+
+        // The cloud shadow map ( 38a ): the cascades side by side.
+        const auto shadowSide{ glm::max( mSettings.mShadowMapResolution, 1u ) };
+        const auto shadowMap{ [&]( cstr name ) {
+            return graph.Create( FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( shadowSide * kCloudShadowCascades )
+                .SetHeight( shadowSide )
+                .SetFormat( Format::eRGBA16_FLOAT )
+                .SetUsage( storage ) );
+        } };
+
+        info.mShadowOpticalDepth = shadowMap( "Clouds_ShadowOpticalDepth" );
+        info.mShadowDepth = shadowMap( "Clouds_ShadowDepth" );
+
+        // View targets at the trace resolution. Alpha holds metric distances, so they stay float32.
         const auto dimensions{ InferDimensions( mResolution ) };
-        const auto width{ as<u32>( dimensions.first ) };
-        const auto height{ as<u32>( dimensions.second ) };
-        const u32 traceWidth{ mSettings.mHalfResolution ? ( width + 1 ) / 2 : width };
-        const u32 traceHeight{ mSettings.mHalfResolution ? ( height + 1 ) / 2 : height };
-        mFrame.mScreen = float4{ width, height, traceWidth, traceHeight };
-        const auto viewDescription{ [&]( core::cstr name ) {
-            // Alpha stores metric distance, so retain float32 precision in the view/history textures.
+        const u32 width{ as<u32>( dimensions.first ) };
+        const u32 height{ as<u32>( dimensions.second ) };
+        const u32 divisor{ GetTraceDivisor( mSettings.mTraceResolution ) };
+        const u32 traceWidth{ ( width + divisor - 1 ) / divisor };
+        const u32 traceHeight{ ( height + divisor - 1 ) / divisor };
+        mFrame.mScreenSize = float2{ width, height };
+        mFrame.mTraceSize = float2{ traceWidth, traceHeight };
+
+        const auto view{ [&]( cstr name ) {
             return FGTextureDescription{}
                 .SetName( name )
                 .SetWidth( traceWidth )
                 .SetHeight( traceHeight )
                 .SetFormat( Format::eRGBA32_FLOAT )
-                .SetUsage( usage | TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::CopyDest );
+                .SetUsage( storage | TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::CopyDest );
         } };
 
-        // The raw trace is consumed by the temporal filter in the same frame, so it
-        // aliases other per-frame memory. The filtered views ping-pong with history.
-        info.mRawRadiance = graph.CreateTransient( viewDescription( "Clouds_RawRadiance" ) );
-        info.mRawTransmittance = graph.CreateTransient( viewDescription( "Clouds_RawTransmittance" ) );
-        info.mRadiance = graph.Create( viewDescription( "Clouds_FilteredRadiance" ) );
-        info.mTransmittance = graph.Create( viewDescription( "Clouds_FilteredTransmittance" ) );
-        info.mRadianceHistory = graph.Create( viewDescription( "Clouds_RadianceHistory" ) );
-        info.mTransmittanceHistory = graph.Create( viewDescription( "Clouds_TransmittanceHistory" ) );
+        // The raw trace is consumed in the same frame, so it may alias other memory; the filtered
+        // views swap with their history each frame.
+        info.mRawRadiance = graph.CreateTransient( view( "Clouds_RawRadiance" ) );
+        info.mRawTransmittance = graph.CreateTransient( view( "Clouds_RawTransmittance" ) );
+        info.mRadiance = graph.Create( view( "Clouds_FilteredRadiance" ) );
+        info.mTransmittance = graph.Create( view( "Clouds_FilteredTransmittance" ) );
+        info.mRadianceHistory = graph.Create( view( "Clouds_RadianceHistory" ) );
+        info.mTransmittanceHistory = graph.Create( view( "Clouds_TransmittanceHistory" ) );
 
-        // Scene copy and composite only live between the copy-in and copy-out passes.
-        info.mSceneCopy = graph.CreateTransient( FGTextureDescription{}
-            .SetName( "Clouds_SceneCopy" )
-            .SetWidth( width )
-            .SetHeight( height )
-            .SetFormat( Format::eRGBA16_FLOAT )
-            .SetUsage( TextureUsageFlagsBits::CopyDest | TextureUsageFlagsBits::ShaderResource ) );
-        info.mComposite = graph.CreateTransient( FGTextureDescription{}
-            .SetName( "Clouds_Composite" )
-            .SetWidth( width )
-            .SetHeight( height )
-            .SetFormat( Format::eRGBA16_FLOAT )
-            .SetUsage( TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::UnorderedAccess ) );
+        // The scene copy and composite live only between the copy-in and copy-out passes.
+        const auto full{ [&]( cstr name, TextureUsageFlags usage ) {
+            return graph.CreateTransient( FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( width )
+                .SetHeight( height )
+                .SetFormat( Format::eRGBA16_FLOAT )
+                .SetUsage( usage ) );
+        } };
 
-        // Storage growth must precede the upload pass's native barriers.
+        info.mSceneCopy = full( "Clouds_SceneCopy", TextureUsageFlagsBits::CopyDest | TextureUsageFlagsBits::ShaderResource );
+        info.mComposite = full( "Clouds_Composite", TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::UnorderedAccess );
+
+        // Graph programs are appended to the model buffer, which may grow: that must happen
+        // before the upload pass records its barriers.
         graph.AddTask( FGTask::Transfer( "Pass_Clouds_Prepare" )
-            .CopyDestination( graph.GetData<CloudsModuleInfo>().mModels )
+            .CopyDestination( info.mModels )
             .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
-                const auto& info{ b.Get<CloudsModuleInfo>() };
-                const auto previousAddress{ ctx.GetAddress( info.mModels ) };
+                const auto &clouds{ b.Get<CloudsModuleInfo>() };
+                const auto previousAddress{ ctx.GetAddress( clouds.mModels ) };
+
                 mGraphPayload.Begin();
-                for ( usize index{}; index < mMaterials.size(); ++index ) {
-                    mRecords[index].mGraph = mGraphPayload.Append( ctx, mMaterials[index]->GetGraph()->GetProgram() );
-                    mRecords[index].mGraphOptions.x = ctx.GetSampler( info.mRepeatSampler );
+
+                for ( auto &cloud: mClouds ) {
+                    cloud.mRecord.mGraph = mGraphPayload.Append( ctx, cloud.mMaterial->GetGraph()->GetProgram() );
+                    cloud.mRecord.mGraphSampler.x = ctx.GetSampler( clouds.mRepeatSampler );
                 }
-                const auto programAddress{ mGraphPayload.Prepare( ctx, info.mModels, glm::max<usize>( mModelData.size(), 16 ) ) };
-                mSourceDataDirty |= previousAddress != ctx.GetAddress( info.mModels );
-                for ( auto& record: mRecords ) {
-                    if ( record.mGraph.mProgram != 0 ) {
-                        record.mGraph.mProgram += programAddress - 1;
+
+                const auto programs{ mGraphPayload.Prepare( ctx, clouds.mModels, glm::max<usize>( mModelData.size(), kCloudRecordsOffset ) ) };
+                mGridsDirty |= previousAddress != ctx.GetAddress( clouds.mModels );
+
+                for ( auto &cloud: mClouds ) {
+                    if ( cloud.mRecord.mGraph.mProgram != 0 ) {
+                        cloud.mRecord.mGraph.mProgram += programs - 1;
                     }
                 }
+
+                // Texture residency changes do not change the authored graph revision.
                 if ( mGraphPayload.HasChanges() ) {
-                    // Includes texture residency changes, which do not alter the
-                    // authored graph revision checked during world preparation.
-                    mFrame.mControl.z = 0;
-                    mFrame.mFiltering.y = 1;
+                    mFrame.mHistoryValid = 0;
+                    mFrame.mResetLighting = 1;
                 }
             } ) );
 
         {
-            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
             const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
-
             auto task{ FGTask::Transfer( "Pass_Clouds_Upload" ) };
 
-            // These callbacks capture backing addresses after terrain growth.
+            // Read for their addresses, after terrain growth.
             for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
                 task.CopySource( handle );
             }
 
-            task.CopyDestination( clouds.mFrame )
-                .CopyDestination( clouds.mModels )
-                .CopyDestination( clouds.mInteractions );
+            for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mHullPlanes, info.mPaths } ) {
+                task.CopyDestination( handle );
+            }
 
             graph.AddTask( task.Executes( [this]( TransferContext &ctx, Blackboard &b ) {
-                auto &clouds{ b.Get<CloudsModuleInfo>() };
-                mGraphPayload.Upload( ctx, clouds.mModels, glm::max<usize>( mModelData.size(), 16 ) );
-                mFrame.mModels = ctx.GetAddress( clouds.mModels );
-                mFrame.mInteractions = ctx.GetAddress( clouds.mInteractions );
-                mFrame.mLocalLights = ctx.GetAddress( clouds.mLocalLights );
-                mFrame.mMeshShadows = ctx.GetAddress( clouds.mMeshShadows );
-                mFrame.mBolts = ctx.GetAddress( clouds.mBolts );
-                const auto &terrain{ b.Get<TerrainModuleInfo>() };
-                mFrame.mTerrainVertices = ctx.GetAddress( terrain.mVertices );
-                mFrame.mTerrainRecords = ctx.GetAddress( terrain.mSamplingRecords );
-                mFrame.mTerrainBounds = ctx.GetAddress( terrain.mHeightBounds );
-                mFrame.mShapeResources = { ctx.GetSRV( clouds.mBaseShapeNoise ),
-                    ctx.GetSRV( clouds.mWeatherMap ), 0, 0 };
-                mFrame.mDistanceFields = ctx.GetAddress( clouds.mDistanceFields );
-                mFrame.mNoiseInfo = { kCloudDetailNoiseSide, kCloudDetailNoiseMipCount, 0, 0 };
-                mFrame.mResources = { ctx.GetSRV( clouds.mNoise ), ctx.GetSampler( clouds.mClampSampler ),
-                    ctx.GetSampler( clouds.mRepeatSampler ), mSettings.mCastSurfaceShadows ? 1u : 0u };
-                mFrame.mAtmosphere = 0;
-                if ( mFrame.mFiltering.z ) {
-                    const auto &atmosphere{ b.Get<AtmosphereModuleInfo>() };
-                    mFrame.mAtmosphere = ctx.GetAddress( atmosphere.mParameters );
-                    mFrame.mAtmosphereTextures = { ctx.GetSRV( atmosphere.mTransmittance ), ctx.GetSRV( atmosphere.mAerialRadiance ),
-                        ctx.GetSRV( atmosphere.mAerialTransmittance ), ctx.GetSampler( atmosphere.mSampler ) };
-                }
-                mFrame.mFogFrame = 0;
-                if ( const auto *fog{ b.TryGet<FogModuleInfo>() } ) {
-                    mFrame.mFogFrame = ctx.GetAddress( fog->mFrame );
-                    mFrame.mFogTextures = { ctx.GetSRV( fog->mRadiance ), ctx.GetSRV( fog->mTransmittance ),
-                        ctx.GetSampler( fog->mSampler ), 0 };
-                }
-                for ( usize index{}; index < mRecords.size(); ++index ) {
-                    mFrame.mLocalTextures[index / 4][index % 4] = ctx.GetSRV( clouds.mVolumes[index].mLocalLighting );
-                    mRecords[index].mTextures = { ctx.GetSRV( clouds.mVolumes[index].mModel ),
-                        ctx.GetSRV( clouds.mVolumes[index].mLighting ),
-                        as<u32>( index * mFrame.mResolution.x * mFrame.mResolution.y * mFrame.mResolution.z ),
-                        mSettings.mDistanceFieldEnabled ? 1u : 0u };
-                    std::memcpy( mModelData.data() + 16 + index * sizeof( CloudRecord ), &mRecords[index], sizeof( CloudRecord ) );
-                }
-                if ( !mInteractions.empty() ) {
-                    ctx.Upload( clouds.mInteractions, 0, mInteractions.data(), mInteractions.size() * sizeof( CloudInteractionRecord ) );
-                }
-                ctx.Upload( clouds.mFrame, 0, &mFrame, sizeof( mFrame ) );
-                if ( !mModelData.empty() ) {
-                    const usize bytes{ mSourceDataDirty ? mModelData.size() : 16 + mRecords.size() * sizeof( CloudRecord ) };
-                    ctx.Upload( clouds.mModels, 0, mModelData.data(), bytes );
-                    mSourceDataDirty = false;
-                }
+                Upload( ctx, b );
             } ) );
         }
     }
 
-    auto CloudsModule::RegisterModelPasses( FrameGraph &graph ) -> void {
-        const auto noise{ graph.GetData<CloudsModuleInfo>().mNoise };
-        const auto noisePipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_NoisePipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsNoise_Comp.slang", FGStageType::eCompute ) ) };
-        const auto baseShape{ graph.GetData<CloudsModuleInfo>().mBaseShapeNoise };
-        const auto weather{ graph.GetData<CloudsModuleInfo>().mWeatherMap };
-        const auto shapePipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_ShapeNoisePipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsShapeNoise_Comp.slang", FGStageType::eCompute ) ) };
-        const auto weatherPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_WeatherPipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsWeather_Comp.slang", FGStageType::eCompute ) ) };
-        {
-            auto task{ FGTask::Compute( "Pass_Clouds_Noise" ) };
+    auto CloudsModule::Upload( TransferContext &ctx, Blackboard &b ) -> void {
+        const auto &clouds{ b.Get<CloudsModuleInfo>() };
+        const auto &terrain{ b.Get<TerrainModuleInfo>() };
 
-            ReadsCloudParameters( task, graph );
+        mGraphPayload.Upload( ctx, clouds.mModels, glm::max<usize>( mModelData.size(), kCloudRecordsOffset ) );
 
-            for ( const auto output: { noise, baseShape, weather } ) {
-                task.Writes( output );
-            }
+        mFrame.mModels = ctx.GetAddress( clouds.mModels );
+        mFrame.mInteractions = ctx.GetAddress( clouds.mInteractions );
+        mFrame.mLocalLights = ctx.GetAddress( clouds.mLocalLights );
+        mFrame.mMeshShadows = ctx.GetAddress( clouds.mMeshShadows );
+        mFrame.mBolts = ctx.GetAddress( clouds.mBolts );
+        mFrame.mAmbient = ctx.GetAddress( clouds.mAmbient );
+        mFrame.mPaths = ctx.GetAddress( clouds.mPaths );
+        mFrame.mDistanceFields = ctx.GetAddress( clouds.mDistanceFields );
+        mFrame.mTerrainVertices = ctx.GetAddress( terrain.mVertices );
+        mFrame.mTerrainRecords = ctx.GetAddress( terrain.mSamplingRecords );
+        mFrame.mTerrainBounds = ctx.GetAddress( terrain.mHeightBounds );
 
-            graph.AddTask( task.Executes( [this, noise, baseShape, weather, noisePipeline, shapePipeline, weatherPipeline]( ComputeContext &ctx, Blackboard &b ) {
-                if ( !mNoiseDirty ) {
-                    return;
-                }
-                auto parameters{ CloudParameters( ctx, b ) };
-                parameters.mOutput = ctx.GetUAV( noise );
-                ctx.Bind( noisePipeline );
-                ctx.SetParameters( parameters );
-                ctx.Dispatch( 32, 32, 32 );
+        mFrame.mDetailNoise = ctx.GetSRV( clouds.mDetailNoise );
+        mFrame.mShapeNoise = ctx.GetSRV( clouds.mShapeNoise );
+        mFrame.mWeatherMap = ctx.GetSRV( clouds.mWeatherMap );
+        mFrame.mClampSampler = ctx.GetSampler( clouds.mClampSampler );
+        mFrame.mRepeatSampler = ctx.GetSampler( clouds.mRepeatSampler );
+        mFrame.mNoiseSide = kCloudDetailNoiseSide;
+        mFrame.mNoiseMips = kCloudDetailNoiseMipCount;
 
-                parameters.mOutput = ctx.GetUAV( baseShape );
-                ctx.Bind( shapePipeline );
-                ctx.SetParameters( parameters );
-                ctx.Dispatch( 32, 32, 32 );
+        mFrame.mShadow.mOpticalDepth = ctx.GetSRV( clouds.mShadowOpticalDepth );
+        mFrame.mShadow.mDepth = ctx.GetSRV( clouds.mShadowDepth );
+        mFrame.mShadow.mSampler = ctx.GetSampler( clouds.mClampSampler );
 
-                parameters.mOutput = ctx.GetUAV( weather );
-                ctx.Bind( weatherPipeline );
-                ctx.SetParameters( parameters );
-                ctx.Dispatch( 64, 64, 1 );
-            } ) );
+        mFrame.mAtmosphere = 0;
+
+        if ( mFrame.mAtmosphereEnabled != 0 ) {
+            const auto &atmosphere{ b.Get<AtmosphereModuleInfo>() };
+            mFrame.mAtmosphere = ctx.GetAddress( atmosphere.mParameters );
+            mFrame.mAtmosphereTransmittance = ctx.GetSRV( atmosphere.mTransmittance );
+            mFrame.mAerialRadiance = ctx.GetSRV( atmosphere.mAerialRadiance );
+            mFrame.mAerialTransmittance = ctx.GetSRV( atmosphere.mAerialTransmittance );
+            mFrame.mAtmosphereSampler = ctx.GetSampler( atmosphere.mSampler );
         }
 
-        const auto mipPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_NoiseMipPipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsNoiseMip_Comp.slang", FGStageType::eCompute ) ) };
-        const auto scratch{ graph.GetData<CloudsModuleInfo>().mNoiseMipScratch };
-        for ( u32 mip{ 1 }; mip < kCloudDetailNoiseMipCount; ++mip ) {
-            const auto side{ kCloudDetailNoiseSide >> mip };
-            graph.AddTask( FGTask::Compute( string::Format( "Pass_CloudNoiseMip_{}", mip ) )
-                .Reads( noise )
-                .Writes( scratch )
-                .Executes( [this, noise, scratch, mipPipeline, mip, side]( ComputeContext &ctx, Blackboard & ) {
-                    if ( !mNoiseDirty ) {
-                        return;
-                    }
-                    struct NoiseMipParameters {
-                        core::u32 mInput{};
-                        core::u32 mOutput{};
-                        core::u32 mMip{};
-                    } parameters{
-                        .mInput = ctx.GetSRV( noise ),
-                        .mOutput = ctx.GetUAV( scratch ),
-                        .mMip = mip,
-                    };
-                    ctx.Bind( mipPipeline );
-                    ctx.SetParameters( parameters );
-                    constexpr u32 groupSide{ 4 };
-                    const auto groups{ ( side + groupSide - 1 ) / groupSide };
-                    ctx.Dispatch( groups, groups, groups );
-                } ) );
+        mFrame.mFogFrame = 0;
 
-            graph.AddTask( FGTask::Transfer( string::Format( "Pass_CloudNoiseMipCopy_{}", mip ) )
-                .CopySource( scratch )
-                .CopyDestination( noise )
-                .Executes( [this, noise, scratch, mip, side]( TransferContext &ctx, Blackboard & ) {
-                    if ( !mNoiseDirty ) {
-                        return;
-                    }
-                    const TextureSlice source{
-                        .mWidth = side,
-                        .mHeight = side,
-                        .mDepth = side,
-                    };
-                    auto destination{ source };
-                    destination.mMipLevel = mip;
-                    ctx.CopyTexture( scratch, source, noise, destination );
-                    if ( mip + 1 == kCloudDetailNoiseMipCount ) {
-                        mNoiseDirty = false;
-                    }
-                } ) );
+        if ( const auto *fog{ b.TryGet<FogModuleInfo>() } ) {
+            mFrame.mFogFrame = ctx.GetAddress( fog->mFrame );
+            mFrame.mFogRadiance = ctx.GetSRV( fog->mRadiance );
+            mFrame.mFogTransmittance = ctx.GetSRV( fog->mTransmittance );
+            mFrame.mFogSampler = ctx.GetSampler( fog->mSampler );
         }
 
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_ModelPipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsModel_Comp.slang", FGStageType::eCompute ) ) };
-        for ( u32 index{}; index < mCapacity; ++index ) {
-            const auto field{ graph.GetData<CloudsModuleInfo>().mVolumes[index].mModel };
-            const auto name{ string::Format( "Pass_Clouds_Model_{}", index ) };
-            auto task{ FGTask::Compute( name ) };
+        const auto fieldSize{ GetFieldSize( mSettings.mFieldResolution ) };
+        const u32 voxelCount{ fieldSize.x * fieldSize.y * fieldSize.z };
 
-            ReadsCloudParameters( task, graph );
+        for ( usize index{}; index < mClouds.size(); ++index ) {
+            auto &record{ mClouds[index].mRecord };
+            const auto &textures{ clouds.mVolumes[index] };
 
-            graph.AddTask( task
-                .Reads( graph.GetData<CloudsModuleInfo>().mNoise )
-                .Reads( graph.GetData<CloudsModuleInfo>().mBaseShapeNoise )
-                .Reads( graph.GetData<CloudsModuleInfo>().mWeatherMap )
-                .Writes( field )
-                .Executes( [this, pipeline, index, field]( ComputeContext &ctx, Blackboard &b ) {
-                    if ( index >= mRecords.size() || !mModelDirty[index] ) {
-                        return;
-                    }
-                    auto parameters{ CloudParameters( ctx, b ) };
-                    parameters.mVolume = index;
-                    parameters.mOutput = ctx.GetUAV( field );
-                    ctx.Bind( pipeline );
-                    ctx.SetParameters( parameters );
-                    ctx.Dispatch( mFrame.mResolution.x / 4, mFrame.mResolution.y / 4, mFrame.mResolution.z / 4 );
-                    mModelDirty[index] = false;
-                } ) );
+            record.mFieldTexture = ctx.GetSRV( textures.mField );
+            record.mLightTexture = ctx.GetSRV( textures.mLighting );
+            record.mLocalLightTexture = ctx.GetSRV( textures.mLocalLighting );
+            record.mDistanceOffset = as<u32>( index ) * voxelCount;
+            record.mDistanceEnabled = mSettings.mDistanceFieldEnabled ? 1u : 0u;
+
+            std::memcpy( mModelData.data() + kCloudRecordsOffset + index * sizeof( CloudRecord ), &record, sizeof( CloudRecord ) );
         }
-        RegisterDistancePasses( graph );
-    }
 
-    // Distance/profile rebuilds run after model changes even when skip acceleration
-    // is disabled. Two shared float2 scratch grids total 128 MiB at 256x128x256;
-    // only conservative, rounded-down one-byte skip distances persist per volume.
-    // A voxel support guard makes skips safe. This is not block-compressed sparse
-    // Nubis storage; authored dimensional profiles must survive the acceleration bake.
-    auto CloudsModule::RegisterDistancePasses( FrameGraph &graph ) -> void {
-        struct DistanceParameters {
-            SPointer mFrame{};
-            SPointer mInput{};
-            SPointer mOutput{};
-            u32 mVolume{};
-            u32 mAxis{};
-            u32 mModelOutput{};
-        };
+        // Hull interactions point at their planes in the plane buffer.
+        const auto planes{ ctx.GetAddress( clouds.mHullPlanes ) };
 
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_DistancePipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsDistance_Comp.slang", FGStageType::eCompute ) ) };
-
-        // The two scratch buffers are shared by all volumes. Graph dependencies
-        // serialize their bakes; only the one-byte distance fields persist.
-        for ( u32 index{}; index < mCapacity; ++index ) {
-            for ( u32 axis{}; axis < 4; ++axis ) {
-                const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-                const auto input{ axis == 1 ? clouds.mDistanceScratchA : axis == 2 ? clouds.mDistanceScratchB
-                                                                                   : clouds.mDistanceScratchA };
-                const auto output{ axis == 3 ? clouds.mDistanceFields : axis == 1 ? clouds.mDistanceScratchB
-                                                                                  : clouds.mDistanceScratchA };
-                const auto model{ clouds.mVolumes[index].mModel };
-
-                {
-                    const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-
-                    auto task{ FGTask::Compute( string::Format( "Pass_CloudDistance_{}_{}", index, axis ) ) };
-
-                    task.Reads( clouds.mFrame )
-                        .Reads( clouds.mInteractions )
-                        .Reads( clouds.mModels );
-
-                    if ( axis == 0 ) {
-                        task.Reads( model );
-                    }
-                    else {
-                        task.Reads( input );
-                    }
-
-                    if ( axis == 3 ) {
-                        // Finalize profile/SDF through one UAV per voxel;
-                        // unordered access retains both read and write access.
-                        task.Writes( model );
-                    }
-
-                    // Packing a later cloud must preserve the earlier ranges.
-                    task.Writes( output );
-
-                    graph.AddTask( task.Executes( [this, input, output, model, pipeline, index, axis]( ComputeContext &ctx, Blackboard &b ) {
-                        if ( index >= mRecords.size() || !mDistanceDirty[index] ) {
-                            return;
-                        }
-                        const auto count{ mFrame.mResolution.x * mFrame.mResolution.y * mFrame.mResolution.z };
-                        const DistanceParameters parameters{
-                            .mFrame = ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ),
-                            .mInput = axis == 0 ? 0 : ctx.GetAddress( input ),
-                            .mOutput = ctx.GetAddress( output ),
-                            .mVolume = index,
-                            .mAxis = axis,
-                            .mModelOutput = axis == 3 ? ctx.GetUAV( model ) : 0,
-                        };
-                        ctx.Bind( pipeline );
-                        ctx.SetParameters( parameters );
-                        const auto groups{ axis == 3 ? ( count + 1023 ) / 1024 : count / mFrame.mResolution[axis] };
-                        ctx.Dispatch( glm::min( groups, 16384u ), ( groups + 16383 ) / 16384, 1 );
-                        if ( axis == 3 ) {
-                            mDistanceDirty[index] = false;
-                        }
-                    } ) );
-                }
+        for ( auto &interaction: mInteractions ) {
+            if ( interaction.mParameters.w > 0 ) {
+                interaction.mHullPlanes += planes;
             }
         }
-    }
 
-    auto CloudsModule::RegisterLightingPasses( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_LightingPipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsLighting_Comp.slang", FGStageType::eCompute ) ) };
-        for ( u32 index{}; index < mCapacity; ++index ) {
-            const auto output{ graph.GetData<CloudsModuleInfo>().mVolumes[index].mLighting };
-            const auto name{ string::Format( "Pass_Clouds_Lighting_{}", index ) };
-            {
-                const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-                const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
-
-                auto task{ FGTask::Compute( name ) };
-
-                for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
-                    task.Reads( handle );
-                }
-
-                ReadsCloudParameters( task, graph )
-                    .Reads( clouds.mInteractions )
-                    .Reads( clouds.mNoise )
-                    .Reads( clouds.mDistanceFields );
-
-                for ( const auto &volume: clouds.mVolumes ) {
-                    task.Reads( volume.mModel );
-                }
-
-                task.Writes( output );
-
-                graph.AddTask( task.Executes( [this, pipeline, output, index]( ComputeContext &ctx, Blackboard &b ) {
-                    if ( index >= mRecords.size() ) {
-                        return;
-                    }
-                    auto parameters{ CloudParameters( ctx, b ) };
-                    parameters.mVolume = index;
-                    parameters.mOutput = ctx.GetUAV( output );
-                    ctx.Bind( pipeline );
-                    ctx.SetParameters( parameters );
-                    ctx.Dispatch( mFrame.mResolution.x / 8, mFrame.mResolution.y / 8, mFrame.mResolution.z / 8 );
-                    mResetLighting = false;
-                } ) );
-            }
+        if ( !mPathPoints.empty() ) {
+            ctx.Upload( clouds.mPaths, 0, mPathPoints.data(), mPathPoints.size() * sizeof( float4 ) );
         }
-    }
 
-    auto CloudsModule::RegisterViewPasses( FrameGraph &graph ) -> void {
-        RegisterTrace( graph );
-        RegisterTemporal( graph );
-        RegisterHistory( graph );
-        RegisterComposite( graph );
-        RegisterBolts( graph );
-    }
-
-    auto CloudsModule::RegisterTrace( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_TracePipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsTrace_Comp.slang", FGStageType::eCompute ) ) };
-        {
-            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-
-            auto task{ FGTask::Compute( "Pass_Clouds_Trace" ) };
-
-            task.Reads( clouds.mMeshShadows );
-
-            for ( u32 i{}; i < mCapacity; ++i ) {
-                task.Reads( clouds.mSunMaps[i] )
-                    .Reads( clouds.mVolumes[i].mLocalLighting );
-            }
-
-            ReadsCloudViewParameters( task, graph )
-                .Reads( clouds.mInteractions )
-                .Reads( clouds.mNoise )
-                .Reads( clouds.mDistanceFields )
-                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                .Reads( graph.GetData<AtmosphereModuleInfo>().mParameters )
-                .Reads( graph.GetData<AtmosphereModuleInfo>().mTransmittance );
-
-            for ( const auto &volume: clouds.mVolumes ) {
-                task.Reads( volume.mModel )
-                    .Reads( volume.mLighting );
-            }
-
-            task.Writes( clouds.mRawRadiance )
-                .Writes( clouds.mRawTransmittance );
-
-            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
-                auto parameters{ CloudViewParameters( ctx, b ) };
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
-                parameters.mOutput = ctx.GetUAV( clouds.mRawRadiance );
-                parameters.mMetadata = ctx.GetUAV( clouds.mRawTransmittance );
-                ctx.Bind( pipeline );
-                ctx.SetParameters( parameters );
-                ctx.Dispatch( ( as<u32>( mFrame.mScreen.z ) + 7 ) / 8, ( as<u32>( mFrame.mScreen.w ) + 7 ) / 8, 1 );
-            } ) );
+        if ( !mHullPlanes.empty() ) {
+            ctx.Upload( clouds.mHullPlanes, 0, mHullPlanes.data(), mHullPlanes.size() * sizeof( float4 ) );
         }
-    }
 
-    auto CloudsModule::RegisterTemporal( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_TemporalPipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsTemporal_Comp.slang", FGStageType::eCompute ) ) };
-        {
-            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-
-            auto task{ FGTask::Compute( "Pass_Clouds_Temporal" ) };
-
-            ReadsCloudViewParameters( task, graph )
-                .Reads( clouds.mInteractions );
-
-            for ( const auto input: { clouds.mRawRadiance, clouds.mRawTransmittance, clouds.mRadianceHistory, clouds.mTransmittanceHistory } ) {
-                task.Reads( input );
-            }
-
-            task.Writes( clouds.mRadiance )
-                .Writes( clouds.mTransmittance );
-
-            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                auto parameters{ CloudViewParameters( ctx, b ) };
-                parameters.mInput = ctx.GetSRV( clouds.mRawRadiance );
-                parameters.mInputMetadata = ctx.GetSRV( clouds.mRawTransmittance );
-                parameters.mHistory = ctx.GetSRV( clouds.mRadianceHistory );
-                parameters.mHistoryMetadata = ctx.GetSRV( clouds.mTransmittanceHistory );
-                parameters.mOutput = ctx.GetUAV( clouds.mRadiance );
-                parameters.mMetadata = ctx.GetUAV( clouds.mTransmittance );
-                ctx.Bind( pipeline );
-                ctx.SetParameters( parameters );
-                ctx.Dispatch( ( as<u32>( mFrame.mScreen.z ) + 7 ) / 8, ( as<u32>( mFrame.mScreen.w ) + 7 ) / 8, 1 );
-            } ) );
+        if ( !mInteractions.empty() ) {
+            ctx.Upload( clouds.mInteractions, 0, mInteractions.data(), mInteractions.size() * sizeof( CloudInteractionRecord ) );
         }
-    }
 
-    auto CloudsModule::RegisterHistory( FrameGraph &graph ) -> void {
-        // Ping-pong: the filtered output written by the temporal pass becomes next
-        // frame's history by exchanging storage, instead of copying two full-resolution
-        // RGBA32F images (about 1.4 ms at 4K) every frame.
-        const auto &clouds{ graph.GetOrCreate<CloudsModuleInfo>() };
-        graph.SwapTexturesAfterPass( "Pass_Clouds_Temporal", clouds.mRadiance, clouds.mRadianceHistory );
-        graph.SwapTexturesAfterPass( "Pass_Clouds_Temporal", clouds.mTransmittance, clouds.mTransmittanceHistory );
-    }
+        ctx.Upload( clouds.mFrame, 0, &mFrame, sizeof( mFrame ) );
 
-    auto CloudsModule::RegisterComposite( FrameGraph &graph ) -> void {
-        graph.AddTask( FGTask::Transfer( "Pass_Clouds_SceneCopy" )
-            .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
-            .CopyDestination( graph.GetData<CloudsModuleInfo>().mSceneCopy )
-            .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
-                const TextureSlice slice{ .mWidth = as<u32>( mFrame.mScreen.x ), .mHeight = as<u32>( mFrame.mScreen.y ) };
-                ctx.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<CloudsModuleInfo>().mSceneCopy, slice );
-            } ) );
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Clouds_CompositePipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "CloudsComposite_Comp.slang", FGStageType::eCompute ) ) };
-        {
-            const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-
-            auto task{ FGTask::Compute( "Pass_Clouds_Composite" ) };
-
-            ReadsCloudViewParameters( task, graph )
-                .Reads( clouds.mInteractions );
-
-            for ( const auto input: { clouds.mSceneCopy, clouds.mRadiance, clouds.mTransmittance, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget,
-                      graph.GetData<AtmosphereModuleInfo>().mAerialRadiance, graph.GetData<AtmosphereModuleInfo>().mAerialTransmittance } ) {
-                task.Reads( input );
-            }
-
-            if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
-                task.Reads( fog->mFrame )
-                    .Reads( fog->mRadiance )
-                    .Reads( fog->mTransmittance );
-            }
-
-            task.Writes( clouds.mComposite );
-
-            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
-                const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                auto parameters{ CloudViewParameters( ctx, b ) };
-                parameters.mInput = ctx.GetSRV( clouds.mSceneCopy );
-                parameters.mHistory = ctx.GetSRV( clouds.mRadiance );
-                parameters.mHistoryMetadata = ctx.GetSRV( clouds.mTransmittance );
-                parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
-                parameters.mOutput = ctx.GetUAV( clouds.mComposite );
-                ctx.Bind( pipeline );
-                ctx.SetParameters( parameters );
-                ctx.Dispatch( ( as<u32>( mFrame.mScreen.x ) + 7 ) / 8, ( as<u32>( mFrame.mScreen.y ) + 7 ) / 8, 1 );
-            } ) );
+        if ( !mModelData.empty() ) {
+            const usize bytes{ mGridsDirty ? mModelData.size() : kCloudRecordsOffset + mClouds.size() * sizeof( CloudRecord ) };
+            ctx.Upload( clouds.mModels, 0, mModelData.data(), bytes );
+            mGridsDirty = false;
         }
-        graph.AddTask( FGTask::Transfer( "Pass_Clouds_Publish" )
-            .CopySource( graph.GetData<CloudsModuleInfo>().mComposite )
-            .CopyDestination( graph.GetData<GeomShadingModuleInfo>().mColorImage )
-            .Executes( [this]( TransferContext &ctx, Blackboard &b ) {
-                const TextureSlice slice{ .mWidth = as<u32>( mFrame.mScreen.x ), .mHeight = as<u32>( mFrame.mScreen.y ) };
-                ctx.CopyTexture( b.Get<CloudsModuleInfo>().mComposite, slice, b.Get<GeomShadingModuleInfo>().mColorImage, slice );
-            } ) );
     }
 
 }// namespace mikoto::renderer

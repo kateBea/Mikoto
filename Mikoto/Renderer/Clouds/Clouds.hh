@@ -19,11 +19,33 @@
 #include <Material/ColorGradient.hh>
 #include <Material/MaterialGraphRuntime.hh>
 
+/**
+ * Shared cloud types and the GPU records mirrored by base/Clouds_Types.slang.
+ *
+ * Clouds follow Nubis³: a voxel field per cloud, a separate light cache and a camera march that
+ * reads both ( Schneider, "Nubis Cubed", SIGGRAPH 2023 Advances in Real-Time Rendering,
+ * https://advances.realtimerendering.com/s2023/Nubis%20Cubed%20(Advances%202023).pdf ).
+ * Cloudscape sky layers follow Horizon Zero Dawn's weather-map clouds instead and have no field
+ * ( https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn ).
+ */
 namespace mikoto::renderer {
 
     inline constexpr core::u32 kMaxCloudVolumes{ 8 };
     inline constexpr core::u32 kMaxCloudLocalLights{ 8 };
     inline constexpr core::u32 kMaxCloudBoltSegments{ 512 };
+    inline constexpr core::u32 kMaxCloudInteractions{ 64 };
+    inline constexpr core::u32 kMaxCloudHullPlanes{ 32 };
+    inline constexpr core::u32 kMaxCloudPathPoints{ 32 };
+
+    inline constexpr core::u32 kCloudDetailNoiseSide{ 128 };
+    inline constexpr core::u32 kCloudDetailNoiseMipCount{ 5 };
+    inline constexpr core::u32 kCloudShapeNoiseSide{ 128 };
+    inline constexpr core::u32 kCloudWeatherSide{ 512 };
+
+    // The model buffer starts with a 16-byte header; the records follow, then the authored grids.
+    inline constexpr core::u32 kCloudRecordsOffset{ 16 };
+
+    inline constexpr core::u32 kCloudShadowCascades{ 3 };
 
     enum class CloudForm : core::u32 {
         eStratus,
@@ -32,16 +54,10 @@ namespace mikoto::renderer {
         eCirrus
     };
 
-    /** Authored cloud channels in [0,1], with X changing fastest in a grid.
-     * Profile is a distance-derived envelope, detail type blends wisps to billows,
-     * and density scale controls extinction independently of that envelope.
+    /** One authored voxel: profile, detail type ( 0 wispy, 1 billowy ) and density scale, each in
+     * [ 0, 1 ], with X changing fastest in a grid. The density scale is independent of the profile
+     * envelope ( Nubis Cubed, independent voxel channels ).
      */
-    // Runtime layout is 12 bytes (profile/detail type/density scale), X fastest.
-    // The model texture packs signed distance/detail/density/profile into RGBA16F.
-    // Authored/noisy profiles survive acceleration rebuilds; scalar media consumers
-    // receive profile * density scale. Sampling is trilinear, with finite [0,1] channels.
-    // Reference: Nubis Cubed (SIGGRAPH 2023), independent voxel channels:
-    // https://www.guerrilla-games.com/read/nubis-cubed
     struct CloudVoxel {
         core::f32 mProfile{};
         core::f32 mDetailType{};
@@ -55,12 +71,50 @@ namespace mikoto::renderer {
         eMarchSteps
     };
 
-    /** Raster voxel-cloud quality. Shapes and optical properties remain in CloudComponent/VolumeMaterial. */
+    /** Resolution of the camera march against the output. */
+    enum class CloudTraceResolution : core::u32 {
+        eFull,
+        eHalf,
+        eQuarter
+    };
+
+    /** 38b: the phase function. Legacy is 0.85 HG( g ) + 0.15 HG( -0.2 ); droplet is Jendersie and
+     * d'Eon's HG + Draine fit to Mie scattering by droplet diameter.
+     * https://research.nvidia.com/labs/rtr/approximate-mie
+     */
+    enum class CloudPhaseModel : core::u32 {
+        eLegacy,
+        eDroplet
+    };
+
+    /** 38c: ambient light. Legacy is a constant sky colour; atmosphere integrates the sky and the
+     * ground's bounce from the atmosphere each frame ( Hillaire 2016 ).
+     */
+    enum class CloudAmbientModel : core::u32 {
+        eLegacy,
+        eAtmosphere
+    };
+
+    /** 38d: aerial perspective, once at the cloud's mean distance or per march segment. */
+    enum class CloudAerialModel : core::u32 {
+        eMeanDistance,
+        ePerSegment
+    };
+
+    /** 38e: march jitter, golden-ratio rotation or interleaved gradient noise. */
+    enum class CloudJitterModel : core::u32 {
+        eGoldenRatio,
+        eInterleavedGradient
+    };
+
+    /** Raster cloud quality. Shapes and optical properties live in CloudComponent and VolumeMaterial.
+     * The model enums switch an improvement back to the previous behaviour, to compare them.
+     */
     struct CloudsSettings {
         bool mEnabled{ true };
-        bool mHalfResolution{ true };
         bool mCastSurfaceShadows{ true };
         bool mDistanceFieldEnabled{ true };
+        CloudTraceResolution mTraceResolution{ CloudTraceResolution::eHalf };
 
         core::u32 mFieldResolution{ 128 };
         core::u32 mMaxSteps{ 192 };
@@ -77,6 +131,23 @@ namespace mikoto::renderer {
         core::f32 mAnimatedJitterDistance{ 250.0f };
         CloudsDebugView mDebugView{ CloudsDebugView::eLighting };
 
+        CloudPhaseModel mPhaseModel{ CloudPhaseModel::eDroplet };
+        CloudAmbientModel mAmbientModel{ CloudAmbientModel::eAtmosphere };
+        CloudAerialModel mAerialModel{ CloudAerialModel::ePerSegment };
+        CloudJitterModel mJitterModel{ CloudJitterModel::eInterleavedGradient };
+
+        // 38f: metres per screen pixel below which near-camera detail fades in. At 1080p, 0.09
+        // matches the previous 50 to 150 m fade.
+        core::f32 mNearDetailFootprint{ 0.09f };
+
+        // 38e: segments past this distance are twice as long; 0 turns the split off.
+        core::f32 mSplitDistance{};
+
+        // 38a: texels per cascade side, and the half extent of the first cascade in metres; each
+        // following cascade is four times larger.
+        core::u32 mShadowMapResolution{ 512 };
+        core::f32 mShadowMapRange{ 2000.0f };
+
         auto operator==( const CloudsSettings & ) const -> bool = default;
     };
 
@@ -88,7 +159,7 @@ namespace mikoto::renderer {
         core::f32 mBoltLength{ 300.0f };
         core::f32 mBoltWidth{ 0.4f };
         core::u32 mBoltBranches{ 4 };
-        core::float3 mPosition{};// Fractions of the cloud box, centered at zero.
+        core::float3 mPosition{};// Fractions of the cloud box, centred at zero.
         core::float3 mColor{ 0.65f, 0.78f, 1.0f };
         core::f32 mIntensity{ 120.0f };
         core::f32 mRadius{ 1000.0f };// World metres.
@@ -103,17 +174,22 @@ namespace mikoto::renderer {
         core::float4 mColorIntensity{};
     };
 
-    /** Bounded raster-light records. Optical depth is evaluated between each
-     * voxel and its light; shadow maps provide opaque/alpha-tested mesh visibility.
-     */
+    enum class CloudLightType : core::u32 {
+        eNone,
+        ePoint,
+        eSpot
+    };
+
+    /** A point or spot light lighting the clouds, mirrored by CloudLocalLight in Clouds_Lighting.slang. */
     struct CloudLocalLight {
         core::float4 mPositionRange{};
         core::float4 mDirectionOuter{};
         core::float4 mColorIntensity{};
-        core::float4 mParameters{};// Inner cone cosine, source radius, reserved.
-        core::uint4 mControl{};    // Point/spot type, mesh shadows, shadow record, reserved.
+        core::float4 mParameters{};// Inner cone cosine, source radius.
+        core::uint4 mControl{};    // CloudLightType, casts mesh shadows, mesh-shadow record.
     };
 
+    /** A mesh shadow map for the clouds, laid out like ShadowRecord in ShadowMap_Helpers.slang. */
     struct CloudMeshShadow {
         core::float4x4 mViewProjection[6]{};
         core::float4 mCascadeSplits{};
@@ -127,13 +203,18 @@ namespace mikoto::renderer {
     enum class CloudInteractionShape : core::u32 {
         eSphere,
         eBox,
-        eCapsule
+        eCapsule,
+        eConvexHull// 38j: the hull of the entity's mesh.
     };
 
-    /** World-space, subtractive density displacement. The underlying authored field remains intact. */
+    /** A shape that carves density in world space; the authored field stays intact. Mirrored by
+     * CloudInteractionRecord in Clouds_Density.slang.
+     */
     struct CloudInteractionRecord {
         core::float4x4 mWorldToLocal{ 1.0f };
-        core::float4 mParameters{};// Shape, strength, feather, reserved.
+        core::float4 mParameters{};// Shape, strength, feather in local units, hull plane count.
+        core::u64 mHullPlanes{};   // Address of the hull's planes ( xyz normal, w offset ).
+        core::uint2 mPadding{};
     };
 
     struct CloudBoltSegment {
@@ -142,37 +223,79 @@ namespace mikoto::renderer {
         core::float4 mColor{};
     };
 
-    inline constexpr core::u32 kCloudDetailNoiseSide{ 128 };
-    inline constexpr core::u32 kCloudDetailNoiseMipCount{ 5 };
+    // CloudRecord::mFlags.
+    inline constexpr core::u32 kCloudCastsShadows{ 1u };
+    inline constexpr core::u32 kCloudReceivesShadows{ 2u };
+    inline constexpr core::u32 kCloudAuthoredVoxels{ 4u };
 
-    // These records mirror Clouds_Helpers.slang. The cached field is authored in
-    // local space so moving/wind-advected clouds retain their voxel data.
+    /** One cloud, mirrored by CloudRecord in Clouds_Types.slang. */
     struct CloudRecord {
         core::float4x4 mWorldToLocal{ 1.0f };
         core::float4x4 mLocalToWorld{ 1.0f };
-        core::float4 mExtinction{};
-        core::float4 mScatteringPhase{};
-        core::float4 mDensityDetail{};           // density multiplier, base/detail frequency, erosion.
-        core::float4 mShape{};                   // coverage, detail type, conservative world scale, profile depth.
-        core::float4 mSamplingMetrics{};         // Physical XYZ extents and conservative field-cell guard.
-        core::float4 mWind{};                    // World velocity; temporal reprojection follows this motion.
-        core::uint4 mFlags{};                    // Shape/model/seed; flags: cast, receive, authored cloud channels.
-        core::uint4 mGrid{};                     // Imported density dimensions and byte offset.
-        core::uint4 mTextures{};                 // Model/light SRVs, packed-distance byte offset and enable flag.
-        core::float4 mWeather{};                 // Weather frequency, coverage/type/height variation.
-        core::float4 mFormation{ 16, 1, .7f, 0 };// Seed count, cluster scale, variation, reserved.
-        core::float4 mProfile{};                 // Cloud form, wind shear in metres, local wind direction XZ.
+        core::float4 mExtinction{};// rgb sigma_t per metre at density 1.
+        core::float4 mScattering{};// rgb sigma_s; w legacy Henyey-Greenstein g.
+        core::float4 mExtent{};    // xyz box size in metres; w field guard in metric units.
+        core::float4 mWind{};      // xyz world velocity in m/s; w droplet diameter in micrometres.
+
+        core::f32 mDensity{};
+        core::f32 mShapeFrequency{};
+        core::f32 mErosionFrequency{};
+        core::f32 mErosion{};
+
+        core::f32 mCoverage{};
+        core::f32 mDetailType{};
+        core::f32 mDistanceScale{};
+        core::f32 mProfileDepth{};
+
+        core::float4 mWeather{};  // Weather frequency, coverage, type and height variation.
+        core::float4 mFormation{};// Formation count, scale, variation; w cloud form.
+
+        core::float2 mShearAxis{ 1.0f, 0.0f };
+        core::f32 mShear{};
+        core::u32 mSeed{};
+
+        core::u32 mShape{};
+        core::u32 mModel{};
+        core::u32 mFlags{};
+        core::u32 mGridOffset{};
+
+        core::uint3 mGridSize{};
+        core::u32 mDistanceOffset{};
+
+        core::u32 mFieldTexture{};
+        core::u32 mLightTexture{};
+        core::u32 mLocalLightTexture{};
+        core::u32 mDistanceEnabled{};
+
+        core::u32 mPathOffset{};// First point in the path buffer.
+        core::u32 mPathCount{};
+        core::f32 mPathWidth{}; // Metres from the polyline where density reaches zero.
+        core::u32 mPathPadding{};
+
         core::float4 mLightningPositionRadius{};
         core::float4 mLightningColorIntensity{};
         material::ColorGradientSettings mColorGradient{};
         material::MaterialGraphBinding mGraph{};
-        core::uint4 mGraphOptions{};
+        core::uint4 mGraphSampler{};
     };
 
+    /** The cloud shadow map record ( 38a ), first in the frame buffer so receivers load only it. */
+    struct CloudShadowRecord {
+        core::float4 mCascades[kCloudShadowCascades]{};// xyz centre, w half extent in metres.
+        core::float4 mRight{};
+        core::float4 mUp{};
+        core::float4 mToSun{};
+        core::u32 mOpticalDepth{};
+        core::u32 mDepth{};
+        core::u32 mSampler{};
+        core::u32 mEnabled{};
+    };
+
+    /** Per-frame cloud data, mirrored by CloudsFrameData in Clouds_Types.slang. */
     struct CloudsFrameData {
-        core::float4x4 mInverseViewProjection{ 1.0f };
+        CloudShadowRecord mShadow{};
+
         core::float4x4 mPreviousViewProjection{ 1.0f };
-        core::float4x4 mPreviousInverseViewProjection{ 1.0f };
         core::float4 mCamera{};
         core::float4 mPreviousCamera{};
         core::float4 mBoundsMin{};
@@ -180,31 +303,87 @@ namespace mikoto::renderer {
         core::float4 mSunDirection{};
         core::float4 mSunColor{};
         core::float4 mAmbientColor{};
-        core::float4 mScreen{};           // Full and trace resolutions.
-        core::float4 mMarch{};            // Step length, maximum distance, history weight, multiple scattering.
-        core::float4 mClock{};            // Current time, elapsed time, detail strength, transmittance cutoff.
-        core::uint4 mControl{};           // Volume count, jitter frame, valid history, debug view.
-        core::uint4 mResources{};         // Noise SRV, clamp sampler, repeat sampler, surface shadows.
-        core::uint4 mResolution{};        // Field XYZ and sun march budget.
-        core::uint4 mFiltering{};         // View march budget, light-grid reset, atmosphere enabled, aerial enabled.
-        core::uint4 mAtmosphereTextures{};// Sun transmittance, aerial radiance, aerial transmittance, sampler.
-        core::uint4 mFogTextures{};       // Integrated local-fog radiance, transmission, sampler, reserved.
-        core::uint4 mNoiseInfo{};         // Detail-noise base side, mip count, reserved.
-        core::float4 mDetail{};           // Edge darkening, inner glow, mip bias, animated-jitter range.
-        core::uint4 mShapeResources{};    // Base-shape noise and 2D weather map SRVs, reserved.
-        core::uint4 mLightingControl{};   // Local lights, bolt segments, active sun maps, interactions.
-        core::uint4 mLocalTextures[2]{};
+
+        core::float2 mScreenSize{};
+        core::float2 mTraceSize{};
+
+        core::f32 mStepLength{};
+        core::f32 mMaxDistance{};
+        core::f32 mHistoryWeight{};
+        core::f32 mMultipleScattering{};
+
+        core::f32 mTime{};
+        core::f32 mElapsed{};
+        core::f32 mDetailStrength{};
+        core::f32 mTransmittanceCutoff{};
+
+        core::f32 mEdgeDarkening{};
+        core::f32 mInnerGlow{};
+        core::f32 mDetailMipBias{};
+        core::f32 mAnimatedJitterDistance{};
+
+        core::u32 mCloudCount{};
+        core::u32 mFrameIndex{};
+        core::u32 mHistoryValid{};
+        core::u32 mDebugView{};
+
+        core::uint3 mFieldSize{};
+        core::u32 mSunSteps{};
+
+        core::u32 mViewSteps{};
+        core::u32 mResetLighting{};
+        core::u32 mAtmosphereEnabled{};
+        core::u32 mAerialEnabled{};
+
+        core::u32 mLocalLightCount{};
+        core::u32 mBoltCount{};
+        core::u32 mInteractionCount{};
+        core::u32 mCastSurfaceShadows{};
+
+        core::u32 mDetailNoise{};
+        core::u32 mShapeNoise{};
+        core::u32 mWeatherMap{};
+        core::u32 mClampSampler{};
+
+        core::u32 mRepeatSampler{};
+        core::u32 mNoiseSide{};
+        core::u32 mNoiseMips{};
+        core::u32 mPhaseModel{};
+
+        core::u32 mAtmosphereTransmittance{};
+        core::u32 mAerialRadiance{};
+        core::u32 mAerialTransmittance{};
+        core::u32 mAtmosphereSampler{};
+
+        core::u32 mFogRadiance{};
+        core::u32 mFogTransmittance{};
+        core::u32 mFogSampler{};
+        core::u32 mAmbientModel{};
+
+        core::u32 mAerialModel{};
+        core::u32 mJitterModel{};
+        core::f32 mNearDetailFootprint{};
+        core::f32 mSplitDistance{};
+
+        core::u64 mModels{};
         core::u64 mInteractions{};
         core::u64 mLocalLights{};
         core::u64 mMeshShadows{};
         core::u64 mBolts{};
-        core::u64 mModels{};
         core::u64 mAtmosphere{};
         core::u64 mFogFrame{};
-        core::u64 mDistanceFields{};// Packed conservative distances, one byte per model voxel.
+        core::u64 mDistanceFields{};
         core::u64 mTerrainVertices{};
         core::u64 mTerrainRecords{};
         core::u64 mTerrainBounds{};
+        core::u64 mAmbient{};
+        core::u64 mPaths{};// Cloud path points ( xyz in cloud-local units ), 38j.
+    };
+
+    /** Sky and ground light for the ambient term ( 38c ), written on the GPU. */
+    struct CloudAmbientLight {
+        core::float4 mSky{};
+        core::float4 mGround{};
     };
 
 }// namespace mikoto::renderer

@@ -375,7 +375,7 @@ namespace mikoto::project {
 
         out << YAML::Key << "Clouds" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Enabled" << YAML::Value << settings.mClouds.mEnabled;
-        out << YAML::Key << "HalfResolution" << YAML::Value << settings.mClouds.mHalfResolution;
+        out << YAML::Key << "TraceResolution" << YAML::Value << core::as<unsigned>( settings.mClouds.mTraceResolution );
         out << YAML::Key << "CastSurfaceShadows" << YAML::Value << settings.mClouds.mCastSurfaceShadows;
         out << YAML::Key << "FieldResolution" << YAML::Value << settings.mClouds.mFieldResolution;
         out << YAML::Key << "MaxSteps" << YAML::Value << settings.mClouds.mMaxSteps;
@@ -392,6 +392,14 @@ namespace mikoto::project {
         out << YAML::Key << "AmbientIntensity" << YAML::Value << settings.mClouds.mAmbientIntensity;
         out << YAML::Key << "HistoryWeight" << YAML::Value << settings.mClouds.mHistoryWeight;
         out << YAML::Key << "DebugView" << YAML::Value << core::as<unsigned>( settings.mClouds.mDebugView );
+        out << YAML::Key << "PhaseModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mPhaseModel );
+        out << YAML::Key << "AmbientModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mAmbientModel );
+        out << YAML::Key << "AerialModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mAerialModel );
+        out << YAML::Key << "JitterModel" << YAML::Value << core::as<unsigned>( settings.mClouds.mJitterModel );
+        out << YAML::Key << "NearDetailFootprint" << YAML::Value << settings.mClouds.mNearDetailFootprint;
+        out << YAML::Key << "SplitDistance" << YAML::Value << settings.mClouds.mSplitDistance;
+        out << YAML::Key << "ShadowMapResolution" << YAML::Value << settings.mClouds.mShadowMapResolution;
+        out << YAML::Key << "ShadowMapRange" << YAML::Value << settings.mClouds.mShadowMapRange;
         out << YAML::EndMap;
 
         // Persist display effects independently of the lighting technique.
@@ -513,7 +521,14 @@ namespace mikoto::project {
         if ( const auto clouds{ node["Clouds"] }; clouds && clouds.IsMap() ) {
             auto &values{ settings.mClouds };
             values.mEnabled = clouds["Enabled"].as<bool>( values.mEnabled );
-            values.mHalfResolution = clouds["HalfResolution"].as<bool>( values.mHalfResolution );
+            // Projects saved before the trace-resolution choice stored a half-resolution flag.
+            if ( const auto resolution{ clouds["TraceResolution"] } ) {
+                values.mTraceResolution = static_cast<renderer::CloudTraceResolution>( glm::min( resolution.as<unsigned>( 1 ), core::as<unsigned>( renderer::CloudTraceResolution::eQuarter ) ) );
+            }
+            else if ( const auto half{ clouds["HalfResolution"] } ) {
+                values.mTraceResolution = half.as<bool>( true ) ? renderer::CloudTraceResolution::eHalf : renderer::CloudTraceResolution::eFull;
+            }
+
             values.mCastSurfaceShadows = clouds["CastSurfaceShadows"].as<bool>( values.mCastSurfaceShadows );
             values.mFieldResolution = clouds["FieldResolution"].as<unsigned>( values.mFieldResolution );
             values.mMaxSteps = clouds["MaxSteps"].as<unsigned>( values.mMaxSteps );
@@ -530,6 +545,14 @@ namespace mikoto::project {
             values.mAmbientIntensity = clouds["AmbientIntensity"].as<float>( values.mAmbientIntensity );
             values.mHistoryWeight = clouds["HistoryWeight"].as<float>( values.mHistoryWeight );
             values.mDebugView = static_cast<renderer::CloudsDebugView>( glm::min( clouds["DebugView"].as<unsigned>( 0 ), 3u ) );
+            values.mPhaseModel = static_cast<renderer::CloudPhaseModel>( glm::min( clouds["PhaseModel"].as<unsigned>( core::as<unsigned>( values.mPhaseModel ) ), 1u ) );
+            values.mAmbientModel = static_cast<renderer::CloudAmbientModel>( glm::min( clouds["AmbientModel"].as<unsigned>( core::as<unsigned>( values.mAmbientModel ) ), 1u ) );
+            values.mAerialModel = static_cast<renderer::CloudAerialModel>( glm::min( clouds["AerialModel"].as<unsigned>( core::as<unsigned>( values.mAerialModel ) ), 1u ) );
+            values.mJitterModel = static_cast<renderer::CloudJitterModel>( glm::min( clouds["JitterModel"].as<unsigned>( core::as<unsigned>( values.mJitterModel ) ), 1u ) );
+            values.mNearDetailFootprint = clouds["NearDetailFootprint"].as<float>( values.mNearDetailFootprint );
+            values.mSplitDistance = clouds["SplitDistance"].as<float>( values.mSplitDistance );
+            values.mShadowMapResolution = glm::clamp( clouds["ShadowMapResolution"].as<unsigned>( values.mShadowMapResolution ), 64u, 2048u );
+            values.mShadowMapRange = clouds["ShadowMapRange"].as<float>( values.mShadowMapRange );
         }
 
         ReadAmbientOcclusion( node, settings.mAmbientOcclusion );

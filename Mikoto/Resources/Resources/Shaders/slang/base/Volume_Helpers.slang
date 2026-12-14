@@ -18,7 +18,7 @@
 #pragma once
 
 #include "BufferReference.slang"
-#include "CloudFormation_Helpers.slang"
+#include "Clouds_Formation.slang"
 #include "Noise_Helpers.slang"
 
 // Medium data and boundary placement remain separate, following PBRT's MediumInterface.

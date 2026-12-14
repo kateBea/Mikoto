@@ -59,7 +59,7 @@ namespace mikoto::scene {
     }
 
     auto CloudInteractionComponent::SetShape( renderer::CloudInteractionShape shape ) -> void {
-        if ( as<u32>( shape ) > 2 ) {
+        if ( as<u32>( shape ) > as<u32>( renderer::CloudInteractionShape::eConvexHull ) ) {
             MKT_THROW_INVALID_ARGUMENT( "Unknown cloud interaction shape." );
         }
         mShape = shape;
@@ -282,6 +282,26 @@ namespace mikoto::scene {
 
     auto CloudComponent::SetWindSpeed( f32 speed ) -> void {
         mWindSpeed = speed;
+    }
+
+    auto CloudComponent::SetPath( const eastl::vector<float3> &points ) -> void {
+        if ( points.size() > renderer::kMaxCloudPathPoints ) {
+            MKT_THROW_INVALID_ARGUMENT( "A cloud path has at most 32 points." );
+        }
+
+        mPath = points;
+    }
+
+    auto CloudComponent::SetPathWidth( f32 width ) -> void {
+        mPathWidth = glm::max( width, 0.0f );
+    }
+
+    auto CloudComponent::GetPath() const -> const eastl::vector<float3> & {
+        return mPath;
+    }
+
+    auto CloudComponent::GetPathWidth() const -> f32 {
+        return mPathWidth;
     }
 
     auto CloudComponent::SetCastShadows( bool value ) -> void {

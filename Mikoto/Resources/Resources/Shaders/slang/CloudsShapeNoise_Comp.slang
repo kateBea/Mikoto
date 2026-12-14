@@ -12,39 +12,53 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Bake low-frequency billow structure for procedural cloud shapes. Multiple noise scales
-// establish the large lobes before the density shader applies finer erosion.
+// Bake the low-frequency base-shape noise into a tiling 128^3 texture, once: derivative-warped
+// fBm of periodic PSRD noise, the "puffy sphere" construction used by Cumulus. r is the 8-octave
+// profile noise, g a 3-octave noise for the detail type; b and a repeat them.
+// https://stegu.github.io/psrdnoise/3d-gallery/puffysphere-threejs.html
 
 #include "base/PsrdNoise.slang"
 #include "Clouds_Common.slang"
 
-// Derivative-warped fBm is the puffy-sphere construction used by Cumulus.
-// https://stegu.github.io/psrdnoise/3d-gallery/puffysphere-threejs.html
-// Accumulate derivative-warped PSRD-noise octaves into a billowy field. The low-frequency lobes
-// control the silhouette while higher octaves add smaller bulges.
-float CloudDerivativeWarpedPsrdFbm( float3 uv, uint octaves ) {
+static const uint kCloudShapeNoiseSide = 128u;
+static const uint kCloudProfileOctaves = 8u;
+static const uint kCloudTypeOctaves = 3u;
+static const float3 kCloudTypeOffset = float3( 0.25, 0.5, 0.75 );
+
+// The base lattice has 6 cells across the texture, so every octave tiles.
+static const float kCloudShapePeriod = 6.0;
+static const float kCloudShapeAmplitude = 0.4;
+static const float kCloudShapeWarp = 0.6;
+
+// Each octave adds amplitude a noise( 6 f uv + w ), with f and a doubling and halving, and the
+// warp w accumulating the octaves' gradients: lobes bulge along the slope of the larger ones.
+float CloudWarpedFbm( float3 uv, uint octaves ) {
     float3 warp = 0;
     float frequency = 1;
-    float amplitude = .4;
-    float value = .5;
+    float amplitude = kCloudShapeAmplitude;
+    float value = 0.5;
+
     for ( uint octave = 0; octave < octaves; ++octave ) {
         float3 gradient;
-        value += amplitude * CloudPsrdNoise( uv * 6 * frequency + warp, float3( 6 ), frequency * 2, gradient );
-        amplitude *= .5;
+        value += amplitude * CloudPsrdNoise( uv * kCloudShapePeriod * frequency + warp, float3( kCloudShapePeriod ), frequency * 2, gradient );
+        amplitude *= 0.5;
         frequency *= 2;
-        warp += gradient * amplitude * .6;
+        warp += gradient * amplitude * kCloudShapeWarp;
     }
+
     return saturate( value );
 }
 
 [shader( "compute" )]
 [numthreads( kVolumeGroupSide, kVolumeGroupSide, kVolumeGroupSide )]
 void main( uint3 voxel : SV_DispatchThreadID ) {
-    if ( any( voxel >= 128 ) ) {
+    if ( any( voxel >= kCloudShapeNoiseSide ) ) {
         return;
     }
-    float3 uv = ( float3( voxel ) + .5 ) / 128;
-    float profile = CloudDerivativeWarpedPsrdFbm( uv, 8 );
-    float detail = CloudDerivativeWarpedPsrdFbm( uv + float3( .25, .5, .75 ), 3 );
-    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( profile, detail, profile, detail );
+
+    float3 uv = ( float3( voxel ) + 0.5 ) / kCloudShapeNoiseSide;
+    float profile = CloudWarpedFbm( uv, kCloudProfileOctaves );
+    float type = CloudWarpedFbm( uv + kCloudTypeOffset, kCloudTypeOctaves );
+
+    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( profile, type, profile, type );
 }

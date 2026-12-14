@@ -10,7 +10,7 @@
 // sampling positions while the erosion term breaks up smooth cloud silhouettes.
 
 #pragma once
-#include "CloudNoise_Helpers.slang"
+#include "Clouds_Noise.slang"
 
 // Alligator is the difference between the two strongest random, compact radial
 // kernels. Nearest-point distance alone would produce a different noise family.

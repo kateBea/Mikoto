@@ -12,31 +12,33 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// CPU-mirrored lightning segment data and draw parameters. Shared records let the vertex stage
-// expand bolts while the fragment stage evaluates their bright cores and glow.
+// Lightning bolts drawn as camera-facing ribbons, one instance per segment, blended additively
+// into the scene in linear HDR. The segments mirror CloudBoltSegment in Clouds.hh.
 
 #pragma once
+
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
-#include "base/CloudLighting_Helpers.slang"
+#include "base/Clouds_Lighting.slang"
 
 struct CloudBoltSegment {
     float4 mStartWidth;
     float4 mEndIntensity;
     float4 mColor;
 };
+
 struct LightningParameters {
     Pointer mFrame;
     Pointer mCamera;
     uint mDepth;
     uint mPadding;
 };
+
 struct LightningVertex {
     float4 mPosition : SV_Position;
     float3 mWorld : TEXCOORD0;
-    float2 mUv : TEXCOORD1;
+    float2 mUv : TEXCOORD1;// x along the segment, y across it in [ -1, 1 ].
     nointerpolation float4 mColorIntensity : TEXCOORD2;
 };
+
 MKT_DECLARE_PUSH_CONSTANT( LightningParameters, parameters );
-MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> )
-lightningDepth;

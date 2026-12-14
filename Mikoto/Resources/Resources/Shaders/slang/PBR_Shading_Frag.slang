@@ -27,7 +27,7 @@
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/WaterRefractionFrame_Helpers.slang"
-#include "base/Clouds_Helpers.slang"
+#include "base/Clouds_Shadow.slang"
 #include "base/ClusteringLights_Helpers.slang"
 #include "base/Fog_Helpers.slang"
 #include "base/HeightMapping_Helpers.slang"

@@ -20,7 +20,7 @@
 #include "base/AreaLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Camera_Helpers.slang"
-#include "base/Clouds_Helpers.slang"
+#include "base/Clouds_Shadow.slang"
 #include "base/LightInfo.slang"
 #include "base/Tonemap_Helpers.slang"
 #include "base/Water_Helpers.slang"

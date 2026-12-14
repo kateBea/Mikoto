@@ -107,6 +107,14 @@ namespace mikoto::scene {
 
         auto SetCastShadows( bool value ) -> void;
         auto SetReceiveShadows( bool value ) -> void;
+
+        /** Clouds along a path ( 38j ): points relative to the entity, in metres. With two or more
+         * points, density fades out beyond the path width from the polyline, measured across the
+         * ground plane. An empty path leaves the cloud unmasked.
+         */
+        auto SetPath( const eastl::vector<core::float3> &points ) -> void;
+        auto SetPathWidth( core::f32 width ) -> void;
+
         auto SetLightning( const renderer::CloudLightningSettings &settings ) -> void;
         auto TriggerLightning( core::f64 time ) -> void;
 
@@ -124,6 +132,8 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetWindSpeed() const -> core::f32;
         MKT_NODISCARD auto IsShadowCaster() const -> bool;
         MKT_NODISCARD auto IsShadowReceiver() const -> bool;
+        MKT_NODISCARD auto GetPath() const -> const eastl::vector<core::float3> &;
+        MKT_NODISCARD auto GetPathWidth() const -> core::f32;
 
         ~CloudComponent() = default;
 
@@ -139,6 +149,8 @@ namespace mikoto::scene {
         core::f32 mWindSpeed{ 10.0f };
         bool mCastShadows{ true };
         bool mReceiveShadows{ true };
+        eastl::vector<core::float3> mPath{};
+        core::f32 mPathWidth{ 1500.0f };
         renderer::CloudLightningSettings mLightning{};
         core::f64 mLightningTriggerTime{ -1.0 };
     };

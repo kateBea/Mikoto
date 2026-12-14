@@ -661,7 +661,9 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( MKT_LOC( "volume_height_falloff" ).c_str(), &settings.mHeightFalloff, { 0, 10000 }, "%.4f", true );
             ImGui::TextWrapped( "%s", MKT_LOC( "volume_height_help" ).c_str() );
         }
-        if ( settings.mDensityModel == VolumeDensityModel::eProceduralCloud ) {
+        const bool cloudscape{ settings.mDensityModel == VolumeDensityModel::eCloudscape };
+
+        if ( settings.mDensityModel == VolumeDensityModel::eProceduralCloud || cloudscape ) {
             i32 form{ as<i32>( settings.mCloudForm ) };
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted( MKT_LOC( "cloud_form" ).c_str() );
@@ -679,14 +681,17 @@ namespace mikoto::editor {
             if ( ImGui::IsItemHovered() ) {
                 ImGui::SetTooltip( "Use the same nonzero seed to reproduce a cloud pattern. Zero uses the entity seed." );
             }
-            i32 formations{ as<i32>( settings.mCloudFormationCount ) };
-            if ( imgui::widget::CircleInt( "Cloud formations", &formations, 1, 64 ) ) {
-                settings.mCloudFormationCount = as<u32>( formations );
-                changed = true;
+            // Cloudscapes take their shape from the weather map, not from seeded formations.
+            if ( !cloudscape ) {
+                i32 formations{ as<i32>( settings.mCloudFormationCount ) };
+                if ( imgui::widget::CircleInt( "Cloud formations", &formations, 1, 64 ) ) {
+                    settings.mCloudFormationCount = as<u32>( formations );
+                    changed = true;
+                }
+                changed |= DrawFloatProperty( "Formation scale", &settings.mCloudFormationScale, { .2f, 3 }, "%.2f", true );
+                changed |= DrawFloatProperty( "Formation variation", &settings.mCloudFormationVariation, { 0, 1 }, "%.2f", true );
+                changed |= DrawFloatProperty( MKT_LOC( "cloud_profile_depth" ), &settings.mCloudProfileDepth, { .001f, 1.0f }, "%.3f", true );
             }
-            changed |= DrawFloatProperty( "Formation scale", &settings.mCloudFormationScale, { .2f, 3 }, "%.2f", true );
-            changed |= DrawFloatProperty( "Formation variation", &settings.mCloudFormationVariation, { 0, 1 }, "%.2f", true );
-            changed |= DrawFloatProperty( MKT_LOC( "cloud_profile_depth" ), &settings.mCloudProfileDepth, { .001f, 1.0f }, "%.3f", true );
             changed |= DrawFloatProperty( MKT_LOC( "volume_coverage" ), &settings.mCoverage, { 0, 1 }, "%.3f", true );
             changed |= DrawFloatProperty( MKT_LOC( "cloud_weather_scale" ), &settings.mWeatherScale, { .000001f, .01f }, "%.6f /m", true );
             changed |= DrawFloatProperty( MKT_LOC( "cloud_coverage_variation" ), &settings.mCoverageVariation, { 0, 1 }, "%.2f", true );
@@ -702,8 +707,10 @@ namespace mikoto::editor {
                 changed = true;
             }
         }
-        if ( settings.mDensityModel == VolumeDensityModel::eProceduralCloud || settings.mDensityModel == VolumeDensityModel::eDensityGrid ) {
-            if ( material.GetCloudGrid().empty() || settings.mDensityModel == VolumeDensityModel::eProceduralCloud ) {
+        if ( settings.mDensityModel == VolumeDensityModel::eProceduralCloud || settings.mDensityModel == VolumeDensityModel::eDensityGrid || cloudscape ) {
+            changed |= DrawFloatProperty( MKT_LOC( "cloud_droplet_diameter" ), &settings.mDropletDiameter, { 5.0f, 50.0f }, "%.1f um", true );
+
+            if ( material.GetCloudGrid().empty() || settings.mDensityModel != VolumeDensityModel::eDensityGrid ) {
                 changed |= DrawFloatProperty( "Wispy / billowy", &settings.mCloudDetailType, { 0, 1 }, "%.2f", true );
             }
             if ( settings.mDensityModel == VolumeDensityModel::eDensityGrid ) {

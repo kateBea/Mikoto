@@ -12,60 +12,82 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Cache local-light illumination in cloud space, including extinction and geometry visibility.
-// This separates expensive light transport from per-pixel camera-ray integration.
+// The local-light cache of a cloud, at a quarter of the field's resolution: radiance scattered
+// towards the camera from up to eight point and spot lights ( lightning flashes among them ),
+// through the clouds' optical depth and the lights' mesh and terrain shadows.
 
 #include "base/PunctualLighting_Helpers.slang"
-#include "base/CloudLighting_Helpers.slang"
 #include "base/TerrainSampling_Helpers.slang"
 #include "Clouds_Common.slang"
 
+static const uint kCloudLocalCacheDivisor = 4u;
+static const float kCloudMaxLocalRadiance = 60000.0;// Keeps the half-float cache finite.
+static const float kCloudMinimumLightDistance = 1e-5;
+static const float kCloudMinimumSourceRadiusSquared = 0.01;
+static const float kCloudLightWindowExponent = 4.0;
+
 [shader( "compute" )]
 [numthreads( kVolumeGroupSide, kVolumeGroupSide, kVolumeGroupSide )]
-void main( uint3 thread : SV_DispatchThreadID ) {
-    CloudsFrameData frame = LoadBufferValue<CloudsFrameData>( parameters.mFrame, 0 );
-    uint3 size = frame.mResolution.xyz / 4;
-    if ( any( thread >= size ) ) {
+void main( uint3 voxel : SV_DispatchThreadID ) {
+    CloudsFrameData frame = LoadFrame();
+    uint3 size = frame.mFieldSize / kCloudLocalCacheDivisor;
+
+    if ( any( voxel >= size ) ) {
         return;
     }
+
     CloudRecord cloud = LoadCloud( frame, parameters.mVolume );
-    float3 local = ( float3( thread ) + .5 ) / float3( size ) - .5;
+    float3 local = ( float3( voxel ) + 0.5 ) / float3( size ) - 0.5;
     float3 position = mul( cloud.mLocalToWorld, float4( local, 1 ) ).xyz;
-    float3 scatteredRadiance = 0;
+    float3 radiance = 0;
+
     if ( CloudDensity( frame, cloud, position, CloudField( frame, cloud, position ) ) > 0 ) {
         float3 view = normalize( position - frame.mCamera.xyz );
-        for ( uint i = 0; i < frame.mLightingControl.x; ++i ) {
+
+        for ( uint i = 0; i < frame.mLocalLightCount; ++i ) {
             CloudLocalLight light = LoadBufferValue<CloudLocalLight>( frame.mLocalLights, i * sizeof( CloudLocalLight ) );
             float3 delta = light.mPositionRange.xyz - position;
             float distance = length( delta );
-            if ( distance >= light.mPositionRange.w || distance < 1e-5 ) {
+
+            if ( distance >= light.mPositionRange.w || distance < kCloudMinimumLightDistance ) {
                 continue;
             }
+
+            // Inverse-square falloff, windowed by ( 1 - ( d / range )^4 )^2 so it reaches zero at
+            // the range ( Karis, "Real Shading in Unreal Engine 4", SIGGRAPH 2013 ), and softened
+            // within the source radius.
             float3 direction = delta / distance;
-            float window = saturate( 1 - pow( distance / light.mPositionRange.w, 4.0 ) );
-            float lightAttenuation = window * window / max( distance * distance, max( light.mParameters.y * light.mParameters.y, .01 ) );
-            if ( light.mControl.x == 2 ) {
-                lightAttenuation *= GetSpotConeAttenuation( dot( -direction, light.mDirectionOuter.xyz ), light.mParameters.x, light.mDirectionOuter.w );
+            float window = saturate( 1 - pow( distance / light.mPositionRange.w, kCloudLightWindowExponent ) );
+            float attenuation = window * window / max( distance * distance, max( light.mParameters.y * light.mParameters.y, kCloudMinimumSourceRadiusSquared ) );
+
+            if ( light.mControl.x == kCloudLightSpot ) {
+                attenuation *= GetSpotConeAttenuation( dot( -direction, light.mDirectionOuter.xyz ), light.mParameters.x, light.mDirectionOuter.w );
             }
-            if ( lightAttenuation <= 0 ) {
+
+            if ( attenuation <= 0 ) {
                 continue;
             }
-            float3 lightTransmittance = 1;
-            if ( ( cloud.mFlags.w & 2u ) != 0 ) {
-                float visible = light.mControl.y != 0 ? CloudMeshVisibility( frame, light.mControl.z, position ) : 1;
-                if ( light.mControl.y != 0 ) {
+
+            float3 transmittance = 1;
+
+            if ( HasCloudFlag( cloud, kCloudReceivesShadows ) ) {
+                bool castsMeshShadows = light.mControl.y != 0;
+                float visible = castsMeshShadows ? CloudMeshVisibility( frame, light.mControl.z, position ) : 1;
+
+                if ( castsMeshShadows ) {
                     visible *= TerrainSunVisibility( frame.mTerrainVertices, frame.mTerrainRecords, frame.mTerrainBounds, position, direction, distance );
                 }
+
                 if ( visible <= 0 ) {
                     continue;
                 }
-                lightTransmittance = visible * exp( -CloudLocalOpticalDepth( frame, position, direction, distance ) );
+
+                transmittance = visible * exp( -CloudLocalOpticalDepth( frame, position, direction, distance ) );
             }
-            float cosTheta = dot( view, direction );
-            float henyeyGreensteinPhase = CloudHenyeyGreenstein( cosTheta, cloud.mScatteringPhase.w );
-            scatteredRadiance += light.mColorIntensity.rgb * light.mColorIntensity.w * lightAttenuation * lightTransmittance *
-                               henyeyGreensteinPhase;
+
+            radiance += light.mColorIntensity.rgb * light.mColorIntensity.w * attenuation * transmittance * CloudPhase( frame, cloud, dot( view, direction ), 1 );
         }
     }
-    cloudVolumeOutputs[parameters.mOutput][thread] = float4( min( scatteredRadiance, 60000.0 ), 0 );
+
+    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( min( radiance, kCloudMaxLocalRadiance ), 0 );
 }

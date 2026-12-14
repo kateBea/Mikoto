@@ -246,10 +246,14 @@ namespace mikoto::material {
         return mCloudAuthoring;
     }
 
+    // The droplet phase function's fit holds for diameters of 5 to 50 micrometres.
+    static constexpr f32 kMinimumDropletDiameter{ 5.0f };
+    static constexpr f32 kMaximumDropletDiameter{ 50.0f };
+
     auto VolumeMaterial::SetSettings( const VolumeSettings &settings ) -> void {
 
 
-        if ( as<u32>( settings.mDensityModel ) > as<u32>( VolumeDensityModel::eDensityGrid ) ) {
+        if ( as<u32>( settings.mDensityModel ) > as<u32>( VolumeDensityModel::eCloudscape ) ) {
             MKT_THROW_INVALID_ARGUMENT( "Unknown volume density model." );
         }
 
@@ -277,6 +281,7 @@ namespace mikoto::material {
         mSettings.mCloudHeightVariation = glm::clamp( settings.mCloudHeightVariation, 0.0f, 1.0f );
         mSettings.mWindShear = glm::clamp( settings.mWindShear, 0.0f, 2000.0f );
         mSettings.mCloudProfileDepth = glm::clamp( settings.mCloudProfileDepth, 0.001f, 1.0f );
+        mSettings.mDropletDiameter = glm::clamp( settings.mDropletDiameter, kMinimumDropletDiameter, kMaximumDropletDiameter );
         mSettings.mCloudFormationCount = glm::clamp( settings.mCloudFormationCount, 1u, 64u );
         mSettings.mCloudFormationScale = glm::clamp( settings.mCloudFormationScale, .2f, 3.0f );
         mSettings.mCloudFormationVariation = glm::clamp( settings.mCloudFormationVariation, 0.0f, 1.0f );
@@ -405,6 +410,7 @@ namespace mikoto::material {
         node["CloudHeightVariation"] = s.mCloudHeightVariation;
         node["WindShear"] = s.mWindShear;
         node["CloudProfileDepth"] = s.mCloudProfileDepth;
+        node["DropletDiameter"] = s.mDropletDiameter;
 
 
         auto authoring{ node["CloudAuthoring"] };
@@ -486,6 +492,7 @@ namespace mikoto::material {
         s.mCloudHeightVariation = node["CloudHeightVariation"].as<f32>( s.mCloudHeightVariation );
         s.mWindShear = node["WindShear"].as<f32>( s.mWindShear );
         s.mCloudProfileDepth = node["CloudProfileDepth"].as<f32>( s.mCloudProfileDepth );
+        s.mDropletDiameter = node["DropletDiameter"].as<f32>( s.mDropletDiameter );
         SetSettings( s );
 
         if ( const auto authoring{ node["CloudAuthoring"] } ) {

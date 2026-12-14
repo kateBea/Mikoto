@@ -34,7 +34,8 @@ namespace mikoto::material {
         eHomogeneous,
         eExponentialHeight,
         eProceduralCloud,
-        eDensityGrid
+        eDensityGrid,
+        eCloudscape// A weather-map sky layer evaluated per sample ( clouds only ).
     };
 
     // Coefficients are inverse world units, independent of the volume's transform.
@@ -64,6 +65,10 @@ namespace mikoto::material {
         core::f32 mCloudHeightVariation{ 0.35f };
         core::f32 mWindShear{ 120.0f };
         core::f32 mCloudProfileDepth{ 0.08f };// Fraction of the shortest world extent for generated fields.
+
+        // Water-droplet diameter in micrometres for the droplet phase function, 5 to 50. Cumulus
+        // droplets are around 10 to 20 ( Jendersie and d'Eon 2023 ).
+        core::f32 mDropletDiameter{ 15.0f };
     };
 
     class VolumeMaterial final : public IMaterial {

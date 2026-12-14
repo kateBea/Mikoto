@@ -12,10 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Build conservative empty-space information from cloud density. Later ray marching uses this
-// field to skip empty regions without stepping through every density voxel.
+// Exact distances for empty-space skipping. Three passes run a separable Euclidean distance
+// transform along x, y and z ( Felzenszwalb and Huttenlocher, "Distance Transforms of Sampled
+// Functions", Theory of Computing 2012 ): each line takes the lower envelope of the parabolas
+// ( x - q )^2 + f( q ). Two channels hold the squared distance to occupied and to empty voxels,
+// which together give a signed distance. A fourth pass writes the signed distance into the field
+// and packs a conservative byte per voxel for the march.
+// https://cs.brown.edu/people/pfelzens/papers/dt-final.pdf
 
-#include "base/Clouds_Helpers.slang"
+#include "base/Clouds_Density.slang"
 
 struct CloudDistanceParameters {
     uint64_t mFrame;
@@ -27,147 +32,188 @@ struct CloudDistanceParameters {
 };
 
 MKT_DECLARE_PUSH_CONSTANT( CloudDistanceParameters, parameters );
-MKT_DECLARE_TEXTURE_UAV( RWTexture3D<float4> )
-cloudModelOutputs;
+MKT_DECLARE_TEXTURE_UAV( RWTexture3D<float4> ) cloudModelOutputs;
 
-groupshared float2 squaredDistanceSource[kCloudDistanceLineCapacity];
-groupshared float2 squaredDistanceResult[kCloudDistanceLineCapacity];
-groupshared int parabolaSites[kCloudDistanceLineCapacity];
-groupshared float parabolaBoundaries[kCloudDistanceLineCapacity + 1];
-groupshared uint parabolaCount;
+static const float kCloudFarSquared = 1e20;// No feature on this line.
 
-// Separable Euclidean distance transform (EDT): each line uses the lower
-// envelope of squared-distance parabolas. Computing
-// both nearest occupied and nearest empty cells supplies a signed envelope,
-// without a quadratic scan per voxel or an iterative jump-flood approximation.
+// Outside the cloud the stored distance is capped: farther skips gain nothing in a byte code.
+static const float kCloudMaxOutsideDistance = 4.0;
+
+// The packed bound subtracts two voxel diagonals, for trilinear reads and the voxel the march
+// samples from.
+static const float kCloudPackGuardDiagonals = 2.0;
+static const float kCloudPackRounding = 1e-6;
+static const float kCloudMinimumProfileDepth = 0.001;
+
+groupshared float2 gSource[kCloudDistanceLineCapacity];
+groupshared float2 gResult[kCloudDistanceLineCapacity];
+groupshared int gSites[kCloudDistanceLineCapacity];
+groupshared float gBoundaries[kCloudDistanceLineCapacity + 1];
+groupshared uint gSiteCount;
+
+// Pack pass: signed distance into the field, four byte codes per uint into the skip buffer.
+void PackDistances( CloudsFrameData frame, CloudRecord cloud, uint3 dispatch ) {
+    uint3 size = frame.mFieldSize;
+    uint count = size.x * size.y * size.z;
+    uint index = dispatch.x + dispatch.y * kCloudDistancePackDispatchWidth;
+
+    if ( index >= ( count + kCloudDistancePackedVoxels - 1 ) / kCloudDistancePackedVoxels ) {
+        return;
+    }
+
+    float3 metricExtent = CloudMetricExtent( cloud );
+    float3 voxelSize = metricExtent / float3( size );
+    float guard = kCloudPackGuardDiagonals * length( voxelSize );
+    float halfVoxel = 0.5 * min( voxelSize.x, min( voxelSize.y, voxelSize.z ) );
+    bool scalarGrid = !HasCloudFlag( cloud, kCloudAuthoredVoxels ) && cloud.mModel == kCloudModelGrid;
+    uint packed = 0;
+
+    for ( uint lane = 0; lane < kCloudDistancePackedVoxels; ++lane ) {
+        uint offset = index * kCloudDistancePackedVoxels + lane;
+
+        if ( offset >= count ) {
+            continue;
+        }
+
+        uint3 voxel = uint3( offset % size.x, ( offset / size.x ) % size.y, offset / ( size.x * size.y ) );
+        float2 squared = LoadBufferValue<float2>( parameters.mInput, offset * sizeof( float2 ) );
+        float4 field = cloudModelOutputs[parameters.mModelOutput][voxel];
+
+        // Distances are measured to voxel centres: half a voxel brings them to the voxel's surface.
+        // Inside, the distance is also bounded by the box faces.
+        float3 uv = ( float3( voxel ) + 0.5 ) / float3( size );
+        float3 faces = min( uv, 1 - uv ) * metricExtent;
+        float inside = min( max( sqrt( squared.y ) - halfVoxel, 0 ), min( faces.x, min( faces.y, faces.z ) ) );
+        bool occupied = field.w > 0;
+
+        field.x = occupied ? -inside : min( max( sqrt( squared.x ) - halfVoxel, 0 ), kCloudMaxOutsideDistance );
+
+        // A scalar grid has no profile of its own: it ramps up over the profile depth inside.
+        if ( scalarGrid ) {
+            field.w = occupied ? saturate( inside / max( cloud.mProfileDepth, kCloudMinimumProfileDepth ) ) : 0;
+        }
+
+        cloudModelOutputs[parameters.mModelOutput][voxel] = field;
+
+        // Rounded down, the byte stays a lower bound of the distance to cloud.
+        uint code = uint( floor( saturate( sqrt( squared.x ) - guard - kCloudPackRounding ) * float( kCloudDistanceMaxCode ) ) );
+        packed |= code << ( lane * kCloudDistanceBitsPerVoxel );
+    }
+
+    StoreBufferValue<uint>( parameters.mOutput, cloud.mDistanceOffset + index * sizeof( uint ), packed );
+}
+
 [shader( "compute" )]
 [numthreads( kCloudDistanceLineCapacity, 1, 1 )]
 void main( uint3 dispatch : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID ) {
-    CloudsFrameData frame = LoadBufferValue<CloudsFrameData>( parameters.mFrame, 0 );
-    uint3 size = frame.mResolution.xyz;
-    uint count = size.x * size.y * size.z;
+    CloudsFrameData frame = LoadCloudsFrame( parameters.mFrame );
     CloudRecord cloud = LoadCloud( frame, parameters.mVolume );
-    float3 metricExtent = CloudMetricExtent( cloud );
-    float3 voxelSize = metricExtent / float3( size );
 
-    // After the three axis transforms, convert exact squared distances into conservative byte-
-    // sized skip bounds. Each invocation packs four voxels while the full-precision modeling
-    // field keeps its signed distance.
     if ( parameters.mAxis == kCloudDistancePackAxis ) {
-        uint index = dispatch.x + dispatch.y * kCloudDistancePackDispatchWidth;
-        if ( index >= ( count + ( kCloudDistancePackedVoxels - 1 ) ) / kCloudDistancePackedVoxels ) {
-            return;
-        }
-        float guard = 2 * length( voxelSize );
-        float halfVoxel = .5 * min( voxelSize.x, min( voxelSize.y, voxelSize.z ) );
-        uint packed = 0;
-        for ( uint lane = 0; lane < kCloudDistancePackedVoxels; ++lane ) {
-            uint offset = index * kCloudDistancePackedVoxels + lane;
-            if ( offset >= count ) {
-                continue;
-            }
-            uint3 voxel = uint3( offset % size.x, ( offset / size.x ) % size.y, offset / ( size.x * size.y ) );
-            float2 squaredDistances = LoadBufferValue<float2>( parameters.mInput, offset * sizeof( float2 ) );
-            float4 field = cloudModelOutputs[parameters.mModelOutput][voxel];
-            float3 uv = ( float3( voxel ) + .5 ) / float3( size );
-            float3 edges = min( uv, 1 - uv ) * metricExtent;
-            float interiorDistance = min( max( sqrt( squaredDistances.y ) - halfVoxel, 0 ), min( edges.x, min( edges.y, edges.z ) ) );
-            bool occupied = field.a > 0;
-            field.r = occupied ? -interiorDistance : min( max( sqrt( squaredDistances.x ) - halfVoxel, 0 ), 4 );
-            if ( ( cloud.mFlags.w & 4u ) == 0 && cloud.mFlags.y == 3 ) {
-                field.a = occupied ? saturate( interiorDistance / max( cloud.mShape.w, .001 ) ) : 0;
-            }
-            cloudModelOutputs[parameters.mModelOutput][voxel] = field;
-
-            // Procedural/imported profiles are independent of this acceleration field.
-            // Only the positive, rounded-down bound guides skipping. The signed
-            // field and profile keep full precision for density reconstruction.
-            uint value = uint( floor( saturate( sqrt( squaredDistances.x ) - guard - 1e-6 ) * float( kCloudDistanceMaxCode ) ) );
-            packed |= value << ( lane * kCloudDistanceBitsPerVoxel );
-        }
-        StoreBufferValue<uint>( parameters.mOutput, parameters.mVolume * count + index * sizeof( uint ), packed );
+        PackDistances( frame, cloud, dispatch );
         return;
     }
 
+    uint3 size = frame.mFieldSize;
+    uint count = size.x * size.y * size.z;
     uint axis = parameters.mAxis;
     uint line = group.x + group.y * kCloudDistanceLineDispatchWidth;
+
     if ( line >= count / size[axis] ) {
         return;
     }
+
     uint lane = thread.x;
-    uint3 voxel = axis == 0 ? uint3( lane, line % size.y, line / size.y ) : axis == 1 ? uint3( line % size.x, lane, line / size.x )
-                                                                                      : uint3( line % size.x, line / size.x, lane );
+    uint3 voxel = axis == 0 ? uint3( lane, line % size.y, line / size.y )
+                : axis == 1 ? uint3( line % size.x, lane, line / size.x )
+                            : uint3( line % size.x, line / size.x, lane );
     uint index = voxel.x + size.x * ( voxel.y + size.y * voxel.z );
-    float2 source = 1e20;
+
+    // The first axis seeds the channels from the field: 0 at occupied voxels for the first, at
+    // empty voxels for the second.
+    float2 source = kCloudFarSquared;
+
     if ( lane < size[axis] ) {
         if ( axis == 0 ) {
-            float4 field = cloudVolumes[NonUniformResourceIndex( cloud.mTextures.x )].Load( int4( voxel, 0 ) );
-            source = field.a > 0 ? float2( 0, 1e20 ) : float2( 1e20, 0 );
+            float4 field = cloudVolumes[NonUniformResourceIndex( cloud.mFieldTexture )].Load( int4( voxel, 0 ) );
+            source = field.w > 0 ? float2( 0, kCloudFarSquared ) : float2( kCloudFarSquared, 0 );
         }
         else {
             source = LoadBufferValue<float2>( parameters.mInput, index * sizeof( float2 ) );
         }
     }
 
-    // Stage one line in shared memory before building its distance envelope. All lanes must
-    // reach the barriers even when a lane lies outside this volume dimension.
-    squaredDistanceSource[lane] = source;
-    squaredDistanceResult[lane] = 1e20;
+    // Every lane reaches the barriers, even those past this line's length.
+    gSource[lane] = source;
+    gResult[lane] = kCloudFarSquared;
     GroupMemoryBarrierWithGroupSync();
 
+    float3 voxelSize = CloudMetricExtent( cloud ) / float3( size );
     float spacing = voxelSize[axis];
     float squaredSpacing = spacing * spacing;
+
     for ( uint channel = 0; channel < kCloudDistanceChannelCount; ++channel ) {
-        // Lane zero constructs the lower envelope of distance parabolas for this channel.
-        // Feature indices and crossing boundaries describe which source cell is nearest along
-        // each interval.
+        // Lane 0 builds the lower envelope: the parabola sites and where each takes over.
+        // Parabolas from sites q and r cross at s = ( f( q ) - f( r ) + h^2 ( q^2 - r^2 ) ) / ( 2 h^2 ( q - r ) ).
         if ( lane == 0 ) {
             int last = -1;
+
             for ( uint sample = 0; sample < size[axis]; ++sample ) {
-                float value = squaredDistanceSource[sample][channel];
-                if ( value >= 1e20 ) {
+                float value = gSource[sample][channel];
+
+                if ( value >= kCloudFarSquared ) {
                     continue;
                 }
-                float crossing = -1e20;
+
+                float crossing = -kCloudFarSquared;
+
                 while ( last >= 0 ) {
-                    int previous = parabolaSites[last];
-                    crossing = ( value - squaredDistanceSource[previous][channel] + squaredSpacing * ( float( sample ) * sample - float( previous ) * previous ) ) /
+                    int previous = gSites[last];
+                    crossing = ( value - gSource[previous][channel] + squaredSpacing * ( float( sample ) * sample - float( previous ) * previous ) ) /
                                ( 2 * squaredSpacing * ( float( sample ) - previous ) );
-                    if ( crossing > parabolaBoundaries[last] ) {
+
+                    if ( crossing > gBoundaries[last] ) {
                         break;
                     }
+
                     --last;
                 }
-                parabolaSites[++last] = int( sample );
-                parabolaBoundaries[last] = last == 0 ? -1e20 : crossing;
-                parabolaBoundaries[last + 1] = 1e20;
+
+                gSites[++last] = int( sample );
+                gBoundaries[last] = last == 0 ? -kCloudFarSquared : crossing;
+                gBoundaries[last + 1] = kCloudFarSquared;
             }
-            parabolaCount = uint( last + 1 );
+
+            gSiteCount = uint( last + 1 );
         }
+
         GroupMemoryBarrierWithGroupSync();
 
-        // Each lane locates its interval in the shared envelope, then evaluates the selected
-        // parabola. Repeating this independently for occupied/empty channels produces both
-        // sides of the signed field.
-        if ( lane < size[axis] && parabolaCount > 0 ) {
-            uint lo = 0;
-            uint hi = parabolaCount - 1;
-            while ( lo < hi ) {
-                uint middle = ( lo + hi ) / 2;
-                if ( parabolaBoundaries[middle + 1] < float( lane ) ) {
-                    lo = middle + 1;
+        // Each lane finds the envelope interval it lies in, then evaluates that parabola.
+        if ( lane < size[axis] && gSiteCount > 0 ) {
+            uint low = 0;
+            uint high = gSiteCount - 1;
+
+            while ( low < high ) {
+                uint middle = ( low + high ) / 2;
+
+                if ( gBoundaries[middle + 1] < float( lane ) ) {
+                    low = middle + 1;
                 }
                 else {
-                    hi = middle;
+                    high = middle;
                 }
             }
-            int nearest = parabolaSites[lo];
+
+            int nearest = gSites[low];
             float delta = float( lane ) - nearest;
-            squaredDistanceResult[lane][channel] = squaredDistanceSource[nearest][channel] + delta * delta * squaredSpacing;
+            gResult[lane][channel] = gSource[nearest][channel] + delta * delta * squaredSpacing;
         }
+
         GroupMemoryBarrierWithGroupSync();
     }
+
     if ( lane < size[axis] ) {
-        StoreBufferValue<float2>( parameters.mOutput, index * sizeof( float2 ), squaredDistanceResult[lane] );
+        StoreBufferValue<float2>( parameters.mOutput, index * sizeof( float2 ), gResult[lane] );
     }
 }

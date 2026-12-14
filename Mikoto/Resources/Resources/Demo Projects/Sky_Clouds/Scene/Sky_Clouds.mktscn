@@ -1,0 +1,158 @@
+{
+  "Scene": "Sky Clouds",
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "EnvironmentLightingSource": 2,
+  "ToneMapping": 0,
+  "Atmosphere": {
+    "PlanetRadius": 6360,
+    "AtmosphereHeight": 100,
+    "WorldUnitsPerKilometer": 1000,
+    "GroundHeight": 0.1,
+    "RayleighScale": 1,
+    "MieScale": 1,
+    "OzoneScale": 1,
+    "MieAnisotropy": 0.8,
+    "GroundAlbedo": 0.1,
+    "SunElevation": 38,
+    "SunAzimuth": 135,
+    "SunIlluminance": 8,
+    "SunAngularRadius": 0.266,
+    "AerialDistance": 100,
+    "UseDirectionalLight": true,
+    "AerialPerspective": true
+  },
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Ground.mktmtl"
+    }
+  ],
+  "Objects": [
+    {
+      "ID": 1,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Ground",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -5,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          60000,
+          10,
+          60000
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "ModelPath": "../Assets/Models/Box.gltf",
+        "MeshIndex": 0
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "ID": 2,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.95,
+            0.85
+          ],
+          "Direction": [
+            -0.65,
+            -0.44,
+            -0.62
+          ],
+          "Intensity": 8,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "ID": 3,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Fair-weather cumulus sky layer",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CloudComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          100,
+          100,
+          100
+        ],
+        "HorizonRadius": 25000,
+        "MaterialPath": "../Assets/Materials/Fair_Weather_Cumulus.mktmtl",
+        "DensityMultiplier": 1,
+        "CastShadows": true,
+        "ReceiveShadows": true,
+        "BottomAltitude": 1200,
+        "LayerThickness": 1800,
+        "WindDirection": [
+          1,
+          0.3
+        ],
+        "WindSpeed": 8
+      }
+    }
+  ]
+}

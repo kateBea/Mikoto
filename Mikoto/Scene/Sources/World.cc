@@ -1472,6 +1472,18 @@ namespace mikoto::scene {
             emitter << YAML::Key << "WindDirection" << YAML::Value << YAML::Flow << YAML::BeginSeq
                     << component.GetWindDirection().x << component.GetWindDirection().y << YAML::EndSeq;
             emitter << YAML::Key << "WindSpeed" << YAML::Value << component.GetWindSpeed();
+
+            if ( !component.GetPath().empty() ) {
+                emitter << YAML::Key << "Path" << YAML::Value << YAML::BeginSeq;
+
+                for ( const auto &point: component.GetPath() ) {
+                    emitter << point;
+                }
+
+                emitter << YAML::EndSeq;
+                emitter << YAML::Key << "PathWidth" << YAML::Value << component.GetPathWidth();
+            }
+
             const auto &lightning{ component.GetLightning() };
             emitter << YAML::Key << "Lightning" << YAML::Value << YAML::BeginMap
                     << YAML::Key << "Enabled" << YAML::Value << lightning.mEnabled
@@ -1517,6 +1529,20 @@ namespace mikoto::scene {
             result.SetBottomAltitude( node["BottomAltitude"].as<float>( result.GetBottomAltitude() ) );
             result.SetLayerThickness( node["LayerThickness"].as<float>( result.GetLayerThickness() ) );
             result.SetWindSpeed( node["WindSpeed"].as<float>( result.GetWindSpeed() ) );
+
+            if ( const auto path{ node["Path"] }; path && path.IsSequence() ) {
+                eastl::vector<core::float3> points{};
+
+                for ( const auto &point: path ) {
+                    if ( points.size() < renderer::kMaxCloudPathPoints ) {
+                        points.push_back( point.as<core::float3>() );
+                    }
+                }
+
+                result.SetPath( points );
+                result.SetPathWidth( node["PathWidth"].as<float>( result.GetPathWidth() ) );
+            }
+
             if ( const auto light{ node["Lightning"] } ) {
                 auto settings{ result.GetLightning() };
                 settings.mEnabled = light["Enabled"].as<bool>( false );

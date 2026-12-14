@@ -12,48 +12,69 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Cache sun optical depth through each cloud volume. The render march reuses this low-frequency
-// lighting field and can add more detailed local samples.
+// The light cache of a voxel cloud, at half the field's resolution: rgb optical depth towards
+// the sun through every cloud that casts shadows, and a optical depth straight up through every
+// cloud, for ambient light. The march reads it instead of tracing towards the light per sample.
+// Cumulus and Frostnova cache their light the same way:
+// https://github.com/rubenaryo/Cumulus
+// https://github.com/YueZhang1027/CIS5650-Final-Project-Frostnova
 
-#include "base/CloudLighting_Helpers.slang"
 #include "base/TerrainSampling_Helpers.slang"
 #include "Clouds_Common.slang"
 
-// Separate sun/sky ray cache, as used by Cumulus and Frostnova. Mikoto retains
-// RGB sun optical depth to support chromatic media and surface cloud shadows.
+static const uint kCloudLightCacheDivisor = 2u;
+
+// Without a reset the cache refreshes a quarter of its z slices per frame.
+static const uint kCloudLightCacheSlices = 4u;
+
+// Terrain between a voxel and the sun blocks it completely.
+static const float kCloudTerrainOpticalDepth = kCloudMaxOpticalDepth;
+
+static const float3 kCloudAverageChannels = float3( 1.0 / 3.0 );
+
 [shader( "compute" )]
 [numthreads( kVolumeGroupSide, kVolumeGroupSide, kVolumeGroupSide )]
 void main( uint3 voxel : SV_DispatchThreadID ) {
-    CloudsFrameData frame = LoadBufferValue<CloudsFrameData>( parameters.mFrame, 0 );
-    uint3 size = frame.mResolution.xyz / 2;
+    CloudsFrameData frame = LoadFrame();
+    uint3 size = frame.mFieldSize / kCloudLightCacheDivisor;
+
     if ( any( voxel >= size ) ) {
         return;
     }
-    if ( frame.mFiltering.y == 0 && ( voxel.z & 3u ) != ( frame.mControl.y & 3u ) ) {
+
+    if ( frame.mResetLighting == 0 && voxel.z % kCloudLightCacheSlices != frame.mFrameIndex % kCloudLightCacheSlices ) {
         return;
     }
+
     CloudRecord cloud = LoadCloud( frame, parameters.mVolume );
-    float3 position = mul( cloud.mLocalToWorld, float4( ( float3( voxel ) + .5 ) / size - .5, 1 ) ).xyz;
-    float3 sunOpticalDepth = CloudLocalOpticalDepth( frame, position, frame.mSunDirection.xyz, frame.mMarch.y );
-    // Upward ambient includes every cloud, even one that does not cast surface shadows.
-    float skyOpticalDepth = 0;
-    for ( uint index = 0; index < frame.mControl.x; ++index ) {
+    float3 position = mul( cloud.mLocalToWorld, float4( ( float3( voxel ) + 0.5 ) / float3( size ) - 0.5, 1 ) ).xyz;
+    float3 sunDepth = CloudLocalOpticalDepth( frame, position, frame.mSunDirection.xyz, frame.mMaxDistance );
+
+    // Ambient light comes from the whole sky: every cloud dims it, casting shadows or not.
+    float skyDepth = 0;
+
+    for ( uint index = 0; index < frame.mCloudCount; ++index ) {
         CloudRecord occluder = LoadCloud( frame, index );
         float2 interval;
+
         if ( !CloudInterval( occluder, position, float3( 0, 1, 0 ), interval ) ) {
             continue;
         }
+
         float begin = max( interval.x, 0 );
-        float end = max( min( interval.y, frame.mMarch.y ), begin );
-        float spacing = ( end - begin ) / max( frame.mResolution.w, 1u );
-        for ( uint i = 0; i < frame.mResolution.w; ++i ) {
-            float3 sample = position + float3( 0, begin + ( i + .5 ) * spacing, 0 );
-            skyOpticalDepth += CloudDensity( frame, occluder, sample, CloudField( frame, occluder, sample ) ) *
-                        dot( occluder.mExtinction.rgb, float3( 1.0 / 3.0 ) ) * spacing;
+        float end = max( min( interval.y, frame.mMaxDistance ), begin );
+        float spacing = ( end - begin ) / max( frame.mSunSteps, 1u );
+
+        for ( uint i = 0; i < frame.mSunSteps; ++i ) {
+            float3 sample = position + float3( 0, begin + ( i + 0.5 ) * spacing, 0 );
+            skyDepth += CloudDensity( frame, occluder, sample, CloudField( frame, occluder, sample ) ) * dot( occluder.mExtinction.rgb, kCloudAverageChannels ) * spacing;
         }
     }
-    if ( ( cloud.mFlags.w & 2u ) != 0 ) {
-        sunOpticalDepth += ( 1 - TerrainSunVisibility( frame.mTerrainVertices, frame.mTerrainRecords, frame.mTerrainBounds, position, frame.mSunDirection.xyz ) ) * 80;
+
+    if ( HasCloudFlag( cloud, kCloudReceivesShadows ) ) {
+        float visible = TerrainSunVisibility( frame.mTerrainVertices, frame.mTerrainRecords, frame.mTerrainBounds, position, frame.mSunDirection.xyz );
+        sunDepth += ( 1 - visible ) * kCloudTerrainOpticalDepth;
     }
-    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( min( sunOpticalDepth, 80.0 ), min( skyOpticalDepth, 80.0 ) );
+
+    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( min( sunDepth, kCloudMaxOpticalDepth ), min( skyDepth, kCloudMaxOpticalDepth ) );
 }

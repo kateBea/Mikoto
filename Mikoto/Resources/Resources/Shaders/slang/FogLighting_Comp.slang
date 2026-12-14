@@ -17,7 +17,7 @@
 
 #include "base/PunctualLighting_Helpers.slang"
 #include "base/AreaLighting_Helpers.slang"
-#include "base/Clouds_Helpers.slang"
+#include "base/Clouds_Shadow.slang"
 #include "Fog_Common.slang"
 
 // Lighting injection and temporal reprojection reference:

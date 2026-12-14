@@ -1,0 +1,39 @@
+{
+  "Version": 1,
+  "Type": "VolumeMaterial",
+  "Name": "Fair-weather Cumulus",
+  "Material": {
+    "DensityModel": 4,
+    "Absorption": [
+      1e-05,
+      1e-05,
+      1e-05
+    ],
+    "Scattering": [
+      0.035,
+      0.035,
+      0.035
+    ],
+    "Anisotropy": 0.7,
+    "Density": 1,
+    "HeightFalloff": 0.1,
+    "NoiseScale": 0.00022,
+    "ErosionScale": 0.0025,
+    "Erosion": 0.9,
+    "Coverage": 0.45,
+    "Octaves": 5,
+    "CloudForm": 2,
+    "WeatherScale": 3.3e-05,
+    "CoverageVariation": 0.5,
+    "CloudTypeVariation": 0.3,
+    "CloudHeightVariation": 0.5,
+    "WindShear": 60,
+    "CloudSeed": 7,
+    "CloudDetailType": 1.0,
+    "CloudFormationCount": 16,
+    "CloudFormationScale": 1,
+    "CloudFormationVariation": 0.7,
+    "CloudProfileDepth": 0.08,
+    "DropletDiameter": 15
+  }
+}

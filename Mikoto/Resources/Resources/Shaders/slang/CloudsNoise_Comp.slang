@@ -12,25 +12,33 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Bake cloud detail noise into a 3D texture. The generated channels are sampled repeatedly by
-// density evaluation instead of recomputing lattice noise per ray step.
+// Bake the detail-erosion noise into a tiling 128^3 texture, once: r and g are low and high
+// curled wisps ( inverted Alligator noise displaced by curl noise ), b and a low and high billows
+// ( Alligator noise ). Nubis³ packs its erosion noise the same way.
 
 #include "base/Alligator_Helpers.slang"
 #include "Clouds_Common.slang"
 
-// Nubis3: low/high curled wisps in RG, low/high billows in BA.
-// Noise is generated once, independently of weather, camera and frame jitter.
+static const uint kCloudNoiseSide = 128u;
+static const int kCloudLowPeriod = 8;
+static const int kCloudHighPeriod = 16;
+static const int kCloudCurlPeriod = 4;
+static const float kCloudCurlStrength = 0.45;
+
 [shader( "compute" )]
 [numthreads( kVolumeGroupSide, kVolumeGroupSide, kVolumeGroupSide )]
 void main( uint3 voxel : SV_DispatchThreadID ) {
-    if ( any( voxel >= 128 ) ) {
+    if ( any( voxel >= kCloudNoiseSide ) ) {
         return;
     }
-    float3 uv = ( float3( voxel ) + .5 ) / 128;
-    float3 curl = CloudCurlNoise( uv * 4, 4 ) * .45;
-    float low = CloudAlligatorNoise( uv * 8, 8 );
-    float high = CloudAlligatorNoise( uv * 16, 16 );
-    float lowWisp = 1 - CloudAlligatorNoise( uv * 8 + curl, 8 );
-    float highWisp = 1 - CloudAlligatorNoise( uv * 16 + curl * 2, 16 );
-    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( lowWisp, highWisp, low, high );
+
+    float3 uv = ( float3( voxel ) + 0.5 ) / kCloudNoiseSide;
+    float3 curl = CloudCurlNoise( uv * kCloudCurlPeriod, kCloudCurlPeriod ) * kCloudCurlStrength;
+
+    float lowBillow = CloudAlligatorNoise( uv * kCloudLowPeriod, kCloudLowPeriod );
+    float highBillow = CloudAlligatorNoise( uv * kCloudHighPeriod, kCloudHighPeriod );
+    float lowWisp = 1 - CloudAlligatorNoise( uv * kCloudLowPeriod + curl, kCloudLowPeriod );
+    float highWisp = 1 - CloudAlligatorNoise( uv * kCloudHighPeriod + curl * 2, kCloudHighPeriod );
+
+    cloudVolumeOutputs[parameters.mOutput][voxel] = float4( lowWisp, highWisp, lowBillow, highBillow );
 }

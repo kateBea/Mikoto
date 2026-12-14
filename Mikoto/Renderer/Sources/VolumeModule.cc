@@ -187,7 +187,10 @@ namespace mikoto::renderer {
         result.mScatteringPhase = float4{ s.mScattering, s.mAnisotropy };
         result.mDimensionsHeight = float4{ dimensions, referenceHeight };
         result.mNoise = float4{ s.mNoiseScale, s.mErosionScale, s.mErosion, s.mCoverage };
-        result.mFlags = uint4{ sphere, as<u32>( s.mDensityModel ), casts, receives };
+        // Cloudscapes are evaluated by the raster cloud march only. Generic volume consumers ( the
+        // path tracer, fog ) approximate them with seeded procedural formations.
+        const auto model{ s.mDensityModel == VolumeDensityModel::eCloudscape ? VolumeDensityModel::eProceduralCloud : s.mDensityModel };
+        result.mFlags = uint4{ sphere, as<u32>( model ), casts, receives };
         result.mWindOctaves = float4{ wind, as<f32>( s.mOctaves ) };
         result.mCloudPattern = uint4{ s.mCloudFormationCount, s.mCloudSeed, 0, 0 };
         result.mCloudProfile = float4{ as<f32>( s.mCloudForm ), s.mCloudProfileDepth,
@@ -492,11 +495,7 @@ namespace mikoto::renderer {
             auto task{ FGTask::Compute( "Fog_Lighting" ) };
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                task.Reads( clouds->mFrame )
-                    .Reads( clouds->mModels );
-                for ( const auto &volume: clouds->mVolumes ) {
-                    task.Reads( volume.mLighting );
-                }
+                DeclareCloudShadowReads( task, *clouds );
             }
 
             task.Reads( graph.GetData<VolumeModuleInfo>().mData )

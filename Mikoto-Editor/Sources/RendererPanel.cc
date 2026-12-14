@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <type_traits>
+
 #include <EASTL/array.h>
 #include <EASTL/memory.h>
 
@@ -1050,8 +1052,10 @@ namespace mikoto::editor {
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
                     changed |= imgui::CheckBox( "##clouds_enabled", clouds.mEnabled );
                     ImGui::BeginDisabled( !clouds.mEnabled );
-                    RendererControlRow( MKT_LOC( "renderer_ssr_half_resolution" ).c_str() );
-                    changed |= imgui::CheckBox( "##clouds_half_resolution", clouds.mHalfResolution );
+                    int traceResolution{ core::as<int>( clouds.mTraceResolution ) };
+                    RendererControlRow( MKT_LOC( "renderer_clouds_trace_resolution" ).c_str() );
+                    changed |= ImGui::Combo( "##clouds_trace_resolution", &traceResolution, MKT_LOC( "renderer_clouds_trace_resolution_options" ).c_str() );
+                    clouds.mTraceResolution = static_cast<renderer::CloudTraceResolution>( traceResolution );
                     RendererControlRow( MKT_LOC( "renderer_clouds_shadows" ).c_str() );
                     changed |= imgui::CheckBox( "##clouds_surface_shadows", clouds.mCastSurfaceShadows );
 
@@ -1098,6 +1102,32 @@ namespace mikoto::editor {
                     RendererControlRow( MKT_LOC( "renderer_clouds_debug" ).c_str() );
                     changed |= ImGui::Combo( "##clouds_debug", &debug, MKT_LOC( "renderer_clouds_debug_options" ).c_str() );
                     clouds.mDebugView = static_cast<renderer::CloudsDebugView>( debug );
+
+                    // Each model switches one improvement back to the earlier behaviour, to compare them.
+                    const auto modelCombo{ [&]( core::cstr label, core::cstr id, core::cstr options, auto &value ) {
+                        int index{ core::as<int>( value ) };
+                        RendererControlRow( MKT_LOC( label ).c_str() );
+                        changed |= ImGui::Combo( id, &index, MKT_LOC( options ).c_str() );
+                        value = static_cast<std::remove_reference_t<decltype( value )>>( index );
+                    } };
+
+                    modelCombo( "renderer_clouds_phase_model", "##clouds_phase_model", "renderer_clouds_phase_model_options", clouds.mPhaseModel );
+                    modelCombo( "renderer_clouds_ambient_model", "##clouds_ambient_model", "renderer_clouds_ambient_model_options", clouds.mAmbientModel );
+                    modelCombo( "renderer_clouds_aerial_model", "##clouds_aerial_model", "renderer_clouds_aerial_model_options", clouds.mAerialModel );
+                    modelCombo( "renderer_clouds_jitter_model", "##clouds_jitter_model", "renderer_clouds_jitter_model_options", clouds.mJitterModel );
+
+                    RendererControlRow( MKT_LOC( "renderer_clouds_near_detail" ).c_str() );
+                    changed |= imgui::Slider( "##clouds_near_detail", clouds.mNearDetailFootprint, core::float2{ 0.01f, 1.0f }, "%.2f m" );
+                    RendererControlRow( MKT_LOC( "renderer_clouds_split_distance" ).c_str() );
+                    changed |= imgui::Slider( "##clouds_split_distance", clouds.mSplitDistance, core::float2{ 0.0f, 50000.0f }, "%.0f m" );
+
+                    // 256 to 2048 texels per cascade side.
+                    int shadowResolution{ clouds.mShadowMapResolution <= 256 ? 0 : clouds.mShadowMapResolution <= 512 ? 1 : clouds.mShadowMapResolution <= 1024 ? 2 : 3 };
+                    RendererControlRow( MKT_LOC( "renderer_clouds_shadow_resolution" ).c_str() );
+                    changed |= ImGui::Combo( "##clouds_shadow_resolution", &shadowResolution, "256\0" "512\0" "1024\0" "2048\0" );
+                    clouds.mShadowMapResolution = 256u << shadowResolution;
+                    RendererControlRow( MKT_LOC( "renderer_clouds_shadow_range" ).c_str() );
+                    changed |= imgui::Slider( "##clouds_shadow_range", clouds.mShadowMapRange, core::float2{ 250.0f, 20000.0f }, "%.0f m" );
                     ImGui::EndDisabled();
                     ImGui::EndTable();
                 }

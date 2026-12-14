@@ -18,7 +18,7 @@
 
 #include "base/PunctualLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
-#include "base/Clouds_Helpers.slang"
+#include "base/Clouds_Shadow.slang"
 #include "base/Grass_Helpers.slang"
 #include "base/TerrainLighting_Helpers.slang"
 

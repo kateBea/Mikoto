@@ -12,30 +12,40 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Expand a lightning segment into a camera-facing ribbon. Interpolants preserve position across
-// the ribbon for the emissive core and glow profile.
+// Expand one bolt segment into a ribbon facing the camera, three widths wide so the glow fits.
 
 #include "CloudsLightning_Common.slang"
 
+static const float kLightningRibbonWidths = 3.0;
+static const float kLightningMinimumRight = 1e-10;
+static const float kLightningVerticalCosine = 0.99;
+
 [shader( "vertex" )]
 LightningVertex main( uint vertex : SV_VertexID, uint instance : SV_InstanceID ) {
-    CloudsFrameData frame = LoadBufferValue<CloudsFrameData>( parameters.mFrame, 0 );
+    CloudsFrameData frame = LoadCloudsFrame( parameters.mFrame );
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     CloudBoltSegment segment = LoadBufferValue<CloudBoltSegment>( frame.mBolts, instance * sizeof( CloudBoltSegment ) );
-    static const float2 corners[kVerticesPerQuad] = { float2( 0, -1 ), float2( 1, -1 ), float2( 1, 1 ), float2( 0, -1 ), float2( 1, 1 ), float2( 0, 1 ) };
-    float2 corner = corners[vertex];
+
+    static const float2 kCorners[kVerticesPerQuad] = { float2( 0, -1 ), float2( 1, -1 ), float2( 1, 1 ), float2( 0, -1 ), float2( 1, 1 ), float2( 0, 1 ) };
+    float2 corner = kCorners[vertex];
+
     float3 tangent = normalize( segment.mEndIntensity.xyz - segment.mStartWidth.xyz );
-    float3 midpoint = ( segment.mStartWidth.xyz + segment.mEndIntensity.xyz ) * .5;
+    float3 midpoint = ( segment.mStartWidth.xyz + segment.mEndIntensity.xyz ) * 0.5;
     float3 view = camera.mProjection[3][3] != 0 ? float3( camera.mViewMatrix[2].xyz ) : camera.mViewPosition.xyz - midpoint;
     float3 right = cross( tangent, view );
-    if ( dot( right, right ) < 1e-10 ) {
-        right = cross( tangent, abs( tangent.y ) > .99 ? float3( 1, 0, 0 ) : float3( 0, 1, 0 ) );
+
+    // A segment pointing at the camera has no facing direction: pick any perpendicular.
+    if ( dot( right, right ) < kLightningMinimumRight ) {
+        right = cross( tangent, abs( tangent.y ) > kLightningVerticalCosine ? float3( 1, 0, 0 ) : float3( 0, 1, 0 ) );
     }
+
     right = normalize( right );
+
     LightningVertex output;
-    output.mWorld = lerp( segment.mStartWidth.xyz, segment.mEndIntensity.xyz, corner.x ) + right * corner.y * segment.mStartWidth.w * 3;
+    output.mWorld = lerp( segment.mStartWidth.xyz, segment.mEndIntensity.xyz, corner.x ) + right * corner.y * segment.mStartWidth.w * kLightningRibbonWidths;
     output.mPosition = mul( camera.mProjection, mul( camera.mViewMatrix, float4( output.mWorld, 1 ) ) );
-    output.mUv = float2( corner.x, corner.y );
+    output.mUv = corner;
     output.mColorIntensity = float4( segment.mColor.rgb, segment.mEndIntensity.w );
+
     return output;
 }

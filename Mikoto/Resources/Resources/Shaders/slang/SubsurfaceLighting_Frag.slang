@@ -28,7 +28,7 @@
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
-#include "base/Clouds_Helpers.slang"
+#include "base/Clouds_Shadow.slang"
 #include "base/ClusteringLights_Helpers.slang"
 #include "base/Lighting_Helpers.slang"
 #include "base/Material_Helpers.slang"

@@ -12,35 +12,51 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Turn ribbon coordinates into an HDR lightning core and surrounding glow. Segment intensity
-// and color come from the uploaded lightning records.
+// A bolt's emissive core and glow, hidden behind opaque geometry and dimmed by the clouds
+// between it and the camera.
 
 #include "CloudsLightning_Common.slang"
 
+// Gaussian cross-sections exp( -k y^2 ) across the ribbon: a sharp core and a wide, faint glow.
+static const float kLightningCoreSharpness = 80.0;
+static const float kLightningGlowSharpness = 5.0;
+static const float kLightningGlowStrength = 0.12;
+static const float kLightningCoreWhiteness = 0.65;// The core burns towards white.
+static const float kLightningDepthTolerance = 0.02;
+static const float kLightningMaxRadiance = 60000.0;
+static const float kLightningMinimumW = 1e-8;
+
+MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) lightningDepth;
+
 [shader( "fragment" )]
 float4 main( LightningVertex input ) : SV_Target0 {
-    CloudsFrameData frame = LoadBufferValue<CloudsFrameData>( parameters.mFrame, 0 );
+    CloudsFrameData frame = LoadCloudsFrame( parameters.mFrame );
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    int2 pixel = clamp( int2( input.mPosition.xy ), int2( 0 ), int2( frame.mScreen.xy ) - 1 );
+
+    int2 pixel = clamp( int2( input.mPosition.xy ), int2( 0 ), int2( frame.mScreenSize ) - 1 );
     float depth = lightningDepth[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
-    float2 uv = ( float2( pixel ) + .5 ) / frame.mScreen.xy;
-    float4 scene = mul( frame.mInverseViewProjection, float4( uv.x * 2 - 1, 1 - uv.y * 2, depth, 1 ) );
+    float2 uv = ( float2( pixel ) + 0.5 ) / frame.mScreenSize;
+    float4 scene = mul( camera.mInverseViewProjection, float4( uv.x * 2 - 1, 1 - uv.y * 2, depth, 1 ) );
+
     bool orthographic = camera.mProjection[3][3] != 0;
     float3 forward = -camera.mViewMatrix[2].xyz;
     float3 direction = orthographic ? normalize( forward ) : normalize( input.mWorld - camera.mViewPosition.xyz );
     float distance = orthographic ? dot( input.mWorld - camera.mViewPosition.xyz, direction ) : length( input.mWorld - camera.mViewPosition.xyz );
     float3 origin = input.mWorld - direction * distance;
-    if ( abs( scene.w ) > 1e-8 && depth > 0 && depth < 1 ) {
+
+    if ( abs( scene.w ) > kLightningMinimumW && depth > 0 && depth < 1 ) {
         float sceneDistance = dot( scene.xyz / scene.w - origin, direction );
-        if ( distance > sceneDistance + .02 ) {
+
+        if ( distance > sceneDistance + kLightningDepthTolerance ) {
             discard;
         }
     }
-    float3 opticalDepth = CloudLocalOpticalDepth( frame, origin, direction, distance );
-    // Gaussian cross-section for the emissive core and its wider glow.
-    float gaussianCore = exp( -input.mUv.y * input.mUv.y * 80 );
-    float gaussianGlow = exp( -input.mUv.y * input.mUv.y * 5 ) * .12;
-    float3 color = lerp( input.mColorIntensity.rgb, float3( 1 ), .65 * gaussianCore );
-    float3 beerLambertTransmittance = exp( -opticalDepth );
-    return float4( min( color * input.mColorIntensity.w * ( gaussianCore + gaussianGlow ) * beerLambertTransmittance, 60000.0 ), 0 );
+
+    float across = input.mUv.y * input.mUv.y;
+    float core = exp( -across * kLightningCoreSharpness );
+    float glow = exp( -across * kLightningGlowSharpness ) * kLightningGlowStrength;
+    float3 color = lerp( input.mColorIntensity.rgb, float3( 1 ), kLightningCoreWhiteness * core );
+    float3 transmittance = exp( -CloudLocalOpticalDepth( frame, origin, direction, distance ) );
+
+    return float4( min( color * input.mColorIntensity.w * ( core + glow ) * transmittance, kLightningMaxRadiance ), 0 );
 }

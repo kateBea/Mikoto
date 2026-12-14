@@ -545,11 +545,7 @@ namespace mikoto::renderer {
                 const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
                 task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
                 if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                    task.Reads( clouds->mFrame )
-                        .Reads( clouds->mModels );
-                    for ( const auto &volume: clouds->mVolumes ) {
-                        task.Reads( volume.mLighting );
-                    }
+                    DeclareCloudShadowReads( task, *clouds );
                 }
 
                 for ( const auto texture: { lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter, lighting.mIrradianceCubeRT, lighting.mBrdfColorTarget } ) {
@@ -784,11 +780,7 @@ namespace mikoto::renderer {
             }
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                task.Reads( clouds->mFrame )
-                    .Reads( clouds->mModels );
-                for ( const auto &volume: clouds->mVolumes ) {
-                    task.Reads( volume.mLighting );
-                }
+                DeclareCloudShadowReads( task, *clouds );
             }
 
             task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );

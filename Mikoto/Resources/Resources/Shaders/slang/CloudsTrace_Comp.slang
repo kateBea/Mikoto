@@ -12,122 +12,211 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// March camera rays through the union of cloud intervals, stopping at opaque geometry. Output
-// RGB is integrated cloud radiance; alpha is the weighted cloud distance, while metadata
-// carries RGB transmittance and surface distance.
+// March camera rays through the clouds up to the first opaque surface. Writes radiance with the
+// opacity-weighted cloud distance in alpha ( for reprojection ), and rgb transmittance with the
+// surface distance in alpha.
+//
+// Each segment is integrated analytically for constant extinction sigma_t and source S over its
+// length l ( Hillaire, "Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite", 2016 ):
+//
+//   L += T S ( 1 - exp( -sigma_t l ) ) / sigma_t,   T *= exp( -sigma_t l )
+//
+// which conserves energy at any step length, unlike adding S l per step.
 
-#include "base/CloudsRender_Helpers.slang"
 #include "Clouds_Common.slang"
 
-// Temporal samples rotate by the golden-ratio fraction; optical/radiance caps keep finite HDR outputs.
+static const float kCloudMaxRadiance = 60000.0;// Keeps the half-float history finite.
+static const float kCloudMinimumExtinction = 1e-7;
+
+// Jitter ( 38e ). Golden-ratio rotation: each pixel's random offset advances by 0.618 per frame,
+// a low-discrepancy sequence in time. Interleaved gradient noise ( Jimenez, "Next Generation
+// Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014 ) is blue-noise-like in
+// space and shifts by 5.588238 pixels per frame, which the 3x3 temporal filter resolves faster.
+// Spatiotemporal blue-noise textures ( Wolfe et al., EGSR 2022 ) would be better still and can
+// replace it when the textures are added to the repository.
 static const uint kCloudJitterPeriod = 1024u;
-static const float kCloudJitterRotation = .61803398875;
-static const float kCloudMaxOpticalDepth = 80.0;
-static const float kCloudMaxRadiance = 60000.0;
+static const float kCloudGoldenRatio = 0.61803398875;
+static const float3 kCloudInterleavedGradient = float3( 0.06711056, 0.00583715, 52.9829189 );
+static const float kCloudInterleavedFrameShift = 5.588238;
+static const uint kCloudJitterGolden = 0u;
+static const uint2 kCloudPixelSeed = uint2( 1973u, 9277u );
+
+// Empty-space skipping: a voxel-field distance more than two steps ahead skips whole segments,
+// keeping 0.8 of the distance as margin. Cloudscapes have no distance field and march every
+// segment: skipping empty samples there missed thin clouds and left holes.
+static const float kCloudSkipThresholdSteps = 2.0;
+static const float kCloudSkipMargin = 0.8;
+
+// Past the split distance ( 38e ) segments are twice as long: distant clouds cover few pixels.
+static const float kCloudFarSpacingScale = 2.0;
+
+// Debug views.
+static const uint kCloudDebugDensity = 1u;
+static const uint kCloudDebugDistance = 2u;
+static const uint kCloudDebugSteps = 3u;
+static const float kCloudDebugDistanceSteps = 8.0;
+static const float kCloudDebugBlueTint = 0.3;
+
+static const uint kCloudAerialPerSegment = 1u;
+
+float CloudJitter( CloudsFrameData frame, uint2 pixel, float staticOffset ) {
+    if ( frame.mJitterModel == kCloudJitterGolden ) {
+        return frac( staticOffset + float( frame.mFrameIndex % kCloudJitterPeriod ) * kCloudGoldenRatio );
+    }
+
+    float2 shifted = float2( pixel ) + kCloudInterleavedFrameShift * float( frame.mFrameIndex % kCloudJitterPeriod );
+
+    return frac( kCloudInterleavedGradient.z * frac( dot( shifted, kCloudInterleavedGradient.xy ) ) );
+}
 
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
-    CloudsFrameData frame = LoadBufferValue<CloudsFrameData>( parameters.mFrame, 0 );
+    CloudsFrameData frame = LoadFrame();
     uint2 pixel = thread.xy;
-    if ( any( pixel >= uint2( frame.mScreen.zw ) ) ) {
+
+    if ( any( pixel >= uint2( frame.mTraceSize ) ) ) {
         return;
     }
+
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    float2 uv = ( float2( pixel ) + .5 ) / frame.mScreen.zw;
+    float2 uv = ( float2( pixel ) + 0.5 ) / frame.mTraceSize;
     float3 origin;
     float3 direction;
     CloudCameraRay( camera, uv, origin, direction );
-    int2 fullPixel = clamp( int2( uv * frame.mScreen.xy ), int2( 0 ), int2( frame.mScreen.xy ) - 1 );
-    float depth = cloudImages[parameters.mDepth].Load( int3( fullPixel, 0 ) ).r;
+
+    int2 fullPixel = clamp( int2( uv * frame.mScreenSize ), int2( 0 ), int2( frame.mScreenSize ) - 1 );
+    float depth = cloudImages2D[parameters.mDepth].Load( int3( fullPixel, 0 ) ).r;
     float surface = CloudSurfaceDistance( frame, camera, uv, depth );
-    // Clip the cloud interval union against the first opaque surface. Intervals behind geometry
-    // are excluded before spending density and lighting samples.
+
+    // The union of the clouds' intervals, clipped to the opaque surface.
     float start = surface;
     float end = 0;
-    for ( uint index = 0; index < frame.mControl.x; ++index ) {
+
+    for ( uint index = 0; index < frame.mCloudCount; ++index ) {
         float2 interval;
+
         if ( CloudInterval( LoadCloud( frame, index ), origin, direction, interval ) ) {
             start = min( start, max( interval.x, 0 ) );
             end = max( end, min( interval.y, surface ) );
         }
     }
-    // Track radiance and RGB transmittance separately. The opacity-weighted mean distance
-    // provides the cloud-space point used for temporal reprojection.
+
     float3 radiance = 0;
     float3 transmittance = 1;
     float weightedDistance = 0;
     float totalWeight = 0;
-    float minimumStep = CloudMinimumVoxelStep( frame );
-    uint seed = pixel.x * 1973u + pixel.y * 9277u;
-    float staticJitterOffset = CloudRandom( seed );
-    float temporalJitterOffset = frac( staticJitterOffset + float( frame.mControl.y % kCloudJitterPeriod ) * kCloudJitterRotation );
-    // Anchor every integration segment to one ray grid. Empty-space skipping
-    // advances whole segments, so toggling acceleration cannot move the samples.
-    float nominalSpacing = max( minimumStep, max( end - start, 0 ) / max( frame.mFiltering.x, 1u ) );
-    uint segmentIndex = 0;
+
+    float minimumStep = CloudMinimumStep( frame );
+    float staticOffset = CloudRandom( pixel.x * kCloudPixelSeed.x + pixel.y * kCloudPixelSeed.y );
+    float animatedOffset = CloudJitter( frame, pixel, staticOffset );
+    bool aerialPerSegment = frame.mAerialEnabled != 0 && frame.mAerialModel == kCloudAerialPerSegment;
+
+    // Every segment sits on one grid along the ray, so skipping whole segments never moves samples.
+    float nominalSpacing = max( minimumStep, max( end - start, 0 ) / max( frame.mViewSteps, 1u ) );
+    float distance = start;
     uint iterations = 0;
     float nearestSurface = 1e20;
-    float distance = start;
-    for ( ; iterations < frame.mFiltering.x && distance < end; ++iterations ) {
+
+    for ( ; iterations < frame.mViewSteps && distance < end; ++iterations ) {
+        float spacing = nominalSpacing;
+
+        if ( frame.mSplitDistance > 0 && distance > frame.mSplitDistance ) {
+            spacing *= kCloudFarSpacingScale;
+        }
+
+        // Skip by the clouds' distance at the segment start, never at a jittered point ahead. A
+        // cloudscape gives its box distance outside and 0 inside; only voxel fields give a
+        // distance inside the box. Every cloud must count: a point a rounding error outside a
+        // cloudscape's box, with no voxel cloud near, would otherwise skip the whole ray.
         float3 current = origin + direction * distance;
         float emptyDistance = 1e20;
-        for ( uint index = 0; index < frame.mControl.x; ++index ) {
-            float4 field = CloudField( frame, LoadCloud( frame, index ), current );
-            emptyDistance = min( emptyDistance, field.r );
-            nearestSurface = min( nearestSurface, abs( field.r ) );
+
+        for ( uint index = 0; index < frame.mCloudCount; ++index ) {
+            CloudRecord cloud = LoadCloud( frame, index );
+            float4 field = CloudField( frame, cloud, current );
+            emptyDistance = min( emptyDistance, field.x );
+
+            if ( HasCloudField( cloud ) ) {
+                nearestSurface = min( nearestSurface, abs( field.x ) );
+            }
         }
-        // The skip bound belongs to the current point, never a jittered point
-        // ahead of it. This preserves small formations and thin silhouettes.
-        if ( emptyDistance > minimumStep * 2 ) {
-            uint advance = max( uint( floor( emptyDistance * .8 / nominalSpacing ) ), 1u );
-            segmentIndex += advance;
-            distance = start + float( segmentIndex ) * nominalSpacing;
+
+        if ( emptyDistance > minimumStep * kCloudSkipThresholdSteps ) {
+            distance += max( floor( emptyDistance * kCloudSkipMargin / spacing ), 1 ) * spacing;
             continue;
         }
-        float spacing = min( nominalSpacing, end - distance );
-        float jitter = distance < frame.mDetail.w ? temporalJitterOffset : staticJitterOffset;
-        float3 position = origin + direction * ( distance + spacing * jitter );
+
+        float segmentLength = min( spacing, end - distance );
+        // The golden-ratio jitter animates only near the camera, so distant clouds do not shimmer.
+        // Interleaved gradient noise animates everywhere: the temporal filter resolves it, and a
+        // fixed offset would leave the step pattern ( rings when looking up ) in place for good.
+        bool animated = frame.mJitterModel != kCloudJitterGolden || distance < frame.mAnimatedJitterDistance;
+        float jitter = animated ? animatedOffset : staticOffset;
+        float3 position = origin + direction * ( distance + segmentLength * jitter );
+
         float3 sigmaT = 0;
-        float3 scatteringSource = 0;
-        for ( uint index = 0; index < frame.mControl.x; ++index ) {
+        float3 source = 0;
+
+        for ( uint index = 0; index < frame.mCloudCount; ++index ) {
             CloudRecord cloud = LoadCloud( frame, index );
             float4 field = CloudField( frame, cloud, position );
-            float density = CloudDensity( frame, cloud, position, field );
+            float density = CloudDensity( frame, cloud, position, field, segmentLength );
+
             if ( density <= 0 ) {
                 continue;
             }
+
             sigmaT += cloud.mExtinction.rgb * density;
-            scatteringSource += GetCloudScattering( cloud, position, density ) * density * CloudReceiverLighting( frame, cloud, index, position, direction, field );
+            source += GetCloudScattering( cloud, position, density ) * density * CloudReceiverLighting( frame, cloud, index, position, direction, field );
         }
-        // Integrate one homogeneous segment analytically with Beer-Lambert extinction. Incoming
-        // transmittance weights the scattering added by this segment before it is attenuated
-        // for the next one.
-        float3 beerLambertTransmittance = exp( -min( sigmaT * spacing, kCloudMaxOpticalDepth ) );
-        float3 scatteringIntegral = ( 1 - beerLambertTransmittance ) / max( sigmaT, 1e-7 );
-        radiance += transmittance * scatteringSource * scatteringIntegral;
-        float weight = dot( transmittance * ( 1 - beerLambertTransmittance ), float3( 1.0 / 3.0 ) );
-        weightedDistance += ( distance + spacing * .5 ) * weight;
+
+        if ( all( sigmaT <= 0 ) ) {
+            distance += spacing;
+            continue;
+        }
+
+        float3 segment = exp( -min( sigmaT * segmentLength, kCloudMaxOpticalDepth ) );
+        float3 scattered = source * ( 1 - segment ) / max( sigmaT, kCloudMinimumExtinction );
+        float middle = distance + segmentLength * 0.5;
+
+        // Aerial perspective per segment ( 38d ): the air in front of the segment dims its light
+        // and adds its own in-scattering where the segment hides the background.
+        if ( aerialPerSegment ) {
+            float3 air;
+            float3 airTransmittance;
+            CloudAerialPerspective( frame, uv, middle, air, airTransmittance );
+            radiance += transmittance * ( scattered * airTransmittance + air * ( 1 - segment ) );
+        }
+        else {
+            radiance += transmittance * scattered;
+        }
+
+        float weight = dot( transmittance * ( 1 - segment ), float3( 1.0 / 3.0 ) );
+        weightedDistance += middle * weight;
         totalWeight += weight;
-        transmittance *= beerLambertTransmittance;
-        ++segmentIndex;
-        distance = start + float( segmentIndex ) * nominalSpacing;
-        if ( all( transmittance < frame.mClock.w ) ) {
+        transmittance *= segment;
+        distance += spacing;
+
+        if ( all( transmittance < frame.mTransmittanceCutoff ) ) {
             transmittance = 0;
             break;
         }
     }
-    if ( frame.mControl.w == 1 ) {
+
+    if ( frame.mDebugView == kCloudDebugDensity ) {
         radiance = 1 - transmittance;
     }
-    if ( frame.mControl.w == 2 ) {
-        float v = exp( -nearestSurface / max( frame.mMarch.x * 8, 1 ) );
-        radiance = float3( v, v * .3, 1 - v );
+    else if ( frame.mDebugView == kCloudDebugDistance ) {
+        float v = exp( -nearestSurface / max( frame.mStepLength * kCloudDebugDistanceSteps, 1 ) );
+        radiance = float3( v, v * kCloudDebugBlueTint, 1 - v );
     }
-    if ( frame.mControl.w == 3 ) {
-        float v = float( iterations ) / max( frame.mFiltering.x, 1u );
+    else if ( frame.mDebugView == kCloudDebugSteps ) {
+        float v = float( iterations ) / max( frame.mViewSteps, 1u );
         radiance = float3( v, 1 - abs( v * 2 - 1 ), 1 - v );
     }
-    cloudOutputs[parameters.mOutput][pixel] = float4( min( radiance, kCloudMaxRadiance ), totalWeight > 1e-6 ? weightedDistance / totalWeight : -1 );
+
+    float meanDistance = totalWeight > kCloudEpsilon ? weightedDistance / totalWeight : -1;
+    cloudOutputs[parameters.mOutput][pixel] = float4( min( radiance, kCloudMaxRadiance ), meanDistance );
     cloudOutputs[parameters.mMetadata][pixel] = float4( saturate( transmittance ), surface );
 }

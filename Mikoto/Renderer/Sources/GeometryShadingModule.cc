@@ -1284,12 +1284,7 @@ namespace mikoto::renderer {
                 .Reads( prePassData.mLightsBuffer );
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                task.Reads( clouds->mFrame )
-                    .Reads( clouds->mModels );
-
-                for ( const auto &volume: clouds->mVolumes ) {
-                    task.Reads( volume.mLighting );
-                }
+                DeclareCloudShadowReads( task, *clouds );
             }
 
             if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() }; atmosphere && !contour ) {
@@ -1715,12 +1710,7 @@ namespace mikoto::renderer {
             }
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                task.Reads( clouds->mFrame )
-                    .Reads( clouds->mModels );
-
-                for ( const auto &volume: clouds->mVolumes ) {
-                    task.Reads( volume.mLighting );
-                }
+                DeclareCloudShadowReads( task, *clouds );
             }
 
             if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() } ) {

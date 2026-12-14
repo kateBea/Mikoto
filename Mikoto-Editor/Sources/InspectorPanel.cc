@@ -20,6 +20,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <EASTL/optional.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/string.h>
@@ -3480,7 +3481,7 @@ namespace mikoto::editor {
     auto InspectorPanel::DrawCloudInteractionComponentTab( scene::Actor &entity ) -> void {
         auto &interaction{ entity.GetComponent<scene::CloudInteractionComponent>() };
         auto shape{ core::as<core::i32>( interaction.GetShape() ) };
-        if ( ImGui::Combo( "Shape", &shape, "Sphere / ellipsoid\0Box\0Capsule\0" ) ) {
+        if ( ImGui::Combo( "Shape", &shape, "Sphere / ellipsoid\0Box\0Capsule\0Convex hull of the mesh\0" ) ) {
             interaction.SetShape( core::as<renderer::CloudInteractionShape>( shape ) );
         }
         auto dimensions{ interaction.GetDimensions() };
@@ -5800,6 +5801,47 @@ namespace mikoto::editor {
         }
 
         if constexpr ( cloud ) {
+            // Clouds along a path ( 38j ): points relative to the entity, in metres.
+            if ( ImGui::CollapsingHeader( MKT_LOC( "cloud_path" ).c_str() ) ) {
+                auto points{ volume.GetPath() };
+                f32 width{ volume.GetPathWidth() };
+                bool pathChanged{};
+                eastl::optional<usize> removed{};
+
+                for ( usize index{}; index < points.size(); ++index ) {
+                    ImGui::PushID( core::as<core::i32>( index ) );
+                    pathChanged |= DrawFloatVectorProperty( string::Format( "{} {}", MKT_LOC( "cloud_path_point" ), index + 1 ).c_str(), &points[index].x, 3, { 0, 0 }, "%.1f m", false );
+                    ImGui::SameLine();
+
+                    if ( ImGui::SmallButton( ICON_MD_DELETE ) ) {
+                        removed = index;
+                    }
+
+                    ImGui::PopID();
+                }
+
+                if ( removed ) {
+                    points.erase( points.begin() + *removed );
+                    pathChanged = true;
+                }
+
+                // A new point continues the path one width further, or starts at the entity.
+                if ( points.size() < renderer::kMaxCloudPathPoints && ImGui::Button( MKT_LOC( "cloud_path_add" ).c_str() ) ) {
+                    points.push_back( points.empty() ? float3{ 0 } : points.back() + float3{ width, 0, 0 } );
+                    pathChanged = true;
+                }
+
+                if ( DrawFloatProperty( MKT_LOC( "cloud_path_width" ).c_str(), &width, { 0, 100000 }, "%.0f m", true ) ) {
+                    volume.SetPathWidth( width );
+                }
+
+                if ( pathChanged ) {
+                    volume.SetPath( points );
+                }
+
+                ImGui::TextDisabled( "%s", MKT_LOC( "cloud_path_help" ).c_str() );
+            }
+
             if ( ImGui::CollapsingHeader( "Internal lightning" ) ) {
                 auto settings{ volume.GetLightning() };
                 bool changed{ imgui::CheckBox( "Lightning enabled", settings.mEnabled ) };

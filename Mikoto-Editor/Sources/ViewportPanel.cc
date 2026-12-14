@@ -951,7 +951,7 @@ namespace mikoto::editor {
             }
         }
     }
-
+    
     auto ViewportPanel::SetCursorTool( CursorTool tool ) -> void {
         if ( mCursorTool == tool ) {
             return;

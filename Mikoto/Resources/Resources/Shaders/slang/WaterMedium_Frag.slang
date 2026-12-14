@@ -16,7 +16,7 @@
 // caustic illumination modify the scene where the camera ray passes through water.
 
 #include "base/Camera_Helpers.slang"
-#include "base/Clouds_Helpers.slang"
+#include "base/Clouds_Shadow.slang"
 #include "base/LightInfo.slang"
 #include "base/WaterMedium_Helpers.slang"
 

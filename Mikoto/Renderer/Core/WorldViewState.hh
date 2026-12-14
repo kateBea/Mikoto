@@ -91,8 +91,9 @@ namespace mikoto::renderer {
         core::u32 mGtaoDenoisePasses{};
         bool mScreenSpaceReflections{};
         bool mScreenSpaceReflectionsHalfResolution{};
-        bool mCloudsHalfResolution{};
+        CloudTraceResolution mCloudsTraceResolution{};
         core::u32 mCloudFieldResolution{};
+        core::u32 mCloudShadowMapResolution{};
 
         // Denoiser fields that change its passes; unused fields keep their defaults.
         bool mDenoiser{};

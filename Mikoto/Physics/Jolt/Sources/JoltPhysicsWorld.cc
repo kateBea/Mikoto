@@ -1,0 +1,436 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <algorithm>
+
+#include <EASTL/algorithm.h>
+
+#include <Core/Profiler.hh>
+
+#include <Logging/Assert.hh>
+#include <Logging/Logger.hh>
+
+#include <Physics/Jolt/JoltPhysicsWorldInternal.hh>
+
+namespace mikoto::physics::jolt {
+
+    using namespace mikoto::core;
+
+    // Collision rules come from kCollisionLayers; Jolt only asks through these filters.
+    auto ObjectLayerPairFilterImpl::ShouldCollide( const JPH::ObjectLayer inObject1, const JPH::ObjectLayer inObject2 ) const -> bool {
+        JPH_ASSERT( inObject1 < kCollisionLayerCount && inObject2 < kCollisionLayerCount );
+
+        return ( kCollisionLayers[inObject1].mCollidesWith & LayerBit( static_cast<CollisionLayer>( inObject2 ) ) ) != 0;
+    }
+
+    auto ObjectVsBroadPhaseLayerFilterImpl::ShouldCollide( const JPH::ObjectLayer inLayer1, const JPH::BroadPhaseLayer inLayer2 ) const -> bool {
+        JPH_ASSERT( inLayer1 < kCollisionLayerCount );
+
+        // A layer may meet a tree when it collides with any layer stored in it.
+        for ( core::usize layer{}; layer < kCollisionLayerCount; ++layer ) {
+            const bool inGroup{ ToBroadPhaseLayer( kCollisionLayers[layer].mGroup ) == inLayer2 };
+
+            if ( inGroup && ( kCollisionLayers[inLayer1].mCollidesWith & LayerBit( static_cast<CollisionLayer>( layer ) ) ) != 0 ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    auto BPLayerInterfaceImpl::GetNumBroadPhaseLayers() const -> core::u32 {
+        return static_cast<core::u32>( kBroadPhaseGroupCount );
+    }
+
+    auto BPLayerInterfaceImpl::GetBroadPhaseLayer( const JPH::ObjectLayer inLayer ) const -> JPH::BroadPhaseLayer {
+        JPH_ASSERT( inLayer < kCollisionLayerCount );
+
+        return ToBroadPhaseLayer( kCollisionLayers[inLayer].mGroup );
+    }
+
+#if defined( JPH_EXTERNAL_PROFILE ) || defined( JPH_PROFILE_ENABLED )
+    auto BPLayerInterfaceImpl::GetBroadPhaseLayerName( const JPH::BroadPhaseLayer inLayer ) const -> const char * {
+        const auto group{ static_cast<core::usize>( static_cast<JPH::BroadPhaseLayer::Type>( inLayer ) ) };
+        JPH_ASSERT( group < kBroadPhaseGroupCount );
+
+        return kBroadPhaseGroupNames[group];
+    }
+#endif
+
+    auto ContactEventListener::OnContactValidate( const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg, const JPH::CollideShapeResult & ) -> JPH::ValidateResult {
+        const std::lock_guard lock{ mMutex };
+
+        return mDisabledPairs.contains( { std::min( a.GetUserData(), b.GetUserData() ), std::max( a.GetUserData(), b.GetUserData() ) } )
+                   ? JPH::ValidateResult::RejectAllContactsForThisBodyPair
+                   : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+    }
+
+    auto ContactEventListener::SetDisabledPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool {
+        const std::lock_guard lock{ mMutex };
+
+        if ( pairs == mDisabledPairs ) {
+            return false;
+        }
+
+        mDisabledPairs = std::move( pairs );
+
+        return true;
+    }
+
+    auto ContactEventListener::OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
+        MKT_BEGIN_PROFILER();
+        const std::lock_guard lock{ mMutex };
+        const ContactEvent event{ ContactEvent::Type::eEnter, a.GetUserData(), b.GetUserData(), settings.mIsSensor };
+        const auto [entry, inserted]{ mContacts.try_emplace(
+            JPH::SubShapeIDPair{ a.GetID(), contact.mSubShapeID1, b.GetID(), contact.mSubShapeID2 }, event ) };
+
+        if ( inserted ) {
+            mBuffer.AddContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
+        }
+    }
+
+    auto ContactEventListener::OnContactRemoved( const JPH::SubShapeIDPair &pair ) -> void {
+        MKT_BEGIN_PROFILER();
+        const std::lock_guard lock{ mMutex };
+
+        if ( const auto found{ mContacts.find( pair ) }; found != mContacts.end() ) {
+            const auto event{ found->second };
+            mBuffer.RemoveContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
+            mContacts.erase( found );
+        }
+    }
+
+    auto ContactEventListener::UpdateCharacterContacts( const eastl::vector<ContactEvent> &previous, const eastl::vector<ContactEvent> &current ) -> void {
+        const std::lock_guard lock{ mMutex };
+        const auto contains{ []( const auto &contacts, const ContactEvent &event ) {
+            return eastl::any_of( contacts.begin(), contacts.end(), [&]( const ContactEvent &candidate ) {
+                return candidate.mEntityB == event.mEntityB && candidate.mIsTrigger == event.mIsTrigger;
+            } );
+        } };
+
+        for ( const auto &event: current ) {
+            if ( !contains( previous, event ) ) {
+                mBuffer.AddContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
+            }
+        }
+
+        for ( const auto &event: previous ) {
+            if ( !contains( current, event ) ) {
+                mBuffer.RemoveContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
+            }
+        }
+    }
+
+    auto ContactEventListener::FinishStep() -> void {
+        const std::lock_guard lock{ mMutex };
+        mBuffer.FinishStep();
+    }
+
+    auto ContactEventListener::RestartNotifications() -> void {
+        const std::lock_guard lock{ mMutex };
+        mBuffer.RestartNotifications();
+    }
+
+    auto ContactEventListener::GetEvents() -> eastl::vector<ContactEvent> {
+        const std::lock_guard lock{ mMutex };
+        return mBuffer.GetEvents();
+    }
+
+    auto ContactEventListener::GetDroppedEventCount() const -> core::usize {
+        const std::lock_guard lock{ mMutex };
+        return mBuffer.GetDroppedEventCount();
+    }
+
+    auto ContactEventListener::Clear() -> void {
+        const std::lock_guard lock{ mMutex };
+        mBuffer.Clear();
+        mContacts.clear();
+    }
+
+    JoltPhysicsWorld::JoltPhysicsWorld( JoltPhysicsEngine &engine, const PhysicsWorldDescription &description, const PhysicsCapabilityFlags capabilities )
+        : mEngine{ engine },
+          mCapabilities{ capabilities },
+          mGravity{ description.GetGravity() },
+          mSimulation{ eastl::make_unique<SimulationInfo>() } {
+        MKT_BEGIN_PROFILER();
+
+        const auto &limits{ description.GetLimits() };
+        mSimulation->mTempAllocator = eastl::make_unique<JPH::TempAllocatorImpl>( static_cast<JPH::uint>( limits.mStepScratchBytes ) );
+
+        // Zero body mutexes lets Jolt pick a count. The filters are members because Jolt
+        // borrows them for the world's lifetime.
+        constexpr core::u32 kAutomaticBodyMutexes{ 0 };
+        mSimulation->mPhysicsSystem.Init( limits.mMaxActors, kAutomaticBodyMutexes, limits.mMaxActorPairs, limits.mMaxContactConstraints,
+            mSimulation->mBroadPhaseLayerInterface, mSimulation->mObjectVsBroadPhaseLayerFilter, mSimulation->mObjectLayerPairFilter );
+
+        mSimulation->mPhysicsSystem.SetGravity( ToJolt( mGravity ) );
+
+        // Called from jobs: the listener only collects under its lock.
+        mSimulation->mPhysicsSystem.SetContactListener( &mSimulation->mContactListener );
+
+        // The empty system's trees are optimized once; streamed batches keep them balanced
+        // ( phase 31b: no full rebuild while streaming ).
+        mSimulation->mPhysicsSystem.OptimizeBroadPhase();
+
+        using Bits = PhysicsCapabilityFlagsBits;
+
+        if ( HasCapabilities( mCapabilities, Bits::Joints ) ) {
+            mJoints = eastl::make_unique<JoltJointSimulation>( *this );
+        }
+
+        if ( HasCapabilities( mCapabilities, Bits::CharacterControllers ) ) {
+            mCharacters = eastl::make_unique<JoltCharacterSimulation>( *this );
+        }
+
+        if ( HasCapabilities( mCapabilities, Bits::Vehicles ) ) {
+            mVehicles = eastl::make_unique<JoltVehicleSimulation>( *this );
+        }
+
+        if ( HasCapabilities( mCapabilities, Bits::SoftBodies ) ) {
+            mSoftBodies = eastl::make_unique<JoltSoftBodySimulation>( *this );
+        }
+
+        if ( HasCapabilities( mCapabilities, Bits::Buoyancy ) ) {
+            mBuoyancy = eastl::make_unique<JoltBuoyancy>( *this );
+        }
+
+        if ( HasCapabilities( mCapabilities, Bits::DebugDraw ) && mEngine.GetDebugRenderer() ) {
+            mDebugDraw = eastl::make_unique<JoltDebugDraw>( *this );
+        }
+    }
+
+    JoltPhysicsWorld::~JoltPhysicsWorld() {
+        MKT_BEGIN_PROFILER();
+
+        // Never destroy bodies under a running solver.
+        FinishStep();
+
+        // Constraints and characters borrow bodies: release them before the system goes.
+        mDebugDraw.reset();
+        mBuoyancy.reset();
+        mVehicles.reset();
+        mJoints.reset();
+        mCharacters.reset();
+        mSoftBodies.reset();
+
+        JPH::BodyIDVector bodies{};
+        mSimulation->mPhysicsSystem.GetBodies( bodies );
+
+        for ( const auto &id: bodies ) {
+            auto &bodyInterface{ GetBodyInterface() };
+
+            if ( bodyInterface.IsAdded( id ) ) {
+                bodyInterface.RemoveBody( id );
+            }
+
+            bodyInterface.DestroyBody( id );
+        }
+    }
+
+    auto JoltPhysicsWorld::GetCapabilities() const -> PhysicsCapabilityFlags {
+        return mCapabilities;
+    }
+
+    auto JoltPhysicsWorld::StartStep( const core::f32 step ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        FinishStep();
+        mStepDelta = glm::max( step, 0.0f );
+        mStepErrors = JPH::EPhysicsUpdateError::None;
+
+        if ( mStepDelta == 0.0f ) {
+            return;
+        }
+
+        const bool cloth{ mSoftBodies && mSoftBodies->PrepareStep( mStepDelta ) };
+        const auto collisionSteps{ cloth ? kClothCollisionSteps : kRigidCollisionSteps };
+        auto *jobs{ mEngine.GetJobSystem() };
+
+        // PhysicsSystem::Update on Jolt's job system ( phase 31e ); the waiting thread helps
+        // execute jobs, so FinishStep costs no idle worker.
+        mStepBarrier = jobs->CreateBarrier();
+        mStepBarrier->AddJob( jobs->CreateJob( "Mikoto.PhysicsStep", JPH::Color::sGreen, [this, collisionSteps, jobs] {
+            mStepErrors = mSimulation->mPhysicsSystem.Update( mStepDelta, collisionSteps, mSimulation->mTempAllocator.get(), jobs );
+        } ) );
+    }
+
+    auto JoltPhysicsWorld::FinishStep() -> void {
+        if ( !mStepBarrier ) {
+            return;
+        }
+
+        MKT_BEGIN_PROFILER();
+
+        auto *jobs{ mEngine.GetJobSystem() };
+        jobs->WaitForJobs( mStepBarrier );
+        jobs->DestroyBarrier( mStepBarrier );
+        mStepBarrier = nullptr;
+        mStepDelta = 0.0f;
+
+        ReportUpdateErrors( mStepErrors );
+
+        if ( mCharacters ) {
+            mCharacters->FinishStep();
+        }
+
+        mSimulation->mContactListener.FinishStep();
+    }
+
+    auto JoltPhysicsWorld::IsStepping() const -> bool {
+        return mStepBarrier != nullptr;
+    }
+
+    auto JoltPhysicsWorld::ReportUpdateErrors( const JPH::EPhysicsUpdateError errors ) -> void {
+        using Error = JPH::EPhysicsUpdateError;
+
+        // Report each exhausted buffer once per world reset, not on every failing frame.
+        const auto report = [&]( const Error flag, const char *message ) {
+            if ( ( errors & flag ) != Error::None && ( mReportedUpdateErrors & flag ) == Error::None ) {
+                MKT_CORE_LOGGER_ERROR( "Physics collisions dropped: {}", message );
+            }
+        };
+
+        report( Error::BodyPairCacheFull, "body-pair cache exhausted; raise PhysicsWorldLimits::mMaxActorPairs." );
+        report( Error::ManifoldCacheFull, "manifold cache exhausted; raise PhysicsWorldLimits::mMaxContactConstraints." );
+        report( Error::ContactConstraintsFull, "contact constraint buffer exhausted; raise PhysicsWorldLimits::mMaxContactConstraints." );
+
+        mReportedUpdateErrors |= errors;
+    }
+
+    auto JoltPhysicsWorld::SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool {
+        if ( !mSimulation->mContactListener.SetDisabledPairs( std::move( pairs ) ) ) {
+            return false;
+        }
+
+        // Cached contacts would skip validation; recompute them under the new pairs.
+        JPH::BodyIDVector bodies{};
+        mSimulation->mPhysicsSystem.GetBodies( bodies );
+
+        for ( const auto &id: bodies ) {
+            GetBodyInterface().InvalidateContactCache( id );
+        }
+
+        return true;
+    }
+
+    auto JoltPhysicsWorld::GetContactEvents() -> eastl::vector<ContactEvent> {
+        return mSimulation->mContactListener.GetEvents();
+    }
+
+    auto JoltPhysicsWorld::GetDroppedContactEventCount() const -> core::usize {
+        return mSimulation->mContactListener.GetDroppedEventCount();
+    }
+
+    auto JoltPhysicsWorld::RestartContactNotifications() -> void {
+        mSimulation->mContactListener.RestartNotifications();
+    }
+
+    auto JoltPhysicsWorld::ResetContacts() -> void {
+        mSimulation->mContactListener.Clear();
+        mReportedUpdateErrors = JPH::EPhysicsUpdateError::None;
+    }
+
+    auto JoltPhysicsWorld::SetGravity( const core::float3 &gravity ) -> void {
+        if ( mGravity == gravity ) {
+            return;
+        }
+
+        mGravity = gravity;
+        mSimulation->mPhysicsSystem.SetGravity( ToJolt( mGravity ) );
+
+        // Sleeping bodies would ignore the new gravity until something touched them.
+        JPH::BodyIDVector bodies{};
+        mSimulation->mPhysicsSystem.GetBodies( bodies );
+
+        for ( const auto &id: bodies ) {
+            if ( const auto *body{ GetBody( ToActorID( id ) ) }; body && body->IsDynamic() ) {
+                GetBodyInterface().ActivateBody( id );
+            }
+        }
+    }
+
+    auto JoltPhysicsWorld::GetGravity() const -> core::float3 {
+        return mGravity;
+    }
+
+    auto JoltPhysicsWorld::GetEngine() const -> JoltPhysicsEngine & {
+        return mEngine;
+    }
+
+    auto JoltPhysicsWorld::GetSystem() -> JPH::PhysicsSystem & {
+        return mSimulation->mPhysicsSystem;
+    }
+
+    auto JoltPhysicsWorld::GetSystem() const -> const JPH::PhysicsSystem & {
+        return mSimulation->mPhysicsSystem;
+    }
+
+    auto JoltPhysicsWorld::GetBodyInterface() -> JPH::BodyInterface & {
+        return mSimulation->mPhysicsSystem.GetBodyInterface();
+    }
+
+    auto JoltPhysicsWorld::GetTempAllocator() -> JPH::TempAllocator & {
+        return *mSimulation->mTempAllocator;
+    }
+
+    auto JoltPhysicsWorld::GetContactListener() -> ContactEventListener & {
+        return mSimulation->mContactListener;
+    }
+
+    auto JoltPhysicsWorld::GetBody( const PhysicsActorID actor ) const -> JPH::Body * {
+        if ( !actor.IsValid() ) {
+            return nullptr;
+        }
+
+        return mSimulation->mPhysicsSystem.GetBodyLockInterfaceNoLock().TryGetBody( ToBodyID( actor ) );
+    }
+
+    auto JoltPhysicsWorld::ToActorID( const JPH::BodyID &id ) -> PhysicsActorID {
+        return id.IsInvalid() ? PhysicsActorID{} : PhysicsActorID{ id.GetIndexAndSequenceNumber() };
+    }
+
+    auto JoltPhysicsWorld::ToBodyID( const PhysicsActorID actor ) -> JPH::BodyID {
+        return actor.IsValid() ? JPH::BodyID{ static_cast<JPH::uint32>( actor.mValue ) } : JPH::BodyID{};
+    }
+
+    auto JoltPhysicsWorld::FindFeature( const PhysicsCapabilityFlags capability ) -> PhysicsFeature * {
+        using Bits = PhysicsCapabilityFlagsBits;
+
+        if ( capability == Bits::Joints ) {
+            return mJoints.get();
+        }
+
+        if ( capability == Bits::CharacterControllers ) {
+            return mCharacters.get();
+        }
+
+        if ( capability == Bits::Vehicles ) {
+            return mVehicles.get();
+        }
+
+        if ( capability == Bits::SoftBodies ) {
+            return mSoftBodies.get();
+        }
+
+        if ( capability == Bits::Buoyancy ) {
+            return mBuoyancy.get();
+        }
+
+        if ( capability == Bits::DebugDraw ) {
+            return mDebugDraw.get();
+        }
+
+        return nullptr;
+    }
+}// namespace mikoto::physics::jolt

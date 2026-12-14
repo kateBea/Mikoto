@@ -684,8 +684,7 @@ namespace mikoto::editor {
         mContext.mEditorState->mGameRenderer = mContext.mGameRenderer.get();
         mContext.mEditorState->mEditorRenderer = mContext.mEditorRenderer.get();
         mContext.mEditorState->mThumbnailRenderer = mContext.mThumbnailRenderer.get();
-        // The full physics debug renderer was never created; the simple one lives in the renderer.
-        mContext.mEditorState->mPhysicsDebugRenderer = nullptr;
+        // The physics debug renderer lives in the renderer.
         mContext.mEditorState->mPhysicsDebugRendererSimple = renderer::RenderSystem::Get().GetPhysicsDebugRenderer();
 
         // Prepare final image
@@ -1171,10 +1170,6 @@ namespace mikoto::editor {
             mContext.mEditorState->mFinalComposition = mContext.mEditorRenderer->GetFinalImage();
         }
 
-        if ( requested && mContext.mEditorState->mPhysicsDebugRenderer ) {
-            mContext.mEditorState->mPhysicsDebugRenderer->Render();
-        }
-
         if ( mContext.mEditorState->mPhysicsDebugRendererSimple && ( mDisplayPhysicsPanelLines || mDisplayPhysicsPanelTriangles ) ) {
             mContext.mEditorState->mPhysicsDebugRendererSimple->Render();
         }
@@ -1213,17 +1208,6 @@ namespace mikoto::editor {
         mContext.mEditorCamera->SetViewportSize( eastl::max( scenePanel->GetWidth(), 1.0f ), eastl::max( scenePanel->GetHeight(), 1.0f ) );
 
         mContext.mEditorCamera->Update( ts );
-
-        core::float3 camePos{ mContext.mEditorCamera->GetPosition() };
-        JPH::RVec3 cameraPositionWorldSpace{ camePos.x, camePos.y, camePos.z };
-
-        if ( mContext.mEditorState->mPhysicsDebugRenderer ) {
-            mContext.mEditorState->mPhysicsDebugRenderer->SetCameraPos( cameraPositionWorldSpace );
-        }
-
-        if ( mContext.mEditorState->mPhysicsDebugRendererSimple ) {
-            mContext.mEditorState->mPhysicsDebugRendererSimple->SetCameraPos( cameraPositionWorldSpace );
-        }
     }
 
     auto EditorLayer::UpdateRendererState( float ts ) -> void {

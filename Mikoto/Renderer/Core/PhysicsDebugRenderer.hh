@@ -13,20 +13,10 @@
 // limitations under the License.
 
 
-// Jolt needs to be included before
-
 #ifndef MIKOTO_RENDERER_CORE_PHYSICS_DEBUG_RENDERER_HH
 #define MIKOTO_RENDERER_CORE_PHYSICS_DEBUG_RENDERER_HH
 
-#include <Jolt/Jolt.h>
-
 #include <Core/Profiler.hh>
-
-#if defined( JPH_DEBUG_RENDERER )
-#include <Jolt/Renderer/DebugRenderer.h>
-#include <Jolt/Renderer/DebugRendererSimple.h>
-
-#endif
 
 #include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
@@ -39,89 +29,11 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
 
+#include <Physics/PhysicsDebugRenderer.hh>
+
 #include <Scene/World.hh>
 
 namespace mikoto::renderer {
-
-#if defined( JPH_DEBUG_RENDERER )
-
-    // https://jrouwe.github.io/JoltPhysics/index.html
-
-    struct PhysicsDebugRendererCreateInfo {
-        rhi::IGpuDevice* mDevice{};
-        eastl::string_view mName{};
-        eastl::string_view mShaderBasePath{};
-
-        rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
-
-        auto SetName( eastl::string_view name ) -> PhysicsDebugRendererCreateInfo&;
-        auto SetDevice( rhi::IGpuDevice* device ) -> PhysicsDebugRendererCreateInfo&;
-        auto SetShaderBasePath( eastl::string_view path ) -> PhysicsDebugRendererCreateInfo&;
-        auto SetRenderResolution( rhi::RenderResolution resolution ) -> PhysicsDebugRendererCreateInfo&;
-    };
-
-    class PhysicsDebugRenderer final : public IRenderer, public JPH::DebugRenderer  {
-    public:
-        explicit PhysicsDebugRenderer( const PhysicsDebugRendererCreateInfo& spec );
-
-        auto Initialize() -> void override;
-        auto Shutdown() -> void override;
-
-        auto Render() -> void;
-
-        auto SetCameraPos(JPH::RVec3Arg inCameraPos) -> void;
-
-        auto DrawLine(
-            JPH::RVec3Arg inFrom,
-            JPH::RVec3Arg inTo,
-            JPH::ColorArg inColor ) -> void override;
-
-        auto DrawTriangle(
-            JPH::RVec3Arg inV1,
-            JPH::RVec3Arg inV2,
-            JPH::RVec3Arg inV3,
-            JPH::ColorArg inColor,
-            ECastShadow inCastShadow ) -> void override;
-
-        auto CreateTriangleBatch(
-            const Triangle* inTriangles,
-            int inTriangleCount ) -> Batch override;
-
-        auto CreateTriangleBatch(
-            const Vertex* inVertices,
-            int inVertexCount,
-            const JPH::uint32* inIndices,
-            int inIndexCount ) -> Batch override;
-
-        auto DrawGeometry(
-            JPH::RMat44Arg inModelMatrix,
-            const JPH::AABox& inWorldSpaceBounds,
-            float inLODScaleSq,
-            JPH::ColorArg inModelColor,
-            const GeometryRef& inGeometry,
-            ECullMode inCullMode,
-            ECastShadow inCastShadow,
-            EDrawMode inDrawMode ) -> void override;
-
-        auto DrawText3D(
-            JPH::RVec3Arg inPosition,
-            const std::string_view& inString,
-            JPH::ColorArg inColor, float inHeight ) -> void override;
-
-        MKT_NODISCARD static auto Create( const PhysicsDebugRendererCreateInfo& spec ) -> eastl::unique_ptr<PhysicsDebugRenderer>;
-
-    private:
-        // [Internal usage]
-        auto InitPasses() -> void;
-
-    private:
-        rhi::IGpuDevice* mDevice{};
-
-        JPH::RVec3 mCameraPos{};
-
-        eastl::unique_ptr<FrameGraph> mFrameGraph{};
-    };
-
 
     // Simplified physics debug renderer
     struct PhysicsDebugRendererSimpleCreateInfo {
@@ -150,7 +62,8 @@ namespace mikoto::renderer {
         eastl::string mText{};
     };
 
-    class PhysicsDebugRendererSimple final : public IRenderer, public JPH::DebugRendererSimple  {
+    /** Draws the physics world's debug view ( lines, triangles, text ) for the editor overlay. */
+    class PhysicsDebugRendererSimple final : public IRenderer, public physics::IPhysicsDebugRenderer {
     public:
         static constexpr core::usize kMaxLines{ 64'000 };
 
@@ -163,7 +76,7 @@ namespace mikoto::renderer {
 
         auto SetCamera( const scene::Camera* camera ) -> void;
 
-        /** Jolt draws absolute positions; lines are kept relative to the world's origin, like
+        /** Physics draws absolute positions; lines are kept relative to the world's origin, like
          * the cameras that draw them ( phase 30b ).
          */
         auto SetOrigin( const core::double3& origin ) -> void;
@@ -172,22 +85,9 @@ namespace mikoto::renderer {
         auto GetLines() const -> const eastl::vector<DebugLine>&;
         auto GetDroppedLineCount() const -> core::usize;
 
-        auto DrawLine(
-            JPH::RVec3Arg inFrom,
-            JPH::RVec3Arg inTo,
-            JPH::ColorArg inColor ) -> void override;
-
-        auto DrawText3D(
-            JPH::RVec3Arg inPosition,
-            const std::string_view& inString,
-            JPH::ColorArg inColor, float inHeight ) -> void override;
-
-        auto DrawTriangle(
-            JPH::RVec3Arg inV1,
-            JPH::RVec3Arg inV2,
-            JPH::RVec3Arg inV3,
-            JPH::ColorArg inColor,
-            ECastShadow inCastShadow ) -> void override;
+        auto DrawLine( const core::double3& from, const core::double3& to, const core::float4& color ) -> void override;
+        auto DrawTriangle( const core::double3& a, const core::double3& b, const core::double3& c, const core::float4& color ) -> void override;
+        auto DrawText3D( const core::double3& position, eastl::string_view text, const core::float4& color, core::f32 height ) -> void override;
 
         auto DisplayImGuiWindowLines( bool& open ) -> void;
         auto DisplayImGuiWindowTriangles( bool& open ) -> void;
@@ -239,36 +139,6 @@ namespace mikoto::renderer {
 
     // Debug renderer playback
 
-#else
-
-    // Physics debug drawing is deliberately compiled out of non-debug Jolt builds.
-    // These no-op interfaces preserve the editor/service ABI without pulling the
-    // optional Jolt renderer implementation into release targets.
-    class PhysicsDebugRenderer final {
-    public:
-        auto Init() -> void {}
-        auto Shutdown() -> void {}
-        auto Render() -> void {}
-
-        template<typename Position>
-        auto SetCameraPos( Position&& ) -> void {}
-    };
-
-    class PhysicsDebugRendererSimple final {
-    public:
-        auto Init() -> void {}
-        auto Shutdown() -> void {}
-        auto Render() -> void {}
-        auto SetCamera( const scene::Camera* ) -> void {}
-        auto SetOrigin( const core::double3& ) -> void {}
-        auto DisplayImGuiWindowLines( bool& ) -> void {}
-        auto DisplayImGuiWindowTriangles( bool& ) -> void {}
-
-        template<typename Position>
-        auto SetCameraPos( Position&& ) -> void {}
-    };
-
-#endif // JPH_DEBUG_RENDERER
 }// namespace Mikoto
 
 #endif// MIKOTO_RENDERER_CORE_PHYSICS_DEBUG_RENDERER_HH

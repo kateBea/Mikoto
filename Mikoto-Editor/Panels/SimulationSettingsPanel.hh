@@ -17,6 +17,14 @@
 
 #include <Panels/Panel.hh>
 
+namespace mikoto::scene {
+    class World;
+}
+
+namespace mikoto::physics {
+    class PhysicsSceneBridge;
+}
+
 namespace mikoto::editor {
     struct EditorState;
 
@@ -31,6 +39,9 @@ namespace mikoto::editor {
     public:
         explicit SimulationSettingsPanel( const SimulationSettingsPanelCreateInfo& info );
         auto OnRender( core::f32 timeStep ) -> void override;
+
+    private:
+        auto DrawPhysicsEngine( scene::World &scene, const physics::PhysicsSceneBridge *physics ) -> void;
     private:
         EditorState* mState{};
     };

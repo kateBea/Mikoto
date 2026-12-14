@@ -14,7 +14,8 @@
 
 #include <cstdint>
 
-#include <Physics/PhysicsBox3D.hh>
+#include <Physics/Box3D/PhysicsBox3D.hh>
+#include <Physics/PhysicsBackends.hh>
 
 #if defined( MIKOTO_ENABLE_BOX3D )
 
@@ -65,6 +66,32 @@ namespace mikoto::physics {
         b3SetAllocator( nullptr, nullptr );
         mIsInitialized = false;
     }
+
+    auto PhysicsBox3D::GetBackend() const -> PhysicsBackend {
+        return PhysicsBackend::eBox3D;
+    }
+
+    auto PhysicsBox3D::GetName() const -> eastl::string_view {
+        return GetPhysicsBackendName( PhysicsBackend::eBox3D );
+    }
+
+    auto PhysicsBox3D::GetCapabilities() const -> PhysicsCapabilityFlags {
+        return PhysicsCapabilityFlagsBits::None;
+    }
+
+    auto PhysicsBox3D::CookShape( const ColliderShapeDescription &, eastl::string &error ) const -> ShapeHandle {
+        error = "Box3D has no physics worlds yet.";
+        return {};
+    }
+
+    auto PhysicsBox3D::CreateWorld( const PhysicsWorldDescription & ) -> eastl::unique_ptr<IPhysicsWorld> {
+        return nullptr;
+    }
+
+    auto CreateBox3DEngine() -> eastl::unique_ptr<IPhysicsEngine> {
+        return eastl::make_unique<PhysicsBox3D>();
+    }
+
 }
 
 #endif// MIKOTO_ENABLE_BOX3D

@@ -67,8 +67,7 @@
 #include <Material/PostProcessMaterial.hh>
 #include <Material/Utility.hh>
 
-#include <Physics/PhysicsWorld.hh>
-#include <Physics/PhysicSystem.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/Shape.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
@@ -432,6 +431,47 @@ namespace mikoto::scene {
         { "SunIlluminance", &renderer::AtmosphereSettings::mSunIlluminance },
         { "SunAngularRadius", &renderer::AtmosphereSettings::mSunAngularRadius },
         { "AerialDistance", &renderer::AtmosphereSettings::mAerialDistance } } };
+
+    // The scene's physics choice ( phase 31i-i ). Capabilities are stored as their bits; the
+    // backend by name, "Automatic" when the service picks one.
+    static constexpr const char *kAutomaticPhysicsBackend{ "Automatic" };
+
+    static auto SerializePhysicsSettings( YAML::Emitter &output, const physics::PhysicsSceneSettings &settings ) -> void {
+        output << YAML::BeginMap;
+        output << YAML::Key << "Dimension" << YAML::Value << ( settings.mDimension == physics::PhysicsDimension::e2D ? "2D" : "3D" );
+        output << YAML::Key << "Backend" << YAML::Value << ( settings.mBackend ? physics::GetPhysicsBackendName( *settings.mBackend ) : kAutomaticPhysicsBackend );
+        output << YAML::Key << "Required" << YAML::Value << settings.mRequired.mData;
+        output << YAML::Key << "Preferred" << YAML::Value << settings.mPreferred.mData;
+        output << YAML::Key << "Gravity" << YAML::Value << static_cast<core::i32>( settings.mGravityBody );
+        output << YAML::EndMap;
+    }
+
+    static auto DeserializePhysicsSettings( const YAML::Node &node ) -> physics::PhysicsSceneSettings {
+        physics::PhysicsSceneSettings settings{};
+
+        // Scenes saved before 31i have no physics settings: 3D, automatic, the default capabilities.
+        if ( !node || !node.IsMap() ) {
+            return settings;
+        }
+
+        settings.mDimension = node["Dimension"].as<std::string>( "3D" ) == "2D" ? physics::PhysicsDimension::e2D : physics::PhysicsDimension::e3D;
+        const auto backend{ node["Backend"].as<std::string>( kAutomaticPhysicsBackend ) };
+
+        for ( core::usize index{}; index < physics::kPhysicsBackendCount; ++index ) {
+            if ( backend == physics::kPhysicsBackendNames[index] ) {
+                settings.mBackend = static_cast<physics::PhysicsBackend>( index );
+            }
+        }
+
+        settings.mRequired = physics::PhysicsCapabilityFlags{ node["Required"].as<core::u64>( settings.mRequired.mData ) };
+        settings.mPreferred = physics::PhysicsCapabilityFlags{ node["Preferred"].as<core::u64>( settings.mPreferred.mData ) };
+
+        const auto gravity{ node["Gravity"].as<core::i32>( static_cast<core::i32>( physics::GravityBody::eEarth ) ) };
+        const bool known{ gravity >= static_cast<core::i32>( physics::GravityBody::eEarth ) && gravity <= static_cast<core::i32>( physics::GravityBody::eJupiter ) };
+        settings.mGravityBody = known ? static_cast<physics::GravityBody>( gravity ) : physics::GravityBody::eEarth;
+
+        return settings;
+    }
 
     static auto SerializeAtmosphere( YAML::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void {
         output << YAML::BeginMap;
@@ -2907,6 +2947,8 @@ namespace mikoto::scene {
         emitter << YAML::Key << "ToneMapping" << YAML::Value << static_cast<core::i32>( mToneMapping );
         emitter << YAML::Key << "WorldPartition" << YAML::Value;
         mPartitionSettings.Serialize( emitter );
+        emitter << YAML::Key << "Physics" << YAML::Value;
+        SerializePhysicsSettings( emitter, mPhysicsSettings );
         emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &root: mRootEntities ) {
@@ -4168,6 +4210,7 @@ namespace mikoto::scene {
                 scene.SetAtmosphereSettings( atmosphereSettings );
                 scene.SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
                 scene.SetPartitionSettings( WorldPartitionSettings::Deserialize( data["WorldPartition"] ) );
+                scene.SetPhysicsSettings( DeserializePhysicsSettings( data["Physics"] ) );
                 scene.SetName( name.c_str() );
             }
 
@@ -4607,8 +4650,8 @@ namespace mikoto::scene {
 
             scene.UpdateWorldTransformations();
 
-            if ( scene.mPhysicsWorld ) {
-                scene.mPhysicsWorld->Synchronize();
+            if ( scene.mPhysics ) {
+                scene.mPhysics->Synchronize();
             }
 
             mLoadingActorArchive = false;
@@ -4765,7 +4808,9 @@ namespace mikoto::scene {
 
         const TagComponent &tag{ reg.get<TagComponent>( e ) };
         Actor *entity{ FindByID( tag.GetGuid() ) };
-        mPhysicsWorld->AddRigidBody( entity );
+        if ( mPhysics ) {
+            mPhysics->AddRigidBody( entity );
+        }
 
         ++mStatistics.mRigidBodyCount;
     }
@@ -4786,8 +4831,8 @@ namespace mikoto::scene {
     auto World::OnRigidBodyRemoved( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( mPhysicsWorld ) {
-            mPhysicsWorld->RemoveEntityBody( e );
+        if ( mPhysics ) {
+            mPhysics->RemoveEntityBody( e );
         }
 
         if ( mStatistics.mRigidBodyCount > 0 ) {
@@ -4799,8 +4844,8 @@ namespace mikoto::scene {
     auto World::OnColliderRemoved( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( mPhysicsWorld ) {
-            mPhysicsWorld->RemoveEntityBody( e );
+        if ( mPhysics ) {
+            mPhysics->RemoveEntityBody( e );
         }
 
         if ( mStatistics.mColliderCount > 0 ) {
@@ -4837,8 +4882,8 @@ namespace mikoto::scene {
             system->OnClear( *this );
         }
 
-        if ( mPhysicsWorld ) {
-            mPhysicsWorld->ClearBodies();
+        if ( mPhysics ) {
+            mPhysics->ClearBodies();
         }
 
         mRegistry.clear();
@@ -4889,8 +4934,16 @@ namespace mikoto::scene {
     }
 
 
-    auto World::SetPhysicsWorld( physics::PhysicsWorld *physics ) -> void {
-        mPhysicsWorld = physics;
+    auto World::SetPhysics( physics::PhysicsSceneBridge *physics ) -> void {
+        mPhysics = physics;
+    }
+
+    auto World::SetPhysicsSettings( const physics::PhysicsSceneSettings &settings ) -> void {
+        mPhysicsSettings = settings;
+    }
+
+    auto World::GetPhysicsSettings() const -> const physics::PhysicsSceneSettings & {
+        return mPhysicsSettings;
     }
 
     auto World::GetWind() -> WindField & {
@@ -4913,9 +4966,8 @@ namespace mikoto::scene {
         return mAnimation;
     }
 
-    auto World::GetPhysicsWorld() const -> physics::PhysicsWorld * {
-        MKT_BEGIN_PROFILER();
-        return mPhysicsWorld;
+    auto World::GetPhysics() const -> physics::PhysicsSceneBridge * {
+        return mPhysics;
     }
 
     auto World::GetRootActors() const -> const ankerl::unordered_dense::set<Actor *> & {
@@ -4939,12 +4991,12 @@ namespace mikoto::scene {
     }
 
     auto World::DispatchPhysicsEvents() -> void {
-        if ( !mPhysicsWorld ) {
+        if ( !mPhysics ) {
             return;
         }
 
         // Drain even in Simulate/Idle so those modes cannot retain a stale event batch.
-        const auto events{ mPhysicsWorld->GetContactEvents() };
+        const auto events{ mPhysics->GetContactEvents() };
         if ( events.empty() ) {
             return;
         }

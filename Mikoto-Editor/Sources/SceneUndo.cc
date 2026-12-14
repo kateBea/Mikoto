@@ -342,6 +342,7 @@ namespace mikoto::editor {
             .mAtmosphere = world.GetAtmosphereSettings(),
             .mToneMapping = world.GetToneMapping(),
             .mPartition = world.GetPartitionSettings(),
+            .mPhysics = world.GetPhysicsSettings(),
         };
     }
 
@@ -350,6 +351,7 @@ namespace mikoto::editor {
         world.SetAtmosphereSettings( mAtmosphere );
         world.SetToneMapping( mToneMapping );
         world.SetPartitionSettings( mPartition );
+        world.SetPhysicsSettings( mPhysics );
     }
 
     SceneSettingsCommand::SceneSettingsCommand( SceneSettings before, SceneSettings after )

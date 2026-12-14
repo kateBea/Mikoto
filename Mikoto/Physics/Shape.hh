@@ -15,6 +15,7 @@
 #ifndef MIKOTO_PHYSICS_SHAPE_HH
 #define MIKOTO_PHYSICS_SHAPE_HH
 
+#include <EASTL/numeric_limits.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -30,14 +31,37 @@
 #include <Core/ReferenceCounted.hh>
 
 namespace mikoto::physics {
-    class Shape;
+
+    /** A height-field sample with no collision ( holes, padding ), like Jolt's
+     * HeightFieldShapeConstants::cNoCollisionValue. Backends map it to their own marker.
+     */
+    inline constexpr core::f32 kHeightFieldNoCollision{ eastl::numeric_limits<core::f32>::max() };
+
+    /** Immutable cooked collider shared through Mikoto's intrusive references. Each backend
+     * cooks its own ( IPhysicsEngine::CookShape ) and keeps its native shape in a subclass;
+     * actors retain their own native reference, so releasing a handle cannot invalidate a
+     * shape the solver still uses.
+     */
+    class Shape : public core::ReferenceCounted<Shape> {
+    public:
+        ~Shape() override;
+
+        /** Triangle meshes, planes and height fields have no volume: only static actors use them. */
+        MKT_NODISCARD virtual auto MustBeStatic() const -> bool = 0;
+
+    protected:
+        Shape() = default;
+    };
+
     using ShapeHandle = core::RefConst<Shape>;
+
     struct CompoundShapePart {
         ShapeHandle mShape{};
         core::float3 mPosition{};
         core::quat mRotation{ 1, 0, 0, 0 };
         auto operator==( const CompoundShapePart& ) const -> bool = default;
     };
+
     enum class ColliderShapeKind {
         eBox,
         eSphere,
@@ -97,52 +121,7 @@ namespace mikoto::physics {
         eMars,
         eJupiter,
     };
+
 }
-
-namespace JPH {
-    class Shape;
-}
-
-namespace mikoto::physics {
-
-    /** Immutable cooked collider shared through Mikoto's intrusive references.
-     * Native bodies retain their own Jolt reference, so replacing or releasing
-     * a handle cannot invalidate a shape still used by the physics solver.
-     */
-    class Shape : public core::ReferenceCounted<Shape> {
-    public:
-        ~Shape() override;
-
-        /** Cook a collider. On invalid geometry, return an empty handle and an
-         * error suitable for the inspector; no partially initialized shape escapes.
-         * Mesh spans are consumed during this call and are not retained.
-         */
-        MKT_NODISCARD static auto Create( const ColliderShapeDescription& description, eastl::string& error ) -> ShapeHandle;
-
-        /** Borrow the immutable backend shape when attaching it to a Jolt body. */
-        MKT_NODISCARD auto GetNativeShape() const -> const JPH::Shape*;
-
-    protected:
-        explicit Shape( const JPH::Shape* shape );
-
-    private:
-        struct State;
-        eastl::unique_ptr<State> mState;
-    };
-
-    /** A box with positive half extents in metres; constructed with RefConst<BoxShape>::New. */
-    class BoxShape final : public Shape {
-    public:
-        explicit BoxShape( const core::float3& halfExtents );
-
-        MKT_NODISCARD auto GetHalfExtents() const -> const core::float3&;
-
-    private:
-        friend class Shape;
-        BoxShape( const JPH::Shape* shape, const core::float3& halfExtents );
-        core::float3 mDimensions{};
-    };
-
-}// namespace mikoto::physics
 
 #endif// MIKOTO_PHYSICS_SHAPE_HH

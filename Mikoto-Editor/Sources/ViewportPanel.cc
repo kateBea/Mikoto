@@ -69,7 +69,7 @@
 #include <Panels/SceneControls.hh>
 #include <Panels/ViewportPanel.hh>
 
-#include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/RayCast.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
@@ -1170,7 +1170,7 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( auto *world{ mSoftBodyDrag.mScene->GetPhysicsWorld() } ) {
+        if ( auto *world{ mSoftBodyDrag.mScene->GetPhysics() } ) {
             world->EndSoftBodyGrab();
         }
 
@@ -1181,12 +1181,12 @@ namespace mikoto::editor {
         auto *scene{ mEditorState->mActiveScene };
         const auto *camera{ mEditorState->mActiveCamera };
 
-        if ( !scene || !scene->GetPhysicsWorld() || !camera || mViewport.mWidth <= 0.0f || mViewport.mHeight <= 0.0f ) {
+        if ( !scene || !scene->GetPhysics() || !camera || mViewport.mWidth <= 0.0f || mViewport.mHeight <= 0.0f ) {
             ReleaseSoftBodyGrab();
             return;
         }
 
-        auto &world{ *scene->GetPhysicsWorld() };
+        auto &world{ *scene->GetPhysics() };
         const bool simulating{ scene->IsPlaying() || scene->IsSimulating() };
         const bool cancel{ ImGui::GetIO().AppFocusLost || ImGui::IsKeyPressed( ImGuiKey_Escape ) ||
                            ImGui::IsMouseDown( ImGuiMouseButton_Right ) || ImGui::IsMouseDown( ImGuiMouseButton_Middle ) };
@@ -1247,12 +1247,12 @@ namespace mikoto::editor {
         auto *scene{ mEditorState->mActiveScene };
         const auto *camera{ mEditorState->mActiveCamera };
 
-        if ( visibility == Visibility::eHidden || !scene || !scene->GetPhysicsWorld() || !camera ||
+        if ( visibility == Visibility::eHidden || !scene || !scene->GetPhysics() || !camera ||
              mViewport.mWidth <= 0.0f || mViewport.mHeight <= 0.0f ) {
             return;
         }
 
-        auto &world{ *scene->GetPhysicsWorld() };
+        auto &world{ *scene->GetPhysics() };
         const auto viewProjection{ camera->GetViewProjection() };
         const core::float4 image{ mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
         constexpr ImU32 particleColor{ IM_COL32( 220, 232, 240, 220 ) };

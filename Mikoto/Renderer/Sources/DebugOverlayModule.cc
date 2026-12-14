@@ -31,7 +31,7 @@
 #include <Math/Math.hh>
 #include <Math/Random.hh>
 
-#include <Physics/PhysicSystem.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 #include <Renderer/Core/RenderSystem.hh>
@@ -506,7 +506,6 @@ namespace mikoto::renderer {
 
     auto DebugOverlayModule::RegisterPhysicsDebugger( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
-#if defined( JPH_DEBUG_RENDERER )
         mPhysicsLines = graph.Create( FGBufferDescription{}
             .SetName( "PhysicsDebug_Lines" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
@@ -549,18 +548,16 @@ namespace mikoto::renderer {
                     return;
                 }
 
-                auto *world{ mScene->GetPhysicsWorld() };
+                auto *physics{ mScene->GetPhysics() };
 
-                if ( !world ) {
+                if ( !physics ) {
                     return;
                 }
 
-                // Jolt works in absolute positions; the camera is relative to the world's origin.
-                const auto &origin{ mScene->GetOrigin() };
-                const auto cameraPosition{ origin + core::double3{ mCamera->GetPosition() } };
-                renderer->SetOrigin( origin );
-                renderer->SetCameraPos( JPH::RVec3{ cameraPosition.x, cameraPosition.y, cameraPosition.z } );
-                world->DrawPhysics( renderer, mPhysicsSettings );
+                // Physics draws absolute positions; the renderer keeps them relative to the
+                // world's origin, like the camera.
+                renderer->SetOrigin( mScene->GetOrigin() );
+                physics->DrawPhysics( *renderer, mPhysicsSettings, mCamera->GetPosition() );
                 const auto &lines{ renderer->GetLines() };
                 mPhysicsLineCount = core::as<core::u32>( lines.size() );
                 mDroppedPhysicsLines = renderer->GetDroppedLineCount();
@@ -606,6 +603,5 @@ namespace mikoto::renderer {
                 ctx.Draw( 6, mPhysicsLineCount );
                 ctx.EndRender();
             } ) );
-#endif
     }
 }// namespace mikoto::renderer

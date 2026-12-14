@@ -229,9 +229,6 @@ namespace mikoto::physics {
 
 #endif
 
-
-
-    // Collision layers and contact callbacks belong to the Jolt backend.
 }// namespace mikoto::physics
 
 #endif// MIKOTO_PHYSICS_PHYSICS_WORLD_INTERNAL_HH

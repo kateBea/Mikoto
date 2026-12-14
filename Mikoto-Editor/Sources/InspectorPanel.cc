@@ -78,7 +78,8 @@
 #include <Panels/ComponentMenu.hh>
 #include <Panels/InspectorPanel.hh>
 
-#include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsComponentCapabilities.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 
 #include <Renderer/Core/MeshRenderData.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
@@ -107,6 +108,46 @@ namespace mikoto::editor {
     using namespace mikoto::renderer::rhi;
     using namespace filesystem;
 
+
+    // The scene's physics may be missing ( no engine could simulate it ): no error, nothing to refresh.
+    static auto GetPhysicsError( const scene::World *scene, const scene::Actor &entity ) -> const char * {
+        const auto *bridge{ scene ? scene->GetPhysics() : nullptr };
+        return bridge ? bridge->GetColliderError( entity.Get() ) : "";
+    }
+
+    static auto RefreshPhysics( const scene::World *scene, scene::Actor &entity ) -> void {
+        if ( auto *bridge{ scene ? scene->GetPhysics() : nullptr } ) {
+            bridge->AddCollider( &entity );
+        }
+    }
+
+    /** A physics component the scene's engine cannot simulate stays on its actor, with this
+     * warning; the simulation skips it ( phase 31i-j ).
+     */
+    template<typename ComponentType>
+    static auto DrawPhysicsSupportWarning( const scene::World *scene ) -> void {
+        constexpr auto needed{ physics::GetComponentCapability<ComponentType>() };
+
+        if constexpr ( static_cast<bool>( needed ) ) {
+            const auto *bridge{ scene ? scene->GetPhysics() : nullptr };
+
+            if ( !bridge || physics::IsComponentSupported<ComponentType>( bridge->GetCapabilities() ) ) {
+                return;
+            }
+
+            // Name the first missing capability.
+            const auto missing{ needed & ~bridge->GetCapabilities() };
+
+            for ( const auto &entry: physics::kPhysicsCapabilityNames ) {
+                if ( static_cast<bool>( missing & entry.mCapability ) ) {
+                    ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 1.0f, 0.6f, 0.3f, 1.0f } );
+                    ImGui::TextWrapped( MKT_LOC( "inspector_physics_unsupported" ).c_str(), bridge->GetEngine().GetName().data(), entry.mName );
+                    ImGui::PopStyleColor();
+                    return;
+                }
+            }
+        }
+    }
 
     template<typename ComponentType>
     static auto DrawComponent(
@@ -166,6 +207,7 @@ namespace mikoto::editor {
             if ( componentNodeOpen ) {
                 ImGui::PushStyleVar( ImGuiStyleVar_IndentSpacing, ImGui::GetFontSize() * 0.5f );
                 ImGui::TreePush( "##Body" );
+                DrawPhysicsSupportWarning<ComponentType>( panel.GetActiveScene() );
                 ( panel.*uiFunc )( entity );
                 ImGui::TreePop();
                 ImGui::PopStyleVar();
@@ -3563,7 +3605,7 @@ namespace mikoto::editor {
         scene::VisitPhysicsFields( component, [&]( const char *name, auto &value ) {
             return EditPhysicsField( name, value, mState->mActiveScene );
         } );
-        const auto *error{ mState->mActiveScene->GetPhysicsWorld()->GetColliderError( entity.Get() ) };
+        const auto *error{ GetPhysicsError( mState->mActiveScene, entity ) };
 
         if ( error && *error ) {
             ImGui::TextWrapped( "%s", error );
@@ -6112,7 +6154,7 @@ namespace mikoto::editor {
         }
 
         if ( mState->mActiveScene ) {
-            const char *error = mState->mActiveScene->GetPhysicsWorld()->GetColliderError( entity.Get() );
+            const char *error = GetPhysicsError( mState->mActiveScene, entity );
 
             if ( *error ) {
                 ImGui::TextWrapped( MKT_LOC( "inspector_collider_disabled" ).c_str(), error );
@@ -6131,7 +6173,7 @@ namespace mikoto::editor {
             collider.SetTrigger( isTrigger );
 
             if ( mState->mActiveScene ) {
-                mState->mActiveScene->GetPhysicsWorld()->AddCollider( &entity );
+                RefreshPhysics( mState->mActiveScene, entity );
             }
         }
     }
@@ -6154,7 +6196,7 @@ namespace mikoto::editor {
         }
 
         if ( mState->mActiveScene ) {
-            const char *error = mState->mActiveScene->GetPhysicsWorld()->GetColliderError( entity.Get() );
+            const char *error = GetPhysicsError( mState->mActiveScene, entity );
 
             if ( *error ) {
                 ImGui::TextWrapped( MKT_LOC( "inspector_collider_disabled" ).c_str(), error );
@@ -6171,7 +6213,7 @@ namespace mikoto::editor {
             collider.SetTrigger( isTrigger );
 
             if ( mState->mActiveScene ) {
-                mState->mActiveScene->GetPhysicsWorld()->AddCollider( &entity );
+                RefreshPhysics( mState->mActiveScene, entity );
             }
         }
     }
@@ -6194,7 +6236,7 @@ namespace mikoto::editor {
         }
 
         if ( mState->mActiveScene ) {
-            const char *error = mState->mActiveScene->GetPhysicsWorld()->GetColliderError( entity.Get() );
+            const char *error = GetPhysicsError( mState->mActiveScene, entity );
 
             if ( *error ) {
                 ImGui::TextWrapped( MKT_LOC( "inspector_collider_disabled" ).c_str(), error );
@@ -6211,7 +6253,7 @@ namespace mikoto::editor {
             collider.SetTrigger( isTrigger );
 
             if ( mState->mActiveScene ) {
-                mState->mActiveScene->GetPhysicsWorld()->AddCollider( &entity );
+                RefreshPhysics( mState->mActiveScene, entity );
             }
         }
     }
@@ -6235,7 +6277,7 @@ namespace mikoto::editor {
         }
 
         if ( mState->mActiveScene ) {
-            const char *error = mState->mActiveScene->GetPhysicsWorld()->GetColliderError( entity.Get() );
+            const char *error = GetPhysicsError( mState->mActiveScene, entity );
 
             if ( *error ) {
                 ImGui::TextWrapped( MKT_LOC( "inspector_collider_disabled" ).c_str(), error );
@@ -6254,9 +6296,13 @@ namespace mikoto::editor {
             collider.SetTrigger( isTrigger );
 
             if ( mState->mActiveScene ) {
-                mState->mActiveScene->GetPhysicsWorld()->AddCollider( &entity );
+                RefreshPhysics( mState->mActiveScene, entity );
             }
         }
+    }
+
+    auto InspectorPanel::GetActiveScene() const -> scene::World * {
+        return mState ? mState->mActiveScene : nullptr;
     }
 
     template<typename ComponentType>

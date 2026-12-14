@@ -12,9 +12,32 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/PhysicsWorldInternal.hh>
+#include <type_traits>
 
-namespace mikoto::physics {
+#include <EASTL/variant.h>
+
+#include <Jolt/Jolt.h>
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
+#include <Jolt/Physics/Constraints/ConeConstraint.h>
+#include <Jolt/Physics/Constraints/DistanceConstraint.h>
+#include <Jolt/Physics/Constraints/FixedConstraint.h>
+#include <Jolt/Physics/Constraints/GearConstraint.h>
+#include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/PathConstraint.h>
+#include <Jolt/Physics/Constraints/PathConstraintPathHermite.h>
+#include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/PulleyConstraint.h>
+#include <Jolt/Physics/Constraints/RackAndPinionConstraint.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
+#include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
+
+#include <Core/Exception.hh>
+#include <Core/Profiler.hh>
+
+#include <Physics/Jolt/JoltPhysicsWorldInternal.hh>
+
+namespace mikoto::physics::jolt {
 
     using namespace mikoto::core;
     using namespace mikoto::scene;
@@ -376,283 +399,165 @@ namespace mikoto::physics {
         }
     }
 
-    auto PhysicsWorld::RemoveBridges( entt::entity entity ) -> void {
-        for ( auto it{ mBridges.begin() }; it != mBridges.end(); ) {
-            auto &state{ it->second };
 
-            if ( it->first != entity && eastl::find( state.mSegments.begin(), state.mSegments.end(), entity ) == state.mSegments.end() ) {
-                ++it;
-                continue;
+    JoltJointSimulation::JoltJointSimulation( JoltPhysicsWorld &world )
+        : mWorld{ world } {
+    }
+
+    JoltJointSimulation::~JoltJointSimulation() {
+        // Gears and racks borrow their hinges and sliders: remove every constraint first.
+        for ( const auto &[id, chain]: mChains ) {
+            for ( const auto &link: chain.mLinks ) {
+                mWorld.GetSystem().RemoveConstraint( link );
             }
+        }
 
-            // Constraints borrow bodies. Remove every link before any plank is
-            // destroyed or recooked, and restore its normal collision group.
-            for ( const auto &constraint: state.mConstraints ) {
-                mSimulationInfo->mPhysicsSystem.RemoveConstraint( constraint );
-            }
-
-            for ( const auto segment: state.mSegments ) {
-                const auto bodyState{ mEntityBodies.find( segment ) };
-
-                if ( bodyState != mEntityBodies.end() ) {
-                    if ( auto *body{ GetJoltBody( bodyState->second.mBodyID ) } ) {
-                        body->SetCollisionGroup( JPH::CollisionGroup{} );
-                    }
-                }
-            }
-
-            it = mBridges.erase( it );
+        for ( const auto &[id, constraint]: mJoints ) {
+            mWorld.GetSystem().RemoveConstraint( constraint );
         }
     }
 
-    auto PhysicsWorld::SynchronizeBridges() -> void {
-        auto &registry{ mScene->GetRegistry() };
-        ankerl::unordered_dense::map<entt::entity, eastl::vector<entt::entity>> groups{};
+    auto JoltJointSimulation::CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID {
+        MKT_BEGIN_PROFILER();
+        error.clear();
 
-        for ( const auto [entity, segment, relation]: registry.view<scene::BridgeSegmentComponent, scene::RelationComponent>().each() ) {
-            if ( !relation.HasParent() ) {
-                continue;
-            }
+        auto *a{ mWorld.GetBody( description.mActorA ) };
 
-            auto *parent{ mScene->FindByID( *relation.GetParent() ) };
-            const auto found{ mEntityBodies.find( entity ) };
+        // Body B left unset is the world: its anchor is an absolute world point.
+        auto *b{ description.mActorB.IsValid() ? mWorld.GetBody( description.mActorB ) : &JPH::Body::sFixedToWorld };
 
-            if ( !parent || found == mEntityBodies.end() || !found->second.mShapeValid ||
-                 found->second.mDescription.mKind != ColliderShapeKind::eBox ) {
-                continue;
-            }
-
-            groups[parent->Get()].push_back( entity );
+        if ( !a || !b ) {
+            error = "Joint body is missing.";
+            return {};
         }
 
-        for ( auto &[parent, segments]: groups ) {
-            eastl::sort( segments.begin(), segments.end(), [&]( entt::entity a, entt::entity b ) {
-                return registry.get<scene::BridgeSegmentComponent>( a ).mIndex < registry.get<scene::BridgeSegmentComponent>( b ).mIndex;
-            } );
+        const auto dependency = [this]( const PhysicsJointID joint ) -> JPH::Constraint * {
+            const auto found{ mJoints.find( joint.mValue ) };
+            return found == mJoints.end() ? nullptr : found->second.GetPtr();
+        };
+
+        JPH::Ref<JPH::TwoBodyConstraint> constraint{};
+
+        try {
+            eastl::visit( [&]( const auto *settings ) {
+                constraint = jolt::CreateJoint( *settings, *a, *b, dependency( description.mDependencyA ), dependency( description.mDependencyB ) );
+            }, description.mSettings );
+        } catch ( const std::exception &exception ) {
+            error = exception.what();
+            return {};
         }
 
-        eastl::vector<entt::entity> stale{};
+        if ( !constraint ) {
+            error = "Joint could not be created.";
+            return {};
+        }
 
-        for ( const auto &[parent, state]: mBridges ) {
-            const auto group{ groups.find( parent ) };
+        mWorld.GetSystem().AddConstraint( constraint );
 
-            if ( group == groups.end() || group->second != state.mSegments ) {
-                stale.push_back( parent );
+        for ( auto *body: { a, b } ) {
+            if ( body->IsDynamic() ) {
+                mWorld.GetBodyInterface().ActivateBody( body->GetID() );
             }
         }
 
-        for ( const auto parent: stale ) {
-            RemoveBridges( parent );
-        }
+        const PhysicsJointID id{ mNextID++ };
+        mJoints.emplace( id.mValue, eastl::move( constraint ) );
 
-        for ( const auto &[parent, segments]: groups ) {
-            if ( segments.size() < 2 || mBridges.contains( parent ) ) {
-                continue;
-            }
-
-            bool contiguous{ true };
-
-            for ( core::u32 index{}; index < segments.size(); ++index ) {
-                contiguous &= registry.get<scene::BridgeSegmentComponent>( segments[index] ).mIndex == index;
-            }
-
-            if ( !contiguous ) {
-                continue;
-            }
-
-            BridgeState state{};
-            state.mSegments = segments;
-            JPH::Ref<JPH::GroupFilterTable> filter{ new JPH::GroupFilterTable{ static_cast<JPH::uint>( segments.size() ) } };
-
-            for ( core::u32 index{}; index + 1 < segments.size(); ++index ) {
-                filter->DisableCollision( index, index + 1 );
-            }
-
-            JPH::Body *previous{};
-
-            for ( core::u32 index{}; index < segments.size(); ++index ) {
-                const auto &bodyState{ mEntityBodies.at( segments[index] ) };
-                auto *body{ GetJoltBody( bodyState.mBodyID ) };
-                body->SetCollisionGroup( JPH::CollisionGroup{ filter, entt::to_integral( parent ), index } );
-
-                if ( previous ) {
-                    // Jolt's VehicleTest::CreateBridge uses two distance links
-                    // per seam. Zero rest length joins the matching deck corners
-                    // while allowing the planks to flex under the car.
-                    const auto &previousShape{ mEntityBodies.at( segments[index - 1] ).mDescription };
-                    const core::float3 a{ previousShape.mDimensions * glm::abs( previousShape.mScale ) };
-                    const core::float3 b{ bodyState.mDescription.mDimensions * glm::abs( bodyState.mDescription.mScale ) };
-
-                    for ( const float side: { -1.0f, 1.0f } ) {
-                        JPH::DistanceConstraintSettings link{};
-                        link.mPoint1 = previous->GetWorldTransform() * JPH::Vec3{ side * a.x, 0, a.z };
-                        link.mPoint2 = body->GetWorldTransform() * JPH::Vec3{ side * b.x, 0, -b.z };
-                        link.mMinDistance = 0.0f;
-                        link.mMaxDistance = 0.0f;
-                        JPH::Ref<JPH::Constraint> constraint{ link.Create( *previous, *body ) };
-                        mSimulationInfo->mPhysicsSystem.AddConstraint( constraint );
-                        state.mConstraints.push_back( constraint );
-                    }
-                }
-
-                previous = body;
-            }
-
-            mBridges.emplace( parent, eastl::move( state ) );
-        }
+        return id;
     }
 
-    auto PhysicsWorld::RemoveJoint( entt::entity entity ) -> void {
-        const auto found{ mJoints.find( entity ) };
+    auto JoltJointSimulation::DestroyJoint( const PhysicsJointID joint ) -> void {
+        const auto found{ mJoints.find( joint.mValue ) };
 
         if ( found == mJoints.end() ) {
             return;
         }
 
-        // Gear/rack constraints borrow their hinges/sliders; detach dependants first.
-        eastl::vector<entt::entity> dependants{};
+        auto &constraint{ *found->second };
+        mWorld.GetSystem().RemoveConstraint( &constraint );
 
-        for ( const auto &[owner, state]: mJoints ) {
-            if ( owner != entity && found->second.mConstraint && ( state.mDependencyA.GetPtr() == static_cast<JPH::Constraint *>( found->second.mConstraint.GetPtr() ) || state.mDependencyB.GetPtr() == static_cast<JPH::Constraint *>( found->second.mConstraint.GetPtr() ) ) ) {
-                dependants.push_back( owner );
+        // Jolt does not wake bodies when a constraint is detached.
+        for ( auto *body: { constraint.GetBody1(), constraint.GetBody2() } ) {
+            if ( body && body->IsDynamic() ) {
+                mWorld.GetBodyInterface().ActivateBody( body->GetID() );
             }
         }
 
-        for ( auto owner: dependants ) {
-            RemoveJoint( owner );
-        }
-
-        // Erasing another dense-map entry may move this one.
-        auto &state{ mJoints.at( entity ) };
-
-        if ( state.mConstraint ) {
-            mSimulationInfo->mPhysicsSystem.RemoveConstraint( state.mConstraint );
-
-            // Jolt does not wake bodies when a constraint is detached.
-            for ( auto *body: { state.mBodyA, state.mBodyB } ) {
-                if ( body && body->IsDynamic() ) {
-                    mSimulationInfo->mBodyInterface->ActivateBody( body->GetID() );
-                }
-            }
-        }
-
-        mJoints.erase( entity );
+        mJoints.erase( found );
     }
 
-    auto PhysicsWorld::RemoveJoints( entt::entity body ) -> void {
-        const auto found{ mEntityBodies.find( body ) };
-        JPH::Body *native{ found == mEntityBodies.end() ? nullptr : GetJoltBody( found->second.mBodyID ) };
-        eastl::vector<entt::entity> removed{};
+    auto JoltJointSimulation::CreateChain( eastl::span<const PhysicsChainLink> links, const core::u64 group ) -> PhysicsChainID {
+        MKT_BEGIN_PROFILER();
 
-        for ( const auto &[owner, state]: mJoints ) {
-            if ( owner == body || ( native && ( state.mBodyA == native || state.mBodyB == native ) ) ) {
-                removed.push_back( owner );
+        if ( links.size() < 2 ) {
+            return {};
+        }
+
+        ChainRecord chain{};
+        JPH::Ref<JPH::GroupFilterTable> filter{ new JPH::GroupFilterTable{ static_cast<JPH::uint>( links.size() ) } };
+
+        for ( core::u32 index{}; index + 1 < links.size(); ++index ) {
+            filter->DisableCollision( index, index + 1 );
+        }
+
+        JPH::Body *previous{};
+
+        for ( core::u32 index{}; index < links.size(); ++index ) {
+            auto *body{ mWorld.GetBody( links[index].mActor ) };
+
+            if ( !body ) {
+                continue;
             }
+
+            body->SetCollisionGroup( JPH::CollisionGroup{ filter, static_cast<JPH::CollisionGroup::GroupID>( group ), index } );
+            chain.mSegments.push_back( body->GetID() );
+
+            if ( previous ) {
+                // Jolt's VehicleTest::CreateBridge uses two distance links per seam. Zero rest
+                // length joins the matching deck corners while allowing the planks to flex.
+                const auto &a{ links[index - 1].mHalfExtents };
+                const auto &b{ links[index].mHalfExtents };
+
+                for ( const float side: { -1.0f, 1.0f } ) {
+                    JPH::DistanceConstraintSettings link{};
+                    link.mPoint1 = previous->GetWorldTransform() * JPH::Vec3{ side * a.x, 0, a.z };
+                    link.mPoint2 = body->GetWorldTransform() * JPH::Vec3{ side * b.x, 0, -b.z };
+                    link.mMinDistance = 0.0f;
+                    link.mMaxDistance = 0.0f;
+
+                    JPH::Ref<JPH::Constraint> constraint{ link.Create( *previous, *body ) };
+                    mWorld.GetSystem().AddConstraint( constraint );
+                    chain.mLinks.push_back( constraint );
+                }
+            }
+
+            previous = body;
         }
 
-        for ( auto owner: removed ) {
-            RemoveJoint( owner );
-        }
+        const PhysicsChainID id{ mNextID++ };
+        mChains.emplace( id.mValue, eastl::move( chain ) );
+
+        return id;
     }
 
-    auto PhysicsWorld::SynchronizeJoints() -> void {
-        auto &registry{ mScene->GetRegistry() };
-        std::set<entt::entity> present{};
-        std::set<std::pair<core::u64, core::u64>> disabledPairs{};
-        const auto dependency = [&]( core::u64 guid ) -> JPH::Constraint * {
-            auto *entity{ mScene->FindByID( guid ) };
+    auto JoltJointSimulation::DestroyChain( const PhysicsChainID chain ) -> void {
+        const auto found{ mChains.find( chain.mValue ) };
 
-            if ( !entity ) {
-                return nullptr;
-            }
+        if ( found == mChains.end() ) {
+            return;
+        }
 
-            const auto found{ mJoints.find( entity->Get() ) };
+        // Links borrow the segments: remove every link, then restore the normal collision group.
+        for ( const auto &link: found->second.mLinks ) {
+            mWorld.GetSystem().RemoveConstraint( link );
+        }
 
-            return found == mJoints.end() ? nullptr : found->second.mConstraint.GetPtr();
-        };
-
-        // Hinges and sliders are visited before their gear/rack dependants.
-        ForEachJointComponent( [&]<typename T>( const char *name ) {
-            for ( auto [entity, joint]: registry.view<T>().each() ) {
-                present.insert( entity );
-                auto *a{ joint.GetBodyAEntityID() ? FindEntityBody( joint.GetBodyAEntityID() ) : nullptr };
-                auto *b{ FindEntityBody( joint.GetBodyBEntityID() ) };
-                JPH::Constraint *depA{}, *depB{};
-
-                if constexpr ( std::is_same_v<T, GearJointComponent> ) {
-                    depA = dependency( joint.GetHingeAEntityID() );
-                    depB = dependency( joint.GetHingeBEntityID() );
-                }
-
-                if constexpr ( std::is_same_v<T, RackAndPinionJointComponent> ) {
-                    depA = dependency( joint.GetHingeEntityID() );
-                    depB = dependency( joint.GetSliderEntityID() );
-                }
-
-                auto it{ mJoints.find( entity ) };
-
-                if ( it != mJoints.end() && ( it->second.mRevision != joint.GetRevision() || it->second.mType != entt::type_hash<T>::value() || it->second.mBodyA != a || it->second.mBodyB != b || it->second.mDependencyA.GetPtr() != depA || it->second.mDependencyB.GetPtr() != depB ) ) {
-                    RemoveJoint( entity );
-                    it = mJoints.end();
-                }
-
-                if ( !joint.IsEnabled() || !a || !b || a == b || ( !a->IsDynamic() && !b->IsDynamic() ) ) {
-                    RemoveJoint( entity );
-                    continue;
-                }
-
-                if ( it == mJoints.end() ) {
-                    JointState state{};
-                    state.mRevision = joint.GetRevision();
-                    state.mType = entt::type_hash<T>::value();
-                    state.mBodyA = a;
-                    state.mBodyB = b;
-                    state.mDependencyA = depA;
-                    state.mDependencyB = depB;
-
-                    try {
-                        state.mConstraint = CreateJoint( joint, *a, *b, depA, depB );
-                    } catch ( const std::exception &error ) {
-                        state.mError = error.what();
-                        MKT_CORE_LOGGER_WARN( "{} disabled: {}", name, error.what() );
-                    }
-
-                    it = mJoints.emplace( entity, eastl::move( state ) ).first;
-
-                    if ( it->second.mConstraint ) {
-                        mSimulationInfo->mPhysicsSystem.AddConstraint( it->second.mConstraint );
-
-                        for ( auto *body: { a, b } ) {
-                            if ( body->IsDynamic() ) {
-                                mSimulationInfo->mBodyInterface->ActivateBody( body->GetID() );
-                            }
-                        }
-                    }
-                }
-
-                if ( it->second.mConstraint && !joint.CanConnectedBodiesCollide() && joint.GetBodyBEntityID() ) {
-                    disabledPairs.emplace( std::min( joint.GetBodyAEntityID(), joint.GetBodyBEntityID() ), std::max( joint.GetBodyAEntityID(), joint.GetBodyBEntityID() ) );
-                }
-            }
-        } );
-        eastl::vector<entt::entity> removed{};
-
-        for ( const auto &[entity, state]: mJoints ) {
-            if ( !present.contains( entity ) ) {
-                removed.push_back( entity );
+        for ( const auto &id: found->second.mSegments ) {
+            if ( auto *body{ mWorld.GetBody( JoltPhysicsWorld::ToActorID( id ) ) } ) {
+                body->SetCollisionGroup( JPH::CollisionGroup{} );
             }
         }
 
-        for ( auto entity: removed ) {
-            RemoveJoint( entity );
-        }
-
-        if ( mSimulationInfo->mContactListener.SetDisabledPairs( eastl::move( disabledPairs ) ) ) {
-            for ( const auto &[entity, state]: mEntityBodies ) {
-                if ( !state.mBodyID.IsInvalid() ) {
-                    mSimulationInfo->mBodyInterface->InvalidateContactCache( state.mBodyID );
-                }
-            }
-        }
+        mChains.erase( found );
     }
-}// namespace mikoto::physics
+}// namespace mikoto::physics::jolt

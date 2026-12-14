@@ -12,15 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_PHYSICS_UTILITY_HH
-#define MIKOTO_PHYSICS_UTILITY_HH
+#ifndef MIKOTO_PHYSICS_JOLT_JOLT_UTILITY_HH
+#define MIKOTO_PHYSICS_JOLT_JOLT_UTILITY_HH
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
 
+#include <Physics/PhysicsTypes.hh>
+
 #include <Scene/Component.hh>
 
-namespace mikoto::physics {
+namespace mikoto::physics::jolt {
 
     /**
      * @brief  Backend factory; requires validated settings and a dynamic, non-sensor
@@ -40,7 +42,7 @@ namespace mikoto::physics {
      * @param bodyType Scene rigid-body motion type.
      * @returns Matching static, kinematic or dynamic motion type.
      */
-    auto GetJoltMotionType( scene::RigidBodyComponent::BodyType bodyType ) -> JPH::EMotionType;
+    auto GetJoltMotionType( PhysicsMotionType motion ) -> JPH::EMotionType;
 
     // Callback for asserts, connect this to your own assert handler if you have one
     /**
@@ -53,6 +55,6 @@ namespace mikoto::physics {
      */
     bool AssertFailedImpl( const char* inExpression, const char* inMessage, const char* inFile, core::u32 inLine );
 
-}// namespace mikoto::physics
+}// namespace mikoto::physics::jolt
 
-#endif// MIKOTO_PHYSICS_UTILITY_HH
+#endif// MIKOTO_PHYSICS_JOLT_JOLT_UTILITY_HH

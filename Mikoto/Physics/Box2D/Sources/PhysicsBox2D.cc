@@ -14,7 +14,8 @@
 
 #include <cstddef>
 
-#include <Physics/PhysicsBox2D.hh>
+#include <Physics/Box2D/PhysicsBox2D.hh>
+#include <Physics/PhysicsBackends.hh>
 
 #if defined( MIKOTO_ENABLE_BOX2D )
 
@@ -65,6 +66,32 @@ namespace mikoto::physics {
         b2SetAllocator( nullptr, nullptr );
         mIsInitialized = false;
     }
+
+    auto PhysicsBox2D::GetBackend() const -> PhysicsBackend {
+        return PhysicsBackend::eBox2D;
+    }
+
+    auto PhysicsBox2D::GetName() const -> eastl::string_view {
+        return GetPhysicsBackendName( PhysicsBackend::eBox2D );
+    }
+
+    auto PhysicsBox2D::GetCapabilities() const -> PhysicsCapabilityFlags {
+        return PhysicsCapabilityFlagsBits::None;
+    }
+
+    auto PhysicsBox2D::CookShape( const ColliderShapeDescription &, eastl::string &error ) const -> ShapeHandle {
+        error = "Box2D has no physics worlds yet.";
+        return {};
+    }
+
+    auto PhysicsBox2D::CreateWorld( const PhysicsWorldDescription & ) -> eastl::unique_ptr<IPhysicsWorld> {
+        return nullptr;
+    }
+
+    auto CreateBox2DEngine() -> eastl::unique_ptr<IPhysicsEngine> {
+        return eastl::make_unique<PhysicsBox2D>();
+    }
+
 }
 
 #endif// MIKOTO_ENABLE_BOX2D

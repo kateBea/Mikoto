@@ -52,6 +52,9 @@ namespace mikoto::editor {
 
         auto OnRender( float timeStep ) -> void override;
 
+        /** The scene being edited; null without one. */
+        MKT_NODISCARD auto GetActiveScene() const -> scene::World *;
+
         ~InspectorPanel() override = default;
 
     private:

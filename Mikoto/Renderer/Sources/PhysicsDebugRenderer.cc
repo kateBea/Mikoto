@@ -12,13 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#if defined( JPH_DEBUG_RENDERER )
-
-// Jolt needs to be included before
-#include <Jolt/Jolt.h>
-#include <Jolt/Renderer/DebugRenderer.h>
-#include <Jolt/Renderer/DebugRendererSimple.h>
-
 #include <Core/Profiler.hh>
 
 #include <Logging/Assert.hh>
@@ -40,167 +33,14 @@ namespace mikoto::renderer {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
-
-    MKT_NODISCARD static auto ToDebugColor( JPH::ColorArg color ) -> core::float4 {
-        MKT_BEGIN_PROFILER();
-        constexpr core::f32 inv255{ 1.0f / 255.0f };
-
-        return {
-            static_cast<core::f32>( color.r ) * inv255,
-            static_cast<core::f32>( color.g ) * inv255,
-            static_cast<core::f32>( color.b ) * inv255,
-            static_cast<core::f32>( color.a ) * inv255
-        };
+    // Relative to the world's origin: subtracted in double precision, then narrowed.
+    MKT_NODISCARD static auto ToRelative( const core::double3 &position, const core::double3 &origin ) -> core::float4 {
+        return core::float4{ core::float3{ position - origin }, 0.0f };
     }
 
-    // Relative to the world's origin: subtracted in Jolt's precision, then narrowed.
-    MKT_NODISCARD static auto ToRelative( JPH::RVec3Arg position, const core::double3 &origin ) -> core::float4 {
-        return {
-            static_cast<float>( static_cast<core::f64>( position.GetX() ) - origin.x ),
-            static_cast<float>( static_cast<core::f64>( position.GetY() ) - origin.y ),
-            static_cast<float>( static_cast<core::f64>( position.GetZ() ) - origin.z ),
-            0.0f };
+    MKT_NODISCARD static auto ToDebugVertex( const core::double3 &position, const core::float4 &color, const core::double3 &origin ) -> DebugVertex {
+        return { .mPosition = ToRelative( position, origin ), .mColor = color };
     }
-
-    MKT_NODISCARD static auto ToDebugVertex(
-        JPH::RVec3Arg position,
-        JPH::ColorArg color,
-        const core::double3 &origin ) -> DebugVertex {
-        MKT_BEGIN_PROFILER();
-        return {
-            .mPosition = ToRelative( position, origin ),
-            .mColor = ToDebugColor( color )
-        };
-    }
-
-    auto PhysicsDebugRendererCreateInfo::SetName( eastl::string_view name ) -> PhysicsDebugRendererCreateInfo& {
-        MKT_BEGIN_PROFILER();
-        mName = name;
-        return *this;
-    }
-
-    auto PhysicsDebugRendererCreateInfo::SetDevice( renderer::rhi::IGpuDevice* device ) -> PhysicsDebugRendererCreateInfo& {
-        MKT_BEGIN_PROFILER();
-        mDevice = device;
-        return *this;
-    }
-
-    auto PhysicsDebugRendererCreateInfo::SetShaderBasePath( eastl::string_view path ) -> PhysicsDebugRendererCreateInfo& {
-        MKT_BEGIN_PROFILER();
-        mShaderBasePath = path;
-        return *this;
-    }
-
-    auto PhysicsDebugRendererCreateInfo::SetRenderResolution( renderer::rhi::RenderResolution resolution ) -> PhysicsDebugRendererCreateInfo& {
-        MKT_BEGIN_PROFILER();
-        mResolution = resolution;
-        return *this;
-    }
-
-    PhysicsDebugRenderer::PhysicsDebugRenderer( const PhysicsDebugRendererCreateInfo& desc )
-        : mDevice{ desc.mDevice } {
-    }
-
-    auto PhysicsDebugRenderer::Initialize() -> void {
-        MKT_BEGIN_PROFILER();
-        DebugRenderer::Initialize();
-
-        // Temporary, as the Direct3D 11 backend does not offer support for
-        // bindless which the frame graph relies on for most of its functionality
-        if ( mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D11 ) || mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) ) {
-            MKT_CORE_LOGGER_WARN( "Scene renderer expects Vulkan" );
-            return;
-        }
-
-        mFrameGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
-
-        InitPasses();
-    }
-
-    auto PhysicsDebugRenderer::Shutdown() -> void {
-        MKT_BEGIN_PROFILER();
-        mFrameGraph.reset();
-    }
-
-    auto PhysicsDebugRenderer::Render() -> void {
-        MKT_BEGIN_PROFILER();
-        // Temporary, as the Direct3D 11 backend does not offer support for
-        // bindless which the frame graph relies on for most of its functionality
-        if ( mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D11 ) || mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) ) {
-            return;
-        }
-    }
-
-    auto PhysicsDebugRenderer::SetCameraPos( JPH::RVec3Arg inCameraPos ) -> void {
-        MKT_BEGIN_PROFILER();
-        mCameraPos = inCameraPos;
-    }
-
-    auto PhysicsDebugRenderer::DrawLine(
-        JPH::RVec3Arg inFrom,
-        JPH::RVec3Arg inTo,
-        JPH::ColorArg inColor ) -> void {
-        MKT_BEGIN_PROFILER();
-        MKT_CORE_LOGGER_TRACE( "PhysicsDebugRenderer::DrawLine" );
-    }
-
-    auto PhysicsDebugRenderer::DrawTriangle(
-        JPH::RVec3Arg inV1,
-        JPH::RVec3Arg inV2,
-        JPH::RVec3Arg inV3,
-        JPH::ColorArg inColor,
-        ECastShadow inCastShadow ) -> void {
-        MKT_BEGIN_PROFILER();
-        MKT_CORE_LOGGER_TRACE( "PhysicsDebugRenderer::DrawTriangle" );
-    }
-
-    auto PhysicsDebugRenderer::CreateTriangleBatch(
-        const Triangle* inTriangles,
-        int inTriangleCount ) -> Batch {
-        MKT_BEGIN_PROFILER();
-        MKT_CORE_LOGGER_TRACE( "PhysicsDebugRenderer::CreateTriangleBatch" );
-        return {};
-    }
-
-    auto PhysicsDebugRenderer::CreateTriangleBatch(
-        const Vertex* inVertices,
-        int inVertexCount,
-        const JPH::uint32* inIndices,
-        int inIndexCount ) -> Batch {
-        MKT_BEGIN_PROFILER();
-        MKT_CORE_LOGGER_TRACE( "PhysicsDebugRenderer::CreateTriangleBatch" );
-        return {};
-    }
-
-    auto PhysicsDebugRenderer::DrawGeometry(
-        JPH::RMat44Arg inModelMatrix,
-        const JPH::AABox& inWorldSpaceBounds,
-        float inLODScaleSq,
-        JPH::ColorArg inModelColor,
-        const GeometryRef& inGeometry,
-        ECullMode inCullMode,
-        ECastShadow inCastShadow,
-        EDrawMode inDrawMode ) -> void {
-        MKT_BEGIN_PROFILER();
-        MKT_CORE_LOGGER_TRACE( "PhysicsDebugRenderer::DrawGeometry" );
-    }
-
-    auto PhysicsDebugRenderer::DrawText3D(
-        JPH::RVec3Arg inPosition,
-        const std::string_view& inString,
-        JPH::ColorArg inColor, float inHeight ) -> void {
-        MKT_BEGIN_PROFILER();
-        MKT_CORE_LOGGER_TRACE( "PhysicsDebugRenderer::DrawText3D" );
-    }
-
-    auto PhysicsDebugRenderer::InitPasses() -> void {
-    }
-
-    auto PhysicsDebugRenderer::Create( const PhysicsDebugRendererCreateInfo& spec ) -> eastl::unique_ptr<PhysicsDebugRenderer> {
-        MKT_BEGIN_PROFILER();
-        return eastl::make_unique<PhysicsDebugRenderer>( spec );
-    }
-
 
     auto PhysicsDebugRendererSimpleCreateInfo::SetName( eastl::string_view name ) -> PhysicsDebugRendererSimpleCreateInfo& {
         MKT_BEGIN_PROFILER();
@@ -236,8 +76,6 @@ namespace mikoto::renderer {
 
     auto PhysicsDebugRendererSimple::Initialize() -> void {
         MKT_BEGIN_PROFILER();
-        DebugRenderer::Initialize();
-
         if ( !mDevice || !mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eVulkan ) ) {
             MKT_CORE_LOGGER_WARN( "PhysicsDebugRendererSimple expects Vulkan" );
             return;
@@ -289,10 +127,7 @@ namespace mikoto::renderer {
         mDroppedLines = 0;
     }
 
-    auto PhysicsDebugRendererSimple::DrawLine(
-        JPH::RVec3Arg inFrom,
-        JPH::RVec3Arg inTo,
-        JPH::ColorArg inColor ) -> void {
+    auto PhysicsDebugRendererSimple::DrawLine( const core::double3 &from, const core::double3 &to, const core::float4 &color ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( mLines.size() >= kMaxLines ) {
@@ -300,41 +135,29 @@ namespace mikoto::renderer {
             return;
         }
 
-        mLines.push_back( { .mFrom = ToDebugVertex( inFrom, inColor, mOrigin ),
-            .mTo = ToDebugVertex( inTo, inColor, mOrigin ) } );
+        mLines.push_back( { .mFrom = ToDebugVertex( from, color, mOrigin ), .mTo = ToDebugVertex( to, color, mOrigin ) } );
     }
 
-    auto PhysicsDebugRendererSimple::DrawTriangle(
-        JPH::RVec3Arg inV1,
-        JPH::RVec3Arg inV2,
-        JPH::RVec3Arg inV3,
-        JPH::ColorArg inColor,
-        ECastShadow inCastShadow ) -> void {
+    auto PhysicsDebugRendererSimple::DrawTriangle( const core::double3 &a, const core::double3 &b, const core::double3 &c, const core::float4 &color ) -> void {
         MKT_BEGIN_PROFILER();
+
         // Constraint limits and arrow heads can emit triangles even in wireframe mode.
-        DrawLine( inV1, inV2, inColor );
-        DrawLine( inV2, inV3, inColor );
-        DrawLine( inV3, inV1, inColor );
+        DrawLine( a, b, color );
+        DrawLine( b, c, color );
+        DrawLine( c, a, color );
 
         if ( mTriangles.size() == kMaxVerticesTriangles ) {
             return;
         }
 
-        mTriangles.push_back( { .mV1 = ToDebugVertex( inV1, inColor, mOrigin ),
-            .mV2 = ToDebugVertex( inV2, inColor, mOrigin ),
-            .mV3 = ToDebugVertex( inV3, inColor, mOrigin ) } );
+        mTriangles.push_back( { .mV1 = ToDebugVertex( a, color, mOrigin ), .mV2 = ToDebugVertex( b, color, mOrigin ), .mV3 = ToDebugVertex( c, color, mOrigin ) } );
     }
 
-    auto PhysicsDebugRendererSimple::DrawText3D(
-        JPH::RVec3Arg inPosition,
-        const std::string_view& inString,
-        JPH::ColorArg inColor, float inHeight ) -> void {
+    auto PhysicsDebugRendererSimple::DrawText3D( const core::double3 &position, eastl::string_view text, const core::float4 &color, const core::f32 height ) -> void {
         MKT_BEGIN_PROFILER();
-        mTexts.push_back( { .mPosition = ToRelative( inPosition, mOrigin ),
-                                    .mColor = ToDebugColor( inColor ),
-                                    .mHeight = inHeight,
-                                    .mText = { inString.data(), inString.size() } } );
+        mTexts.push_back( { .mPosition = ToRelative( position, mOrigin ), .mColor = color, .mHeight = height, .mText = { text.data(), text.size() } } );
     }
+
 
     auto PhysicsDebugRendererSimple::InitSimpleDrawPasses() -> void {
         MKT_BEGIN_PROFILER();
@@ -571,4 +394,3 @@ namespace mikoto::renderer {
         return mDroppedLines;
     }
 }
-#endif

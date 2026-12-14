@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Physics/PhysicsPx.hh>
+#include <Physics/PhysX/PhysicsPx.hh>
+#include <Physics/PhysicsBackends.hh>
 
 #if defined( MIKOTO_ENABLE_PHYSX )
 
@@ -75,6 +76,32 @@ namespace mikoto::physics {
     auto PhysicsPx::GetPhysics() const -> physx::PxPhysics* {
         return mPhysics;
     }
+
+    auto PhysicsPx::GetBackend() const -> PhysicsBackend {
+        return PhysicsBackend::ePhysX;
+    }
+
+    auto PhysicsPx::GetName() const -> eastl::string_view {
+        return GetPhysicsBackendName( PhysicsBackend::ePhysX );
+    }
+
+    auto PhysicsPx::GetCapabilities() const -> PhysicsCapabilityFlags {
+        return PhysicsCapabilityFlagsBits::None;
+    }
+
+    auto PhysicsPx::CookShape( const ColliderShapeDescription &, eastl::string &error ) const -> ShapeHandle {
+        error = "PhysX has no physics worlds yet.";
+        return {};
+    }
+
+    auto PhysicsPx::CreateWorld( const PhysicsWorldDescription & ) -> eastl::unique_ptr<IPhysicsWorld> {
+        return nullptr;
+    }
+
+    auto CreatePhysXEngine() -> eastl::unique_ptr<IPhysicsEngine> {
+        return eastl::make_unique<PhysicsPx>();
+    }
+
 }
 
 #endif// MIKOTO_ENABLE_PHYSX

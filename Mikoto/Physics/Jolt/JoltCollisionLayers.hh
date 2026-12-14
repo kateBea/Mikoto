@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_PHYSICS_COLLISION_LAYERS_HH
-#define MIKOTO_PHYSICS_COLLISION_LAYERS_HH
+#ifndef MIKOTO_PHYSICS_JOLT_JOLT_COLLISION_LAYERS_HH
+#define MIKOTO_PHYSICS_JOLT_JOLT_COLLISION_LAYERS_HH
 
 #include <array>
 
@@ -25,7 +25,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-namespace mikoto::physics {
+namespace mikoto::physics::jolt {
 
     /** Object layers bodies are placed in. The table below says which pairs collide. */
     enum class CollisionLayer : JPH::ObjectLayer {
@@ -74,6 +74,6 @@ namespace mikoto::physics {
     inline constexpr JPH::ObjectLayer kStaticLayer{ ToObjectLayer( CollisionLayer::eStatic ) };
     inline constexpr JPH::ObjectLayer kMovingLayer{ ToObjectLayer( CollisionLayer::eMoving ) };
 
-}// namespace mikoto::physics
+}// namespace mikoto::physics::jolt
 
-#endif// MIKOTO_PHYSICS_COLLISION_LAYERS_HH
+#endif// MIKOTO_PHYSICS_JOLT_JOLT_COLLISION_LAYERS_HH

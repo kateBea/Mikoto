@@ -19,7 +19,7 @@
 #include <Core/Exception.hh>
 #include <Animation/AnimationWorld.hh>
 #include <Animation/Animator.hh>
-#include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/RayCast.hh>
 
 #include <Logging/Logger.hh>
@@ -269,7 +269,13 @@ namespace mikoto::scripting {
                 return 0;
             }
 
-            const auto hit{ sCallbackScene->GetPhysicsWorld()->CastRay( physics::RayCast{ start, delta }, true ) };
+            const auto *bridge{ sCallbackScene->GetPhysics() };
+
+            if ( !bridge ) {
+                return 0;
+            }
+
+            const auto hit{ bridge->CastRay( physics::RayCast{ start, delta }, true ) };
             const auto hitPosition{ hit.GetPosition() };
             const auto hitNormal{ hit.GetNormal() };
             *position = { hitPosition.x, hitPosition.y, hitPosition.z };

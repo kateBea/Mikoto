@@ -16,423 +16,131 @@
 #define MIKOTO_PHYSICS_PHYSICS_WORLD_HH
 
 #include <set>
+#include <utility>
 
-#include <ankerl/unordered_dense.h>
-
-#include <EASTL/atomic.h>
-#include <EASTL/optional.h>
-#include <EASTL/string.h>
-#include <EASTL/unique_ptr.h>
+#include <EASTL/span.h>
 #include <EASTL/vector.h>
 
-#include <entt/entity/entity.hpp>
-
-#include <Jolt/Jolt.h>
-#include <Jolt/Physics/Body/Body.h>
-#include <Jolt/Physics/Body/BodyCreationSettings.h>
-#include <Jolt/Physics/Character/Character.h>
-#include <Jolt/Physics/Character/CharacterVirtual.h>
-#include <Jolt/Physics/Collision/ContactListener.h>
-#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
-#include <Jolt/Physics/PhysicsSystem.h>
-#include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
-#include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
-#include <Jolt/Physics/Vehicle/VehicleConstraint.h>
-
 #include <Core/Core.hh>
-#include <Core/Service.hh>
 #include <Core/Types.hh>
 
-#include <Physics/CollisionLayers.hh>
 #include <Physics/ContactEvents.hh>
-#include <Physics/RayCast.hh>
-#include <Physics/Shape.hh>
-
-#include <Scene/Component.hh>
-
-// The Jolt headers don't include Jolt.h. Always include Jolt.h before including any other Jolt header.
-// You can use Jolt.h in your precompiled header to speed up compilation.
-
-namespace JPH {
-    class DebugRenderer;
-}
-
-namespace mikoto::scene {
-    class World;
-}
+#include <Physics/PhysicsCapabilities.hh>
+#include <Physics/PhysicsTypes.hh>
 
 namespace mikoto::physics {
 
-    struct SoftBodyHit {
-        entt::entity mEntity{ entt::null };
-        core::u32 mParticle{};
-        core::float3 mPosition{};
-    };
-
-    struct SoftBodyParticle {
-        core::float3 mPosition{};
-        bool mPinned{};
-    };
-
-    struct PhysicsDebugDrawSettings {
-        bool mEnabled{ false };
-        bool mSelectedOnly{ false };
-        core::u64 mSelectedEntity{};
-        bool mShapes{ true };
-        bool mBoundingBoxes{ false };
-        bool mBodyAxes{ false };
-        bool mCenterOfMass{ false };
-        bool mVelocities{ false };
-        bool mConstraints{ false };
-        bool mConstraintLimits{ false };
-        bool mConstraintFrames{ false };
-        bool mShowThroughGeometry{ false };
-        float mLineWidth{ 1.0f };
-    };
-
-    struct PhysicsWorldCreateInfo {
-        scene::World *mScene{ nullptr };
-        core::float3 mGravity{ 0.0f, -9.81f, 0.0f };
-    };
-
-    // Owns the simulation and reconciles its bodies with one scene. The world's physics
-    // system (PhysicsWorldSystem) owns it, synchronizes it once per world update and
-    // advances it in fixed steps.
-    class PhysicsWorld final : public core::IService {
+    /** Base of the optional parts of a world ( soft bodies, vehicles, … ). Each feature names the
+     * capability it implements in kCapability and is reached through IPhysicsWorld::GetFeature.
+     */
+    class PhysicsFeature {
     public:
-        explicit PhysicsWorld( const PhysicsWorldCreateInfo &scene );
+        virtual ~PhysicsFeature() = default;
+    };
 
-        ~PhysicsWorld() override;
+    /** One scene's simulation, created by an engine. It knows actors, joints and queries by
+     * handle, never the scene: PhysicsSceneBridge keeps the two in step. Positions are absolute,
+     * in double precision.
+     *
+     * The interface follows Jolt's BodyInterface ( https://jrouwe.github.io/JoltPhysics/ ).
+     * Unless a call says otherwise, it runs on the world's thread and never while a step runs
+     * ( between StartStep and FinishStep ).
+     */
+    class IPhysicsWorld {
+    public:
+        virtual ~IPhysicsWorld() = default;
 
-        auto Initialize() -> void override;
-        auto Shutdown() -> void override;
+        /** The capabilities this world enabled: the engine's, filtered by the description. */
+        MKT_NODISCARD virtual auto GetCapabilities() const -> PhysicsCapabilityFlags = 0;
 
-        /** Advances the simulation by one fixed step and writes the poses back. Cloth takes
-         * extra collision steps inside it. Call Synchronize first.
+        // Actors, in batches ( Jolt: CreateBody, AddBodiesPrepare / Finalize / Abort ). Jolt
+        // advises always adding in batches; adding one at a time degrades the broadphase.
+
+        /** Creates actors outside the simulation. Any thread. A failed creation ( capacity )
+         * leaves its handle invalid.
          */
-        auto Step( core::f32 step ) -> void;
+        virtual auto CreateActors( eastl::span<const PhysicsActorDescription> descriptions, eastl::span<PhysicsActorID> actors ) -> void = 0;
 
-        /** Step in three parts ( phase 31e ), so the solver can run on Jolt's job system while
-         * the world's thread does other work:
-         *
-         *   BeginStep  characters, buoyancy, grabs, cloth wind; touches the scene
-         *   Simulate   PhysicsSystem::Update only; any thread. Jolt locks every body for its
-         *              duration, so nothing may read or write bodies until it returns
-         *   EndStep    vehicles, characters and soft bodies read back; touches the scene
+        /** Prepares created actors for one insert. Any thread, without affecting the simulation. */
+        MKT_NODISCARD virtual auto PrepareActors( eastl::span<const PhysicsActorID> actors ) -> PhysicsActorBatch = 0;
+
+        /** Inserts a prepared batch atomically. World thread, between steps. */
+        virtual auto CommitActors( PhysicsActorBatch &batch, PhysicsActivation activation ) -> void = 0;
+
+        /** Gives a prepared batch up ( streaming: the player turned back ). Any thread. */
+        virtual auto AbortActors( PhysicsActorBatch &batch ) -> void = 0;
+
+        /** Takes actors out of the simulation, in one batch. */
+        virtual auto RemoveActors( eastl::span<const PhysicsActorID> actors ) -> void = 0;
+
+        /** Destroys actors that are not, or no longer, in the simulation. Any thread. */
+        virtual auto DestroyActors( eastl::span<const PhysicsActorID> actors ) -> void = 0;
+
+        MKT_NODISCARD virtual auto ReadActor( PhysicsActorID actor, PhysicsActorState &state ) const -> bool = 0;
+        MKT_NODISCARD virtual auto GetActorBounds( PhysicsActorID actor ) const -> PhysicsBounds = 0;
+        MKT_NODISCARD virtual auto GetActorCount() const -> core::usize = 0;
+
+        /** @param updateMass Recomputes mass and inertia from the new shape. */
+        virtual auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void = 0;
+        virtual auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void = 0;
+        virtual auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void = 0;
+        virtual auto SetActorTrigger( PhysicsActorID actor, bool trigger ) -> void = 0;
+        virtual auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void = 0;
+        virtual auto SetActorLinearVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void = 0;
+        virtual auto SetActorAngularVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void = 0;
+        virtual auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void = 0;
+
+        /** Scales the shape's mass properties to @p mass ( dynamic actors ). */
+        virtual auto SetActorMass( PhysicsActorID actor, core::f32 mass ) -> void = 0;
+        virtual auto SetActorMaterial( PhysicsActorID actor, core::f32 friction, core::f32 restitution ) -> void = 0;
+        virtual auto ActivateActor( PhysicsActorID actor ) -> void = 0;
+
+        /** Actor pairs ( by user data ) that never collide, such as bodies a joint connects.
+         * @return Whether the set changed.
          */
-        auto BeginStep( core::f32 step ) -> void;
-        auto Simulate() -> void;
-        auto EndStep() -> void;
+        virtual auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool = 0;
 
-        auto Synchronize() -> void;
+        // Contacts gathered by the steps, by user data ( the scene actors' GUIDs ).
+        MKT_NODISCARD virtual auto GetContactEvents() -> eastl::vector<ContactEvent> = 0;
+        MKT_NODISCARD virtual auto GetDroppedContactEventCount() const -> core::usize = 0;
+        virtual auto RestartContactNotifications() -> void = 0;
 
-        /** Writes rigid body poses back to the scene, blended between the last two steps.
-         * @param alpha Fraction of a step the world is past the latest step, in [0, 1].
+        /** Forgets every contact and reported solver error; after clearing the actors. */
+        virtual auto ResetContacts() -> void = 0;
+
+        /** Any thread, outside a step. */
+        MKT_NODISCARD virtual auto CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit = 0;
+
+        virtual auto SetGravity( const core::float3 &gravity ) -> void = 0;
+        MKT_NODISCARD virtual auto GetGravity() const -> core::float3 = 0;
+
+        /** Starts one fixed step on the backend's jobs and returns. Nothing may read or write
+         * actors until FinishStep; Jolt locks every body for the step's duration ( phase 31e ).
          */
-        auto Present( core::f32 alpha ) -> void;
-        
-        auto AddRigidBody( scene::Actor *entity ) -> void;
-        auto AddCollider( scene::Actor *entity ) -> void;
-        
-        auto RemoveRigidBody( scene::Actor *entity ) -> void;
-        auto RemoveColliderBody( scene::Actor *entity ) -> void;
-        auto RemoveEntityBody( entt::entity entity ) -> void;
+        virtual auto StartStep( core::f32 step ) -> void = 0;
 
-        auto ClearBodies() -> void;
+        /** Waits for the step and reads it back. Does nothing when no step runs. */
+        virtual auto FinishStep() -> void = 0;
+        MKT_NODISCARD virtual auto IsStepping() const -> bool = 0;
 
-        auto SetGravity( const core::float3& gravity ) -> void;
-        auto SetGravityBody( GravityBody body ) -> void;
+        auto Step( const core::f32 step ) -> void {
+            StartStep( step );
+            FinishStep();
+        }
 
-        auto SetSoftBodyGrabTarget( const core::float3& target ) -> void;
+        /** The world's implementation of @p Feature, or null when it lacks the capability. */
+        template<typename Feature>
+        MKT_NODISCARD auto GetFeature() -> Feature * {
+            return static_cast<Feature *>( FindFeature( Feature::kCapability ) );
+        }
 
-        auto EndSoftBodyGrab() -> void;
-        auto RestartContactNotifications() -> void;
-        auto DrawPhysics( JPH::DebugRenderer* renderer, const PhysicsDebugDrawSettings&settings ) -> void;
-        
-        auto ReadSoftBodyParticles( entt::entity entity, eastl::vector<SoftBodyParticle> &particles ) const -> void;
-        
-        MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
+        template<typename Feature>
+        MKT_NODISCARD auto GetFeature() const -> const Feature * {
+            return static_cast<const Feature *>( const_cast<IPhysicsWorld *>( this )->FindFeature( Feature::kCapability ) );
+        }
 
-        MKT_NODISCARD auto GetScene() const -> scene::World *;
-        MKT_NODISCARD auto GetBodyCount() const -> core::usize;
-        MKT_NODISCARD auto GetGravityBody() const -> GravityBody;
-        MKT_NODISCARD auto GetGravity() const -> const core::float3 &;
-        MKT_NODISCARD auto GetContactEvents() -> eastl::vector<ContactEvent>;
-        MKT_NODISCARD auto GetDroppedContactEventCount() const -> core::usize;
-        MKT_NODISCARD auto GetColliderError( entt::entity entity ) const -> const char *;
-
-        MKT_NODISCARD auto IsSoftBodyGrabActive() const -> bool;
-        MKT_NODISCARD auto PickSoftBody( const RayCast &ray ) const -> SoftBodyHit;
-        MKT_NODISCARD auto CastRay( const RayCast &ray, bool staticOnly = false ) const -> RayCastHit;
-
-        MKT_NODISCARD static auto GetGravityFor( GravityBody body ) -> core::float3;
-        MKT_NODISCARD static auto Create( const PhysicsWorldCreateInfo &spec ) -> eastl::unique_ptr<PhysicsWorld>;
-
-    private:
-        struct SimulationInfo;
-
-        // Applies cloth aerodynamics before every internal Jolt step; registered once.
-        class ClothWindListener;
-
-    private:
-        auto PostUpdate() -> void;
-
-        auto ConnectObservers() -> void;
-        auto DisconnectObservers() -> void;
-        auto OnStructureChanged( entt::registry &registry, entt::entity entity ) -> void;
-        auto PostUpdateCharacters() -> void;
-        auto PostUpdateSoftBodies() -> void;
-
-        auto ReportUpdateErrors( JPH::EPhysicsUpdateError errors ) -> void;
-
-        auto SetEntityWorldPose( entt::entity entity, const core::double3 &position, const core::quat &rotation, const core::float3 &scale = core::float3{ 1 } ) -> void;
-
-        auto ReadHeightField( entt::entity entity, ColliderShapeDescription &description ) -> void;
-
-        // Phase 30d ( PhysicsWorldTerrain.cc ): while the world partition streams, a height
-        // field loads as tiles of the cell size, each a Jolt height field cut from its samples,
-        // gathered into one static compound body per entity.
-        MKT_NODISCARD auto IsTerrainStreaming() const -> bool;
-        auto SynchronizeTerrainTiles( entt::entity entity, const ColliderShapeDescription &description,
-            const core::double3 &position, const core::quat &rotation, bool trigger ) -> void;
-        auto FlagTerrainModeChanges() -> void;
-        auto StreamTerrainTiles() -> void;
-        auto ReadColliderDescription( entt::entity entity, bool &trigger, eastl::vector<entt::entity>* ancestors = nullptr ) -> ColliderShapeDescription;
-        auto ReadCompound( entt::entity entity, ColliderShapeDescription &description, eastl::vector<entt::entity> &ancestors ) -> void;
-        
-        auto DisableBody( entt::entity entity, const char *message ) -> void;
-
-        /** Adds the bodies created by this synchronization in two batches ( phase 31a ). */
-        auto AddPendingBodies() -> void;
-
-        /** Removes a body from the system ( unless it is still waiting for its batch ) and destroys it. */
-        auto ReleaseBody( JPH::BodyID id ) -> void;
-        
-        auto SynchronizeJoints() -> void;
-        auto SynchronizeBridges() -> void;
-        auto SynchronizeVehicles() -> void;
-        auto SynchronizeRagdolls() -> void;
-        auto SynchronizeSoftBodies() -> void;
-        auto SynchronizeCharacters() -> void;
-        auto RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void;
-        auto SynchronizeEntity( entt::entity entity ) -> void;
-        auto SynchronizeBodyProperties( entt::entity entity, const core::double3 &position, const core::quat &rotation, bool trigger, bool shapeChanged ) -> void;
-        
-        auto UpdateVehicleWheels() -> void;
-        auto RemoveVehicle( entt::entity entity ) -> void;
-        auto UpdateVehicleInputs( entt::entity entity, const scene::VehicleComponent &settings ) -> void;
-        auto CreateSixDofVehicle( entt::entity entity, JPH::Body &chassis, const scene::VehicleComponent &settings ) -> void;
-
-        auto RemoveJoints( entt::entity body ) -> void;
-        auto RemoveJoint( entt::entity entity ) -> void;
-        auto RemoveBridges( entt::entity entity ) -> void;
-        auto RemoveSoftBody( entt::entity entity ) -> void;
-        auto RemoveCharacter( entt::entity entity ) -> void;
-        
-        // Publishes each ragdoll's skeleton pose from its bodies, blended between the last
-        // two steps like rigid bodies ( @p blend as in Present ).
-        auto UpdateRagdollPoses( core::f32 blend ) -> void;
-        auto UpdateCharacters( core::f32 timeStep ) -> void;
-        auto UpdateSoftBodyGrab( core::f32 timeStep ) -> void;
-
-        auto ApplyBuoyancy( core::f32 timeStep ) -> void;
-        auto ApplyClothAerodynamics( core::f32 dt ) -> void;
-
-        // Jolt body IDs are the identity: the component keeps the packed index and sequence.
-        MKT_NODISCARD auto GetJoltBody( JPH::BodyID id ) const -> JPH::Body*;
-        MKT_NODISCARD auto GetJoltBody( core::u64 handle ) const -> JPH::Body*;
-        MKT_NODISCARD static auto ToBodyHandle( JPH::BodyID id ) -> core::u64;
-        MKT_NODISCARD auto FindEntityBody( core::u64 guid ) -> JPH::Body*;
-
-        static auto ApplyClothWind( JPH::SoftBodyMotionProperties &motion, eastl::vector<core::float4> &forces, const scene::WindField &field, const core::float4x4 &localToWorld, const core::float3 &authoredWind, core::f32 drag, core::f32 lift, core::f32 gust, core::f32 dt ) -> void;
-
-    private:
-        struct RagdollBinding {
-            core::u64 mEntityID{};
-            core::i32 mJoint{};
-            core::float4x4 mBodyToJoint{ 1 };
-        };
-
-        struct RagdollState {
-            core::u64 mRevision{}, mAnimatorID{};
-            asset::AssetHandle<asset::Skeleton> mSkeleton{};
-            eastl::vector<RagdollBinding> mBindings{};
-            eastl::vector<core::float4x4> mAnimationPose{}, mPhysicsPose{};
-            eastl::string mError{};
-        };
-
-        struct SoftBodyState {
-            JPH::Body *mBody{};
-            JPH::Ref<JPH::SoftBodySharedSettings> mSettings{};
-            core::u64 mRevision{};
-            bool mCloth{};
-            asset::ModelHandle mModel{};
-            renderer::MeshRenderDataHandle mSource{};
-            eastl::vector<core::u32> mVertexMap{};// render vertex -> simulated particle
-            eastl::vector<core::float4> mWindForces{};
-            core::float3 mScale{ 1 };
-            core::double3 mPosition{};
-            core::quat mRotation{ 1, 0, 0, 0 };
-            eastl::string mError{};
-        };
-
-        struct SoftBodyGrab {
-            JPH::BodyID mBody{};
-            core::u32 mParticle{};
-            core::f32 mInverseMass{};
-            core::float3 mTarget{};
-        } mSoftBodyGrab{};
-
-        // Jolt works in absolute world space with double positions ( JPH_DOUBLE_PRECISION ).
-        struct BodyPose {
-            core::double3 mPosition{};
-            core::quat mRotation{ 1, 0, 0, 0 };
-
-            auto operator==( const BodyPose & ) const -> bool = default;
-        };
-
-        struct CharacterState {
-            JPH::Ref<JPH::Character> mRigid{};
-            JPH::Ref<JPH::CharacterVirtual> mVirtual{};
-            eastl::vector<ContactEvent> mContacts{};
-            core::u64 mRevision{};
-            core::double3 mPosition{};// Pose last seen in or written to the scene.
-            core::quat mRotation{ 1, 0, 0, 0 };
-            // The scene transform as physics last left it. A different world revision means
-            // someone else edited the transform since: a script, the editor or a moving parent.
-            core::u64 mSceneRevision{};
-            core::double3 mScenePosition{};
-            BodyPose mPreviousPose{}, mSimulatedPose{};// The last two steps, for presentation.
-            eastl::string mError{};
-        };
-
-        auto ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void;
-
-        struct JointState {
-            JPH::Ref<JPH::TwoBodyConstraint> mConstraint{};
-            JPH::Body *mBodyA{};
-            JPH::Body *mBodyB{};
-            core::u64 mRevision{};
-            entt::id_type mType{};
-            JPH::Ref<JPH::Constraint> mDependencyA{}, mDependencyB{};
-            eastl::string mError{};
-        };
-
-        struct BridgeState {
-            eastl::vector<entt::entity> mSegments{};
-            eastl::vector<JPH::Ref<JPH::Constraint>> mConstraints{};
-        };
-
-        struct VehicleState {
-            JPH::Body *mChassis{};
-            JPH::Ref<JPH::VehicleConstraint> mConstraint{};
-            eastl::vector<JPH::BodyID> mWheelBodies{};
-            eastl::vector<JPH::Ref<JPH::SixDOFConstraint>> mWheelConstraints{};
-            JPH::CollisionGroup mOriginalCollisionGroup{};
-            scene::VehicleComponent mSettings{};
-        };
-
-
-        // Revisions of everything a primitive body is built from. Bodies whose inputs did not
-        // change since the last synchronization are skipped.
-        struct BodyInputs {
-            core::u64 mTransform{};
-            core::u64 mRigidBody{};
-            core::u64 mCollider{};
-
-            auto operator==( const BodyInputs & ) const -> bool = default;
-        };
-
-        MKT_NODISCARD auto ReadBodyInputs( entt::entity entity ) const -> eastl::optional<BodyInputs>;
-        MKT_NODISCARD auto IsBodyCurrent( entt::entity entity ) const -> bool;
-
-        struct BodyState {
-            JPH::BodyID mBodyID{};
-            ColliderShapeDescription mDescription{};
-            ShapeHandle mShape{};
-            asset::ModelHandle mModel{};// Keeps immutable CPU geometry alive while its mDescription description is cached.
-            bool mShapeValid{};
-            bool mCookingFailed{};
-            bool mTrigger{};
-            core::double3 mPosition{};// Pose last seen in or written to the scene.
-            core::quat mRotation{ 1, 0, 0, 0 };
-            BodyPose mPreviousPose{}, mSimulatedPose{};// The last two steps, for presentation.
-            eastl::optional<BodyInputs> mInputs{};
-            core::float3 mLinearVelocity{};
-            core::float3 mAngularVelocity{};
-            std::string mError{};
-            core::u64 mHeightRevision{}, mLandscapeRevision{}, mHeightAssetID{};
-            eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
-            eastl::shared_ptr<const eastl::vector<core::f32>> mHeightSamples{};
-        };
-
-    private:
-        MKT_NODISCARD static auto GetQuatF( const JPH::Quat &jphQuat ) -> core::quat;
-        MKT_NODISCARD static auto GetFloat3F( const JPH::Vec3 &jphVec3 ) -> core::float3;
-        /** A Jolt world matrix as a float matrix relative to the world's origin. */
-        MKT_NODISCARD auto ToRelativeMatrix( const JPH::RMat44 &matrix ) const -> core::float4x4;
-
-        // Positions: Jolt's are absolute and double; the scene's float matrices are relative to
-        // the world's origin ( scene::World::GetOrigin ).
-        MKT_NODISCARD static auto ToJolt( const core::double3 &position ) -> JPH::RVec3;
-        MKT_NODISCARD static auto ToDouble3( JPH::RVec3Arg position ) -> core::double3;
-        MKT_NODISCARD auto ToRelative( JPH::RVec3Arg position ) const -> core::float3;
-        MKT_NODISCARD auto FromRelative( const core::float3 &position ) const -> JPH::RVec3;
-
-        MKT_NODISCARD static auto GetQuatF( const core::quat &q ) -> JPH::Quat;
-        MKT_NODISCARD static auto GetFloat3F( const core::float3 &vec3GLM ) -> JPH::Vec3;
-        MKT_NODISCARD static auto GetQuatF( const core::float3 &vec3EulerAnglesGLM ) -> JPH::Quat;
-
-    private:
-        scene::World *mScene{};
-        eastl::unique_ptr<SimulationInfo> mSimulationInfo{};
-        eastl::unique_ptr<ClothWindListener> mClothWindListener{};
-
-        GravityBody mGravityBody{ GravityBody::eEarth };
-        core::float3 mGravity{ GetGravityFor( GravityBody::eEarth ) };
-        JPH::EPhysicsUpdateError mReportedUpdateErrors{ JPH::EPhysicsUpdateError::None };
-
-        // The step between BeginStep and EndStep.
-        core::f32 mStepDelta{};
-        bool mStepHasCloth{};
-        JPH::EPhysicsUpdateError mStepErrors{ JPH::EPhysicsUpdateError::None };
-
-        JPH::CharacterVsCharacterCollisionSimple mCharacterCollisions{};
-        ankerl::unordered_dense::map<entt::entity, CharacterState> mCharacters{};
-
-        scene::WindField mClothWindField{};
-        ankerl::unordered_dense::map<entt::entity, JointState> mJoints{};
-        ankerl::unordered_dense::map<entt::entity, BridgeState> mBridges{};
-        ankerl::unordered_dense::map<entt::entity, RagdollState> mRagdolls{};
-        ankerl::unordered_dense::map<entt::entity, VehicleState> mVehicles{};
-        ankerl::unordered_dense::map<entt::entity, SoftBodyState> mSoftBodies{};
-
-        struct TerrainTiles {
-            ColliderShapeDescription mDescription{};// the samples the tiles were cut from
-            core::double3 mPosition{};
-            core::quat mRotation{ 1, 0, 0, 0 };
-            bool mTrigger{};
-            bool mDirty{};// pose or source changed: rebuild the body at the next stream pass
-            ankerl::unordered_dense::map<core::u32, JPH::RefConst<JPH::Shape>> mShapes{};// loaded tiles, null = no collision samples
-        };
-        ankerl::unordered_dense::map<entt::entity, TerrainTiles> mTerrainTiles{};
-
-        ankerl::unordered_dense::map<entt::entity, BodyState> mEntityBodies{};
-        std::set<entt::entity> mCompoundMembers{};
-
-        // Entities that gained or lost a component bodies are built from since the last
-        // synchronization; revisions alone cannot tell a replaced component from an edited one.
-        ankerl::unordered_dense::set<entt::entity> mStructureChanges{};
-
-        // Change-driven synchronization ( phase 31c ): after one full pass, only entities whose
-        // physics components were added or removed, entities that already have a body and
-        // entities leaving a compound are examined, not every transform in the world.
-        bool mFullSynchronize{ true };
-
-        // Bodies created but not yet in the broadphase, by activation: added together at the
-        // end of the entity synchronization.
-        eastl::vector<JPH::BodyID> mPendingMovingBodies{};
-        eastl::vector<JPH::BodyID> mPendingStaticBodies{};
+    protected:
+        MKT_NODISCARD virtual auto FindFeature( PhysicsCapabilityFlags capability ) -> PhysicsFeature * = 0;
     };
 }// namespace mikoto::physics
 

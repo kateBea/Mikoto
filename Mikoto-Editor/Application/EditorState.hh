@@ -262,7 +262,6 @@ namespace mikoto::editor {
         renderer::ISceneRenderer *mGameRenderer{};
         renderer::ISceneRenderer *mEditorRenderer{};
         renderer::ThumbnailRenderer *mThumbnailRenderer{};
-        renderer::PhysicsDebugRenderer *mPhysicsDebugRenderer{};
         renderer::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};
 
         Theme *mActiveTheme{};

@@ -1,0 +1,364 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_PHYSICS_JOLT_JOLT_PHYSICS_WORLD_INTERNAL_HH
+#define MIKOTO_PHYSICS_JOLT_JOLT_PHYSICS_WORLD_INTERNAL_HH
+
+// Jolt-only: included by the backend's sources, never by the rest of the engine.
+
+#include <mutex>
+#include <set>
+#include <utility>
+
+#include <ankerl/unordered_dense.h>
+
+#include <EASTL/vector.h>
+
+#include <glm/glm.hpp>
+#include <glm/gtx/compatibility.hpp>
+
+#include <Jolt/Jolt.h>
+#include <Jolt/Core/TempAllocator.h>
+#include <Jolt/Physics/Body/BodyActivationListener.h>
+#include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Character/Character.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
+#include <Jolt/Physics/PhysicsStepListener.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
+#include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
+#include <Jolt/Physics/Vehicle/VehicleConstraint.h>
+
+#if defined( JPH_DEBUG_RENDERER )
+#include <Jolt/Renderer/DebugRendererSimple.h>
+#endif
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Physics/ContactEvents.hh>
+#include <Physics/Features/PhysicsBuoyancy.hh>
+#include <Physics/Features/PhysicsCharacterSimulation.hh>
+#include <Physics/Features/PhysicsDebugDraw.hh>
+#include <Physics/Features/PhysicsJointSimulation.hh>
+#include <Physics/Features/PhysicsSoftBodySimulation.hh>
+#include <Physics/Features/PhysicsVehicleSimulation.hh>
+#include <Physics/Jolt/JoltCollisionLayers.hh>
+#include <Physics/Jolt/JoltPhysicsEngine.hh>
+#include <Physics/Jolt/JoltPhysicsWorld.hh>
+#include <Physics/Jolt/JoltShape.hh>
+
+#include <Scene/Wind.hh>
+
+namespace mikoto::physics::jolt {
+
+    // Collision steps per fixed step while cloth simulates: light cloth needs a finer
+    // collision rate than rigid bodies ( 1/120 s at the default 60 Hz step ).
+    inline constexpr core::i32 kClothCollisionSteps{ 2 };
+    inline constexpr core::i32 kRigidCollisionSteps{ 1 };
+
+    // Conversions. Jolt is built with double precision ( JPH_DOUBLE_PRECISION ): RVec3 positions
+    // are double, directions and rotations float.
+    MKT_NODISCARD inline auto ToJolt( const core::double3 &position ) -> JPH::RVec3 {
+        return JPH::RVec3{ position.x, position.y, position.z };
+    }
+
+    MKT_NODISCARD inline auto ToJolt( const core::float3 &vector ) -> JPH::Vec3 {
+        return JPH::Vec3{ vector.x, vector.y, vector.z };
+    }
+
+    // glm stores ( w, x, y, z ); Jolt takes ( x, y, z, w ).
+    MKT_NODISCARD inline auto ToJolt( const core::quat &rotation ) -> JPH::Quat {
+        return JPH::Quat{ rotation.x, rotation.y, rotation.z, rotation.w };
+    }
+
+    MKT_NODISCARD inline auto ToDouble3( JPH::RVec3Arg position ) -> core::double3 {
+        return core::double3{ position.GetX(), position.GetY(), position.GetZ() };
+    }
+
+    MKT_NODISCARD inline auto ToFloat3( JPH::Vec3Arg vector ) -> core::float3 {
+        return core::float3{ vector.GetX(), vector.GetY(), vector.GetZ() };
+    }
+
+    MKT_NODISCARD inline auto ToQuat( JPH::QuatArg rotation ) -> core::quat {
+        return core::quat{ rotation.GetW(), rotation.GetX(), rotation.GetY(), rotation.GetZ() };
+    }
+
+    MKT_NODISCARD inline auto ToPose( JPH::RVec3Arg position, JPH::QuatArg rotation ) -> PhysicsPose {
+        return PhysicsPose{ .mPosition = ToDouble3( position ), .mRotation = ToQuat( rotation ) };
+    }
+
+    MKT_NODISCARD inline auto ToJolt( const PhysicsActivation activation ) -> JPH::EActivation {
+        return activation == PhysicsActivation::eActivate ? JPH::EActivation::Activate : JPH::EActivation::DontActivate;
+    }
+
+    /** The object layer of a body: sensors must sit in the moving layer to overlap kinematic
+     * bodies, even when static.
+     */
+    MKT_NODISCARD inline auto GetObjectLayer( const JPH::EMotionType motion, const bool trigger ) -> JPH::ObjectLayer {
+        return motion == JPH::EMotionType::Static && !trigger ? kStaticLayer : kMovingLayer;
+    }
+
+    // Jolt invokes listeners on worker threads. Callbacks only collect data under a lock;
+    // scripts receive the events later on the world's thread.
+    class ContactEventListener final : public JPH::ContactListener {
+    public:
+        auto OnContactRemoved( const JPH::SubShapeIDPair &pair ) -> void override;
+        auto SetDisabledPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool;
+        auto OnContactValidate( const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg, const JPH::CollideShapeResult & ) -> JPH::ValidateResult override;
+        auto OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void override;
+
+        auto UpdateCharacterContacts( const eastl::vector<ContactEvent> &previous, const eastl::vector<ContactEvent> &current ) -> void;
+
+        auto FinishStep() -> void;
+        auto RestartNotifications() -> void;
+
+        MKT_NODISCARD auto GetEvents() -> eastl::vector<ContactEvent>;
+        MKT_NODISCARD auto GetDroppedEventCount() const -> core::usize;
+
+        auto Clear() -> void;
+
+    private:
+        mutable std::mutex mMutex{};
+
+        ContactEventBuffer mBuffer{};
+
+        std::set<std::pair<core::u64, core::u64>> mDisabledPairs{};
+        ankerl::unordered_dense::map<JPH::SubShapeIDPair, ContactEvent> mContacts{};
+    };
+
+    /** Whether two object layers collide ( kCollisionLayers ). */
+    class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter {
+    public:
+        MKT_NODISCARD auto ShouldCollide( JPH::ObjectLayer inObject1, JPH::ObjectLayer inObject2 ) const -> bool override;
+    };
+
+    /** Whether an object layer meets a broadphase tree. */
+    class ObjectVsBroadPhaseLayerFilterImpl final : public JPH::ObjectVsBroadPhaseLayerFilter {
+    public:
+        MKT_NODISCARD auto ShouldCollide( JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2 ) const -> bool override;
+    };
+
+    /** Maps object layers to broadphase trees. */
+    class BPLayerInterfaceImpl final : public JPH::BroadPhaseLayerInterface {
+    public:
+        MKT_NODISCARD auto GetNumBroadPhaseLayers() const -> core::u32 override;
+        MKT_NODISCARD auto GetBroadPhaseLayer( JPH::ObjectLayer inLayer ) const -> JPH::BroadPhaseLayer override;
+
+#if defined( JPH_EXTERNAL_PROFILE ) || defined( JPH_PROFILE_ENABLED )
+        MKT_NODISCARD auto GetBroadPhaseLayerName( JPH::BroadPhaseLayer inLayer ) const -> const char * override;
+#endif
+    };
+
+    struct JoltPhysicsWorld::SimulationInfo {
+        eastl::unique_ptr<JPH::TempAllocatorImpl> mTempAllocator{};
+
+        // These filters and callbacks outlive the physics system that borrows them.
+        BPLayerInterfaceImpl mBroadPhaseLayerInterface{};
+        ObjectVsBroadPhaseLayerFilterImpl mObjectVsBroadPhaseLayerFilter{};
+        ObjectLayerPairFilterImpl mObjectLayerPairFilter{};
+        ContactEventListener mContactListener{};
+        JPH::PhysicsSystem mPhysicsSystem{};
+    };
+
+    /** A batch's BodyID array, which AddBodiesPrepare may reorder, and its AddState. */
+    class JoltActorBatchState final : public PhysicsActorBatchState {
+    public:
+        eastl::vector<JPH::BodyID> mBodies{};
+        JPH::BodyInterface::AddState mState{};
+    };
+
+    class JoltJointSimulation final : public PhysicsJointSimulation {
+    public:
+        explicit JoltJointSimulation( JoltPhysicsWorld &world );
+        ~JoltJointSimulation() override;
+
+        MKT_NODISCARD auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID override;
+        auto DestroyJoint( PhysicsJointID joint ) -> void override;
+        MKT_NODISCARD auto CreateChain( eastl::span<const PhysicsChainLink> links, core::u64 group ) -> PhysicsChainID override;
+        auto DestroyChain( PhysicsChainID chain ) -> void override;
+
+    private:
+        struct ChainRecord {
+            eastl::vector<JPH::BodyID> mSegments{};
+            eastl::vector<JPH::Ref<JPH::Constraint>> mLinks{};
+        };
+
+        JoltPhysicsWorld &mWorld;
+        core::u64 mNextID{};
+        ankerl::unordered_dense::map<core::u64, JPH::Ref<JPH::TwoBodyConstraint>> mJoints{};
+        ankerl::unordered_dense::map<core::u64, ChainRecord> mChains{};
+    };
+
+    class JoltCharacterSimulation final : public PhysicsCharacterSimulation {
+    public:
+        explicit JoltCharacterSimulation( JoltPhysicsWorld &world );
+        ~JoltCharacterSimulation() override;
+
+        MKT_NODISCARD auto CreateCharacter( const PhysicsCharacterDescription &description, eastl::string &error ) -> PhysicsCharacterID override;
+        auto DestroyCharacter( PhysicsCharacterID character ) -> void override;
+        auto SetCharacterPose( PhysicsCharacterID character, const PhysicsPose &pose ) -> void override;
+        auto SetCharacterRotation( PhysicsCharacterID character, const core::quat &rotation ) -> void override;
+        auto MoveCharacter( PhysicsCharacterID character, const scene::CharacterControllerComponent &settings,
+            const PhysicsCharacterMove &move, core::f32 step ) -> void override;
+        MKT_NODISCARD auto ReadCharacter( PhysicsCharacterID character ) const -> PhysicsCharacterState override;
+
+        /** After the solver: rigid characters settle their ground contact. */
+        auto FinishStep() -> void;
+
+    private:
+        struct CharacterRecord {
+            JPH::Ref<JPH::Character> mRigid{};
+            JPH::Ref<JPH::CharacterVirtual> mVirtual{};
+            eastl::vector<ContactEvent> mContacts{};
+        };
+
+        JoltPhysicsWorld &mWorld;
+        core::u64 mNextID{};
+        JPH::CharacterVsCharacterCollisionSimple mCollisions{};
+        ankerl::unordered_dense::map<core::u64, CharacterRecord> mCharacters{};
+    };
+
+    class JoltVehicleSimulation final : public PhysicsVehicleSimulation {
+    public:
+        explicit JoltVehicleSimulation( JoltPhysicsWorld &world );
+        ~JoltVehicleSimulation() override;
+
+        MKT_NODISCARD auto CreateVehicle( PhysicsActorID chassis, const scene::VehicleComponent &settings, eastl::string &error ) -> PhysicsVehicleID override;
+        auto DestroyVehicle( PhysicsVehicleID vehicle ) -> void override;
+        auto SetVehicleInput( PhysicsVehicleID vehicle, const scene::VehicleComponent &settings ) -> void override;
+        MKT_NODISCARD auto ReadWheelTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, PhysicsTransform &transform ) const -> bool override;
+
+    private:
+        struct VehicleRecord {
+            JPH::BodyID mChassis{};
+            JPH::Ref<JPH::VehicleConstraint> mConstraint{};
+            eastl::vector<JPH::BodyID> mWheelBodies{};
+            eastl::vector<JPH::Ref<JPH::SixDOFConstraint>> mWheelConstraints{};
+            JPH::CollisionGroup mOriginalCollisionGroup{};
+        };
+
+        auto CreateSixDofWheels( VehicleRecord &record, JPH::Body &chassis, const scene::VehicleComponent &settings ) -> bool;
+        auto Release( VehicleRecord &record ) -> void;
+
+        JoltPhysicsWorld &mWorld;
+        core::u64 mNextID{};
+        ankerl::unordered_dense::map<core::u64, VehicleRecord> mVehicles{};
+    };
+
+    class JoltSoftBodySimulation final : public PhysicsSoftBodySimulation {
+    public:
+        explicit JoltSoftBodySimulation( JoltPhysicsWorld &world );
+        ~JoltSoftBodySimulation() override;
+
+        MKT_NODISCARD auto CreateSoftBody( const PhysicsSoftBodyDescription &description, eastl::string &error ) -> PhysicsActorID override;
+        auto DestroySoftBody( PhysicsActorID body ) -> void override;
+        auto SetSoftBodyPose( PhysicsActorID body, const PhysicsPose &pose ) -> void override;
+        MKT_NODISCARD auto ReadSoftBody( PhysicsActorID body, PhysicsSoftBodyState &state ) const -> bool override;
+        auto SetClothWind( PhysicsActorID body, const PhysicsClothWind &wind ) -> void override;
+        auto SetWindField( const scene::WindField &field, const core::double3 &origin ) -> void override;
+        MKT_NODISCARD auto Pick( const PhysicsRay &ray ) const -> PhysicsSoftBodyHit override;
+        auto BeginGrab( const PhysicsSoftBodyHit &hit ) -> bool override;
+        auto SetGrabTarget( const core::double3 &target ) -> void override;
+        auto EndGrab() -> void override;
+        MKT_NODISCARD auto IsGrabActive() const -> bool override;
+
+        /** Before the solver: moves a grabbed particle and wakes cloth in the wind.
+         * @return Whether any cloth simulates this step.
+         */
+        auto PrepareStep( core::f32 step ) -> bool;
+
+        /** From the step listener, before every internal step. */
+        auto ApplyClothAerodynamics( core::f32 step ) -> void;
+
+    private:
+        // Applies cloth aerodynamics before every internal Jolt step.
+        class ClothWindListener final : public JPH::PhysicsStepListener {
+        public:
+            explicit ClothWindListener( JoltSoftBodySimulation &simulation );
+            auto SetEnabled( bool enabled ) -> void;
+            auto OnStep( const JPH::PhysicsStepListenerContext &context ) -> void override;
+
+        private:
+            JoltSoftBodySimulation &mSimulation;
+            bool mEnabled{};
+        };
+
+        struct SoftBodyRecord {
+            JPH::Body *mBody{};
+            JPH::Ref<JPH::SoftBodySharedSettings> mSettings{};
+            PhysicsClothWind mWind{};
+            eastl::vector<core::float4> mForces{};
+            bool mCloth{};
+        };
+
+        struct Grab {
+            JPH::BodyID mBody{};
+            core::u32 mParticle{};
+            core::f32 mInverseMass{};
+            core::double3 mTarget{};
+        };
+
+        JoltPhysicsWorld &mWorld;
+        ClothWindListener mListener;
+        scene::WindField mField{};
+        core::double3 mOrigin{};
+        Grab mGrab{};
+        ankerl::unordered_dense::map<core::u64, SoftBodyRecord> mBodies{};
+    };
+
+    class JoltBuoyancy final : public PhysicsBuoyancy {
+    public:
+        explicit JoltBuoyancy( JoltPhysicsWorld &world );
+        auto ApplyBuoyancy( PhysicsActorID actor, const PhysicsBuoyancyInput &input ) -> void override;
+
+    private:
+        JoltPhysicsWorld &mWorld;
+    };
+
+    class JoltDebugDraw final : public PhysicsDebugDraw {
+    public:
+        explicit JoltDebugDraw( JoltPhysicsWorld &world );
+        auto Draw( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::double3 &camera ) -> void override;
+
+    private:
+        JoltPhysicsWorld &mWorld;
+    };
+
+#if defined( JPH_DEBUG_RENDERER )
+    /** Forwards Jolt's debug drawing to a Mikoto IPhysicsDebugRenderer. One per process:
+     * Jolt keeps a single debug renderer instance.
+     */
+    class JoltDebugRendererAdapter final : public JPH::DebugRendererSimple {
+    public:
+        auto Bind( IPhysicsDebugRenderer *target ) -> void;
+
+        auto DrawLine( JPH::RVec3Arg from, JPH::RVec3Arg to, JPH::ColorArg color ) -> void override;
+        auto DrawTriangle( JPH::RVec3Arg a, JPH::RVec3Arg b, JPH::RVec3Arg c, JPH::ColorArg color, ECastShadow castShadow ) -> void override;
+        auto DrawText3D( JPH::RVec3Arg position, const std::string_view &text, JPH::ColorArg color, float height ) -> void override;
+
+    private:
+        IPhysicsDebugRenderer *mTarget{};
+    };
+#else
+    class JoltDebugRendererAdapter final {};
+#endif
+}// namespace mikoto::physics::jolt
+
+#endif// MIKOTO_PHYSICS_JOLT_JOLT_PHYSICS_WORLD_INTERNAL_HH

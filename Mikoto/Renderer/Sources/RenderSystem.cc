@@ -66,12 +66,8 @@ namespace mikoto::renderer {
         InitContext();
         mShaderLibrary->SetDevice( GetGpuDevice() );
 
-#if defined( JPH_DEBUG_RENDERER )
-        // Physics draws its debug view through this; the renderer owns the GPU side.
-        // The renderer starts before physics, and Jolt objects allocate through Jolt's
-        // allocator hooks, so register the default ones here; physics registers the same
-        // ones again later.
-        JPH::RegisterDefaultAllocator();
+        // Physics draws its debug view through this ( physics::IPhysicsDebugRenderer ); the
+        // renderer owns the GPU side.
         mPhysicsDebugRenderer = PhysicsDebugRendererSimple::Create( PhysicsDebugRendererSimpleCreateInfo{}
                 .SetName( "renderer::PhysicsDebugRendererSimple" )
                 .SetShaderBasePath( "Resources/Shaders/slang" )
@@ -80,7 +76,6 @@ namespace mikoto::renderer {
         if ( mPhysicsDebugRenderer ) {
             mPhysicsDebugRenderer->Initialize();
         }
-#endif
 
 
         mIsInitialized = true;
@@ -100,12 +95,10 @@ namespace mikoto::renderer {
         GetGpuDevice()->WaitIdle();
         mVideoBitstreams.clear();
 
-#if defined( JPH_DEBUG_RENDERER )
         if ( mPhysicsDebugRenderer ) {
             mPhysicsDebugRenderer->Shutdown();
             mPhysicsDebugRenderer.reset();
         }
-#endif
 
         // Modules release their device objects before the context destroys the device.
         mShaderLibrary.reset();
@@ -252,11 +245,7 @@ namespace mikoto::renderer {
     }
 
     auto RenderSystem::GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple * {
-#if defined( JPH_DEBUG_RENDERER )
         return mPhysicsDebugRenderer.get();
-#else
-        return nullptr;
-#endif
     }
 
     auto RenderSystem::GetContext() -> RenderContext * {

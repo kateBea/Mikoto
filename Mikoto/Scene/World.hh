@@ -47,6 +47,8 @@
 #include <Renderer/Text/Font.hh>
 
 #include <Scene/ActorArchive.hh>
+#include <Physics/PhysicsWorldDescription.hh>
+
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
@@ -55,7 +57,7 @@
 #include <Scene/WorldSystem.hh>
 
 namespace mikoto::physics {
-    class PhysicsWorld;
+    class PhysicsSceneBridge;
     class PhysicSystem;
 }// namespace mikoto::physics
 
@@ -360,14 +362,21 @@ namespace mikoto::scene {
         MKT_NODISCARD auto CreateActor( Actor *root, eastl::string_view name ) -> Actor *;
         MKT_NODISCARD auto CreateActor( const ActorCreateInfo &createInfo = {} ) -> Actor *;
 
-        MKT_NODISCARD auto GetPhysicsWorld() const -> physics::PhysicsWorld *;
+        /** The scene's physics ( phase 31i ): the bridge to its physics world, null without one. */
+        MKT_NODISCARD auto GetPhysics() const -> physics::PhysicsSceneBridge *;
+
+        /** Dimension, engine and capabilities of the scene's physics, saved with the scene. A
+         * change of engine or capabilities rebuilds the physics world at the next update.
+         */
+        auto SetPhysicsSettings( const physics::PhysicsSceneSettings &settings ) -> void;
+        MKT_NODISCARD auto GetPhysicsSettings() const -> const physics::PhysicsSceneSettings &;
 
         /** The animators of this world; component animator IDs are local to it. */
         MKT_NODISCARD auto GetAnimation() -> animation::AnimationWorld &;
         MKT_NODISCARD auto GetAnimation() const -> const animation::AnimationWorld &;
 
         /** Set by the world's physics system while it is attached. */
-        auto SetPhysicsWorld( physics::PhysicsWorld *physics ) -> void;
+        auto SetPhysics( physics::PhysicsSceneBridge *physics ) -> void;
 
         /** Recomputes world matrices from local ones in parent-first order. Physics calls it
          * after writing body poses back.
@@ -505,7 +514,7 @@ namespace mikoto::scene {
 
         EnvironmentLightingSource mEnvironmentLightingSource{ EnvironmentLightingSource::eEnvironmentMap };
 
-        physics::PhysicsWorld *mPhysicsWorld{};
+        physics::PhysicsSceneBridge *mPhysics{};
 
         WorldTime mTime{};
 
@@ -540,6 +549,7 @@ namespace mikoto::scene {
         bool mTransformOrderDirty{ true };
 
         WorldPartitionSettings mPartitionSettings{};
+        physics::PhysicsSceneSettings mPhysicsSettings{};
         WorldPartition mPartition{};
         eastl::optional<CookedCells> mCookedCells{};
         static inline std::atomic<bool> sCookedCellsEnabled{};

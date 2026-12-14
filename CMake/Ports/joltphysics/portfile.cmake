@@ -12,9 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# v5.7.0. It works around MSVC 14.52's /fp:fast optimizations, which broke quaternion
+# multiplication and FlipSign in the library ( bodies spun the wrong way, never settled ).
+# https://github.com/jrouwe/JoltPhysics/releases/tag/v5.7.0
 vcpkg_from_git(OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/jrouwe/JoltPhysics.git
-    REF e77f175595e64cb44218cc9d9d56fc365ad0e36a)
+    REF cf16769bb0ede9c45d57d06068ff0689e9702f5c)
 
 string(COMPARE EQUAL "${VCPKG_CRT_LINKAGE}" "static" USE_STATIC_CRT)
 

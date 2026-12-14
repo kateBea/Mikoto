@@ -18,9 +18,10 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Physics/PhysicSystem.hh>
-#include <Physics/PhysicsJolt.hh>
-#include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/PhysicsWorldSystem.hh>
 
 #include <Scene/World.hh>
@@ -29,9 +30,17 @@ namespace mikoto::physics {
 
     static constexpr eastl::string_view kPhysicsSystemName{ "Physics.World" };
 
+    /** Settings that need another world: everything but the gravity body, which the bridge
+     * applies in place.
+     */
+    MKT_NODISCARD static auto NeedsRebuild( const PhysicsSceneSettings &built, const PhysicsSceneSettings &current ) -> bool {
+        return built.mDimension != current.mDimension || built.mBackend != current.mBackend ||
+               built.mRequired != current.mRequired || built.mPreferred != current.mPreferred;
+    }
+
     PhysicsWorldSystem::PhysicsWorldSystem() = default;
 
-    // Out of line: PhysicsWorld is complete here.
+    // Out of line: PhysicsSceneBridge is complete here.
     PhysicsWorldSystem::~PhysicsWorldSystem() = default;
 
     auto PhysicsWorldSystem::GetPhase() const -> scene::WorldPhase {
@@ -46,28 +55,54 @@ namespace mikoto::physics {
         scene::WorldSystemRegistry::Unregister( kPhysicsSystemName );
     }
 
-    auto PhysicsWorldSystem::Attach( scene::World &world ) -> void {
-        mPhysics = PhysicsWorld::Create( PhysicsWorldCreateInfo{
-            .mScene = &world,
-            .mGravity = PhysicsWorld::GetGravityFor( GravityBody::eEarth ),
-        } );
+    auto PhysicsWorldSystem::Build( scene::World &world ) -> void {
+        MKT_BEGIN_PROFILER();
 
-        mPhysics->Initialize();
-        world.SetPhysicsWorld( mPhysics.get() );
+        mSettings = world.GetPhysicsSettings();
+        const auto description{ mSettings.ToDescription() };
+        auto *service{ PhysicSystem::GetPtr() };
+        auto *engine{ service ? service->RequestEngine( description ) : nullptr };
+        auto simulation{ engine ? engine->CreateWorld( description ) : nullptr };
+
+        if ( !simulation ) {
+            MKT_CORE_LOGGER_ERROR( "Physics: scene '{}' runs without physics.", world.GetName().data() );
+            return;
+        }
+
+        mPhysics = eastl::make_unique<PhysicsSceneBridge>( world, *engine, eastl::move( simulation ) );
+        world.SetPhysics( mPhysics.get() );
+    }
+
+    auto PhysicsWorldSystem::Release( scene::World &world ) -> void {
+        Join();
+        world.SetPhysics( nullptr );
+        mPhysics.reset();
+        mAccumulator = 0.0;
+        mPresentPending = false;
+    }
+
+    auto PhysicsWorldSystem::Attach( scene::World &world ) -> void {
+        Build( world );
     }
 
     auto PhysicsWorldSystem::Detach( scene::World &world ) -> void {
-        Join();
-        world.SetPhysicsWorld( nullptr );
-
-        if ( mPhysics ) {
-            mPhysics->Shutdown();
-            mPhysics.reset();
-        }
+        Release( world );
     }
 
     auto PhysicsWorldSystem::Update( scene::WorldFrame &frame ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+
+        // A scene that switched engine or capabilities gets a new world; gravity applies in place.
+        const auto &settings{ frame.mWorld.GetPhysicsSettings() };
+
+        if ( NeedsRebuild( mSettings, settings ) ) {
+            Release( frame.mWorld );
+            Build( frame.mWorld );
+        }
+        else if ( mPhysics && mSettings.mGravityBody != settings.mGravityBody ) {
+            mSettings.mGravityBody = settings.mGravityBody;
+            mPhysics->SetGravityBody( settings.mGravityBody );
+        }
 
         if ( !mPhysics ) {
             return;
@@ -82,7 +117,6 @@ namespace mikoto::physics {
 
         const auto fixedStep{ PhysicSystem::Get()->GetFixedStep() };
         mAccumulator += frame.mTime.mDelta;
-
         const auto steps{ eastl::min( static_cast<core::u32>( mAccumulator / fixedStep ), kMaxStepsPerUpdate ) };
 
         // Catch-up steps run here; each needs the previous one read back first.
@@ -97,20 +131,10 @@ namespace mikoto::physics {
         mPresentAlpha = static_cast<core::f32>( mAccumulator / fixedStep );
         mPresentPending = true;
 
-        if ( steps == 0 ) {
-            return;
+        // The last step's solver runs on the backend's jobs; Complete joins it.
+        if ( steps != 0 ) {
+            mPhysics->StartStep( fixedStep );
         }
-
-        // The last step's solver runs on Jolt's job system; Complete joins it.
-        mPhysics->BeginStep( fixedStep );
-
-        auto *jobs{ PhysicSystem::Get()->GetJoltEngine().GetJobSystem() };
-        auto *physics{ mPhysics.get() };
-
-        mStepBarrier = jobs->CreateBarrier();
-        mStepBarrier->AddJob( jobs->CreateJob( "Mikoto.PhysicsStep", JPH::Color::sGreen, [physics] {
-            physics->Simulate();
-        } ) );
     }
 
     auto PhysicsWorldSystem::Complete( scene::WorldFrame &frame ) -> void {
@@ -127,17 +151,9 @@ namespace mikoto::physics {
     }
 
     auto PhysicsWorldSystem::Join() -> void {
-        if ( !mStepBarrier ) {
-            return;
+        if ( mPhysics ) {
+            mPhysics->FinishStep();
         }
-
-        // The waiting thread helps executing jobs, so this costs no idle worker.
-        auto *jobs{ PhysicSystem::Get()->GetJoltEngine().GetJobSystem() };
-        jobs->WaitForJobs( mStepBarrier );
-        jobs->DestroyBarrier( mStepBarrier );
-        mStepBarrier = nullptr;
-
-        mPhysics->EndStep();
     }
 
     auto PhysicsWorldSystem::OnClear( scene::World &world ) -> void {
@@ -150,7 +166,6 @@ namespace mikoto::physics {
 
     auto PhysicsWorldSystem::OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void {
         ( void )world;
-
         Join();
 
         if ( previous == next ) {

@@ -151,6 +151,7 @@ namespace mikoto::editor {
         renderer::AtmosphereSettings mAtmosphere{};
         renderer::ToneMapper mToneMapping{};
         scene::WorldPartitionSettings mPartition{};
+        physics::PhysicsSceneSettings mPhysics{};
 
         MKT_NODISCARD static auto Capture( const scene::World &world ) -> SceneSettings;
         auto Apply( scene::World &world ) const -> void;

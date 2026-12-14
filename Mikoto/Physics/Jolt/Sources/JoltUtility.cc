@@ -24,12 +24,12 @@
 
 #include <Logging/Logger.hh>
 
-#include <Physics/Utility.hh>
-#include <Physics/PhysicsWorld.hh>
+#include <Physics/Jolt/JoltCollisionLayers.hh>
+#include <Physics/Jolt/JoltUtility.hh>
 
 #include <Scene/Component.hh>
 
-namespace mikoto::physics {
+namespace mikoto::physics::jolt {
 
     using namespace core;
     using namespace scene;
@@ -225,15 +225,14 @@ namespace mikoto::physics {
         return constraint;
     }
 
-    auto GetJoltMotionType( scene::RigidBodyComponent::BodyType bodyType ) -> JPH::EMotionType {
-        MKT_BEGIN_PROFILER();
-
-        switch ( bodyType ) {
-            case scene::RigidBodyComponent::BodyType::eStatic:
+    auto GetJoltMotionType( const PhysicsMotionType motion ) -> JPH::EMotionType {
+        switch ( motion ) {
+            case PhysicsMotionType::eStatic:
                 return JPH::EMotionType::Static;
-            case scene::RigidBodyComponent::BodyType::eKinematic:
+            case PhysicsMotionType::eKinematic:
                 return JPH::EMotionType::Kinematic;
-            default:;
+            case PhysicsMotionType::eDynamic:
+                return JPH::EMotionType::Dynamic;
         }
 
         return JPH::EMotionType::Dynamic;
@@ -252,4 +251,4 @@ namespace mikoto::physics {
         return true;
     }
 
-}// namespace mikoto::physics
+}// namespace mikoto::physics::jolt

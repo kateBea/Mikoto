@@ -15,16 +15,43 @@
 #ifndef MIKOTO_PHYSICS_PHYSICS_ENGINE_HH
 #define MIKOTO_PHYSICS_PHYSICS_ENGINE_HH
 
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+#include <EASTL/unique_ptr.h>
+
+#include <Core/Core.hh>
 #include <Core/Service.hh>
+
+#include <Physics/PhysicsCapabilities.hh>
+#include <Physics/PhysicsWorldDescription.hh>
+#include <Physics/Shape.hh>
 
 namespace mikoto::physics {
 
-    // Shared Initialize/Shutdown/IsInitialized contract and state inherited from IService.
-    // Implementations own process-wide SDK resources; scene worlds must shut down first.
+    class IPhysicsWorld;
+
+    /** One physics backend, process-wide: its SDK state, job system and shape cooking. The
+     * physics service creates it on first request; every world it created shuts down first.
+     */
     class IPhysicsEngine : public core::IService {
     public:
         ~IPhysicsEngine() override = default;
+
+        MKT_NODISCARD virtual auto GetBackend() const -> PhysicsBackend = 0;
+        MKT_NODISCARD virtual auto GetName() const -> eastl::string_view = 0;
+
+        /** What a world of this engine can enable. None while the backend has no worlds yet. */
+        MKT_NODISCARD virtual auto GetCapabilities() const -> PhysicsCapabilityFlags = 0;
+
+        /** Cooks a collider for this backend. Any thread, so loader jobs cook off the world
+         * thread. On invalid geometry, returns an empty handle and an error for the inspector.
+         * Mesh spans are read during the call and not retained.
+         */
+        MKT_NODISCARD virtual auto CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle = 0;
+
+        /** A world with the capabilities @p description resolves to; null when it cannot. */
+        MKT_NODISCARD virtual auto CreateWorld( const PhysicsWorldDescription &description ) -> eastl::unique_ptr<IPhysicsWorld> = 0;
     };
-}
+}// namespace mikoto::physics
 
 #endif// MIKOTO_PHYSICS_PHYSICS_ENGINE_HH

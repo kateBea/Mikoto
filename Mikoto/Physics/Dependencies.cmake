@@ -12,10 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# Each SDK is linked link-only: Physics/CMakeLists.txt gives its usage requirements to that
+# backend's sources and nothing else ( phase 31i-h ). MIKOTO_PHYSICS_<BACKEND>_TARGET names the
+# SDK target for it; empty when the backend is disabled.
+# https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html#genex:LINK_ONLY
+set(MIKOTO_PHYSICS_PHYSX_TARGET "")
+set(MIKOTO_PHYSICS_BOX3D_TARGET "")
+set(MIKOTO_PHYSICS_BOX2D_TARGET "")
+
 if(MIKOTO_USE_VCPKG)
     find_package(Jolt CONFIG REQUIRED)
 
-    target_link_libraries(Mikoto PUBLIC Jolt::Jolt)
+    set(MIKOTO_PHYSICS_JOLT_TARGET Jolt::Jolt)
 else()
     # JoltPhysics
     # Mikoto and yaml-cpp use exceptions. Jolt otherwise exports
@@ -33,16 +41,19 @@ else()
     set(JPH_USE_CPU_COMPUTE OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(JoltPhysics
         GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
-        GIT_TAG v5.6.0
+        # v5.7.0: works around MSVC 14.52's /fp:fast miscompiling quaternion math in 5.6.0.
+        GIT_TAG v5.7.0
         SOURCE_SUBDIR Build
     )
     FetchContent_MakeAvailable(JoltPhysics)
 
-    target_link_libraries(Mikoto PUBLIC Jolt)
+    set(MIKOTO_PHYSICS_JOLT_TARGET Jolt)
     if(MSVC)
         target_compile_options(Jolt PRIVATE /wd4865 /WX- /Zc:enumTypes-)
     endif()
 endif()
+
+target_link_libraries(Mikoto PRIVATE "$<LINK_ONLY:${MIKOTO_PHYSICS_JOLT_TARGET}>")
 
 if(MIKOTO_ENABLE_PHYSX)
     # 5.10.0 supplies its own FetchContent entry point. Use it with either
@@ -72,9 +83,10 @@ if(MIKOTO_ENABLE_PHYSX)
         set_property(TARGET Mikoto PROPERTY MIKOTO_PHYSX_LICENSE "${physx_SOURCE_DIR}/LICENSE.md")
     endblock()
 
-    # PhysicsPx.hh includes SDK headers, so consumers need the same settings.
-    target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_PHYSX=1 PX_PHYSX_STATIC_LIB)
-    target_link_libraries(Mikoto PUBLIC physx_lib)
+    # Only the PhysX backend sources include SDK headers; PX_PHYSX_STATIC_LIB goes to them alone.
+    set(MIKOTO_PHYSICS_PHYSX_TARGET physx_lib)
+    target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_PHYSX=1)
+    target_link_libraries(Mikoto PRIVATE "$<LINK_ONLY:physx_lib>")
 endif()
 
 if(MIKOTO_ENABLE_BOX2D)
@@ -100,8 +112,9 @@ if(MIKOTO_ENABLE_BOX2D)
         set_property(TARGET Mikoto PROPERTY MIKOTO_BOX2D_LICENSE "${box2d_SOURCE_DIR}/LICENSE")
     endblock()
 
+    set(MIKOTO_PHYSICS_BOX2D_TARGET box2d::box2d)
     target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_BOX2D=1)
-    target_link_libraries(Mikoto PUBLIC box2d::box2d)
+    target_link_libraries(Mikoto PRIVATE "$<LINK_ONLY:box2d::box2d>")
 endif()
 
 if(MIKOTO_ENABLE_BOX3D)
@@ -127,6 +140,7 @@ if(MIKOTO_ENABLE_BOX3D)
         set_property(TARGET Mikoto PROPERTY MIKOTO_BOX3D_LICENSE "${box3d_SOURCE_DIR}/LICENSE")
     endblock()
 
+    set(MIKOTO_PHYSICS_BOX3D_TARGET box3d::box3d)
     target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_BOX3D=1)
-    target_link_libraries(Mikoto PUBLIC box3d::box3d)
+    target_link_libraries(Mikoto PRIVATE "$<LINK_ONLY:box3d::box3d>")
 endif()

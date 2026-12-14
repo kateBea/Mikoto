@@ -13,14 +13,14 @@
 // limitations under the License.
 
 // Jolt before anything that includes it indirectly.
-#include <Jolt/Jolt.h>
-#include <Jolt/Geometry/ConvexHullBuilder.h>
 
 #include <limits>
 
 #include <EASTL/sort.h>
 
 #include <Core/String.hh>
+
+#include <Math/ConvexHull.hh>
 
 #include <Renderer/Clouds/CloudLighting.hh>
 #include <Renderer/Core/CommandContext.hh>
@@ -173,7 +173,7 @@ namespace mikoto::renderer {
     // ---------------------------------------------------------------------------------------------
 
     // Hulls keep at most 16 vertices: at most 2 * 16 - 4 = 28 faces, within the 32 planes.
-    static constexpr i32 kHullMaxVertices{ 16 };
+    static constexpr u32 kHullMaxVertices{ 16 };
     static constexpr f32 kHullTolerance{ 1e-3f };
     static constexpr f32 kMinimumHullExtent{ 1e-4f };
 
@@ -201,29 +201,19 @@ namespace mikoto::renderer {
         hull.mMinimum = float3{ std::numeric_limits<f32>::max() };
         hull.mMaximum = float3{ std::numeric_limits<f32>::lowest() };
 
-        JPH::ConvexHullBuilder::Positions positions{};
-        positions.reserve( vertices.size() );
-
         for ( const auto &vertex: vertices ) {
-            positions.push_back( JPH::Vec3{ vertex.x, vertex.y, vertex.z } );
             hull.mMinimum = glm::min( hull.mMinimum, vertex );
             hull.mMaximum = glm::max( hull.mMaximum, vertex );
         }
 
-        // Jolt's quickhull ( Barber, Dobkin and Huhdanpaa, "The Quickhull Algorithm for Convex
-        // Hulls", ACM TOMS 1996 ): each face gives a plane n.x = n.centroid.
-        JPH::ConvexHullBuilder builder{ positions };
-        const char *error{};
-
-        if ( builder.Initialize( kHullMaxVertices, kHullTolerance, error ) == JPH::ConvexHullBuilder::EResult::Success ) {
-            for ( const auto *face: builder.GetFaces() ) {
-                if ( face->mRemoved || hull.mPlanes.size() >= kMaxCloudHullPlanes || face->mNormal.LengthSq() <= 0.0f ) {
-                    continue;
-                }
-
-                const JPH::Vec3 normal{ face->mNormal.Normalized() };
-                hull.mPlanes.push_back( float4{ normal.GetX(), normal.GetY(), normal.GetZ(), normal.Dot( face->mCentroid ) } );
+        // Quickhull ( Barber, Dobkin and Huhdanpaa, "The Quickhull Algorithm for Convex Hulls",
+        // ACM TOMS 1996 ), simplified to at most kHullMaxVertices: each face gives a plane n.x = d.
+        for ( const auto &plane: math::BuildConvexHullPlanes( vertices, kHullMaxVertices, kHullTolerance ) ) {
+            if ( hull.mPlanes.size() >= kMaxCloudHullPlanes ) {
+                break;
             }
+
+            hull.mPlanes.push_back( plane );
         }
 
         return hull.mPlanes.empty() ? nullptr : &hull;

@@ -17,9 +17,13 @@
 #include <Core/Profiler.hh>
 #include <Text/LocalizationService.hh>
 
+#include <Physics/PhysicsComponentCapabilities.hh>
+#include <Physics/PhysicsSceneBridge.hh>
+
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
 #include <Scene/Component.hh>
+#include <Scene/World.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -44,6 +48,12 @@ namespace mikoto::editor {
             scene::ForEachJointComponent( [&]<typename T>( const char* ) {
                 available &= !entity.HasComponent<T>();
             } );
+        }
+
+        // Physics components the scene's engine cannot simulate are greyed out ( phase 31i-j ).
+        if constexpr ( static_cast<bool>( physics::GetComponentCapability<Component>() ) ) {
+            const auto *bridge{ state.mActiveScene ? state.mActiveScene->GetPhysics() : nullptr };
+            available &= !bridge || physics::IsComponentSupported<Component>( bridge->GetCapabilities() );
         }
 
         ImGui::PushID( label );

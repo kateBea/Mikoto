@@ -14,7 +14,7 @@
 
 #include <Text/LocalizationService.hh>
 
-#include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 
 #include <Scene/World.hh>
 
@@ -24,6 +24,7 @@
 #include <Panels/SimulationSettingsPanel.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/SceneUndo.hh>
 
 namespace mikoto::editor {
     using namespace mikoto::physics;
@@ -46,7 +47,12 @@ namespace mikoto::editor {
             return;
         }
 
-        PhysicsWorld* physicsWorld{ mState->mActiveScene ? mState->mActiveScene->GetPhysicsWorld() : nullptr };
+        auto *scene{ mState->mActiveScene };
+        auto *physicsWorld{ scene ? scene->GetPhysics() : nullptr };
+
+        if ( scene ) {
+            DrawPhysicsEngine( *scene, physicsWorld );
+        }
 
         if ( physicsWorld ) {
             auto gravity{ physicsWorld->GetGravity() };
@@ -72,5 +78,82 @@ namespace mikoto::editor {
         }
 
         ImGui::End();
+    }
+
+    // The scene's physics choice ( phase 31i-i ): saved with the scene, undoable, and applied by
+    // rebuilding the scene's physics world at the next update.
+    auto SimulationSettingsPanel::DrawPhysicsEngine( scene::World &scene, const PhysicsSceneBridge *physics ) -> void {
+        ImGui::SeparatorText( MKT_LOC( "simulation_settings_physics_engine" ).c_str() );
+
+        const auto settings{ scene.GetPhysicsSettings() };
+        const auto edit = [&]( const PhysicsSceneSettings &changed ) {
+            EditSceneSettings( *mState, MKT_LOC( "undo_physics_settings" ), [&]( scene::World &world ) {
+                world.SetPhysicsSettings( changed );
+            } );
+        };
+
+        // Dimension.
+        constexpr eastl::array kDimensionLabels{ "3D", "2D" };
+        auto dimension{ static_cast<int>( settings.mDimension ) };
+
+        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "simulation_settings_dimension", "Dimension" ).c_str(), &dimension, kDimensionLabels.data(), static_cast<int>( kDimensionLabels.size() ) ) ) {
+            auto changed{ settings };
+            changed.mDimension = static_cast<PhysicsDimension>( dimension );
+            edit( changed );
+        }
+
+        // Engine: automatic, then every backend in table order.
+        const auto automatic{ MKT_LOC( "simulation_settings_automatic" ) };
+        eastl::array<const char *, kPhysicsBackendCount + 1> backends{};
+        backends[0] = automatic.c_str();
+
+        for ( core::usize index{}; index < kPhysicsBackendCount; ++index ) {
+            backends[index + 1] = kPhysicsBackendNames[index];
+        }
+
+        auto backend{ settings.mBackend ? static_cast<int>( *settings.mBackend ) + 1 : 0 };
+
+        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "simulation_settings_backend", "Engine" ).c_str(), &backend, backends.data(), static_cast<int>( backends.size() ) ) ) {
+            auto changed{ settings };
+            changed.mBackend = backend == 0 ? eastl::optional<PhysicsBackend>{} : eastl::optional<PhysicsBackend>{ static_cast<PhysicsBackend>( backend - 1 ) };
+            edit( changed );
+        }
+
+        // The gravity of a celestial body, saved with the scene.
+        const eastl::array gravityLabels{ MKT_LOC( "simulation_settings_earth" ), MKT_LOC( "simulation_settings_moon" ),
+            MKT_LOC( "simulation_settings_mars" ), MKT_LOC( "simulation_settings_jupiter" ) };
+        eastl::array<const char *, gravityLabels.size()> gravityNames{};
+
+        for ( core::usize index{}; index < gravityLabels.size(); ++index ) {
+            gravityNames[index] = gravityLabels[index].c_str();
+        }
+
+        auto gravityBody{ static_cast<int>( settings.mGravityBody ) };
+
+        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "simulation_settings_gravity_body", "Gravity of" ).c_str(), &gravityBody, gravityNames.data(), static_cast<int>( gravityNames.size() ) ) ) {
+            auto changed{ settings };
+            changed.mGravityBody = static_cast<GravityBody>( gravityBody );
+            edit( changed );
+        }
+
+        ImGui::TextDisabled( "%s", MKT_LOC( "simulation_settings_rebuild_note" ).c_str() );
+
+        if ( !physics ) {
+            ImGui::TextColored( ImVec4{ 1.0f, 0.55f, 0.35f, 1.0f }, "%s", MKT_LOC( "simulation_settings_no_engine" ).c_str() );
+            return;
+        }
+
+        ImGui::Text( MKT_LOC( "simulation_settings_engine_in_use" ).c_str(), physics->GetEngine().GetName().data() );
+
+        if ( ImGui::TreeNode( MKT_LOC( "simulation_settings_capabilities" ).c_str() ) ) {
+            const auto capabilities{ physics->GetCapabilities() };
+
+            for ( const auto &entry: kPhysicsCapabilityNames ) {
+                const bool enabled{ HasCapabilities( capabilities, entry.mCapability ) };
+                ImGui::TextColored( enabled ? ImVec4{ 0.55f, 0.9f, 0.55f, 1.0f } : ImVec4{ 0.5f, 0.5f, 0.5f, 1.0f }, "%s %s", enabled ? "+" : "-", entry.mName );
+            }
+
+            ImGui::TreePop();
+        }
     }
 }// namespace mikoto::editor

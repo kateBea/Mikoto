@@ -125,9 +125,7 @@ namespace mikoto::renderer {
         core::u64 mCompiledShapesSeen{};
         std::chrono::steady_clock::time_point mCompiledShapesChanged{};
 
-#if defined( JPH_DEBUG_RENDERER )
         eastl::unique_ptr<PhysicsDebugRendererSimple> mPhysicsDebugRenderer{};
-#endif
 
         core::f64 mCpuFrameMilliseconds{};
         core::f64 mCpuPrepareMilliseconds{};

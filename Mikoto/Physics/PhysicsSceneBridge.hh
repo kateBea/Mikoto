@@ -1,0 +1,399 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_PHYSICS_PHYSICS_SCENE_BRIDGE_HH
+#define MIKOTO_PHYSICS_PHYSICS_SCENE_BRIDGE_HH
+
+#include <atomic>
+#include <set>
+
+#include <ankerl/unordered_dense.h>
+
+#include <EASTL/optional.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
+
+#include <entt/entity/entity.hpp>
+#include <entt/entity/fwd.hpp>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Physics/ContactEvents.hh>
+#include <Physics/PhysicsCapabilities.hh>
+#include <Physics/PhysicsComponentCapabilities.hh>
+#include <Physics/PhysicsDebugRenderer.hh>
+#include <Physics/PhysicsEngine.hh>
+#include <Physics/PhysicsTypes.hh>
+#include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsWorldDescription.hh>
+#include <Physics/RayCast.hh>
+#include <Physics/Shape.hh>
+
+#include <Scene/Component.hh>
+
+namespace mikoto::scene {
+    class Actor;
+    class World;
+}
+
+namespace mikoto::physics {
+
+    class PhysicsJointSimulation;
+    class PhysicsCharacterSimulation;
+    class PhysicsVehicleSimulation;
+    class PhysicsSoftBodySimulation;
+    class PhysicsBuoyancy;
+    class PhysicsDebugDraw;
+
+    /** A soft-body particle under the cursor, relative to the world's origin. */
+    struct SoftBodyHit {
+        entt::entity mEntity{ entt::null };
+        core::u32 mParticle{};
+        core::float3 mPosition{};
+    };
+
+    struct SoftBodyParticle {
+        core::float3 mPosition{};
+        bool mPinned{};
+    };
+
+    /** Keeps one scene and its physics world in step. It reads the physics
+     * components, turns them into actors, joints and features of the world, and writes the
+     * simulated poses back. The world never sees the scene, so every backend shares this code.
+     *
+     * Coordinates: the scene's float matrices are relative to the world's origin ( phase 30b );
+     * the physics world is absolute, in double precision. Rays, hits and particles exchanged
+     * with the editor stay relative, as before.
+     */
+    class PhysicsSceneBridge final {
+    public:
+        PhysicsSceneBridge( scene::World &scene, IPhysicsEngine &engine, eastl::unique_ptr<IPhysicsWorld> world );
+        ~PhysicsSceneBridge();
+
+        PhysicsSceneBridge( const PhysicsSceneBridge & ) = delete;
+        auto operator=( const PhysicsSceneBridge & ) -> PhysicsSceneBridge & = delete;
+
+        /** Builds and updates actors from the scene. World thread, between steps. */
+        auto Synchronize() -> void;
+
+        /** One fixed step: the scene side before the solver, the solver on the backend's jobs,
+         * then the read-back. StartStep returns while the solver runs; FinishStep joins it.
+         */
+        auto StartStep( core::f32 step ) -> void;
+        auto FinishStep() -> void;
+        auto Step( core::f32 step ) -> void;
+        MKT_NODISCARD auto IsStepping() const -> bool;
+
+        /** Writes poses to the scene, blended between the last two steps.
+         * @param alpha Fraction of a step the world is past the latest step, in [0, 1].
+         */
+        auto Present( core::f32 alpha ) -> void;
+
+        auto AddRigidBody( scene::Actor *entity ) -> void;
+        auto AddCollider( scene::Actor *entity ) -> void;
+        auto RemoveEntityBody( entt::entity entity ) -> void;
+        auto ClearBodies() -> void;
+
+        auto SetGravityBody( GravityBody body ) -> void;
+        MKT_NODISCARD auto GetGravityBody() const -> GravityBody;
+        auto SetGravity( const core::float3 &gravity ) -> void;
+        MKT_NODISCARD auto GetGravity() const -> core::float3;
+
+        auto RestartContactNotifications() -> void;
+        MKT_NODISCARD auto GetContactEvents() -> eastl::vector<ContactEvent>;
+        MKT_NODISCARD auto GetDroppedContactEventCount() const -> core::usize;
+
+        MKT_NODISCARD auto GetColliderError( entt::entity entity ) const -> const char *;
+        MKT_NODISCARD auto GetBodyCount() const -> core::usize;
+
+        MKT_NODISCARD auto CastRay( const RayCast &ray, bool staticOnly = false ) const -> RayCastHit;
+
+        MKT_NODISCARD auto PickSoftBody( const RayCast &ray ) const -> SoftBodyHit;
+        MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
+        auto SetSoftBodyGrabTarget( const core::float3 &target ) -> void;
+        auto EndSoftBodyGrab() -> void;
+        MKT_NODISCARD auto IsSoftBodyGrabActive() const -> bool;
+        auto ReadSoftBodyParticles( entt::entity entity, eastl::vector<SoftBodyParticle> &particles ) const -> void;
+
+        /** @param camera Relative to the world's origin, like the scene's cameras. */
+        auto DrawPhysics( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::float3 &camera ) -> void;
+
+        /** The capabilities of the scene's world; components needing others are skipped. */
+        MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags;
+        MKT_NODISCARD auto GetEngine() const -> IPhysicsEngine &;
+        MKT_NODISCARD auto GetWorld() const -> IPhysicsWorld &;
+        MKT_NODISCARD auto GetScene() const -> scene::World &;
+
+        template<typename T>
+        MKT_NODISCARD auto IsSupported() const -> bool {
+            return IsComponentSupported<T>( GetCapabilities() );
+        }
+
+    private:
+        // Revisions of everything a primitive body is built from. Bodies whose inputs did not
+        // change since the last synchronization are skipped ( phase 31c ).
+        struct BodyInputs {
+            core::u64 mTransform{};
+            core::u64 mRigidBody{};
+            core::u64 mCollider{};
+
+            MKT_NODISCARD auto operator==( const BodyInputs & ) const -> bool = default;
+        };
+
+        struct BodyState {
+            PhysicsActorID mActor{};
+            ColliderShapeDescription mDescription{};
+            ShapeHandle mShape{};
+            asset::ModelHandle mModel{};// keeps the CPU geometry alive while mDescription points into it
+            bool mShapeValid{};
+            bool mCookingFailed{};
+            bool mTrigger{};
+
+            // Waiting for a background batch ( 31i-e ); the token names the batch.
+            core::u64 mPendingBatch{};
+
+            core::double3 mPosition{};// pose last seen in or written to the scene
+            core::quat mRotation{ 1, 0, 0, 0 };
+            PhysicsPose mPreviousPose{}, mSimulatedPose{};// the last two steps, for presentation
+            eastl::optional<BodyInputs> mInputs{};
+            core::float3 mLinearVelocity{};
+            core::float3 mAngularVelocity{};
+            eastl::string mError{};
+
+            core::u64 mHeightRevision{}, mLandscapeRevision{}, mHeightAssetID{};
+            eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
+            eastl::shared_ptr<const eastl::vector<core::f32>> mHeightSamples{};
+        };
+
+        struct JointState {
+            PhysicsJointID mJoint{};
+            PhysicsActorID mActorA{};
+            PhysicsActorID mActorB{};
+            PhysicsJointID mDependencyA{}, mDependencyB{};
+            core::u64 mRevision{};
+            entt::id_type mType{};
+            eastl::string mError{};
+        };
+
+        struct BridgeState {
+            eastl::vector<entt::entity> mSegments{};
+            PhysicsChainID mChain{};
+        };
+
+        struct VehicleState {
+            PhysicsActorID mChassis{};
+            PhysicsVehicleID mVehicle{};
+            scene::VehicleComponent mSettings{};
+        };
+
+        struct CharacterState {
+            PhysicsCharacterID mCharacter{};
+            core::u64 mRevision{};
+            core::double3 mPosition{};// pose last seen in or written to the scene
+            core::quat mRotation{ 1, 0, 0, 0 };
+
+            // The scene transform as physics last left it. A different world revision means
+            // someone else edited the transform since: a script, the editor or a moving parent.
+            core::u64 mSceneRevision{};
+            core::double3 mScenePosition{};
+            PhysicsPose mPreviousPose{}, mSimulatedPose{};
+            eastl::string mError{};
+        };
+
+        struct RagdollBinding {
+            core::u64 mEntityID{};
+            core::i32 mJoint{};
+            core::float4x4 mBodyToJoint{ 1 };
+        };
+
+        struct RagdollState {
+            core::u64 mRevision{}, mAnimatorID{};
+            asset::AssetHandle<asset::Skeleton> mSkeleton{};
+            eastl::vector<RagdollBinding> mBindings{};
+            eastl::vector<core::float4x4> mAnimationPose{}, mPhysicsPose{};
+            eastl::string mError{};
+        };
+
+        struct SoftBodyState {
+            PhysicsActorID mBody{};
+            core::u64 mRevision{};
+            bool mCloth{};
+            asset::ModelHandle mModel{};
+            renderer::MeshRenderDataHandle mSource{};
+            eastl::vector<core::u32> mVertexMap{};// render vertex -> simulated particle
+            core::float3 mScale{ 1 };
+            core::double3 mPosition{};
+            core::quat mRotation{ 1, 0, 0, 0 };
+            eastl::string mError{};
+        };
+
+        struct TerrainTiles {
+            ColliderShapeDescription mDescription{};// the samples the tiles were cut from
+            core::double3 mPosition{};
+            core::quat mRotation{ 1, 0, 0, 0 };
+            bool mTrigger{};
+            bool mDirty{};// pose or source changed: rebuild the body at the next stream pass
+            ankerl::unordered_dense::map<core::u32, ShapeHandle> mShapes{};// loaded tiles, null = no collision samples
+        };
+
+        /** New bodies cooked, created and prepared on a loader job ( 31i-e ), committed later
+         * between steps. The job only touches this record and the thread-safe world calls.
+         */
+        struct BackgroundBatch {
+            core::u64 mToken{};
+            eastl::vector<entt::entity> mEntities{};
+            eastl::vector<ColliderShapeDescription> mShapes{};
+            eastl::vector<asset::ModelHandle> mModels{};
+            eastl::vector<PhysicsActorDescription> mActors{};
+            eastl::vector<eastl::string> mErrors{};
+            eastl::vector<PhysicsActorID> mIDs{};
+            PhysicsActorBatch mBatch{};
+            std::atomic<bool> mDone{};
+        };
+
+    private:
+        auto ConnectObservers() -> void;
+        auto DisconnectObservers() -> void;
+        auto OnStructureChanged( entt::registry &registry, entt::entity entity ) -> void;
+
+        // Bodies ( PhysicsSceneBridgeBodies.cc ).
+        MKT_NODISCARD auto ReadBodyInputs( entt::entity entity ) const -> eastl::optional<BodyInputs>;
+        MKT_NODISCARD auto IsBodyCurrent( entt::entity entity ) const -> bool;
+        auto ReadColliderDescription( entt::entity entity, bool &trigger, eastl::vector<entt::entity> *ancestors = nullptr ) -> ColliderShapeDescription;
+        auto ReadHeightField( entt::entity entity, ColliderShapeDescription &description ) -> void;
+        auto ReadCompound( entt::entity entity, ColliderShapeDescription &description, eastl::vector<entt::entity> &ancestors ) -> void;
+        auto ReadActorDescription( entt::entity entity, const core::double3 &position, const core::quat &rotation, bool trigger ) const -> PhysicsActorDescription;
+        auto SynchronizeEntity( entt::entity entity, bool background ) -> void;
+        auto SynchronizeBodyProperties( entt::entity entity, const core::double3 &position, const core::quat &rotation, bool trigger, bool shapeChanged ) -> void;
+        auto DisableBody( entt::entity entity, const char *message ) -> void;
+        auto ReleaseActor( PhysicsActorID actor ) -> void;
+        auto AddPendingBodies() -> void;
+        auto StartBackgroundBatch() -> void;
+        auto FinishBackgroundBatches() -> void;
+        auto WaitForBackgroundBatches() -> void;
+        auto ApplyBuoyancy( core::f32 step ) -> void;
+        auto ReadBodyPoses() -> void;
+
+        // Joints and bridges ( PhysicsSceneBridgeJoints.cc ).
+        auto SynchronizeJoints() -> void;
+        auto SynchronizeBridges() -> void;
+        auto RemoveJoints( entt::entity body ) -> void;
+        auto RemoveJoint( entt::entity entity ) -> void;
+        auto RemoveBridges( entt::entity entity ) -> void;
+
+        // Characters ( PhysicsSceneBridgeCharacters.cc ).
+        auto SynchronizeCharacters() -> void;
+        auto RemoveCharacter( entt::entity entity ) -> void;
+        auto ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void;
+        auto RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void;
+        auto MoveCharacters( core::f32 step ) -> void;
+        auto ReadCharacters() -> void;
+
+        // Vehicles ( PhysicsSceneBridgeVehicles.cc ).
+        auto SynchronizeVehicles() -> void;
+        auto RemoveVehicle( entt::entity entity ) -> void;
+        auto UpdateVehicleWheels() -> void;
+
+        // Soft bodies and cloth ( PhysicsSceneBridgeSoftBodies.cc ).
+        auto SynchronizeSoftBodies() -> void;
+        auto RemoveSoftBody( entt::entity entity ) -> void;
+        auto PrepareSoftBodies() -> void;
+        auto ReadSoftBodies() -> void;
+
+        // Ragdolls ( PhysicsSceneBridgeRagdolls.cc ).
+        auto SynchronizeRagdolls() -> void;
+        auto UpdateRagdollPoses( core::f32 blend ) -> void;
+
+        // Terrain tiles ( PhysicsSceneBridgeTerrain.cc, phase 30d ).
+        MKT_NODISCARD auto IsTerrainStreaming() const -> bool;
+        auto SynchronizeTerrainTiles( entt::entity entity, const ColliderShapeDescription &description,
+            const core::double3 &position, const core::quat &rotation, bool trigger ) -> void;
+        auto FlagTerrainModeChanges() -> void;
+        auto StreamTerrainTiles() -> void;
+
+        /** Logs, once per component type, a component the world cannot simulate ( 31i-j ). */
+        auto ReportUnsupported( const char *component, PhysicsCapabilityFlags needed ) -> void;
+
+        template<typename T>
+        auto CheckSupported( const char *component ) -> bool {
+            if ( IsSupported<T>() ) {
+                return true;
+            }
+
+            ReportUnsupported( component, GetComponentCapability<T>() );
+
+            return false;
+        }
+
+        auto SetEntityWorldPose( entt::entity entity, const core::double3 &position, const core::quat &rotation, const core::float3 &scale = core::float3{ 1 } ) -> void;
+        MKT_NODISCARD auto FindEntityActor( core::u64 guid ) const -> PhysicsActorID;
+        MKT_NODISCARD auto FindEntity( core::u64 guid ) const -> entt::entity;
+
+        // Positions relative to the world's origin <-> absolute.
+        MKT_NODISCARD auto ToRelative( const core::double3 &position ) const -> core::float3;
+        MKT_NODISCARD auto ToAbsolute( const core::float3 &position ) const -> core::double3;
+        MKT_NODISCARD auto ToRelativeMatrix( const PhysicsPose &pose ) const -> core::float4x4;
+
+    private:
+        scene::World &mScene;
+        IPhysicsEngine &mEngine;
+        eastl::unique_ptr<IPhysicsWorld> mWorld{};
+
+        PhysicsJointSimulation *mJointSimulation{};
+        PhysicsCharacterSimulation *mCharacterSimulation{};
+        PhysicsVehicleSimulation *mVehicleSimulation{};
+        PhysicsSoftBodySimulation *mSoftBodySimulation{};
+        PhysicsBuoyancy *mBuoyancy{};
+        PhysicsDebugDraw *mDebugDraw{};
+
+        GravityBody mGravityBody{ GravityBody::eEarth };
+        core::f32 mStepDelta{};// the step between StartStep and FinishStep
+
+        ankerl::unordered_dense::map<entt::entity, BodyState> mEntityBodies{};
+        ankerl::unordered_dense::map<entt::entity, JointState> mJoints{};
+        ankerl::unordered_dense::map<entt::entity, BridgeState> mBridges{};
+        ankerl::unordered_dense::map<entt::entity, CharacterState> mCharacters{};
+        ankerl::unordered_dense::map<entt::entity, RagdollState> mRagdolls{};
+        ankerl::unordered_dense::map<entt::entity, VehicleState> mVehicles{};
+        ankerl::unordered_dense::map<entt::entity, SoftBodyState> mSoftBodies{};
+        ankerl::unordered_dense::map<entt::entity, TerrainTiles> mTerrainTiles{};
+        std::set<entt::entity> mCompoundMembers{};
+
+        // Entities that gained or lost a component bodies are built from since the last
+        // synchronization; revisions alone cannot tell a replaced component from an edited one.
+        ankerl::unordered_dense::set<entt::entity> mStructureChanges{};
+
+        // After one full pass, only entities whose physics components were added or removed,
+        // entities that already have a body and entities leaving a compound are examined.
+        bool mFullSynchronize{ true };
+
+        // Bodies created by this synchronization, by activation: inserted together ( 31a ).
+        eastl::vector<PhysicsActorID> mPendingMovingBodies{};
+        eastl::vector<PhysicsActorID> mPendingStaticBodies{};
+
+        // New bodies gathered for a loader job, and the jobs in flight ( 31i-e ).
+        eastl::shared_ptr<BackgroundBatch> mStagingBatch{};
+        eastl::vector<eastl::shared_ptr<BackgroundBatch>> mBackgroundBatches{};
+        core::u64 mNextBatchToken{ 1 };
+
+        // Component types already reported as unsupported.
+        std::set<eastl::string> mReportedUnsupported{};
+    };
+}// namespace mikoto::physics
+
+#endif// MIKOTO_PHYSICS_PHYSICS_SCENE_BRIDGE_HH

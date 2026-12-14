@@ -21,10 +21,15 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
-#include <Physics/PhysicsWorld.hh>
+#include <Physics/PhysicsDebugRenderer.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Rhi/Types.hh>
+
+namespace mikoto::scene {
+    class World;
+    class Camera;
+}
 
 namespace mikoto::renderer {
 

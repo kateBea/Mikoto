@@ -15,42 +15,31 @@
 #ifndef MIKOTO_PHYSICS_PHYSIC_SYSTEM_HH
 #define MIKOTO_PHYSICS_PHYSIC_SYSTEM_HH
 
+#include <EASTL/array.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
-#include <Core/Types.hh>
 #include <Core/Service.hh>
 #include <Core/Singleton.hh>
+#include <Core/Types.hh>
 
-#include <Physics/PhysicsJolt.hh>
+#include <Physics/PhysicsEngine.hh>
 #include <Physics/PhysicsStep.hh>
-#include <Physics/PhysicsWorld.hh>
-
-#if defined( MIKOTO_ENABLE_PHYSX )
-#include <Physics/PhysicsPx.hh>
-#endif
-
-#if defined( MIKOTO_ENABLE_BOX2D )
-#include <Physics/PhysicsBox2D.hh>
-#endif
-
-#if defined( MIKOTO_ENABLE_BOX3D )
-#include <Physics/PhysicsBox3D.hh>
-#endif
-
+#include <Physics/PhysicsWorldDescription.hh>
 
 namespace mikoto::physics {
 
     struct PhysicServiceCreateInfo {
-        core::u32 mMaxBodies{ 1024 }; // Max simulation bodies
+        core::u32 mMaxBodies{ PhysicsWorldLimits::kDefaultMaxActors };
     };
 
-    /** Process-wide physics state: the engines and their job systems. Each world owns
-     * its own simulation through PhysicsWorldSystem, which this service registers.
+    /** The physics service holds one engine per backend, creates each on first
+     * request, and picks the engine for a scene's world description. Each world's physics
+     * system ( PhysicsWorldSystem, registered here ) owns that scene's world.
      */
     class PhysicSystem final : public core::IService, public core::Singleton<PhysicSystem> {
     public:
-        explicit PhysicSystem( const PhysicServiceCreateInfo& options );
+        explicit PhysicSystem( const PhysicServiceCreateInfo &options );
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
@@ -61,42 +50,27 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetFixedStepRate() const -> core::u32;
         MKT_NODISCARD auto GetFixedStep() const -> core::f32;
 
-        /** Borrows an engine owned by this service; scene worlds must not outlive it. */
-        MKT_NODISCARD auto GetJoltEngine() const -> const PhysicsJolt&;
+        /** The engine for @p description: its backend if set and able, otherwise the first of
+         * kAutomaticOrder3D / kAutomaticOrder2D with every required capability. Null when none
+         * can; the reason is logged.
+         */
+        MKT_NODISCARD auto RequestEngine( const PhysicsWorldDescription &description ) -> IPhysicsEngine *;
 
-#if defined( MIKOTO_ENABLE_PHYSX )
-        MKT_NODISCARD auto GetPhysXEngine() const -> const PhysicsPx&;
-#endif
+        /** A backend's engine, initialized on first use; null when not built or it failed. */
+        MKT_NODISCARD auto GetEngine( PhysicsBackend backend ) -> IPhysicsEngine *;
 
-#if defined( MIKOTO_ENABLE_BOX2D )
-        MKT_NODISCARD auto GetBox2DEngine() const -> const PhysicsBox2D&;
-#endif
-
-#if defined( MIKOTO_ENABLE_BOX3D )
-        MKT_NODISCARD auto GetBox3DEngine() const -> const PhysicsBox3D&;
-#endif
-
-        ~PhysicSystem() override = default;
+        ~PhysicSystem() override;
 
     private:
-        auto ShutdownPhysicsEngines() -> void;
+        auto ShutdownEngines() -> void;
 
     private:
         core::u32 mFixedStepRate{ kDefaultFixedStepRate };
-        PhysicsJolt mJoltEngine{};
 
-#if defined( MIKOTO_ENABLE_PHYSX )
-        PhysicsPx mPhysXEngine{};
-#endif
-
-#if defined( MIKOTO_ENABLE_BOX2D )
-        PhysicsBox2D mBox2DEngine{};
-#endif
-
-#if defined( MIKOTO_ENABLE_BOX3D )
-        PhysicsBox3D mBox3DEngine{};
-#endif
+        // Indexed by PhysicsBackend: the user's "map" of engines, with fixed keys.
+        eastl::array<eastl::unique_ptr<IPhysicsEngine>, kPhysicsBackendCount> mEngines{};
+        eastl::array<bool, kPhysicsBackendCount> mFailed{};
     };
-}
+}// namespace mikoto::physics
 
 #endif// MIKOTO_PHYSICS_PHYSIC_SYSTEM_HH

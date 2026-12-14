@@ -184,8 +184,11 @@ namespace mikoto::editor {
         mCompact = table["appearance"]["compact"].value_or( kDefaultCompactSpacing );
         mState->mShowStatusDateTime = table["appearance"]["show_status_date_time"].value_or( true );
 
+        // Buttons missing from older preferences take the ToolbarSettings defaults.
+        constexpr EditorState::ToolbarSettings kDefaultToolbar{};
+
         for ( const auto &button: kToolbarButtonPreferences ) {
-            mState->mToolbarSettings.*( button.mVisible ) = table["appearance"]["toolbar_buttons"][button.mKey].value_or( true );
+            mState->mToolbarSettings.*( button.mVisible ) = table["appearance"]["toolbar_buttons"][button.mKey].value_or( kDefaultToolbar.*( button.mVisible ) );
         }
 
         mState->mHeaderGradientColor = EditorState::kDefaultHeaderGradientColor;

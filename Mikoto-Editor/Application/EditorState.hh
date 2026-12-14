@@ -191,7 +191,7 @@ namespace mikoto::editor {
             bool mRenderer{ true };
             bool mStats{ true };
             bool mPreferences{ true };
-            bool mAssistant{ true };
+            bool mAssistant{ false };
             bool mPlay{ true };
             bool mSimulate{ true };
             bool mStop{ true };

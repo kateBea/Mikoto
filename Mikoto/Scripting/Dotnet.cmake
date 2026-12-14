@@ -22,14 +22,30 @@ if(NOT MIKOTO_ENABLE_DOTNET_SCRIPTING)
 endif()
 
 
+# The scripting assemblies target net10.0 ( Dotnet/Mikoto.ScriptCore.csproj ). A newer SDK
+# still builds that target framework, and a newer nethost still locates hostfxr for a net10.0
+# runtime config, so the SDK and the native hosting pack only need this major version or newer.
+# https://learn.microsoft.com/dotnet/core/versions/selection
+set(MIKOTO_DOTNET_MINIMUM_VERSION 10)
+
 # Scripting with C# uses dotnet projects
 find_program(MIKOTO_DOTNET_EXECUTABLE NAMES dotnet REQUIRED)
 
 execute_process(COMMAND "${MIKOTO_DOTNET_EXECUTABLE}" --list-sdks
     OUTPUT_VARIABLE mikoto_dotnet_sdks RESULT_VARIABLE mikoto_dotnet_sdk_status)
 
-if(NOT mikoto_dotnet_sdk_status EQUAL 0 OR NOT mikoto_dotnet_sdks MATCHES "(^|\n)10\\.")
-    message(FATAL_ERROR "C# scripting requires the .NET 10 SDK (the runtime alone is insufficient). Install the SDK or disable MIKOTO_ENABLE_DOTNET_SCRIPTING.")
+# Each line reads "<version> [<install folder>]".
+set(mikoto_dotnet_sdk_found FALSE)
+string(REPLACE "\n" ";" mikoto_dotnet_sdk_lines "${mikoto_dotnet_sdks}")
+
+foreach(line IN LISTS mikoto_dotnet_sdk_lines)
+    if(line MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)" AND CMAKE_MATCH_1 VERSION_GREATER_EQUAL MIKOTO_DOTNET_MINIMUM_VERSION)
+        set(mikoto_dotnet_sdk_found TRUE)
+    endif()
+endforeach()
+
+if(NOT mikoto_dotnet_sdk_status EQUAL 0 OR NOT mikoto_dotnet_sdk_found)
+    message(FATAL_ERROR "C# scripting requires the .NET ${MIKOTO_DOTNET_MINIMUM_VERSION} SDK or newer (the runtime alone is insufficient). Install the SDK or disable MIKOTO_ENABLE_DOTNET_SCRIPTING.")
 endif()
 
 get_filename_component(mikoto_dotnet_real "${MIKOTO_DOTNET_EXECUTABLE}" REALPATH)
@@ -55,15 +71,25 @@ endif()
 
 set(MIKOTO_DOTNET_RID "${mikoto_dotnet_os}-${mikoto_dotnet_arch}" CACHE STRING ".NET native host runtime identifier")
 
-file(GLOB mikoto_dotnet_packs LIST_DIRECTORIES TRUE
-    "${MIKOTO_DOTNET_ROOT}/packs/Microsoft.NETCore.App.Host.${MIKOTO_DOTNET_RID}/10.*")
-list(SORT mikoto_dotnet_packs COMPARE NATURAL ORDER DESCENDING)
+# Use the newest native hosting pack at or above the minimum version.
+file(GLOB mikoto_dotnet_pack_folders LIST_DIRECTORIES TRUE
+    "${MIKOTO_DOTNET_ROOT}/packs/Microsoft.NETCore.App.Host.${MIKOTO_DOTNET_RID}/*")
+set(mikoto_dotnet_pack "")
+set(mikoto_dotnet_pack_version "")
 
-if(NOT mikoto_dotnet_packs)
-    message(FATAL_ERROR "Missing .NET 10 native hosting pack for ${MIKOTO_DOTNET_RID} under ${MIKOTO_DOTNET_ROOT}/packs.")
+foreach(folder IN LISTS mikoto_dotnet_pack_folders)
+    get_filename_component(version "${folder}" NAME)
+
+    if(IS_DIRECTORY "${folder}" AND version VERSION_GREATER_EQUAL MIKOTO_DOTNET_MINIMUM_VERSION
+       AND (NOT mikoto_dotnet_pack OR version VERSION_GREATER mikoto_dotnet_pack_version))
+        set(mikoto_dotnet_pack "${folder}")
+        set(mikoto_dotnet_pack_version "${version}")
+    endif()
+endforeach()
+
+if(NOT mikoto_dotnet_pack)
+    message(FATAL_ERROR "Missing a .NET ${MIKOTO_DOTNET_MINIMUM_VERSION} or newer native hosting pack for ${MIKOTO_DOTNET_RID} under ${MIKOTO_DOTNET_ROOT}/packs.")
 endif()
-
-list(GET mikoto_dotnet_packs 0 mikoto_dotnet_pack)
 
 set(mikoto_dotnet_native "${mikoto_dotnet_pack}/runtimes/${MIKOTO_DOTNET_RID}/native")
 

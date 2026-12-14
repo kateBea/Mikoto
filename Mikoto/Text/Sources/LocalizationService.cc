@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <ranges>
 #include <string>
 #include <filesystem>
 
@@ -142,13 +141,14 @@ namespace mikoto::text {
         MKT_BEGIN_PROFILER();
         namespace fs = std::filesystem;
 
-        constexpr std::string_view locationExtension{ ".json" };
+        constexpr std::string_view kLocalizationExtension{ ".json" };
 
-        for ( const auto &entry: std::views::all( fs::directory_iterator( mLocDefaultPath.GetPathTyped<std::filesystem::path>() ) ) |
-                                     std::views::filter( [&locationExtension]( auto &e ) {
-            return e.is_regular_file() && e.path().extension() == locationExtension;
-        } ) ) {
-            // Just load entries for default languages
+        for ( const auto &entry: fs::directory_iterator( mLocDefaultPath.GetPathTyped<std::filesystem::path>() ) ) {
+            // Only JSON files hold localization entries.
+            if ( !entry.is_regular_file() || entry.path().extension() != kLocalizationExtension ) {
+                continue;
+            }
+
             LoadDefaultLanguageFile( filesystem::Path{ entry.path() } );
         }
     }

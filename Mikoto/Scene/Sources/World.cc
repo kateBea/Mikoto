@@ -2993,6 +2993,11 @@ namespace mikoto::scene {
         // Prefabs and cells join the live scene; only a replace clears it.
         const bool append{ mode != ActorDocumentMode::eReplace };
 
+        // A scene or cell keeps its saved entity IDs, so a Play snapshot or a reload resolves
+        // the same actors ( editor selection, cell references ). A prefab can be placed many
+        // times, so its actors take fresh IDs. Files older than version 5 store no IDs.
+        const bool keepFileIDs{ mode != ActorDocumentMode::ePrefab };
+
         // A cell keeps references to actors loaded outside it ( always-loaded actors, other
         // cells ); anything else outside the document is gone, as for prefabs.
         const auto external = [&]( core::u64 id ) -> core::u64 {
@@ -4244,7 +4249,7 @@ namespace mikoto::scene {
                 info.mName = record.mName;
                 info.mEntityType = record.mType;
                 info.mRoot = record.mParent < 0 ? nullptr : entities.at( record.mParent );
-                info.mGuid = mode == ActorDocumentMode::eCell ? record.mFileID : 0;
+                info.mGuid = keepFileIDs ? record.mFileID : 0;
                 auto *entity = scene.CreateActorDefault( info );
 
                 entities.push_back( entity );

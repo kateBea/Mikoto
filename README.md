@@ -227,6 +227,19 @@ When adding a library, update both dependency paths and link it to the module th
 | [CMake](CMake)                       | Dependency provider, package integration, ports, and triplets                    |
 | [Resources](Resources)               | Screenshots and additional repository assets                                     |
 
+## Special Thanks
+
+The development of Mikoto has been inspired by the work of the following:
+
+- **Joey De Vries** for the incredible [LearnOpenGL](https://learnopengl.com/) tutorials.
+- **Yan Chernikov** for his insightful [YouTube videos](https://www.youtube.com/@TheCherno).
+- **Cem Yuksel** for his educational [graphics programming videos](https://www.youtube.com/@cem_yuksel/videos).
+- **Jason Gregory** for the book *[Game Engine Architecture](https://www.gameenginebook.com/)*.
+- **Matt Pharr, Wenzel Jakob, Greg Humphreys** for *[Physically Based Rendering: From Theory to Implementation](https://www.pbr-book.org/)*.
+- **Sascha Willems** for the [Vulkan examples repository](https://github.com/SaschaWillems/Vulkan).
+- **Marco Castorina and Gabriel Sassone** for the Mastering Graphics Programming with Vulkan Book.
+
+
 ## License
 
 Mikoto is licensed under the [Apache License 2.0](LICENSE).

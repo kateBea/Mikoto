@@ -16,7 +16,7 @@
 #include <Application/RendererTools.hh>
 
 #include <Core/Core.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>

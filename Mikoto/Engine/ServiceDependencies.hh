@@ -32,8 +32,11 @@ namespace mikoto::audio {
 }
 
 namespace mikoto::core {
-    class LocalizationService;
     class SystemStats;
+}
+
+namespace mikoto::text {
+    class LocalizationService;
 }
 
 namespace mikoto::filesystem {
@@ -112,11 +115,13 @@ namespace mikoto::engine {
     // Engine owns the built-in lifetime and tick graph. Service headers stay
     // independent of orchestration and feature-module selection.
 
+#if MIKOTO_MODULE_TEXT
     template<>
-    struct ServiceDependencies<core::LocalizationService>
+    struct ServiceDependencies<text::LocalizationService>
         : ServiceDependencySet<ServiceList<filesystem::FileService>
         > {
     };
+#endif
 
     template<>
     struct ServiceDependencies<core::SystemStats>

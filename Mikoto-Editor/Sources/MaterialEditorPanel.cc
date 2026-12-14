@@ -32,7 +32,7 @@
 #include <Assets/MeshFactory.hh>
 
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Filesystem/FileSystem.hh>
 

@@ -23,7 +23,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
 

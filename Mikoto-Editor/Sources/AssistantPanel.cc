@@ -20,7 +20,7 @@
 
 #include <imgui.h>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/Utility.hh>

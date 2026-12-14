@@ -21,7 +21,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Filesystem/File.hh>
 #include <Filesystem/FileSystem.hh>

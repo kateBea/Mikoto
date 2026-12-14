@@ -19,7 +19,7 @@
 
 #include <Application/ProjectCreationDialog.hh>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/String.hh>
 #include <Filesystem/FileSystem.hh>
 #include <ImGui/IconsMaterialDesign.h>

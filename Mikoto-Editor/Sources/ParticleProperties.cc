@@ -26,7 +26,7 @@
 #include <Assets/AssetRegistryService.hh>
 
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/String.hh>
 
 #include <Filesystem/FileSystem.hh>

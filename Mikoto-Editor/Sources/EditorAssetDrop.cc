@@ -51,7 +51,7 @@
 #include <Core/DateTime.hh>
 #include <Engine/Engine.hh>
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
 
 #include <Filesystem/File.hh>

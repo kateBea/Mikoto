@@ -64,7 +64,7 @@ namespace mikoto::editor {
         memory::MemoryProfiler::SetAutomaticCaptureEnabled( core::CVarRegistry::Get()->GetValue<bool>( "profiling.memory_capture", false ) );
 
         const eastl::string_view isoLanguage{ core::CVarRegistry::Get()->GetValue<eastl::string>( "language_iso", "en-us" ) };
-        const core::ISOLanguage iso{ core::InferIso( isoLanguage ) };
+        const text::ISOLanguage iso{ text::InferIso( isoLanguage ) };
 
         const engine::EngineDescription config{
             .mEnableAllServices = true,

@@ -16,7 +16,7 @@
 
 #include <imgui.h>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Audio/AudioSource.hh>
 

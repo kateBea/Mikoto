@@ -28,7 +28,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/Types.hh>
 
 #include <Filesystem/File.hh>

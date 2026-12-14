@@ -51,7 +51,7 @@
 #include <Core/DateTime.hh>
 #include <Engine/Engine.hh>
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
 
 #include <Filesystem/File.hh>
@@ -543,19 +543,19 @@ namespace mikoto::editor {
 
             if ( EditorBeginMenu( MKT_LOC( "editor_layer_menu_language" ).c_str() ) ) {
                 static constexpr std::array languages{
-                    core::ISOLanguage::EN_US,
-                    core::ISOLanguage::EN_GB,
-                    core::ISOLanguage::ES_ES,
-                    core::ISOLanguage::JA_JP,
-                    core::ISOLanguage::ZH_CN
+                    text::ISOLanguage::EN_US,
+                    text::ISOLanguage::EN_GB,
+                    text::ISOLanguage::ES_ES,
+                    text::ISOLanguage::JA_JP,
+                    text::ISOLanguage::ZH_CN
                 };
-                const core::ISOLanguage current{ core::LocalizationService::Get()->GetCurrentLanguage() };
+                const text::ISOLanguage current{ text::LocalizationService::Get()->GetCurrentLanguage() };
 
-                for ( const core::ISOLanguage lang: languages ) {
+                for ( const text::ISOLanguage lang: languages ) {
                     const bool isSelected{ ( lang == current ) };
 
-                    if ( EditorMenuItem( core::GetIsoName( lang ).data(), nullptr, isSelected ) ) {
-                        core::LocalizationService::Get()->SetLanguage( lang );
+                    if ( EditorMenuItem( text::GetIsoName( lang ).data(), nullptr, isSelected ) ) {
+                        text::LocalizationService::Get()->SetLanguage( lang );
                     }
                 }
 

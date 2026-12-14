@@ -27,7 +27,7 @@
 #include <TracyViewer.hh>
 
 #include <Core/Profiler.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Filesystem/Path.hh>
 #include <Filesystem/FileSystem.hh>

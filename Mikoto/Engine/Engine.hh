@@ -27,7 +27,9 @@
 #include <Core/Singleton.hh>
 #include <Core/Types.hh>
 
-#include <Core/LocalizationService.hh>
+#if MIKOTO_MODULE_TEXT
+#include <Text/LocalizationService.hh>
+#endif
 #include <Engine/ServiceSchedule.hh>
 
 namespace mikoto::platform {
@@ -45,7 +47,9 @@ namespace mikoto::engine {
         bool mCompressTextures{ false };
         core::u32 mTextureCompressionWorkerCount{};
 
-        core::ISOLanguage mIsoLanguage{ core::ISOLanguage::EN_US };
+#if MIKOTO_MODULE_TEXT
+        text::ISOLanguage mIsoLanguage{ text::ISOLanguage::EN_US };
+#endif
     };
 
     class Engine final : public core::Singleton<Engine> {
@@ -123,7 +127,9 @@ namespace mikoto::engine {
 
         core::f32 mTimeStep{};
 
-        core::ISOLanguage mIsoLanguage{ core::ISOLanguage::EN_US };
+#if MIKOTO_MODULE_TEXT
+        text::ISOLanguage mIsoLanguage{ text::ISOLanguage::EN_US };
+#endif
 
         bool mInitialized{ false };
         bool mEnableAllServices{ false };

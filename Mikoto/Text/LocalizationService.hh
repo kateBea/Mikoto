@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_CORE_LOCALIZATION_SERVICE_HH
-#define MIKOTO_CORE_LOCALIZATION_SERVICE_HH
+#ifndef MIKOTO_TEXT_LOCALIZATION_SERVICE_HH
+#define MIKOTO_TEXT_LOCALIZATION_SERVICE_HH
 
 #include <EASTL/array.h>
 #include <EASTL/string.h>
@@ -28,7 +28,7 @@
 
 #include <Filesystem/Path.hh>
 
-namespace mikoto::core {
+namespace mikoto::text {
 
     enum class ISOLanguage {
         ES_ES, // Spanish (Spain)
@@ -157,9 +157,9 @@ namespace mikoto::core {
         ankerl::unordered_dense::map<ISOLanguage, TranslationMap> mTranslations{};
     };
 
-    #define MKT_LOC(key) (::mikoto::core::LocalizationService::Get().Translate((key)))
-    #define MKT_IS_CURRENT_ISO(ISO) (::mikoto::core::LocalizationService::Get().IsCurrentLanguage((ISO)))
-    #define MKT_IS_CURRENT_ISO_STR(ISO_STR) MKT_IS_CURRENT_ISO(::mikoto::core::InferIso((ISO_STR)))
+    #define MKT_LOC(key) (::mikoto::text::LocalizationService::Get().Translate((key)))
+    #define MKT_IS_CURRENT_ISO(ISO) (::mikoto::text::LocalizationService::Get().IsCurrentLanguage((ISO)))
+    #define MKT_IS_CURRENT_ISO_STR(ISO_STR) MKT_IS_CURRENT_ISO(::mikoto::text::InferIso((ISO_STR)))
 }
 
-#endif// MIKOTO_CORE_LOCALIZATION_SERVICE_HH
+#endif// MIKOTO_TEXT_LOCALIZATION_SERVICE_HH

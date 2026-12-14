@@ -20,7 +20,7 @@
 #include <EASTL/array.h>
 #include <EASTL/sort.h>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Filesystem/Path.hh>
 

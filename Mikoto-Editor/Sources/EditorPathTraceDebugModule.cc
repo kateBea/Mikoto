@@ -17,7 +17,7 @@
 #include <imgui.h>
 
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Logging/Logger.hh>
 

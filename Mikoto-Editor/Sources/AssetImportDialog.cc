@@ -19,7 +19,7 @@
 #include <Application/AssetImportDialog.hh>
 
 #include <Assets/Utility.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/String.hh>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>

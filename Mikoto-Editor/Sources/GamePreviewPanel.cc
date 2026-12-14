@@ -14,7 +14,7 @@
 
 #include <glm/glm.hpp>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/Utility.hh>

@@ -47,7 +47,7 @@
 #include <Audio/AudioService.hh>
 
 #include <Core/Core.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/Platform.hh>
 #include <Core/Profiler.hh>
 #include <Engine/RuntimeConsole.hh>

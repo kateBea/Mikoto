@@ -18,7 +18,7 @@
 
 #include <implot.h>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/RenderSystem.hh>

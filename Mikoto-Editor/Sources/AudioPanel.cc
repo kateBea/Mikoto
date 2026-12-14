@@ -19,7 +19,7 @@
 #include <glm/gtc/constants.hpp>
 
 #include <Core/Exception.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Threading/TaskService.hh>
 

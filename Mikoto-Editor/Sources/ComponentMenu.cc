@@ -15,7 +15,7 @@
 #include <imgui.h>
 
 #include <Core/Profiler.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>

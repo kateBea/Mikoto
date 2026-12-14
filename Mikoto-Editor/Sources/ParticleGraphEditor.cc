@@ -17,7 +17,7 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 #include <Core/String.hh>
 
 #include <ImGui/ImGuiWidget.hh>

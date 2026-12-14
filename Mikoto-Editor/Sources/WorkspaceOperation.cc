@@ -17,7 +17,7 @@
 
 #include <EASTL/utility.h>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <ImGui/Utility.hh>
 

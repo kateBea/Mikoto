@@ -18,7 +18,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Scene/World.hh>
 

@@ -20,7 +20,7 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Engine/RuntimeConsole.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Memory/Allocator.hh>
 

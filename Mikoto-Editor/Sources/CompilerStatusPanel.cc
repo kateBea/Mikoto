@@ -16,7 +16,7 @@
 
 #include <slang.h>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Filesystem/FileSystem.hh>
 

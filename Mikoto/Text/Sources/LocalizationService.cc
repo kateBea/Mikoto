@@ -24,13 +24,13 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Logging/Logger.hh>
 
 #include <Filesystem/FileService.hh>
 
-namespace mikoto::core {
+namespace mikoto::text {
 
     using namespace mikoto::filesystem;
 

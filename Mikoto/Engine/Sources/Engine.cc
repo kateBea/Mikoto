@@ -37,7 +37,9 @@
 #include <Core/SystemStats.hh>
 #include <Core/TimeService.hh>
 #include <Engine/RuntimeConsole.hh>
-#include <Core/LocalizationService.hh>
+#if MIKOTO_MODULE_TEXT
+#include <Text/LocalizationService.hh>
+#endif
 
 #include <Logging/Logger.hh>
 
@@ -109,7 +111,9 @@ namespace mikoto::engine {
 
     Engine::Engine( const EngineDescription& config )
         : mOwnerThread{ std::this_thread::get_id() },
+#if MIKOTO_MODULE_TEXT
           mIsoLanguage{ config.mIsoLanguage },
+#endif
           mEnableAllServices{ config.mEnableAllServices },
           mEnableAllSubsystems{ config.mEnableAllSubsystems },
           mEnableImGui{ config.mEnableImGui },
@@ -166,10 +170,12 @@ namespace mikoto::engine {
                 PushService<RuntimeConsole>( false, RuntimeConsoleCreateInfo{} );
                 PushService<FileWatcherService>( false, filesystem::FileWatcherServiceCreateInfo{} );
                 PushService<TaskService>( false, threading::TaskServiceCreateInfo{ .mExecutor = &mExecutor } );
-                PushService<core::LocalizationService>( false,
-                    core::LocalizationServiceCreateInfo{
+#if MIKOTO_MODULE_TEXT
+                PushService<text::LocalizationService>( false,
+                    text::LocalizationServiceCreateInfo{
                         .mLocalizationBasePath = "Resources/Localization",
                         .mDefaultLanguage = mIsoLanguage } );
+#endif
 
 #if MIKOTO_MODULE_SCENE
                 PushService<scene::SceneManager>( false );

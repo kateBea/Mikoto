@@ -24,7 +24,7 @@
 #include <Core/Types.hh>
 #include <Core/String.hh>
 #include <Core/Profiler.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Logging/Logger.hh>
 

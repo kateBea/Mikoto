@@ -14,7 +14,7 @@
 
 #include <tuple>
 
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Audio/AudioSource.hh>
 #include <Audio/AudioService.hh>

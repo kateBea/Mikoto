@@ -33,7 +33,7 @@
 #include <Core/Profiler.hh>
 #include <Core/SystemStats.hh>
 #include <Core/TimeService.hh>
-#include <Core/LocalizationService.hh>
+#include <Text/LocalizationService.hh>
 
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/RenderSystem.hh>

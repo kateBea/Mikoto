@@ -40,6 +40,12 @@
 
 namespace mikoto::editor {
 
+    /** The surface shader an export writes: OpenPBR, whose lobes Mikoto's match, or Autodesk Standard Surface. */
+    enum class MaterialXTarget {
+        eOpenPbr,
+        eStandardSurface,
+    };
+
     struct MaterialXExportResult {
         filesystem::Path mFile{};                 // The .mtlx document written.
         eastl::vector<eastl::string> mMessages{};// What MaterialX could not express, and validation.
@@ -47,9 +53,11 @@ namespace mikoto::editor {
 
     /**
      * Exports a Mikoto surface material ( .mktmtl ) as @p target, by default "<material>.mtlx"
-     * next to it. Throws when the material cannot be read or the MaterialX data library is missing.
+     * next to it, with @p surface as its shader. Throws when the material cannot be read or the
+     * MaterialX data library is missing.
      */
-    MKT_NODISCARD auto ExportMaterialX( const filesystem::Path &material, const filesystem::Path &target = {} ) -> MaterialXExportResult;
+    MKT_NODISCARD auto ExportMaterialX( const filesystem::Path &material, const filesystem::Path &target = {},
+        MaterialXTarget surface = MaterialXTarget::eOpenPbr ) -> MaterialXExportResult;
 
     /**
      * Round-trips every .mtlx under @p folder ( import beside each document, export into

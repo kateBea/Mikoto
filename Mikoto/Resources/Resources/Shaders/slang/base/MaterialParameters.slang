@@ -108,8 +108,13 @@ struct MaterialParameters {
     float4 mIridescence;
     int4 mIridescenceTextureInfo;
 
+    // OpenPBR lobes ( material::LobeSettings ): EON diffuse roughness, anisotropy, its rotation in
+    // turns, coat darkening; the clear coat's transmittance tint ( RGB ) and IOR.
+    float4 mLobeShading;
+    float4 mCoatTint;
+
     // Physical optics for path tracing; raster shading uses the preview lanes above.
-    float4 mOptical;          // IOR, transmission, artist thickness, reserved.
+    float4 mOptical;          // IOR, transmission, artist thickness, dispersion ( 20 / Abbe number ).
     float4 mAbsorption;       // Inverse world units (conductor: eta); W: phase anisotropy.
     float4 mScattering;       // Inverse world units (conductor: k).
     uint4 mOpticalProperties; // Shading model, thin wall, BSSRDF byte offset, Material*Bit flags.

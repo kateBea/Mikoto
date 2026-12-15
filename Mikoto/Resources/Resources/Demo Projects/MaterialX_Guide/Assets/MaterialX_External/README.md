@@ -1,0 +1,7 @@
+# External MaterialX documents ( phase 34h )
+
+Real-world documents for **Validate MaterialX documents** ( Content Browser, right-click a folder's empty space ). Each folder gets its own `materialx-validation.txt` report. They are not part of the guide's stations.
+
+- `physicallybased/physicallybased_OpenPBR.mtlx`: the 122 materials of [physicallybased.info](https://physicallybased.info) ( CC0 ) as OpenPBR surfaces, generated from its [API data](https://github.com/AntonPalmqvist/physically-based-api). Lengths are converted from centimetres to metres: subsurface mean free paths, transmission depths and volume coefficients ( a volume's colour is given at its depth, or at 1 cm ). Metals use the table's F82 tint as `specular_color`, glasses its Abbe number as dispersion, soap bubble and pearl its thin film.
+- `MaterialX_Examples/`: the 50 example documents from [MaterialX](https://github.com/AcademySoftwareFoundation/MaterialX/tree/main/resources/Materials/Examples) ( Apache 2.0, `LICENSE.txt` ). Only the documents are copied: the textured ones ( brass, wood, onyx, brick, chess set, boom box ) point at images in MaterialX's repository, so their textures read empty here. Copy MaterialX's `resources/Images` folder to `MaterialX_External/Images` and the boom box and chess set folders beside their documents to see them textured.
+- `GPUOpen/`: put packages from [AMD's MaterialX library](https://matlib.gpuopen.com) here, unzipped, one folder each.

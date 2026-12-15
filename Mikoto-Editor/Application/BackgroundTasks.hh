@@ -45,6 +45,12 @@ namespace mikoto::editor {
         /** @brief Marks one more item as done. */
         auto Advance() -> void;
 
+        /** @brief Asks the worker to stop; it does so at its next IsCancelled() check. */
+        auto RequestCancel() -> void;
+
+        /** @brief Whether the user cancelled the task: workers check it between items and stop early. */
+        MKT_NODISCARD auto IsCancelled() const -> bool;
+
         MKT_NODISCARD auto GetCompleted() const -> core::usize;
         MKT_NODISCARD auto GetTotal() const -> core::usize;
         MKT_NODISCARD auto GetItem() const -> eastl::string;
@@ -52,6 +58,7 @@ namespace mikoto::editor {
     private:
         std::atomic<core::usize> mCompleted{};
         std::atomic<core::usize> mTotal{};
+        std::atomic<bool> mCancelled{};
 
         mutable std::mutex mItemMutex{};
         eastl::string mItem{};
@@ -59,10 +66,12 @@ namespace mikoto::editor {
 
     /** @brief A copy of one task's state for the UI. */
     struct BackgroundTaskStatus {
+        eastl::string mKey{};
         eastl::string mTitle{};
         eastl::string mItem{};
         core::usize mCompleted{};
         core::usize mTotal{};
+        bool mCancelling{};
     };
 
     /**
@@ -72,6 +81,8 @@ namespace mikoto::editor {
      * and returns a finisher that Update() runs back on the main thread ( to refresh
      * panels, log results ). Tasks share a key when they must not overlap, such as
      * two jobs writing the same files; Start() refuses a key that is still running.
+     * Cancelling is cooperative: the worker stops at its next IsCancelled() check and its
+     * finisher still runs, so it can report what it did before stopping.
      *
      * Workers must only touch what they own or what is thread-safe ( files, the
      * asset registry's guarded caches ), never live editor or scene state. Every
@@ -105,6 +116,9 @@ namespace mikoto::editor {
 
         /** @brief Waits for every worker and drops their finishers ( editor shutdown ). */
         auto Wait() -> void;
+
+        /** @brief Asks the task with @p key to stop early; nothing happens when none runs. */
+        auto Cancel( eastl::string_view key ) -> void;
 
         MKT_NODISCARD auto IsRunning( eastl::string_view key ) const -> bool;
         MKT_NODISCARD auto IsBusy() const -> bool;

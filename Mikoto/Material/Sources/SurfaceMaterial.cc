@@ -109,6 +109,7 @@ namespace mikoto::material {
           mIridescence{ other.mIridescence },
           mSheen{ other.mSheen },
           mSpecular{ other.mSpecular },
+          mLobes{ other.mLobes },
           mDielectric{ other.mDielectric },
           mConductor{ other.mConductor },
           mAlphaMask{ other.mAlphaMask },
@@ -169,6 +170,7 @@ namespace mikoto::material {
         SetIridescence( props.mIridescence );
         SetSheen( props.mSheen );
         SetSpecular( props.mSpecular );
+        SetLobes( props.mLobes );
         SetColorGradient( props.mColorGradient );
         SetCheckerboard( props.mCheckerboard );
         SetFoliageWind( props.mFoliageWind );
@@ -983,6 +985,32 @@ namespace mikoto::material {
         return mSheen;
     }
 
+    auto SurfaceMaterial::SetLobes( const LobeSettings &settings ) -> void {
+        // OpenPBR's ranges; rotation wraps to one turn, IOR stays above vacuum.
+        static constexpr core::f32 kMinimumIOR{ 1.0f };
+        static constexpr core::f32 kMaximumDispersion{ 20.0f };
+
+        auto value{ settings };
+        value.mDiffuseRoughness = glm::clamp( value.mDiffuseRoughness, 0.0f, 1.0f );
+        value.mAnisotropy = glm::clamp( value.mAnisotropy, 0.0f, 1.0f );
+        value.mAnisotropyRotation = glm::fract( value.mAnisotropyRotation );
+        value.mCoatColor = glm::clamp( value.mCoatColor, core::float3{}, core::float3{ 1.0f } );
+        value.mCoatIOR = glm::max( value.mCoatIOR, kMinimumIOR );
+        value.mCoatDarkening = glm::clamp( value.mCoatDarkening, 0.0f, 1.0f );
+        value.mDispersion = glm::clamp( value.mDispersion, 0.0f, kMaximumDispersion );
+
+        if ( value == mLobes ) {
+            return;
+        }
+
+        mLobes = value;
+        BumpRevision();
+    }
+
+    auto SurfaceMaterial::GetLobes() const -> const LobeSettings & {
+        return mLobes;
+    }
+
     auto SurfaceMaterial::GetSurfaceShading() const -> const SurfaceShadingSettings & {
         return mSurfaceShading;
     }
@@ -1179,6 +1207,7 @@ namespace mikoto::material {
         mIridescence = value->mIridescence;
         mSheen = value->mSheen;
         mSpecular = value->mSpecular;
+        mLobes = value->mLobes;
         mDielectric = value->mDielectric;
         mConductor = value->mConductor;
         mAlphaMask = eastl::move( value->mAlphaMask );
@@ -1377,6 +1406,22 @@ namespace mikoto::material {
         node["Sheen"]["ColorTextureSet"] = sheen.mColorTextureSet;
         node["Sheen"]["RoughnessTextureSet"] = sheen.mRoughnessTextureSet;
         node["Sheen"]["UseSimplerVisibilityTerm"] = sheen.mUseSimplerVisibilityTerm;
+
+        // OpenPBR lobes ( phase 34i ). Always written: snapshots restore every property.
+        {
+            const auto &lobes{ GetLobes() };
+            node["Lobes"]["DiffuseRoughness"] = lobes.mDiffuseRoughness;
+            node["Lobes"]["Anisotropy"] = lobes.mAnisotropy;
+            node["Lobes"]["AnisotropyRotation"] = lobes.mAnisotropyRotation;
+
+            for ( core::u32 channel{}; channel < 3; ++channel ) {
+                node["Lobes"]["CoatColor"].push_back( lobes.mCoatColor[channel] );
+            }
+
+            node["Lobes"]["CoatIOR"] = lobes.mCoatIOR;
+            node["Lobes"]["CoatDarkening"] = lobes.mCoatDarkening;
+            node["Lobes"]["Dispersion"] = lobes.mDispersion;
+        }
 
         const auto &shading{ GetSurfaceShading() };
         node["SurfaceShading"]["CoatWeight"] = shading.mCoatWeight;
@@ -1783,6 +1828,28 @@ namespace mikoto::material {
             settings.mRoughnessTextureSet = sheen["RoughnessTextureSet"].as<core::i32>( settings.mRoughnessTextureSet );
             settings.mUseSimplerVisibilityTerm = sheen["UseSimplerVisibilityTerm"].as<bool>( false );
             SetSheen( settings );
+        }
+
+        if ( const auto lobes{ node["Lobes"] } ) {
+            auto settings{ GetLobes() };
+            settings.mDiffuseRoughness = lobes["DiffuseRoughness"].as<core::f32>( settings.mDiffuseRoughness );
+            settings.mAnisotropy = lobes["Anisotropy"].as<core::f32>( settings.mAnisotropy );
+            settings.mAnisotropyRotation = lobes["AnisotropyRotation"].as<core::f32>( settings.mAnisotropyRotation );
+
+            if ( const auto color{ lobes["CoatColor"] } ) {
+                if ( !color.IsSequence() || color.size() != 3 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Coat color requires three components." );
+                }
+
+                for ( core::u32 channel{}; channel < 3; ++channel ) {
+                    settings.mCoatColor[channel] = color[channel].as<core::f32>();
+                }
+            }
+
+            settings.mCoatIOR = lobes["CoatIOR"].as<core::f32>( settings.mCoatIOR );
+            settings.mCoatDarkening = lobes["CoatDarkening"].as<core::f32>( settings.mCoatDarkening );
+            settings.mDispersion = lobes["Dispersion"].as<core::f32>( settings.mDispersion );
+            SetLobes( settings );
         }
 
         if ( const auto shading{ node["SurfaceShading"] } ) {

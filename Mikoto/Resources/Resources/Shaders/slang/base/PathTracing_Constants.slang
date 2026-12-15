@@ -87,6 +87,9 @@ static const uint kPathFeatureTerrain = 1u << 7;       // traced terrain layers
 static const uint kPathFeatureMaterialGraph = 1u << 8; // material graphs on meshes
 static const uint kPathFeatureVolumes = 1u << 9;       // fog and cloud volumes ( delta and ratio tracking )
 static const uint kPathFeatureAtmosphere = 1u << 10;   // the planetary atmosphere's air and sun
+static const uint kPathFeatureDiffuseRoughness = 1u << 11;// EON diffuse ( OpenPBR base_diffuse_roughness )
+static const uint kPathFeatureAnisotropy = 1u << 12;   // anisotropic specular lobes along the surface tangent
+static const uint kPathFeatureDispersion = 1u << 13;   // dielectric dispersion, spectral rendering only
 
 static const bool kPathSheen = ( kPathFeatures & kPathFeatureSheen ) != 0;
 static const bool kPathClearCoat = ( kPathFeatures & kPathFeatureClearCoat ) != 0;
@@ -99,6 +102,9 @@ static const bool kPathTerrain = ( kPathFeatures & kPathFeatureTerrain ) != 0;
 static const bool kPathMaterialGraph = ( kPathFeatures & kPathFeatureMaterialGraph ) != 0;
 static const bool kPathVolumes = ( kPathFeatures & kPathFeatureVolumes ) != 0;
 static const bool kPathAtmosphere = ( kPathFeatures & kPathFeatureAtmosphere ) != 0;
+static const bool kPathDiffuseRoughness = ( kPathFeatures & kPathFeatureDiffuseRoughness ) != 0;
+static const bool kPathAnisotropy = ( kPathFeatures & kPathFeatureAnisotropy ) != 0;
+static const bool kPathDispersion = ( kPathFeatures & kPathFeatureDispersion ) != 0;
 
 // A subsurface entry refracts through the same dielectric interface as glass.
 static const bool kPathDielectric = kPathTransmission || kPathSubsurface;

@@ -18,6 +18,7 @@
 #pragma once
 
 #include "SheenLayer_Helpers.slang"
+#include "Coat_Helpers.slang"
 
 // Matches material::ShadingModel. Shared by the scene and thumbnail shaders.
 static const uint SURFACE_PBR = 0;
@@ -52,16 +53,19 @@ float3 SurfaceFaceNormal( float3 dx, float3 dy, float3 authored ) {
     return dot( n, authored ) < 0 ? -n : n;
 }
 
-// Schlick Fresnel of the coat, IOR 1.5: F0 = 0.04.
-float SurfaceCoatFresnel( float cosine ) {
-    return 0.04 + 0.96 * pow( 1.0 - saturate( cosine ), 5.0 );
+// Schlick Fresnel of the coat; IOR 1.5 gives F0 = 0.04 ( GetCoatF0 for any other ).
+static const float kSurfaceCoatF0 = 0.04;
+
+float SurfaceCoatFresnel( float cosine, float f0 = kSurfaceCoatF0 ) {
+    return GetCoatFresnel( cosine, f0 );
 }
 
 // Direct light for the raster shading models, layered outside in:
 //
 //   sheen:      L = L_base ( 1 - max( sheen ) E_sheen ) + sheen D_c V_c n.l     (KHR_materials_sheen)
-//   clear coat: L = L_base ( 1 - w F_c( n.l ) )( 1 - w F_c( n.v ) ) + w D G2 F_c( v.h ) / ( 4 n.v )
-//               GGX with Smith G1( x ) = 2 x / ( x + sqrt( alpha^2 + ( 1 - alpha^2 ) x^2 ) ), IOR 1.5
+//   clear coat: L = L_base ( 1 - w F_c( n.l ) )( 1 - w F_c( n.v ) ) S + w D G2 F_c( v.h ) / ( 4 n.v )
+//               GGX with Smith G1( x ) = 2 x / ( x + sqrt( alpha^2 + ( 1 - alpha^2 ) x^2 ) ); F_c from the
+//               coat's IOR, S its tint and darkening over the base ( Coat_Helpers.slang, per pixel )
 //   toon/cell:  quantized ( n.l * visibility ) ramp times diffuse / pi, plus a hard highlight
 //
 // Layering reference: Khronos KHR_materials_clearcoat (not a glTF importer).
@@ -69,7 +73,8 @@ float SurfaceCoatFresnel( float cosine ) {
 float3 SurfaceDirect( float3 baseLighting, float3 diffuse, float3 f0, float roughness,
                       float3 n, float3 v, float3 l, uint model, float4 settings, float bands, float visibility = 1.0,
                       float3 coatNormal = float3( 0 ), float lightWeight = 1.0,
-                      float4 sheen = float4( 0 ), bool useSimplerVisibilityTerm = false, float sheenAlbedo = 0.0 ) {
+                      float4 sheen = float4( 0 ), bool useSimplerVisibilityTerm = false, float sheenAlbedo = 0.0,
+                      float3 coatSubstrate = float3( 1 ), float coatF0 = kSurfaceCoatF0 ) {
     float nl = saturate( dot( n, l ) );
 
     if ( any( sheen.rgb > 0.0 ) ) {
@@ -103,10 +108,10 @@ float3 SurfaceDirect( float3 baseLighting, float3 diffuse, float3 f0, float roug
         float gv = 2 * nv / ( nv + sqrt( a2 + ( 1 - a2 ) * nv * nv ) );
         float gl = 2 * nl / max( nl + sqrt( a2 + ( 1 - a2 ) * nl * nl ), 1e-6 );
 
-        float coat = weight * distribution * gv * gl * SurfaceCoatFresnel( dot( v, h ) ) / ( 4 * nv );
-        float transmission = ( 1 - weight * SurfaceCoatFresnel( nl ) ) * ( 1 - weight * SurfaceCoatFresnel( nv ) );
+        float coat = weight * distribution * gv * gl * SurfaceCoatFresnel( dot( v, h ), coatF0 ) / ( 4 * nv );
+        float transmission = ( 1 - weight * SurfaceCoatFresnel( nl, coatF0 ) ) * ( 1 - weight * SurfaceCoatFresnel( nv, coatF0 ) );
 
-        return baseLighting * transmission + coat * lightWeight;
+        return baseLighting * transmission * coatSubstrate + coat * lightWeight;
     }
 
     if ( SurfaceStylized( model ) ) {

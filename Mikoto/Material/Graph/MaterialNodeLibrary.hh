@@ -95,7 +95,7 @@ namespace mikoto::material::graph {
         eastl::optional<MaterialInput> mDefaultInput{};// Or this built-in input ( UVs, the geometric normal ).
     };
 
-    inline constexpr core::usize kMaxNodePins{ 8 };
+    inline constexpr core::usize kMaxNodePins{ 16 };
     using PinList = eastl::fixed_vector<PinDescriptor, kMaxNodePins, false>;
 
     /** What a node's emitter sees: its input values ( already converted to the pins' types )
@@ -129,7 +129,8 @@ namespace mikoto::material::graph {
     inline constexpr eastl::string_view kStaticSwitchNode{ "Parameter.StaticSwitch" };
     inline constexpr eastl::string_view kRerouteNode{ "Utility.Reroute" };
 
-    // Texture.Sample2D ( NodeSettings::mOption ): read the texture as linear data, without sRGB decode.
+    // Texture.Sample2D ( NodeSettings::mOption ): read the texture as linear data, without sRGB
+    // decode; the IR's addressing bits ( kSampleAddressing, MaterialIR.hh ) above it.
     inline constexpr core::u32 kSampleLinearBit{ 1u << 0 };
 
     // MaterialX noise nodes ( Procedural.PerlinNoise, FractalNoise, CellNoise, WorleyNoise ):

@@ -52,6 +52,7 @@
 #include "../base/PathTracing_Sampling.slang"
 #include "../base/PathTracing_Types.slang"
 #include "../base/SheenLayer_Helpers.slang"
+#include "../base/Coat_Helpers.slang"
 
 // The denoiser's lobe split ( matches DIFFUSE / SPECULAR in PathTracing_Constants ).
 static const uint kLobeDiffuse = DIFFUSE;
@@ -135,6 +136,24 @@ TrowbridgeReitzDistribution MakeDistribution( float alpha ) {
     return distribution;
 }
 
+// OpenPBR's specular anisotropy a stretches the lobe along the shading frame's x, the surface
+// tangent ( BSDF.slang's shading frame ), keeping alpha_x^2 + alpha_y^2 = 2 alpha^2:
+//
+//   alpha_x = alpha sqrt( 2 / ( 1 + ( 1 - a )^2 ) ),   alpha_y = ( 1 - a ) alpha_x
+//
+// A smooth interface ( alpha 0 ) stays specular; @p minimum keeps opaque lobes glossy.
+TrowbridgeReitzDistribution MakeAnisotropicDistribution( float alpha, float anisotropy, float minimum = 0.0 ) {
+    if ( !kPathAnisotropy || anisotropy <= 0.0 || alpha <= 0.0 ) {
+        return MakeDistribution( alpha );
+    }
+
+    float along = alpha * sqrt( 2.0 / ( 1.0 + ( 1.0 - anisotropy ) * ( 1.0 - anisotropy ) ) );
+    TrowbridgeReitzDistribution distribution;
+    distribution.mAlphaX = max( along, minimum );
+    distribution.mAlphaY = max( ( 1.0 - anisotropy ) * along, minimum );
+    return distribution;
+}
+
 // glTF roughness is perceptual: alpha = roughness^2. Interfaces at or below the smooth roughness
 // become specular; opaque lobes otherwise keep a glossy minimum.
 float GetInterfaceAlpha( float roughness ) {
@@ -193,13 +212,28 @@ struct MaterialBSDF {
     float mSheenBaseScale;          // the albedo scaling below the sheen, from its RGB colour
     bool mUseSimplerSheen;
 
-    // KHR_materials_clearcoat.
+    // KHR_materials_clearcoat, with OpenPBR's coat index, tint and darkening ( Coat_Helpers.slang ).
     float mCoatWeight;
     TrowbridgeReitzDistribution mCoat;
+    float mCoatEta;
+    SampledSpectrum mCoatTint;      // lerp( 1, coat colour, w ): one everywhere without a coat
+    float mCoatDarkening;
+    float mCoatBaseAlbedo;
+    float mCoatBaseRoughness;
+
+    // What reaches the layers under the coat besides its transmission: its tint, then the
+    // darkening by light it traps over the base ( view-dependent through K's smooth limit ).
+    SampledSpectrum CoatSubstrate( float3 wo ) {
+        if ( mCoatWeight <= 0.0 ) {
+            return SampledSpectrum( 1.0 );
+        }
+
+        return mCoatTint * GetCoatDarkening( mCoatEta, mCoatDarkening, mCoatWeight, mCoatBaseAlbedo, mCoatBaseRoughness, AbsCosTheta( wo ) );
+    }
 
     // Clear coat transmission Tc( w ) = 1 - w_c F_c( cos theta ).
     float CoatTransmission( float3 w ) {
-        return mCoatWeight > 0.0 ? 1.0 - mCoatWeight * FrDielectric( AbsCosTheta( w ), kClearCoatEta ) : 1.0;
+        return mCoatWeight > 0.0 ? 1.0 - mCoatWeight * FrDielectric( AbsCosTheta( w ), mCoatEta ) : 1.0;
     }
 
     // Khronos albedo scaling below the sheen; the view-dependent albedo was looked up at the hit.
@@ -230,7 +264,7 @@ struct MaterialBSDF {
         float below = CoatTransmission( wo ) * SheenBaseScale();
         float entry = dot( InterfaceReflectance( AbsCosTheta( wo ) ), mAverageWeights );
 
-        energy[kLobeIndexCoat] = specular && mCoatWeight > 0.0 ? mCoatWeight * FrDielectric( AbsCosTheta( wo ), kClearCoatEta ) : 0.0;
+        energy[kLobeIndexCoat] = specular && mCoatWeight > 0.0 ? mCoatWeight * FrDielectric( AbsCosTheta( wo ), mCoatEta ) : 0.0;
         energy[kLobeIndexSheen] = specular && any( mSheenColor > 0.0 ) ? MaxComponent( mSheenColor ) * mSheenAlbedo * GetSheenLobeScale( mSheenAlbedo, mUseSimplerSheen ) : 0.0;
         energy[kLobeIndexMetal] = specular && mMetallic > 0.0 ? below * mMetallic * max( MaxComponent( mBaseColor ), kMinLobeProbability ) : 0.0;
 
@@ -274,11 +308,11 @@ struct MaterialBSDF {
         return GetSheenDistribution( CosTheta( wh ), mSheenRoughness ) * CosTheta( wh ) / max( 4.0 * dot( wo, wh ), kMinSheenHalfCosine );
     }
 
-    // Clear coat: a Trowbridge-Reitz reflection with the exact Fresnel of index 1.5 ( 9.6 ),
+    // Clear coat: a Trowbridge-Reitz reflection with the exact Fresnel of the coat's index ( 9.6 ),
     //   f = w_c D( wm ) G( wo, wi ) F_c( wo . wm ) / ( 4 cos theta_o cos theta_i ).
     SampledSpectrum CoatF( float3 wo, float3 wi ) {
         float3 wm = normalize( wo + wi );
-        return SampledSpectrum( mCoatWeight * mCoat.D( wm ) * mCoat.G( wo, wi ) * FrDielectric( dot( wo, wm ), kClearCoatEta ) /
+        return SampledSpectrum( mCoatWeight * mCoat.D( wm ) * mCoat.G( wo, wi ) * FrDielectric( dot( wo, wm ), mCoatEta ) /
                        ( 4.0 * CosTheta( wo ) * CosTheta( wi ) ) );
     }
 
@@ -320,12 +354,12 @@ struct MaterialBSDF {
 
     // The layers a lobe lies under: the coat above everything but itself, the sheen's albedo
     // scaling above the metal and the base.
-    float LobeAttenuation( uint index, float3 wo, float3 wi ) {
+    SampledSpectrum LobeAttenuation( uint index, float3 wo, float3 wi ) {
         if ( index == kLobeIndexCoat ) {
-            return 1.0;
+            return SampledSpectrum( 1.0 );
         }
 
-        float coat = CoatTransmission( wo ) * CoatTransmission( wi );
+        SampledSpectrum coat = CoatTransmission( wo ) * CoatTransmission( wi ) * CoatSubstrate( wo );
         return index == kLobeIndexSheen ? coat : coat * SheenBaseScale();
     }
 
@@ -539,6 +573,8 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
     bsdf.mBaseColor = lambda.Albedo( surface.mBase );
     bsdf.mAverageWeights = lambda.AverageWeights();
     bsdf.mSheenBaseScale = 1.0;
+    bsdf.mCoatEta = kClearCoatEta;
+    bsdf.mCoatTint = SampledSpectrum( 1.0 );
 
     if ( surface.mModel == MATERIAL_UNLIT ) {
         bsdf.mKind = kMaterialBsdfNone;
@@ -566,14 +602,14 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
 
         bsdf.mKind = kMaterialBsdfDielectric;
         bsdf.mDielectric.mEta = surface.mIsFrontFace ? surface.mIOR : 1.0 / surface.mIOR;
-        bsdf.mDielectric.mDistribution = MakeDistribution( surface.mRoughness <= kSmoothInterfaceRoughness ? 0.0 : surface.mRoughness * surface.mRoughness );
+        bsdf.mDielectric.mDistribution = MakeAnisotropicDistribution( surface.mRoughness <= kSmoothInterfaceRoughness ? 0.0 : surface.mRoughness * surface.mRoughness, surface.mSpecularAnisotropy );
         bsdf.mDielectric.mReflectance = reflectance;
         return bsdf;
     }
 
     if ( surface.mModel == MATERIAL_CONDUCTOR ) {
         bsdf.mKind = kMaterialBsdfConductor;
-        bsdf.mMetal.mDistribution = MakeDistribution( GetInterfaceAlpha( surface.mRoughness ) );
+        bsdf.mMetal.mDistribution = MakeAnisotropicDistribution( GetInterfaceAlpha( surface.mRoughness ), surface.mSpecularAnisotropy, kMinOpaqueAlpha );
         bsdf.mMetal.mEta = lambda.Unbounded( surface.mAbsorption );
         bsdf.mMetal.mK = lambda.Unbounded( surface.mScattering );
         bsdf.mTint = bsdf.mBaseColor;
@@ -586,16 +622,17 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
     bsdf.mMetallic = surface.mMetallic;
     float alpha = max( surface.mRoughness * surface.mRoughness, kMinOpaqueAlpha );
 
-    bsdf.mMetal.mDistribution = MakeDistribution( alpha );
+    bsdf.mMetal.mDistribution = MakeAnisotropicDistribution( alpha, surface.mSpecularAnisotropy, kMinOpaqueAlpha );
     GetMetalComplexIndex( bsdf.mBaseColor, bsdf.mMetal.mEta, bsdf.mMetal.mK );
     bsdf.mMetal.mFilm = kPathIridescence ? surface.mIridescence : float3( 0.0 );
     bsdf.mMetal.mFilmF0 = bsdf.mBaseColor;
     bsdf.mMetal.mLambda = lambda.IsSpectral() ? lambda.mLambda : float4( 0.0 );
 
-    bsdf.mInterface.mDistribution = MakeDistribution( alpha );
+    bsdf.mInterface.mDistribution = MakeAnisotropicDistribution( alpha, surface.mSpecularAnisotropy, kMinOpaqueAlpha );
     bsdf.mInterface.mEta = GetDielectricEta( AverageRgb( surface.mDielectricF0 ) );
     bsdf.mInterface.mReflectance = GetSurfaceReflectance( surface, lambda );
     bsdf.mDiffuse.mR = bsdf.mBaseColor;
+    bsdf.mDiffuse.mRoughness = kPathDiffuseRoughness ? surface.mDiffuseRoughness : 0.0;
 
     if ( kPhysicalCoatedBase ) {
         bsdf.mCoated.mTop = bsdf.mInterface;
@@ -614,6 +651,11 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
     if ( kPathClearCoat && surface.mModel == MATERIAL_CLEAR_COAT ) {
         bsdf.mCoatWeight = saturate( surface.mCoatWeight );
         bsdf.mCoat = MakeDistribution( max( surface.mCoatRoughness * surface.mCoatRoughness, kMinOpaqueAlpha ) );
+        bsdf.mCoatEta = max( surface.mCoatIOR, 1.0 );
+        bsdf.mCoatTint = lerp( SampledSpectrum( 1.0 ), lambda.Albedo( surface.mCoatColor ), bsdf.mCoatWeight );
+        bsdf.mCoatDarkening = surface.mCoatDarkening;
+        bsdf.mCoatBaseAlbedo = AverageRgb( surface.mBase );
+        bsdf.mCoatBaseRoughness = lerp( 1.0, surface.mRoughness, surface.mMetallic );
     }
 
     return bsdf;

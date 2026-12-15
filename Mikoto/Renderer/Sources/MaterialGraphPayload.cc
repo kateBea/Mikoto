@@ -52,7 +52,7 @@ namespace mikoto::renderer {
 
         for ( core::usize index{}; index < program.mInstructions.size(); ++index ) {
             auto instruction{ program.mInstructions[index] };
-            const auto operation{ core::as<material::MaterialGraphOperation>( instruction.mOperation.x ) };
+            const auto operation{ instruction.GetOperation() };
             if ( operation != material::MaterialGraphOperation::eTexture2D && operation != material::MaterialGraphOperation::eTextureCube ) {
                 continue;
             }

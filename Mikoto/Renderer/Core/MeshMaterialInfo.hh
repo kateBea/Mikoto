@@ -103,12 +103,16 @@ namespace mikoto::renderer {
         // KHR_materials_iridescence: factor, IOR, thickness endpoints (nm).
         core::float4 mIridescence{ 0.0f, 1.3f, 100.0f, 400.0f };
         glm::ivec4 mIridescenceTextureInfo{ kInvalidTextureID, kInvalidTextureID, 0, 0 };
+        // OpenPBR lobes ( material::LobeSettings ): EON diffuse roughness, specular anisotropy and
+        // its rotation in turns, coat darkening; then the clear coat's transmittance tint and IOR.
+        core::float4 mLobeShading{};
+        core::float4 mCoatTint{ 1.0f, 1.0f, 1.0f, 1.5f };
 
         // Physical optics for path tracing; raster shading uses the preview lanes above.
         //   dielectric:  sigma_a = -ln( attenuation colour ) / attenuation distance, sigma_s
         //   subsurface:  sigma_a, sigma_s converted from per-millimetre to world units
         //   conductor:   complex IOR, eta in mAbsorption.xyz and k in mScattering.xyz
-        core::float4 mOptical{};   // IOR, transmission, artist thickness, reserved.
+        core::float4 mOptical{};   // IOR, transmission, artist thickness, dispersion ( 20 / Abbe number ).
         core::float4 mAbsorption{};// Inverse world units (or eta); W: phase anisotropy.
         core::float4 mScattering{};// Inverse world units (or k).
         glm::uvec4 mOpticalProperties{};// Shading model, thin wall, BSSRDF byte offset, kMaterial*Bit flags.

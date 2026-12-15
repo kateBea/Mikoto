@@ -105,6 +105,7 @@ struct ShadowVertexOutput {
     nointerpolation int mLightType : TEXCOORD6;
     nointerpolation uint mAlphaMode : TEXCOORD7;
     nointerpolation uint mFaceFlags : TEXCOORD8;
+    nointerpolation uint mDrawIdentity : TEXCOORD9;// slot + 1: object-space graph inputs read its placement
 };
 
 // Perspective z compresses most of a local light's range near 1. A fixed

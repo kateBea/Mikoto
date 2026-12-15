@@ -28,6 +28,7 @@ namespace mikoto::material::graph {
 
     static constexpr eastl::array<eastl::string_view, kMaterialGraphOutputCount> kFieldNames{
         "Color", "Metallic", "Roughness", "EmissionStrength", "EmissionColor", "Opacity", "Normal", "Density",
+        "CoatWeight", "SheenWeight", "Transmission", "ThinFilmWeight",
     };
 
     // Principled surface defaults, as the node library's.
@@ -74,6 +75,10 @@ namespace mikoto::material::graph {
             fields[Field( Output::eOpacity )] = builder.Constant( Value::Float( 1.0f ) );
             fields[Field( Output::eNormal )] = builder.Input( MaterialInput::eWorldNormal );
             fields[Field( Output::eDensity )] = builder.Constant( Value::Float( 1.0f ) );
+            fields[Field( Output::eCoatWeight )] = builder.Constant( Value::Float( 0.0f ) );
+            fields[Field( Output::eSheenWeight )] = builder.Constant( Value::Float( 1.0f ) );
+            fields[Field( Output::eTransmission )] = builder.Constant( Value::Float( 0.0f ) );
+            fields[Field( Output::eThinFilmWeight )] = builder.Constant( Value::Float( 0.0f ) );
             return fields;
         } };
 
@@ -102,10 +107,12 @@ namespace mikoto::material::graph {
                     fields[Field( Output::eRoughness )] = arguments[2];
                     fields[Field( Output::eNormal )] = arguments[3];
 
-                    if ( instruction.mExtra.size() == 3 ) {
-                        fields[Field( Output::eEmissionColor )] = mapped( 0 );
-                        fields[Field( Output::eEmissionStrength )] = mapped( 1 );
-                        fields[Field( Output::eOpacity )] = mapped( 2 );
+                    // Extras in the Principled node's pin order ( MaterialNodeLibrary ).
+                    constexpr eastl::array kExtraFields{ Output::eEmissionColor, Output::eEmissionStrength, Output::eOpacity,
+                        Output::eCoatWeight, Output::eSheenWeight, Output::eTransmission, Output::eThinFilmWeight };
+
+                    for ( core::usize extra{}; extra < instruction.mExtra.size() && extra < kExtraFields.size(); ++extra ) {
+                        fields[Field( kExtraFields[extra] )] = mapped( extra );
                     }
 
                     closures[i] = fields;
@@ -246,6 +253,8 @@ namespace mikoto::material::graph {
             case IROp::eMaterialXFractal: return Operation::eMaterialXFractal;
             case IROp::eMaterialXCellNoise: return Operation::eMaterialXCellNoise;
             case IROp::eMaterialXWorley: return Operation::eMaterialXWorley;
+            case IROp::eHsvToRgb: return Operation::eHsvToRgb;
+            case IROp::eRgbToHsv: return Operation::eRgbToHsv;
             default: return eastl::nullopt;
         }
     }
@@ -464,16 +473,16 @@ namespace mikoto::material::graph {
                     break;
                 case IROp::eSample2D:
                 case IROp::eSampleCube:
-                    immediate = dataSamples[i] || ( instruction.mImmediate & kSampleLinearData ) != 0 ? 0u : kMaterialGraphColorTextureBit;
+                    immediate = ( dataSamples[i] || ( instruction.mImmediate & kSampleLinearData ) != 0 ? 0u : kMaterialGraphColorTextureBit ) |
+                                ( instruction.mImmediate & kSampleAddressing );
                     break;
                 default:
                     break;
             }
 
             encoded.mOperation = core::uint4{
-                static_cast<core::u32>( *operation ),
-                pack( destination, kMaterialGraphDestinationShift ) | pack( outputMasks[i], kMaterialGraphOutputMaskShift ) |
-                    pack( sources[0], kMaterialGraphSource0Shift ) | pack( sources[1], kMaterialGraphSource1Shift ),
+                static_cast<core::u32>( *operation ) | ( outputMasks[i] << kMaterialGraphOutputMaskShift ),
+                pack( destination, kMaterialGraphDestinationShift ) | pack( sources[0], kMaterialGraphSource0Shift ) | pack( sources[1], kMaterialGraphSource1Shift ),
                 sample ? code[instruction.mArguments[0]].mImmediate : pack( sources[2], kMaterialGraphSource2Shift ) | pack( sources[3], kMaterialGraphSource3Shift ),
                 immediate,
             };
@@ -484,9 +493,8 @@ namespace mikoto::material::graph {
         for ( const auto &store: stores ) {
             program.mInstructions.push_back( MaterialGraphInstruction{
                 .mOperation = core::uint4{
-                    static_cast<core::u32>( Operation::eStore ),
-                    pack( kMaterialGraphNoRegister, kMaterialGraphDestinationShift ) | pack( Bit( store.mField ), kMaterialGraphOutputMaskShift ) |
-                        pack( registers[store.mValue], kMaterialGraphSource0Shift ),
+                    static_cast<core::u32>( Operation::eStore ) | ( Bit( store.mField ) << kMaterialGraphOutputMaskShift ),
+                    pack( kMaterialGraphNoRegister, kMaterialGraphDestinationShift ) | pack( registers[store.mValue], kMaterialGraphSource0Shift ),
                     0,
                     static_cast<core::u32>( store.mField ),
                 },

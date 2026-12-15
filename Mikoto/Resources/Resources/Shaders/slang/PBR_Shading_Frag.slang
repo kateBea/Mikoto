@@ -43,6 +43,7 @@
 #include "base/Volume_Helpers.slang"
 #include "base/Iridescence_Helpers.slang"
 #include "base/Specular_Helpers.slang"
+#include "base/EonDiffuse_Helpers.slang"
 
 // Bit on mSsaoTextureID: the AO texture also holds a world-space bent normal in yzw
 // ( CORTAO ). Matches kAoBentNormalBit in PostProcessModule.hh.
@@ -122,6 +123,15 @@ struct BaseInputs {
     float mAlphaRoughness;
     float3 mDiffuseColor;
     float3 mSpecularColor;
+
+    // OpenPBR lobes ( phase 34i ): EON diffuse roughness; anisotropy along mTangent ( mBitangent
+    // completes the frame ); the coat's tint and darkening over the base, and its F0.
+    float mDiffuseRoughness;
+    float mAnisotropy;
+    float3 mTangent;
+    float3 mBitangent;
+    float3 mCoatSubstrate;
+    float mCoatF0;
 };
 
 struct FSInput {
@@ -183,11 +193,14 @@ float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColo
     return ( rayDiffuse ? float3( 0.0 ) : diffuse ) + environmentSpecular;
 }
 
-float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightInfo, BaseInputs inputs, float visibility = 1.0 ) {
-    float3 l = normalize(
-        -lightInfo.mDirection
-            .xyz );               // Vector from surface point to light (multiply by -1 because otherwise wrong face is lit)
-    float3 h = normalize( l + v );// Half vector between both l and v
+// The base BRDF times n.l for one punctual light, shared by directional, point and spot lights:
+//
+//   diffuse  = ( 1 - F ) f_d,      f_d Burley, or EON with a diffuse roughness ( EonDiffuse_Helpers.slang )
+//   specular = F D G / ( 4 n.l n.v ), or F D V with the anisotropic GGX lobe along the tangent
+//
+// with the iridescent film over both when present. The layers above ( sheen, coat ) follow in SurfaceDirect.
+float3 EvaluatePunctualBrdf( float3 n, float3 v, float3 l, BaseInputs inputs ) {
+    float3 h = normalize( l + v );
 
     float NdotL = clamp( dot( n, l ), 0.001, 1.0 );
     float NdotV = clamp( abs( dot( n, v ) ), 0.001, 1.0 );
@@ -199,33 +212,56 @@ float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightI
         inputs.mSpecularEnvironmentR0, inputs.mSpecularEnvironmentR90, inputs.mAlphaRoughness,
         inputs.mDiffuseColor, inputs.mSpecularColor );
 
-    // Calculate the shading terms for the microfacet specular shading model
-    float3 F = SpecularReflection( pbrInputs );// kS
+    float3 F = SpecularReflection( pbrInputs );
     if ( inputs.mIridescence.x > 0.0 ) {
         F = lerp( F, GetIridescenceLayerFresnel( inputs.mDielectricF0 * inputs.mSpecularStrength,
             inputs.mBaseColor, inputs.mMetallic, VdotH, inputs.mIridescence ), inputs.mIridescence.x );
     }
-    float G = GeometricOcclusion( pbrInputs );
-    float D = MicrofacetDistribution( pbrInputs );
 
-    // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
+    // Specular: isotropic G / ( 4 n.l n.v ), or the anisotropic visibility, which already holds that division.
+    float3 specular;
+    if ( inputs.mAnisotropy > 0.0 ) {
+        float2 alphas = GetAnisotropicAlphas( inputs.mAlphaRoughness, inputs.mAnisotropy );
+        float D = AnisotropicDistribution( alphas, NdotH, dot( inputs.mTangent, h ), dot( inputs.mBitangent, h ) );
+        float V = AnisotropicVisibility( alphas, NdotV, dot( inputs.mTangent, v ), dot( inputs.mBitangent, v ),
+            NdotL, dot( inputs.mTangent, l ), dot( inputs.mBitangent, l ) );
+        specular = F * D * V;
+    }
+    else {
+        specular = F * GeometricOcclusion( pbrInputs ) * MicrofacetDistribution( pbrInputs ) / ( 4.0 * NdotL * NdotV );
+    }
+
+    // Diffuse: what the dielectric interface lets through ( ks + kd = 1 ), Burley or EON.
+    float LdotV = dot( l, v );
     float3 ordinaryFresnel = SpecularReflection( pbrInputs );
-    float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
-        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - ordinaryFresnel ) * DiffuseBurley( pbrInputs );
+    float3 diffuseLobe = inputs.mDiffuseRoughness > 0.0 ?
+        EvaluateEon( inputs.mDiffuseColor, inputs.mDiffuseRoughness, NdotL, NdotV, LdotV ) : DiffuseBurley( pbrInputs );
+    float3 diffuse = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
+        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - ordinaryFresnel ) * diffuseLobe;
     if ( inputs.mIridescence.x > 0.0 ) {
         PBRInfo filmInputs = pbrInputs;
         filmInputs.mDiffuseColor = inputs.mBaseDiffuseColor;
+        float3 filmLobe = inputs.mDiffuseRoughness > 0.0 ?
+            EvaluateEon( inputs.mBaseDiffuseColor, inputs.mDiffuseRoughness, NdotL, NdotV, LdotV ) : DiffuseBurley( filmInputs );
         float transmission = GetIridescenceDiffuseTransmission( inputs.mDielectricF0 * inputs.mSpecularStrength,
             VdotH, inputs.mIridescence );
-        diffuseContrib = lerp( diffuseContrib, transmission * DiffuseBurley( filmInputs ), inputs.mIridescence.x );
+        diffuse = lerp( diffuse, transmission * filmLobe, inputs.mIridescence.x );
     }
-    float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
+
+    return NdotL * ( diffuse + specular );
+}
+
+float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightInfo, BaseInputs inputs, float visibility = 1.0 ) {
+    float3 l = normalize(
+        -lightInfo.mDirection
+            .xyz );               // Vector from surface point to light (multiply by -1 because otherwise wrong face is lit)
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
     float3 color = lightInfo.mDiffuse.xyz * SurfaceDirect(
-                                               NdotL * ( diffuseContrib + specContrib ),
+                                               EvaluatePunctualBrdf( n, v, l, inputs ),
                                                inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                               n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
+                                               n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo,
+                                              inputs.mCoatSubstrate, inputs.mCoatF0 );
 
     return color;
 }
@@ -278,45 +314,13 @@ float3 ComputePointlLightContribution( float3 n, float3 v, LightInfo lightInfo, 
     const float3 lightIntensity = lightInfo.mDiffuse.xyz * ( lightInfo.mIntensity * intensityBaseFactor ) * attenuation;
 
     const float3 l = lightVector / max( distance, 1e-5 );
-    const float3 h = normalize( l + v );
-
-    const float NdotL = clamp( dot( n, l ), 0.001, 1.0 );
-    const float NdotV = clamp( abs( dot( n, v ) ), 0.001, 1.0 );
-    const float NdotH = clamp( dot( n, h ), 0.0, 1.0 );
-    const float LdotH = clamp( dot( l, h ), 0.0, 1.0 );
-    const float VdotH = clamp( dot( v, h ), 0.0, 1.0 );
-
-    PBRInfo pbrInputs = PBRInfo( NdotL, NdotV, NdotH, LdotH, VdotH, inputs.mPerceptualRoughness, inputs.mMetallic,
-        inputs.mSpecularEnvironmentR0, inputs.mSpecularEnvironmentR90, inputs.mAlphaRoughness,
-        inputs.mDiffuseColor, inputs.mSpecularColor );
-
-    // Calculate the shading terms for the microfacet specular shading model
-    float3 F = SpecularReflection( pbrInputs );// kS
-    if ( inputs.mIridescence.x > 0.0 ) {
-        F = lerp( F, GetIridescenceLayerFresnel( inputs.mDielectricF0 * inputs.mSpecularStrength,
-            inputs.mBaseColor, inputs.mMetallic, VdotH, inputs.mIridescence ), inputs.mIridescence.x );
-    }
-    const float G = GeometricOcclusion( pbrInputs );
-    const float D = MicrofacetDistribution( pbrInputs );
-
-    // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
-    float3 ordinaryFresnel = SpecularReflection( pbrInputs );
-    float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
-        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - ordinaryFresnel ) * DiffuseBurley( pbrInputs );
-    if ( inputs.mIridescence.x > 0.0 ) {
-        PBRInfo filmInputs = pbrInputs;
-        filmInputs.mDiffuseColor = inputs.mBaseDiffuseColor;
-        float transmission = GetIridescenceDiffuseTransmission( inputs.mDielectricF0 * inputs.mSpecularStrength,
-            VdotH, inputs.mIridescence );
-        diffuseContrib = lerp( diffuseContrib, transmission * DiffuseBurley( filmInputs ), inputs.mIridescence.x );
-    }
-    const float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
     const float3 color = lightIntensity * SurfaceDirect(
-                                              NdotL * ( diffuseContrib + specContrib ),
+                                              EvaluatePunctualBrdf( n, v, l, inputs ),
                                               inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                              n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
+                                              n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo,
+                                              inputs.mCoatSubstrate, inputs.mCoatF0 );
 
     return color;
 }
@@ -342,45 +346,13 @@ float3 ComputeSpotLightContribution( float3 n, float3 v, LightInfo lightInfo, Ba
     const float intensityBaseFactor = 1000.0f;
     const float3 lightIntensity = lightInfo.mDiffuse.xyz * ( lightInfo.mIntensity * intensityBaseFactor ) * attenuation;
 
-    float3 h = normalize( l + v );
-
-    float NdotL = clamp( dot( n, l ), 0.001, 1.0 );
-    float NdotV = clamp( abs( dot( n, v ) ), 0.001, 1.0 );
-    float NdotH = clamp( dot( n, h ), 0.0, 1.0 );
-    float LdotH = clamp( dot( l, h ), 0.0, 1.0 );
-    float VdotH = clamp( dot( v, h ), 0.0, 1.0 );
-
-    PBRInfo pbrInputs = PBRInfo( NdotL, NdotV, NdotH, LdotH, VdotH, inputs.mPerceptualRoughness, inputs.mMetallic,
-        inputs.mSpecularEnvironmentR0, inputs.mSpecularEnvironmentR90, inputs.mAlphaRoughness,
-        inputs.mDiffuseColor, inputs.mSpecularColor );
-
-    // Calculate the shading terms for the microfacet specular shading model
-    float3 F = SpecularReflection( pbrInputs );// kS
-    if ( inputs.mIridescence.x > 0.0 ) {
-        F = lerp( F, GetIridescenceLayerFresnel( inputs.mDielectricF0 * inputs.mSpecularStrength,
-            inputs.mBaseColor, inputs.mMetallic, VdotH, inputs.mIridescence ), inputs.mIridescence.x );
-    }
-    float G = GeometricOcclusion( pbrInputs );
-    float D = MicrofacetDistribution( pbrInputs );
-
-    // Calculation of analytical lighting contribution, ks + kD = 1 with kD = 1.0 - F
-    float3 ordinaryFresnel = SpecularReflection( pbrInputs );
-    float3 diffuseContrib = ( inputs.mCustomSpecular ? float3( GetSpecularDiffuseScale(
-        inputs.mDielectricF0, inputs.mSpecularStrength, VdotH ) ) : 1.0 - ordinaryFresnel ) * DiffuseBurley( pbrInputs );
-    if ( inputs.mIridescence.x > 0.0 ) {
-        PBRInfo filmInputs = pbrInputs;
-        filmInputs.mDiffuseColor = inputs.mBaseDiffuseColor;
-        float transmission = GetIridescenceDiffuseTransmission( inputs.mDielectricF0 * inputs.mSpecularStrength,
-            VdotH, inputs.mIridescence );
-        diffuseContrib = lerp( diffuseContrib, transmission * DiffuseBurley( filmInputs ), inputs.mIridescence.x );
-    }
-    float3 specContrib = F * G * D / ( 4.0 * NdotL * NdotV );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
     float3 color = lightIntensity * SurfaceDirect(
-                                        NdotL * ( diffuseContrib + specContrib ),
+                                        EvaluatePunctualBrdf( n, v, l, inputs ),
                                         inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                        n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
+                                        n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo,
+                                              inputs.mCoatSubstrate, inputs.mCoatF0 );
 
     return color;
 }
@@ -762,6 +734,9 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     MaterialGraphInputs graphInput = GetSurfaceGraphInputsGrad( input.mTexCoord0, input.mFragmentWorldPos,
         normalize( input.mNormal ), float4( input.mVertexColor ), uv0Dx, uv0Dy,
         derivatives.mWorldDx, derivatives.mWorldDy, derivatives.mNormalDx, derivatives.mNormalDy );
+    if ( input.mDrawIdentity != 0 ) {
+        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
+    }
     MaterialGraphResult graphResult = EvaluateMaterialGraph( material.mGraph, graphInput, samplerBasic );
     ApplySurfaceGraphFactors( material, graphResult );
     graphResult.mMask &= material.mGraph.mConnectedMask;
@@ -1073,6 +1048,37 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     inputs.mDiffuseColor = diffuseColor;
     inputs.mSpecularColor = specularColor;
 
+    // OpenPBR lobes ( phase 34i ). EON roughens the opaque models' diffuse lobe.
+    inputs.mDiffuseRoughness = shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT ? material.mLobeShading.x : 0.0;
+    inputs.mAnisotropy = material.mLobeShading.y;
+    inputs.mTangent = float3( 1.0, 0.0, 0.0 );
+    inputs.mBitangent = float3( 0.0, 0.0, 1.0 );
+
+    if ( inputs.mAnisotropy > 0.0 ) {
+        GetAnisotropicFrame( n, derivatives.mWorldDx, derivatives.mWorldDy, uv0Dx, uv0Dy, material.mLobeShading.z, inputs.mTangent, inputs.mBitangent );
+
+        // Image lighting has one prefiltered lobe: bend its normal across the stretch, as Filament does.
+        // https://google.github.io/filament/Filament.html#lighting/imagebasedlights/anisotropy
+        float3 across = cross( inputs.mBitangent, v );
+        float3 anisotropicNormal = cross( across, inputs.mBitangent );
+        float bend = inputs.mAnisotropy * saturate( 5.0 * perceptualRoughness );
+        reflection = normalize( reflect( -v, normalize( lerp( n, anisotropicNormal, bend ) ) ) );
+    }
+
+    // The coat's own Fresnel, and its tint and darkening over the base ( Coat_Helpers.slang ). The
+    // base albedo averages the base colour; a dielectric base counts as rough ( see there ).
+    inputs.mCoatSubstrate = float3( 1.0 );
+    inputs.mCoatF0 = kSurfaceCoatF0;
+
+    if ( shadingModel == SURFACE_CLEAR_COAT ) {
+        float coatWeight = saturate( material.mSurfaceShading.x );
+        float baseAlbedo = dot( baseColor.rgb, float3( 1.0 / 3.0 ) );
+        float baseRoughness = lerp( 1.0, perceptualRoughness, metallic );
+        inputs.mCoatF0 = GetCoatF0( material.mCoatTint.w );
+        inputs.mCoatSubstrate = lerp( float3( 1.0 ), material.mCoatTint.rgb, coatWeight ) *
+            GetCoatDarkening( material.mCoatTint.w, material.mLobeShading.w, coatWeight, baseAlbedo, baseRoughness, saturate( dot( coatNormal, v ) ) );
+    }
+
     // Accumulate direct illumination only from the pixel cluster light list. Each light
     // contribution is weighted by its geometry and participating-medium visibility.
     float3 lightContribution = float3( 0.0 );
@@ -1153,7 +1159,8 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
                 float3 radiance = light.mDiffuse.xyz * light.mIntensity;
                 contribution = radiance * SurfaceDirect(
                                               area.mDiffuse + area.mSpecular, inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
-                                              n, v, area.mDirection, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, area.mWeight, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo );
+                                              n, v, area.mDirection, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, area.mWeight, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo,
+                                              inputs.mCoatSubstrate, inputs.mCoatF0 );
             }
 
             // Range, cone and surface-facing tests can eliminate the light.
@@ -1236,12 +1243,12 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         }
         else if ( shadingModel == SURFACE_CLEAR_COAT && material.mSurfaceShading.x > 0 ) {
             float weight = material.mSurfaceShading.x;
-            float f = SurfaceCoatFresnel( coatNdotV );
+            float f = SurfaceCoatFresnel( coatNdotV, inputs.mCoatF0 );
             float roughness = material.mSurfaceShading.y;
             float lod = roughness * max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1, 0 );
             float2 brdf = brdfLUT.SampleLevel( samplerCube, float2( coatNdotV, 1 - roughness ), 0 ).rg;
-            float3 coat = prefilteredMap.SampleLevel( samplerCube, reflect( -v, coatNormal ), lod ).rgb * ( 0.04 * brdf.x + brdf.y );
-            iblLighting = iblLighting * ( 1 - weight * f ) + weight * coat * parameters.mScaleIblAmbient;
+            float3 coat = prefilteredMap.SampleLevel( samplerCube, reflect( -v, coatNormal ), lod ).rgb * ( inputs.mCoatF0 * brdf.x + brdf.y );
+            iblLighting = iblLighting * ( 1 - weight * f ) * inputs.mCoatSubstrate + weight * coat * parameters.mScaleIblAmbient;
         }
     }
 

@@ -32,10 +32,11 @@ struct MaterialGraphBinding {
     float4 mSurface;
     float4 mEmission;
     float4 mNormal;
+    float4 mLayers;// Coat, sheen, transmission and thin-film weights.
 };
 
 struct MaterialGraphInstruction {
-    uint4 mOperation;// Opcode, packed registers and outputs, sources or texture, immediate.
+    uint4 mOperation;// Opcode and outputs, packed registers, sources or texture, immediate.
     float4 mValue;
 };
 
@@ -60,6 +61,9 @@ struct MaterialGraphInputs {
     float mParticleAge;
     float mDensity;
     float mTime;
+
+    // The instance's placement, mul( M, p ) from object to world; identity where there is none.
+    float4x4 mObjectToWorld;
 };
 
 struct MaterialGraphResult {
@@ -68,6 +72,7 @@ struct MaterialGraphResult {
     float4 mSurface;
     float4 mEmission;
     float4 mNormal;
+    float4 mLayers;// Coat, sheen, transmission and thin-film weights.
 };
 
 static const uint GraphColor = 1u << 0;
@@ -78,12 +83,33 @@ static const uint GraphEmissionColor = 1u << 4;
 static const uint GraphOpacity = 1u << 5;
 static const uint GraphNormal = 1u << 6;
 static const uint GraphDensity = 1u << 7;
-static const uint GraphAllOutputs = 255u;
+static const uint GraphCoatWeight = 1u << 8;
+static const uint GraphSheenWeight = 1u << 9;
+static const uint GraphTransmission = 1u << 10;
+static const uint GraphThinFilmWeight = 1u << 11;
+static const uint GraphAllOutputs = 0xFFFu;
 static const uint GraphColorTextureBit = 1u << 0;
+
+// Texture sample addressing ( graph::kSampleAddressing ): MaterialX's address mode per axis and
+// its nearest filter, applied to the coordinates ( SampleMaterialGraphTexture2D ).
+static const uint GraphSampleAddressUShift = 2;
+static const uint GraphSampleAddressVShift = 4;
+static const uint GraphSampleAddressMask = 3;
+static const uint GraphSampleClosestBit = 1u << 6;
+static const uint GraphAddressPeriodic = 0;
+static const uint GraphAddressClamp = 1;
+static const uint GraphAddressMirror = 2;
+static const uint GraphAddressConstant = 3;
 
 static const uint GraphRegisterCount = 12;
 static const uint GraphFieldMask = 0xFF;
-static const uint GraphCompiledShapeShift = 8;
+static const uint GraphOpcodeMask = 0xFF;
+static const uint GraphOutputMaskShift = 8;
+static const uint GraphCompiledShapeShift = 16;
+
+// MaterialGraphBinding::mConnectedMask's top bit: the graph reads object-space position or normal,
+// so the caller loads the instance's placement ( SetMaterialGraphObjectToWorld ).
+static const uint GraphObjectSpaceBit = 1u << 31;
 
 // Opcodes ( MaterialGraphOperation ).
 static const uint GraphOpLiteral = 0;
@@ -126,6 +152,8 @@ static const uint GraphOpMaterialXNoise = 36;
 static const uint GraphOpMaterialXFractal = 37;
 static const uint GraphOpMaterialXCellNoise = 38;
 static const uint GraphOpMaterialXWorley = 39;
+static const uint GraphOpHsvToRgb = 40;
+static const uint GraphOpRgbToHsv = 41;
 
 // MaterialX noise immediates ( graph::PackMaterialXNoise ).
 static const uint GraphNoiseDimensionMask = 0xFu;
@@ -152,6 +180,8 @@ static const uint GraphInputParticleColor = 12;
 static const uint GraphInputParticleAge = 13;
 static const uint GraphInputDensity = 14;
 static const uint GraphInputHeight = 15;
+static const uint GraphInputObjectPosition = 16;
+static const uint GraphInputObjectNormal = 17;
 
 static const uint GraphSpaceTangent = 0;
 static const uint GraphSpaceWorld = 1;
@@ -175,7 +205,41 @@ MaterialGraphInputs GetMaterialGraphInputs( float2 uv, float3 position, float3 n
     input.mVertexColor = color;
     input.mInputColor = color;
     input.mDensity = 1;
+    input.mObjectToWorld = float4x4( 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 );
     return input;
+}
+
+// Object space for MaterialX's default position and normal ( graph::MaterialInput::eObjectPosition ).
+void SetMaterialGraphObjectToWorld( inout MaterialGraphInputs input, float4x4 objectToWorld ) {
+    input.mObjectToWorld = objectToWorld;
+}
+
+bool MaterialGraphReadsObjectSpace( MaterialGraphBinding binding ) {
+    return ( binding.mConnectedMask & GraphObjectSpaceBit ) != 0;
+}
+
+// The inverse of the placement's linear part A ( rows a0, a1, a2 ), through its adjugate:
+//
+//   A^-1 = transpose( [ a1 x a2, a2 x a0, a0 x a1 ] ) / det A,   det A = a0 . ( a1 x a2 )
+float3x3 GetMaterialGraphWorldToObjectLinear( MaterialGraphInputs input ) {
+    float3 a0 = input.mObjectToWorld[0].xyz;
+    float3 a1 = input.mObjectToWorld[1].xyz;
+    float3 a2 = input.mObjectToWorld[2].xyz;
+    float3x3 adjugate = float3x3( cross( a1, a2 ), cross( a2, a0 ), cross( a0, a1 ) );
+    float determinant = dot( a0, adjugate[0] );
+    return transpose( adjugate ) / ( abs( determinant ) > GraphSafeEpsilon ? determinant : GraphSafeEpsilon );
+}
+
+// p_o = A^-1 ( p_w - t ), with t the placement's translation; its screen derivatives map by A^-1 alone.
+float3 GetMaterialGraphObjectPosition( MaterialGraphInputs input ) {
+    float3 translation = float3( input.mObjectToWorld[0].w, input.mObjectToWorld[1].w, input.mObjectToWorld[2].w );
+    return mul( GetMaterialGraphWorldToObjectLinear( input ), input.mWorldPosition - translation );
+}
+
+// Normals map by the inverse transpose of A, so n_o is proportional to A^T n_w ( the row vector n_w A ).
+float3 GetMaterialGraphObjectNormal( MaterialGraphInputs input ) {
+    float3 normal = mul( input.mWorldNormal, ( float3x3 )input.mObjectToWorld );
+    return dot( normal, normal ) > GraphSafeEpsilon ? normalize( normal ) : input.mWorldNormal;
 }
 
 // Reconstruct both UV axes. A cross product alone loses the handedness of
@@ -216,6 +280,18 @@ void StoreMaterialGraphOutput( inout MaterialGraphResult result, uint output, fl
         case 7:
             result.mSurface.w = value.x;
             break;
+        case 8:
+            result.mLayers.x = value.x;
+            break;
+        case 9:
+            result.mLayers.y = value.x;
+            break;
+        case 10:
+            result.mLayers.z = value.x;
+            break;
+        case 11:
+            result.mLayers.w = value.x;
+            break;
     }
 }
 
@@ -241,6 +317,112 @@ float MaterialGraphHash( float3 cell ) {
     v ^= v >> 16u;
     v.x += v.y * v.z;
     return float( v.x ) * ( 1.0 / 4294967296.0 );
+}
+
+// MaterialX's colour conversions, as stdlib's mx_hsv.glsl ports them from OSL ( Foley and van
+// Dam ): hue in turns, saturation and value; HDR values pass through. MaterialIR.cc folds constants
+// with the same formulas.
+// https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/libraries/stdlib/genglsl/lib/mx_hsv.glsl
+static const float GraphHueSectors = 6.0;
+static const float GraphMinSaturation = 0.0001;
+
+float3 MaterialGraphHsvToRgb( float3 hsv ) {
+    float h = hsv.x;
+    float s = hsv.y;
+    float v = hsv.z;
+
+    if ( s < GraphMinSaturation ) {
+        return v.xxx;
+    }
+
+    float sector = GraphHueSectors * ( h - floor( h ) );
+    int index = int( sector );
+    float f = sector - float( index );
+    float p = v * ( 1.0 - s );
+    float q = v * ( 1.0 - s * f );
+    float t = v * ( 1.0 - s * ( 1.0 - f ) );
+
+    switch ( index ) {
+        case 0: return float3( v, t, p );
+        case 1: return float3( q, v, p );
+        case 2: return float3( p, v, t );
+        case 3: return float3( p, q, v );
+        case 4: return float3( t, p, v );
+        default: return float3( v, p, q );
+    }
+}
+
+float3 MaterialGraphRgbToHsv( float3 rgb ) {
+    float minimum = min( rgb.x, min( rgb.y, rgb.z ) );
+    float maximum = max( rgb.x, max( rgb.y, rgb.z ) );
+    float chroma = maximum - minimum;
+    float saturation = maximum > 0.0 ? chroma / maximum : 0.0;
+
+    if ( saturation <= 0.0 ) {
+        return float3( 0.0, saturation, maximum );
+    }
+
+    float hue;
+    if ( rgb.x >= maximum ) {
+        hue = ( rgb.y - rgb.z ) / chroma;
+    }
+    else if ( rgb.y >= maximum ) {
+        hue = 2.0 + ( rgb.z - rgb.x ) / chroma;
+    }
+    else {
+        hue = 4.0 + ( rgb.x - rgb.y ) / chroma;
+    }
+
+    hue /= GraphHueSectors;
+    return float3( hue < 0.0 ? hue + 1.0 : hue, saturation, maximum );
+}
+
+// One texture coordinate under a MaterialX address mode, for a repeating sampler. Clamp and mirror
+// stay half a texel inside the edges, where the bilinear footprint stops at the edge texel (
+// exact at mip zero; coarser mips still reach half a coarser texel across ). Mirror folds every
+// other period back: 1 - | 2 frac( u / 2 ) - 1 |.
+float AddressMaterialGraphCoordinate( float u, uint mode, float halfTexel ) {
+    if ( mode == GraphAddressMirror ) {
+        u = 1.0 - abs( frac( u * 0.5 ) * 2.0 - 1.0 );
+    }
+
+    if ( mode == GraphAddressClamp || mode == GraphAddressMirror ) {
+        return clamp( u, halfTexel, 1.0 - halfTexel );
+    }
+
+    return u;
+}
+
+// Texture.Sample2D with MaterialX's uaddressmode, vaddressmode and filtertype, on the material's
+// one sampler ( repeat, trilinear ): constant returns zero outside [0, 1], closest reads the
+// texel itself at mip zero. Gradients keep their size, as a fold only flips their direction.
+// https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/documents/Specification/MaterialX.StandardNodes.md#texture-nodes
+float4 SampleMaterialGraphTexture2D( Texture2D<float4> texture, SamplerState sampler, float2 uv, float2 dx, float2 dy, uint immediate ) {
+    uint2 modes = uint2( immediate >> GraphSampleAddressUShift, immediate >> GraphSampleAddressVShift ) & GraphSampleAddressMask;
+    bool closest = ( immediate & GraphSampleClosestBit ) != 0;
+
+    if ( modes.x == GraphAddressPeriodic && modes.y == GraphAddressPeriodic && !closest ) {
+        return texture.SampleGrad( sampler, uv, dx, dy );
+    }
+
+    bool outsideU = modes.x == GraphAddressConstant && ( uv.x < 0.0 || uv.x > 1.0 );
+    bool outsideV = modes.y == GraphAddressConstant && ( uv.y < 0.0 || uv.y > 1.0 );
+
+    if ( outsideU || outsideV ) {
+        return 0;
+    }
+
+    float2 size;
+    texture.GetDimensions( size.x, size.y );
+    float2 halfTexel = 0.5 / max( size, 1.0 );
+    float2 addressed = float2( AddressMaterialGraphCoordinate( uv.x, modes.x, halfTexel.x ), AddressMaterialGraphCoordinate( uv.y, modes.y, halfTexel.y ) );
+
+    if ( closest ) {
+        int2 texel = min( int2( floor( frac( addressed ) * size ) ), int2( size ) - 1 );
+        return texture.Load( int3( texel, 0 ) );
+    }
+
+    return texture.SampleGrad( sampler, addressed, dx, dy );
 }
 
 // Trilinear value noise in [0, 1].
@@ -371,6 +553,18 @@ MaterialGraphRegister ExecuteMaterialGraphOperation( uint operation, uint immedi
                     value = input.mWorldPosition.yyyy;
                     dx = input.mPositionDx.yyyy;
                     dy = input.mPositionDy.yyyy;
+                    break;
+                case GraphInputObjectPosition: {
+                    float3x3 worldToObject = GetMaterialGraphWorldToObjectLinear( input );
+                    value = float4( GetMaterialGraphObjectPosition( input ), 0 );
+                    dx = float4( mul( worldToObject, input.mPositionDx ), 0 );
+                    dy = float4( mul( worldToObject, input.mPositionDy ), 0 );
+                    break;
+                }
+                case GraphInputObjectNormal:
+                    value = float4( GetMaterialGraphObjectNormal( input ), 0 );
+                    dx = float4( mul( input.mNormalDx, ( float3x3 )input.mObjectToWorld ), 0 );
+                    dy = float4( mul( input.mNormalDy, ( float3x3 )input.mObjectToWorld ), 0 );
                     break;
             }
             break;
@@ -573,7 +767,7 @@ MaterialGraphRegister ExecuteMaterialGraphOperation( uint operation, uint immedi
                 // Explicit gradients work in raster, compute and ray shaders;
                 // non-raster callers supply their footprint, or mip zero.
                 value = operation == GraphOpTexture2D ?
-                    materialGraphTextures[texture].SampleGrad( sampler, a.xy, ax.xy, ay.xy ) :
+                    SampleMaterialGraphTexture2D( materialGraphTextures[texture], sampler, a.xy, ax.xy, ay.xy, immediate ) :
                     materialGraphCubes[texture].SampleGrad( sampler, a.xyz, ax.xyz, ay.xyz );
             }
             if ( ( immediate & GraphColorTextureBit ) != 0 ) {
@@ -614,6 +808,19 @@ MaterialGraphRegister ExecuteMaterialGraphOperation( uint operation, uint immedi
             value = GetMaterialXNoiseRegister( MxWorley( a.xyz, b.x, immediate & GraphNoiseDimensionMask,
                 ( immediate >> GraphNoiseWidthShift ) & GraphNoiseWidthMask, ( immediate & GraphNoiseSolidBit ) != 0 ), immediate );
             break;
+
+        // Colour conversions: piecewise functions, so their screen derivatives are forward
+        // differences along the argument's own, f( a + da ) - f( a ), exact to first order.
+        case GraphOpHsvToRgb:
+            value = float4( MaterialGraphHsvToRgb( a.xyz ), 0 );
+            dx = float4( MaterialGraphHsvToRgb( a.xyz + ax.xyz ), 0 ) - value;
+            dy = float4( MaterialGraphHsvToRgb( a.xyz + ay.xyz ), 0 ) - value;
+            break;
+        case GraphOpRgbToHsv:
+            value = float4( MaterialGraphRgbToHsv( a.xyz ), 0 );
+            dx = float4( MaterialGraphRgbToHsv( a.xyz + ax.xyz ), 0 ) - value;
+            dy = float4( MaterialGraphRgbToHsv( a.xyz + ay.xyz ), 0 ) - value;
+            break;
     }
 
     MaterialGraphRegister result;
@@ -631,6 +838,7 @@ MaterialGraphResult BeginMaterialGraphResult( MaterialGraphBinding binding, uint
     result.mSurface = binding.mSurface;
     result.mEmission = binding.mEmission;
     result.mNormal = binding.mNormal;
+    result.mLayers = binding.mLayers;
     return result;
 }
 
@@ -656,13 +864,13 @@ MaterialGraphResult InterpretMaterialGraph( MaterialGraphBinding binding, Materi
     [loop]
     for ( uint index = 0; index < header.x; ++index ) {
         MaterialGraphInstruction instruction = LoadMaterialGraphInstruction( codeAddress, index );
-        uint operation = instruction.mOperation.x;
+        uint operation = instruction.mOperation.x & GraphOpcodeMask;
         uint packed = instruction.mOperation.y;
         uint immediate = instruction.mOperation.w;
 
         // Each instruction knows the outputs it feeds: depth, shadow and selection passes
         // evaluate opacity only and skip unrelated shading work.
-        if ( ( ( packed >> 8 ) & GraphFieldMask & requestedOutputs ) == 0 ) {
+        if ( ( ( instruction.mOperation.x >> GraphOutputMaskShift ) & requestedOutputs ) == 0 ) {
             continue;
         }
 

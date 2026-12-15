@@ -190,6 +190,31 @@ namespace mikoto::material {
         bool mUseSimplerVisibilityTerm{};
     };
 
+    /** @brief OpenPBR lobes beyond glTF's ( phase 34i ), shared by raster and path tracing.
+     * https://academysoftwarefoundation.github.io/OpenPBR/
+     *
+     * - Diffuse roughness: the energy-preserving Oren–Nayar model ( EON, Portsmouth, Kutz and
+     *   Hill, JCGT 14(1), 2025 ); zero is Lambert. https://jcgt.org/published/0014/01/06/
+     * - Anisotropy: OpenPBR's specular_roughness_anisotropy, stretching the GGX lobe along the
+     *   tangent rotated by mAnisotropyRotation turns.
+     * - Coat colour, IOR and darkening: the clear coat model's absorbing layer ( OpenPBR coat ).
+     *   Darkening starts at zero, glTF's clear coat; OpenPBR imports set its own default of one.
+     * - Dispersion: KHR_materials_dispersion's 20 / Abbe number, for dielectrics; only the
+     *   spectral path tracer separates wavelengths.
+     *   https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_dispersion
+     */
+    struct LobeSettings {
+        core::f32 mDiffuseRoughness{};
+        core::f32 mAnisotropy{};
+        core::f32 mAnisotropyRotation{};
+        core::float3 mCoatColor{ 1.0f };
+        core::f32 mCoatIOR{ 1.5f };
+        core::f32 mCoatDarkening{};
+        core::f32 mDispersion{};
+
+        MKT_NODISCARD auto operator==( const LobeSettings & ) const -> bool = default;
+    };
+
     /** @brief Raster shading controls. Toon uses a soft threshold; cell shading uses discrete bands. */
     struct SurfaceShadingSettings {
         core::f32 mCoatWeight{ 1.0f };
@@ -293,6 +318,8 @@ namespace mikoto::material {
         SheenSettings mSheen{};
         // KHR_materials_specular
         SpecularSettings mSpecular{};
+        // OpenPBR diffuse roughness, anisotropy, coat and dispersion
+        LobeSettings mLobes{};
         DielectricSettings mDielectric{};
         ConductorSettings mConductor{};
         core::f32 OcclusionStrength{ 1.f };
@@ -345,6 +372,7 @@ namespace mikoto::material {
         auto SetSpecular( const SpecularSettings &settings ) -> void;
         auto SetIridescence( const IridescenceSettings &settings ) -> void;
         auto SetSheen( const SheenSettings &settings ) -> void;
+        auto SetLobes( const LobeSettings &settings ) -> void;
         auto SetCheckerboard( const CheckerboardSettings &settings ) -> void;
         auto SetFoliageWind( const FoliageWindSettings &settings ) -> void;
         auto SetHeightMapping( HeightMappingSettings settings ) -> void;
@@ -472,6 +500,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetSpecular() const -> const SpecularSettings &;
         MKT_NODISCARD auto GetIridescence() const -> const IridescenceSettings &;
         MKT_NODISCARD auto GetSheen() const -> const SheenSettings &;
+        MKT_NODISCARD auto GetLobes() const -> const LobeSettings &;
         MKT_NODISCARD auto GetSurfaceShading() const -> const SurfaceShadingSettings &;
         MKT_NODISCARD auto GetDielectric() const -> const DielectricSettings &;
         MKT_NODISCARD auto GetConductor() const -> const ConductorSettings &;
@@ -510,6 +539,7 @@ namespace mikoto::material {
         SheenSettings mSheen{};
         // KHR_materials_specular
         SpecularSettings mSpecular{};
+        LobeSettings mLobes{};
         DielectricSettings mDielectric{};
         ConductorSettings mConductor{};
 

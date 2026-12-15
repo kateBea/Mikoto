@@ -35,6 +35,7 @@ struct FSInput {
 
     nointerpolation uint mMaterialIndex : TEXCOORD6;
     nointerpolation uint mFaceFlags : TEXCOORD7;
+    nointerpolation uint mDrawIdentity : TEXCOORD8;
 
     float4 mScreenPos : SV_Position;
 };
@@ -77,6 +78,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     float2 graphUV = input.mUv0 * materialInfo.mUvTransform.xy + materialInfo.mUvTransform.zw;
     
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPos, normalize( input.mNormal ), input.mColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPos ), ddy( input.mWorldPos ) );
+    SetSurfaceGraphPlacement( graphInput, materialInfo.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
     MaterialGraphResult graphResult = EvaluateMaterialGraph( materialInfo.mGraph, graphInput, samplers[parameters.mBasicSamplerID] );
     
     ApplySurfaceGraphFactors( materialInfo, graphResult );

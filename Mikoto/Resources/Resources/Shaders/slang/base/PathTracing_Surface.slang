@@ -340,6 +340,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     float2 edgeUV2 = uvC.xy - uvA.xy;
     SetMaterialGraphTangentFrame( graphInput, edgeUV1, edgeUV2,
         b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz );
+    SetMaterialGraphObjectToWorld( graphInput, float4x4( objectToWorld[0], objectToWorld[1], objectToWorld[2], float4( 0, 0, 0, 1 ) ) );
     // An empty mask overrides nothing; the specialized shader without graphs never interprets one.
     MaterialGraphResult graph = ( MaterialGraphResult )0;
     if ( kPathMaterialGraph ) {
@@ -444,6 +445,10 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     }
     // KHR_materials_iridescence shares raster's linear channels and independent
     // texture transforms. Ray-cone gradients choose the thickness/factor mips.
+    // A graph-driven thin-film weight replaces the factor; IOR and thickness stay the material's.
+    if ( ( graph.mMask & GraphThinFilmWeight ) != 0 ) {
+        material.mIridescence.x = saturate( graph.mLayers.w );
+    }
     if ( kPathIridescence && material.mIridescence.x > 0.0 && material.mExtra.w == 0.0 &&
          ( surface.mModel == MATERIAL_PBR || surface.mModel == MATERIAL_CLEAR_COAT || surface.mModel == MATERIAL_DIELECTRIC ) ) {
         int4 info = material.mIridescenceTextureInfo;
@@ -488,6 +493,45 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     if ( kPathClearCoat && surface.mModel == MATERIAL_CLEAR_COAT ) {
         surface.mCoatWeight = saturate( material.mCoat.x );
         surface.mCoatRoughness = saturate( material.mCoat.y );
+        surface.mCoatColor = material.mCoatTint.rgb;
+        surface.mCoatIOR = material.mCoatTint.w;
+        surface.mCoatDarkening = material.mLobes.w;
+    }
+
+    // OpenPBR lobes ( phase 34i ); each stays zero in a specialized shader without it.
+    surface.mDiffuseRoughness = kPathDiffuseRoughness ? material.mLobes.x : 0.0;
+
+    if ( kPathDispersion && surface.mModel == MATERIAL_DIELECTRIC ) {
+        surface.mDispersion = material.mOptical.w;
+    }
+
+    // The anisotropic lobe stretches along dP/du of the first UV set, turned by the material's
+    // rotation ( MetallicRoughnessBRDF.slang's GetAnisotropicFrame, here with the triangle's edges ).
+    if ( kPathAnisotropy && material.mLobes.y > 0.0 ) {
+        float2 du = uvB.xy - uvA.xy;
+        float2 dv = uvC.xy - uvA.xy;
+        float determinant = du.x * dv.y - dv.x * du.y;
+        float3 edge1 = b.mPosition.xyz - a.mPosition.xyz;
+        float3 edge2 = c.mPosition.xyz - a.mPosition.xyz;
+        float3 tangent = abs( determinant ) > kMinUvDeterminant ? ( edge1 * dv.y - edge2 * du.y ) / determinant : float3( 0.0 );
+        tangent -= surface.mNormal * dot( surface.mNormal, tangent );
+        tangent = dot( tangent, tangent ) > kMinShadingVectorLengthSquared ? normalize( tangent ) : Tangent( surface.mNormal );
+
+        float angle = 2.0 * PI * material.mLobes.z;
+        surface.mTangent = cos( angle ) * tangent + sin( angle ) * cross( surface.mNormal, tangent );
+        surface.mSpecularAnisotropy = material.mLobes.y;
+    }
+
+    // Layer weights from the graph ( phase 34j ) replace the material's own, as raster's
+    // ApplySurfaceGraphFactors does; sheen scales its colour.
+    if ( ( graph.mMask & GraphCoatWeight ) != 0 && surface.mModel == MATERIAL_CLEAR_COAT ) {
+        surface.mCoatWeight = saturate( graph.mLayers.x );
+    }
+    if ( ( graph.mMask & GraphSheenWeight ) != 0 ) {
+        surface.mSheenColor *= saturate( graph.mLayers.y );
+    }
+    if ( ( graph.mMask & GraphTransmission ) != 0 && surface.mModel == MATERIAL_DIELECTRIC ) {
+        surface.mTransmission = saturate( graph.mLayers.z );
     }
 
     if ( surface.mModel == MATERIAL_CONDUCTOR ) {

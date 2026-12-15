@@ -39,6 +39,7 @@ struct VSOutput {
 
     nointerpolation uint mMaterialIndex : TEXCOORD6;
     nointerpolation uint mFaceFlags : TEXCOORD7;
+    nointerpolation uint mDrawIdentity : TEXCOORD8;// slot + 1: object-space graph inputs read its placement
 
     float4 mPosition : SV_Position;
 };
@@ -89,6 +90,7 @@ VSOutput main( VSInput input ) {
 
     o.mMaterialIndex = meshInfo.mMaterialIndex;
     o.mFaceFlags = meshInfo.mFaceFlags;
+    o.mDrawIdentity = meshInfo.mSlot + 1;
 
     o.mPosition = CameraClipPosition( worldPos, camera );
 

@@ -167,7 +167,7 @@ namespace mikoto::editor {
         const auto& program{ graph->GetProgram() };
 
         for ( const auto& instruction: program.mInstructions ) {
-            const auto operation{ static_cast<material::MaterialGraphOperation>( instruction.mOperation.x ) };
+            const auto operation{ instruction.GetOperation() };
             const bool cube{ operation == material::MaterialGraphOperation::eTextureCube };
 
             if ( ( operation != material::MaterialGraphOperation::eTexture2D && !cube ) || instruction.mOperation.z >= program.mTextures.size() ) {

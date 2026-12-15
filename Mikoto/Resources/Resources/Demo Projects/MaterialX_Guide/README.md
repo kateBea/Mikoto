@@ -24,33 +24,61 @@ Press Play and focus Game to walk: WASD walks relative to the camera, Shift runs
 
 ## How the import works
 
-- **Surface shaders** map onto Mikoto's Principled node. Constant coat, sheen ( OpenPBR's fuzz ), transmission, subsurface, thin film and specular settings become the material's own properties.
-- **One shading model per material.** If a document asks for several, transmission wins over subsurface, which wins over coat.
+- **Surface shaders** ( Standard Surface, OpenPBR, glTF PBR, UsdPreviewSurface, Disney Principled ) map onto Mikoto's Principled node. Coat, sheen ( OpenPBR's fuzz ), transmission, subsurface, thin film, specular and the further OpenPBR lobes become the material's own properties; see *Lobes and layers* below.
+- **One shading model per material.** If a document asks for several, transmission wins over subsurface, which wins over coat, and the import log names each dropped layer. Inputs with no Mikoto lobe ( such as a coat's own anisotropy or normal ) are logged when a document sets them.
 - **Pattern nodes** map onto Mikoto's node library ( maths, vectors, mixing, conditionals, textures, geometry ). MaterialX's noise nodes map onto Mikoto's port of MaterialX's own noise, so patterns match other MaterialX renderers.
-- **Node definitions** written in the document become material functions ( `.mfunc` ). Nodes from MaterialX's standard library are expanded from their node graphs into the material.
+- **Node definitions** written in the document become material functions ( `<document>_<node>.mfunc` ). Library nodes with a node-graph implementation ( `place2d`, `checkerboard`, `ramp4`, the glTF image nodes, ... ) become shared functions in `MaterialX_Library/` beside the document, one file per typed definition ( `ND_ramp4_color3.mfunc` ), so imported graphs stay readable. A definition with pins functions cannot carry ( strings ) is expanded into the material instead. `hsvtorgb`, `rgbtohsv`, `ramplr` and `ramptb`, which the library implements only in shading languages, map onto Mikoto's own nodes ( HSV to RGB, RGB to HSV, Lerp ); `hextiledimage` reads as a plain repeating image.
+- **Geometry spaces:** `position` and `normal` honour their `space` input. Object space ( MaterialX's default ) reads Mikoto's Object Position and Object Normal inputs, so 3D noise stays on a moving object; `model` space reads as object space, and object-space tangents as world space.
+- **Uniform settings** ( fractal octaves, Worley's style, `extract`'s index ) resolve through constant nodes and graph inputs; only a value the graph computes falls back to the default, and is logged.
 - **Colour spaces** convert to Mikoto's linear Rec.709: sRGB, gamma 2.2/1.8/2.4 Rec.709, ACEScg, AP1, Adobe RGB and Display P3. Colour images in sRGB use the sampler's decoding; other curves and primaries are added to the graph.
 - **Parameters and variants:** node-graph inputs, and inputs a variant changes, become material parameters. Each variant becomes a material instance, `<document>_<material>_<variant set>_<variant>.mktmtl`.
 - **Units:** OpenPBR emission in nits ( 1000 nits = strength 1 ) and thin-film thickness in micrometres ( converted to nanometres ).
 
+## Lobes and layers
+
+Mikoto's material model follows [OpenPBR](https://academysoftwarefoundation.github.io/OpenPBR/). These lobes render in raster and in the path tracer; the material inspector shows them under **Lobes**.
+
+- **Diffuse roughness** ( `base_diffuse_roughness`, Standard Surface's `diffuse_roughness` ): the energy-preserving Oren–Nayar model, [EON](https://jcgt.org/published/0014/01/06/) ( Portsmouth, Kutz and Hill, 2025 ). Zero is Lambert; one gives the flat, chalky look of clay and plaster without losing energy.
+- **Specular anisotropy** ( `specular_roughness_anisotropy`, Standard Surface's `specular_anisotropy` and `specular_rotation`, glTF's `anisotropy_strength` and `anisotropy_rotation` ): the highlight stretches along the first UV set's tangent, turned by the rotation. glTF's strength is matched by the ratio of the two roughnesses at the material's roughness.
+- **Coat colour, IOR and darkening**: the coat tints what lies under it, reflects by its own index ( OpenPBR's default 1.6 ), and darkens the base by the light it traps ( `coat_darkening`, one in OpenPBR; zero for glTF's clear coat ).
+- **Transmission volume** ( `transmission_depth`, `transmission_color`, `transmission_scatter` and its anisotropy ): the colour is what light keeps after the depth inside, and the interior scatters. A depth of zero makes the colour a tint at the surface. The path tracer traces the volume; raster tints by its absorption.
+- **Dispersion** ( OpenPBR's Abbe number and scale, Standard Surface's `transmission_dispersion`, glTF's `dispersion` ): the spectral path tracer splits light by wavelength ( Cauchy's equation through the Abbe number ); raster and RGB path tracing ignore it.
+- **Subsurface radius** ( `subsurface_radius` and its scale ): the mean free path in scene units per channel, with `subsurface_color` as the volume's albedo ( van de Hulst's inversion ).
+- **Thin walled**: glass becomes a thin shell. Thin-walled subsurface has no diffuse transmission in Mikoto: it scatters as a solid volume, and the import log says so.
+- **Layers driven by a graph:** coat, transmission, sheen ( fuzz ) and thin-film weights may come from a node graph. They feed the Principled node's Coat Weight, Transmission, Sheen Weight and Thin Film Weight pins and vary per pixel; colours, roughness, IOR and thickness stay material properties. A variant can change these weights too.
+- **Disney Principled** maps exactly where the models agree ( the specular amount, anisotropy's stretch, the quarter-strength coat ); its sheen and its diffuse subsurface are approximations, and logged.
+
+## Images
+
+Each image sample keeps the document's `uaddressmode` and `vaddressmode` ( periodic, clamp, mirror, constant ) and `filtertype`. Clamp and mirror stay half a texel inside the edges, constant reads black outside the image ( not the node's `default` value, which is logged ), closest reads one texel, and cubic filtering reads as linear. The Sample Texture node shows the same settings.
+
 ## Exporting
 
-Right-click a `.mktmtl` › **Export to MaterialX** writes `<material>.mtlx` beside it, as a Standard Surface with the graph that feeds it. Material functions the graph calls are written into the same document as MaterialX node definitions, so the stripes in station 8 survive the round trip.
+Right-click a `.mktmtl` › **Export to MaterialX ( OpenPBR )** writes `<material>.mtlx` beside it as an OpenPBR surface with the graph that feeds it; **Export to MaterialX ( Standard Surface )** writes Autodesk Standard Surface instead. OpenPBR carries every lobe above; Standard Surface has no coat darkening and turns its anisotropy by an angle, so anything it cannot carry is listed in the log. Material functions the graph calls are written into the same document as MaterialX node definitions, so the stripes in station 8 survive the round trip.
+
+- **Volumes:** a glass's attenuation colour, distance and scattering export as `transmission_color`, `transmission_depth` and `transmission_scatter`; without a volume, the base colour that tints Mikoto's glass becomes the transmission tint. Subsurface exports its mean free path as radius and scale.
+- **Alpha mask:** MaterialX has no cutoff, so a masked material writes its opacity as `ifgreatereq( alpha, cutoff, 1, 0 )`. The importer recognises that pattern and reads it back as a mask.
+- **Layer weights** a graph drives export as graph inputs of the weights.
 
 **Validate MaterialX documents** does a full round trip for a folder. It imports every `.mtlx`, exports each result into `materialx-validation/`, checks the exported documents against MaterialX's library, and writes `materialx-validation.txt` with everything that was approximated. To see the round trip, run it a second time inside `materialx-validation/`, then open `Scene/Round_Trip.mktscn`: each plinth has the imported sphere at the bottom and the round-tripped one on top.
 
 ## Current limits
 
-- Coat, transmission, sheen and thin film must be constants; a lobe driven by a graph keeps its default.
-- These OpenPBR lobes are not supported yet: diffuse roughness, specular anisotropy, coat colour, coat IOR, coat darkening, transmission depth and scatter, dispersion, subsurface radius and thin-walled surfaces.
-- Image address and filter modes come from the material's sampler, not the document.
-- Nodes without a node-graph implementation ( such as `hsvtorgb` ) and unsupported surface shaders ( such as `surface_unlit` ) are logged and read as defaults.
-- Export writes surface materials only.
+- One shading model per material: transmission, subsurface and coat do not stack.
+- Only layer weights take a graph; a coat's colour, a film's thickness or a volume's depth from a graph keeps its default ( logged ).
+- No coat anisotropy or coat normal, and thin-walled subsurface is a solid volume. Anisotropy follows the first UV set's tangent, so OpenPBR's `geometry_tangent` is logged.
+- Hair ( Chiang ) and unlit surface shaders are not imported; their materials keep Principled defaults ( logged ).
+- Export writes surface materials only; volume shaders ( `volumematerial` ) have no Mikoto counterpart.
+
+## Testing against real documents
+
+`Assets/MaterialX_External` holds real-world sets for **Validate MaterialX documents**: physicallybased.info's 122 measured materials as OpenPBR, MaterialX's own example documents, and a `GPUOpen` folder for packages from [AMD's MaterialX library](https://matlib.gpuopen.com). Right-click empty space in one of its folders and choose **Validate MaterialX documents**; the report `materialx-validation.txt` lists everything approximated. Its README says where each set comes from.
 
 ## The stations
 
 ### 1. Surface Models ( `Surface_Models.mtlx` )
 
-MaterialX describes surfaces with several shading models. Mikoto imports Standard Surface, OpenPBR, glTF PBR and UsdPreviewSurface onto its Principled node, so the same look renders the same whichever model a file uses: compare along each column.
+MaterialX describes surfaces with several shading models. Mikoto imports Standard Surface, OpenPBR, glTF PBR, UsdPreviewSurface and Disney Principled onto its Principled node, so the same look renders the same whichever model a file uses: compare along each column.
 
 **Standard Surface**
 
@@ -80,12 +108,19 @@ MaterialX describes surfaces with several shading models. Mikoto imports Standar
 - **UsdPreviewSurface glass ( opacity )**: UsdPreviewSurface has no transmission, so this is an alpha-blended sphere.
 - **UsdPreviewSurface car paint**: Looks like the Standard Surface sphere in its column.
 
+**Disney Principled**
+
+- **Disney Principled red plastic**: Looks like the Standard Surface sphere in its column.
+- **Disney Principled gold**: Looks like the Standard Surface sphere in its column.
+- **Disney Principled glass**: Looks like the Standard Surface sphere in its column.
+- **Disney Principled car paint**: A fainter coat than its column: Disney's clear coat is a quarter-strength layer.
+
 
 ### 2. OpenPBR Lobes ( `OpenPBR_Lobes.mtlx` )
 
-OpenPBR builds a surface from layers ( lobes ). Supported: lobes Mikoto renders. Not supported yet: each of these renders like the sphere named on its label, without that lobe.
+OpenPBR builds a surface from layers ( lobes ). The second row adds OpenPBR's further lobes: rough diffuse, anisotropy, coat colour, IOR and darkening, volumes, dispersion and subsurface radius. Compare each with the sphere named on its label.
 
-**Supported**
+**Base lobes**
 
 - **Plain base ( reference )**: Grey, rough dielectric.
 - **Metal**: Polished gold.
@@ -96,16 +131,17 @@ OpenPBR builds a surface from layers ( lobes ). Supported: lobes Mikoto renders.
 - **Thin film 0.5 um**: Soap-bubble colours on a dark base.
 - **Emission 1000 nits**: Glows orange at strength 1.
 
-**Not supported yet**
+**Further lobes**
 
-- **Diffuse roughness 1 vs Plain**: Renders like Plain, without the flatter, chalky look.
-- **Anisotropy 0.9 vs Metal**: A round highlight like Metal instead of a stretched one.
-- **Blue coat colour vs Coat**: The coat stays clear instead of tinting blue.
-- **Coat IOR 2.5 vs Coat**: The coat reflects like Coat, not more strongly.
-- **Transmission depth + scatter vs Glass**: Clear glass, without the milky depth.
-- **Dispersion vs Glass**: No rainbow fringes.
-- **Subsurface radius red vs Subsurface**: Renders like Subsurface, without the redder bleed.
-- **Thin walled vs Subsurface**: Solid like Subsurface rather than a thin shell.
+- **Diffuse roughness 1 vs Plain**: Flatter and chalkier than Plain: the rough diffuse ( EON ) lights the rim facing the sun more and the terminator less.
+- **Anisotropy 0.9 vs Metal**: A highlight stretched along the UV direction, where Metal's is round.
+- **Blue coat colour vs Coat**: White seen through a blue coat: the coat tints what lies under it.
+- **Coat IOR 2.5 vs Coat**: A brighter coat reflection than Coat, and a darker red under it ( coat darkening ).
+- **Transmission depth + scatter vs Glass**: Path tracer: green and milky through its thickness, clearer at the thin edges. Raster tints it.
+- **Dispersion vs Glass**: Spectral path tracer: rainbow fringes along the edges. Raster and RGB path tracing: plain glass.
+- **Subsurface radius red vs Subsurface**: Path tracer: red light bleeds further than in Subsurface, green and blue stay near the surface.
+- **Thin walled vs Subsurface**: Solid like Subsurface: Mikoto has no diffuse transmission for a thin shell ( logged ).
+- **Coat IOR 2.5, darkening 0**: The same coat as Coat IOR 2.5 with the base as bright as Coat: darkening off.
 
 
 ### 3. One Shading Model Per Material ( `Shading_Models.mtlx` )
@@ -113,20 +149,21 @@ OpenPBR builds a surface from layers ( lobes ). Supported: lobes Mikoto renders.
 A Mikoto material has one shading model. When a file asks for several, transmission wins over subsurface, which wins over coat. Sheen combines with any model.
 
 - **Coat only ( reference )**: Red under a glossy coat.
-- **Subsurface + coat**: Subsurface wins: the coat is not drawn.
-- **Transmission + subsurface + coat**: Transmission wins: plain glass, no subsurface and no coat.
+- **Subsurface + coat**: Subsurface wins: the coat is not drawn, and the import log names it.
+- **Transmission + subsurface + coat**: Transmission wins: plain glass; the log names the dropped subsurface and coat.
 - **Transmission + sheen**: Glass with a pink sheen rim: sheen works with any model.
 
 
 ### 4. Lobes Driven By A Graph ( `Graph_Lobes.mtlx` )
 
-Coat, transmission, sheen and thin film are constant material properties in Mikoto. If a file drives one from a node graph, it keeps its default and the import log says so. Graphs into base colour and the other Principled inputs work ( last sphere ).
+A graph can drive how much coat, transmission, sheen and thin film a surface has: Principled's weight pins. Their colour, roughness, IOR and thickness stay material properties, so a thickness from a graph is logged and kept constant.
 
 - **Coat = 1 ( reference )**: Glossy coat.
-- **Coat from noise**: No coat: a coat driven by a graph is not supported, and the import log says so.
-- **Transmission from noise**: Opaque white: graph-driven transmission is not supported ( logged ).
-- **Sheen from noise**: No sheen: graph-driven sheen is not supported ( logged ).
-- **Thin film from noise**: No thin film: a graph-driven thickness is not supported ( logged ).
+- **Coat from noise**: The coat comes and goes in soft blotches.
+- **Transmission from noise**: Glass in blotches, opaque white between them.
+- **Sheen from noise**: The pink sheen rim shows only in blotches.
+- **Thin film thickness from noise**: One soap-bubble colour: a thickness is still a constant ( logged ); only the weight takes a graph.
+- **Thin film weight from noise**: Soap-bubble colours in blotches on a dark base.
 - **Base colour from noise**: Red and yellow blotches: graphs into base colour, roughness, metalness, emission and normal work.
 
 
@@ -175,7 +212,7 @@ Colours convert from their colour space to Mikoto's linear Rec.709 on import. Au
 
 ### 6. Images ( `Images.mtlx` )
 
-Image nodes become texture samples. Colour images convert from their colour space; data images such as roughness and normal maps are read linear. Textures are in textures/.
+Image nodes become texture samples. Colour images convert from their colour space; data images are read linear. Each sample keeps its address modes ( periodic, clamp, mirror, constant ) and closest filtering.
 
 **Colour images**
 
@@ -186,7 +223,10 @@ Image nodes become texture samples. Colour images convert from their colour spac
 
 **Other images**
 
-- **3x tiling, clamp address**: Repeats 3x3: address and filter modes come from the material's sampler, not the document ( logged ).
+- **3x tiling, clamp address**: The chart once in a corner, its edge texels stretched over the rest.
+- **3x tiling, mirror address**: Repeats 3x3, every other copy flipped, so the copies meet without seams.
+- **3x tiling, constant address**: The chart once in a corner, black elsewhere.
+- **40x tiling, closest filter**: Sharp, pixelated patches: each sample reads one texel.
 - **Roughness image**: Gold with alternating sharp and blurry stripes.
 - **Normal map**: A grid of round bumps, lit from the sun's side.
 - **camera_log ( unknown )**: Read as linear data like raw: unknown colour spaces are logged.
@@ -194,7 +234,7 @@ Image nodes become texture samples. Colour images convert from their colour spac
 
 ### 7. Noise Nodes ( `Noise.mtlx` )
 
-MaterialX's noise nodes import onto Mikoto's port of MaterialX's own noise, so patterns match other MaterialX renderers. A linked octave count reads as 3.
+MaterialX's noise nodes import onto Mikoto's port of MaterialX's own noise, so patterns match other MaterialX renderers. An octave count from a constant or a graph input is resolved; only a computed one reads as 3.
 
 - **noise2d ( UV x 8 )**: Soft blobs that follow the UVs.
 - **noise3d**: Soft 3D blobs, continuous across the sphere.
@@ -202,18 +242,19 @@ MaterialX's noise nodes import onto Mikoto's port of MaterialX's own noise, so p
 - **cellnoise3d**: Hard-edged blocks of flat colour, one random value per cell.
 - **worleynoise3d distance**: Distance to the nearest cell point: dark centres, bright borders.
 - **worleynoise3d solid**: Irregular flat cells.
-- **fractal3d, linked octaves**: Smoother than the 5-octave sphere: a linked octave count reads as 3 ( logged ).
+- **fractal3d, octaves from a graph input**: As detailed as the 5-octave sphere or more: the count, 7, comes from the graph's 'detail' input and is resolved.
 
 
 ### 8. Node Definitions ( `Functions.mtlx` )
 
-A node the file defines itself ( stripes ) becomes a material function, Functions_stripes.mfunc. Nodes from MaterialX's library ( checkerboard, ramp4 ) are copied into the graph. Nodes with no graph read zero.
+A node the file defines ( stripes ) becomes a material function, Functions_stripes.mfunc. Library nodes with a graph ( checkerboard, ramp4 ) become shared functions in MaterialX_Library/. hsvtorgb, rgbtohsv, ramplr and ramptb map onto Mikoto's own nodes.
 
 - **stripes ( own definition )**: Red and white bands. Open the material: its graph calls Functions_stripes.mfunc.
 - **stripes again, other inputs**: Thinner blue and yellow bands from the same function, with other inputs.
-- **checkerboard ( library )**: A UV checkerboard. Library nodes are copied into the graph, so there is no .mfunc.
-- **ramp4 ( library )**: A four-corner gradient over the UVs, copied into the graph.
-- **hsvtorgb ( no node graph )**: Black: hsvtorgb has no node-graph implementation, so it reads zero ( logged ).
+- **checkerboard ( library )**: A UV checkerboard. Its graph calls MaterialX_Library/ND_checkerboard_color3.mfunc, shared by every document in the folder.
+- **ramp4 ( library )**: A four-corner gradient over the UVs, from MaterialX_Library/ND_ramp4_color3.mfunc.
+- **hsvtorgb ( native node )**: Light blue ( hue 0.6, saturation 0.8, value 0.9 ): Mikoto's HSV to RGB node.
+- **ramplr ( native nodes )**: Orange to blue across U: a lerp of the clamped U coordinate.
 - **surface_unlit ( unsupported )**: Plain white-grey: surface_unlit is not supported, so the material keeps its defaults ( logged ).
 
 
@@ -224,7 +265,7 @@ Node-graph inputs, and inputs a variant changes, become material parameters. Eac
 - **Paint ( parent )**: Speckled red. Its parameters ( tint, grain, specular_roughness ) show in the inspector.
 - **Finish: Cobalt**: Speckled blue: an instance of Paint that overrides tint.
 - **Finish: Rough**: Speckled red, matte and finer: it overrides roughness and grain.
-- **Finish: Lacquered**: Speckled green without a coat: variants can only change parameters, and coat is a material property ( logged ).
+- **Finish: Lacquered**: Speckled green under a glossy coat: coat is a layer weight, so a variant can turn it on.
 
 
 ### 10. Units And Alpha ( `Units_and_Alpha.mtlx` )
@@ -240,7 +281,7 @@ OpenPBR measures emission in nits and thin film in micrometres; Mikoto converts 
 
 **Alpha**
 
-- **glTF alpha mask**: Round, hard-edged holes: alpha mask with a 0.5 cutoff.
+- **glTF alpha mask**: Round, hard-edged holes: alpha mask with a 0.5 cutoff. Exported, it becomes ifgreatereq( alpha, 0.5, 1, 0 ) and imports back as a mask.
 - **glTF alpha blend 0.4**: Translucent blue.
 - **Standard Surface opacity 0.5**: Half-transparent orange ( blended ).
 - **USD specular workflow**: Green plastic with a white highlight: the specular workflow is read as metallic-roughness ( logged ).

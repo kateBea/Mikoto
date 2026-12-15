@@ -37,9 +37,19 @@ struct Surface {
     bool mUseSimplerVisibilityTerm;
     float mSheenAlbedo;
 
-    // KHR_materials_clearcoat ( the clear coat shading model ): weight and perceptual roughness.
+    // KHR_materials_clearcoat ( the clear coat shading model ): weight and perceptual roughness;
+    // OpenPBR's coat tint ( transmittance squared ), index and darkening ( Coat_Helpers.slang ).
     float mCoatWeight;
     float mCoatRoughness;
+    float3 mCoatColor;
+    float mCoatIOR;
+    float mCoatDarkening;
+
+    // OpenPBR lobes ( phase 34i ): EON diffuse roughness; specular anisotropy along mTangent;
+    // dispersion ( 20 / Abbe number ) of dielectrics, for the spectral path tracer.
+    float mDiffuseRoughness;
+    float mSpecularAnisotropy;
+    float mDispersion;
     float3 mPosition;
     float3 mPositionError;
     float3 mNormal;
@@ -62,7 +72,7 @@ struct Surface {
     float mIOR;
     float mTransmission;
     float mThickness;
-    float mAnisotropy;
+    float mAnisotropy;              // the medium's Henyey-Greenstein g, not the specular lobe's
     float3 mAbsorption;
     float3 mScattering;
     bool mIsFrontFace;
@@ -70,7 +80,8 @@ struct Surface {
     bool mIsSubsurfaceExit;
 
     // Hair ( MATERIAL_HAIR ): the fibre's direction, and h across its width, beta_m, beta_n and the
-    // cuticle tilt. mNormal is then the viewer's side of the fibre's normal plane.
+    // cuticle tilt. mNormal is then the viewer's side of the fibre's normal plane. Anisotropic
+    // surfaces keep the direction their lobe stretches along here, perpendicular to mNormal.
     float3 mTangent;
     float4 mHair;
 };

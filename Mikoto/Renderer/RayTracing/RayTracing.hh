@@ -143,6 +143,9 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kPathFeatureMaterialGraph{ 1u << 8 };
     inline constexpr core::u32 kPathFeatureVolumes{ 1u << 9 };
     inline constexpr core::u32 kPathFeatureAtmosphere{ 1u << 10 };
+    inline constexpr core::u32 kPathFeatureDiffuseRoughness{ 1u << 11 };
+    inline constexpr core::u32 kPathFeatureAnisotropy{ 1u << 12 };
+    inline constexpr core::u32 kPathFeatureDispersion{ 1u << 13 };
     inline constexpr core::u32 kPathFeaturesAll{ ~0u };// the universal path tracer
 
     // Path tracing reads the material record every renderer shares. Its texture

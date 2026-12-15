@@ -22,6 +22,7 @@
 #include "Memory_Helpers.slang"
 #include "MaterialGraph_Helpers.slang"
 #include "SurfaceCoverage_Helpers.slang"
+#include "SurfaceShading_Helpers.slang"
 
 #include "MaterialParameters.slang"
 
@@ -138,6 +139,32 @@ void ApplySurfaceGraphFactors( inout MaterialParameters material, MaterialGraphR
     }
     if ( ( material.mGraph.mConnectedMask & GraphEmissionColor ) != 0 ) {
         material.mEmissiveIndex = INVALID_TEXTURE_INDEX;
+    }
+
+    // Layer weights ( phase 34j ) replace the lobe's own weight in the lane its model reads: the
+    // clear coat's weight and the dielectric's transmission share mSurfaceShading with other
+    // models ( MeshMaterialInfo's PackRasterShading ). Sheen scales its colour; the thin film's
+    // weight is the iridescence factor.
+    uint model = uint( material.mSubsurface.z );
+    if ( ( graph.mMask & GraphCoatWeight ) != 0 && model == SURFACE_CLEAR_COAT ) {
+        material.mSurfaceShading.x = saturate( graph.mLayers.x );
+    }
+    if ( ( graph.mMask & GraphSheenWeight ) != 0 ) {
+        material.mSheenColorRoughness.rgb *= saturate( graph.mLayers.y );
+    }
+    if ( ( graph.mMask & GraphTransmission ) != 0 && model == SURFACE_DIELECTRIC ) {
+        material.mSurfaceShading.y = saturate( graph.mLayers.z );
+        material.mOptical.y = material.mSurfaceShading.y;
+    }
+    if ( ( graph.mMask & GraphThinFilmWeight ) != 0 ) {
+        material.mIridescence.x = saturate( graph.mLayers.w );
+    }
+}
+
+// Object-space graph inputs read the instance's placement, loaded only for graphs that use them.
+void SetSurfaceGraphPlacement( inout MaterialGraphInputs input, MaterialGraphBinding graph, uint64_t scene, uint slot ) {
+    if ( MaterialGraphReadsObjectSpace( graph ) ) {
+        SetMaterialGraphObjectToWorld( input, LoadGeometryTransform( LoadGeometryScene( scene ), slot ) );
     }
 }
 

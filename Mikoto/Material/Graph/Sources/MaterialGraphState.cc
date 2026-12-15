@@ -115,7 +115,7 @@ namespace mikoto::material::graph {
         }
 
         if ( shader->mType == "Shader.Principled" ) {
-            constexpr eastl::array<eastl::pair<eastl::string_view, Output>, 7> kPins{ {
+            constexpr eastl::array<eastl::pair<eastl::string_view, Output>, 11> kPins{ {
                 { "Base Color", Output::eColor },
                 { "Metallic", Output::eMetallic },
                 { "Roughness", Output::eRoughness },
@@ -123,6 +123,10 @@ namespace mikoto::material::graph {
                 { "Emission", Output::eEmissionColor },
                 { "Emission Strength", Output::eEmissionStrength },
                 { "Opacity", Output::eOpacity },
+                { "Coat Weight", Output::eCoatWeight },
+                { "Sheen Weight", Output::eSheenWeight },
+                { "Transmission", Output::eTransmission },
+                { "Thin Film Weight", Output::eThinFilmWeight },
             } };
             core::u32 mask{};
 

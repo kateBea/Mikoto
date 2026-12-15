@@ -206,6 +206,11 @@ struct MaterialRecord {
 
     // Clear coat weight and roughness ( MaterialParameters::mSurfaceShading.xy ).
     float4 mCoat;
+
+    // OpenPBR lobes: EON diffuse roughness, anisotropy, rotation ( turns ), coat darkening; the
+    // coat's transmittance tint and IOR ( MaterialParameters::mLobeShading, mCoatTint ).
+    float4 mLobes;
+    float4 mCoatTint;
 };
 
 // MaterialRecord::mProperties.w: tables the hit must fetch from the stored record.
@@ -464,6 +469,8 @@ MaterialRecord GetRayMaterial( MaterialParameters source ) {
     material.mIridescence = source.mIridescence;
     material.mIridescenceTextureInfo = source.mIridescenceTextureInfo;
     material.mCoat = float4( source.mSurfaceShading.xy, 0.0, 0.0 );
+    material.mLobes = source.mLobeShading;
+    material.mCoatTint = source.mCoatTint;
 
     return material;
 }

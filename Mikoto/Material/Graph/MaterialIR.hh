@@ -38,6 +38,7 @@ namespace mikoto::material::graph {
     inline constexpr IRValue kInvalidIRValue{ ~IRValue{} };
 
     inline constexpr core::u32 kMaxIRArguments{ 4 };
+    inline constexpr core::u32 kMaxIRExtra{ 8 };
 
     /** Operations of the material IR. Both backends consume it: the register VM
      * ( MaterialGraph_Helpers.slang ) and the generated Slang of compiled materials.
@@ -81,6 +82,10 @@ namespace mikoto::material::graph {
         eConvert,// to mType ( implicit link conversion )
         eTransform,// mImmediate: MaterialSpace pair ( from << 8 | to )
 
+        // Colour ( MaterialX's hsvtorgb and rgbtohsv, the OSL formulas )
+        eHsvToRgb,
+        eRgbToHsv,
+
         // Textures
         eSample2D,// texture, uv
         eSampleCube,// texture, direction
@@ -97,7 +102,7 @@ namespace mikoto::material::graph {
         eMaterialXWorley,// position, jitter
 
         // Closures
-        ePrincipled,// base color, metallic, roughness, normal ( more in mExtra )
+        ePrincipled,// base color, metallic, roughness, normal; mExtra: emission, strength, opacity, coat, sheen, transmission, thin film
         eEmission,// color, strength
         eVolume,// color, density
         eMixClosure,// a, b, factor
@@ -125,6 +130,11 @@ namespace mikoto::material::graph {
         eDensity,
         eHeight,
 
+        // MaterialX's default space for position and normal: the instance's own frame. Shaders
+        // without a placement ( particles, volumes ) read the world values.
+        eObjectPosition,
+        eObjectNormal,
+
         eCount,
     };
 
@@ -137,6 +147,30 @@ namespace mikoto::material::graph {
     // eSample2D / eSampleCube immediate: the texture holds data ( roughness, masks, linear colour ),
     // so it is read without the sRGB decode colour textures get.
     inline constexpr core::u32 kSampleLinearData{ 1u };
+
+    // eSample2D immediate, after kSampleLinearData: MaterialX's address mode per axis
+    // ( uaddressmode, vaddressmode ) and its nearest filter ( filtertype "closest" ). The node's
+    // settings use the same bits; MaterialGraph_Helpers.slang mirrors them.
+    enum class SampleAddress : core::u32 {
+        ePeriodic,// the material sampler's repeat
+        eClamp,
+        eMirror,
+        eConstant,// zero outside [0, 1]
+    };
+
+    inline constexpr core::u32 kSampleAddressUShift{ 2 };
+    inline constexpr core::u32 kSampleAddressVShift{ 4 };
+    inline constexpr core::u32 kSampleAddressMask{ 3 };
+    inline constexpr core::u32 kSampleClosest{ 1u << 6 };
+    inline constexpr core::u32 kSampleAddressing{ kSampleAddressMask << kSampleAddressUShift | kSampleAddressMask << kSampleAddressVShift | kSampleClosest };
+
+    MKT_NODISCARD constexpr auto PackSampleAddressing( SampleAddress u, SampleAddress v, bool closest ) -> core::u32 {
+        return static_cast<core::u32>( u ) << kSampleAddressUShift | static_cast<core::u32>( v ) << kSampleAddressVShift | ( closest ? kSampleClosest : 0u );
+    }
+
+    MKT_NODISCARD constexpr auto GetSampleAddress( core::u32 immediate, core::u32 shift ) -> SampleAddress {
+        return static_cast<SampleAddress>( ( immediate >> shift ) & kSampleAddressMask );
+    }
 
     // Immediates of the MaterialX noise operations; MaterialGraph_Helpers.slang mirrors them.
     inline constexpr core::u32 kMaterialXNoiseDimensionMask{ 0xF };// 2 reads Position.xy ( the texcoord nodes ), 3 Position
@@ -156,7 +190,7 @@ namespace mikoto::material::graph {
         IROp mOp{ IROp::eConstant };
         ValueType mType{ ValueType::eNone };
         eastl::fixed_vector<IRValue, kMaxIRArguments, false> mArguments{};
-        eastl::fixed_vector<IRValue, kMaxIRArguments, false> mExtra{};// Principled: emission, opacity, subsurface...
+        eastl::fixed_vector<IRValue, kMaxIRExtra, false> mExtra{};// Principled: emission, opacity and the layer weights
         core::u32 mImmediate{};
         Value mConstant{};
         NodeID mSource{ kInvalidNodeID };// For diagnostics.

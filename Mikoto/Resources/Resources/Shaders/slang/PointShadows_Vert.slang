@@ -53,6 +53,7 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     o.mMaterialIndex = mesh.mMaterialIndex;
     o.mAlphaMode = mesh.mAlphaMode;
     o.mFaceFlags = mesh.mFaceFlags;
+    o.mDrawIdentity = mesh.mSlot + 1;
     o.mUv0 = vertex.mUv0;
     o.mUv1 = vertex.mUv1;
     o.mVertexAlpha = vertex.mColor.a;

@@ -144,4 +144,40 @@
   <surfacematerial name="USD_Paint" type="material">
     <input name="surfaceshader" type="surfaceshader" nodename="SR_USD_Paint" />
   </surfacematerial>
+  <disney_principled name="SR_DP_Plastic" type="surfaceshader">
+    <input name="baseColor" type="color3" value="0.7, 0.04, 0.03" />
+    <input name="roughness" type="float" value="0.35" />
+    <input name="metallic" type="float" value="0.0" />
+  </disney_principled>
+  <surfacematerial name="DP_Plastic" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_DP_Plastic" />
+  </surfacematerial>
+  <disney_principled name="SR_DP_Gold" type="surfaceshader">
+    <input name="baseColor" type="color3" value="1, 0.71, 0.29" />
+    <input name="roughness" type="float" value="0.25" />
+    <input name="metallic" type="float" value="1.0" />
+  </disney_principled>
+  <surfacematerial name="DP_Gold" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_DP_Gold" />
+  </surfacematerial>
+  <disney_principled name="SR_DP_Glass" type="surfaceshader">
+    <input name="baseColor" type="color3" value="1, 1, 1" />
+    <input name="roughness" type="float" value="0.02" />
+    <input name="metallic" type="float" value="0.0" />
+    <input name="specTrans" type="float" value="1.0" />
+    <input name="ior" type="float" value="1.5" />
+  </disney_principled>
+  <surfacematerial name="DP_Glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_DP_Glass" />
+  </surfacematerial>
+  <disney_principled name="SR_DP_Paint" type="surfaceshader">
+    <input name="baseColor" type="color3" value="0.02, 0.07, 0.35" />
+    <input name="roughness" type="float" value="0.45" />
+    <input name="metallic" type="float" value="0.0" />
+    <input name="clearcoat" type="float" value="1.0" />
+    <input name="clearcoatGloss" type="float" value="0.95" />
+  </disney_principled>
+  <surfacematerial name="DP_Paint" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_DP_Paint" />
+  </surfacematerial>
 </materialx>

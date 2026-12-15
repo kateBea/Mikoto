@@ -91,7 +91,8 @@ endif()
 
 # MaterialX ( phase 34 ): .mtlx documents are imported into Mikoto material graphs. Editor
 # only: the runtime reads Mikoto's own material files. The data library ( node definitions
-# and their node-graph implementations ) is deployed under Resources/MaterialX.
+# and their node-graph implementations ) is deployed under Resources/MaterialX. No shader
+# generator is built: the noise library was ported to Slang ( MaterialXNoise_Helpers.slang ).
 if(MIKOTO_USE_VCPKG)
     find_package(MaterialX CONFIG REQUIRED)
     set(MIKOTO_MATERIALX_LIBRARIES "${MATERIALX_STDLIB_DIR}")
@@ -107,7 +108,7 @@ else()
     set(MATERIALX_BUILD_GEN_OSL OFF CACHE BOOL "" FORCE)
     set(MATERIALX_BUILD_GEN_MDL OFF CACHE BOOL "" FORCE)
     set(MATERIALX_BUILD_GEN_MSL OFF CACHE BOOL "" FORCE)
-    set(MATERIALX_BUILD_GEN_SLANG ON CACHE BOOL "" FORCE)
+    set(MATERIALX_BUILD_GEN_SLANG OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(materialx
         GIT_REPOSITORY https://github.com/AcademySoftwareFoundation/MaterialX.git
         GIT_TAG v1.39.5

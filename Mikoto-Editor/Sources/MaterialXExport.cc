@@ -58,6 +58,9 @@ namespace mikoto::editor {
     // Mikoto's Principled base colour is the full albedo: Standard Surface's base weight is 1.
     static constexpr core::f32 kBaseWeight{ 1.0f };
 
+    // MaterialX's address modes, in SampleAddress order.
+    static constexpr eastl::array<core::cstr, 4> kAddressModeNames{ "periodic", "clamp", "mirror", "constant" };
+
     // Mikoto's colours carry alpha; the texture's alpha is its fourth channel.
     static constexpr core::i32 kAlphaChannel{ 3 };
 
@@ -137,6 +140,9 @@ namespace mikoto::editor {
         }
     }
 
+    // Mikoto keeps subsurface coefficients per millimetre; this floor keeps a mean free path finite.
+    static constexpr core::f32 kMinExtinction{ 1.0e-6f };
+
     // A value, a node output or a node-graph input, as MaterialX sees it.
     struct Source {
         mx::NodePtr mNode{};
@@ -189,6 +195,12 @@ namespace mikoto::editor {
 
         /** A node source for @p source, so a node-graph output can connect to it. */
         auto AsNode( const Source &source ) -> Source;
+
+        /** @p source as a float times @p factor. */
+        auto Scale( const Source &source, core::f32 factor ) -> Source;
+
+        /** 1 where @p source reaches @p cutoff, 0 elsewhere: alpha masking as an opacity. */
+        auto Threshold( const Source &source, core::f32 cutoff ) -> Source;
 
     private:
         auto Export( const GraphNode &node, eastl::string_view pin ) -> Source;
@@ -326,6 +338,42 @@ namespace mikoto::editor {
         return { .mNode = dot, .mType = source.mType };
     }
 
+    auto MaterialXExporter::Scale( const Source &source, core::f32 factor ) -> Source {
+        if ( source.mType.empty() ) {
+            return source;
+        }
+
+        const auto scalar{ Convert( source, "float" ) };
+
+        if ( scalar.IsConstant() ) {
+            return { .mValue = Value::Float( scalar.mValue.AsFloat4().x * factor ), .mType = "float" };
+        }
+
+        const auto multiply{ Add( "multiply", "float" ) };
+        Bind( multiply, "in1", "float", scalar );
+        multiply->addInput( "in2", "float" )->setValue( factor );
+        return { .mNode = multiply, .mType = "float" };
+    }
+
+    auto MaterialXExporter::Threshold( const Source &source, core::f32 cutoff ) -> Source {
+        if ( source.mType.empty() ) {
+            return source;
+        }
+
+        const auto scalar{ Convert( source, "float" ) };
+
+        if ( scalar.IsConstant() ) {
+            return { .mValue = Value::Float( scalar.mValue.AsFloat4().x >= cutoff ? 1.0f : 0.0f ), .mType = "float" };
+        }
+
+        const auto select{ Add( "ifgreatereq", "float" ) };
+        Bind( select, "value1", "float", scalar );
+        select->addInput( "value2", "float" )->setValue( cutoff );
+        select->addInput( "in1", "float" )->setValue( 1.0f );
+        select->addInput( "in2", "float" )->setValue( 0.0f );
+        return { .mNode = select, .mType = "float" };
+    }
+
     auto MaterialXExporter::Bind( const mx::NodePtr &target, const std::string &name, const std::string &type, const Source &source ) -> void {
         if ( source.mType.empty() ) {
             return;
@@ -407,6 +455,8 @@ namespace mikoto::editor {
         NodeMapping{ "Vector.Cross", "crossproduct", { { { "A", "in1", "vector3" }, { "B", "in2", "vector3" } } }, ResultKind::eFixed, "vector3" },
         NodeMapping{ "Vector.Normalize", "normalize", { { { "Vector", "in" } } }, ResultKind::eCommonVector },
         NodeMapping{ "Vector.Length", "magnitude", { { { "Vector", "in" } } }, ResultKind::eFloat },
+        NodeMapping{ "Color.HSVToRGB", "hsvtorgb", { { { "HSV", "in", "color3" } } }, ResultKind::eFixed, "color3" },
+        NodeMapping{ "Color.RGBToHSV", "rgbtohsv", { { { "RGB", "in", "color3" } } }, ResultKind::eFixed, "color3" },
         NodeMapping{ "Vector.NormalMap", "normalmap", { { { "Color", "in", "vector3" }, { "Strength", "scale", "float" } } }, ResultKind::eFixed, "vector3" },
     };
 
@@ -468,6 +518,19 @@ namespace mikoto::editor {
             // Mikoto decodes colour textures from sRGB unless the sample reads linear data.
             if ( const auto file{ image->getInput( "file" ) } ) {
                 file->setColorSpace( ( node.mSettings.mOption & kSampleLinearBit ) != 0 ? "lin_rec709" : "srgb_texture" );
+            }
+
+            // Addressing other than MaterialX's defaults ( periodic, linear ).
+            const auto option{ node.mSettings.mOption };
+
+            for ( const auto &[name, shift]: { std::pair{ "uaddressmode", kSampleAddressUShift }, std::pair{ "vaddressmode", kSampleAddressVShift } } ) {
+                if ( const auto address{ GetSampleAddress( option, shift ) }; address != SampleAddress::ePeriodic ) {
+                    image->addInput( name, "string" )->setValueString( kAddressModeNames[static_cast<core::u32>( address )] );
+                }
+            }
+
+            if ( ( option & kSampleClosest ) != 0 ) {
+                image->addInput( "filtertype", "string" )->setValueString( "closest" );
             }
             found = mExported.emplace( key, Source{ .mNode = image, .mType = "color4" } ).first;
         }
@@ -875,30 +938,6 @@ namespace mikoto::editor {
     // Export
     // =================================================
 
-    // Connects shader input @p name to @p source: a constant directly, a graph result through a
-    // node-graph output named after the input.
-    static auto Shade( MaterialXExporter &exporter, const mx::NodeGraphPtr &graph, const mx::NodePtr &shader,
-        const std::string &name, const std::string &type, const Source &source ) -> void {
-        if ( source.mType.empty() ) {
-            return;
-        }
-
-        if ( source.IsConstant() ) {
-            exporter.Bind( shader, name, type, source );
-            return;
-        }
-
-        const auto node{ exporter.AsNode( exporter.Convert( source, type ) ) };
-        const auto output{ graph->addOutput( name + "_output", type ) };
-        output->setConnectedNode( node.mNode );
-
-        if ( !node.mOutput.empty() ) {
-            output->setOutputString( node.mOutput );
-        }
-
-        shader->addInput( name, type )->setConnectedOutput( output );
-    }
-
     static auto Constant( const mx::NodePtr &shader, const std::string &name, const core::f32 value ) -> void {
         shader->addInput( name, "float" )->setValue( value );
     }
@@ -907,59 +946,397 @@ namespace mikoto::editor {
         shader->addInput( name, "color3" )->setValue( mx::Color3{ value.x, value.y, value.z } );
     }
 
-    // The lobes Mikoto keeps as material properties: the inverse of MaterialXImport's Standard Surface mapping.
-    static auto ExportProperties( const material::SurfaceMaterial &material, const mx::NodePtr &shader, eastl::vector<eastl::string> &messages ) -> void {
-        switch ( material.GetShadingModel() ) {
-            case material::ShadingModel::eDielectric: {
-                const auto &dielectric{ material.GetDielectric() };
-                Constant( shader, "transmission", dielectric.mTransmission );
-                Constant( shader, "transmission_color", dielectric.mAttenuationColor );
-                Constant( shader, "specular_IOR", dielectric.mIndexOfRefraction );
+    // A surface shader's input names. Null: the shader has no such input. OpenPBR and Standard
+    // Surface share most of the model and differ in names, units and a few lobes.
+    // https://academysoftwarefoundation.github.io/OpenPBR/
+    // https://autodesk.github.io/standard-surface/
+    struct SurfaceNames {
+        core::cstr mCategory{};
+        core::cstr mBaseWeight{};
+        core::cstr mBaseColor{};
+        core::cstr mDiffuseRoughness{};
+        core::cstr mMetalness{};
+        core::cstr mSpecular{};
+        core::cstr mSpecularColor{};
+        core::cstr mRoughness{};
+        core::cstr mIOR{};
+        core::cstr mAnisotropy{};
+        core::cstr mAnisotropyRotation{};
+        core::cstr mTransmission{};
+        core::cstr mTransmissionColor{};
+        core::cstr mTransmissionDepth{};
+        core::cstr mTransmissionScatter{};
+        core::cstr mTransmissionAnisotropy{};
+        core::cstr mDispersionAbbe{}; // Standard Surface: the Abbe number itself
+        core::cstr mDispersionScale{};// OpenPBR: a scale over its Abbe number
+        core::cstr mSubsurface{};
+        core::cstr mSubsurfaceColor{};
+        core::cstr mSubsurfaceRadius{};
+        core::cstr mSubsurfaceScale{};
+        core::cstr mSubsurfaceAnisotropy{};
+        bool mIsRadiusColor{};// Standard Surface: a colour radius and a float scale; OpenPBR the other way round
+        core::cstr mSheen{};
+        core::cstr mSheenColor{};
+        core::cstr mSheenRoughness{};
+        core::cstr mCoat{};
+        core::cstr mCoatColor{};
+        core::cstr mCoatRoughness{};
+        core::cstr mCoatIOR{};
+        core::cstr mCoatDarkening{};
+        core::cstr mFilm{};
+        core::cstr mFilmThickness{};
+        core::f32 mFilmThicknessPerNanometre{};
+        core::cstr mFilmIOR{};
+        core::cstr mEmissionColor{};
+        core::cstr mEmission{};
+        core::f32 mEmissionPerStrength{};
+        core::cstr mOpacity{};
+        core::cstr mOpacityType{};
+        core::cstr mNormal{};
+        core::cstr mThinWalled{};
+    };
+
+    // OpenPBR's emission is a luminance in nits, its film thickness in micrometres ( MaterialXImport's inverse ).
+    static constexpr core::f32 kOpenPbrNitsPerStrength{ 1000.0f };
+    static constexpr core::f32 kMicrometresPerNanometre{ 0.001f };
+
+    static constexpr SurfaceNames kOpenPbrNames{
+        .mCategory = "open_pbr_surface",
+        .mBaseWeight = "base_weight",
+        .mBaseColor = "base_color",
+        .mDiffuseRoughness = "base_diffuse_roughness",
+        .mMetalness = "base_metalness",
+        .mSpecular = "specular_weight",
+        .mSpecularColor = "specular_color",
+        .mRoughness = "specular_roughness",
+        .mIOR = "specular_ior",
+        .mAnisotropy = "specular_roughness_anisotropy",
+        .mTransmission = "transmission_weight",
+        .mTransmissionColor = "transmission_color",
+        .mTransmissionDepth = "transmission_depth",
+        .mTransmissionScatter = "transmission_scatter",
+        .mTransmissionAnisotropy = "transmission_scatter_anisotropy",
+        .mDispersionScale = "transmission_dispersion_scale",
+        .mSubsurface = "subsurface_weight",
+        .mSubsurfaceColor = "subsurface_color",
+        .mSubsurfaceRadius = "subsurface_radius",
+        .mSubsurfaceScale = "subsurface_radius_scale",
+        .mSubsurfaceAnisotropy = "subsurface_scatter_anisotropy",
+        .mSheen = "fuzz_weight",
+        .mSheenColor = "fuzz_color",
+        .mSheenRoughness = "fuzz_roughness",
+        .mCoat = "coat_weight",
+        .mCoatColor = "coat_color",
+        .mCoatRoughness = "coat_roughness",
+        .mCoatIOR = "coat_ior",
+        .mCoatDarkening = "coat_darkening",
+        .mFilm = "thin_film_weight",
+        .mFilmThickness = "thin_film_thickness",
+        .mFilmThicknessPerNanometre = kMicrometresPerNanometre,
+        .mFilmIOR = "thin_film_ior",
+        .mEmissionColor = "emission_color",
+        .mEmission = "emission_luminance",
+        .mEmissionPerStrength = kOpenPbrNitsPerStrength,
+        .mOpacity = "geometry_opacity",
+        .mOpacityType = "float",
+        .mNormal = "geometry_normal",
+        .mThinWalled = "geometry_thin_walled",
+    };
+
+    static constexpr SurfaceNames kStandardSurfaceNames{
+        .mCategory = "standard_surface",
+        .mBaseWeight = "base",
+        .mBaseColor = "base_color",
+        .mDiffuseRoughness = "diffuse_roughness",
+        .mMetalness = "metalness",
+        .mSpecular = "specular",
+        .mSpecularColor = "specular_color",
+        .mRoughness = "specular_roughness",
+        .mIOR = "specular_IOR",
+        .mAnisotropy = "specular_anisotropy",
+        .mAnisotropyRotation = "specular_rotation",
+        .mTransmission = "transmission",
+        .mTransmissionColor = "transmission_color",
+        .mTransmissionDepth = "transmission_depth",
+        .mTransmissionScatter = "transmission_scatter",
+        .mTransmissionAnisotropy = "transmission_scatter_anisotropy",
+        .mDispersionAbbe = "transmission_dispersion",
+        .mSubsurface = "subsurface",
+        .mSubsurfaceColor = "subsurface_color",
+        .mSubsurfaceRadius = "subsurface_radius",
+        .mSubsurfaceScale = "subsurface_scale",
+        .mSubsurfaceAnisotropy = "subsurface_anisotropy",
+        .mIsRadiusColor = true,
+        .mSheen = "sheen",
+        .mSheenColor = "sheen_color",
+        .mSheenRoughness = "sheen_roughness",
+        .mCoat = "coat",
+        .mCoatColor = "coat_color",
+        .mCoatRoughness = "coat_roughness",
+        .mCoatIOR = "coat_IOR",
+        .mFilmThickness = "thin_film_thickness",
+        .mFilmThicknessPerNanometre = 1.0f,
+        .mFilmIOR = "thin_film_IOR",
+        .mEmissionColor = "emission_color",
+        .mEmission = "emission",
+        .mEmissionPerStrength = 1.0f,
+        .mOpacity = "opacity",
+        .mOpacityType = "color3",
+        .mNormal = "normal",
+        .mThinWalled = "thin_walled",
+    };
+
+    static auto GetSurfaceNames( MaterialXTarget target ) -> const SurfaceNames & {
+        return target == MaterialXTarget::eStandardSurface ? kStandardSurfaceNames : kOpenPbrNames;
+    }
+
+    // KHR_materials_dispersion's 20 / V_d, as Mikoto keeps it; OpenPBR writes V_d / scale with
+    // its default Abbe number of 20, so the scale is Mikoto's dispersion itself.
+    static constexpr core::f32 kDispersionAbbeScale{ 20.0f };
+
+    // What reaches the surface shader: the Principled node's pins and the material's properties.
+    class SurfaceExport {
+    public:
+        SurfaceExport( MaterialXExporter &exporter, const mx::NodeGraphPtr &graph, const mx::NodePtr &shader, const SurfaceNames &names,
+            eastl::vector<eastl::string> &messages )
+            : mExporter{ exporter }, mGraph{ graph }, mShader{ shader }, mNames{ names }, mMessages{ messages } {
+        }
+
+        auto ExportPrincipled( const MaterialDocument &graph, const GraphNode &principled, const material::SurfaceMaterial &material ) -> void;
+        auto ExportProperties( const material::SurfaceMaterial &material ) -> void;
+
+    private:
+        // Connects input @p name to @p source: a constant directly, a graph result through a
+        // node-graph output named after the input. A null name drops it.
+        auto Shade( core::cstr name, const std::string &type, const Source &source ) -> void;
+
+        // A Principled pin, when a graph drives it ( a layer's weight ).
+        auto ShadeLinked( const MaterialDocument &graph, const GraphNode &principled, eastl::string_view pin, core::cstr name ) -> bool;
+
+        auto Set( core::cstr name, core::f32 value ) -> void;
+        auto Set( core::cstr name, const core::float3 &value ) -> void;
+        auto Drop( bool authored, eastl::string_view what ) -> void;
+
+        auto ExportDielectric( const material::SurfaceMaterial &material ) -> void;
+        auto ExportSubsurface( const material::SurfaceMaterial &material ) -> void;
+
+        MaterialXExporter &mExporter;
+        mx::NodeGraphPtr mGraph{};
+        mx::NodePtr mShader{};
+        const SurfaceNames &mNames;
+        eastl::vector<eastl::string> &mMessages;
+        Source mBaseColor{};
+    };
+
+    auto SurfaceExport::Shade( core::cstr name, const std::string &type, const Source &source ) -> void {
+        if ( name == nullptr || source.mType.empty() || mShader->getInput( name ) ) {
+            return;
+        }
+
+        if ( source.IsConstant() ) {
+            mExporter.Bind( mShader, name, type, source );
+            return;
+        }
+
+        const auto node{ mExporter.AsNode( mExporter.Convert( source, type ) ) };
+        const auto output{ mGraph->addOutput( std::string{ name } + "_output", type ) };
+        output->setConnectedNode( node.mNode );
+
+        if ( !node.mOutput.empty() ) {
+            output->setOutputString( node.mOutput );
+        }
+
+        mShader->addInput( name, type )->setConnectedOutput( output );
+    }
+
+    auto SurfaceExport::ShadeLinked( const MaterialDocument &graph, const GraphNode &principled, eastl::string_view pin, core::cstr name ) -> bool {
+        if ( name == nullptr || !graph.FindLinkTo( principled.mID, pin ) ) {
+            return false;
+        }
+
+        Shade( name, "float", mExporter.Read( principled, pin ) );
+        return true;
+    }
+
+    auto SurfaceExport::Set( core::cstr name, core::f32 value ) -> void {
+        if ( name != nullptr && !mShader->getInput( name ) ) {
+            Constant( mShader, name, value );
+        }
+    }
+
+    auto SurfaceExport::Set( core::cstr name, const core::float3 &value ) -> void {
+        if ( name != nullptr && !mShader->getInput( name ) ) {
+            Constant( mShader, name, value );
+        }
+    }
+
+    auto SurfaceExport::Drop( bool authored, eastl::string_view what ) -> void {
+        if ( authored ) {
+            mMessages.push_back( string::Format( "{} has no {} input and is dropped.", eastl::string{ what }.c_str(), mNames.mCategory ) );
+        }
+    }
+
+    auto SurfaceExport::ExportPrincipled( const MaterialDocument &graph, const GraphNode &principled, const material::SurfaceMaterial &material ) -> void {
+        mBaseColor = mExporter.Read( principled, "Base Color" );
+
+        Set( mNames.mBaseWeight, kBaseWeight );
+        Shade( mNames.mMetalness, "float", mExporter.Read( principled, "Metallic" ) );
+        Shade( mNames.mRoughness, "float", mExporter.Read( principled, "Roughness" ) );
+        Shade( mNames.mEmissionColor, "color3", mExporter.Read( principled, "Emission" ) );
+        Shade( mNames.mEmission, "float", mExporter.Scale( mExporter.Read( principled, "Emission Strength" ), mNames.mEmissionPerStrength ) );
+
+        // MaterialX has no alpha cutoff: a mask writes opacity 1 where alpha reaches it, 0 elsewhere,
+        // which MaterialXImport reads back as a mask.
+        auto opacity{ mExporter.Read( principled, "Opacity" ) };
+
+        if ( material.GetAlphaMask() == material::AlphaMode::eMask ) {
+            opacity = mExporter.Threshold( opacity, material.GetAlphaMaskCutoff() );
+        }
+
+        Shade( mNames.mOpacity, mNames.mOpacityType, opacity );
+
+        // An unlinked normal is the shading normal, both shaders' default.
+        if ( graph.FindLinkTo( principled.mID, "Normal" ) ) {
+            Shade( mNames.mNormal, "vector3", mExporter.Read( principled, "Normal" ) );
+        }
+
+        // Layer weights a graph drives ( phase 34j ). The material's constants fill the rest, and
+        // never replace an input already written ( Set ).
+        ShadeLinked( graph, principled, "Coat Weight", mNames.mCoat );
+        ShadeLinked( graph, principled, "Sheen Weight", mNames.mSheen );
+        ShadeLinked( graph, principled, "Transmission", mNames.mTransmission );
+
+        if ( !ShadeLinked( graph, principled, "Thin Film Weight", mNames.mFilm ) ) {
+            Drop( graph.FindLinkTo( principled.mID, "Thin Film Weight" ) != nullptr, "A graph-driven thin film weight" );
+        }
+    }
+
+    auto SurfaceExport::ExportDielectric( const material::SurfaceMaterial &material ) -> void {
+        const auto &dielectric{ material.GetDielectric() };
+        const auto &lobes{ material.GetLobes() };
+
+        Set( mNames.mTransmission, dielectric.mTransmission );
+        Set( mNames.mIOR, dielectric.mIndexOfRefraction );
+
+        if ( dielectric.mThinWalled ) {
+            mShader->addInput( mNames.mThinWalled, "boolean" )->setValue( true );
+        }
+
+        // A volume: transmission_color is what light keeps after transmission_depth, Mikoto's
+        // attenuation colour and distance, and the interior scatters mu_s = scatter / depth.
+        // Without one, Mikoto's dielectric is tinted by its base colour, which OpenPBR and
+        // Standard Surface ignore at full transmission: the base colour is the surface tint.
+        const bool absorbs{ glm::any( glm::lessThan( dielectric.mAttenuationColor, core::float3{ 1.0f } ) ) };
+        const bool scatters{ glm::any( glm::greaterThan( dielectric.mScattering, core::float3{ 0.0f } ) ) };
+
+        if ( absorbs || scatters ) {
+            Set( mNames.mTransmissionColor, dielectric.mAttenuationColor );
+            Set( mNames.mTransmissionDepth, dielectric.mAttenuationDistance );
+            Set( mNames.mTransmissionScatter, dielectric.mScattering * dielectric.mAttenuationDistance );
+            Set( mNames.mTransmissionAnisotropy, dielectric.mPhaseAnisotropy );
+
+            const bool tinted{ !mBaseColor.IsConstant() || glm::any( glm::lessThan( core::float3{ mBaseColor.mValue.AsFloat4() }, core::float3{ 1.0f } ) ) };
+            Drop( tinted && !mBaseColor.mType.empty(), "The base colour's tint over a volume" );
+        }
+        else {
+            Shade( mNames.mTransmissionColor, "color3", mBaseColor );
+        }
+
+        if ( lobes.mDispersion > 0.0f ) {
+            Set( mNames.mDispersionAbbe, kDispersionAbbeScale / lobes.mDispersion );
+            Set( mNames.mDispersionScale, lobes.mDispersion );
+        }
+    }
+
+    // The interior's mean free path, mfp = 1 / ( mu_a + mu_s ) in scene units, as a radius and a
+    // per-channel scale ( MaterialXImport's MapSubsurface inverse ).
+    auto SurfaceExport::ExportSubsurface( const material::SurfaceMaterial &material ) -> void {
+        const auto &subsurface{ material.GetSubsurface() };
+        const auto extinction{ ( subsurface.mAbsorption + subsurface.mScattering ) / subsurface.mUnitsPerMillimeter };
+        const auto path{ 1.0f / glm::max( extinction, core::float3{ kMinExtinction } ) };
+        const auto radius{ glm::max( glm::max( path.x, path.y ), path.z ) };
+
+        Set( mNames.mSubsurface, subsurface.mStrength );
+        Set( mNames.mSubsurfaceColor, subsurface.mColor );
+        Set( mNames.mSubsurfaceAnisotropy, subsurface.mAnisotropy );
+
+        if ( mNames.mIsRadiusColor ) {
+            Set( mNames.mSubsurfaceRadius, path / radius );
+            Set( mNames.mSubsurfaceScale, radius );
+        }
+        else {
+            Set( mNames.mSubsurfaceRadius, radius );
+            Set( mNames.mSubsurfaceScale, path / radius );
+        }
+    }
+
+    // The lobes Mikoto keeps as material properties: the inverse of MaterialXImport's mapping.
+    auto SurfaceExport::ExportProperties( const material::SurfaceMaterial &material ) -> void {
+        const auto &lobes{ material.GetLobes() };
+        const auto model{ material.GetShadingModel() };
+
+        // The base colour feeds the base; a dielectric's may have become its transmission tint.
+        Shade( mNames.mBaseColor, "color3", mBaseColor );
+
+        switch ( model ) {
+            case material::ShadingModel::eDielectric:
+                ExportDielectric( material );
                 break;
-            }
-            case material::ShadingModel::eSubsurfaceScattering: {
-                const auto &subsurface{ material.GetSubsurface() };
-                Constant( shader, "subsurface", subsurface.mStrength );
-                Constant( shader, "subsurface_color", subsurface.mColor );
+            case material::ShadingModel::eSubsurfaceScattering:
+                ExportSubsurface( material );
                 break;
-            }
             case material::ShadingModel::eClearCoat: {
                 const auto &shading{ material.GetSurfaceShading() };
-                Constant( shader, "coat", shading.mCoatWeight );
-                Constant( shader, "coat_roughness", shading.mCoatRoughness );
+                Set( mNames.mCoat, shading.mCoatWeight );
+                Set( mNames.mCoatRoughness, shading.mCoatRoughness );
+                Set( mNames.mCoatColor, lobes.mCoatColor );
+                Set( mNames.mCoatIOR, lobes.mCoatIOR );
+                Set( mNames.mCoatDarkening, lobes.mCoatDarkening );
+                Drop( mNames.mCoatDarkening == nullptr && lobes.mCoatDarkening > 0.0f, "Coat darkening" );
                 break;
             }
             case material::ShadingModel::eDefaultPbr:
             case material::ShadingModel::eConductor:
                 break;
             default:
-                messages.push_back( "The shading model is stylized; Standard Surface shades it as the default model." );
+                mMessages.push_back( string::Format( "The shading model is stylized; {} shades it as the default model.", mNames.mCategory ) );
                 break;
         }
 
+        // OpenPBR and Standard Surface have no separate weight: Mikoto's sheen colour carries its weight.
         if ( const auto &sheen{ material.GetSheen() }; glm::any( glm::greaterThan( sheen.mColorFactor, core::float3{ 0.0f } ) ) ) {
-            Constant( shader, "sheen", 1.0f );
-            Constant( shader, "sheen_color", sheen.mColorFactor );
-            Constant( shader, "sheen_roughness", sheen.mRoughnessFactor );
+            Set( mNames.mSheen, 1.0f );
+            Set( mNames.mSheenColor, sheen.mColorFactor );
+            Set( mNames.mSheenRoughness, sheen.mRoughnessFactor );
         }
 
-        // Standard Surface has one thickness: the middle of Mikoto's range.
+        // One thickness: the middle of Mikoto's range. Standard Surface's film has no weight.
         if ( const auto &film{ material.GetIridescence() }; film.mFactor > 0.0f ) {
-            Constant( shader, "thin_film_thickness", ( film.mThicknessMinimum + film.mThicknessMaximum ) * 0.5f );
-            Constant( shader, "thin_film_IOR", film.mIOR );
+            Set( mNames.mFilm, film.mFactor );
+            Set( mNames.mFilmThickness, ( film.mThicknessMinimum + film.mThicknessMaximum ) * 0.5f * mNames.mFilmThicknessPerNanometre );
+            Set( mNames.mFilmIOR, film.mIOR );
+            Drop( mNames.mFilm == nullptr && film.mFactor < 1.0f, "The thin film's weight" );
         }
 
         if ( const auto &specular{ material.GetSpecular() }; specular.mEnabled ) {
-            Constant( shader, "specular", specular.mFactor );
-            Constant( shader, "specular_color", specular.mColorFactor );
+            Set( mNames.mSpecular, specular.mFactor );
+            Set( mNames.mSpecularColor, specular.mColorFactor );
         }
 
-        if ( material.GetAlphaMask() == material::AlphaMode::eMask ) {
-            messages.push_back( "Alpha masking has no Standard Surface input; opacity blends instead." );
+        if ( model == material::ShadingModel::eDefaultPbr || model == material::ShadingModel::eClearCoat ) {
+            Set( mNames.mDiffuseRoughness, lobes.mDiffuseRoughness );
+        }
+
+        if ( lobes.mAnisotropy > 0.0f ) {
+            Set( mNames.mAnisotropy, lobes.mAnisotropy );
+            Set( mNames.mAnisotropyRotation, lobes.mAnisotropyRotation );
+
+            // OpenPBR turns its anisotropy with geometry_tangent, a vector field rather than an angle.
+            Drop( mNames.mAnisotropyRotation == nullptr && lobes.mAnisotropyRotation != 0.0f, "The anisotropy rotation" );
         }
     }
 
-    auto ExportMaterialX( const filesystem::Path &materialFile, const filesystem::Path &target ) -> MaterialXExportResult {
+    auto ExportMaterialX( const filesystem::Path &materialFile, const filesystem::Path &target, MaterialXTarget surface ) -> MaterialXExportResult {
         MaterialXExportResult result{};
         const auto library{ LoadLibrary() };
 
@@ -977,38 +1354,29 @@ namespace mikoto::editor {
 
         const auto &graph{ state->GetDocument() };
         const auto name{ mx::createValidName( source.stem().string() ) };
+        const auto &names{ GetSurfaceNames( surface ) };
 
         const auto document{ mx::createDocument() };
         const auto nodeGraph{ document->addNodeGraph( "NG_" + name ) };
-        const auto shader{ document->addNode( "standard_surface", "SR_" + name, mx::SURFACE_SHADER_TYPE_STRING ) };
+        const auto shader{ document->addNode( names.mCategory, "SR_" + name, mx::SURFACE_SHADER_TYPE_STRING ) };
         document->addMaterialNode( "M_" + name, shader );
 
         ExportContext context{ .mLibrary = library };
         MaterialXExporter exporter{ graph, nodeGraph, destination.parent_path(), result.mMessages, context };
+        SurfaceExport surfaceExport{ exporter, nodeGraph, shader, names, result.mMessages };
 
         const auto *output{ graph.FindOutputNode() };
         const auto *link{ output ? graph.FindLinkTo( output->mID, "Surface" ) : nullptr };
         const auto *principled{ link ? graph.FindNode( link->mFromNode ) : nullptr };
 
         if ( principled && principled->mType == "Shader.Principled" ) {
-            Constant( shader, "base", kBaseWeight );
-            Shade( exporter, nodeGraph, shader, "base_color", "color3", exporter.Read( *principled, "Base Color" ) );
-            Shade( exporter, nodeGraph, shader, "metalness", "float", exporter.Read( *principled, "Metallic" ) );
-            Shade( exporter, nodeGraph, shader, "specular_roughness", "float", exporter.Read( *principled, "Roughness" ) );
-            Shade( exporter, nodeGraph, shader, "emission_color", "color3", exporter.Read( *principled, "Emission" ) );
-            Shade( exporter, nodeGraph, shader, "emission", "float", exporter.Read( *principled, "Emission Strength" ) );
-            Shade( exporter, nodeGraph, shader, "opacity", "color3", exporter.Read( *principled, "Opacity" ) );
-
-            // An unlinked normal is the shading normal, Standard Surface's default.
-            if ( graph.FindLinkTo( principled->mID, "Normal" ) ) {
-                Shade( exporter, nodeGraph, shader, "normal", "vector3", exporter.Read( *principled, "Normal" ) );
-            }
+            surfaceExport.ExportPrincipled( graph, *principled, material );
         }
         else {
-            result.mMessages.push_back( "The surface is not fed by a Principled node: Standard Surface defaults are written." );
+            result.mMessages.push_back( string::Format( "The surface is not fed by a Principled node: {} defaults are written.", names.mCategory ) );
         }
 
-        ExportProperties( material, shader, result.mMessages );
+        surfaceExport.ExportProperties( material );
 
         if ( nodeGraph->getOutputs().empty() ) {
             document->removeNodeGraph( nodeGraph->getName() );
@@ -1063,7 +1431,15 @@ namespace mikoto::editor {
             progress->SetTotal( documents.size() );
         }
 
+        core::usize validated{};
+
         for ( const auto &document: documents ) {
+            // Cancelled from the status bar: the report covers the documents done so far.
+            if ( progress && progress->IsCancelled() ) {
+                break;
+            }
+
+            ++validated;
             const auto name{ document.lexically_relative( root ).generic_string() };
             report += "# " + name + "\n";
 
@@ -1101,9 +1477,10 @@ namespace mikoto::editor {
             }
         }
 
-        const auto summary{ string::Format( "MaterialX validation: {} documents, {} materials, {} without messages, {} failed.\n"
+        const auto cancelled{ validated < documents.size() ? string::Format( "Cancelled after {} of {} documents.\n", validated, documents.size() ) : eastl::string{} };
+        const auto summary{ string::Format( "MaterialX validation: {} documents, {} materials, {} without messages, {} failed.\n{}"
                                             "Render each material in raster and path tracing to compare the visual half.\n\n",
-            documents.size(), materials, clean, failures ) };
+            validated, materials, clean, failures, cancelled.c_str() ) };
 
         const auto path{ root / kValidationReport };
         std::ofstream file{ path, std::ios::binary | std::ios::trunc };

@@ -1,0 +1,1346 @@
+<?xml version="1.0"?>
+<!-- physicallybased.info materials ( CC0, https://physicallybased.info ) as OpenPBR. Lengths converted from centimetres to metres. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <open_pbr_surface name="SR_Aluminum" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.916, 0.923, 0.924" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum" type="material" doc="Aluminum">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Aluminum_Anodized_Black" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.05, 0.05, 0.05" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum_Anodized_Black" type="material" doc="Aluminum (Anodized Black)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum_Anodized_Black" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Aluminum_Anodized_Blue" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.03, 0.42, 0.6" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum_Anodized_Blue" type="material" doc="Aluminum (Anodized Blue)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum_Anodized_Blue" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Aluminum_Anodized_Green" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.05, 0.6, 0.1" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum_Anodized_Green" type="material" doc="Aluminum (Anodized Green)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum_Anodized_Green" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Aluminum_Anodized_Orange" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.89, 0.1, 0.01" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum_Anodized_Orange" type="material" doc="Aluminum (Anodized Orange)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum_Anodized_Orange" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Aluminum_Anodized_Purple" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.77, 0.15, 0.89" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum_Anodized_Purple" type="material" doc="Aluminum (Anodized Purple)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum_Anodized_Purple" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Aluminum_Anodized_Red" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.6, 0, 0" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum_Anodized_Red" type="material" doc="Aluminum (Anodized Red)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum_Anodized_Red" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Aluminum_Anodized_Yellow" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.6, 0.4, 0" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_color" type="color3" value="0.91, 0.936, 0.959" />
+  </open_pbr_surface>
+  <surfacematerial name="Aluminum_Anodized_Yellow" type="material" doc="Aluminum (Anodized Yellow)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Aluminum_Anodized_Yellow" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Amber" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.83, 0.288, 0.036" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.83, 0.288, 0.036" />
+  </open_pbr_surface>
+  <surfacematerial name="Amber" type="material" doc="Amber">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Amber" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Asphalt_Fresh" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.0429, 0.0414, 0.0401" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.6" />
+  </open_pbr_surface>
+  <surfacematerial name="Asphalt_Fresh" type="material" doc="Asphalt (Fresh)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Asphalt_Fresh" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Banana" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.634, 0.532, 0.111" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Banana" type="material" doc="Banana">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Banana" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Beer_Pale_Lager" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.889, 0.775, 0.558" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.33" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.891455, 0.779502, 0.561075" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0.003, 0.005, 0.006" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.951667" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="56" />
+  </open_pbr_surface>
+  <surfacematerial name="Beer_Pale_Lager" type="material" doc="Beer (Pale Lager)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Beer_Pale_Lager" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Beryllium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.539, 0.533, 0.534" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.731, 0.738, 0.755" />
+  </open_pbr_surface>
+  <surfacematerial name="Beryllium" type="material" doc="Beryllium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Beryllium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Blackboard" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.039, 0.039, 0.039" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.9" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Blackboard" type="material" doc="Blackboard">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Blackboard" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Blood_Deoxygenated" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.415, 0, 0" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.35" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.0385423, 9.33575e-10, 0.000678246" />
+    <input name="transmission_depth" type="float" value="0.0008" />
+    <input name="transmission_scatter" type="color3" value="72.096, 69.16, 97.664" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.988367" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="54" />
+  </open_pbr_surface>
+  <surfacematerial name="Blood_Deoxygenated" type="material" doc="Blood (Deoxygenated)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Blood_Deoxygenated" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Blood_Oxygenated" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.644, 0.003, 0.005" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.35" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.494603, 5.13082e-09, 2.56535e-07" />
+    <input name="transmission_depth" type="float" value="0.0008" />
+    <input name="transmission_scatter" type="color3" value="70.472, 57.192, 65.392" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.987467" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="54" />
+  </open_pbr_surface>
+  <surfacematerial name="Blood_Oxygenated" type="material" doc="Blood (Oxygenated)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Blood_Oxygenated" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Bone" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.793, 0.793, 0.664" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.9" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Bone" type="material" doc="Bone">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Bone" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Brass" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.91, 0.778, 0.423" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.952, 0.979, 1.021" />
+  </open_pbr_surface>
+  <surfacematerial name="Brass" type="material" doc="Brass">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Brass" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Brick" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.262, 0.095, 0.061" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="Brick" type="material" doc="Brick">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Brick" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Car_Paint" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.1, 0.1, 0.1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Car_Paint" type="material" doc="Car Paint">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Car_Paint" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Cardboard" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.351, 0.208, 0.11" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Cardboard" type="material" doc="Cardboard">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cardboard" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Carrot" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.713, 0.17, 0.026" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Carrot" type="material" doc="Carrot">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Carrot" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Cast_Iron" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.027, 0.026, 0.026" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+  </open_pbr_surface>
+  <surfacematerial name="Cast_Iron" type="material" doc="Cast Iron">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cast_Iron" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Cesium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.718, 0.554, 0.237" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="1.087, 1.18, 1.44" />
+  </open_pbr_surface>
+  <surfacematerial name="Cesium" type="material" doc="Cesium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cesium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Charcoal" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.02, 0.02, 0.02" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="Charcoal" type="material" doc="Charcoal">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Charcoal" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Chocolate" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.162, 0.091, 0.06" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.162, 0.091, 0.06" />
+    <input name="subsurface_radius" type="float" value="0.001" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.5, 0.25" />
+  </open_pbr_surface>
+  <surfacematerial name="Chocolate" type="material" doc="Chocolate">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chocolate" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Chromium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.654, 0.685, 0.701" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.688, 0.728, 0.798" />
+  </open_pbr_surface>
+  <surfacematerial name="Chromium" type="material" doc="Chromium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chromium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Clay" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.256, 0.118, 0.091" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Clay" type="material" doc="Clay">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Clay" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Cobalt" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.699, 0.704, 0.671" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.727, 0.772, 0.823" />
+  </open_pbr_surface>
+  <surfacematerial name="Cobalt" type="material" doc="Cobalt">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cobalt" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Coffee" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.447, 0.133, 0.034" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.34" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.00824309, 0.00139464, 0.000143489" />
+    <input name="transmission_depth" type="float" value="0.001" />
+    <input name="transmission_scatter" type="color3" value="7.7826, 8.1305, 8.5388" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.894333" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Coffee" type="material" doc="Coffee">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Coffee" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Cola" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.358, 0.186, 0.085" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.367365, 0.191992, 0.0847542" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0.025, 0.03, 0" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.979" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Cola" type="material" doc="Cola">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cola" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Concrete" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.51, 0.51, 0.51" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Concrete" type="material" doc="Concrete">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Concrete" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Cooking_Oil" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.737911, 0.687, 0.091" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.47" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.737911, 0.687, 0.091" />
+  </open_pbr_surface>
+  <surfacematerial name="Cooking_Oil" type="material" doc="Cooking Oil">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cooking_Oil" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Copper" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.932, 0.623, 0.522" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.982, 0.947, 0.945" />
+  </open_pbr_surface>
+  <surfacematerial name="Copper" type="material" doc="Copper">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Copper" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Cream" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.976, 0.9, 0.725" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.348" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.976, 0.9, 0.725" />
+    <input name="subsurface_radius" type="float" value="0.01503" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.310047, 0.168995" />
+  </open_pbr_surface>
+  <surfacematerial name="Cream" type="material" doc="Cream">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Cream" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Diamond" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="2.4168" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.3" />
+  </open_pbr_surface>
+  <surfacematerial name="Diamond" type="material" doc="Diamond">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Diamond" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Egg_Shell_Brown" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.493, 0.248, 0.123" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.9" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Egg_Shell_Brown" type="material" doc="Egg Shell (Brown)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Egg_Shell_Brown" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Egg_Shell_White" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.61, 0.624, 0.631" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.9" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Egg_Shell_White" type="material" doc="Egg Shell (White)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Egg_Shell_White" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Ethanol" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.362" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="60" />
+  </open_pbr_surface>
+  <surfacematerial name="Ethanol" type="material" doc="Ethanol">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Ethanol" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Eye_Cornea" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.376" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Eye_Cornea" type="material" doc="Eye (Cornea)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Eye_Cornea" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Eye_Lens" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.386" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Eye_Lens" type="material" doc="Eye (Lens)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Eye_Lens" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Eye_Sclera" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.652, 0.5, 0.394" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.4" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.652, 0.5, 0.394" />
+    <input name="subsurface_radius" type="float" value="0.00482" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.350622, 0.226141" />
+  </open_pbr_surface>
+  <surfacematerial name="Eye_Sclera" type="material" doc="Eye (Sclera)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Eye_Sclera" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Gasoline" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 0.97, 0.617" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.427" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 0.97, 0.617" />
+  </open_pbr_surface>
+  <surfacematerial name="Gasoline" type="material" doc="Gasoline">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Gasoline" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Germanium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.5, 0.517, 0.465" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.62, 0.653, 0.701" />
+  </open_pbr_surface>
+  <surfacematerial name="Germanium" type="material" doc="Germanium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Germanium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Glass_Borosilicate" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.988, 0.992, 0.985" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.52" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.888252, 0.913931, 0.860278" />
+    <input name="transmission_depth" type="float" value="0.5" />
+    <input name="transmission_scatter" type="color3" value="0, 0, 0" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="64" />
+  </open_pbr_surface>
+  <surfacematerial name="Glass_Borosilicate" type="material" doc="Glass (Borosilicate)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Glass_Borosilicate" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Glass_Soda_lime" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.984, 0.995, 0.995" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.52" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.869871, 0.955739, 0.948058" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0, 0, 0" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="64" />
+  </open_pbr_surface>
+  <surfacematerial name="Glass_Soda_lime" type="material" doc="Glass (Soda-lime)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Glass_Soda_lime" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Gold" type="surfaceshader">
+    <input name="base_color" type="color3" value="1.059, 0.773, 0.307" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.971, 1.018, 0.994" />
+  </open_pbr_surface>
+  <surfacematerial name="Gold" type="material" doc="Gold">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Gold" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Grass" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.105, 0.133, 0.041" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Grass" type="material" doc="Grass">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Grass" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Gray_Card" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.18, 0.18, 0.18" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.9" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Gray_Card" type="material" doc="Gray Card">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Gray_Card" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Honey_Crystallized" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.449, 0.319, 0.011" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="specular_ior" type="float" value="1.504" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.449, 0.319, 0.011" />
+    <input name="subsurface_radius" type="float" value="0.002" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Honey_Crystallized" type="material" doc="Honey (Crystallized)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Honey_Crystallized" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Honey_Liquid" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.831, 0.571, 0.037" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.504" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.831, 0.571, 0.037" />
+  </open_pbr_surface>
+  <surfacematerial name="Honey_Liquid" type="material" doc="Honey (Liquid)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Honey_Liquid" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Ice" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.973, 0.995, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3098" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.812613, 0.959253, 1" />
+    <input name="transmission_depth" type="float" value="1" />
+    <input name="transmission_scatter" type="color3" value="0, 0, 0" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="64.87" />
+  </open_pbr_surface>
+  <surfacematerial name="Ice" type="material" doc="Ice">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Ice" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Iridium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.745, 0.734, 0.704" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.759, 0.781, 0.81" />
+  </open_pbr_surface>
+  <surfacematerial name="Iridium" type="material" doc="Iridium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Iridium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Iron" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.53, 0.513, 0.494" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.765, 0.767, 0.802" />
+  </open_pbr_surface>
+  <surfacematerial name="Iron" type="material" doc="Iron">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Iron" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Juice_Apple" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.856, 0.765, 0.569" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.878447, 0.788676, 0.593451" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0.026, 0.031, 0.041" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.947" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Juice_Apple" type="material" doc="Juice (Apple)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Juice_Apple" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Juice_Cranberry" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.661, 0.381, 0.28" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.674084, 0.389769, 0.288633" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0.02, 0.024, 0.03" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.957333" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Juice_Cranberry" type="material" doc="Juice (Cranberry)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Juice_Cranberry" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Juice_Grape" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.348, 0.091, 0.053" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.353313, 0.0910998, 0.0532637" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0.014, 0, 0" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.987" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Juice_Grape" type="material" doc="Juice (Grape)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Juice_Grape" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Juice_Ruby_Grapefruit" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.09, 0.034, 0.016" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.423713, 0.160189, 0.0799623" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="1.55, 1.539, 1.599" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.929667" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Juice_Ruby_Grapefruit" type="material" doc="Juice (Ruby Grapefruit)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Juice_Ruby_Grapefruit" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Juice_White_Grapefruit" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.973, 0.966, 0.93" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.871099, 0.828366, 0.566771" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="5.05, 5.274, 7.528" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.55" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Juice_White_Grapefruit" type="material" doc="Juice (White Grapefruit)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Juice_White_Grapefruit" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Ketchup" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.164, 0.006, 0.002" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.1" />
+    <input name="specular_ior" type="float" value="1.3" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.164, 0.006, 0.002" />
+    <input name="subsurface_radius" type="float" value="0.00476" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.121849, 0.0819328" />
+  </open_pbr_surface>
+  <surfacematerial name="Ketchup" type="material" doc="Ketchup">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Ketchup" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Lead" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.626, 0.64, 0.693" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.758, 0.773, 0.799" />
+  </open_pbr_surface>
+  <surfacematerial name="Lead" type="material" doc="Lead">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Lead" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Lemon" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.617, 0.366, 0.045" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Lemon" type="material" doc="Lemon">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Lemon" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Lithium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.916, 0.89, 0.807" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.985, 0.998, 1.027" />
+  </open_pbr_surface>
+  <surfacematerial name="Lithium" type="material" doc="Lithium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Lithium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Magnesium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.956, 0.953, 0.95" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.954, 0.964, 0.977" />
+  </open_pbr_surface>
+  <surfacematerial name="Magnesium" type="material" doc="Magnesium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Magnesium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Manganese" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.606, 0.592, 0.573" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.796, 0.834, 0.889" />
+  </open_pbr_surface>
+  <surfacematerial name="Manganese" type="material" doc="Manganese">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Manganese" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Marble" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.83, 0.791, 0.753" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.83, 0.791, 0.753" />
+    <input name="subsurface_radius" type="float" value="0.00851" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.654524, 0.46416" />
+  </open_pbr_surface>
+  <surfacematerial name="Marble" type="material" doc="Marble">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Marble" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Mercury" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.781, 0.78, 0.778" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.813, 0.852, 0.902" />
+  </open_pbr_surface>
+  <surfacematerial name="Mercury" type="material" doc="Mercury">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Mercury" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Milk" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.815, 0.813, 0.682" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.348" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.815, 0.813, 0.682" />
+    <input name="subsurface_radius" type="float" value="0.01842" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.566775, 0.190011" />
+  </open_pbr_surface>
+  <surfacematerial name="Milk" type="material" doc="Milk">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Milk" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_MIT_Black" type="surfaceshader">
+    <input name="base_color" type="color3" value="5e-05, 5e-05, 5e-05" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="MIT_Black" type="material" doc="MIT Black">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_MIT_Black" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Molybdenum" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.589, 0.612, 0.594" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.683, 0.696, 0.726" />
+  </open_pbr_surface>
+  <surfacematerial name="Molybdenum" type="material" doc="Molybdenum">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Molybdenum" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Musou_Black" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.006, 0.006, 0.006" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="Musou_Black" type="material" doc="Musou Black">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Musou_Black" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Nickel" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.697, 0.641, 0.563" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.815, 0.834, 0.871" />
+  </open_pbr_surface>
+  <surfacematerial name="Nickel" type="material" doc="Nickel">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Nickel" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Office_Paper" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.794, 0.834, 0.884" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.8" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Office_Paper" type="material" doc="Office Paper">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Office_Paper" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Orange" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.615, 0.205, 0.01" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Orange" type="material" doc="Orange">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Orange" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Palladium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.734, 0.7036, 0.662" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.811, 0.836, 0.872" />
+  </open_pbr_surface>
+  <surfacematerial name="Palladium" type="material" doc="Palladium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Palladium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Pearl" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.8, 0.75, 0.7" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.35" />
+    <input name="specular_ior" type="float" value="1.68" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.8, 0.75, 0.7" />
+    <input name="subsurface_radius" type="float" value="0.005" />
+    <input name="subsurface_radius_scale" type="color3" value="0.6, 1, 0.6" />
+    <input name="thin_film_weight" type="float" value="1" />
+    <input name="thin_film_thickness" type="float" value="0.4" />
+    <input name="thin_film_ior" type="float" value="2" />
+  </open_pbr_surface>
+  <surfacematerial name="Pearl" type="material" doc="Pearl">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Pearl" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Petroleum" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.03, 0.027, 0.024" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.03, 0.027, 0.024" />
+    <input name="subsurface_radius" type="float" value="0.03" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.333333, 0.0833333" />
+  </open_pbr_surface>
+  <surfacematerial name="Petroleum" type="material" doc="Petroleum">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Petroleum" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Plastic_Acrylic" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.4905" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="53.18" />
+  </open_pbr_surface>
+  <surfacematerial name="Plastic_Acrylic" type="material" doc="Plastic (Acrylic)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plastic_Acrylic" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Plastic_PC" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5848" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="27.86" />
+  </open_pbr_surface>
+  <surfacematerial name="Plastic_PC" type="material" doc="Plastic (PC)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plastic_PC" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Plastic_PET" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.575" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Plastic_PET" type="material" doc="Plastic (PET)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plastic_PET" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Plastic_PLA" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.4586" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Plastic_PLA" type="material" doc="Plastic (PLA)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plastic_PLA" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Plastic_PP" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.492" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Plastic_PP" type="material" doc="Plastic (PP)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plastic_PP" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Plastic_PUR" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.6" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Plastic_PUR" type="material" doc="Plastic (PUR)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plastic_PUR" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Plastic_PVC" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.542" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Plastic_PVC" type="material" doc="Plastic (PVC)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Plastic_PVC" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Platinum" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.765, 0.73, 0.676" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.793, 0.815, 0.84" />
+  </open_pbr_surface>
+  <surfacematerial name="Platinum" type="material" doc="Platinum">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Platinum" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Polystyrene_Foam" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.8393, 0.8384, 0.841" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.6" />
+  </open_pbr_surface>
+  <surfacematerial name="Polystyrene_Foam" type="material" doc="Polystyrene (Foam)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Polystyrene_Foam" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Porcelain" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.745, 0.745, 0.723" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Porcelain" type="material" doc="Porcelain">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Porcelain" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Potassium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.983, 0.956, 0.906" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="1.002, 1.011, 1.032" />
+  </open_pbr_surface>
+  <surfacematerial name="Potassium" type="material" doc="Potassium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Potassium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Quartz" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.54" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="67.82" />
+  </open_pbr_surface>
+  <surfacematerial name="Quartz" type="material" doc="Quartz">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Quartz" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Rubidium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.919, 0.859, 0.747" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="1.016, 1.042, 1.105" />
+  </open_pbr_surface>
+  <surfacematerial name="Rubidium" type="material" doc="Rubidium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Rubidium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Rust" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.181, 0.057, 0.017" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="Rust" type="material" doc="Rust">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Rust" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Salt" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.2" />
+    <input name="specular_ior" type="float" value="1.5441" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="42.89" />
+  </open_pbr_surface>
+  <surfacematerial name="Salt" type="material" doc="Salt">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Salt" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Sand" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.44, 0.386, 0.23074" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="Sand" type="material" doc="Sand">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Sand" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Sapphire" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.086, 0.323, 0.855" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.7682" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.086, 0.323, 0.855" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="72.2" />
+  </open_pbr_surface>
+  <surfacematerial name="Sapphire" type="material" doc="Sapphire">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Sapphire" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Silicon" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.345, 0.369, 0.426" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.72, 0.701, 0.663" />
+  </open_pbr_surface>
+  <surfacematerial name="Silicon" type="material" doc="Silicon">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Silicon" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Silver" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.991, 0.985, 0.974" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.994, 0.995, 0.998" />
+  </open_pbr_surface>
+  <surfacematerial name="Silver" type="material" doc="Silver">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Silver" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Skin_I" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.847, 0.638, 0.552" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.4" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.847, 0.638, 0.552" />
+    <input name="subsurface_radius" type="float" value="0.00482" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.350622, 0.226141" />
+  </open_pbr_surface>
+  <surfacematerial name="Skin_I" type="material" doc="Skin I">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Skin_I" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Skin_II" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.799, 0.485, 0.347" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.4" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.799, 0.485, 0.347" />
+    <input name="subsurface_radius" type="float" value="0.00482" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.350622, 0.226141" />
+  </open_pbr_surface>
+  <surfacematerial name="Skin_II" type="material" doc="Skin II">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Skin_II" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Skin_III" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.623, 0.433, 0.343" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.4" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.623, 0.433, 0.343" />
+    <input name="subsurface_radius" type="float" value="0.00482" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.350622, 0.226141" />
+  </open_pbr_surface>
+  <surfacematerial name="Skin_III" type="material" doc="Skin III">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Skin_III" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Skin_IV" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.436, 0.227, 0.131" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.4" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.436, 0.227, 0.131" />
+    <input name="subsurface_radius" type="float" value="0.00367" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.373297, 0.185286" />
+  </open_pbr_surface>
+  <surfacematerial name="Skin_IV" type="material" doc="Skin IV">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Skin_IV" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Skin_V" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.283, 0.148, 0.079" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.4" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.283, 0.148, 0.079" />
+    <input name="subsurface_radius" type="float" value="0.00367" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.373297, 0.185286" />
+  </open_pbr_surface>
+  <surfacematerial name="Skin_V" type="material" doc="Skin V">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Skin_V" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Skin_VI" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.09, 0.05, 0.02" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.4" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.09, 0.05, 0.02" />
+    <input name="subsurface_radius" type="float" value="0.00367" />
+    <input name="subsurface_radius_scale" type="color3" value="1, 0.373297, 0.185286" />
+  </open_pbr_surface>
+  <surfacematerial name="Skin_VI" type="material" doc="Skin VI">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Skin_VI" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Snow" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.85, 0.85, 0.85" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.3098" />
+    <input name="subsurface_weight" type="float" value="1" />
+    <input name="subsurface_color" type="color3" value="0.85, 0.85, 0.85" />
+    <input name="subsurface_radius" type="float" value="0.01" />
+    <input name="subsurface_radius_scale" type="color3" value="0.2, 0.2, 1" />
+  </open_pbr_surface>
+  <surfacematerial name="Snow" type="material" doc="Snow">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Snow" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Soap_Bubble" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="thin_film_weight" type="float" value="1" />
+    <input name="thin_film_thickness" type="float" value="0.5" />
+    <input name="thin_film_ior" type="float" value="1.4" />
+  </open_pbr_surface>
+  <surfacematerial name="Soap_Bubble" type="material" doc="Soap Bubble">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Soap_Bubble" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Sodium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.977, 0.962, 0.936" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.998, 1.002, 1.011" />
+  </open_pbr_surface>
+  <surfacematerial name="Sodium" type="material" doc="Sodium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Sodium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Spectralon" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.99, 0.99, 0.99" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.99" />
+    <input name="specular_ior" type="float" value="1.35" />
+  </open_pbr_surface>
+  <surfacematerial name="Spectralon" type="material" doc="Spectralon">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Spectralon" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Stainless_Steel" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.669, 0.639, 0.598" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.789, 0.823, 0.87" />
+  </open_pbr_surface>
+  <surfacematerial name="Stainless_Steel" type="material" doc="Stainless Steel">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Stainless_Steel" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Terracotta" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.555, 0.212, 0.11" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="Terracotta" type="material" doc="Terracotta">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Terracotta" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Tire" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.023, 0.023, 0.023" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.7" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Tire" type="material" doc="Tire">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Tire" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Titanium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.441, 0.4, 0.361" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.865, 0.906, 0.946" />
+  </open_pbr_surface>
+  <surfacematerial name="Titanium" type="material" doc="Titanium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Titanium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Titanium_Anodized" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.441, 0.4, 0.361" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.865, 0.906, 0.946" />
+    <input name="thin_film_weight" type="float" value="1" />
+    <input name="thin_film_thickness" type="float" value="0.16" />
+    <input name="thin_film_ior" type="float" value="2.488" />
+  </open_pbr_surface>
+  <surfacematerial name="Titanium_Anodized" type="material" doc="Titanium (Anodized)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Titanium_Anodized" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Toilet_Paper" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.83, 0.835, 0.784" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="1" />
+    <input name="specular_ior" type="float" value="1.5" />
+    <input name="base_diffuse_roughness" type="float" value="1" />
+  </open_pbr_surface>
+  <surfacematerial name="Toilet_Paper" type="material" doc="Toilet Paper">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Toilet_Paper" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Toner_Black" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.05, 0.05, 0.05" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0.5" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Toner_Black" type="material" doc="Toner (Black)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Toner_Black" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Toothpaste" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.9325, 0.9369, 0.9286" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Toothpaste" type="material" doc="Toothpaste">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Toothpaste" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Tungsten" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.537, 0.536, 0.519" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.695, 0.704, 0.714" />
+  </open_pbr_surface>
+  <surfacematerial name="Tungsten" type="material" doc="Tungsten">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Tungsten" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Vanadium" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.534, 0.526, 0.546" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.705, 0.715, 0.695" />
+  </open_pbr_surface>
+  <surfacematerial name="Vanadium" type="material" doc="Vanadium">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Vanadium" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Vodka_40pct" type="surfaceshader">
+    <input name="base_color" type="color3" value="1, 1, 1" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3583" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="1, 1, 1" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="60" />
+  </open_pbr_surface>
+  <surfacematerial name="Vodka_40pct" type="material" doc="Vodka (40%)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Vodka_40pct" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Water" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.969, 0.996, 0.997" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.743044, 0.955997, 0.983144" />
+    <input name="transmission_depth" type="float" value="1" />
+    <input name="transmission_scatter" type="color3" value="0, 0, 0" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Water" type="material" doc="Water">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Water" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Whiteboard" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.869, 0.867, 0.771" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="Whiteboard" type="material" doc="Whiteboard">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Whiteboard" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Wine_Red" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.31, 0.081, 0.053" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.312485, 0.0805321, 0.0526863" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0.008, 0, 0" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.991333" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Wine_Red" type="material" doc="Wine (Red)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Wine_Red" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Wine_White" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.896, 0.885, 0.783" />
+    <input name="base_metalness" type="float" value="0" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_ior" type="float" value="1.3325" />
+    <input name="transmission_weight" type="float" value="1" />
+    <input name="transmission_color" type="color3" value="0.897807, 0.888163, 0.786628" />
+    <input name="transmission_depth" type="float" value="0.01" />
+    <input name="transmission_scatter" type="color3" value="0.002, 0.003, 0.005" />
+    <input name="transmission_scatter_anisotropy" type="float" value="0.949" />
+    <input name="transmission_dispersion_scale" type="float" value="1" />
+    <input name="transmission_dispersion_abbe_number" type="float" value="55.78" />
+  </open_pbr_surface>
+  <surfacematerial name="Wine_White" type="material" doc="Wine (White)">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Wine_White" />
+  </surfacematerial>
+  <open_pbr_surface name="SR_Zinc" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.808, 0.844, 0.865" />
+    <input name="base_metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0" />
+    <input name="specular_color" type="color3" value="0.762, 0.833, 0.896" />
+  </open_pbr_surface>
+  <surfacematerial name="Zinc" type="material" doc="Zinc">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Zinc" />
+  </surfacematerial>
+</materialx>

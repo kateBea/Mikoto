@@ -756,7 +756,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "Right-click a .mktmtl › Export to MaterialX writes a\nstandard .mtlx beside it.\n\n'Validate MaterialX documents' also exports every\nimport into materialx-validation/ and writes a report\nof anything approximated. Run it again inside that\nfolder, then open Scene/Round_Trip.mktscn to compare.",
+        "Contents": "Right-click a .mktmtl › Export to MaterialX writes an\nOpenPBR ( or Standard Surface ) .mtlx beside it.\n\n'Validate MaterialX documents' also exports every\nimport into materialx-validation/ and writes a report\nof anything approximated. Run it again inside that\nfolder, then open Scene/Round_Trip.mktscn to compare.",
         "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
         "IsWorldText": true,
         "Size": 0.11,

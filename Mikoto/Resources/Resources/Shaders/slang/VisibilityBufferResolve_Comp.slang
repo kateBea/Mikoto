@@ -176,6 +176,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         normalize( surface.mNormal.mValue ), surface.mColor.mValue,
         graphUv.mDdx, graphUv.mDdy, surface.mWorld.mDdx, surface.mWorld.mDdy,
         surface.mNormal.mDdx, surface.mNormal.mDdy );
+    SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, visibilitySample.mSlot );
     MaterialGraphResult graphResult = EvaluateMaterialGraph( material.mGraph, graphInput, samplers[parameters.mSampler] );
     ApplySurfaceGraphFactors( material, graphResult );
     graphResult.mMask &= material.mGraph.mConnectedMask;

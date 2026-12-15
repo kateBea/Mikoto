@@ -654,7 +654,27 @@ namespace mikoto::editor {
 
             const float fraction{ task.mTotal ? as<f32>( task.mCompleted ) / as<f32>( task.mTotal ) : 0.0f };
             const auto count{ string::Format( "{}/{}", task.mCompleted, task.mTotal ) };
-            ImGui::ProgressBar( fraction, { -1.0f, 0.0f }, count.c_str() );
+
+            // The popup can cancel; the hover tooltip only shows. The worker stops after its current item.
+            if ( !expanded ) {
+                ImGui::ProgressBar( fraction, { -1.0f, 0.0f }, count.c_str() );
+                continue;
+            }
+
+            const auto cancelLabel{ MKT_LOC( task.mCancelling ? "editor_status_cancelling_task" : "editor_status_cancel_task" ) };
+            const float buttonWidth{ ImGui::CalcTextSize( cancelLabel.c_str() ).x + ImGui::GetStyle().FramePadding.x * 2.0f };
+            ImGui::ProgressBar( fraction, { -( buttonWidth + ImGui::GetStyle().ItemSpacing.x ), 0.0f }, count.c_str() );
+            ImGui::SameLine();
+            ImGui::BeginDisabled( task.mCancelling );
+            ImGui::PushID( task.mKey.c_str() );
+
+            if ( ImGui::Button( cancelLabel.c_str() ) ) {
+                mContext.mBackgroundTasks.Cancel( task.mKey );
+                mStatusWorkRefresh = 0.0;
+            }
+
+            ImGui::PopID();
+            ImGui::EndDisabled();
         }
 
         if ( compressing ) {

@@ -80,6 +80,9 @@ namespace mikoto::editor {
     // Shading language picker, in MaterialGraphEditor::ShadingLanguage order.
     static constexpr core::cstr kShadingLanguageNames[]{ "Slang", "HLSL", "GLSL" };
     static constexpr core::f32 kShadingLanguageComboWidth{ 90.0f };
+
+    // Combo boxes inside a node's settings, which share the node's width.
+    static constexpr core::f32 kSettingsComboWidth{ 110.0f };
     static constexpr ImVec4 kNoticeColor{ .95f, .75f, .30f, 1 };
 
     MKT_NODISCARD static auto HeaderColor( NodeCategory category ) -> ImVec4 {
@@ -1005,6 +1008,26 @@ namespace mikoto::editor {
 
             if ( imgui::CheckBox( "Linear data", linear ) ) {
                 settings.mOption = linear ? settings.mOption | kSampleLinearBit : settings.mOption & ~kSampleLinearBit;
+                changed = true;
+            }
+
+            // MaterialX's address modes per axis and its nearest filter ( phase 34k ).
+            static constexpr core::cstr kAddressModes{ "Periodic\0Clamp\0Mirror\0Constant\0" };
+
+            for ( const auto &[label, shift]: { std::pair{ "U address", kSampleAddressUShift }, std::pair{ "V address", kSampleAddressVShift } } ) {
+                auto mode{ static_cast<core::i32>( GetSampleAddress( settings.mOption, shift ) ) };
+                ImGui::SetNextItemWidth( kSettingsComboWidth );
+
+                if ( ImGui::Combo( label, &mode, kAddressModes ) ) {
+                    settings.mOption = ( settings.mOption & ~( kSampleAddressMask << shift ) ) | static_cast<core::u32>( mode ) << shift;
+                    changed = true;
+                }
+            }
+
+            bool closest{ ( settings.mOption & kSampleClosest ) != 0 };
+
+            if ( imgui::CheckBox( "Closest texel", closest ) ) {
+                settings.mOption = closest ? settings.mOption | kSampleClosest : settings.mOption & ~kSampleClosest;
                 changed = true;
             }
         }

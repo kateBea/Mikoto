@@ -126,12 +126,16 @@ namespace mikoto::renderer {
 
             features |= glm::max( glm::max( sheen.r, sheen.g ), sheen.b ) > 0.0f ? kPathFeatureSheen : 0u;
             features |= isModel( material, material::ShadingModel::eClearCoat ) ? kPathFeatureClearCoat : 0u;
-            features |= material.mIridescence.x > 0.0f ? kPathFeatureIridescence : 0u;
+            const auto filmGraph{ ( material.mGraph.mConnectedMask & ( 1u << as<u32>( material::MaterialGraphOutput::eThinFilmWeight ) ) ) != 0 };
+            features |= material.mIridescence.x > 0.0f || filmGraph ? kPathFeatureIridescence : 0u;
             features |= material.mSpecularOptions.x != 0 || specularGlossiness ? kPathFeatureSpecular : 0u;
             features |= isModel( material, material::ShadingModel::eDielectric ) ? kPathFeatureTransmission : 0u;
             features |= isModel( material, material::ShadingModel::eSubsurfaceScattering ) ? kPathFeatureSubsurface : 0u;
             features |= material.mOpticalProperties.x == kHairMaterialModel ? kPathFeatureHair : 0u;
             features |= material.mGraph.mProgram != 0 ? kPathFeatureMaterialGraph : 0u;
+            features |= material.mLobeShading.x > 0.0f ? kPathFeatureDiffuseRoughness : 0u;
+            features |= material.mLobeShading.y > 0.0f ? kPathFeatureAnisotropy : 0u;
+            features |= isModel( material, material::ShadingModel::eDielectric ) && material.mOptical.w > 0.0f ? kPathFeatureDispersion : 0u;
         }
 
         for ( const auto &surface: surfaces ) {

@@ -34,6 +34,7 @@ uint2 main( VisibilityVertexOutput input, uint triangle : SV_PrimitiveID ) : SV_
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
             normalize( input.mGraphNormal ), input.mGraphColor,
             ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mSlot );
         ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
             samplers[parameters.mBasicSamplerID], GraphOpacity ) );
 

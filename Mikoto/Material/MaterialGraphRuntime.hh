@@ -29,25 +29,30 @@ namespace mikoto::material {
     // are kept splatted across all four components.
     inline constexpr core::u32 kMaterialGraphRegisterCount{ 12 };
     inline constexpr core::u32 kMaterialGraphNoRegister{ 0xFF };
-    inline constexpr core::u32 kMaterialGraphOutputCount{ 8 };
+    inline constexpr core::u32 kMaterialGraphOutputCount{ 12 };
     inline constexpr core::u32 kMaterialGraphMaxInstructions{ 4096 };
     inline constexpr core::u32 kMaterialGraphColorTextureBit{ 1u << 0 };
 
-    // MaterialGraphInstruction::mOperation.y packs the destination register, the outputs
-    // the instruction contributes to ( passes evaluating a subset skip the rest ) and the
-    // first two sources; .z holds the other two sources, or a sample's texture.
-    inline constexpr core::u32 kMaterialGraphDestinationShift{ 0 };
+    // MaterialGraphInstruction::mOperation.x packs the opcode and, above it, the outputs the
+    // instruction contributes to ( passes evaluating a subset skip the rest ). .y packs the
+    // destination register and the first two sources; .z holds the other two sources, or a
+    // sample's texture.
+    inline constexpr core::u32 kMaterialGraphOpcodeMask{ 0xFF };
     inline constexpr core::u32 kMaterialGraphOutputMaskShift{ 8 };
+    inline constexpr core::u32 kMaterialGraphDestinationShift{ 0 };
     inline constexpr core::u32 kMaterialGraphSource0Shift{ 16 };
     inline constexpr core::u32 kMaterialGraphSource1Shift{ 24 };
     inline constexpr core::u32 kMaterialGraphSource2Shift{ 0 };
     inline constexpr core::u32 kMaterialGraphSource3Shift{ 8 };
     inline constexpr core::u32 kMaterialGraphFieldMask{ 0xFF };
 
-    // MaterialGraphBinding::mConnectedMask keeps the output bits low and the compiled shape
-    // number ( 0: interpret ) above them; shaders test outputs with single-bit masks.
-    inline constexpr core::u32 kMaterialGraphCompiledShapeShift{ 8 };
+    // MaterialGraphBinding::mConnectedMask keeps the output bits low, the compiled shape
+    // number ( 0: interpret ) above them, and in its top bit whether the graph reads object
+    // space ( the shaders then supply the instance's placement ). Shaders test outputs with
+    // single-bit masks.
+    inline constexpr core::u32 kMaterialGraphCompiledShapeShift{ 16 };
     inline constexpr core::u32 kMaterialGraphMaxCompiledShapes{ 256 };
+    inline constexpr core::u32 kMaterialGraphObjectSpaceBit{ 1u << 31 };
 
     enum class MaterialGraphOutput : core::u32 {
         eColor,
@@ -58,6 +63,13 @@ namespace mikoto::material {
         eOpacity,
         eNormal,
         eDensity,
+
+        // Layer weights over the material's own lobe settings ( phase 34j ): each scales or
+        // replaces its lobe, whose colour, roughness and IOR stay material properties.
+        eCoatWeight,
+        eSheenWeight,
+        eTransmission,
+        eThinFilmWeight,
     };
 
     enum class MaterialGraphOperation : core::u32 {
@@ -91,7 +103,7 @@ namespace mikoto::material {
         eSwizzle,// .w: count << 8 | four 2-bit indices
         eConvert,// .w: from width | to width << 4 | color << 8
         eTransform,// .w: from space << 8 | to space
-        eTexture2D,// .z: texture, .w: kMaterialGraphColorTextureBit
+        eTexture2D,// .z: texture, .w: kMaterialGraphColorTextureBit | graph::kSampleAddressing
         eTextureCube,
         eNormalMap,
         eNoise,
@@ -103,12 +115,24 @@ namespace mikoto::material {
         eMaterialXFractal,
         eMaterialXCellNoise,
         eMaterialXWorley,
+
+        eHsvToRgb,
+        eRgbToHsv,
     };
 
     struct MaterialGraphInstruction {
-        // Opcode, packed registers and outputs, sources or texture, immediate.
+        // Opcode and outputs, packed registers, sources or texture, immediate.
         core::uint4 mOperation{};
         core::float4 mValue{};
+
+        MKT_NODISCARD auto GetOperation() const -> MaterialGraphOperation {
+            return static_cast<MaterialGraphOperation>( mOperation.x & kMaterialGraphOpcodeMask );
+        }
+
+        /** MaterialGraphOutput bits this instruction contributes to. */
+        MKT_NODISCARD auto GetOutputs() const -> core::u32 {
+            return mOperation.x >> kMaterialGraphOutputMaskShift;
+        }
     };
 
     struct MaterialGraphProgramHeader {
@@ -126,6 +150,7 @@ namespace mikoto::material {
         core::float4 mSurface{};// Metallic, roughness, emission strength, density.
         core::float4 mEmission{};
         core::float4 mNormal{};
+        core::float4 mLayers{};// Coat, sheen, transmission and thin-film weights.
     };
 
     /** Immutable CPU program; renderer bindings and GPU addresses remain per view. */

@@ -148,9 +148,9 @@ namespace mikoto::editor {
     }
 
     // Writes "<material>.mtlx" beside a surface material and logs what MaterialX cannot express.
-    static auto ExportMaterialXDocument( const filesystem::Path &path ) -> void {
+    static auto ExportMaterialXDocument( const filesystem::Path &path, MaterialXTarget surface ) -> void {
         try {
-            const auto result{ ExportMaterialX( path ) };
+            const auto result{ ExportMaterialX( path, {}, surface ) };
             MKT_CORE_LOGGER_INFO( "MaterialX: exported '{}'.", result.mFile.GetC_Str() );
 
             for ( const auto &message: result.mMessages ) {
@@ -403,6 +403,11 @@ namespace mikoto::editor {
             progress.SetTotal( changed.size() );
 
             for ( const auto& document: changed ) {
+                if ( progress.IsCancelled() ) {
+                    MKT_CORE_LOGGER_INFO( "MaterialX: re-import cancelled after {} of {} documents.", progress.GetCompleted(), changed.size() );
+                    break;
+                }
+
                 progress.Begin( document.GetFilename() );
                 MKT_CORE_LOGGER_INFO( "MaterialX: '{}' changed; importing it again.", document.GetC_Str() );
                 ImportMaterialXDocument( document );
@@ -1577,12 +1582,22 @@ namespace mikoto::editor {
             if ( !mSelectedItem.IsEmpty() ) {
                 ImGui::Separator();
 
+                // OpenPBR first: Mikoto's lobes are OpenPBR's ( phase 34i ).
                 if ( mSelectedItem.IsFile() && IsMaterialFile( mSelectedItem ) ) {
-                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_export_materialx", "Export to MaterialX" ).c_str(), nullptr, false, materialXIdle ) ) {
-                        StartMaterialXTask( "content_browser_materialx_exporting", [material = mSelectedItem]( BackgroundTaskProgress &progress ) {
+                    static constexpr eastl::array<eastl::pair<core::cstr, MaterialXTarget>, 2> kTargets{ {
+                        { "content_browser_export_materialx", MaterialXTarget::eOpenPbr },
+                        { "content_browser_export_materialx_standard_surface", MaterialXTarget::eStandardSurface },
+                    } };
+
+                    for ( const auto &[label, surface]: kTargets ) {
+                        if ( !ImGui::MenuItem( MKT_LOC( label ).c_str(), nullptr, false, materialXIdle ) ) {
+                            continue;
+                        }
+
+                        StartMaterialXTask( "content_browser_materialx_exporting", [material = mSelectedItem, surface]( BackgroundTaskProgress &progress ) {
                             progress.SetTotal( 1 );
                             progress.Begin( material.GetFilename() );
-                            ExportMaterialXDocument( material );
+                            ExportMaterialXDocument( material, surface );
                             progress.Advance();
                         } );
                     }

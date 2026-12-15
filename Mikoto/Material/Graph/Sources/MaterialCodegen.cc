@@ -43,7 +43,7 @@ namespace mikoto::material::graph {
             hash = HashWord( hash, instruction.mOperation.w );
 
             // Samples keep their texture slot in .z: the payload patches it, so it is not shape.
-            const auto operation{ static_cast<MaterialGraphOperation>( instruction.mOperation.x ) };
+            const auto operation{ instruction.GetOperation() };
             const bool sample{ operation == MaterialGraphOperation::eTexture2D || operation == MaterialGraphOperation::eTextureCube };
             hash = HashWord( hash, sample ? 0u : instruction.mOperation.z );
         }
@@ -81,19 +81,20 @@ namespace mikoto::material::graph {
                 "    MaterialGraphRegister r[GraphRegisterCount] = {};\n";
 
         for ( core::u32 index{}; index < program.mInstructions.size(); ++index ) {
-            const auto &operation{ program.mInstructions[index].mOperation };
-            const auto outputs{ ( operation.y >> kMaterialGraphOutputMaskShift ) & kMaterialGraphFieldMask };
+            const auto &instruction{ program.mInstructions[index] };
+            const auto &operation{ instruction.mOperation };
+            const auto opcode{ static_cast<core::u32>( instruction.GetOperation() ) };
 
             // An instruction feeding no requested output is skipped, as the interpreter skips it.
-            append( "\n    if ( ( requestedOutputs & %uu ) != 0 ) {\n", outputs );
+            append( "\n    if ( ( requestedOutputs & %uu ) != 0 ) {\n", instruction.GetOutputs() );
 
-            if ( static_cast<MaterialGraphOperation>( operation.x ) == MaterialGraphOperation::eStore ) {
+            if ( instruction.GetOperation() == MaterialGraphOperation::eStore ) {
                 append( "        StoreMaterialGraphOutput( result, %uu, r[%u].mValue );\n", operation.w, Register( operation.y, kMaterialGraphSource0Shift ) );
             }
             else {
                 append( "        MaterialGraphInstruction i = LoadMaterialGraphInstruction( code, %u );\n", index );
                 append( "        r[%u] = ExecuteMaterialGraphOperation( %uu, %uu, i.mOperation.z, i.mValue, r[%u], r[%u], r[%u], input, sampler );\n",
-                    Register( operation.y, kMaterialGraphDestinationShift ), operation.x, operation.w, Register( operation.y, kMaterialGraphSource0Shift ),
+                    Register( operation.y, kMaterialGraphDestinationShift ), opcode, operation.w, Register( operation.y, kMaterialGraphSource0Shift ),
                     Register( operation.y, kMaterialGraphSource1Shift ), Register( operation.z, kMaterialGraphSource2Shift ) );
             }
 
@@ -287,6 +288,8 @@ namespace mikoto::material::graph {
             case MaterialInput::eParticleAge: return "input.mParticleAge";
             case MaterialInput::eDensity: return "input.mDensity";
             case MaterialInput::eHeight: return "input.mWorldPosition.y";
+            case MaterialInput::eObjectPosition: return "GetMaterialGraphObjectPosition( input )";
+            case MaterialInput::eObjectNormal: return "GetMaterialGraphObjectNormal( input )";
             default: return "0.0";
         }
     }
@@ -419,6 +422,8 @@ namespace mikoto::material::graph {
                 }
                 case IROp::eDot: expression = Call( "dot", { a, b } ); break;
                 case IROp::eCross: expression = Call( "cross", { a, b } ); break;
+                case IROp::eHsvToRgb: expression = Call( "MaterialGraphHsvToRgb", { a } ); break;
+                case IROp::eRgbToHsv: expression = Call( "MaterialGraphRgbToHsv", { a } ); break;
                 case IROp::eNormalize: expression = Call( "normalize", { a } ); break;
                 case IROp::eLength: expression = Call( "length", { a } ); break;
                 case IROp::eComponent: expression = eastl::string{ a } + "." + kComponentNames[immediate & kComponentMask]; break;
@@ -449,7 +454,8 @@ namespace mikoto::material::graph {
                     expression = Call( "MaterialGraphTransform", { a, GetSpaceName( immediate >> kSpaceShift ), GetSpaceName( immediate & kSpaceMask ), "input" } );
                     break;
                 case IROp::eSample2D:
-                    expression = Call( ( immediate & kSampleLinearData ) != 0 ? "SampleMaterialTexture2DLinear" : "SampleMaterialTexture2D", { a, b, "sampler" } );
+                    expression = Call( ( immediate & kSampleLinearData ) != 0 ? "SampleMaterialTexture2DLinear" : "SampleMaterialTexture2D",
+                        { a, b, "sampler", std::to_string( immediate & kSampleAddressing ).c_str() } );
                     break;
                 case IROp::eSampleCube:
                     expression = Call( ( immediate & kSampleLinearData ) != 0 ? "SampleMaterialTextureCubeLinear" : "SampleMaterialTextureCube", { a, b, "sampler" } );

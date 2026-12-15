@@ -161,18 +161,16 @@
     <input name="surfaceshader" type="surfaceshader" nodename="SR_Worley_Solid" />
   </surfacematerial>
   <nodegraph name="NG_Linked_Octaves">
+    <input name="detail" type="integer" value="7" />
     <position name="p" type="vector3" />
     <texcoord name="uv" type="vector2" />
     <multiply name="sp" type="vector3">
       <input name="in1" type="vector3" nodename="p" />
       <input name="in2" type="float" value="3" />
     </multiply>
-    <constant name="oct" type="integer">
-      <input name="value" type="integer" value="7" />
-    </constant>
     <fractal3d name="fr" type="float">
       <input name="position" type="vector3" nodename="sp" />
-      <input name="octaves" type="integer" nodename="oct" />
+      <input name="octaves" type="integer" interfacename="detail" />
     </fractal3d>
     <multiply name="fh" type="float">
       <input name="in1" type="float" nodename="fr" />

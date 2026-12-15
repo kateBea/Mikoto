@@ -62,6 +62,25 @@ bool IsGeometrySideConsistent( Surface surface, float3 view, float3 light ) {
     return ( dot( surface.mGeometricNormal, light ) > 0.0 ) == reflection;
 }
 
+// The shading frame: z along the shading normal, and x along the surface's anisotropic tangent
+// when its lobe stretches ( MakeAnisotropicDistribution ); any frame otherwise.
+float3 ToShadingLocal( Surface surface, float3 v ) {
+    if ( kPathAnisotropy && surface.mSpecularAnisotropy > 0.0 ) {
+        float3 bitangent = cross( surface.mNormal, surface.mTangent );
+        return float3( dot( v, surface.mTangent ), dot( v, bitangent ), dot( v, surface.mNormal ) );
+    }
+
+    return ToLocal( v, surface.mNormal );
+}
+
+float3 ToShadingWorld( Surface surface, float3 v ) {
+    if ( kPathAnisotropy && surface.mSpecularAnisotropy > 0.0 ) {
+        return surface.mTangent * v.x + cross( surface.mNormal, surface.mTangent ) * v.y + surface.mNormal * v.z;
+    }
+
+    return ToWorld( v, surface.mNormal );
+}
+
 /** f( view, light ) of the requested lobes and the mixture pdf of sampling light from view. */
 SampledSpectrum EvaluateBSDF( Surface surface, float3 view, float3 light, SampledWavelengths lambda, out float pdf, uint lobes = ALL_LOBES ) {
     pdf = 0.0;
@@ -89,7 +108,7 @@ SampledSpectrum EvaluateBSDF( Surface surface, float3 view, float3 light, Sample
     }
 
     MaterialBSDF bsdf = MakeMaterialBSDF( surface, lambda );
-    return bsdf.Evaluate( ToLocal( view, surface.mNormal ), ToLocal( light, surface.mNormal ), lobes, pdf );
+    return bsdf.Evaluate( ToShadingLocal( surface, view ), ToShadingLocal( surface, light ), lobes, pdf );
 }
 
 /** Samples a direction from the requested lobes. Delta lobes report their choice probability as
@@ -136,13 +155,13 @@ BSDFSample SampleBSDF( Surface surface, float3 view, inout PathSampler random, S
     }
 
     MaterialBSDF bsdf = MakeMaterialBSDF( surface, lambda );
-    MaterialSample sample = bsdf.Sample( ToLocal( view, surface.mNormal ), select, uc, u, lobes );
+    MaterialSample sample = bsdf.Sample( ToShadingLocal( surface, view ), select, uc, u, lobes );
 
     if ( sample.mPdf <= 0.0 || !any( sample.mWeight > 0.0 ) ) {
         return result;
     }
 
-    float3 direction = ToWorld( sample.mWi, surface.mNormal );
+    float3 direction = ToShadingWorld( surface, sample.mWi );
 
     if ( !IsGeometrySideConsistent( surface, view, direction ) ) {
         return result;
@@ -165,7 +184,7 @@ void ApplyCoatToGuides( Surface surface, float cosView, inout float3 diffuse, in
         return;
     }
 
-    float coat = surface.mCoatWeight * FrDielectric( saturate( cosView ), kClearCoatEta );
+    float coat = surface.mCoatWeight * FrDielectric( saturate( cosView ), max( surface.mCoatIOR, 1.0 ) );
     diffuse *= 1.0 - coat;
     specular = saturate( specular * ( 1.0 - coat ) + coat );
 }
@@ -201,7 +220,7 @@ float SpecularProbability( Surface surface, float3 view, uint lobes ) {
                      bsdf.CoatTransmission( wo ) * bsdf.SheenBaseScale();
     float reflected = bsdf.mMetallic * MaxComponent( surface.mBase ) + ( 1.0 - bsdf.mMetallic ) * entry;
     reflected = reflected * bsdf.CoatTransmission( wo ) * bsdf.SheenBaseScale() +
-                bsdf.mCoatWeight * FrDielectric( AbsCosTheta( wo ), kClearCoatEta ) +
+                bsdf.mCoatWeight * FrDielectric( AbsCosTheta( wo ), bsdf.mCoatEta ) +
                 MaxComponent( bsdf.mSheenColor ) * bsdf.mSheenAlbedo * GetSheenLobeScale( bsdf.mSheenAlbedo, bsdf.mUseSimplerSheen );
 
     if ( interior <= 0.0 ) {

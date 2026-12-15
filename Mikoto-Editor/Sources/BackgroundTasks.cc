@@ -36,6 +36,14 @@ namespace mikoto::editor {
         mCompleted.fetch_add( 1, std::memory_order_relaxed );
     }
 
+    auto BackgroundTaskProgress::RequestCancel() -> void {
+        mCancelled.store( true, std::memory_order_relaxed );
+    }
+
+    auto BackgroundTaskProgress::IsCancelled() const -> bool {
+        return mCancelled.load( std::memory_order_relaxed );
+    }
+
     auto BackgroundTaskProgress::GetCompleted() const -> core::usize {
         return mCompleted.load( std::memory_order_relaxed );
     }
@@ -114,6 +122,14 @@ namespace mikoto::editor {
         mTasks.clear();
     }
 
+    auto BackgroundTasks::Cancel( eastl::string_view key ) -> void {
+        for ( auto &task: mTasks ) {
+            if ( task.mKey == key ) {
+                task.mProgress->RequestCancel();
+            }
+        }
+    }
+
     auto BackgroundTasks::IsRunning( eastl::string_view key ) const -> bool {
         return eastl::any_of( mTasks.begin(), mTasks.end(), [key]( const Task &task ) {
             return task.mKey == key;
@@ -129,8 +145,9 @@ namespace mikoto::editor {
         status.reserve( mTasks.size() );
 
         for ( const auto &task: mTasks ) {
-            status.push_back( { .mTitle = task.mTitle, .mItem = task.mProgress->GetItem(),
-                .mCompleted = task.mProgress->GetCompleted(), .mTotal = task.mProgress->GetTotal() } );
+            status.push_back( { .mKey = task.mKey, .mTitle = task.mTitle, .mItem = task.mProgress->GetItem(),
+                .mCompleted = task.mProgress->GetCompleted(), .mTotal = task.mProgress->GetTotal(),
+                .mCancelling = task.mProgress->IsCancelled() } );
         }
 
         return status;

@@ -101,7 +101,7 @@ namespace mikoto::renderer {
             const auto &optical{ source.GetDielectric() };
 
             info.mOpticalProperties.y = optical.mThinWalled;
-            info.mOptical = { optical.mIndexOfRefraction, optical.mTransmission, optical.mThickness, 0.0f };
+            info.mOptical = { optical.mIndexOfRefraction, optical.mTransmission, optical.mThickness, source.GetLobes().mDispersion };
             info.mAbsorption = { -glm::log( optical.mAttenuationColor ) / optical.mAttenuationDistance, optical.mPhaseAnisotropy };
             info.mScattering = { optical.mScattering, 0.0f };
         }
@@ -181,6 +181,10 @@ namespace mikoto::renderer {
         info.mSpecularColorStrength = { specular.mColorFactor, specular.mFactor };
         info.mSpecularTextureInfo = { kInvalidTextureID, kInvalidTextureID, specular.mFactorTextureSet, specular.mColorTextureSet };
         info.mSpecularOptions.x = specular.mEnabled;
+
+        const auto &lobes{ source.GetLobes() };
+        info.mLobeShading = { lobes.mDiffuseRoughness, lobes.mAnisotropy, lobes.mAnisotropyRotation, lobes.mCoatDarkening };
+        info.mCoatTint = { lobes.mCoatColor, lobes.mCoatIOR };
 
         PackRasterShading( source, info );
         PackOptics( source, info );

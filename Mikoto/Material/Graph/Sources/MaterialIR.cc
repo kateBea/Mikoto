@@ -77,6 +77,8 @@ namespace mikoto::material::graph {
         { IROp::eSwizzle, "Swizzle", Signature::eSpecial, 1 },
         { IROp::eConvert, "Convert", Signature::eSpecial, 1 },
         { IROp::eTransform, "Transform", Signature::eFixed, 1, { T::eFloat3 }, T::eFloat3 },
+        { IROp::eHsvToRgb, "HsvToRgb", Signature::eFixed, 1, { T::eFloat3 }, T::eFloat3 },
+        { IROp::eRgbToHsv, "RgbToHsv", Signature::eFixed, 1, { T::eFloat3 }, T::eFloat3 },
         { IROp::eSample2D, "Sample2D", Signature::eFixed, 2, { T::eTexture2D, T::eFloat2 }, T::eColor },
         { IROp::eSampleCube, "SampleCube", Signature::eFixed, 2, { T::eTextureCube, T::eFloat3 }, T::eColor },
         { IROp::eNormalMap, "NormalMap", Signature::eFixed, 2, { T::eFloat3, T::eFloat }, T::eFloat3 },
@@ -97,6 +99,64 @@ namespace mikoto::material::graph {
     static constexpr core::u32 kSwizzleCountShift{ 8 };
     static constexpr core::u32 kSwizzleIndexBits{ 2 };
     static constexpr core::u32 kSwizzleIndexMask{ 3 };
+
+    // MaterialX's colour conversions, as stdlib's mx_hsv.glsl ports them from OSL ( Foley and van
+    // Dam ): hue in turns, saturation and value; HDR values pass through. The shaders' copies are in
+    // MaterialGraph_Helpers.slang. https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/libraries/stdlib/genglsl/lib/mx_hsv.glsl
+    static constexpr core::f32 kHueSectors{ 6.0f };
+    static constexpr core::f32 kMinSaturation{ 0.0001f };
+
+    MKT_NODISCARD static auto HsvToRgb( const core::float3 &hsv ) -> core::float3 {
+        const auto h{ hsv.x };
+        const auto s{ hsv.y };
+        const auto v{ hsv.z };
+
+        if ( s < kMinSaturation ) {
+            return core::float3{ v };
+        }
+
+        const auto sector{ kHueSectors * ( h - glm::floor( h ) ) };
+        const auto index{ static_cast<core::i32>( sector ) };
+        const auto f{ sector - static_cast<core::f32>( index ) };
+        const auto p{ v * ( 1.0f - s ) };
+        const auto q{ v * ( 1.0f - s * f ) };
+        const auto t{ v * ( 1.0f - s * ( 1.0f - f ) ) };
+
+        switch ( index ) {
+            case 0: return { v, t, p };
+            case 1: return { q, v, p };
+            case 2: return { p, v, t };
+            case 3: return { p, q, v };
+            case 4: return { t, p, v };
+            default: return { v, p, q };
+        }
+    }
+
+    MKT_NODISCARD static auto RgbToHsv( const core::float3 &rgb ) -> core::float3 {
+        const auto minimum{ glm::min( rgb.x, glm::min( rgb.y, rgb.z ) ) };
+        const auto maximum{ glm::max( rgb.x, glm::max( rgb.y, rgb.z ) ) };
+        const auto chroma{ maximum - minimum };
+        const auto saturation{ maximum > 0.0f ? chroma / maximum : 0.0f };
+
+        if ( saturation <= 0.0f ) {
+            return { 0.0f, saturation, maximum };
+        }
+
+        core::f32 hue{};
+
+        if ( rgb.x >= maximum ) {
+            hue = ( rgb.y - rgb.z ) / chroma;
+        }
+        else if ( rgb.y >= maximum ) {
+            hue = 2.0f + ( rgb.z - rgb.x ) / chroma;
+        }
+        else {
+            hue = 4.0f + ( rgb.x - rgb.y ) / chroma;
+        }
+
+        hue /= kHueSectors;
+        return { hue < 0.0f ? hue + 1.0f : hue, saturation, maximum };
+    }
 
     MKT_NODISCARD static auto GetInfo( IROp op ) -> const OpInfo & {
         return kOps[static_cast<core::usize>( op )];
@@ -178,6 +238,7 @@ namespace mikoto::material::graph {
         static constexpr eastl::array<ValueType, static_cast<core::usize>( MaterialInput::eCount )> kInputTypes{
             T::eFloat2, T::eFloat2, T::eFloat3, T::eFloat3, T::eFloat3, T::eColor, T::eFloat3, T::eFloat,
             T::eFloat2, T::eColor, T::eFloat, T::eFloat3, T::eColor, T::eFloat, T::eFloat, T::eFloat,
+            T::eFloat3, T::eFloat3,
         };
 
         return Push( IRInstruction{
@@ -617,6 +678,12 @@ namespace mikoto::material::graph {
                 break;
             case IROp::eConvert:
                 return mIR.mInstructions[instruction.mArguments[0]].mConstant.Convert( instruction.mType );
+            case IROp::eHsvToRgb:
+                result = core::float4{ HsvToRgb( core::float3{ a } ), 0.0f };
+                break;
+            case IROp::eRgbToHsv:
+                result = core::float4{ RgbToHsv( core::float3{ a } ), 0.0f };
+                break;
             default:
                 return eastl::nullopt;
         }

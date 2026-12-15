@@ -131,7 +131,8 @@ namespace mikoto::material::graph {
     static auto EmitSample2D( NodeEmitContext &context ) -> void {
         auto &builder{ context.mBuilder };
         const auto linear{ ( context.mSettings.mOption & kSampleLinearBit ) != 0 };
-        const auto color{ builder.Emit( IROp::eSample2D, context.mInputs, linear ? kSampleLinearData : 0u ) };
+        const auto addressing{ context.mSettings.mOption & kSampleAddressing };
+        const auto color{ builder.Emit( IROp::eSample2D, context.mInputs, ( linear ? kSampleLinearData : 0u ) | addressing ) };
         context.mOutputs.push_back( color );
         context.mOutputs.push_back( builder.Swizzle( color, "rgb" ) );
         context.mOutputs.push_back( builder.Swizzle( color, "a" ) );
@@ -231,7 +232,7 @@ namespace mikoto::material::graph {
         const auto &in{ context.mInputs };
         const eastl::array surface{ in[0], in[1], in[2], in[3] };
         const auto closure{ builder.Emit( IROp::ePrincipled, surface ) };
-        const eastl::array extra{ in[4], in[5], in[6] };
+        const eastl::array extra{ in[4], in[5], in[6], in[7], in[8], in[9], in[10] };
 
         builder.AttachExtra( closure, extra );
         context.mOutputs.push_back( closure );
@@ -271,6 +272,9 @@ namespace mikoto::material::graph {
             InputNode( "Input.UV", "UV", T::eFloat2, &EmitUV ),
             InputNode( "Input.WorldPosition", "World Position", T::eFloat3, &EmitInput<I::eWorldPosition> ),
             InputNode( "Input.WorldNormal", "World Normal", T::eFloat3, &EmitInput<I::eWorldNormal>, kGeometry ),
+            // The instance's own frame ( MaterialX's default space ): patterns stay on a moving object.
+            InputNode( "Input.ObjectPosition", "Object Position", T::eFloat3, &EmitInput<I::eObjectPosition>, kGeometry ),
+            InputNode( "Input.ObjectNormal", "Object Normal", T::eFloat3, &EmitInput<I::eObjectNormal>, kGeometry ),
             InputNode( "Input.Tangent", "Tangent", T::eFloat3, &EmitInput<I::eTangent>, kShaded ),
             InputNode( "Input.VertexColor", "Vertex Color", T::eColor, &EmitInput<I::eVertexColor>, kShaded ),
             InputNode( "Input.CameraVector", "Camera Vector", T::eFloat3, &EmitInput<I::eCameraVector> ),
@@ -337,6 +341,10 @@ namespace mikoto::material::graph {
             { "Vector.Swizzle", "Swizzle", C::eVector, kAllDomains, { Number( "Vector" ) }, { Out( "Result" ) }, &EmitSwizzle },
             { "Vector.Transform", "Transform", C::eVector, kAllDomains, { Pin( "Vector", T::eFloat3 ) }, { Out( "Result", T::eFloat3 ) }, &EmitTransform },
 
+            // Colour: hue in turns, saturation and value ( MaterialX's hsvtorgb and rgbtohsv )
+            { "Color.HSVToRGB", "HSV to RGB", C::eVector, kAllDomains, { Pin( "HSV", T::eFloat3 ) }, { Out( "RGB", T::eFloat3 ) }, &EmitOp<IROp::eHsvToRgb> },
+            { "Color.RGBToHSV", "RGB to HSV", C::eVector, kAllDomains, { Pin( "RGB", T::eFloat3 ) }, { Out( "HSV", T::eFloat3 ) }, &EmitOp<IROp::eRgbToHsv> },
+
             // Textures ( an unlinked Texture pin samples its default asset )
             { "Texture.Sample2D", "Sample Texture", C::eTexture, kAllDomains,
                 { Pin( "Texture", T::eTexture2D ), FromInput( "UV", T::eFloat2, I::eUV0 ) },
@@ -385,6 +393,11 @@ namespace mikoto::material::graph {
                     Pin( "Emission", T::eColor, Value::Color( { 0.0f, 0.0f, 0.0f, 1.0f } ) ),
                     Pin( "Emission Strength", T::eFloat, Value::Float( 1.0f ) ),
                     Pin( "Opacity", T::eFloat, Value::Float( 1.0f ) ),
+                    // Layer weights: linked, they override the material's own; unlinked, the material decides.
+                    Pin( "Coat Weight", T::eFloat ),
+                    Pin( "Sheen Weight", T::eFloat, Value::Float( 1.0f ) ),
+                    Pin( "Transmission", T::eFloat ),
+                    Pin( "Thin Film Weight", T::eFloat ),
                 },
                 { Out( "BSDF", T::eClosure ) }, &EmitPrincipled },
             { "Shader.Emission", "Emission", C::eShader, kShaded,

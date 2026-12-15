@@ -4,6 +4,12 @@
 # assimp links ) define the same pugi:: symbols in the editor ( LNK2005 ). Renaming the
 # namespace inside MaterialXFormat's own sources keeps both copies apart; no public MaterialX
 # header exposes pugixml.
+# The shader generators are off: Mikoto translates documents into its own material graphs and
+# ported MaterialX's noise to Slang ( MaterialXNoise_Helpers.slang ), so no generator is used.
+# MSL and Slang default to ON in MaterialX's CMakeLists and have no vcpkg feature. MaterialX
+# installs its data library ( libraries/ ) only when a generator is on, and MaterialXConfig.cmake
+# requires it ( MATERIALX_STDLIB_DIR ): with every generator off, the port installs it itself.
+# The importer reads its node definitions and node-graph implementations.
 # https://github.com/microsoft/vcpkg/tree/3cbc1db4d867ec83c89fba4c461321c11f78b5e3/ports/materialx
 #
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -62,11 +68,17 @@ vcpkg_cmake_configure(
         "-DMATERIALX_INSTALL_PYTHON:BOOL=NO"
         "-DMATERIALX_TEST_RENDER:BOOL=NO"
         "-DMATERIALX_WARNINGS_AS_ERRORS:BOOL=NO"
+        "-DMATERIALX_BUILD_GEN_MSL:BOOL=NO"
+        "-DMATERIALX_BUILD_GEN_SLANG:BOOL=NO"
     MAYBE_UNUSED_VARIABLES
         MATERIALX_PYTHON_LTO # Used when MATERIALX_BUILD_PYTHON=ON
 )
 
 vcpkg_cmake_install()
+
+file(INSTALL "${SOURCE_PATH}/libraries/" DESTINATION "${CURRENT_PACKAGES_DIR}/libraries"
+    PATTERN "CMakeLists.txt" EXCLUDE
+    PATTERN "*.legacy" EXCLUDE)
 
 vcpkg_copy_pdbs()
 vcpkg_cmake_config_fixup(PACKAGE_NAME MaterialX CONFIG_PATH lib/cmake/MaterialX)

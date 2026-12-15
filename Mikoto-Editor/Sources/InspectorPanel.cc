@@ -656,6 +656,69 @@ namespace mikoto::editor {
         }
     }
 
+    // OpenPBR's lobes past glTF ( phase 34i ), each shown for the models that shade it:
+    // https://academysoftwarefoundation.github.io/OpenPBR/
+    static auto EditLobeProperties( material::SurfaceMaterial &material ) -> void {
+        static constexpr core::f32 kMaxCoatIOR{ 3.0f };
+        static constexpr core::f32 kMaxDispersion{ 20.0f };
+
+        const auto model{ material.GetShadingModel() };
+        const bool diffuse{ model == material::ShadingModel::eDefaultPbr || model == material::ShadingModel::eClearCoat };
+        auto settings{ material.GetLobes() };
+        bool edited{};
+
+        if ( ImGui::BeginTable( "##LobeProperties", 2,
+                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
+            const auto property{ []( const char *key ) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 0 );
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
+                ImGui::TableSetColumnIndex( 1 );
+                ImGui::SetNextItemWidth( -1.0f );
+            } };
+
+            if ( diffuse ) {
+                property( "inspector_lobes_diffuse_roughness" );
+                edited |= DrawFloatProperty( "##DiffuseRoughness", &settings.mDiffuseRoughness, { 0.0f, 1.0f }, "%.3f", false );
+            }
+
+            property( "inspector_lobes_anisotropy" );
+            edited |= DrawFloatProperty( "##SpecularAnisotropy", &settings.mAnisotropy, { 0.0f, 1.0f }, "%.3f", false );
+
+            property( "inspector_lobes_anisotropy_rotation" );
+            edited |= DrawFloatProperty( "##AnisotropyRotation", &settings.mAnisotropyRotation, { 0.0f, 1.0f }, "%.3f", false );
+
+            if ( model == material::ShadingModel::eClearCoat ) {
+                property( "inspector_lobes_coat_color" );
+                edited |= ImGui::ColorEdit3( "##CoatColor", glm::value_ptr( settings.mCoatColor ) );
+
+                property( "inspector_lobes_coat_ior" );
+                edited |= DrawFloatProperty( "##CoatIOR", &settings.mCoatIOR, { 1.0f, kMaxCoatIOR }, "%.3f", false );
+
+                property( "inspector_lobes_coat_darkening" );
+                edited |= DrawFloatProperty( "##CoatDarkening", &settings.mCoatDarkening, { 0.0f, 1.0f }, "%.3f", false );
+            }
+
+            if ( model == material::ShadingModel::eDielectric ) {
+                property( "inspector_lobes_dispersion" );
+                edited |= DrawFloatProperty( "##Dispersion", &settings.mDispersion, { 0.0f, kMaxDispersion }, "%.2f", false );
+
+                if ( ImGui::IsItemHovered() ) {
+                    imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_lobes_dispersion_hint" ).c_str() );
+                }
+            }
+
+            ImGui::EndTable();
+        }
+
+        if ( edited ) {
+            material.SetLobes( settings );
+        }
+    }
+
     static auto EditSheenProperties( material::SurfaceMaterial &material ) -> void {
         // KHR_materials_sheen: independent authoring controls for the surface layer.
         DrawMaterialTextureSlot( material, material::MapType::eSheenColor, MKT_LOC( "inspector_sheen_color_texture" ).c_str() );
@@ -1028,6 +1091,10 @@ namespace mikoto::editor {
                      ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ||
                        newShadingModel == material::ShadingModel::eDielectric ) ) {
                     DisplayTextureEditTreeNode( MKT_LOC( "inspector_specular" ).c_str(), *material, EditSpecularProperties );
+                }
+                if ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ||
+                     newShadingModel == material::ShadingModel::eDielectric || newShadingModel == material::ShadingModel::eConductor ) {
+                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_lobes" ).c_str(), *material, EditLobeProperties );
                 }
                 DisplayTextureEditTreeNode( MKT_LOC( "inspector_emission" ).c_str(), *material, EditEmissionProperties );
                 break;

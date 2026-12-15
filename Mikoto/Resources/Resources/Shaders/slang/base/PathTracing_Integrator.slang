@@ -68,6 +68,24 @@ float3 EvaluateCameraBackground( float3 direction, inout PathSampler random ) {
 // q < 1; the cap ( as vk_gltf_renderer's RR_PCONT_CAP ) also ends bright paths, so a warp is
 // not held by its one path that bounces to the limit.
 // https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/shaders/pathtrace_functions.h.slang
+// KHR_materials_dispersion and OpenPBR: Cauchy's n( lambda ) = A + B / lambda^2 through the
+// material's index n_d at the Fraunhofer d line, with the Abbe number V_d = 20 / dispersion:
+//
+//   B = ( n_d - 1 ) / ( V_d ( lambda_F^-2 - lambda_C^-2 ) ),   A = n_d - B / lambda_d^2
+//
+// https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_dispersion
+static const float kFraunhoferC = 656.3;// nm
+static const float kFraunhoferD = 587.6;
+static const float kFraunhoferF = 486.1;
+static const float kDispersionAbbeScale = 20.0;
+
+float GetDispersiveIOR( float ior, float dispersion, float wavelength ) {
+    float abbe = kDispersionAbbeScale / dispersion;
+    float b = ( ior - 1.0 ) / ( abbe * ( 1.0 / ( kFraunhoferF * kFraunhoferF ) - 1.0 / ( kFraunhoferC * kFraunhoferC ) ) );
+    float a = ior - b / ( kFraunhoferD * kFraunhoferD );
+    return a + b / ( wavelength * wavelength );
+}
+
 bool ApplyRussianRoulette( inout SampledSpectrum throughput, float etaScale, uint depth, inout PathSampler random ) {
     float survive = min( MaxComponent( throughput * etaScale ), kPathRouletteSurvivalCap );
     if ( survive <= 0.0 ) {
@@ -106,6 +124,7 @@ SampledSpectrum TracePathWithHitDistance(
 
     uint depth = 0;
     uint nullCrossings = 0;
+    bool isDispersed = false;
 
     while ( true ) {
         // Intersection and medium segment: stop free flight at the nearest surface.
@@ -214,6 +233,18 @@ SampledSpectrum TracePathWithHitDistance(
             // A terminal ray still sees emission, but does not create another scattering event.
             if ( depth >= maxDepth || surface.mIsEmissionOnly ) {
                 break;
+            }
+
+            // A dispersive dielectric refracts each wavelength differently: the index follows the
+            // hero wavelength, and the others end here, as PBRT's TerminateSecondary ( 4.5.4 ) does:
+            // their lanes drop and the hero's estimate stands for all four.
+            if ( kPathDispersion && surface.mDispersion > 0.0 && lambda.IsSpectral() && !surface.mIsThinWalled ) {
+                surface.mIOR = GetDispersiveIOR( surface.mIOR, surface.mDispersion, lambda.mLambda.x );
+
+                if ( !isDispersed ) {
+                    throughput *= SampledSpectrum( float( kSpectrumSamples ), 0.0, 0.0, 0.0 );
+                    isDispersed = true;
+                }
             }
 
             float materialIOR = surface.mIOR;

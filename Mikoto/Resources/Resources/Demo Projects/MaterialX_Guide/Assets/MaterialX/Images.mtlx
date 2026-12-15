@@ -90,6 +90,68 @@
   <surfacematerial name="Chart_Clamp" type="material">
     <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Clamp" />
   </surfacematerial>
+  <nodegraph name="NG_Chart_Mirror">
+    <texcoord name="uv" type="vector2" />
+    <multiply name="tiled" type="vector2">
+      <input name="in1" type="vector2" nodename="uv" />
+      <input name="in2" type="float" value="3" />
+    </multiply>
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="srgb_texture" />
+      <input name="texcoord" type="vector2" nodename="tiled" />
+      <input name="uaddressmode" type="string" value="mirror" />
+      <input name="vaddressmode" type="string" value="mirror" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_Mirror" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_Mirror" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_Mirror" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Mirror" />
+  </surfacematerial>
+  <nodegraph name="NG_Chart_Constant">
+    <texcoord name="uv" type="vector2" />
+    <multiply name="tiled" type="vector2">
+      <input name="in1" type="vector2" nodename="uv" />
+      <input name="in2" type="float" value="3" />
+    </multiply>
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="srgb_texture" />
+      <input name="texcoord" type="vector2" nodename="tiled" />
+      <input name="uaddressmode" type="string" value="constant" />
+      <input name="vaddressmode" type="string" value="constant" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_Constant" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_Constant" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_Constant" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Constant" />
+  </surfacematerial>
+  <nodegraph name="NG_Chart_Closest">
+    <texcoord name="uv" type="vector2" />
+    <multiply name="tiled" type="vector2">
+      <input name="in1" type="vector2" nodename="uv" />
+      <input name="in2" type="float" value="40" />
+    </multiply>
+    <image name="img" type="color3">
+      <input name="file" type="filename" value="textures/Color_Chart.png" colorspace="srgb_texture" />
+      <input name="texcoord" type="vector2" nodename="tiled" />
+      <input name="filtertype" type="string" value="closest" />
+    </image>
+    <output name="out" type="color3" nodename="img" />
+  </nodegraph>
+  <standard_surface name="SR_Chart_Closest" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_Chart_Closest" output="out" />
+    <input name="specular_roughness" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="Chart_Closest" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_Chart_Closest" />
+  </surfacematerial>
   <standard_surface name="SR_Rough_Stripes" type="surfaceshader">
     <input name="base_color" type="color3" value="1, 0.71, 0.29" />
     <input name="metalness" type="float" value="1" />

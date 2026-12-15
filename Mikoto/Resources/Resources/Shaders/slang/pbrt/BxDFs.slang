@@ -31,6 +31,7 @@
 // glTF's coloured interface reflectance ( see DielectricReflectance ).
 #include "../base/Specular_Helpers.slang"
 #include "../base/Iridescence_Helpers.slang"
+#include "../base/EonDiffuse_Helpers.slang"
 
 // BxDFFlags ( 9.1.2 ).
 static const uint kBxDFReflection = 1u << 0;
@@ -233,14 +234,27 @@ float CosineHemispherePDF( float cosTheta ) {
     return cosTheta * kInvPi;
 }
 
-/** Lambertian reflection ( 9.2 ): f = R / pi on the side of wo. */
+/** Diffuse reflection on the side of wo: Lambert ( 9.2 ), f = R / pi, or with a roughness the
+ *  energy-preserving Oren-Nayar model ( EonDiffuse_Helpers.slang, OpenPBR's base_diffuse_roughness ).
+ *  Both sample the cosine-weighted hemisphere: EON's directional albedo stays close to flat, so the
+ *  paper's clipped LTC sampling would only lower variance a little. */
 struct DiffuseBxDF : IBxDF {
     SampledSpectrum mR;
+    float mRoughness;
 
     uint Flags() { return any( mR > 0.0 ) ? kBxDFReflection | kBxDFDiffuse : 0u; }
 
     SampledSpectrum f( float3 wo, float3 wi, uint mode = kTransportRadiance ) {
-        return SameHemisphere( wo, wi ) ? mR * kInvPi : SampledSpectrum( 0.0 );
+        if ( !SameHemisphere( wo, wi ) ) {
+            return SampledSpectrum( 0.0 );
+        }
+
+        if ( mRoughness <= 0.0 ) {
+            return mR * kInvPi;
+        }
+
+        // The shading frame is shared by both directions, so dot( wi, wo ) is unchanged by flipping both to +z.
+        return EvaluateEon( mR, mRoughness, AbsCosTheta( wi ), AbsCosTheta( wo ), dot( wi, wo ) );
     }
 
     BxDFSample Sample_f( float3 wo, float uc, float2 u, uint mode = kTransportRadiance, uint sampleFlags = kSampleAll ) {
@@ -250,7 +264,7 @@ struct DiffuseBxDF : IBxDF {
 
         float3 wi = SampleCosineHemisphere( u );
         wi.z = wo.z < 0.0 ? -wi.z : wi.z;
-        return MakeBxDFSample( mR * kInvPi, wi, CosineHemispherePDF( AbsCosTheta( wi ) ), kBxDFReflection | kBxDFDiffuse );
+        return MakeBxDFSample( f( wo, wi, mode ), wi, CosineHemispherePDF( AbsCosTheta( wi ) ), kBxDFReflection | kBxDFDiffuse );
     }
 
     float PDF( float3 wo, float3 wi, uint mode = kTransportRadiance, uint sampleFlags = kSampleAll ) {

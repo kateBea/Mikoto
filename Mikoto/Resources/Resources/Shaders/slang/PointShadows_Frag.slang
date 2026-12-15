@@ -40,6 +40,7 @@ float main( ShadowVertexOutput input, bool frontFacing : SV_IsFrontFace ) : SV_D
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPosition,
             normalize( input.mGraphNormal ), input.mGraphColor,
             ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPosition ), ddy( input.mWorldPosition ) );
+        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
         ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
             samplers[parameters.mSampler], GraphOpacity ) );
         int index = MaterialAlphaTexture( material );

@@ -49,6 +49,9 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,
         ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+    if ( input.mDrawIdentity != 0 ) {
+        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
+    }
     ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
         samplers[parameters.mSampler], GraphOpacity ) );
     if ( material.mAlphaMask == PBR_ALPHA_MASK ) {

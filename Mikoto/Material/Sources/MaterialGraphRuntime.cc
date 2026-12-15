@@ -54,7 +54,8 @@ namespace mikoto::material {
         const auto opacity{ GetValue( Output::eOpacity, core::float4{ 1.0f } ) };
         return {
             .mConstantMask = mHeader.mOptions.z,
-            .mConnectedMask = mHeader.mOptions.w | ( graph::FindCompiledShape( mShapeHash ) << kMaterialGraphCompiledShapeShift ),
+            .mConnectedMask = mHeader.mOptions.w | ( graph::FindCompiledShape( mShapeHash ) << kMaterialGraphCompiledShapeShift ) |
+                              ( ReadsInput( graph::MaterialInput::eObjectPosition ) || ReadsInput( graph::MaterialInput::eObjectNormal ) ? kMaterialGraphObjectSpaceBit : 0u ),
             .mColorOpacity = core::float4{ core::float3{ color }, opacity.x },
             .mSurface = core::float4{ GetValue( Output::eMetallic, {} ).x,
                 GetValue( Output::eRoughness, core::float4{ 1.0f } ).x,
@@ -62,6 +63,8 @@ namespace mikoto::material {
                 GetValue( Output::eDensity, core::float4{ 1.0f } ).x },
             .mEmission = GetValue( Output::eEmissionColor, {} ),
             .mNormal = GetValue( Output::eNormal, {} ),
+            .mLayers = core::float4{ GetValue( Output::eCoatWeight, {} ).x, GetValue( Output::eSheenWeight, core::float4{ 1.0f } ).x,
+                GetValue( Output::eTransmission, {} ).x, GetValue( Output::eThinFilmWeight, {} ).x },
         };
     }
 
@@ -69,8 +72,8 @@ namespace mikoto::material {
         const bool tangentFrame{ input == graph::MaterialInput::eTangent || input == graph::MaterialInput::eWorldNormal };
 
         return eastl::any_of( mInstructions.begin(), mInstructions.end(), [&]( const MaterialGraphInstruction& instruction ) {
-            const auto operation{ core::as<MaterialGraphOperation>( instruction.mOperation.x ) };
-            const auto feeds{ ( instruction.mOperation.y >> kMaterialGraphOutputMaskShift ) & kMaterialGraphFieldMask };
+            const auto operation{ instruction.GetOperation() };
+            const auto feeds{ instruction.GetOutputs() };
 
             if ( !( feeds & outputs ) ) {
                 return false;

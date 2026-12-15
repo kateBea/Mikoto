@@ -591,15 +591,23 @@ namespace mikoto::imgui {
     }
 
     auto widget::DangerButton( core::cstr label, ImVec2 size ) -> bool {
-        // A soft red at rising opacity per state, so it reads on any theme's background.
-        static constexpr ImVec4 kIdle{ 0.85f, 0.45f, 0.45f, 0.18f };
-        static constexpr ImVec4 kHovered{ 0.85f, 0.45f, 0.45f, 0.27f };
-        static constexpr ImVec4 kActive{ 0.85f, 0.45f, 0.45f, 0.34f };
+        // A soft red mixed into the theme's own button colour, more of it per state. Mixed rather
+        // than drawn see-through, so the button looks the same on a panel, a selected row or a popup.
+        static constexpr ImVec4 kRed{ 0.85f, 0.45f, 0.45f, 1.0f };
+        static constexpr core::f32 kIdleTint{ 0.18f };
+        static constexpr core::f32 kHoveredTint{ 0.30f };
+        static constexpr core::f32 kActiveTint{ 0.40f };
         static constexpr ImVec4 kText{ 0.95f, 0.76f, 0.76f, 1.0f };
 
-        ImGui::PushStyleColor( ImGuiCol_Button, kIdle );
-        ImGui::PushStyleColor( ImGuiCol_ButtonHovered, kHovered );
-        ImGui::PushStyleColor( ImGuiCol_ButtonActive, kActive );
+        const ImVec4 base{ ImGui::GetStyleColorVec4( ImGuiCol_Button ) };
+        const auto tint = [&base]( core::f32 amount ) {
+            return ImVec4{ base.x + ( kRed.x - base.x ) * amount, base.y + ( kRed.y - base.y ) * amount,
+                base.z + ( kRed.z - base.z ) * amount, 1.0f };
+        };
+
+        ImGui::PushStyleColor( ImGuiCol_Button, tint( kIdleTint ) );
+        ImGui::PushStyleColor( ImGuiCol_ButtonHovered, tint( kHoveredTint ) );
+        ImGui::PushStyleColor( ImGuiCol_ButtonActive, tint( kActiveTint ) );
         ImGui::PushStyleColor( ImGuiCol_Text, kText );
         const bool pressed{ ImGui::Button( label, size ) };
         ImGui::PopStyleColor( 4 );

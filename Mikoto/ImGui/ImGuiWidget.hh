@@ -426,7 +426,8 @@ namespace mikoto::imgui {
         auto AccentButton( core::cstr label, ImVec2 size = { 0, 0 } ) -> bool;
 
         /**
-         * @brief Draws a button for an action that removes something: a light red tint with pink text.
+         * @brief Draws a button for an action that removes something: the theme's button tinted
+         * light red, with pink text; opaque, so it looks the same on any background.
          * @param label Visible widget label and interaction identifier.
          * @param size Widget dimensions in pixels; zero uses the default size.
          * @returns True when activated.

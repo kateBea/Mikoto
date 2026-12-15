@@ -34,13 +34,17 @@ namespace mikoto::editor {
 
     static constexpr ImVec2 kPreferredSize{ 1080.0f, 660.0f };
     static constexpr core::f32 kWorkspaceMargin{ 32.0f };
-    // The share of the width the recent projects take; the buttons have the rest.
+    // The share of the width the recent projects' window takes; Start has the rest.
     static constexpr core::f32 kProjectsShare{ 0.64f };
+    static constexpr core::f32 kWindowGap{ 12.0f };
     static constexpr core::f32 kPreviewAspectRatio{ 16.0f / 9.0f };
     // The welcome art leaves at least this share of the height to the welcome text.
     static constexpr core::f32 kWelcomeMaxHeightShare{ 0.75f };
     static constexpr core::f32 kPreviewRounding{ 6.0f };
     static constexpr core::f32 kButtonHeight{ 36.0f };
+    // A row's Open and Remove buttons: a frame's height plus this, and at least this wide.
+    static constexpr core::f32 kRowButtonPadding{ 4.0f };
+    static constexpr core::f32 kRowButtonMinWidth{ 72.0f };
     // The share of the left side's width the chosen project's preview takes; its details have the rest.
     static constexpr core::f32 kPreviewWidthShare{ 0.56f };
     // The project's name over its details.
@@ -50,6 +54,8 @@ namespace mikoto::editor {
     // Recent list rows.
     static constexpr core::f32 kRowPadding{ 6.0f };
     static constexpr core::f32 kRowRounding{ 4.0f };
+    static constexpr core::f32 kSelectedRowAlpha{ 0.5f };
+    static constexpr core::f32 kHoveredRowAlpha{ 0.3f };
     static constexpr core::f32 kThumbnailRounding{ 3.0f };
     // The splash art's size ( Splash.png, 1440 x 920 ).
     static constexpr core::f32 kWelcomeAspectRatio{ 1440.0f / 920.0f };
@@ -126,38 +132,24 @@ namespace mikoto::editor {
             return StartScreenAction::eNone;
         }
 
+        // Two windows side by side, centred together: the recent projects ( or the welcome ) on the
+        // left and Start, with the ways into a workspace, on the right.
         const ImVec2 size{
             eastl::min( kPreferredSize.x, eastl::max( 1.0f, workspaceSize.x - kWorkspaceMargin ) ),
             eastl::min( kPreferredSize.y, eastl::max( 1.0f, workspaceSize.y - kWorkspaceMargin ) )
         };
-        const ImVec2 center{ workspacePosition.x + workspaceSize.x * 0.5f, workspacePosition.y + workspaceSize.y * 0.5f };
-
-        ImGui::SetNextWindowViewport( ImGui::GetMainViewport()->ID );
-        ImGui::SetNextWindowPos( center, ImGuiCond_Always, { 0.5f, 0.5f } );
-        ImGui::SetNextWindowSize( size, ImGuiCond_Always );
-
-        constexpr ImGuiWindowFlags flags{
-            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse
-        };
-
-        // Without a workspace there is nothing to go back to, so it cannot be closed.
-        bool open{ true };
-        const auto title{ MKT_LOC( "start_screen_title" ) + "###StartScreen" };
-
-        if ( !imgui::BeginWindow( title.c_str(), hasWorkspace ? &open : nullptr, flags ) || !open ) {
-            ImGui::End();
-            mVisible = mVisible && open;
-            return StartScreenAction::eNone;
-        }
+        const ImVec2 origin{ workspacePosition.x + ( workspaceSize.x - size.x ) * 0.5f, workspacePosition.y + ( workspaceSize.y - size.y ) * 0.5f };
+        const core::f32 projectsWidth{ eastl::max( 1.0f, ( size.x - kWindowGap ) * kProjectsShare ) };
+        const core::f32 startWidth{ eastl::max( 1.0f, size.x - kWindowGap - projectsWidth ) };
+        const auto projects{ mRecent.GetProjects() };
 
         auto action{ StartScreenAction::eNone };
-        const auto &style{ ImGui::GetStyle() };
-        const core::f32 available{ eastl::max( 1.0f, ImGui::GetContentRegionAvail().x - style.ItemSpacing.x ) };
+        bool open{ true };
+        bool focused{};
 
-        if ( ImGui::BeginChild( "##StartProjects", { available * kProjectsShare, 0.0f } ) ) {
-            const auto projects{ mRecent.GetProjects() };
+        const auto projectsTitle{ ( projects.empty() ? MKT_LOC( "editor_layer_welcome_to_mikoto" ) : MKT_LOC( "start_screen_recent" ) ) + "###StartRecent" };
 
+        if ( BeginPanel( projectsTitle.c_str(), origin, { projectsWidth, size.y }, hasWorkspace ? &open : nullptr ) ) {
             if ( projects.empty() ) {
                 DrawWelcome( device );
             }
@@ -168,29 +160,43 @@ namespace mikoto::editor {
             }
         }
 
-        ImGui::EndChild();
-        ImGui::SameLine();
+        focused = focused || ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
+        ImGui::End();
 
-        if ( ImGui::BeginChild( "##StartActions", { 0.0f, 0.0f } ) ) {
+        const auto startTitle{ MKT_LOC( "start_screen_title" ) + "###StartScreen" };
+
+        if ( BeginPanel( startTitle.c_str(), { origin.x + projectsWidth + kWindowGap, origin.y }, { startWidth, size.y }, hasWorkspace ? &open : nullptr ) ) {
             DrawButtons( hasWorkspace, action );
         }
 
-        ImGui::EndChild();
+        focused = focused || ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
+        ImGui::End();
 
-        const bool closeWithEscape{ hasWorkspace && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) &&
-            !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed( ImGuiKey_Escape ) };
+        // Without a workspace there is nothing to go back to, so neither window closes then.
+        const bool closeWithEscape{ hasWorkspace && focused && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed( ImGuiKey_Escape ) };
 
-        if ( action != StartScreenAction::eNone || closeWithEscape ) {
+        if ( action != StartScreenAction::eNone || closeWithEscape || !open ) {
             Close();
         }
 
-        ImGui::End();
         return action;
+    }
+
+    auto StartScreen::BeginPanel( const char *title, ImVec2 position, ImVec2 size, bool *open ) -> bool {
+        constexpr ImGuiWindowFlags flags{
+            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse
+        };
+
+        ImGui::SetNextWindowViewport( ImGui::GetMainViewport()->ID );
+        ImGui::SetNextWindowPos( position, ImGuiCond_Always );
+        ImGui::SetNextWindowSize( size, ImGuiCond_Always );
+        return imgui::BeginWindow( title, open, flags );
     }
 
     auto StartScreen::DrawProject( renderer::rhi::IGpuDevice *device, const RecentProject &project ) -> void {
         // The preview on the left and the details beside it, so the recent list below keeps its room;
-        // its Open and Remove buttons are on the right, under the start buttons.
+        // its Open and Remove buttons are in its row of the list.
         const core::f32 width{ ImGui::GetContentRegionAvail().x };
         const core::f32 previewWidth{ width * kPreviewWidthShare };
         const core::f32 previewHeight{ previewWidth / kPreviewAspectRatio };
@@ -248,7 +254,9 @@ namespace mikoto::editor {
     }
 
     auto StartScreen::DrawList( renderer::rhi::IGpuDevice *device, StartScreenAction &action ) -> void {
-        ImGui::SeparatorText( MKT_LOC( "start_screen_recent" ).c_str() );
+        // The window's title already names the list; a rule sets it apart from the chosen project.
+        ImGui::Separator();
+        ImGui::Dummy( { 0.0f, kLineSpacing } );
 
         if ( !ImGui::BeginChild( "##StartRecent", { 0.0f, 0.0f } ) ) {
             ImGui::EndChild();
@@ -257,10 +265,17 @@ namespace mikoto::editor {
 
         const auto &style{ ImGui::GetStyle() };
         const auto projects{ mRecent.GetProjects() };
-        // Two lines of text ( name and folder ) with padding; the thumbnail fills the row's height.
-        const core::f32 rowHeight{ ImGui::GetTextLineHeight() * 2.0f + style.ItemSpacing.y + kRowPadding * 2.0f };
-        const core::f32 thumbnailHeight{ rowHeight - kRowPadding * 2.0f };
-        const ImVec2 thumbnailSize{ thumbnailHeight * kPreviewAspectRatio, thumbnailHeight };
+        const core::f32 line{ ImGui::GetTextLineHeight() };
+        const core::f32 buttonHeight{ ImGui::GetFrameHeight() + kRowButtonPadding };
+        // The left holds the name over the folder; the right the date over the Open and Remove
+        // buttons. The row is as tall as the taller side, and the thumbnail fills its height.
+        const core::f32 contentHeight{ eastl::max( line * 2.0f + style.ItemSpacing.y, line + style.ItemSpacing.y + buttonHeight ) };
+        const core::f32 rowHeight{ contentHeight + kRowPadding * 2.0f };
+        const ImVec2 thumbnailSize{ contentHeight * kPreviewAspectRatio, contentHeight };
+        const auto openLabel{ string::Format( "{} {}", ICON_MD_FOLDER_OPEN, MKT_LOC( "start_screen_open" ).c_str() ) };
+        const auto &removeLabel{ MKT_LOC( "start_screen_remove" ) };
+        const ImVec2 openSize{ eastl::max( kRowButtonMinWidth, ImGui::CalcTextSize( openLabel.c_str() ).x + style.FramePadding.x * 4.0f ), buttonHeight };
+        const ImVec2 removeSize{ eastl::max( kRowButtonMinWidth, ImGui::CalcTextSize( removeLabel.c_str() ).x + style.FramePadding.x * 4.0f ), buttonHeight };
         auto *drawList{ ImGui::GetWindowDrawList() };
         filesystem::Path removed{};
 
@@ -274,9 +289,14 @@ namespace mikoto::editor {
 
             const ImVec2 min{ ImGui::GetCursorScreenPos() };
             const ImVec2 max{ min.x + ImGui::GetContentRegionAvail().x, min.y + rowHeight };
+
+            // The row's own buttons are drawn over it afterwards and take the mouse first.
+            ImGui::SetNextItemAllowOverlap();
             ImGui::InvisibleButton( "##Row", { max.x - min.x, rowHeight } );
 
             const bool hovered{ ImGui::IsItemHovered() };
+            // Still lit while the mouse is on the row's own buttons.
+            const bool lit{ ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenOverlappedByItem ) };
 
             if ( ImGui::IsItemClicked( ImGuiMouseButton_Left ) || ImGui::IsItemClicked( ImGuiMouseButton_Right ) ) {
                 mSelected = index;
@@ -303,37 +323,69 @@ namespace mikoto::editor {
 
                 ImGui::EndDisabled();
 
-                if ( ImGui::MenuItem( MKT_LOC( "start_screen_remove" ).c_str() ) ) {
+                if ( ImGui::MenuItem( removeLabel.c_str() ) ) {
                     removed = project.mPath;
                 }
 
                 ImGui::EndPopup();
             }
 
-            // The row: a rounded highlight only when hovered or chosen, the thumbnail, the name over
-            // its folder, and when it was opened on the right. A missing project is dimmed.
-            if ( index == mSelected || hovered ) {
-                drawList->AddRectFilled( min, max, ImGui::GetColorU32( index == mSelected ? ImGuiCol_HeaderActive : ImGuiCol_HeaderHovered ), kRowRounding );
+            // A rounded highlight only when hovered or chosen, see-through so the row's buttons ( the
+            // theme's button colour, which selection shares ) still stand out on it. A missing
+            // project is dimmed.
+            if ( index == mSelected ) {
+                drawList->AddRectFilled( min, max, ImGui::GetColorU32( ImGuiCol_Header, kSelectedRowAlpha ), kRowRounding );
+            }
+            else if ( lit ) {
+                drawList->AddRectFilled( min, max, ImGui::GetColorU32( ImGuiCol_HeaderHovered, kHoveredRowAlpha ), kRowRounding );
             }
 
             const ImVec2 thumbnailMin{ min.x + kRowPadding, min.y + kRowPadding };
             DrawPreviewImage( drawList, thumbnailMin, { thumbnailMin.x + thumbnailSize.x, thumbnailMin.y + thumbnailSize.y }, GetPreview( device, project.mPath ), kThumbnailRounding );
 
+            // The right side: the date at the top, Remove and Open at the bottom right.
+            const core::f32 buttonsTop{ max.y - kRowPadding - buttonHeight };
+            const core::f32 openLeft{ max.x - kRowPadding - openSize.x };
+            const core::f32 removeLeft{ openLeft - style.ItemSpacing.x - removeSize.x };
+            const core::f32 dateWidth{ opened.empty() ? 0.0f : ImGui::CalcTextSize( opened.c_str() ).x };
+
+            // The left side: the name and folder, cut before the date and the buttons.
             const ImU32 text{ ImGui::GetColorU32( exists ? ImGuiCol_Text : ImGuiCol_TextDisabled ) };
             const ImU32 muted{ ImGui::GetColorU32( ImGuiCol_TextDisabled ) };
             const ImVec2 textPosition{ thumbnailMin.x + thumbnailSize.x + kRowPadding * 1.5f, thumbnailMin.y };
-            const core::f32 dateWidth{ opened.empty() ? 0.0f : ImGui::CalcTextSize( opened.c_str() ).x };
-            const ImVec4 clip{ textPosition.x, min.y, max.x - dateWidth - kRowPadding * 2.0f, max.y };
+            const core::f32 textRight{ eastl::min( max.x - dateWidth, removeLeft ) - kRowPadding * 2.0f };
+            const ImVec4 clip{ textPosition.x, min.y, textRight, max.y };
             const auto folderText{ folder.u8string() };
 
             drawList->AddText( ImGui::GetFont(), ImGui::GetFontSize(), textPosition, text, project.mName.c_str(), nullptr, 0.0f, &clip );
-            drawList->AddText( ImGui::GetFont(), ImGui::GetFontSize(), { textPosition.x, textPosition.y + ImGui::GetTextLineHeight() + style.ItemSpacing.y },
+            drawList->AddText( ImGui::GetFont(), ImGui::GetFontSize(), { textPosition.x, textPosition.y + line + style.ItemSpacing.y },
                 muted, reinterpret_cast<const char *>( folderText.c_str() ), nullptr, 0.0f, &clip );
 
             if ( !opened.empty() ) {
                 drawList->AddText( { max.x - dateWidth - kRowPadding, textPosition.y }, muted, opened.c_str() );
             }
 
+            ImGui::SetCursorScreenPos( { removeLeft, buttonsTop } );
+
+            if ( imgui::widget::DangerButton( removeLabel.c_str(), removeSize ) ) {
+                removed = project.mPath;
+            }
+
+            imgui::SetCursorHandOnLastItemHovered();
+            ImGui::SetCursorScreenPos( { openLeft, buttonsTop } );
+            ImGui::BeginDisabled( !exists );
+
+            if ( imgui::widget::AccentButton( openLabel.c_str(), openSize ) ) {
+                mChosen = project.mPath;
+                action = StartScreenAction::eOpenRecentProject;
+            }
+
+            imgui::SetCursorHandOnLastItemHovered();
+            ImGui::EndDisabled();
+
+            // Back under the row; the empty item keeps the layout's spacing between rows.
+            ImGui::SetCursorScreenPos( { min.x, max.y } );
+            ImGui::Dummy( { 0.0f, 0.0f } );
             ImGui::PopID();
         }
 
@@ -390,40 +442,5 @@ namespace mikoto::editor {
         if ( !hasWorkspace ) {
             button( ICON_MD_SCIENCE, "editor_layer_sandbox", StartScreenAction::eSandbox, "editor_layer_sandbox_description" );
         }
-
-        DrawProjectButtons( action );
-    }
-
-    auto StartScreen::DrawProjectButtons( StartScreenAction &action ) -> void {
-        const auto projects{ mRecent.GetProjects() };
-
-        if ( projects.empty() ) {
-            return;
-        }
-
-        // The chosen recent project's own actions, set apart from the ones above.
-        const auto &project{ projects[eastl::min( mSelected, projects.size() - 1 )] };
-        const bool exists{ Exists( project.mPath ) };
-        const core::f32 width{ eastl::max( 1.0f, ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f ) };
-
-        ImGui::Dummy( { 0.0f, kSectionSpacing * 2.0f } );
-        ImGui::BeginDisabled( !exists );
-
-        if ( imgui::widget::AccentButton( string::Format( "{} {}", ICON_MD_FOLDER_OPEN, MKT_LOC( "start_screen_open" ).c_str() ).c_str(), { width, kButtonHeight } ) ) {
-            mChosen = project.mPath;
-            action = StartScreenAction::eOpenRecentProject;
-        }
-
-        imgui::SetCursorHandOnLastItemHovered();
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-
-        if ( imgui::widget::DangerButton( MKT_LOC( "start_screen_remove" ).c_str(), { width, kButtonHeight } ) ) {
-            // A copy: removing frees the entry project refers to.
-            const auto path{ project.mPath };
-            mRecent.Remove( path );
-        }
-
-        imgui::SetCursorHandOnLastItemHovered();
     }
 }// namespace mikoto::editor

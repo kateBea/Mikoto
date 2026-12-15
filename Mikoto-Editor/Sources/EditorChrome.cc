@@ -398,7 +398,7 @@ namespace mikoto::editor {
                 status = string::Format( "{} {}", ICON_MD_HISTORY, eastl::string{ notice }.c_str() );
             }
             else if ( mContext.mEditorState->mSandboxMode ) {
-                status = MKT_LOC( "editor_status_sandbox" );
+                status = MKT_LOC( mContext.mEditorState->mViewerMode ? "editor_status_viewer" : "editor_status_sandbox" );
             }
             else if ( mContext.mProject ) {
                 const bool dirty{ mContext.mEditorState->mHasUnsavedChanges };
@@ -802,8 +802,10 @@ namespace mikoto::editor {
                 ImGui::GetColorU32( ImGuiCol_Text ), mTitleBarText.c_str() );
         }
 
-        const eastl::string projectName{ mContext.mProject ? eastl::string{ mContext.mProject->GetName() } : mContext.mEditorState->mSandboxMode ? MKT_LOC( "editor_layer_sandbox" )
-                                                                                                                      : eastl::string{} };
+        const eastl::string projectName{ mContext.mEditorState->mViewerMode && mContext.mProject ? string::Format( "{} · {}", MKT_LOC( "scene_viewer_label" ).c_str(), eastl::string{ mContext.mProject->GetName() }.c_str() )
+                                         : mContext.mProject                                      ? eastl::string{ mContext.mProject->GetName() }
+                                         : mContext.mEditorState->mSandboxMode                    ? MKT_LOC( "editor_layer_sandbox" )
+                                                                                                  : eastl::string{} };
 
         if ( !projectName.empty() ) {
             const ImVec2 textSize{ ImGui::CalcTextSize( projectName.c_str() ) };

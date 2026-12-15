@@ -227,7 +227,12 @@ namespace mikoto::editor {
         bool mHasProject{};
         bool mHasUnsavedChanges{};
         bool mSavedSceneCompression{};
+
+        // A read-only workspace: nothing is saved and assets are not edited. The bundled demos
+        // ( Sandbox ) set it alone; the scene viewer sets it with mViewerMode ( SceneViewer.hh ),
+        // which still lets the user open or create a project.
         bool mSandboxMode{};
+        bool mViewerMode{};
         bool mRuntimeActive{};
         bool mCenterPivot{ true };
         bool mTransformChildren{ true };

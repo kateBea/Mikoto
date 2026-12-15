@@ -447,6 +447,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetRegistry() const -> const entt::registry &;
         MKT_NODISCARD auto GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> &;
         MKT_NODISCARD auto GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;
+
+        /** Whether queued actors are still being created ( models expand over several frames ). */
+        MKT_NODISCARD auto HasPendingActorCommands() const -> bool;
         MKT_NODISCARD auto GetActors() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> &;
 
         MKT_NODISCARD auto GetRegistry() -> entt::registry &;

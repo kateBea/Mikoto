@@ -637,6 +637,18 @@ namespace mikoto::project {
         BumpRevision();
     }
 
+    auto Project::SetDirectories( const filesystem::Path &assets, const filesystem::Path &cache ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( assets.IsEmpty() || cache.IsEmpty() ) {
+            MKT_THROW_RUNTIME_ERROR( "Project asset and cache paths cannot be empty." );
+        }
+
+        mAssetsRootDirectory = assets.ToAbsolute();
+        mAssetsRegistryDirectory = cache.ToAbsolute();
+        BumpRevision();
+    }
+
     auto Project::SetScenePath( const filesystem::Path &file ) -> void {
         MKT_BEGIN_PROFILER();
         const auto path{ file.IsEmpty() ? filesystem::Path{} : file.ToAbsolute() };

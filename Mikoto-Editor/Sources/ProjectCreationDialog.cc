@@ -77,7 +77,7 @@ namespace mikoto::editor {
             ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_AutoSelectAll, ResizeProjectInput, &value );
     }
 
-    static auto ProjectPropertyRow( core::cstr key ) -> void {
+    auto SetupPropertyRow( core::cstr key ) -> void {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::AlignTextToFramePadding();
@@ -180,12 +180,12 @@ namespace mikoto::editor {
         if ( ImGui::BeginTable( "##ProjectDetails", 2, tableFlags ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .34f );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, .66f );
-            ProjectPropertyRow( "project_setup_name" );
+            SetupPropertyRow( "project_setup_name" );
             if ( focusName && ImGui::IsWindowAppearing() ) {
                 ImGui::SetKeyboardFocusHere();
             }
             pathChanged |= ProjectInput( "##ProjectName", mSettings.mName );
-            ProjectPropertyRow( "project_setup_location" );
+            SetupPropertyRow( "project_setup_location" );
             const float browseSize{ ImGui::GetFrameHeight() };
             ImGui::SetNextItemWidth( glm::max( 1.0f, ImGui::GetContentRegionAvail().x - browseSize - ImGui::GetStyle().ItemSpacing.x ) );
             pathChanged |= ProjectInput( "##ProjectLocation", mSettings.mLocation );
@@ -221,9 +221,9 @@ namespace mikoto::editor {
         if ( ImGui::BeginTable( "##ProjectAssets", 2, tableFlags ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
-            ProjectPropertyRow( "preferences_compress_textures" );
+            SetupPropertyRow( "preferences_compress_textures" );
             imgui::CheckBox( "##ProjectCompressTextures", mSettings.mCompressTextures );
-            ProjectPropertyRow( "project_setup_compress_scene" );
+            SetupPropertyRow( "project_setup_compress_scene" );
             imgui::CheckBox( "##ProjectCompressScene", mSettings.mCompressScene );
             ImGui::EndTable();
         }
@@ -234,29 +234,39 @@ namespace mikoto::editor {
         if ( ImGui::BeginTable( "##ProjectRendering", 2, tableFlags ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .5f );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, .5f );
-            ProjectPropertyRow( "project_setup_resolution" );
-            int resolution{ core::as<int>( mSettings.mRenderer.mResolution ) };
-            if ( ImGui::Combo( "##ProjectResolution", &resolution, "1280 x 720\0" "1920 x 1080\0" "2560 x 1440\0" "3840 x 2160\0" ) ) {
-                mSettings.mRenderer.mResolution = core::as<renderer::rhi::RenderResolution>( resolution );
-            }
-            ProjectPropertyRow( "project_setup_msaa" );
-            const auto samples{ mSettings.mRenderer.mMultisampling };
-            const auto label{ string::Format( "{}x", 1u << core::as<core::u32>( samples ) ) };
-            if ( ImGui::BeginCombo( "##ProjectMSAA", label.c_str() ) ) {
-                for ( core::u32 index{}; index <= core::as<core::u32>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
-                    const auto value{ core::as<renderer::rhi::Multisampling>( index ) };
-                    const auto option{ string::Format( "{}x", 1u << index ) };
-                    ImGui::BeginDisabled( !device || !device->SupportsSceneMultisampling( value ) );
-                    if ( ImGui::Selectable( option.c_str(), samples == value ) ) {
-                        mSettings.mRenderer.mMultisampling = value;
-                    }
-                    ImGui::EndDisabled();
-                }
-                ImGui::EndCombo();
-            }
+            DrawRendererSetupRows( device, mSettings.mRenderer );
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
+    }
+
+    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void {
+        SetupPropertyRow( "project_setup_resolution" );
+        int resolution{ core::as<int>( settings.mResolution ) };
+
+        if ( ImGui::Combo( "##SetupResolution", &resolution, "1280 x 720\0" "1920 x 1080\0" "2560 x 1440\0" "3840 x 2160\0" ) ) {
+            settings.mResolution = core::as<renderer::rhi::RenderResolution>( resolution );
+        }
+
+        SetupPropertyRow( "project_setup_msaa" );
+        const auto samples{ settings.mMultisampling };
+        const auto label{ string::Format( "{}x", 1u << core::as<core::u32>( samples ) ) };
+
+        if ( ImGui::BeginCombo( "##SetupMSAA", label.c_str() ) ) {
+            for ( core::u32 index{}; index <= core::as<core::u32>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
+                const auto value{ core::as<renderer::rhi::Multisampling>( index ) };
+                const auto option{ string::Format( "{}x", 1u << index ) };
+                ImGui::BeginDisabled( !device || !device->SupportsSceneMultisampling( value ) );
+
+                if ( ImGui::Selectable( option.c_str(), samples == value ) ) {
+                    settings.mMultisampling = value;
+                }
+
+                ImGui::EndDisabled();
+            }
+
+            ImGui::EndCombo();
+        }
     }
 
     auto ProjectCreationDialog::Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> ProjectCreationAction {

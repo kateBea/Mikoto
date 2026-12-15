@@ -38,6 +38,9 @@ namespace mikoto::editor {
             bool dimWorkspace ) -> filesystem::Path;
         MKT_NODISCARD static auto FindDemoProjects() -> eastl::vector<filesystem::Path>;
 
+        /** Whether "Open a scene file" was pressed since the last call ( the scene viewer ). */
+        MKT_NODISCARD auto ConsumeSceneFileRequest() -> bool;
+
     private:
         struct World {
             filesystem::Path mProject{};
@@ -68,6 +71,7 @@ namespace mikoto::editor {
         filesystem::Path mSelectedProject{};
 
         bool mVisible{};
+        bool mSceneFileRequested{};
     };
 }// namespace mikoto::editor
 

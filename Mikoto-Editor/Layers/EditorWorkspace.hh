@@ -15,6 +15,9 @@
 #ifndef MIKOTO_LAYERS_EDITOR_WORKSPACE_HH
 #define MIKOTO_LAYERS_EDITOR_WORKSPACE_HH
 
+#include <filesystem>
+
+#include <Application/SceneViewer.hh>
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
@@ -23,6 +26,9 @@ namespace mikoto::editor {
         explicit EditorWorkspace( EditorContext &context )
             : mContext{ context } {
         }
+
+        /** Deletes the scene viewer's temporary project, if one is open. */
+        ~EditorWorkspace();
 
         // Input routing.
         /**
@@ -102,13 +108,37 @@ namespace mikoto::editor {
 
         auto EnterSandbox() -> void;
 
+        // The scene viewer ( SceneViewer.hh ).
+        /** Picks a model or Mikoto scene ( an empty path opens the file picker ), then shows the
+         * viewer's settings before it opens. */
+        auto OpenSceneFile( filesystem::Path path = filesystem::Path{} ) -> void;
+
         auto MatchEditorCameraToScene() -> void;
 
         // Sandbox showcase and new-project starter scene.
         auto CreateStarterScene( const project::Project &project ) -> scene::World *;
 
     private:
+        /** Opens the dialog's file in a new temporary project, read-only. */
+        auto StartSceneViewer( const filesystem::Path &file ) -> void;
+
+        /** Finishes what waits for a viewer model's meshes: hidden file lights and the camera. */
+        auto UpdateSceneViewer() -> void;
+
+        /** Points the editor camera, and the viewer's scene camera, at every visible mesh. */
+        auto FrameSceneViewer() -> void;
+
         EditorContext &mContext;
+        SceneViewerDialog mSceneViewerDialog{};
+        SceneViewerSettings mViewerSettings{};
+        std::filesystem::path mViewerFolder{};
+
+        // A model is created over several frames: its root, and the camera the viewer added.
+        core::u64 mViewerModelRoot{};
+        core::u64 mViewerCamera{};
+        core::u64 mViewerSun{};
+        core::f64 mViewerWaitStart{};
+        bool mViewerPending{};
         WorkspaceAction mDeferredWorkspaceAction{ WorkspaceAction::eNone };
         filesystem::Path mDeferredWorkspacePath{};
         filesystem::Path mPendingWorkspacePath{};

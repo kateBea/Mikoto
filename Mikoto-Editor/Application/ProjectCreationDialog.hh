@@ -39,6 +39,13 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetValidationError() const -> eastl::string;
     };
 
+    /** A label row of the setup tables ( New Project, the scene viewer ): the label in the first
+     * column, the next item fills the second. */
+    auto SetupPropertyRow( core::cstr key ) -> void;
+
+    /** The render resolution and MSAA rows, shared by New Project and the scene viewer. */
+    auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void;
+
     enum class ProjectCreationAction {
         eNone,
         eCreate,

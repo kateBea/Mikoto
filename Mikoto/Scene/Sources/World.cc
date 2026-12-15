@@ -6956,6 +6956,12 @@ namespace mikoto::scene {
     }
 
 
+    auto World::HasPendingActorCommands() const -> bool {
+        const std::lock_guard lock{ mCommandQueueMutex };
+        return !mEntityCommands.empty() || !mPendingEntityCommands.empty();
+    }
+
+
     auto World::ResumeModelCreation( core::u64 rootID, const asset::AssetRef<asset::Model> &reference, core::usize nextMesh ) -> void {
         MKT_BEGIN_PROFILER();
 

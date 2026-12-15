@@ -40,6 +40,8 @@
 #include <Animation/AnimationWorld.hh>
 
 #include <Application/ProjectCreationDialog.hh>
+#include <Application/SceneUndo.hh>
+#include <Application/SceneViewer.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -69,6 +71,7 @@
 #include <Material/SurfaceMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
+#include <Math/Bounds.hh>
 #include <Math/Math.hh>
 
 #include <Panels/ViewportPanel.hh>
@@ -114,20 +117,240 @@ namespace mikoto::editor {
         look.mClearFlags = sky ? scene::CameraClearFlags::eSkybox : scene::CameraClearFlags::eClearColor;
         return look;
     }
+
+    // ---------------------------------------------------------------- Scene viewer
+
+    // The viewer's sun and sky: the starter world's daylight.
+    static constexpr core::float3 kViewerSunDirection{ -0.65f, -0.44f, -0.62f };
+    static constexpr core::float3 kViewerSunColor{ 1.0f, 0.95f, 0.85f };
+    static constexpr core::f32 kViewerSunIntensity{ 3.0f };
+    static constexpr core::f32 kViewerSunElevation{ 26.0f };
+    static constexpr core::f32 kViewerSunAzimuth{ 135.0f };
+    static constexpr core::f32 kViewerAerialDistance{ 80.0f };
+    static constexpr core::f32 kViewerAtmosphereSkyLight{ 0.5f };
+    static constexpr core::f32 kViewerImageSkyLight{ 1.0f };
+
+    // Framing: the bounding sphere fills the vertical field of view with a margin, seen from the
+    // front-right and above. The far plane leaves room for the scene around the model.
+    static constexpr core::float3 kViewerFrameDirection{ 1.0f, 0.6f, 1.4f };
+    static constexpr core::f32 kViewerFrameMargin{ 1.15f };
+    static constexpr core::f32 kViewerMinimumRadius{ 0.01f };
+    static constexpr core::f32 kViewerNearFraction{ 0.001f };
+    static constexpr core::f32 kViewerFarRadii{ 8.0f };
+    static constexpr core::f32 kViewerMinimumFar{ 1000.0f };
+
+    // Seconds the viewer waits for a model's meshes before it frames what has arrived.
+    static constexpr core::f64 kViewerWaitSeconds{ 60.0 };
+
+    static constexpr const char *kSceneViewerFilter{ "glb,gltf,fbx,obj,mktscn,zst" };
+    static constexpr const char *kProjectExtension{ ".mktproj" };
+
+    // The project a Mikoto scene belongs to: the first project file in its folder or above.
+    static auto FindOwningProject( const filesystem::Path &scene ) -> filesystem::Path {
+        std::error_code error{};
+
+        for ( auto folder{ scene.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() }; !folder.empty(); folder = folder.parent_path() ) {
+            for ( const auto &entry: std::filesystem::directory_iterator{ folder, error } ) {
+                if ( entry.path().extension() == kProjectExtension && entry.is_regular_file( error ) ) {
+                    return filesystem::Path{ entry.path() };
+                }
+            }
+
+            if ( folder == folder.root_path() ) {
+                break;
+            }
+        }
+
+        return {};
+    }
+
+    // The viewer's project in @p folder. A model gets a new one; a Mikoto scene keeps its own
+    // project's settings ( input actions, game classes, renderer ) and reads that project's
+    // assets in place. Both cache in the temporary folder.
+    static auto CreateViewerProject( project::ProjectSerializer &serializer, const filesystem::Path &file, const std::filesystem::path &folder,
+        const SceneViewerSettings &settings ) -> project::ProjectHandle {
+        const auto source{ file.ToAbsolute().GetPathTyped<std::filesystem::path>() };
+        const bool sceneFile{ IsMikotoSceneFile( file ) };
+        project::ProjectHandle project{};
+        std::filesystem::path assets{ folder / "Assets" };
+
+        if ( sceneFile ) {
+            if ( const auto owner{ FindOwningProject( file ) }; !owner.IsEmpty() ) {
+                project = serializer.Deserialize( owner ).As<project::Project>();
+            }
+
+            assets = project ? project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() : source.parent_path();
+        }
+
+        if ( !project ) {
+            project = project::ProjectHandle::New( eastl::string{ source.stem().string().c_str() } );
+        }
+
+        project->SetCompressTextures( settings.mCompressTextures );
+
+        auto location{ folder / source.stem() };
+        location += kProjectExtension;
+
+        std::filesystem::create_directories( folder );
+        std::filesystem::create_directories( assets );
+        std::filesystem::create_directories( folder / "Cache" );
+
+        project->SetLocation( filesystem::Path{ location } );
+        project->SetDirectories( filesystem::Path{ assets }, filesystem::Path{ folder / "Cache" } );
+        project->SetScenePath( {} );
+
+        auto rendering{ project->GetSceneRendererSettings() };
+        settings.ApplyTo( rendering );
+        project->SetSceneRendererSettings( rendering );
+        project->Serialize( project->GetLocation() );
+        return project;
+    }
+
+    // Hides what gives an opened scene its own sky, so the chosen environment shows.
+    static auto HideSceneEnvironment( scene::World &world ) -> void {
+        for ( auto [entity, skybox, tag]: world.GetRegistry().view<scene::SkyboxMaterialComponent, scene::TagComponent>().each() ) {
+            tag.SetActive( false );
+        }
+
+        for ( auto [entity, sky, tag]: world.GetRegistry().view<scene::SkyLightComponent, scene::TagComponent>().each() ) {
+            tag.SetActive( false );
+        }
+    }
+
+    static auto AddViewerEnvironment( scene::World &world, const SceneViewerSettings &settings ) -> void {
+        const auto addSkyLight = [&world]( scene::SkyLightSource source, core::f32 intensity ) {
+            auto &sky{ world.CreateActor( "Viewer sky light" )->AddComponent<scene::SkyLightComponent>() };
+            sky.SetSource( source );
+            sky.SetIntensity( intensity );
+            sky.SetOcclusionEnabled( true );
+        };
+
+        switch ( settings.mEnvironment ) {
+            case ViewerEnvironment::eAtmosphere: {
+                auto atmosphere{ world.GetAtmosphereSettings() };
+                atmosphere.mSunElevation = kViewerSunElevation;
+                atmosphere.mSunAzimuth = kViewerSunAzimuth;
+                atmosphere.mSunIlluminance = 1.0f;// a multiplier on the sun's intensity
+                atmosphere.mAerialDistance = kViewerAerialDistance;
+                atmosphere.mUseDirectionalLight = settings.mLighting != ViewerLighting::eFile;
+                world.SetAtmosphereSettings( atmosphere );
+                world.SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eAtmosphere );
+                addSkyLight( scene::SkyLightSource::eAtmosphere, kViewerAtmosphereSkyLight );
+                break;
+            }
+            case ViewerEnvironment::eImage: {
+                const auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( settings.mEnvironmentImage ) };
+
+                if ( texture.GetState() != asset::AssetState::eReady ) {
+                    MKT_THROW_RUNTIME_ERROR( MKT_LOC( "scene_viewer_image_failed" ).c_str() );
+                }
+
+                auto material{ core::Ref<material::SkyboxMaterial>::New( "Viewer environment" ) };
+                material->SetEquirectangular( texture );
+                world.CreateActor( "Viewer environment" )->AddComponent<scene::SkyboxMaterialComponent>().SetMaterial( material );
+                world.SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eEnvironmentMap );
+                addSkyLight( scene::SkyLightSource::eEnvironmentMap, kViewerImageSkyLight );
+                break;
+            }
+            case ViewerEnvironment::eScene:
+            case ViewerEnvironment::eColor:
+                break;
+        }
+    }
+
+    static auto AddViewerSun( scene::World &world ) -> core::u64 {
+        auto *sun{ world.CreateActor( "Viewer sun" ) };
+        auto &light{ sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>() };
+        light.SetDirection( kViewerSunDirection );
+        light.SetColor( kViewerSunColor );
+        light.SetIntensity( kViewerSunIntensity );
+        light.SetIsShadowCaster( true );
+        return sun->GetComponent<scene::TagComponent>().GetGuid();
+    }
+
+    // The opened file's lights go dark, all but the viewer's sun.
+    static auto HideFileLights( scene::World &world, core::u64 sun ) -> void {
+        for ( auto [entity, light, tag]: world.GetRegistry().view<scene::LightComponent, scene::TagComponent>().each() ) {
+            if ( tag.GetGuid() != sun ) {
+                tag.SetActive( false );
+            }
+        }
+    }
+
+    static auto ApplyViewerBackground( scene::CameraComponent &camera, const SceneViewerSettings &settings ) -> void {
+        if ( settings.mEnvironment == ViewerEnvironment::eScene ) {
+            return;
+        }
+
+        const auto &color{ settings.mBackgroundColor };
+        camera.SetClearFlags( settings.mEnvironment == ViewerEnvironment::eColor ? scene::CameraClearFlags::eClearColor : scene::CameraClearFlags::eSkybox );
+        camera.SetClearColor( renderer::rhi::Color{ color.x, color.y, color.z, 1.0f } );
+    }
+
+    // The viewer's own main camera, for Play and for the scene's look, when the file has none.
+    static auto AddViewerCamera( scene::World &world, const SceneViewerSettings &settings ) -> core::u64 {
+        auto *actor{ world.CreateActor( "Viewer camera" ) };
+        auto &camera{ actor->AddComponent<scene::CameraComponent>() };
+        camera.SetMainCamera( true );
+        ApplyViewerBackground( camera, settings );
+        return actor->GetComponent<scene::TagComponent>().GetGuid();
+    }
+
+    // The file's camera: its main camera, else its first; never the viewer's own.
+    static auto FindFileCamera( scene::World &world, core::u64 exclude ) -> scene::Actor * {
+        scene::Actor *found{};
+
+        for ( auto [entity, camera, tag]: world.GetRegistry().view<scene::CameraComponent, scene::TagComponent>().each() ) {
+            if ( tag.GetGuid() == exclude || !tag.IsActive() ) {
+                continue;
+            }
+
+            if ( !found || camera.IsMainCamera() ) {
+                found = world.FindByID( tag.GetGuid() );
+            }
+
+            if ( camera.IsMainCamera() ) {
+                break;
+            }
+        }
+
+        return found;
+    }
+
+    // The editor camera takes a scene camera's pose, lens and clipping range.
+    static auto MatchEditorCamera( scene::SceneCamera &editor, const scene::Actor &actor ) -> void {
+        const auto &camera{ actor.GetComponent<scene::CameraComponent>() };
+        const auto world{ actor.GetComponent<scene::TransformComponent>().GetWorldTransform() };
+        const core::float3 position{ world[3] };
+        editor.SetProjectionType( scene::ProjectionType::ePerspective );
+        editor.SetClipPlanes( camera.GetCamera().GetNearPlane(), camera.GetCamera().GetFarPlane() );
+        editor.SetFieldOfView( camera.GetCamera().GetFOV() );
+        editor.LookAt( position, position - core::float3{ world[2] } );
+    }
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::platform;
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
+    EditorWorkspace::~EditorWorkspace() {
+        if ( !mViewerFolder.empty() ) {
+            std::error_code error{};
+            std::filesystem::remove_all( mViewerFolder, error );
+        }
+    }
+
     auto EditorWorkspace::IsWorkspaceBusy() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mContext.mNewProjectDialog.IsOpen() || mContext.mWorkspaceOperation.IsVisible() || mContext.mPendingWorkspaceAction != WorkspaceAction::eNone ||
-               mDeferredWorkspaceAction != WorkspaceAction::eNone;
+        return mContext.mNewProjectDialog.IsOpen() || mSceneViewerDialog.IsOpen() || mContext.mWorkspaceOperation.IsVisible() ||
+               mContext.mPendingWorkspaceAction != WorkspaceAction::eNone || mDeferredWorkspaceAction != WorkspaceAction::eNone;
     }
 
     auto EditorWorkspace::InitEmptyScene() -> void {
         MKT_BEGIN_PROFILER();
+
+        // Viewer projects a crash left behind.
+        RemoveSceneViewerFolders();
 
         // An empty scratch scene keeps renderer/panel contracts valid before
         // a project is selected. It contains no demo assets or entities.
@@ -158,6 +381,12 @@ namespace mikoto::editor {
     auto EditorWorkspace::ActivateProject( project::ProjectHandle project, scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER();
 
+        // A scene viewer project is thrown away once another workspace replaces it.
+        const auto previousViewer{ eastl::exchange( mViewerFolder, std::filesystem::path{} ) };
+        mViewerPending = false;
+        mViewerModelRoot = 0;
+        mViewerCamera = 0;
+
         // First: scenes and scripts name their scripts and assets relative to the project.
         scripting::ScriptingService::Get()->SetProject( project->GetLocation().GetDirectory(), project->GetAssetsDirectory(), project->GetCacheDirectory(), true );
 
@@ -170,6 +399,14 @@ namespace mikoto::editor {
         mContext.mProject = eastl::move( project );
         mContext.mEditorState->mHasProject = true;
         mContext.mEditorState->mSandboxMode = false;
+        mContext.mEditorState->mViewerMode = false;
+
+        const auto folder{ mContext.mProject->GetLocation().GetPathTyped<std::filesystem::path>().parent_path().lexically_normal() };
+
+        if ( !previousViewer.empty() && previousViewer.lexically_normal() != folder ) {
+            std::error_code error{};
+            std::filesystem::remove_all( previousViewer, error );
+        }
         mContext.mProject->SetMainCamera( mContext.mEditorCamera.get(), mContext.mEditorState->mActiveScene );
         mContext.mEditorState->mEditorRenderer->ApplySettings( mContext.mProject->GetSceneRendererSettings() );
         mContext.mEditorState->mResolution = mContext.mProject->GetSceneRendererSettings().mResolution;
@@ -350,7 +587,9 @@ namespace mikoto::editor {
 
     auto EditorWorkspace::OpenProject( filesystem::Path path, bool sandbox ) -> void {
         MKT_BEGIN_PROFILER();
-        sandbox = sandbox || mContext.mEditorState->mSandboxMode;
+
+        // The Sandbox only opens bundled demos; the scene viewer opens anything.
+        sandbox = sandbox || ( mContext.mEditorState->mSandboxMode && !mContext.mEditorState->mViewerMode );
 
         if ( sandbox ) {
             if ( path.IsEmpty() ) {
@@ -664,6 +903,17 @@ namespace mikoto::editor {
             OpenProject( eastl::move( project ) );
         }
 
+        if ( mContext.mWorldSelector.ConsumeSceneFileRequest() ) {
+            OpenSceneFile();
+        }
+
+        if ( mSceneViewerDialog.Draw( mContext.mDevice ) == SceneViewerAction::eOpen &&
+             ConfirmWorkspaceChange( WorkspaceAction::eOpenSceneViewer, mSceneViewerDialog.GetFile() ) ) {
+            StartSceneViewer( mSceneViewerDialog.GetFile() );
+        }
+
+        UpdateSceneViewer();
+
         const auto creation{ mContext.mNewProjectDialog.Draw( mContext.mDevice, mContext.mNewProjectDialog.IsOpen() ? mContext.mEditorState->GetPrefab( PrefabModelType::eCube ) : asset::ModelHandle{} ) };
         if ( creation == ProjectCreationAction::eCreate ) {
             CreateProjectFromSettings();
@@ -768,6 +1018,10 @@ namespace mikoto::editor {
             case WorkspaceAction::eOpenScene:
                 OpenScene( path );
                 break;
+            case WorkspaceAction::eOpenSceneViewer:
+                mWorkspaceChangeApproved = false;
+                StartSceneViewer( path );
+                break;
             case WorkspaceAction::eCloseEditor:
                 mWorkspaceChangeApproved = false;
                 mContext.mCloseApproved = true;
@@ -832,6 +1086,13 @@ namespace mikoto::editor {
             }
 
             imgui::SetCursorHandOnLastItemHovered();
+
+            if ( imgui::widget::AccentButton( MKT_LOC( "scene_viewer_open" ).c_str(), fullButtonSize ) ) {
+                OpenSceneFile();
+            }
+
+            imgui::SetCursorHandOnLastItemHovered();
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "scene_viewer_description" ).c_str() );
         }
 
         ImGui::End();
@@ -990,18 +1251,214 @@ namespace mikoto::editor {
     auto EditorWorkspace::MatchEditorCameraToScene() -> void {
         MKT_BEGIN_PROFILER();
         // Match the demo's camera and clipping range in both Edit and Play.
-        for ( auto [entity, camera, transform]: mContext.mEditorState->mActiveScene->GetRegistry().view<scene::CameraComponent, scene::TransformComponent>().each() ) {
-            if ( !camera.IsMainCamera() ) {
+        auto &scene{ *mContext.mEditorState->mActiveScene };
+
+        for ( auto [entity, camera, tag]: scene.GetRegistry().view<scene::CameraComponent, scene::TagComponent>().each() ) {
+            if ( camera.IsMainCamera() ) {
+                MatchEditorCamera( *mContext.mEditorCamera, *scene.FindByID( tag.GetGuid() ) );
+                break;
+            }
+        }
+    }
+
+    auto EditorWorkspace::OpenSceneFile( filesystem::Path path ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mContext.mEditorState->mRuntimeActive || IsWorkspaceBusy() ) {
+            return;
+        }
+
+        if ( path.IsEmpty() ) {
+            path = filesystem::OpenFileDialog( { { MKT_LOC( "scene_viewer_files" ).c_str(), kSceneViewerFilter } } );
+        }
+
+        if ( path.IsEmpty() ) {
+            return;
+        }
+
+        if ( !IsSceneViewerFile( path ) ) {
+            mContext.mWorkflowError = MKT_LOC( "scene_viewer_unsupported" );
+            return;
+        }
+
+        mContext.mWorldSelector.Close();
+        mSceneViewerDialog.Open( path.ToAbsolute() );
+    }
+
+    auto EditorWorkspace::StartSceneViewer( const filesystem::Path &file ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mContext.mEditorState->mRuntimeActive ) {
+            return;
+        }
+
+        struct LoadState {
+            project::ProjectHandle mProject{};
+            scene::World *mScene{};
+            std::filesystem::path mFolder{};
+            core::u64 mModelRoot{};
+            core::u64 mCamera{};
+            core::u64 mSun{};
+        };
+
+        auto state{ std::make_shared<LoadState>() };
+        const auto settings{ mSceneViewerDialog.GetSettings() };
+        mContext.mWorkflowError.clear();
+
+        const bool started{ mContext.mWorkspaceOperation.Start( MKT_LOC( "scene_viewer_opening" ).c_str(), file.GetC_Str(), {
+            { MKT_LOC( "scene_viewer_preparing" ).c_str(), [this, state, file, settings]() {
+                state->mFolder = GetSceneViewerFolder( file );
+                state->mProject = CreateViewerProject( mProjectSerializer, file, state->mFolder, settings );
+            } },
+            { MKT_LOC( "scene_viewer_loading_scene" ).c_str(), [this, state, file, settings]() {
+                const bool previous{ asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() };
+
+                try {
+                    ApplyTextureCompression( state->mProject->GetCompressTextures() );
+                    const bool sceneFile{ IsMikotoSceneFile( file ) };
+                    const auto name{ file.GetPathTyped<std::filesystem::path>().stem().string() };
+                    state->mScene = sceneFile ? scene::SceneManager::Get()->Load( file ) : scene::SceneManager::Get()->CreateScene( name.c_str() );
+
+                    if ( !state->mScene ) {
+                        MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_could_not_open_the_project_s_scene" ).c_str() );
+                    }
+
+                    auto &world{ *state->mScene };
+
+                    if ( settings.mEnvironment != ViewerEnvironment::eScene ) {
+                        HideSceneEnvironment( world );
+                    }
+
+                    AddViewerEnvironment( world, settings );
+                    state->mSun = settings.mLighting == ViewerLighting::eFile ? 0 : AddViewerSun( world );
+
+                    bool hasCamera{};
+
+                    for ( auto [entity, camera]: world.GetRegistry().view<scene::CameraComponent>().each() ) {
+                        ApplyViewerBackground( camera, settings );
+                        hasCamera = true;
+                    }
+
+                    if ( !hasCamera ) {
+                        state->mCamera = AddViewerCamera( world, settings );
+                    }
+
+                    // A model expands over the next frames; its root carries a GUID chosen here.
+                    if ( !sceneFile ) {
+                        state->mModelRoot = NewActorGuid( world );
+                        world.PushActor( { .mName = name.c_str(), .mModelAsset = asset::AssetRef<asset::Model>{ file }, .mGuid = state->mModelRoot } );
+                    }
+                } catch ( ... ) {
+                    ApplyTextureCompression( previous );
+                    throw;
+                }
+            } },
+            { MKT_LOC( "scene_viewer_applying" ).c_str(), [this, state, settings]() {
+                ActivateProject( state->mProject, state->mScene );
+                mContext.mEditorState->mSandboxMode = true;
+                mContext.mEditorState->mViewerMode = true;
+                mViewerFolder = state->mFolder;
+                mViewerSettings = settings;
+                mViewerModelRoot = state->mModelRoot;
+                mViewerCamera = state->mCamera;
+                mViewerSun = state->mSun;
+                mViewerWaitStart = ImGui::GetTime();
+                mViewerPending = true;
+            } } } ) };
+
+        if ( !started ) {
+            mContext.mWorkflowError = MKT_LOC( "editor_layer_another_workspace_operation_is_already_active" ).c_str();
+        }
+    }
+
+    auto EditorWorkspace::UpdateSceneViewer() -> void {
+        if ( !mViewerPending || mContext.mWorkspaceOperation.IsVisible() ) {
+            return;
+        }
+
+        auto *scene{ mContext.mEditorState->mActiveScene };
+
+        if ( !scene || !mContext.mEditorState->mViewerMode ) {
+            mViewerPending = false;
+            return;
+        }
+
+        const bool waitedLongEnough{ ImGui::GetTime() - mViewerWaitStart > kViewerWaitSeconds };
+
+        if ( mViewerModelRoot ) {
+            if ( const auto progress{ scene->GetModelCreationProgress( mViewerModelRoot ) }; progress && !progress->mError.empty() ) {
+                mContext.mWorkflowError = string::Format( "{} {}", MKT_LOC( "scene_viewer_model_failed" ).c_str(), progress->mError.c_str() );
+                mViewerPending = false;
+                return;
+            }
+
+            // The root appears once the queued creation starts.
+            if ( !scene->FindByID( mViewerModelRoot ) && !waitedLongEnough ) {
+                return;
+            }
+        }
+
+        if ( scene->HasPendingActorCommands() && !waitedLongEnough ) {
+            return;
+        }
+
+        mViewerPending = false;
+
+        if ( mViewerSettings.mLighting == ViewerLighting::eSun ) {
+            HideFileLights( *scene, mViewerSun );
+        }
+
+        // The file's camera, when asked for and the file has one; the viewer's camera follows it.
+        if ( auto *camera{ mViewerSettings.mCamera == ViewerCamera::eFile ? FindFileCamera( *scene, mViewerCamera ) : nullptr } ) {
+            MatchEditorCamera( *mContext.mEditorCamera, *camera );
+
+            if ( auto *own{ scene->FindByID( mViewerCamera ) } ) {
+                own->GetComponent<scene::TransformComponent>().SetTransform( camera->GetComponent<scene::TransformComponent>().GetWorldTransform() );
+            }
+
+            return;
+        }
+
+        FrameSceneViewer();
+    }
+
+    auto EditorWorkspace::FrameSceneViewer() -> void {
+        auto &scene{ *mContext.mEditorState->mActiveScene };
+        math::Bounds bounds{};
+
+        for ( auto [entity, mesh, transform, tag]: scene.GetRegistry().view<scene::MeshComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            if ( !tag.IsActive() || !mesh.HasMesh() ) {
                 continue;
             }
 
-            const auto world{ transform.GetWorldTransform() };
-            const core::float3 position{ world[3] };
-            mContext.mEditorCamera->SetProjectionType( scene::ProjectionType::ePerspective );
-            mContext.mEditorCamera->SetClipPlanes( camera.GetCamera().GetNearPlane(), camera.GetCamera().GetFarPlane() );
-            mContext.mEditorCamera->SetFieldOfView( camera.GetCamera().GetFOV() );
-            mContext.mEditorCamera->LookAt( position, position - core::float3{ world[2] } );
-            break;
+            if ( const auto meshBounds{ mesh.GetMesh()->GetTransformedBounds( transform.GetWorldTransform() ) }; meshBounds.mIsValid ) {
+                bounds.Include( meshBounds.mMinimum );
+                bounds.Include( meshBounds.mMaximum );
+            }
+        }
+
+        // Nothing to frame keeps the project's default view.
+        if ( !bounds.mIsValid ) {
+            return;
+        }
+
+        const core::float3 center{ ( bounds.mMinimum + bounds.mMaximum ) * 0.5f };
+        const core::f32 radius{ glm::max( glm::length( bounds.mMaximum - bounds.mMinimum ) * 0.5f, kViewerMinimumRadius ) };
+        const core::f32 fieldOfView{ glm::radians( mContext.mEditorCamera->GetFOV() ) };
+        const core::f32 distance{ radius * kViewerFrameMargin / glm::sin( fieldOfView * 0.5f ) };
+        const core::float3 position{ center + glm::normalize( kViewerFrameDirection ) * distance };
+        const core::f32 nearPlane{ radius * kViewerNearFraction };
+        const core::f32 farPlane{ glm::max( distance + radius * kViewerFarRadii, kViewerMinimumFar ) };
+
+        mContext.mEditorCamera->SetProjectionType( scene::ProjectionType::ePerspective );
+        mContext.mEditorCamera->SetClipPlanes( nearPlane, farPlane );
+        mContext.mEditorCamera->LookAt( position, center );
+
+        if ( auto *camera{ scene.FindByID( mViewerCamera ) } ) {
+            camera->GetComponent<scene::TransformComponent>().SetTransform( glm::inverse( glm::lookAt( position, center, core::float3{ 0.0f, 1.0f, 0.0f } ) ) );
+            auto &lens{ camera->GetComponent<scene::CameraComponent>().GetCamera() };
+            lens.SetClipPlanes( nearPlane, farPlane );
+            lens.SetFieldOfView( mContext.mEditorCamera->GetFOV() );
         }
     }
 

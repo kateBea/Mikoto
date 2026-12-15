@@ -150,7 +150,7 @@ namespace mikoto::editor {
             mContext.mChrome->DrawTitleBarIcon();
 
             if ( mContext.mEditorState->mSandboxMode ) {
-                ImGui::TextUnformatted( MKT_LOC( "editor_layer_sandbox" ).c_str() );
+                ImGui::TextUnformatted( MKT_LOC( mContext.mEditorState->mViewerMode ? "scene_viewer_label" : "editor_layer_sandbox" ).c_str() );
             }
 
             ImGui::BeginDisabled( mContext.mEditorState->mRuntimeActive );
@@ -208,11 +208,14 @@ namespace mikoto::editor {
 
             ImGui::Separator();
 
-            if ( EditorMenuItem( MKT_LOC( "editor_layer_new_project" ).c_str(), "Ctrl + P", false, !mContext.mEditorState->mSandboxMode ) ) {
+            // The scene viewer is left by opening or creating a project; the Sandbox is not.
+            const bool projectsAllowed{ !mContext.mEditorState->mSandboxMode || mContext.mEditorState->mViewerMode };
+
+            if ( EditorMenuItem( MKT_LOC( "editor_layer_new_project" ).c_str(), "Ctrl + P", false, projectsAllowed ) ) {
                 mContext.mWorkspace->CreateProject();
             }
 
-            if ( EditorMenuItem( MKT_LOC( "editor_layer_open_project" ).c_str(), "Ctrl + U", false, !mContext.mEditorState->mSandboxMode ) ) {
+            if ( EditorMenuItem( MKT_LOC( "editor_layer_open_project" ).c_str(), "Ctrl + U", false, projectsAllowed ) ) {
                 mContext.mWorkspace->OpenProject();
             }
 

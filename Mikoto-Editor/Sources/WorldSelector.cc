@@ -241,7 +241,7 @@ namespace mikoto::editor {
 
         const bool closeWithEscape{ ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) &&
             !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed( ImGuiKey_Escape ) };
-        if ( !project.IsEmpty() || closeWithEscape ) {
+        if ( !project.IsEmpty() || mSceneFileRequested || closeWithEscape ) {
             Close();
         }
 
@@ -252,11 +252,13 @@ namespace mikoto::editor {
     auto WorldSelector::DrawSearch() -> void {
         const auto& style{ ImGui::GetStyle() };
         const auto& refresh{ MKT_LOC( "world_selector_refresh" ) };
+        const auto sceneFile{ string::Format( ICON_MD_VIEW_IN_AR " {}", MKT_LOC( "scene_viewer_open" ).c_str() ) };
         const auto count{ string::Format( "{}: {}", MKT_LOC( "world_selector_count" ).c_str(), mWorlds.size() ) };
 
         const core::f32 countWidth{ ImGui::CalcTextSize( count.c_str() ).x };
         const core::f32 refreshWidth{ ImGui::CalcTextSize( refresh.c_str() ).x + style.FramePadding.x * 2.0f };
-        const core::f32 searchWidth{ ImGui::GetContentRegionAvail().x - refreshWidth - countWidth - style.ItemSpacing.x * 2.0f };
+        const core::f32 sceneFileWidth{ ImGui::CalcTextSize( sceneFile.c_str() ).x + style.FramePadding.x * 2.0f };
+        const core::f32 searchWidth{ ImGui::GetContentRegionAvail().x - refreshWidth - sceneFileWidth - countWidth - style.ItemSpacing.x * 3.0f };
 
         ImGui::SetNextItemWidth( eastl::max( ImGui::GetFrameHeight(), searchWidth ) );
         if ( ImGui::InputTextWithHint( "##WorldSearch", MKT_LOC( "world_selector_search" ).c_str(),
@@ -276,9 +278,23 @@ namespace mikoto::editor {
 
         imgui::SetCursorHandOnLastItemHovered();
 
+        // The scene viewer: any model or Mikoto scene, in a temporary project.
+        ImGui::SameLine();
+
+        if ( ImGui::Button( sceneFile.c_str() ) ) {
+            mSceneFileRequested = true;
+        }
+
+        imgui::SetCursorHandOnLastItemHovered();
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "scene_viewer_description" ).c_str() );
+
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled( "%s", count.c_str() );
+    }
+
+    auto WorldSelector::ConsumeSceneFileRequest() -> bool {
+        return eastl::exchange( mSceneFileRequested, false );
     }
 
     auto WorldSelector::DrawGrid( IGpuDevice* device, core::f32 width ) -> filesystem::Path {
